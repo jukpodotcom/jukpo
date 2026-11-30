@@ -293,6 +293,18 @@ async function loadRules(port: Port): Promise<Rules> {
   return parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
 }
 
+/** A marker's text as the record reads it: its format and the record's id, or null if it does not parse. The desktop's choice of folder asks this too, so a folder it uses is one the record opens. */
+export function parseMarker(text: string): { readonly format: number; readonly id: RecordId } | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+  return o && typeof o["format"] === "number" && isId("r", o["id"]) ? { format: o["format"], id: o["id"] } : null;
+}
+
 /**
  * The record's marker (and a `.stignore` keeping `.tmp` from syncing): made once, only on a first run (this device has never
  * written, and the folder is empty); left alone if it does not parse; a newer
@@ -315,15 +327,9 @@ async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordI
       }
       continue; // another device made it first
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-      raw = null;
-    }
-    const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-    if (!o || typeof o["format"] !== "number" || !isId("r", o["id"])) throw new RecordError("damaged", `${RECORD_MARKER} does not parse; it was left alone`);
-    return { id: o["id"], frozen: o["format"] > FORMAT };
+    const marker = parseMarker(text);
+    if (!marker) throw new RecordError("damaged", `${RECORD_MARKER} does not parse; it was left alone`);
+    return { id: marker.id, frozen: marker.format > FORMAT };
   }
   throw new RecordError("damaged", `${RECORD_MARKER} could not be read`);
 }
