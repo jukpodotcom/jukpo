@@ -48,7 +48,7 @@ import { createBackoff } from "./backoff";
 import { createChecks, type CheckOwner } from "./check";
 import { Stopped, type Work } from "./lesson-calls";
 import { createUpkeep } from "./upkeep";
-import { writeLesson, type Kept } from "./writing";
+import { writeLesson, type Kept, type Milestone } from "./writing";
 import type { LessonPreview, Teaching as Teacher } from "../teaching";
 
 /**
@@ -69,6 +69,21 @@ export interface LessonState {
 
 /** Whether the job is at work: writing the lesson, or (a first lesson, kept) writing its first bank. */
 const busy = (state: LessonState | null): boolean => state?.phase === "writing" || state?.step === "questions";
+
+/** What a milestone of the lesson's writing (writing.ts) changes of its job's state. */
+function reached(m: Milestone): Partial<LessonState> {
+  switch (m.kind) {
+    case "preview":
+      return { preview: m.preview };
+    case "status":
+      return { status: m.status };
+    case "saving":
+      return { step: "saving", status: null };
+    case "questions":
+      // A first lesson kept is ready, to be read while its first bank is written.
+      return m.kept ? { phase: "ready", step: "questions", preview: null, status: null } : { step: "questions", status: null };
+  }
+}
 
 export interface Lessons {
   /** An idea's lesson work, or null if none has been started or it was stopped. */
@@ -349,7 +364,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     notify();
     job.done = (async () => {
       try {
-        const outcome = await writeLesson({ teaching: deps.teaching, rules: deps.rules, changed: deps.changed, show: (change) => setState(job, change) }, job, handle, idea);
+        const outcome = await writeLesson({ teaching: deps.teaching, rules: deps.rules, changed: deps.changed, show: (m) => setState(job, reached(m)) }, job, handle, idea);
         if (job.stopped) throw new Stopped();
         jobRetry.clear(idea);
         if (outcome === "split") {
