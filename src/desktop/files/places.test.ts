@@ -172,6 +172,8 @@ describe("moving the record happens at start, before anything opens", () => {
     expect(failed).toMatchObject({ record: current(), problem: null });
     expect(failed.notice).toMatch(/EACCES/);
     expect(failed.notice).not.toContain(root);
+    expect((await saved()).record).toEqual({ path: current(), other: true });
+    expect((await readdir(root)).filter((n) => n.startsWith("."))).toEqual([]);
   });
 
   it("a move with no record to copy (a drive not mounted) makes no new record", async () => {
@@ -189,14 +191,32 @@ describe("moving the record happens at start, before anything opens", () => {
     expect(await readFile(join(userData, "settings.json"), "utf8")).toBe("{ torn");
   });
 
-  it("removes the hidden .Jukpo.copy-* siblings a crashed move left, and nothing else", async () => {
+  it("never removes a folder it did not make, however it is named", async () => {
     const docs = join(root, "Documents");
-    await mkdir(docs);
     await mkdir(join(docs, ".Jukpo.copy-0a1b2c3d", "spaces"), { recursive: true });
-    await mkdir(join(docs, ".Jukpo.copy-nothex"));
-    await mkdir(join(docs, ".other.copy-0a1b2c3d"));
+    await writeFile(join(docs, ".Jukpo.copy-0a1b2c3d", "spaces", "theirs.md"), "keep");
     await move(docs);
-    const names = (await readdir(docs)).sort();
-    expect(names).toEqual([".Jukpo.copy-nothex", ".other.copy-0a1b2c3d", "Jukpo"]);
+    expect((await readdir(docs)).sort()).toEqual([".Jukpo.copy-0a1b2c3d", "Jukpo"]);
+    expect(await readFile(join(docs, ".Jukpo.copy-0a1b2c3d", "spaces", "theirs.md"), "utf8")).toBe("keep");
+  });
+
+  it("removes the copy a crashed move was making, as settings.json recorded it, and forgets it", async () => {
+    const docs = join(root, "Documents");
+    const crashed = join(docs, ".Jukpo.copy-0a1b2c3d");
+    await mkdir(join(crashed, "spaces"), { recursive: true });
+    await writeFile(join(docs, "thesis.txt"), "mine");
+    await settings({ format: 1, record: { path: current(), next: docs, staging: crashed } });
+    expect((await at({})).record).toBe(join(docs, "Jukpo"));
+    expect((await readdir(docs)).sort()).toEqual(["Jukpo", "thesis.txt"]);
+    expect((await saved()).record).toEqual({ path: join(docs, "Jukpo") });
+  });
+
+  it("a crashed copy is removed even when no move is asked for any more", async () => {
+    const crashed = join(root, ".new.copy-0a1b2c3d");
+    await mkdir(crashed);
+    await settings({ format: 1, record: { path: current(), staging: crashed } });
+    expect(await at({})).toMatchObject({ record: current(), problem: null, notice: null });
+    await expect(readdir(crashed)).rejects.toThrow();
+    expect((await saved()).record).toEqual({ path: current() });
   });
 });

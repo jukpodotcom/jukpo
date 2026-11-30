@@ -35,7 +35,8 @@
  * If the move fails (or there is no record yet to move) the current record
  * stays in use and `notice` says why, by a code and fixed words, never a place
  * on this computer (the raw error goes to the main process's log).
- * Hidden `.<name>.copy-*` siblings left by a crashed move are removed at start.
+ * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`) before it is made, so
+ * one left by a crashed move is removed at the next start by that exact place; nothing is removed for its name.
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
@@ -81,16 +82,17 @@ const codeOf = (e: unknown): string => {
 
 const DAMAGED: Problem = { code: "SETTINGS_DAMAGED", message: "settings.json does not parse, or says something unusable about where the record is, so Jukpo does not know where it is; it was left alone. Repair or remove that file in Jukpo's settings folder, then start again" };
 
-/** `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
+/** `record`, if there is one, is an object whose `path`, `next` and `staging`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
 function wellFormed(settings: Settings): boolean {
   const record = settings["record"];
   if (record === undefined) return true;
   if (!isObject(record)) return false;
-  return (["path", "next"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null);
+  return (["path", "next", "staging"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null);
 }
 
 const recordOf = (s: Settings): Settings => (isObject(s["record"]) ? s["record"] : {});
-const withoutNext = (r: Settings): Settings => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "next"));
+/** `r` without `key`; `r` itself when it has none, so a change that removes nothing writes nothing. */
+const without = (key: string) => (r: Settings): Settings => (r[key] === undefined ? r : Object.fromEntries(Object.entries(r).filter(([k]) => k !== key)));
 const absolutePath = (x: unknown): string | null => (typeof x === "string" && isAbsolute(x) ? x : null);
 
 /** Changes the `record` key of settings.json and nothing else; a change that returns the record it was given writes nothing. */
@@ -121,23 +123,22 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
   let current = saved ?? fallback;
   let notice: string | null = null;
 
+  const staging = absolutePath(recordOf(settings)["staging"]);
+  if (staging) await removeStaging(device, staging);
   const next = absolutePath(recordOf(settings)["next"]);
   if (next) {
-    await removeStaleCopies(next);
-    await removeStaleCopies(join(next, "Jukpo"));
     try {
-      const target = await moveRecord(current, next);
-      await changeRecord(device, (record) => ({ ...withoutNext(record), path: target }));
+      const target = await moveRecord(device, current, next);
+      await changeRecord(device, (record) => ({ ...without("next")(record), path: target }));
       saved = target;
       current = target;
     } catch (e) {
       // The raw error names places on this computer: it stays in the main process's log.
       console.warn("The record was not moved:", e);
-      await changeRecord(device, withoutNext);
+      await changeRecord(device, without("next"));
       notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}`;
     }
   }
-  await removeStaleCopies(current);
 
   if (saved) {
     if (!(await exists(saved))) return { device, record: saved, notice, problem: { code: "RECORD_MISSING", message: "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again" } };
@@ -179,19 +180,29 @@ async function signature(dir: string, base = dir): Promise<string[]> {
   return out.sort();
 }
 
-/** Copies `from` to `to` (empty or missing) through a hidden sibling, checked against the original, so `to` is whole or untouched. */
-async function copyInto(from: string, to: string): Promise<void> {
+/**
+ * Copies `from` to `to` (empty or missing) through a hidden sibling, checked against the original, so `to` is whole or
+ * untouched. The sibling is saved as `record.staging` before it is made and removed, with the key, however the copy
+ * ends; a crash in between leaves it for the next start to remove by that exact place.
+ */
+async function copyInto(device: string, from: string, to: string): Promise<void> {
   await mkdir(dirname(to), { recursive: true });
-  const sibling = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
+  const staging = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
+  await changeRecord(device, (record) => ({ ...record, staging }));
   try {
-    await cp(from, sibling, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
-    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(sibling))) throw new Safe("EMISMATCH: the copy does not match the original");
+    await cp(from, staging, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
+    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(staging))) throw new Safe("EMISMATCH: the copy does not match the original");
     if (await exists(to)) await rmdir(to); // empty, so this cannot lose anything
-    await rename(sibling, to);
-  } catch (e) {
-    await rm(sibling, { recursive: true, force: true });
-    throw e;
+    await rename(staging, to);
+  } finally {
+    await removeStaging(device, staging);
   }
+}
+
+/** Removes the hidden sibling a copy was made in (already gone once renamed into place), then forgets it. */
+async function removeStaging(device: string, staging: string): Promise<void> {
+  await rm(staging, { recursive: true, force: true });
+  await changeRecord(device, without("staging"));
 }
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
@@ -237,28 +248,16 @@ async function plan(current: string, chosen: string): Promise<MovePlan> {
 }
 
 /** Makes `chosen` the record by `planRecordMove`, planned again now, just before writing. Returns the folder to use. */
-async function moveRecord(current: string, chosen: string): Promise<string> {
+async function moveRecord(device: string, current: string, chosen: string): Promise<string> {
   const planned = await planRecordMove(current, chosen);
   if (planned.kind === "refuse") throw new Safe(`${planned.code}: ${planned.message}`);
-  if (planned.kind === "copy") await copyInto(resolve(current), planned.where);
+  if (planned.kind === "copy") await copyInto(device, resolve(current), planned.where);
   return planned.where;
-}
-
-/** A crashed move leaves `.<name>.copy-xxxxxxxx` beside the folder it was making; nothing else matches. */
-async function removeStaleCopies(record: string): Promise<void> {
-  const prefix = `.${basename(record)}.copy-`;
-  try {
-    for (const e of await readdir(dirname(record))) {
-      if (e.startsWith(prefix) && /^[0-9a-f]{8}$/.test(e.slice(prefix.length))) await rm(join(dirname(record), e), { recursive: true, force: true });
-    }
-  } catch {
-    // the parent does not exist yet: nothing to clean
-  }
 }
 
 /** Forgets a folder chosen for the next start. */
 export async function cancelRecordFolderRequest(device: string): Promise<void> {
-  await changeRecord(device, (record) => (record["next"] === undefined ? record : withoutNext(record)));
+  await changeRecord(device, without("next"));
 }
 
 /** The folder chosen to be used from the next start, as saved, or null. */
