@@ -1,8 +1,15 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pendingRecordFolder, planRecordMove, requestRecordFolder, resolvePlaces } from "./places";
+
+/** Run just after a move's copy is made, before it is checked: what a sync client could do meanwhile. */
+const afterCopy = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return { ...fs, cp: async (...args: Parameters<typeof fs.cp>) => (await fs.cp(...args), await afterCopy.run?.()) };
+});
 
 let root: string;
 let userData: string;
@@ -11,7 +18,10 @@ beforeEach(async () => {
   userData = join(root, "userData");
   await mkdir(userData);
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+  afterCopy.run = null;
+  await rm(root, { recursive: true, force: true });
+});
 
 const at = (env: Record<string, string>, platform = "linux", home = "/home/u") => resolvePlaces({ env, platform, home, userData });
 const settings = (value: unknown) => writeFile(join(userData, "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
@@ -157,6 +167,15 @@ describe("moving the record happens at start, before anything opens", () => {
     const places = await move(synced);
     expect(places).toMatchObject({ record: current(), problem: null });
     expect(places.notice).toMatch(/ESCAPE/);
+  });
+
+  it("refuses a copy whose text no longer matches the original, even at the same length", async () => {
+    const target = join(root, "new");
+    afterCopy.run = () => writeFile(join(current(), "spaces", "s_x", "note.md"), "MINE");
+    const places = await move(target);
+    expect(places).toMatchObject({ record: current(), problem: null });
+    expect(places.notice).toMatch(/EMISMATCH/);
+    await expect(readdir(target)).rejects.toThrow();
   });
 
   it("copies the record into an empty or missing folder, keeping the old one, and keeps the other settings", async () => {

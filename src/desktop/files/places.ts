@@ -43,8 +43,8 @@
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
-import { cp, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createRecordFiles } from "./files";
 import { changeSettings, readSettings, type Settings } from "./settings";
@@ -193,14 +193,14 @@ const inside = (outer: string, p: string) => {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
 
-/** Every file under `dir` with its size, sorted, apart from the reserved `.tmp`: to check a copy against its original. */
+/** Every file under `dir` with a hash of its content, sorted, apart from the reserved `.tmp`: to check a copy against its original. */
 async function signature(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
     if (dir === base && e.name === ".tmp") continue;
     const full = join(dir, e.name);
     if (e.isDirectory()) out.push(`${relative(base, full)}/`, ...(await signature(full, base)));
-    else out.push(`${relative(base, full)}:${(await stat(full)).size}`);
+    else out.push(`${relative(base, full)}:${createHash("sha256").update(await readFile(full)).digest("hex")}`);
   }
   return out.sort();
 }
