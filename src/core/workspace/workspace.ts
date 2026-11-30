@@ -304,8 +304,8 @@ const DAY = 86_400_000;
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
 
-/** The live Spaces of `entries` the window shows: one held for archive's Undo (`held`) is left out until it is written or undone. */
-const shownOf = (entries: readonly SpaceEntry[], held: Snapshot["pendingArchive"]): SpaceEntry[] => entries.filter((s) => s.status === "live" && s.id !== held?.id);
+/** The live Spaces of `entries` the window shows: one held for archive's Undo or being archived (`hidden`) is left out until it is written or undone. */
+const shownOf = (entries: readonly SpaceEntry[], hidden: (id: SpaceId) => boolean): SpaceEntry[] => entries.filter((s) => s.status === "live" && !hidden(s.id));
 
 /** Each of `entries` as read from one reading, its ideas as they stand at `now` under the record's rules. */
 const spaceReads = (pass: Reading, rules: Rules, entries: readonly SpaceEntry[], now: number): Promise<SpaceRead[]> =>
@@ -394,6 +394,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     grading: grader,
   });
   const stranded = createStrandedWatch();
+  /** Spaces whose archiving is being written: out of every list, as while held, until the read after the write. */
+  const archiving = new Set<SpaceId>();
+  const hiddenBy = (held: Snapshot["pendingArchive"]) => (id: SpaceId) => id === held?.id || archiving.has(id);
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, notesPageHint: !DEFAULT_NOTES.pageHintDismissed, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -423,7 +426,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
-    const spaces = orderSpaces(shownOf(entries, parts.pendingArchive), parts.sidebar.sort);
+    const spaces = orderSpaces(shownOf(entries, hiddenBy(parts.pendingArchive)), parts.sidebar.sort);
     const now = port.clock.now();
     const archive = entries
       .filter((s) => (s.status === "archived" || s.status === "deleted") && s.archivedAt !== null && !s.stillRead)
@@ -503,7 +506,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    */
   const notesOrder = async (r: LearningRecord) => {
     const pass = await lastReading(r);
-    const shown = new Set(shownOf(pass.spaces, state.pendingArchive).map((s) => s.id));
+    const shown = new Set(shownOf(pass.spaces, hiddenBy(state.pendingArchive)).map((s) => s.id));
     return { pass, entries: searchOrder().filter((e) => shown.has(e.id)) };
   };
 
@@ -564,7 +567,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     lastToken = token;
     // Asked of the route as it is now: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const from = state.route;
-    const to = recovered(from, (s) => !live.has(s) || s === state.pendingArchive?.id);
+    const to = recovered(from, (s) => !live.has(s) || hiddenBy(state.pendingArchive)(s));
     const change: Partial<Parts> = {
       ...(to ? { route: to } : {}),
       status: "ready",
@@ -628,10 +631,19 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   async function commitArchive(): Promise<void> {
     const pending = state.pendingArchive;
     if (!pending) return;
+    archiving.add(pending.id);
     set({ pendingArchive: null });
+    await writeArchive(pending.id);
+  }
+
+  /** Writes a Space's archiving; it stays out of the lists meanwhile, and comes back only if the write failed. */
+  async function writeArchive(id: SpaceId): Promise<void> {
+    archiving.add(id);
     // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
-    forgetDrafts(pending.id);
-    await act((r) => r.archiveSpace(pending.id));
+    forgetDrafts(id);
+    await act((r) => r.archiveSpace(id));
+    archiving.delete(id);
+    set({});
   }
 
   /** Starts once: a second call (a remounted window) waits for the first. */
@@ -896,7 +908,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const today = dayAt(now);
       if (!record) return { spaces: [], bridges: [], activity: [], today };
       const pass = await lastReading(record);
-      const states = await spaceReads(pass, record.rules, shownOf(pass.spaces, state.pendingArchive), now);
+      const states = await spaceReads(pass, record.rules, shownOf(pass.spaces, hiddenBy(state.pendingArchive)), now);
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.

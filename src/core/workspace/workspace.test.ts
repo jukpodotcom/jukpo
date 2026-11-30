@@ -1121,6 +1121,20 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
   });
 
+  it("while the archiving is written the Space stays out of the sidebar", async () => {
+    const { w, port } = await started();
+    const id = await named(w, "Chemistry");
+    await w.archiveSpace(id);
+    const writing = port.record.hold("appendText");
+    const committing = w.commitArchive();
+    await writing.reached;
+    expect(titles(w)).toEqual([]);
+    writing.release();
+    await committing;
+    expect(titles(w)).toEqual([]);
+    expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([id]);
+  });
+
   it("archivings that overlap each keep their intent: every one but the last is written, the last is held", async () => {
     const { w, port } = await started();
     const a = await named(w, "A");
