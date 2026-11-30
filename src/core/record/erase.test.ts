@@ -478,6 +478,44 @@ describe("erasure and a Space's lineage", () => {
     expect(await ra.eraseSpace(q)).toEqual([q]);
     expect(await ra.space(p).state()).toEqual(before);
   });
+
+  it("a Space that goes with another is still read if its sibling would change after the first of them is gone, though not after both", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Big" });
+    const one = await ra.space(id).addArea({ title: "One" });
+    const two = await ra.space(id).addArea({ title: "Two" });
+    const idea = await ra.space(id).addIdea(two, { title: "Orig", kind: "fact" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(id).state();
+
+    sim.advance(1000);
+    const [p, q] = (await ra.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // b moves "Two" in the old Space before it sees the split: it ends in P.
+    sim.advance(1000);
+    await rb.space(id).moveArea(two, "first");
+    // a, not having seen the move, renames the idea in Q, merges Q into T, and names it back in T.
+    sim.advance(1000);
+    await ra.space(q).set(idea, { title: "Renamed" });
+    sim.advance(1000);
+    const t = await ra.createSpace({ title: "T" });
+    await ra.mergeSpaces([q], t);
+    sim.advance(1000);
+    await ra.space(t).set(idea, { title: "Orig" });
+    sim.syncAll();
+
+    const titles = async () => (await ra.space(p).state()).areas.flatMap((x) => x.ideas).map((i) => i.title);
+    expect(await titles()).toEqual(["Orig"]);
+    await ra.archiveSpace(t);
+    // T's folder goes first and Q's after it: between the two, Q's rename would show in P.
+    const files = a.record.paths();
+    await expect(a.record.eraseSpace(t)).rejects.toThrow(/^STILL_READ/);
+    await expect(ra.eraseSpace(t)).rejects.toThrow(new RegExp(`still read by ${p}`));
+    expect(a.record.paths()).toEqual(files);
+    expect(await titles()).toEqual(["Orig"]);
+  });
 });
 
 describe("the erase port is a boundary", () => {

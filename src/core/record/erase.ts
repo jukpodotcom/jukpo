@@ -18,8 +18,9 @@
  * A Space reads every log of its lineage, not only those of the Spaces it came from: an edit made on a device that had not
  * yet seen a split can put an area in one part while an idea in it was written to the other part's log. So whether a Space
  * that stays reads a log is judged the one way that matters, its state with and without it, whole (an archived Space's
- * content too, which unarchiving brings back). It is judged under the app's own learning rules, not this device's
- * `rules.json`: the port cannot read the device's files, and the record and the port must decide alike.
+ * content too, which unarchiving brings back), after each folder the erasure removes, since it may stop between two. It is
+ * judged under the app's own learning rules, not this device's `rules.json`: the port cannot read the device's files, and
+ * the record and the port must decide alike.
  *
  * When in doubt it does not erase: a marker whose bytes are not exactly a
  * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
@@ -121,7 +122,10 @@ export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseChe
 export interface ErasePlan {
   /** The folders it erases, in the order the port must be asked: the Space's, then those of its lineage split or merged away into Spaces that go too or are gone. */
   readonly ids: readonly SpaceId[];
-  /** The Spaces that stay yet read the logs of `ids`: what it was split or merged into, then any whose state would change without them. Nothing is erased while there is one. */
+  /**
+   * The Spaces that stay yet read the logs of `ids`: what it was split or merged into, then any whose state would change once
+   * the first of them is gone, or the first two, and so on to all. Nothing is erased while there is one.
+   */
   readonly readers: readonly SpaceId[];
 }
 
@@ -129,8 +133,10 @@ export interface ErasePlan {
  * What erasing `space` would take, from the record's files as they are now: one read of every Space's logs and the markers.
  * Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too or
  * gone; one that is live, archived, waiting, made by a newer Jukpo or without a folder is never taken, and is a reader if
- * its state would change. The logs that stay are folded first in both folds compared, so the two meet every shared thing
- * in the same order and equal states serialise alike.
+ * its state would change. The port removes the folders one at a time and may be stopped between two, so a Space that
+ * stays is judged after each, not only after the last: two folders that cancel out together may not when one is gone.
+ * The logs that stay are folded first in every fold compared, so they meet every shared thing in the same order and equal
+ * states serialise alike.
  */
 export async function erasePlan(files: LogReads, space: SpaceId): Promise<ErasePlan> {
   const gone = new Set((await markerFiles(files)).filter((m) => isMarker(m.space, m.text)).map((m) => m.space));
@@ -161,12 +167,14 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
   }
   const staying = lineage.filter((m) => !ids.includes(m));
   const all = foldOf([...staying, ...ids]);
-  const kept = foldOf(staying);
+  const afterEach = ids.map((_, k) => foldOf([...staying, ...ids.slice(k + 1)]));
   // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be judged
   // now, so it is a reader until it can.
   const readers = staying.filter((m) => {
     const now = whole(all, m, DEFAULT_RULES);
-    return now.status === "waiting" || JSON.stringify(now) !== JSON.stringify(whole(kept, m, DEFAULT_RULES));
+    if (now.status === "waiting") return true;
+    const said = JSON.stringify(now);
+    return afterEach.some((fold) => JSON.stringify(whole(fold, m, DEFAULT_RULES)) !== said);
   });
   return { ids, readers };
 }
