@@ -134,11 +134,8 @@ import { removeAll } from "../device/forget-once";
 import { erasePlan, isMarker, markerFiles } from "./erase";
 import { UNSORTED, view, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
+import { FORMAT, isFrozen, parseMarker, RECORD_MARKER } from "./record-marker";
 import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
-
-/** The record's own marker file, at its root: a folder without one is not a record (the desktop's choice of folder checks it too). */
-export const RECORD_MARKER = "jukpo-record.json";
-const FORMAT = 1;
 
 interface NewSpace {
   title: string;
@@ -293,18 +290,6 @@ async function loadRules(port: Port): Promise<Rules> {
   return parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
 }
 
-/** A marker's text as the record reads it: its format and the record's id, or null if it does not parse. The desktop's choice of folder asks this too, so a folder it uses is one the record opens. */
-export function parseMarker(text: string): { readonly format: number; readonly id: RecordId } | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-  return o && typeof o["format"] === "number" && isId("r", o["id"]) ? { format: o["format"], id: o["id"] } : null;
-}
-
 /**
  * The record's marker (and a `.stignore` keeping `.tmp` from syncing): made once, only on a first run (this device has never
  * written, and the folder is empty); left alone if it does not parse; a newer
@@ -329,7 +314,7 @@ async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordI
     }
     const marker = parseMarker(text);
     if (!marker) throw new RecordError("damaged", `${RECORD_MARKER} does not parse; it was left alone`);
-    return { id: marker.id, frozen: marker.format > FORMAT };
+    return { id: marker.id, frozen: isFrozen(text) };
   }
   throw new RecordError("damaged", `${RECORD_MARKER} could not be read`);
 }

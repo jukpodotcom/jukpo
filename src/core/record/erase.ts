@@ -35,6 +35,10 @@
  * not exactly a marker, say) is not taken along, so nothing is refused once a
  * folder is gone.
  *
+ * Nothing is erased in a record made by a newer Jukpo (its `jukpo-record.json`
+ * says a later format), not even a Space marked already: the record is frozen
+ * there, and the port must not do what the record would not.
+ *
  * What must stay true, and what a caller may rely on:
  * - **The marker comes first.** A crash after it and before the folder is gone
  *   is finished by the next request (the core asks again whenever it reads),
@@ -60,6 +64,7 @@ import { everyFileOfLogs, logFiles, readLines, spaceHome, SPACES_FOLDER, type Lo
 import { view, whole } from "./replay";
 import { isRecordPath } from "./record-path";
 import { DEFAULT_RULES } from "../learning/rules";
+import { isFrozen, RECORD_MARKER } from "./record-marker";
 
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";
@@ -230,6 +235,8 @@ export class EraseRefused extends Error {
 /** The rule: the marker (if the Space may have one), then the folder. */
 export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void> {
   if (!isId("s", space)) throw new EraseRefused("INVALID", space);
+  // The record freezes the same way (record.ts): what a newer Jukpo wrote is not this one's to erase, marked or not.
+  if (isFrozen(await ops.readText(RECORD_MARKER))) throw new EraseRefused("NEWER", space);
   const marker = await ops.readText(markerPath(space));
   if (marker !== null && !isMarker(space, marker)) throw new EraseRefused("MARKER_DAMAGED", space);
   if (marker === null) {

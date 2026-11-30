@@ -687,6 +687,23 @@ describe("when in doubt, nothing is erased", () => {
     expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
   });
 
+  it("the port erases nothing in a record made by a newer Jukpo, marked or not", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    const other = await oneSpace(record, "Other");
+    await record.archiveSpace(id);
+    await record.archiveSpace(other.id);
+    port.record.put(markerPath(other.id), markerText(other.id));
+    const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
+    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+    for (const s of [id, other.id]) {
+      await expect(port.record.eraseSpace(s)).rejects.toThrow(/^NEWER/);
+      expect(folderOf(port.record, s).length).toBeGreaterThan(0);
+    }
+    expect(port.record.text(markerPath(id))).toBeNull();
+  });
+
   it("a record made by a newer Jukpo sweeps nothing and says nothing may be forgotten, whatever its markers say", async () => {
     const port = fakePort();
     const record = await openRecord(port);
