@@ -1,5 +1,5 @@
 /** The window's wording, the one place for it: what each screen says of its own things, in the learning design's words. */
-import type { Intent, Opener } from "../../core";
+import { plural, type Intent, type Opener } from "../../core";
 
 /** The words the window uses for its own things, in one place: the learning design's (Space, area, idea, key point). */
 export const WORDS = {
@@ -27,13 +27,13 @@ const DAY = 86_400_000;
 export function rememberedFor(ms: number): string {
   const days = Math.max(1, Math.round(ms / DAY));
   const [n, unit] = days >= 60 ? [Math.round(days / 30), "month"] : days >= 14 ? [Math.round(days / 7), "week"] : [days, "day"];
-  return `Remembered for ${n} ${unit}${n === 1 ? "" : "s"}`;
+  return `Remembered for ${plural(n, unit)}`;
 }
 
 /** "In progress · 2 cards left": an idea whose lesson was left halfway. */
 export const cardsLeft = (lesson: { cardsRead: number; cards: number }): string => {
   const n = lesson.cards - lesson.cardsRead;
-  return `In progress · ${n} card${n === 1 ? "" : "s"} left`;
+  return `In progress · ${plural(n, "card")} left`;
 };
 
 /** The framing above a lesson's opening problem: why it is there, and that it is not marked. */
@@ -144,7 +144,7 @@ export const WHY_THIS = "Why this?";
 export const PRACTICE = {
   extra: (on: string | null) => `This is practice \u2014 it strengthens the idea.${on ? ` From ${on} an answer here is a recall again.` : ""}`,
   today: "That\u2019s each key point answered for today. Keep going if you like: practice strengthens it, and tomorrow\u2019s first answers are recalls again.",
-  read: (ago: number | null, at: string | null) => `You read this ${ago ? `${ago} minute${ago === 1 ? "" : "s"} ago` : "just now"}, so this is practice.${at ? ` From ${at} it\u2019s a recall again.` : ""}`,
+  read: (ago: number | null, at: string | null) => `You read this ${ago ? `${plural(ago, "minute")} ago` : "just now"}, so this is practice.${at ? ` From ${at} it\u2019s a recall again.` : ""}`,
   reminded: "You were just reminded of this, so this is practice \u2014 it strengthens the idea.",
   guess: "Marked as a guess, so this is practice \u2014 it still strengthens the idea.",
   right: (on: string | null) => `Nicely done${on ? `. From ${on} an answer here is a recall again` : " \u2014 it strengthens the idea"}.`,

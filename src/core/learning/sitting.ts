@@ -48,6 +48,7 @@
  * `itemDone` was told; no number of the learning design is written here (see
  * rules.ts).
  */
+import { plural } from "../counts";
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
 import { ideaIn, type AttemptView, type IdeaView, type SpaceState } from "../record/replay";
 import { practiceOf } from "./bank";
@@ -374,15 +375,13 @@ const PRACTICE_BECAUSE: Partial<Record<NonNullable<AttemptView["why"]>, string>>
 };
 
 /** One practice line: "4 answers were practice, because notes were open just before." The one place the wording is made. */
-const practiceLine = (n: number, because: string): string => `${n} ${n === 1 ? "answer was" : "answers were"} practice, because ${because}.`;
-
-const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+const practiceLine = (n: number, because: string): string => `${plural(n, "answer was", "answers were")} practice, because ${because}.`;
 
 /** How long, as a person says it: "3 weeks", "10 days". */
 function spanWord(days: number): string {
   const d = Math.round(days);
   if (d >= 14) return `${Math.round(d / 7)} weeks`;
-  return `${d} ${plural(d, "day", "days")}`;
+  return plural(d, "day");
 }
 
 /** When something is next ready, as a day word: "tomorrow", "in 3 days". */
@@ -424,10 +423,10 @@ export function closeOf(input: {
   const waiting = [...cold.values()].filter((v) => v.pending).length;
   const unsettled = [...cold.values()].filter((v) => !v.confirmed && !v.pending).length;
   const lead = input.away !== null ? `Back after ${spanWord(input.away)}: you still had` : "You still had";
-  const stuck = settled.length > 0 ? `${lead} ${kept} of ${settled.length} ${plural(settled.length, "point", "points")}.` : null;
+  const stuck = settled.length > 0 ? `${lead} ${kept} of ${plural(settled.length, "point")}.` : null;
   const sentences = [
-    waiting > 0 ? `${waiting} ${plural(waiting, "answer is", "answers are")} still being read; your levels move once ${plural(waiting, "it is", "they are")}.` : null,
-    unsettled > 0 ? `${unsettled} ${plural(unsettled, "answer is", "answers are")} being looked at again: you and the grader read ${plural(unsettled, "it", "them")} differently.` : null,
+    waiting > 0 ? `${plural(waiting, "answer is", "answers are")} still being read; your levels move once ${waiting === 1 ? "it is" : "they are"}.` : null,
+    unsettled > 0 ? `${plural(unsettled, "answer is", "answers are")} being looked at again: you and the grader read ${unsettled === 1 ? "it" : "them"} differently.` : null,
   ].filter((x): x is string => x !== null);
   const pending = sentences.length > 0 ? sentences.join(" ") : null;
 

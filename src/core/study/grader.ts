@@ -49,7 +49,8 @@ import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
-import { NEAR, toModelError, type Models } from "../models/models";
+import { fixedInSettings } from "../models/model-error";
+import { nearSpace, toModelError, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -136,9 +137,6 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
   return [...found.values()].sort((a, b) => a.at - b.at || (a.attempt < b.attempt ? -1 : 1));
 }
 
-/** Failures no other answer or batch would escape: nothing is asked again until the next flush. */
-const DOWN: readonly ModelErrorCode[] = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP"];
-
 type Outcome = "graded" | "bad" | "down" | "save" | "stopped";
 type Failure = NonNullable<GraderState["failed"]>;
 
@@ -175,7 +173,7 @@ export function createGrader(deps: GraderDeps): Grader {
       try {
         if (mine !== generation) return "stopped";
         // A flush's batch is asked for too, but behind an answer just given (which has no work: on screen, first).
-        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => true, distance: () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere) } : undefined);
+        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => true, distance: nearSpace(space, deps) } : undefined);
         call = asked;
         calls.set(asked, automatic);
         set({ ...state, grading: true });
@@ -185,7 +183,8 @@ export function createGrader(deps: GraderDeps): Grader {
         const m = toModelError(e);
         if (m.code === "STOPPED") return "stopped";
         run.failure = { code: m.code, message: m.message };
-        return DOWN.includes(m.code) ? "down" : "bad";
+        // A model only Settings can bring back fails every answer and batch alike: nothing is asked again until the next flush.
+        return fixedInSettings(m.code) ? "down" : "bad";
       } finally {
         if (call) calls.delete(call);
       }

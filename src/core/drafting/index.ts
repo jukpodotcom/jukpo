@@ -148,7 +148,8 @@ export function createDrafting(models: Models): Drafting {
     idea(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;
-      // The second ask is the last: a draft it brings that the size test refuses is a failed call (so the work feed says so), not a draft.
+      // The second ask is the last: a draft it brings that the size test refuses is no draft, and the caller gets INVALID with why
+      // (the model work feed still shows the call answered: the refusal is the task's, not the call's).
       const ask = (refused: readonly string[]) => {
         const read = (t: string) => {
           const got = screenIdea(t, input);

@@ -6,7 +6,7 @@
  * it sits in and what is asked are the core's (`sittings.chosen`). A visit has no length: it runs until the learner
  * stops. It is on a Space's page only, never on Home, and shows nothing when the Space has nothing to do.
  */
-import { useEffect, useState } from "react";
+import { useAsync } from "../../app/useAsync";
 import type { Chosen, Intent, SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { startOffer } from "../../app/words";
@@ -15,16 +15,9 @@ import { useSnapshot, useWorkspace } from "../../app/workspace";
 export function Start({ space }: { space: SpaceId }) {
   const ws = useWorkspace();
   const revision = useSnapshot().revision;
-  const [chosen, setChosen] = useState<Chosen | null | undefined>(undefined);
-
-  // What Start offers, asked again when the record is read again.
-  useEffect(() => {
-    let stale = false;
-    void ws.sittings.chosen(space).then((c) => !stale && setChosen(c));
-    return () => {
-      stale = true;
-    };
-  }, [ws, space, revision]);
+  // What Start offers (undefined until read), asked again when the record is read again.
+  const [read] = useAsync(() => ws.sittings.chosen(space).then((chosen) => ({ chosen })), [ws, space, revision]);
+  const chosen: Chosen | null | undefined = read?.chosen;
 
   // The row keeps its place while what it offers is read, so the page under it (and a scroll being
   // restored) does not jump when it arrives; it goes only once the Space is known to have nothing to do.

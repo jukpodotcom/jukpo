@@ -104,6 +104,19 @@ describe("a practice round's misses in a row", () => {
     expect(w.step().kind).toBe("offer");
   });
 
+  it("count a Partly correct answer as a miss: only Right and Mostly correct are right", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    await w.study.sendTyped("some of it", false);
+    await w.study.next();
+    await w.study.sendTyped("some more of it", false);
+    await w.study.next();
+    await w.release("partly");
+    await w.study.next();
+    expect(w.step().kind).toBe("offer");
+  });
+
   it("are not counted by a grade that lands after the learner has left the idea for another session of it", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);

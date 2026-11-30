@@ -21,3 +21,16 @@ export function toModelError(e: unknown): ModelError {
   const code = MODEL_ERROR_CODES.find((c) => c === found?.[1]);
   return code ? new ModelError(code, found?.[2] ?? text) : new ModelError("FAILED", text);
 }
+
+/**
+ * Whether a code means no model will answer until the learner changes something in Settings › Model (none chosen, a
+ * provider off, not installed, signed out, needing setup): the grader stops asking until the next flush, and the
+ * screens link to Settings. Every code is decided here, so a code added to the port must be.
+ */
+const IN_SETTINGS: Readonly<Record<ModelErrorCode, boolean>> = {
+  NO_MODEL: true, OFF: true, NOT_INSTALLED: true, SIGNED_OUT: true, NEEDS_SETUP: true,
+  STOPPED: false, TIMEOUT: false, INVALID: false, FAILED: false,
+};
+
+/** Any work error's code (a model's, or the record's own): true only for a model that Settings › Model can bring back. */
+export const fixedInSettings = (code: string): boolean => IN_SETTINGS[code as ModelErrorCode] === true;

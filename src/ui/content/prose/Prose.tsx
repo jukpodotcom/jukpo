@@ -18,6 +18,7 @@
  */
 import { StickyNote } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useAsync } from "../../app/useAsync";
 import { MAX_TEX, loadKatex, renderMath } from "../katex";
 import type { HighlightPlace } from "../../../core";
 import { highlightPiece, notText } from "../selection";
@@ -126,16 +127,13 @@ function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] 
 function Maths({ tex, display }: { tex: string; display: boolean }) {
   const el = useRef<HTMLSpanElement>(null);
   const [drawn, setDrawn] = useState(false);
+  const tooLong = tex.length > MAX_TEX;
+  const [katex] = useAsync(() => (tooLong ? Promise.resolve(null) : loadKatex()), [tooLong]);
   useEffect(() => {
-    if (tex.length > MAX_TEX) return;
-    let live = true;
-    void loadKatex().then((k) => {
-      if (!live || !el.current) return;
-      renderMath(k, tex, el.current, display);
-      setDrawn(true);
-    }, () => undefined);
-    return () => { live = false; };
-  }, [tex, display]);
+    if (!katex || tooLong || !el.current) return;
+    renderMath(katex, tex, el.current, display);
+    setDrawn(true);
+  }, [katex, tooLong, tex, display]);
   // KaTeX writes into `el`, which React never gives children, so what it draws and what React keeps do not meet.
   return (
     <span data-testid={display ? "math-block" : "math"} data-drawn={drawn} data-tex={tex} className={display ? "block overflow-x-auto py-1 text-center" : "inline-block max-w-full align-middle"}>
@@ -148,12 +146,7 @@ function Maths({ tex, display }: { tex: string; display: boolean }) {
 /** A code block: plain at once, coloured when its language's highlighter arrives. */
 function Code({ lang, code }: { lang: string; code: string }) {
   const key = `${lang}\n${code}`;
-  const [done, setDone] = useState<{ key: string; runs: readonly { text: string; cls: string }[] | null } | null>(null);
-  useEffect(() => {
-    let live = true;
-    void import("./highlight").then((h) => h.highlight(code, lang)).then((runs) => { if (live) setDone({ key, runs }); }, () => undefined);
-    return () => { live = false; };
-  }, [key, code, lang]);
+  const [done] = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)).then((runs) => ({ key, runs })), [key]);
   const runs = done?.key === key ? done.runs : null;
   return (
     <pre data-testid="code-block" data-lang={lang} tabIndex={0} aria-label={lang === "" ? "Code" : `Code, ${lang}`} className="overflow-x-auto rounded-row border border-line bg-recessed p-3 font-mono text-small leading-[1.5]">
@@ -175,13 +168,11 @@ function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
 
 function Drawn({ source }: { source: string }) {
   // What came back is kept with the source it was drawn for, and shown only for that source: a new source shows loading, never the last one's picture.
-  const [done, setDone] = useState<{ source: string; result: { svg: string } | "failed" } | null>(null);
   const theme = useTheme();
-  useEffect(() => {
-    let live = true;
-    void import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => { if (live) setDone({ source, result: { svg } }); }, () => { if (live) setDone({ source, result: "failed" }); });
-    return () => { live = false; };
-  }, [source, theme]);
+  const [done] = useAsync(
+    () => import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => ({ source, result: { svg } as { svg: string } | "failed" }), () => ({ source, result: "failed" as const })),
+    [source, theme],
+  );
   const state = done?.source === source ? done.result : null;
   if (state === "failed") {
     return (

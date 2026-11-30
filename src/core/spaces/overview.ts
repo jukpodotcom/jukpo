@@ -13,7 +13,7 @@
  */
 import { shortlist } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";
-import { NEAR } from "../models/models";
+import { nearSpace } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED } from "../record/replay";
 import type { WorkStore } from "./jobs";
@@ -25,8 +25,7 @@ export interface Overview extends Pick<SpaceWorkApi, "ensureOverview"> {
 }
 
 export function createOverview(store: WorkStore, deps: WorkDeps): Overview {
-  /** How near a Space's work is: in the Space on screen, or elsewhere. */
-  const distance = (space: SpaceId) => () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere);
+  const distance = (space: SpaceId) => nearSpace(space, deps);
 
   return {
     /** The Space's big picture, drafted and written once: asked for (part of making the Space, a Start), or prepared ahead (`ahead`: its page opened). */

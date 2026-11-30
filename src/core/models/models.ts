@@ -50,9 +50,9 @@ import { createActivity, type Activity, type CallProgress, type CallTrack, type 
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
-import { createScheduler, NEAR, type CallRequest, type Work } from "./scheduler";
+import { createScheduler, NEAR, nearSpace, type CallRequest, type Work } from "./scheduler";
 
-export { ModelError, toModelError, NEAR };
+export { ModelError, toModelError, NEAR, nearSpace };
 export type { Work };
 
 export interface AskOptions<T = string> {

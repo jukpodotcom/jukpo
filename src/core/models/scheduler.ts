@@ -51,6 +51,9 @@ export interface Work {
 /** How far work is from where the learner is: on the idea on screen, in the Space on screen, or elsewhere. */
 export const NEAR = { idea: 0, space: 1, elsewhere: 2 } as const;
 
+/** How near work for `space` is, read at each turn: in the Space on screen (`shown`; with no way to tell, every Space counts as on screen), or elsewhere. */
+export const nearSpace = (space: string, on: { shown?(): string | null }) => (): number => (!on.shown || on.shown() === space ? NEAR.space : NEAR.elsewhere);
+
 /** What a call asks for: the provider it runs on, and the work it belongs to (none: asked for, on what is on screen). */
 export interface CallRequest {
   readonly provider: ProviderId;
