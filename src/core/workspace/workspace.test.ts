@@ -569,14 +569,25 @@ describe("a lesson the learner started finishes wherever they go", () => {
 });
 
 describe("notes", () => {
-  async function withNotes(port: FakePort = fakePort()) {
+  async function withNotes(port: FakePort = fakePort(), lesson = false) {
     const { w } = await started(port);
     const id = await named(w, "Stoicism");
     const handle = (await openRecord(port)).space(id);
     const area = (await handle.state()).areas[0]!.id as AreaId;
     const idea = await handle.addIdea(area, { title: "Dichotomy", kind: "concept" });
+    // A kept lesson: the tutor, which works from it, is offered on the idea's page.
+    if (lesson) await handle.setLesson(idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [await handle.addKeyPoint(idea, "A point")] }], by: { provider: "claude-code", model: "m" } });
     await w.refresh();
     return { w, port, id, idea };
+  }
+
+  /** The idea's page open, its session at the head, with a tutor's reply asked for. */
+  async function tutorReply(t: Awaited<ReturnType<typeof withNotes>>) {
+    const script = t.port.models.script;
+    t.port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
+    t.w.go({ page: "idea", space: t.id, idea: t.idea as never });
+    await until(() => t.w.study.state()?.step.kind === "head");
+    await t.w.tutor.explain(t.id, t.idea as never);
   }
 
   it("the panel starts closed, and its open state and width are remembered on this device", async () => {
@@ -601,12 +612,10 @@ describe("notes", () => {
   });
 
   it("a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it goes", async () => {
-    const { w, port, id, idea } = await withNotes();
-    const script = port.models.script;
-    port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
+    const t = await withNotes(fakePort(), true);
+    const { w, port, id, idea } = t;
     expect(w.recentRead(id, idea)).toBeNull();
-    w.go({ page: "idea", space: id, idea: idea as never });
-    await w.tutor.explain(id, idea as never);
+    await tutorReply(t);
     expect(w.recentRead(id, idea)).toMatchObject({ open: true });
     port.time.now += 20 * 60_000;
     expect(w.recentRead(id, idea)).toMatchObject({ open: true });
@@ -617,12 +626,17 @@ describe("notes", () => {
     expect(w.recentRead(id, idea)).toBeNull();
   });
 
+  it("a tutor's reply the page does not offer the tutor beside (as after Explain it) is not on screen, so not read", async () => {
+    const t = await withNotes();
+    await tutorReply(t);
+    expect(t.w.study.state()?.tutor).toBe(false);
+    expect(t.w.recentRead(t.id, t.idea)).toBeNull();
+  });
+
   it("sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no longer read", async () => {
-    const { w, port, id, idea } = await withNotes();
-    const script = port.models.script;
-    port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
-    w.go({ page: "idea", space: id, idea: idea as never });
-    await w.tutor.explain(id, idea as never);
+    const t = await withNotes(fakePort(), true);
+    const { w, port, id, idea } = t;
+    await tutorReply(t);
     expect(w.recentRead(id, idea)).toMatchObject({ open: true });
     await (await openRecord(port)).archiveSpace(id);
     await w.refresh();

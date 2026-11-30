@@ -409,13 +409,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const spaceViews = createSpaceViews(notesDevice);
   // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
   // A reply asked for finishes and is kept when the learner leaves its idea's page (they find it there when they come back), so it is
-  // on screen only while that page is.
+  // on screen only while that page is, and only while its session offers the tutor (`IdeaSession.tutor`, what the page draws it by:
+  // Explain it, for one, hides it).
   let tutorShown: IdeaId | null = null;
   const tutorRead = (idea: IdeaId, shown: boolean) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), shown, port.clock.now()) }));
   const showTutor = () => {
     const reply = tutor.state();
     const route = state.route;
-    const idea = reply && reply.text !== "" && route.page === "idea" && route.idea === reply.idea ? reply.idea : null;
+    const session = study.state();
+    const idea = reply && reply.text !== "" && route.page === "idea" && route.idea === reply.idea && session?.idea === reply.idea && session.tutor ? reply.idea : null;
     if (idea === tutorShown) return;
     if (tutorShown) tutorRead(tutorShown, false);
     tutorShown = idea;
@@ -423,6 +425,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     void study.retag();
   };
   tutor.subscribe(showTutor);
+  study.subscribe(showTutor);
   let writes: Promise<void> = Promise.resolve();
   let starting: Promise<void> | null = null;
 
