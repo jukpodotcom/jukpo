@@ -139,12 +139,13 @@ type TypedAsk = Asked & { readonly form: "typed"; readonly question: TypedQuesti
 /**
  * One question being asked, and, once it is answered, what came of it, by the question's `form` (the question's own, to narrow
  * by). "asking", then "answered" (a typed one from the moment it is sent, its grade drawn in as it lands); only a typed one is
- * ever "marking": sent, written, and no model could grade it now, so the learner ticks what its words said.
+ * ever "marking": sent, written, and no model could grade it now, so the learner ticks what its words said. A tap or fill
+ * question has its code-checked result exactly when it is answered.
  */
 export type Ask =
   /** A tap question, laid out once for this showing. */
-  | (Asked & { readonly form: "tap"; readonly question: TapQuestion; readonly layout: TapLayout; readonly stage: "asking" | "answered"; readonly tap: TapResult | null })
-  | (Asked & { readonly form: "fill"; readonly question: FillQuestion; readonly stage: "asking" | "answered"; readonly fill: FillResult | null })
+  | (Asked & { readonly form: "tap"; readonly question: TapQuestion; readonly layout: TapLayout } & ({ readonly stage: "asking"; readonly tap: null } | { readonly stage: "answered"; readonly tap: TapResult }))
+  | (Asked & { readonly form: "fill"; readonly question: FillQuestion } & ({ readonly stage: "asking"; readonly fill: null } | { readonly stage: "answered"; readonly fill: FillResult }))
   | (TypedAsk & { readonly stage: "asking" | "answered" })
   | (TypedAsk & { readonly stage: "marking"; readonly sent: string; readonly attempt: EventId });
 
