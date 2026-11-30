@@ -13,8 +13,7 @@
  * only ever moved at the next start (places.ts); the answer's folders are for
  * display (with the home folder written "~").
  */
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, ExportFile, PlanId, Platform, ShellPort, StorageInfo } from "../core/port";
@@ -105,33 +104,33 @@ export function createShell(host: ShellHost): ShellPort {
       if (problem !== null) throw new Error(`EINVAL: ${problem}`);
       const chosen = await host.pickFolder("Choose where to put the exported notes");
       if (chosen === null) return null;
-      // Written into a folder of its own that is not the result, then renamed to the name asked for (numbered if that is taken): a
-      // failure half-way leaves nothing, and what was already there is never touched.
-      const staging = join(chosen, `.jukpo-export-${randomUUID()}`);
+      // The folder is made by an exclusive mkdir, which fails on a name that is taken (the next is numbered), and every file
+      // by an exclusive write: no look first that could be stale, so what was already there is never touched or replaced.
+      // A failure half-way removes the folder made, which is this export's alone.
+      let made: string | null = null;
       let at = folder;
       try {
-        await mkdir(staging);
-        const made = new Set<string>();
+        for (let n = 1; made === null; n++) {
+          const name = join(chosen, n === 1 ? folder : `${folder} ${n}`);
+          made = await mkdir(name).then(() => name, (e: NodeJS.ErrnoException) => {
+            if (e.code === "EEXIST") return null;
+            throw e;
+          });
+        }
+        const inner = new Set<string>();
         for (const f of files) {
           at = `${folder}/${f.name}`;
           const parts = f.name.split("/");
           // One folder of the export at most (checked above), made once.
-          if (parts.length === 2 && !made.has(parts[0]!)) {
-            await mkdir(join(staging, parts[0]!));
-            made.add(parts[0]!);
+          if (parts.length === 2 && !inner.has(parts[0]!)) {
+            await mkdir(join(made, parts[0]!));
+            inner.add(parts[0]!);
           }
-          await writeFile(join(staging, ...parts), f.text, { flag: "wx" });
+          await writeFile(join(made, ...parts), f.text, { flag: "wx" });
         }
-        at = folder;
-        for (let n = 1; ; n++) {
-          const name = n === 1 ? folder : `${folder} ${n}`;
-          const taken = await stat(join(chosen, name)).then(() => true, () => false);
-          if (taken) continue;
-          await rename(staging, join(chosen, name));
-          return display(join(chosen, name), home);
-        }
+        return display(made, home);
       } catch (e) {
-        await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+        if (made !== null) await rm(made, { recursive: true, force: true }).catch(() => undefined);
         // Only a code and a name relative to the export reach the screen, never a place on this computer.
         const code = (e as NodeJS.ErrnoException).code;
         // eslint-disable-next-line preserve-caught-error -- the cause names a place on this computer, which must not cross
