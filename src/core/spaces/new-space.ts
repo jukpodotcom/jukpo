@@ -12,7 +12,7 @@
 import type { Drafting } from "../drafting";
 import { sameKey } from "../record/names";
 import type { SpaceId } from "../ids";
-import { workError } from "../learner-message";
+import { learnerMessage, workError } from "../learner-message";
 import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
 import type { Models } from "../models/models";
@@ -126,7 +126,9 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       const here = store.state().newSpace.open;
       epoch++;
       set({ newSpace: NO_NEW_SPACE });
-      await deps.changed();
+      // Saved: the Space is the learner's whatever the listing after does. One that fails is said, and the Space is still landed on
+      // and its big picture started (the sidebar lists it at the next read).
+      await deps.changed().catch((e: unknown) => set({ notice: learnerMessage(e) }));
       void ensureOverview(id);
       return { id, here };
     } catch (e) {

@@ -809,6 +809,19 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(models.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({ asked: true, outcome: { kind: "done" } });
   });
 
+  it("a Space saved whose listing then fails is still the learner's: it is landed on, its big picture is started, and the failure is said", async () => {
+    const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
+    const work = createSpaceWork({ models: w.models, drafting: createDrafting(w.models), random: w.port.random, record: () => w.record, changed: async () => { throw new Error("the disk went away"); } });
+    work.openNewSpace();
+    await w.settle();
+    work.setGoal("photosynthesis");
+    const made = await work.startNewSpace();
+    expect(made).toMatchObject({ here: true });
+    expect(work.state().notice).not.toBeNull();
+    for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
+    expect(await w.record.space(made!.id).overview()).toBe(WORDS);
+  });
+
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
     const second = createSpaceWork({ models: createModels(w.port.models, TASKS), drafting: createDrafting(createModels(w.port.models, TASKS)), random: w.port.random, record: () => w.record, changed: async () => {} });
