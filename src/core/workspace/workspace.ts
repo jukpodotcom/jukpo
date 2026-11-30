@@ -225,8 +225,11 @@ export interface Workspace {
   /** The Space's big picture, as the model wrote it (Markdown for the prose renderer), or null while it has none or it cannot be read. */
   readOverview(id: SpaceId): Promise<string | null>;
   readHome(): Promise<HomeView>;
-  /** All notes: the Spaces, from the one reading (each Space's notes are its notebook's). */
-  readNotesPage(): Promise<NotesPageRead>;
+  /**
+   * All notes: the Spaces, from the one reading (each Space's notes are its notebook's). Null until the window has first read
+   * the record: its Spaces are not known yet, which is not the same as no notes.
+   */
+  readNotesPage(): Promise<NotesPageRead | null>;
   /** All notes' first-visit line is dismissed, for good on this device. */
   dismissNotesPageHint(): void;
   /** "Start the recall" on a due note: the idea's page, at practice (its key points that are ready come first). */
@@ -541,10 +544,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     for (const s of all) if (s.status !== "live") forgetDrafts(s.id);
     for (const id of before) if (!all.some((s) => s.id === id)) forgetDrafts(id);
     spaceViews.keepSpaces([...live]);
-    // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
+    // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is named for
+    // the learner's day, as Home and History say it.
     notebooks.keepSpaces(
       live,
-      async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayOf(port.clock.now()))),
+      async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayAt(port.clock.now()))),
       (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
       (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
     );
@@ -844,6 +848,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       return { spaces: states, bridges, activity: await pass.activity(), today };
     },
     async readNotesPage() {
+      // The page lists the Spaces in the sidebar's order, which is known only once the window has read them.
+      if (state.status === "loading") return null;
       if (!record) return { spaces: [] };
       const { pass, entries } = await notesOrder(record);
       return { spaces: await spaceReads(pass, record.rules, entries, port.clock.now()) };

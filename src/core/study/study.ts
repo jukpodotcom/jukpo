@@ -658,49 +658,56 @@ export function createStudy(deps: StudyDeps): Study {
       settle();
     }),
 
-    next: () => once(async (c) => {
-      const step = c.s.step;
-      if (step.kind === "card") {
-        // A check on screen is answered before Next (none: at once); the card's next check comes before the next card.
-        if (step.ask && step.ask.stage !== "answered") return;
-        if (step.ask && step.more > 0) return nextCheck(c.g, step);
-      }
-      // In the lesson, reading says where Next goes: the next card, an owed check, the end of the cards, or a wait.
-      if (step.kind === "opener" || step.kind === "card") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
-      if (step.kind === "explain") {
-        if (step.ask.stage !== "answered") return;
-        deps.reads.hide(c.s.idea);
-        const lesson = c.w.lesson;
-        if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
-        publish(c.g, { guess: "" });
-        // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
-        // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
-        c.w.recall = { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id };
-        return recallNext(c.g);
-      }
-      if (step.kind === "recall") return recallNext(c.g);
-      if (step.kind === "end") return toHeadNow(c.g);
-      if (step.kind === "practice") {
-        // Misses in a row: the lesson is offered, not forced (a sitting has its own re-teach, and offers nothing here).
-        if (c.w.round.offer && !c.s.sitting) {
-          const r = await read();
-          if (!live(c.g) || !r) return;
-          setStep(c.g, { kind: "offer", missed: c.w.round.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
-          return;
+    async next() {
+      // As at startCards: a settling under way has let go of the reading as written but not yet put the kept lesson on screen.
+      // A press on the lesson as written waits for it and is taken on what it put there, so it is not lost between the two;
+      // any other press is taken at once.
+      const on = screen.session?.step;
+      if ((on?.kind === "opener" || on?.kind === "card") && on.draft) await walk.settled();
+      await once(async (c) => {
+        const step = c.s.step;
+        if (step.kind === "card") {
+          // A check on screen is answered before Next (none: at once); the card's next check comes before the next card.
+          if (step.ask && step.ask.stage !== "answered") return;
+          if (step.ask && step.more > 0) return nextCheck(c.g, step);
         }
-        return askNext(c);
-      }
-      if (step.kind === "know") return nextKnow(c, step);
-      if (step.kind === "reading") {
-        deps.reads.hide(c.s.idea);
-        return toHeadNow(c.g);
-      }
-      // "Keep practising": the round goes on, and the offer comes again only after as many misses again.
-      if (step.kind === "offer") {
-        c.w.round.keepOn();
-        return askNext(c);
-      }
-    }),
+        // In the lesson, reading says where Next goes: the next card, an owed check, the end of the cards, or a wait.
+        if (step.kind === "opener" || step.kind === "card") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
+        if (step.kind === "explain") {
+          if (step.ask.stage !== "answered") return;
+          deps.reads.hide(c.s.idea);
+          const lesson = c.w.lesson;
+          if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
+          publish(c.g, { guess: "" });
+          // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
+          // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
+          c.w.recall = { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id };
+          return recallNext(c.g);
+        }
+        if (step.kind === "recall") return recallNext(c.g);
+        if (step.kind === "end") return toHeadNow(c.g);
+        if (step.kind === "practice") {
+          // Misses in a row: the lesson is offered, not forced (a sitting has its own re-teach, and offers nothing here).
+          if (c.w.round.offer && !c.s.sitting) {
+            const r = await read();
+            if (!live(c.g) || !r) return;
+            setStep(c.g, { kind: "offer", missed: c.w.round.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
+            return;
+          }
+          return askNext(c);
+        }
+        if (step.kind === "know") return nextKnow(c, step);
+        if (step.kind === "reading") {
+          deps.reads.hide(c.s.idea);
+          return toHeadNow(c.g);
+        }
+        // "Keep practising": the round goes on, and the offer comes again only after as many misses again.
+        if (step.kind === "offer") {
+          c.w.round.keepOn();
+          return askNext(c);
+        }
+      });
+    },
 
     recordChanged: () => intent(async (c) => {
       // "I already know this" waited for its unseen case: once it is written, the notice says so.

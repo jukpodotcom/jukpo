@@ -162,6 +162,14 @@ describe("settling, at each place the learner can be", () => {
     expect(none.settle(IDEA, { kind: "writing" }, lesson)!.owe(() => false)).toEqual({ to: "explain" });
   });
 
+  it("Next on a card once the lesson is kept, before the news of it is in, is not lost: the reading settles at the card after, and a second press passes no card unseen", () => {
+    const r = readTo(1);
+    expect(r.next(IDEA, at(draftCard(1), { job: READY }))).toEqual({ to: "stay" });
+    expect(r.next(IDEA, at(draftCard(1), { job: READY }))).toEqual({ to: "stay" });
+    const s = r.settle(IDEA, draftCard(1), kept())!;
+    expect(s.read).toEqual([0, 1]);
+    expect(s.owe(() => false)).toMatchObject({ to: "card", index: 2, owed: null, read: true, check: true });
+  });
 });
 
 describe("the kept lesson", () => {
