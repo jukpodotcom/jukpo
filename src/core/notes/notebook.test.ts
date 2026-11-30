@@ -68,6 +68,24 @@ describe("a Space's notebook", () => {
     expect(t.nb.unsaved()).toBe(false);
   });
 
+  it("a note with Windows line ends keeps them: showing it is no edit, and an edit writes back only what was typed", async () => {
+    const t = await setup();
+    const crlf = "# Stoicism\r\n\r\nline one\r\nline two\r\n";
+    t.port.record.put(t.path("space"), crlf);
+    await t.nb.refresh();
+    const writes = () => t.port.record.calls.filter((x) => x.op === "write" && x.path === t.path("space")).length;
+    const before = writes();
+    expect(t.card("space")).toMatchObject({ text: crlf, save: "saved", firstLine: "line one" });
+    // The editor handing back the text as it was read (an undo with nothing to undo) leaves nothing to save.
+    t.nb.edit("space", crlf);
+    await t.nb.saveAll();
+    expect(t.card("space").save).toBe("saved");
+    expect(writes()).toBe(before);
+    t.nb.edit("space", `${crlf}x`);
+    await t.nb.save("space");
+    expect(t.port.record.text(t.path("space"))).toBe(`${crlf}x`);
+  });
+
   it("a file changed underneath is never overwritten: the learner's text stays and the choice is theirs", async () => {
     const t = await setup();
     await t.nb.add(t.a);
