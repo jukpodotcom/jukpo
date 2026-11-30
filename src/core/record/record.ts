@@ -46,13 +46,20 @@
  *   paths, and never decides where a new sibling goes beyond "first", "last"
  *   or "after this one";
  * - sync: other devices' events arrive as files; reads fold in what changed.
- *   There are no conflicts for a caller to handle: concurrent edits resolve to
- *   a valid Space by replay's rules (replay.ts), so no edit method can fail
- *   because of what another device did;
+ *   Replay converges: whatever order events arrive in, every device folds them
+ *   into the same valid Space by replay's rules (replay.ts), so there are no
+ *   conflicts for a caller to merge. That is not a promise that every intent
+ *   lands: a change worked out from what a Space held (a split of these areas,
+ *   an order of this list) throws `RecordError("stale")` and writes nothing if
+ *   another device has changed that since, and a change to a Space another
+ *   device archived, deleted, split or merged away is refused once this device
+ *   has read that (below);
  * - which files may be written and how: logs are only appended, generated
- *   content is written once under its hash, and the only file written again is a
- *   note, only if unchanged since it was read (the port gives the core no other
- *   way: port.ts);
+ *   content is written once under its hash, and a note is written again only
+ *   if unchanged since it was read (the port gives the core no other way:
+ *   port.ts). One repair is the exception: a generated file whose bytes do not
+ *   match its name is set aside and replaced by the right bytes, only while it
+ *   is still exactly that file (content.ts);
  * - identity: this device's id, and the notice that it changed (a copied device
  *   folder, a clone writing as this device);
  * - erasure: which folders "Delete forever" takes (the Space's, and those of
@@ -68,10 +75,12 @@
  *
  * What a caller may rely on: nothing here throws for a missing, torn or
  * unreadable part of the record (such lines and files are skipped, and never
- * overwritten); a Space that cannot be changed (deleted, retired, waiting for its
- * first event, or made by a newer Jukpo) says so in its state, and its edits
- * throw `RecordError("read-only")`; a record whose marker is damaged does not
- * open (`RecordError("damaged")`) and nothing is written to it.
+ * overwritten but by that repair); a Space that cannot be changed (archived,
+ * deleted, retired, waiting for its first event, or made by a newer Jukpo)
+ * says so in its state, and its edits, splits and merges throw
+ * `RecordError("read-only")` (`"not-found"` while it waits); a record whose
+ * marker is damaged does not open (`RecordError("damaged")`) and nothing is
+ * written to it.
  *
  * Design it twice
  * ---------------
