@@ -327,7 +327,7 @@ interface ReadContext {
   readonly contexts: readonly string[];
   /** Contexts that other questions of the idea already use. */
   readonly used: readonly string[];
-  /** Prompts the point already has. */
+  /** Prompts no question may repeat: those the idea already has, and a refill's withdrawn ones. */
   readonly prompts: readonly string[];
   /** Kinds each key point already has (a refill): they count toward the cap. */
   readonly kinds?: ReadonlyMap<KeyPointId, readonly string[]>;
@@ -502,7 +502,7 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => p.have.prompts), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: 0, wholes: 0 } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => [...p.have.prompts, ...(p.replaces ? [p.replaces.prompt] : [])]), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: 0, wholes: 0 } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
