@@ -272,6 +272,7 @@ export const WAITING = {
   sittingPlanning: "Getting ready… choosing what to look at today, a few seconds.",
   sittingChoosing: "Choosing a question… a moment.",
   sittingOpening: "Opening the lesson… a moment.",
+  sittingClosing: "Closing the sitting… a moment.",
 } as const;
 
 /**

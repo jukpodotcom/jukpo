@@ -25,8 +25,9 @@
  * - no intent throws: a failure is `state().error`, and what was answered is
  *   in the record;
  * - Stop ends the sitting with its close at any point, and nothing the learner
- *   did is lost; the next Start plans again from the record, and goes on with
- *   the half-read lesson;
+ *   did is lost; a close that cannot be read is `error` on the closing step, and
+ *   Try again or Stop reads it again; the next Start plans again from the record,
+ *   and goes on with the half-read lesson;
  * - an intent made after the sitting ended does nothing.
  */
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
@@ -60,6 +61,8 @@ type SittingStep =
   | { readonly kind: "lesson"; readonly idea: string; readonly continued: boolean; readonly recap: string | null }
   /** A full visit is done: Keep going (what `more` offers) or Finish (Stop). */
   | { readonly kind: "everything"; readonly more: More; readonly note: string | null }
+  /** Stop was pressed: the close is being read. If it cannot be, `error` says so, and Try again (or Stop) reads it again. */
+  | { readonly kind: "closing" }
   | { readonly kind: "close"; readonly close: Close };
 
 /** One of the sitting's steps, for its rail: the idea session's own plan is the one `here`'s steps. */
@@ -176,7 +179,8 @@ interface Running {
   item: Item | null;
   /** The lesson item has begun (its first step has shown), so a return to the head means it is over. */
   lessonShown: boolean;
-  closing: boolean;
+  /** Where the close is: not asked for (null), being read, failed to read (Try again or Stop reads it again), or shown. */
+  closing: "reading" | "failed" | "shown" | null;
   /** A press that moves the visit on (Next, Keep going) is under way: a second press is not a second one. */
   busy: boolean;
 }
@@ -201,10 +205,10 @@ export function createSittings(deps: SittingsDeps): Sittings {
   };
   const live = (g: number): boolean => run !== null && run.gen === g;
   /** Live, and not closing: nothing may replace the close, or a step after Stop. */
-  const going = (g: number): boolean => live(g) && run!.closing === false;
+  const going = (g: number): boolean => live(g) && run!.closing === null;
   /** A Stop (or the page being left) came while a step was being opened: what it opened is ended again. */
   const endedMeanwhile = async (g: number): Promise<void> => {
-    if (run === null || (run.gen === g && run.closing)) await deps.study.leave();
+    if (run === null || (run.gen === g && run.closing !== null)) await deps.study.leave();
   };
   const spaceOf = (id: SpaceId) => deps.record()?.space(id) ?? null;
 
@@ -333,17 +337,33 @@ export function createSittings(deps: SittingsDeps): Sittings {
     return closeOf({ id: r.id, state: got.state, before: r.before, after: got.learning, now: deps.now(), away: r.away });
   };
 
+  /**
+   * Stop: what was on screen ends and the close is read and shown. A close that could not be read is the sitting's error, and
+   * this, called again (Try again, or Stop), reads it again; a close being read or shown is not read twice.
+   */
   const finish = async (g: number): Promise<void> => {
     const r = run;
-    if (!r || !live(g) || r.closing) return;
-    r.closing = true;
-    r.item = null;
-    // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts, asked for, and the learner does not wait for it.
-    await deps.study.leave();
-    if (!live(g)) return;
-    const close = await closeNow(r);
-    if (!live(g)) return;
-    publish({ step: { kind: "close", close }, error: null, plan: begun(null) });
+    if (!r || !live(g) || r.closing === "reading" || r.closing === "shown") return;
+    const first = r.closing === null;
+    r.closing = "reading";
+    try {
+      if (first) {
+        r.item = null;
+        publish({ step: { kind: "closing" }, error: null, plan: begun(null) });
+        // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts, asked for, and the learner does not wait for it.
+        await deps.study.leave();
+        if (!live(g)) return;
+      } else publish({ error: null });
+      const close = await closeNow(r);
+      if (!live(g)) return;
+      r.closing = "shown";
+      publish({ step: { kind: "close", close }, error: null });
+    } catch (e) {
+      if (!live(g)) return;
+      r.closing = "failed";
+      publish({ error: learnerMessage(e) });
+      return;
+    }
     void deps.grading.flush(r.space).then(async () => {
       if (!live(g)) return;
       const later = await closeNow(r);
@@ -357,7 +377,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const r = run;
     const item = r?.item;
     const s = deps.study.state();
-    if (!r || r.closing || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
+    if (!r || r.closing !== null || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
     const step = s.step;
     if (step.kind === "head") {
       // The lesson is over (its wrap-up done, or reported): the visit goes on, and the idea is not offered again in it.
@@ -443,7 +463,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           request: { intent },
           before: found.learning, away: awayFor(found.state, rules, now), dayStart: dayStartOf(now), overviewToShow: false,
           progress: newProgress(),
-          item: null, lessonShown: false, closing: false, busy: false,
+          item: null, lessonShown: false, closing: null, busy: false,
         };
         run = r;
         session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [], ideaUnderWay: false };
@@ -456,7 +476,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           // Writing the overview is asked for ahead of the next sitting; if it fails, the sitting starts without.
           else void deps.ensureOverview(found.id).catch(() => undefined);
         }
-        if (!live(g) || r.closing) return true;
+        if (!live(g) || r.closing !== null) return true;
         await advance(g);
       } catch (e) {
         if (run) fail(g, e);
@@ -468,7 +488,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async next() {
       const r = run;
       const item = r?.item;
-      if (!r || !item || r.closing || r.busy) return;
+      if (!r || !item || r.closing !== null || r.busy) return;
       const g = r.gen;
       // Claimed before the first await, and held until the move is made (`await` on every return): a double press moves the visit on once.
       r.busy = true;
@@ -506,7 +526,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
     async keepGoing(choice) {
       const r = run;
-      if (!r || r.closing || r.busy || r.item?.kind !== "everything") return;
+      if (!r || r.closing !== null || r.busy || r.item?.kind !== "everything") return;
       r.busy = true;
       r.progress.more = choice;
       try {
@@ -520,12 +540,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
     async stop() {
       const r = run;
-      if (!r) return;
-      try {
-        await finish(r.gen);
-      } catch (e) {
-        fail(r.gen, e);
-      }
+      if (r) await finish(r.gen);
     },
 
     async leave() {
@@ -536,6 +551,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async retry() {
       const r = run;
       if (!r) return;
+      // A close that could not be read is read again; the visit is not moved on after Stop.
+      if (r.closing !== null) return finish(r.gen);
       publish({ error: null });
       try {
         await advance(r.gen);

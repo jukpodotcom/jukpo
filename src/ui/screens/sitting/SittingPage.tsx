@@ -60,7 +60,7 @@ export function SittingPage() {
 function Bar({ sitting }: { sitting: SittingState }) {
   const ws = useWorkspace();
   const step = sitting.step;
-  if (step.kind === "close") return null;
+  if (step.kind === "close" || step.kind === "closing") return null;
   const label =
     step.kind === "overview" ? "The big picture"
     : step.kind === "reteach" ? `${SITTING.reteach} · ${step.idea}`
@@ -152,6 +152,8 @@ function StepView({ sitting }: { sitting: SittingState }) {
       return <Lesson step={step} session={session} />;
     case "everything":
       return <Everything more={step.more} note={step.note} />;
+    case "closing":
+      return <Wait text={WAITING.sittingClosing} />;
     case "close":
       return <CloseCard close={step.close} space={sitting.space} title={sitting.title} />;
   }
