@@ -679,9 +679,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
   }
 
-  /** A learner who is still on the New space page lands on the new Space; one who went elsewhere finds it in the sidebar. */
-  function landed(made: { id: SpaceId; here: boolean } | null) {
-    if (made?.here) go({ page: "space", space: made.id });
+  /** The move at which the learner was last on the New space page: when they opened it, or asked it for a Space. */
+  let newSpaceAt = -1;
+
+  /**
+   * A learner still on the New space page lands on the new Space; one who went elsewhere finds it in the sidebar. Asked now, as
+   * the Space is ready: the page was shown when it was saved (`here`), and the learner has not moved since they were last on it, so
+   * a move made while it was being saved or listed (or one still being made, into a Space read first) wins.
+   */
+  async function landed(make: () => Promise<{ id: SpaceId; here: boolean } | null>) {
+    newSpaceAt = moves;
+    const made = await make();
+    if (made?.here && moves === newSpaceAt) go({ page: "space", space: made.id });
     return made;
   }
 
@@ -789,12 +798,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     tutor,
     work: {
       ...spaceWork,
-      async startNewSpace() {
-        return landed(await spaceWork.startNewSpace());
+      openNewSpace() {
+        newSpaceAt = moves;
+        spaceWork.openNewSpace();
       },
-      async answerQuestion(answer) {
-        return landed(await spaceWork.answerQuestion(answer));
-      },
+      startNewSpace: () => landed(() => spaceWork.startNewSpace()),
+      answerQuestion: (answer) => landed(() => spaceWork.answerQuestion(answer)),
     },
     async readSpace(id) {
       if (!record) return null;

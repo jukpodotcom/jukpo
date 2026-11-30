@@ -106,6 +106,21 @@ describe("Spaces", () => {
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().route).toEqual({ page: "settings" });
   });
+  it("a learner who goes elsewhere while the new Space is being listed stays there: the move after the save wins", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    let moved = false;
+    // The Space is saved, and the learner goes to Settings the moment it shows in the sidebar, before the page has landed anywhere.
+    w.subscribe(() => {
+      if (moved || w.snapshot().spaces.length === 0) return;
+      moved = true;
+      w.go({ page: "settings" });
+    });
+    expect(await w.work.startNewSpace()).not.toBeNull();
+    expect(moved).toBe(true);
+    expect(w.snapshot().route).toEqual({ page: "settings" });
+  });
   it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
     const { w, port } = await started();
     const rec = await openRecord(port);
