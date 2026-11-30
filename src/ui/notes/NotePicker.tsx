@@ -18,7 +18,7 @@ import type { CardView } from "../../core";
 import { cx } from "../components/cx";
 import { pickerGroups, type PickerArea, type PickerRow } from "./picker";
 
-export function NotePicker({ cards, areas, idea, current, title, area, onChoose, onOpenAll }: { cards: readonly CardView[]; areas: readonly PickerArea[] | null; /** The idea the page is about, listed first as "This idea". */ idea: string | null; current: string; title: string; area: string | null; onChoose(key: string): void; /** Opens the shown note on All notes. */ onOpenAll(): void }) {
+export function NotePicker({ cards, areas, idea, current, title, area, covered, onChoose, onOpenAll }: { cards: readonly CardView[]; areas: readonly PickerArea[] | null; /** The idea the page is about, listed first as "This idea". */ idea: string | null; current: string; title: string; area: string | null; /** The notes are covered (core/notes/notes-cover.ts): rows keep their names but not their words, so opening the list is not reading. */ covered: boolean; onChoose(key: string): void; /** Opens the shown note on All notes. */ onOpenAll(): void }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(0);
@@ -145,7 +145,7 @@ export function NotePicker({ cards, areas, idea, current, title, area, onChoose,
                       <span aria-hidden className={cx("mt-[5px] size-1.5 shrink-0 rounded-full", r.preview ? "bg-soft" : "border border-faint")} />
                       <span className="min-w-0 flex-1">
                         <span className={cx("block truncate", on && "font-semibold", !r.preview && "text-soft")}>{r.title}</span>
-                        {r.preview ? <span className="block truncate text-tiny text-faint">{r.preview}</span> : <span className="sr-only">{r.exists ? "Nothing written yet" : "No note yet"}</span>}
+                        {r.preview ? !covered && <span className="block truncate text-tiny text-faint">{r.preview}</span> : <span className="sr-only">{r.exists ? "Nothing written yet" : "No note yet"}</span>}
                       </span>
                       {!r.preview && (
                         <span aria-hidden className="shrink-0 pt-px text-tiny text-faint">
