@@ -305,7 +305,7 @@ export const SITTING = {
   onlyReview: "Only review",
   practiceInstead: "Practice instead",
   /** The step after a miss. */
-  reteach: "Where this is taught",
+  reteach: ACTIVITIES.reteach.title,
 } as const;
 
 /** What Start's row says and offers for one `Chosen` (the part of it the words need), see `startOffer`. */
@@ -445,12 +445,13 @@ export const PLAN = {
   groups: { warmUp: "Warm-up", lesson: "Lesson", questions: "Questions", wrapUp: "Wrap-up" },
   /** What each kind of walk is called in "step 3 of the lesson". */
   walks: { lesson: "the lesson", practice: "practice", know: "I already know this", sitting: "the sitting" },
-  openers: { problem: "The opening problem", hook: "A way in", worked: "A worked example", take: "Your take" },
+  /** The problem is named for what it is; the other openers by their activity's title. */
+  openers: { problem: "The opening problem", hook: ACTIVITIES.hook.title, worked: ACTIVITIES.worked.title, take: ACTIVITIES.take.title },
   states: { done: "done", here: "you are here", ahead: "ahead" },
   more: "More to come",
   card: (n: number, heading: string) => (heading ? `Card ${n} · ${heading}` : `Card ${n}`),
   question: (n: number, asked: string | null) => (asked ? `Question ${n} · ${asked}` : `Question ${n}`),
-  explain: "Explain it",
+  explain: ACTIVITIES.explain.title,
   end: "End of the round",
   /** "Step 3 of the lesson, done: Card 2 · Why the pivot is excluded". */
   spoken: (step: number, walk: string, state: string, name: string, shown: boolean) => `Step ${step} of ${walk}, ${state}${shown ? ", on screen" : ""}: ${name}`,
