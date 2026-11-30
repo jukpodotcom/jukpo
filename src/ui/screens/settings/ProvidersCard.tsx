@@ -24,7 +24,13 @@ export function ProvidersCard({ providers }: { providers: Providers }) {
   const [open, setOpen] = useState<ProviderId | null>(null);
   return (
     <Card sub title="Providers" help="Where replies come from. Turn on the ones you have.">
-      {providers.statuses === null && <div className="px-4 py-3 text-body text-faint">Looking for providers…</div>}
+      {providers.failed !== null ? (
+        <div role="alert" data-testid="providers-failed" className="px-4 py-3 text-body text-danger">
+          {providers.failed}
+        </div>
+      ) : (
+        providers.statuses === null && <div className="px-4 py-3 text-body text-faint">Looking for providers…</div>
+      )}
       {providers.statuses?.map((status) => (
         <Row key={status.id} status={status} providers={providers} open={open === status.id} onToggle={() => setOpen(open === status.id ? null : status.id)} />
       ))}

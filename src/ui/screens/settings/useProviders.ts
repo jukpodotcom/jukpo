@@ -3,7 +3,8 @@
  * runs), so this shows what was last known at once and asks again behind
  * it; the rows being asked read "Checking…" until the answer. An answer to an
  * older ask than the latest is dropped. The states are the main process's: nothing here
- * works one out.
+ * works one out. When they cannot be had at all (the model settings cannot be read),
+ * `failed` says why, in the learner's words, rather than looking for them forever.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { learnerMessage, PlanId, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
@@ -15,18 +16,28 @@ export function useProviders() {
   const [asking, setAsking] = useState<ReadonlySet<ProviderId>>(new Set());
   const [signingIn, setSigningIn] = useState<ProviderId | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ProviderId, string>>>({});
+  const [failed, setFailed] = useState<string | null>(null);
   const latest = useRef(0);
   const mounted = useRef(true);
 
   /** Asks the providers again; until they answer, `ids` read Checking…. */
   const check = useCallback(async (ids?: readonly ProviderId[]) => {
     const request = ++latest.current;
-    const known = await modelSettings.providers();
-    if (!mounted.current || request !== latest.current) return;
+    const current = () => mounted.current && request === latest.current;
+    const unread = (e: unknown) => {
+      if (current()) {
+        setFailed(learnerMessage(e));
+        setAsking(new Set());
+      }
+      return null;
+    };
+    const known = await modelSettings.providers().catch(unread);
+    if (!known || !current()) return;
+    setFailed(null);
     setStatuses(known);
     setAsking(new Set(ids ?? known.filter((s) => s.enabled).map((s) => s.id)));
-    const answered = await modelSettings.providers(true);
-    if (!mounted.current || request !== latest.current) return;
+    const answered = await modelSettings.providers(true).catch(unread);
+    if (!answered || !current()) return;
     setStatuses(answered);
     setAsking(new Set());
   }, []);
@@ -43,6 +54,7 @@ export function useProviders() {
 
   return {
     statuses,
+    failed,
     asking,
     signingIn,
     errors,
