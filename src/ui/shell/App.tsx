@@ -182,7 +182,7 @@ function Window() {
           </div>
         )}
         {/* The pane's foot, always there (theme.css): the pill floats over it, and nothing moves when it does. */}
-        <div aria-hidden className="pane-foot"><span /><span /><span /><span /></div>
+        <div aria-hidden data-testid="pane-foot" className="pane-foot"><span /><span /><span /><span /></div>
         <ActivityPill />
         </div>
       </main>

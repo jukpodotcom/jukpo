@@ -58,7 +58,7 @@ export function Frame({ title, testId, actions, focusTitle = false, after, onTit
 export function Page({ title, testId, actions, focusTitle, wide, gap = "gap-6", aside, bodyRef, onScrolled, children }: { title: string; testId?: string; actions?: ReactNode; focusTitle?: boolean; /** The scrolling body, for a page that restores where it was scrolled. */ bodyRef?: Ref<HTMLDivElement>; onScrolled?(top: number): void; /** A page that wants more room than the content width (the full graph). */ wide?: boolean; gap?: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <Frame title={title} testId={testId} actions={actions} focusTitle={focusTitle} aside={aside}>
-      <div ref={bodyRef} onScroll={onScrolled && ((e) => onScrolled(e.currentTarget.scrollTop))} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={bodyRef} data-testid="page-body" onScroll={onScrolled && ((e) => onScrolled(e.currentTarget.scrollTop))} className="min-h-0 flex-1 overflow-y-auto">
         <div className={cx("mx-auto flex w-full flex-col px-8 pb-14 pt-7", wide ? "max-w-[1200px]" : "max-w-[var(--content-width)]", gap)}>{children}</div>
       </div>
     </Frame>

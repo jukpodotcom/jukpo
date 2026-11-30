@@ -67,7 +67,7 @@ async function reading(win: Page) {
   await open(win);
   await openNotes(win);
   await win.getByRole("button", { name: "Read the lesson" }).click();
-  await expect(win.getByTestId("notes-panel").locator(".cm-content").first()).toBeVisible();
+  await expect(win.getByTestId("notes-panel").getByTestId("note-text").first()).toBeVisible();
   return win.getByTestId("lesson-reading");
 }
 

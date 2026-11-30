@@ -2,12 +2,15 @@
  * Puts Spaces in a record before the app starts, as another device would have
  * written them: the core on real files (the desktop adapter's), under a device
  * folder of its own and a clock the test sets, so a Space can have been made and
- * answered on dates the test chooses.
+ * answered on dates the test chooses. And reads back what a run wrote, through the
+ * core's own reader of the logs (`spacesEvents`), so no test knows their layout.
  */
 import { join } from "node:path";
 import { FakeModels, FakeShell, FakeUpdates, FakeWindow, FakeMenu } from "../../src/core/testing/fake-port";
 import type { Port } from "../../src/core/port";
+import { readEvents, SPACES_FOLDER, spaceHome } from "../../src/core/record/log";
 import { openRecord, type LearningRecord } from "../../src/core/record/record";
+import type { SpaceId } from "../../src/core/ids";
 import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files/files";
 import { scratchDir } from "./scratch";
 
@@ -22,8 +25,9 @@ export interface Seeder {
   answer(space: string, at: number): Promise<void>;
 }
 
-export async function seed(home: string, build: (s: Seeder) => Promise<void>): Promise<void> {
-  let counter = 12345;
+/** `ids`: where the fixed sequence of ids starts; a second seed into a record already seeded starts elsewhere, or its ids are the first's. */
+export async function seed(home: string, build: (s: Seeder) => Promise<void>, { ids = 12345 }: { ids?: number } = {}): Promise<void> {
+  let counter = ids;
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
   const device = await scratchDir("jukpo-seed-");
   const port: Port = {
@@ -66,4 +70,17 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>): P
     },
   };
   await build(seeder);
+}
+
+/** A recorded event, its body's fields read by name. */
+export type Written = { kind: string; [k: string]: unknown };
+
+/** Every Space's events in the record under `home`, one list per Space, each in the order of events. */
+export async function spacesEvents(home: string): Promise<Written[][]> {
+  const record = createRecordFiles(join(home, "record"));
+  // The core's reader takes a port; it reads only the record's files.
+  const port = { record } as Pick<Port, "record"> as Port;
+  const out: Written[][] = [];
+  for (const space of await record.list(SPACES_FOLDER)) if (space.kind === "dir") out.push((await readEvents(port, [spaceHome(space.name as SpaceId)])) as unknown as Written[]);
+  return out;
 }

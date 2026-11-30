@@ -22,7 +22,7 @@ import { Marker } from "../../shell/sidebar/Marker";
 import { usePlatform } from "../../app/core";
 import { useNow } from "../../app/now";
 import { ALL_NOTES, editedShort } from "../../app/words";
-import { SEARCH_ID } from "./search";
+import { SEARCH_ID, searchMounted } from "./search";
 
 type View = "space" | "recent";
 
@@ -65,7 +65,7 @@ export const NoteList = memo(function NoteList({ spaces, entries, shown, readLat
       <div className="flex shrink-0 flex-col gap-2 border-b border-line px-3 pb-2.5 pt-3">
         <label className="flex h-8 items-center gap-2 rounded-control border border-edge/60 bg-input px-2.5 focus-within:border-ring">
           <Search className="size-3.5 shrink-0 text-faint" aria-hidden />
-          <input id={SEARCH_ID} data-testid="notes-search" type="search" aria-label={ALL_NOTES.search} placeholder={ALL_NOTES.search} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))} className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden" />
+          <input id={SEARCH_ID} ref={searchMounted} data-testid="notes-search" type="search" aria-label={ALL_NOTES.search} placeholder={ALL_NOTES.search} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))} className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden" />
           {query ? (
             <Button variant="quiet" icon aria-label="Clear the search" onClick={() => setQuery("")}>
               <X className="size-3" />

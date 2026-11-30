@@ -78,6 +78,6 @@ export async function openAllNotes(win: Page) {
 
 export const row = (win: Page, title: string) => win.getByTestId("note-list").getByTestId("note-row").filter({ hasText: title });
 export const pane = (win: Page) => win.getByTestId("note-pane");
-export const noteEditor = (win: Page) => pane(win).locator(".cm-content");
+export const noteEditor = (win: Page) => pane(win).getByTestId("note-text");
 /** The Space's row in the sidebar, for a test that goes there. */
 export const sidebarSpace = space;

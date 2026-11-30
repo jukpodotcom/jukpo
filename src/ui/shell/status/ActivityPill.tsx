@@ -135,7 +135,7 @@ function Leaves({ burst }: { burst: number }) {
   return (
     <span aria-hidden data-testid="pill-leaves" className="pointer-events-none absolute inset-0 -z-10">
       {BURST.map((l, i) => (
-        <svg key={`${burst}-${i}`} viewBox={l.tone === "coral" ? "34 2 23 33" : "17 4 23 33"} className="pill-leaf" style={{ left: l.left, "--delay": l.delay, "--dx": l.dx, "--r0": "-15deg", "--r1": l.r1, "--o": 0.3 } as CSSProperties}>
+        <svg key={`${burst}-${i}`} data-testid="pill-leaf" viewBox={l.tone === "coral" ? "34 2 23 33" : "17 4 23 33"} className="pill-leaf" style={{ left: l.left, "--delay": l.delay, "--dx": l.dx, "--r0": "-15deg", "--r1": l.r1, "--o": 0.3 } as CSSProperties}>
           <path fill={l.tone === "coral" ? "#ff9e7d" : "#8fc39a"} d={LEAF_PATH[l.tone]} />
         </svg>
       ))}

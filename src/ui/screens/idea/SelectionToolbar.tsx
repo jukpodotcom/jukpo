@@ -19,15 +19,13 @@
  * selection, arrows along it), and the polite announcements.
  */
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type HighlightPlace, type IdeaView, type SpaceId, type Study } from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
 import { activate, highlightOf, highlightOnPage, selectionNow, type Quoted } from "../../content/selection";
+import { useAnchored } from "./anchored";
 import { NoteBeside } from "./NoteBeside";
-
-/** Room kept between the words and the toolbar, and from the window's edges. */
-const GAP = 6;
 
 /** Asks about `passage`; `from` is the card it was selected in, when it was in one, so the tutor can show where it came from. */
 type Ask = (what: AboutSelection, passage: string, from: Quoted | null) => void;
@@ -314,10 +312,7 @@ function sayWhat(highlight: boolean, ask: boolean, tab: boolean, keys: string): 
 /** The toolbar: above the words, or under them when there is no room above; arrows move along it. */
 function Bar({ ref, rect, label, children }: { ref: Ref<HTMLDivElement>; rect: DOMRect; label: string; children: ReactNode }) {
   const own = useRef<HTMLDivElement>(null);
-  const size = useSize(own, { w: 0, h: 30 });
-  const above = rect.top - size.h - GAP;
-  const top = above >= GAP ? above : Math.min(rect.bottom + GAP, window.innerHeight - size.h - GAP);
-  const left = Math.max(GAP, Math.min(rect.left, window.innerWidth - size.w - GAP));
+  const { top, left } = useAnchored(own, rect, "above", { w: 0, h: 30 });
   return (
     <div
       ref={(el) => {
@@ -343,21 +338,6 @@ function Bar({ ref, rect, label, children }: { ref: Ref<HTMLDivElement>; rect: D
       {children}
     </div>
   );
-}
-
-/** An element's size, kept as it changes. */
-export function useSize(ref: RefObject<HTMLElement | null>, start: { w: number; h: number }) {
-  const [size, setSize] = useState(start);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [ref]);
-  return size;
 }
 
 function Tool({ icon: Icon, label, title, onClick }: { icon: typeof Highlighter; label: string; title?: string; onClick(): void }) {

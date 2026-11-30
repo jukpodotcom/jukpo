@@ -4,13 +4,13 @@
  * folders is read or written.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import type { Port } from "../../src/core/port";
 import { join } from "node:path";
 import { BANK_MARKER, CHECK_MARKER, LESSON_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../src/core/teaching";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
-import { seed } from "../support/seed";
+import { seed, spacesEvents, type Written } from "../support/seed";
 import { focusedName, shot, tabTo, windowUp } from "../support/ui";
 import { scratchDir } from "../support/scratch";
 
@@ -20,18 +20,10 @@ declare global {
   }
 }
 
-/** Every event in the record's Space logs, in the order of the files, except those of the seeded "Cell energy" (the other Space a test studies alongside). */
-async function events(home: string): Promise<{ kind: string; [k: string]: unknown }[]> {
-  const spaces = join(home, "record", "spaces");
-  const out: { kind: string }[] = [];
-  for (const space of await readdir(spaces).catch(() => [])) {
-    const logs = join(spaces, space, "log");
-    const mine: { kind: string; title?: string }[] = [];
-    // The big picture is written a moment after the Space; a test that counts what one append wrote would race it, so it is left out here (its own test reads it).
-    for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) if (!line.includes('"kind":"overview.set"')) mine.push(JSON.parse(line));
-    if (!mine.some((e) => e.kind === "space.create" && e.title === "Cell energy")) out.push(...mine);
-  }
-  return out;
+/** Every event in the record's Spaces, Space by Space, each in the order of events, except those of the seeded "Cell energy" (the other Space a test studies alongside). */
+async function events(home: string): Promise<Written[]> {
+  // The big picture is written a moment after the Space; a test that counts what one append wrote would race it, so it is left out here (its own test reads it).
+  return (await spacesEvents(home)).filter((mine) => !mine.some((e) => e.kind === "space.create" && e.title === "Cell energy")).flat().filter((e) => e.kind !== "overview.set");
 }
 
 /** `delay`: milliseconds between the pieces of each reply, for a test that watches one stream in (none: each comes at once). `before`: as launch's. */
@@ -162,9 +154,10 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await win.locator("[data-bridge]").getByRole("button", { name: "Keep" }).click();
     await expect(win.locator("[data-bridge]")).toHaveAttribute("data-state", "kept");
     expect(await zoom()).toBe(zoomed);
-    // ...and so it is when the window gains the focus again.
+    // ...and so it is when the window gains the focus again: a Space another device wrote meanwhile shows the record was read.
+    await seed(home, async (s) => void (await s.space("From another device")), { ids: 777 });
     await win.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await win.waitForTimeout(200);
+    await expect(win.locator('aside [data-space="From another device"]')).toBeVisible();
     expect(await zoom()).toBe(zoomed);
 
     // The inspector follows the bridge to the other Space, with its idea selected there.
@@ -696,18 +689,10 @@ test("an area of ten ideas opens as one area with all ten, while an ordinary are
 test("the big picture is written once, as part of making a Space, and read again from the Space's page by keyboard", async () => {
   await withModel(async ({ win, home }) => {
     await draftPhotosynthesis(win);
-    const overview = async () => {
-      const spaces = join(home, "record", "spaces");
-      const lines: string[] = [];
-      for (const space of await readdir(spaces)) {
-        const logs = join(spaces, space, "log");
-        for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) lines.push(...(await readFile(join(logs, dev, file), "utf8")).trim().split("\n"));
-      }
-      return lines.map((l) => JSON.parse(l)).filter((e) => e.kind === "overview.set");
-    };
+    const overview = async () => (await spacesEvents(home)).flat().filter((e) => e.kind === "overview.set");
     await expect.poll(async () => (await overview()).length, { timeout: 15_000 }).toBe(1);
     const [written] = await overview();
-    expect(written.by).toEqual({ provider: "claude-code", model: "sonnet" });
+    expect(written?.by).toEqual({ provider: "claude-code", model: "sonnet" });
     expect(await win.getByRole("alert").count()).toBe(0);
 
     // Once written, the page offers it beside its subtitle; it opens in a dialog drawn like the sitting's card, and Escape closes it.

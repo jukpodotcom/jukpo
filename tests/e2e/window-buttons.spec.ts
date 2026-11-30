@@ -30,7 +30,9 @@ const hasWindowManager = (app: ElectronApplication) =>
     const done = w.isMaximized();
     if (done) {
       w.unmaximize();
-      while (w.isMaximized()) await new Promise((r) => setTimeout(r, 50));
+      const back = Date.now() + 1500;
+      while (w.isMaximized() && Date.now() < back) await new Promise((r) => setTimeout(r, 50));
+      if (w.isMaximized()) throw new Error("the window manager maximised the window but never put it back");
     }
     return done;
   });

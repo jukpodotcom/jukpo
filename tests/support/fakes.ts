@@ -93,8 +93,8 @@ export async function fakeEnvironment(root: string, scene: Scene) {
 // ---- the Spaces' model: a fake claude that answers what the drafting module asks, with canned JSON -----------------------------
 
 const json = (value: unknown) => JSON.stringify(value);
-/** The reply cut into pieces, as a stream: the pieces are what makes partial results show. */
-const pieces = (text: string, n = 6) => Array.from({ length: n }, (_, i) => text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)));
+/** The reply cut into `n` pieces, as a stream: the pieces are what makes partial results show. */
+export const pieces = (text: string, n = 6) => Array.from({ length: n }, (_, i) => text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)));
 
 export const CANNED = {
   space: json({

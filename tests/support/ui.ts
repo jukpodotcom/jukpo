@@ -106,9 +106,24 @@ async function dragOnce(win: Page, from: Locator, to: Locator) {
     await win.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
     await drawn(win);
     await win.mouse.up();
-    // The drag library swallows the click that follows a drop for a moment; a person never clicks that fast.
-    await win.waitForTimeout(120);
+    await dropped(win);
   });
+}
+
+/** A drop is over: the drag library swallows the click that follows one for a moment (a person never clicks that fast), so this waits until a click reaches the page again. */
+export async function dropped(win: Page) {
+  await expect
+    .poll(() =>
+      win.evaluate(() => {
+        let heard = false;
+        const hear = () => (heard = true);
+        document.body.addEventListener("click", hear);
+        document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        document.body.removeEventListener("click", hear);
+        return heard;
+      }),
+    )
+    .toBe(true);
 }
 
 /** What the record folder holds, asked of the port the window was given: proof that the window, the core, the port and the adapter are joined, with nothing on screen for it. */

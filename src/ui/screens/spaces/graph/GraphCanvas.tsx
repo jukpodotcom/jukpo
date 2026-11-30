@@ -5,8 +5,8 @@
  * group and node is called and coloured, which are dimmed or matched, and
  * which is selected, and hear what was chosen.
  *
- * Hides: the camera (its state is this component's own; nothing outside needs
- * it), turning a drag into a pan and a click into a selection, which labels
+ * Hides: how the camera moves (a caller may hand in where it starts and hear
+ * where it goes, `camera`/`onCamera`, but never drives it), turning a drag into a pan and a click into a selection, which labels
  * are shown (those that would overlap another are left out until there is
  * room, or the idea is hovered, focused, selected or matched), and the
  * keyboard: the ideas are one tab stop (the arrows move through them in the
@@ -19,6 +19,7 @@
  */
 import * as Popover from "@radix-ui/react-popover";
 import { useCallback, useImperativeHandle, useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { Camera } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { cx } from "../../../components/cx";
 import { NODE_RADIUS, type Layout } from "./layout";
@@ -84,12 +85,6 @@ export function GraphControls({ controls }: { controls: RefObject<CanvasControls
       </Button>
     </>
   );
-}
-
-export interface Camera {
-  x: number;
-  y: number;
-  k: number;
 }
 
 const MIN_K = 0.15;
