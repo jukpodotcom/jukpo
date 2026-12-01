@@ -13,8 +13,10 @@
  * The rescue is the one owner of a gone Space's unsaved text: the text goes to the device folder (its
  * stash) before anything can fail, and the stash is removed only once `rescue.keep` has kept it. A
  * rescue that fails leaves the stash for the next start (`rescueStashes`), so no failure, and nothing
- * else forgetting the Space meanwhile, loses the only copy. A Space is rescued at most once a session,
- * so a device folder that refuses to let go of the stash never makes a second copy in that session.
+ * else forgetting the Space meanwhile, loses the only copy. A draft is given to a rescue at most once a
+ * session (by its note, text and base), so a device folder that refuses to let go of the stash never
+ * makes a second copy in that session, while a Space that comes back and goes again has what was typed
+ * since rescued too.
  * A Space the learner erased here (Delete forever) is not rescued: its text goes with it (`discard`).
  *
  * What a caller may rely on: `get` throws only when the record is not open; nothing else throws.
@@ -65,33 +67,44 @@ interface NotebooksDeps {
 
 export function createNotebooks(deps: NotebooksDeps): Notebooks {
   const kept = new Map<SpaceId, Notebook>();
-  /** Each Space's rescue (or discard), one after another; a Space in it is not rescued again this session. */
+  /** Each Space's rescue (or discard), one after another. */
   const rescuing = new Map<SpaceId, Promise<void>>();
   const inTurn = (space: SpaceId, run: () => Promise<void>): Promise<void> => {
     const next = (rescuing.get(space) ?? Promise.resolve()).then(run);
     rescuing.set(space, next);
     return next;
   };
+  /** The drafts each Space's rescues were given this session, by note, text and base: none is given twice, whichever of the Space's notebooks it was typed in. */
+  const given = new Map<SpaceId, Set<string>>();
 
-  /** Rescues a gone Space's text: what its notebook had (`typed`) over what the device kept. */
+  /** Rescues a gone Space's text: what its notebook had (`typed`) over what the device kept, less what a rescue was given already. */
   function rescue(space: SpaceId, typed: Stash): Promise<void> {
-    if (rescuing.has(space)) return rescuing.get(space)!;
     return inTurn(space, async () => {
       const drafts = { ...(await deps.device.readStash(space)), ...typed };
-      if (Object.keys(drafts).length === 0) return;
+      const done = given.get(space) ?? new Set<string>();
+      given.set(space, done);
+      // The drafts no rescue was given yet, each with what names it.
+      const fresh = new Map<string, string>();
+      for (const [key, d] of Object.entries(drafts)) {
+        const id = JSON.stringify([key, d.text, d.base]);
+        if (!done.has(id)) fresh.set(key, id);
+      }
+      if (fresh.size === 0) return;
       // On the device first: from here, a failure (or a sweep) cannot lose it.
       if (Object.keys(typed).length > 0) {
         deps.device.writeStash(space, drafts);
         await deps.device.flush();
       }
+      for (const id of fresh.values()) done.add(id);
       try {
-        await deps.rescue.keep(space, drafts);
+        await deps.rescue.keep(space, Object.fromEntries([...fresh.keys()].map((key) => [key, drafts[key]!])));
       } catch {
         deps.rescue.notKept(space);
         return;
       }
       deps.rescue.kept(space);
-      deps.device.writeStash(space, {});
+      // What an earlier rescue could not keep stays on the device for the next start.
+      deps.device.writeStash(space, Object.fromEntries(Object.entries(drafts).filter(([key]) => !fresh.has(key))));
       await deps.device.flush();
     });
   }

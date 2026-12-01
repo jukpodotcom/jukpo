@@ -71,6 +71,25 @@ describe("the window's notebooks", () => {
     expect(t.rescue.kept).toEqual([t.spaceId]);
   });
 
+  it("rescue what was typed each time a Space goes, not only the first time", async () => {
+    const t = await setup();
+    const first = t.notebooks.get(t.spaceId);
+    await t.notebooks.refresh();
+    // Archived with nothing typed: nothing to rescue.
+    t.notebooks.keepSpaces(new Set());
+    await settle();
+    // Unarchived, typed in, and archived again on another device before a save.
+    const second = t.notebooks.get(t.spaceId);
+    expect(second).not.toBe(first);
+    await t.notebooks.refresh();
+    second.edit("space", "# Stoicism\n\nthe second time");
+    t.notebooks.keepSpaces(new Set());
+    await settle();
+    await t.notebooks.flush();
+    expect(t.rescue.texts).toEqual(["# Stoicism\n\nthe second time"]);
+    expect(t.rescue.kept).toEqual([t.spaceId]);
+  });
+
   it("keep a gone Space's text on this device until a rescue of it succeeds, whatever forgets the Space meanwhile", async () => {
     const t = await setup();
     const nb = t.notebooks.get(t.spaceId);
