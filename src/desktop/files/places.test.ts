@@ -297,4 +297,20 @@ describe("moving the record happens at start, before anything opens", () => {
     expect(await readdir(locked)).toEqual([]);
     expect((await saved()).record).toEqual({ path: next });
   });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a move whose settings.json cannot be written does not stop the start: the record stays, the request stays saved, and the next start tries again", async () => {
+    const next = join(root, "new");
+    await requestRecordFolder(userData, next);
+    await chmod(userData, 0o500);
+    try {
+      const places = await at({});
+      expect(places).toMatchObject({ record: current(), problem: null });
+      expect(places.notice).toMatch(/EACCES.*The next start tries again/);
+      expect(places.notice).not.toContain(root);
+      expect((await saved()).record).toEqual({ path: current(), other: true, next });
+    } finally {
+      await chmod(userData, 0o755);
+    }
+    expect((await at({})).record).toBe(next);
+  });
 });

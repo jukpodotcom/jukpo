@@ -35,7 +35,8 @@
  * treated the same way, refused if that `Jukpo/` holds other files. The old record is kept, nothing is merged or deleted.
  * If the move fails (or there is no record yet to move) the current record
  * stays in use and `notice` says why, by a code and fixed words, never a place
- * on this computer (the raw error goes to the main process's log).
+ * on this computer (the raw error goes to the main process's log); a request
+ * that cannot be forgotten (settings.json cannot be written) stays saved for the next start.
  * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`) before it is made, so
  * one left by a crashed move is removed at the next start by that exact place; nothing is removed for its name.
  * One that cannot be removed stays saved and is tried again at each start, which opens as usual meanwhile; no
@@ -150,8 +151,9 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
     } catch (e) {
       // The raw error names places on this computer: it stays in the main process's log.
       console.warn("The record was not moved:", e);
-      await changeRecord(device, without("next"));
-      notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}`;
+      // Forgetting the request is a write that can fail too: the request then stays, for the next start to carry out.
+      const kept = await changeRecord(device, without("next")).then(() => false, () => true);
+      notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}${kept ? ". The next start tries again" : ""}`;
     }
   }
 
