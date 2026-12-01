@@ -222,22 +222,36 @@ export class Scope {
   }
 
   /**
-   * Appends events to this device's log for this scope, in order, after
-   * refreshing; returns them as written. Their clocks follow one another, so
-   * the batch keeps the order it was given. `also` names other scopes that
-   * get the very same lines (a merge is one event with one id, in the target's
+   * Appends the events `plan` says, in order, to this device's log for this
+   * scope; returns them as written. Their clocks follow one another, so the
+   * batch keeps the order it was given. `also` names other scopes that get
+   * the very same lines (a merge is one event with one id, in the target's
    * log and in each source's); its clock then follows every one of them.
-   * `check`, when given, runs after each of those reads and before anything is
-   * written: what the caller checked before may no longer hold once they have
-   * brought in what another device wrote, and it throws to write nothing.
+   *
+   * `plan` runs after this scope and each of `also` have read what is on disk,
+   * just before the write, so whatever it decides from (whether a Space may be
+   * written, where a new sibling goes, what a split holds) includes what
+   * another device wrote that this one can see: no precondition is checked
+   * against an older reading. A plan that waits (it writes a file first) is
+   * decided again if what it read changed while it waited. It throws to write
+   * nothing; an empty plan writes nothing. It may also run again if a clone
+   * was found meanwhile (nothing was written; the events are made again,
+   * under a new id).
    */
-  async append(drafts: readonly Draft[], also: readonly Scope[] = [], check?: () => void): Promise<Event[]> {
-    if (drafts.length === 0) return [];
+  async append(plan: () => readonly Draft[] | Promise<readonly Draft[]>, also: readonly Scope[] = []): Promise<Event[]> {
     const scopes = [this, ...also.filter((s) => s !== this)];
     for (;;) {
       // Read first, so a clone's events are seen before the id is used; then make a new id if it was.
       for (const scope of scopes) await scope.refresh();
-      check?.();
+      const planned = plan();
+      let drafts: readonly Draft[];
+      if (planned instanceof Promise) {
+        drafts = await planned;
+        let moved = false;
+        for (const scope of scopes) if (await scope.refresh()) moved = true;
+        if (moved) continue;
+      } else drafts = planned;
+      if (drafts.length === 0) return [];
       await this.identity.ensure();
       const now = this.port.clock.now();
       const dev = this.identity.id;

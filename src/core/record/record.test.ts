@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fakePort, FakeRecordFiles } from "../testing/fake-port";
-import { openRecord, RecordError, type LearningRecord } from "./record";
+import { openRecord, RecordError, type LearningRecord, type SpaceHandle } from "./record";
 import { Simulation, type SimDevice } from "../testing/simulator";
-import type { SpaceId } from "../ids";
+import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import { ev, putLegacyDelete, tid } from "../testing/testkit";
 import type { SpaceState } from "./replay";
 import { hashText } from "./sha256";
@@ -14,7 +14,15 @@ const logPaths = (files: { paths(): string[] }) => files.paths().filter((p) => p
 const ideas = (s: SpaceState) => s.areas.flatMap((a) => a.ideas);
 const model = { provider: "openai", model: "m" } as const;
 
-async function oneSpace(record: LearningRecord) {
+interface OneSpace {
+  readonly id: SpaceId;
+  readonly space: SpaceHandle;
+  readonly area: AreaId;
+  readonly idea: IdeaId;
+  readonly kp: KeyPointId;
+}
+
+async function oneSpace(record: LearningRecord): Promise<OneSpace> {
   const id = await record.createSpace({ title: "Stoicism" });
   const space = record.space(id);
   const area = await space.addArea({ title: "Control" });
@@ -1229,6 +1237,54 @@ describe("splitting and merging Spaces that cannot be changed", () => {
         expect(appended(), `${which}, read ${nth}`).toBe(before);
       }
     }
+  });
+});
+
+describe("an edit decided from the Space as it is when written", () => {
+  /** Runs `edit` once for each read it makes of `log` (a folder of logs), with `line` arriving at that read; answers each outcome and whether it appended. */
+  async function atEveryRead(log: (s: OneSpace) => string, line: (s: OneSpace) => string, edit: (record: LearningRecord, s: OneSpace) => Promise<unknown>) {
+    const out: { outcome: unknown; appended: boolean }[] = [];
+    for (let nth = 1; ; nth++) {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const s = await oneSpace(record);
+      const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+      const before = appended();
+      const list = port.record.list.bind(port.record);
+      let seen = 0;
+      let arrivedAt: number | null = null;
+      port.record.list = async (path) => {
+        if (path === log(s) && ++seen === nth) {
+          port.record.put(`${log(s)}/d_00000000zzzz/2026-11.jsonl`, `${line(s)}\n`);
+          arrivedAt = appended();
+        }
+        return list(path);
+      };
+      const outcome = await edit(record, s).then(() => "written", (e: unknown) => e);
+      if (arrivedAt !== before) return out; // it arrived after the write, or not at all: every read before the write is covered
+      out.push({ outcome, appended: appended() !== before });
+    }
+  }
+  const archive = (s: { id: SpaceId }) => JSON.stringify(ev({ kind: "space.archive", space: s.id }, { h: 9_999_999_999_998, dev: "zzzz" }));
+  const edits: Record<string, (record: LearningRecord, s: OneSpace) => Promise<unknown>> = {
+    "an area added": (_r, s) => s.space.addArea({ title: "More" }),
+    "a rename": (_r, s) => s.space.set(s.id, { title: "Renamed" }),
+    "a key point added": (_r, s) => s.space.addKeyPoint(s.idea, "More"),
+    "a big picture": (_r, s) => s.space.setOverview("# Big picture", model),
+    "an answer": (_r, s) => s.space.recordAttempt({ idea: s.idea, keyPoints: [s.kp], question: tid("q", 1), prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "free", grades: [] }),
+  };
+
+  it.each(Object.keys(edits))("%s, of a Space archived on another device at any read before it is written, is refused: nothing is written", async (name) => {
+    const runs = await atEveryRead((s) => `spaces/${s.id}/log`, archive, edits[name]!);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const [n, run] of runs.entries()) expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
+  });
+
+  it("a bridge, when the bridges' log gets a line of a newer Jukpo at any read before it is written, is refused: nothing is written", async () => {
+    const newer = JSON.stringify({ id: "e_00000000zzzy", v: 1, h: [9_999_999_999_999, 0], dev: "d_00000000zzzz", at: 1, tz: 0, kind: "bridge.explode", map: true });
+    const runs = await atEveryRead(() => "log", () => newer, (record, s) => record.addBridge([s.idea, tid("i", 9)], "both"));
+    expect(runs.length).toBeGreaterThan(0);
+    for (const [n, run] of runs.entries()) expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
   });
 });
 

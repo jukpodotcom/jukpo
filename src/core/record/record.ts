@@ -121,7 +121,7 @@
  */
 import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";
-import { compareEvents } from "./events";
+import { compareEvents, type Draft } from "./events";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
 import { linesAfter, readEvents, SPACES_FOLDER, type Scope } from "./log";
@@ -353,7 +353,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
   /**
    * `sid` as its scope holds it now, if it may be changed; else `guard`'s refusal. A change asks it of every Space it writes
-   * to after the append's own read, just before the first line (`Scope.append`'s `check`): another device's archive may
+   * to in its plan, after the append's own read, just before the first line (`Scope.append`): another device's archive may
    * arrive after any earlier look.
    */
   const writable = (sid: SpaceId): SpaceState => {
@@ -568,20 +568,22 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     ctx.serial(async () => {
       guard();
       await ctx.refreshAll();
-      const scope = ctx.scope(sid);
-      await scope.refresh();
-      const state = view(scope.fold, sid, rules);
-      if (state.status === (from === "live" ? "archived" : "live")) return;
-      guard(state, from === "live" ? "archive" : "unarchive");
-      await scope.append([{ kind, space: sid }]);
+      await ctx.scope(sid).append(() => {
+        const state = view(ctx.scope(sid).fold, sid, rules);
+        if (state.status === (from === "live" ? "archived" : "live")) return [];
+        guard(state, from === "live" ? "archive" : "unarchive");
+        return [{ kind, space: sid }];
+      });
     });
 
-  const bridgeChange = <T>(draft: () => Parameters<typeof ctx.bridgeScope.append>[0], result: T): Promise<T> =>
+  const bridgeChange = <T>(draft: () => Draft[], result: T): Promise<T> =>
     ctx.serial(async () => {
       guard();
       await ctx.refreshAll();
-      if (ctx.bridgeScope.fold.unknownStructural) throw new RecordError("read-only", "the bridges were made by a newer Jukpo: update to change them");
-      await ctx.bridgeScope.append(draft());
+      await ctx.bridgeScope.append(() => {
+        if (ctx.bridgeScope.fold.unknownStructural) throw new RecordError("read-only", "the bridges were made by a newer Jukpo: update to change them");
+        return draft();
+      });
       return result;
     });
 
@@ -604,7 +606,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       const places = spread(areas.length);
       await ctx.serial(async () => {
         await ctx.refreshAll();
-        return ctx.scope(sid).append([
+        return ctx.scope(sid).append(() => [
           { kind: "space.create", space: sid, title, ...(kind ? { spaceKind: kind } : {}) },
           ...(icon !== undefined || colour !== undefined || (contexts && contexts.length > 0)
             ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}), ...(contexts && contexts.length > 0 ? { contexts: [...contexts] } : {}) } }]
@@ -621,18 +623,15 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       // One event retires the source and makes every successor: a crash cannot leave one without the other.
       await ctx.serial(async () => {
         await ctx.refreshAll();
-        await ctx.scope(source).refresh();
-        const check = () => {
+        await ctx.scope(source).append(() => {
           const { kind, areas } = writable(source);
           // Only the areas the plan placed: if another device added, removed or deleted one since, nothing is written.
           if (opts?.expect) {
             const now = areas.filter((a) => a.id !== UNSORTED).map((a) => a.id as string);
             if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a))) throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
           }
-          return kind;
-        };
-        const kind = check();
-        await ctx.scope(source).append([{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }], [], check);
+          return [{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }];
+        });
         for (const id of into) ctx.scope(id).seed(source);
       });
       // The notes follow (each new Space copies what it was given, see space.ts); a copy cut short is made again at the next read of that Space's notes.
@@ -648,9 +647,10 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       // a source still live (and read by the target too), never a source retired with nothing reading it.
       await ctx.serial(async () => {
         await ctx.refreshAll();
-        await ctx.scope(target).append([{ kind: "space.merge", from, into: target }], from.map((s) => ctx.scope(s)), () => {
+        await ctx.scope(target).append(() => {
           for (const sid of [target, ...from]) writable(sid);
-        });
+          return [{ kind: "space.merge", from, into: target }];
+        }, from.map((s) => ctx.scope(s)));
       });
     },
 
