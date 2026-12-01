@@ -1,21 +1,22 @@
 /**
  * The picture of a graph: clusters, links and ideas as SVG, with a camera
  * (wheel to zoom, drag to pan, buttons and keys as well). It draws a
- * `Layout` (layout.ts) and knows nothing of Spaces: its callers say what each
- * group and node is called and coloured, which are dimmed or matched, and
+ * `GraphModel` (graphModel.ts), laid out to rest (layout.ts), and knows
+ * nothing of Spaces: its callers say which ideas are dimmed or matched, and
  * which is selected, and hear what was chosen.
  *
- * Hides: how the camera moves (a caller may hand in where it starts and hear
+ * Hides: laying the graph out, how the camera moves (a caller may hand in where it starts and hear
  * where it goes, `camera`/`onCamera`, but never drives it), turning a drag into a pan and a click into a selection, which labels
  * are shown (those that would overlap another are left out until there is
  * room, or the idea is hovered, focused, selected or matched), and the
  * keyboard: the ideas are one tab stop (the arrows move through them in the
- * order the caller gives, Enter or Space chooses), and the camera has its
+ * order of the graph's ideas, Enter or Space chooses), and the camera has its
  * buttons (`GraphControls`, drawn by the page in its title bar and handed this picture's `controls`), and `+`, `-` and `0` while the picture has the focus.
  *
- * What a caller may rely on: the camera is fitted once for each `layout`
- * object, and kept (zoom and pan) while the same object is given again, so a
- * caller that gives a stable `layout` for a stable structure never loses it.
+ * What a caller may rely on: the camera is fitted once for each structure
+ * (`signatureOf`: its groups, ideas and links), and kept (zoom and pan) while
+ * a graph of the same structure is given again (a rename, a standing changed),
+ * so a read that changes nothing of its shape never loses it.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { useCallback, useImperativeHandle, useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -23,39 +24,29 @@ import type { Camera } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { cx } from "../../../components/cx";
 import { NODE_RADIUS, type Layout } from "./layout";
+import { useLayout, type GraphModel } from "./graphModel";
 import { MarkAt, standingWord, type Standing } from "../../../components/Standing";
 import { LEVEL_WORDS, WORTH_REVISITING } from "../../../app/words";
 
 const NEW: Standing = { level: "new", worth: false, next: false };
 
 export interface CanvasProps {
-  layout: Layout;
-  /** How well an idea stands, for its ring; none when the caller does not say. */
-  standingOf?(node: string): Standing;
-  /** The CSS colour of a group, drawn in its marks' centres and its name; null where the groups are not told apart by colour (an area's, in one Space). */
-  colourOf(group: string): string | null;
-  groupLabel(group: string): string;
-  /** Text of a node, for its label and its accessible name. */
-  nodeLabel(node: string): string;
+  /** What is drawn: the groups, ideas, links and stubs, what each is called, how each idea stands and each group is coloured. */
+  graph: GraphModel;
+  /** How much wider than tall the picture is laid out (its box's shape). */
+  aspect?: number;
   /** Nodes drawn faint (filtered out or not matching a search). */
   dimmed?: ReadonlySet<string>;
   /** Nodes that match the search. */
   matches?: ReadonlySet<string>;
   selected?: string | null;
-  /** Bridges to ideas in other Spaces: a short stub out of the idea, labelled with the other Space. */
-  stubs?: readonly { id: string; idea: string; label: string; state: string }[];
-  /** The ideas in the order the arrow keys walk them (an area's ideas, area by area). */
-  order?: readonly string[];
   /** What can be chosen: the ideas, only the groups (Home's picture, where an idea is too small to aim at), or nothing (a preview whose action is beside it). */
   choose: "nodes" | "groups" | "none";
   onChoose?(id: string | null): void;
   /** Centre on this node when `n` changes. */
   centre?: { id: string; n: number } | null;
-  /** The accessible name of the picture. */
-  label: string;
   /** Hide the controls and labels of a small picture (Home's). */
   compact?: boolean;
-  className?: string;
   /** Filled in with this picture's camera controls, for `GraphControls` to drive. */
   controls?: RefObject<CanvasControls | null>;
   /** Where the camera was when the picture was last shown: it starts there instead of fitted. */
@@ -92,7 +83,16 @@ const MAX_K = 3;
 const FIT_K = 3;
 const clamp = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
-export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, stubs, order, choose, onChoose, centre, label, compact, className, controls, camera: restored, onCamera }: CanvasProps) {
+export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, onChoose, centre, compact, controls, camera: restored, onCamera }: CanvasProps) {
+  const layout = useLayout(graph, aspect);
+  const groups = useMemo(() => new Map(graph.groups.map((g) => [g.id, g])), [graph]);
+  const nodes = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+  const colourOf = (group: string) => groups.get(group)?.colour ?? null;
+  const groupLabel = (group: string) => groups.get(group)?.title ?? "";
+  const nodeLabel = (node: string) => nodes.get(node)?.title ?? "";
+  // Stubs out to other Spaces belong to a picture whose ideas are chosen; the arrows walk the ideas in the graph's order.
+  const stubs = choose === "nodes" ? graph.stubs : [];
+  const order = graph.nodes.map((n) => n.id);
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -236,7 +236,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
   }, [layout, selected, matches, compact]);
 
   // The one tab stop among the ideas: the one last focused, else the selected one, else the first that is not faint.
-  const walk = (order ?? []).filter((id) => byId.has(id) && !dimmed?.has(id));
+  const walk = order.filter((id) => byId.has(id) && !dimmed?.has(id));
   const stop = roving && walk.includes(roving) ? roving : selected && walk.includes(selected) ? selected : walk[0];
   const move = (from: string, by: number | "first" | "last") => {
     const at = walk.indexOf(from);
@@ -247,11 +247,11 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
   };
 
   return (
-    <div ref={box} className={cx("relative overflow-hidden", className)}>
+    <div ref={box} className="relative h-full overflow-hidden">
       <svg
         ref={svg}
         role="group"
-        aria-label={label}
+        aria-label={graph.name}
         data-graph=""
         data-zoom={camera.k.toFixed(2)}
         width={size.width}
@@ -305,7 +305,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
             }
             return <line key={`${l.kind}:${l.source}:${l.target}`} {...common} x1={b.x + ux * (NODE_RADIUS + 1)} y1={b.y + uy * (NODE_RADIUS + 1)} x2={a.x - ux * (NODE_RADIUS + 1)} y2={a.y - uy * (NODE_RADIUS + 1)} />;
           })}
-          {(stubs ?? []).map((st) => {
+          {stubs.map((st) => {
             const node = byId.get(st.idea);
             const group = node && layout.groups.find((g) => g.id === node.group);
             if (!node || !group) return null;
@@ -342,7 +342,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
               <>
                 {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is not a hole in it). */}
                 {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
-                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={standingOf?.(n.id) ?? NEW} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={colour ?? undefined} />
+                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={nodes.get(n.id)?.standing ?? NEW} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={colour ?? undefined} />
                 {showLabel && !compact && (
                   <text x={n.x} y={n.y + markR + px(14)} textAnchor="middle" fontSize={px(11)} fill="var(--ink)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
                     {text.length > 26 ? `${text.slice(0, 25)}…` : text}

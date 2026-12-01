@@ -12,7 +12,7 @@
  */
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { activityWords, historyRoute, ideaIn, plural, spaceCounts } from "../../../core";
+import { activityWords, historyRoute, ideaIn, plural, spaceCounts, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { EmptyState } from "../../components/Marks";
@@ -21,7 +21,7 @@ import { ActivityGrid } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
 import { nextOf } from "../../components/Standing";
-import { SpaceTile, colourVar } from "../../style/SpaceTile";
+import { SpaceTile } from "../../style/SpaceTile";
 import { cardsLeft, HISTORY, WORDS } from "../../app/words";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 import { useHome } from "../../app/useRead";
@@ -92,7 +92,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
   const [all, setAll] = useState(false);
   const rows = all ? home.spaces : home.spaces.slice(0, SHOWN);
 
-  const { layout, byId, standings } = useHomeGraph(home, 2.6);
+  const graph = useHomeGraph(home);
   const answers = home.activity.reduce((n, c) => n + c.answers, 0);
   const changes = home.activity.reduce((n, c) => n + c.changes, 0);
 
@@ -101,17 +101,11 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
       <Banner height={240} expandLabel="Expand the graph" onExpand={onExpand}>
         <GraphCanvas
           compact
-          className="h-full"
-          label="All your Spaces"
-          layout={layout}
-          standingOf={(id) => standings.get(id) ?? { level: "new", worth: false, next: false }}
-          colourOf={(id) => colourVar(byId.get(id)?.colour ?? null)}
-          groupLabel={(id) => byId.get(id)?.title ?? ""}
-          nodeLabel={() => ""}
+          graph={graph}
+          aspect={2.6}
           choose="groups"
           onChoose={(id) => {
-            const entry = id === null ? undefined : byId.get(id);
-            if (entry) ws.go({ page: "space", space: entry.id });
+            if (id !== null) ws.go({ page: "space", space: id as SpaceId });
           }}
         />
       </Banner>

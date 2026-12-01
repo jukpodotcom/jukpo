@@ -7,7 +7,7 @@ import type { GraphModel } from "./graphModel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const A = { id: "a", title: "Space A" }, B = { id: "b", title: "Space B" };
+const A = { id: "a", title: "Space A", colour: null }, B = { id: "b", title: "Space B", colour: null };
 const model = { groups: [A, B], nodes: [{ id: "i1", group: "a", title: "Ring", text: "ring" }, { id: "i2", group: "b", title: "Quorum", text: "quorum" }], links: [], stubs: [] } as unknown as GraphModel;
 
 function Probe({ groups, model }: { groups: readonly { id: string; title: string }[]; model: GraphModel }) {
