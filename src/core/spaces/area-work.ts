@@ -12,9 +12,9 @@
 import { SANE_IDEAS, type Drafting, type IdeaDraft } from "../drafting";
 import { line, sentence } from "../drafting/text";
 import type { AreaId, SpaceId } from "../ids";
-import { workError } from "../learner-message";
 import type { LearningRecord } from "../record/record";
-import { REFUSED, refusal, type Job, type WorkStore } from "./jobs";
+import { commit, refusal } from "./commit";
+import type { Job, WorkStore } from "./jobs";
 import { ADD_LIMITS, newAreaProblem } from "./names";
 import type { Overview } from "./overview";
 
@@ -100,32 +100,31 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
       show(job, { phase: "writing", ideas: done.ideas, error: null });
 
       // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty,
-      // and takes the tidied name only if no other area has it then (a duplicate: the area keeps the learner's).
-      let written: unknown[] | null;
-      try {
-        const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-        written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks, ...(done.tidied !== null ? { areaTitle: done.tidied } : {}) });
-      } catch (e) {
-        // A Space that went meanwhile has nothing to report.
-        return show(job, { phase: "failed", ideas: [], error: workError(e, REFUSED) });
-      }
+      // and takes the tidied name only if no other area has it then (a duplicate: the area keeps the learner's). Once it is written it is
+      // the learner's, whatever follows.
+      const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
+      const saved = await commit(() => space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks, ...(done.tidied !== null ? { areaTitle: done.tidied } : {}) }), deps.changed);
+      // A Space that went meanwhile has nothing to report.
+      if ("refused" in saved) return show(job, { phase: "failed", ideas: [], error: saved.refused });
       if (!store.live(job)) return;
       show(job, null);
-      if (!written) {
-        set({ notice: `“${area.title}” was opened or removed somewhere else while it was being drafted, so nothing was written.` });
-        return void (await deps.changed());
+      const notices: string[] = [];
+      if (saved.written === null) notices.push(`“${area.title}” was opened or removed somewhere else while it was being drafted, so nothing was written.`);
+      else {
+        named.delete(areaId);
+        // Whether the tidied name was taken is the record's to say: the name it saved. (Unread, the area shows no notice.)
+        const name = done.tidied === null ? null : await space.state().then((s) => s.areas.find((a) => a.id === areaId)?.title ?? null, () => null);
+        if (name !== null && name === done.tidied) put("tidied", areaId, { space: spaceId, saved: name, learner: area.title });
+        if (done.cut) notices.push(`“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.`);
       }
-      named.delete(areaId);
-      // Whether the tidied name was taken is the record's to say: the name it saved. (Unread, the area shows no notice.)
-      const saved = done.tidied === null ? null : await space.state().then((s) => s.areas.find((a) => a.id === areaId)?.title ?? null, () => null);
-      if (saved !== null && saved === done.tidied) put("tidied", areaId, { space: spaceId, saved, learner: area.title });
-      if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.` });
-      await deps.changed();
+      if (saved.warning !== null) notices.push(saved.warning);
+      if (notices.length > 0) set({ notice: notices.join(" ") });
+      if (saved.written === null) return;
       deps.areaWritten?.(spaceId, areaId);
       void overview.proposeBridges(record, spaceId, areaId);
     } catch (e) {
       // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not "failed".
-      const error = workError(e, REFUSED);
+      const error = refusal(e);
       show(job, error.code === "STOPPED" ? null : { phase: "failed", ideas: [], error });
     }
   }
@@ -140,21 +139,22 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
     },
     async addArea(spaceId, words) {
       const record = deps.record();
-      if (!record) return { problem: workError(null).message };
+      if (!record) return { problem: refusal(null).message };
       const title = line(words.title, ADD_LIMITS.area.name);
-      try {
-        const space = record.space(spaceId);
-        const problem = newAreaProblem(await space.state(), title);
-        if (problem) return { problem };
-        const area = await space.addArea({ title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" }, { unique: true });
-        named.add(area);
+      const space = record.space(spaceId);
+      const problem = await space.state().then((state) => newAreaProblem(state, title), (e: unknown) => refusal(e).message);
+      if (problem) return { problem };
+      const saved = await commit(() => space.addArea({ title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" }, { unique: true }), deps.changed, {
         // Opened at once, as the learner's "Open" would: the row shows its draft the moment it appears.
-        void openArea(spaceId, area);
-        await deps.changed();
-        return { area };
-      } catch (e) {
-        return { problem: refusal(e).message };
-      }
+        follow: (area) => {
+          named.add(area);
+          void openArea(spaceId, area);
+          return null;
+        },
+      });
+      if ("refused" in saved) return { problem: saved.refused.message };
+      if (saved.warning !== null) set({ notice: saved.warning });
+      return { area: saved.written };
     },
   };
 }

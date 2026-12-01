@@ -9,13 +9,12 @@
  * is started through the job (`ask`) only while the job is live, and ending the job stops it, whenever either comes.
  *
  * What a caller may rely on: `end` is safe at any moment, on any job, live or not; `forget` ends every job of a
- * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away. A write of any of
- * this work that the record refuses reads as `REFUSED` says (a name the Space has, as `refusal` says).
+ * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away. What a write of
+ * any of this work came to is commit.ts's to say.
  */
 import type { IdeaDraft, SpaceQuestion } from "../drafting";
 import type { SpaceId } from "../ids";
-import { learnerMessage, workError, type Refusals, type WorkError } from "../learner-message";
-import { RecordError } from "../record/context";
+import type { WorkError } from "../learner-message";
 import type { By } from "../types";
 
 /** One area of a Space being made: what the model has drafted. */
@@ -100,7 +99,7 @@ interface Tidied {
 /** The Spaces' work in progress, as the UI draws it. */
 export interface SpaceWork {
   readonly newSpace: NewSpaceState;
-  /** Something to tell once about work that finished without writing (an area opened somewhere else meanwhile); cleared by `dismissNotice`. */
+  /** Something to tell once: work that finished without writing (an area opened somewhere else meanwhile), or that was written with something missing (`commit`); cleared by `dismissNotice`. */
   readonly notice: string | null;
   /** Areas being opened, by id. An area not here is not being opened. */
   readonly opening: Readonly<Record<string, OpeningState>>;
@@ -150,15 +149,6 @@ export interface WorkStore {
   /** The Space is gone: every job of it ends, and its tidied names are put away. */
   forget(space: SpaceId): void;
 }
-
-export const GONE = "That Space or area is no longer there, so nothing was saved.";
-/** The record's refusals, in the learner's words. */
-export const REFUSED: Refusals = {
-  "not-found": GONE,
-  "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
-};
-/** Why a write of this work did not happen, in the learner's words: a name the Space has now as the record words it (naming the other), else as `REFUSED` says. */
-export const refusal = (e: unknown): WorkError => (e instanceof RecordError && e.code === "taken" ? { code: "RECORD", message: learnerMessage(e) } : workError(e, REFUSED));
 
 const idOf = (kind: Kind, key: string) => `${kind} ${key}`;
 

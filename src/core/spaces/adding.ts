@@ -12,7 +12,8 @@ import { line, sentence } from "../drafting/text";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { WorkError } from "../learner-message";
 import type { LearningRecord } from "../record/record";
-import { GONE, refusal, type WorkStore } from "./jobs";
+import { commit, GONE, refusal } from "./commit";
+import type { WorkStore } from "./jobs";
 import { ADD_LIMITS, newIdeaProblem } from "./names";
 
 /** The learner's own idea, added to an opened area. */
@@ -82,13 +83,14 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
       show(job, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
       // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
       // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's
-      // queue, which refuses with the name it found).
-      const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true });
-      if (!store.live(job)) return null;
+      // queue, which refuses with the name it found). Once it is written it is the learner's, whatever follows.
+      const saved = await commit(() => space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }), deps.changed);
+      if ("refused" in saved) return (failed(saved.refused), null);
+      const id = saved.written?.[0] ?? null;
+      if (!store.live(job)) return id;
       show(job, null);
-      const id = ids?.[0] ?? null;
       if (done.title !== title && id) put("tidied", id, { space: spaceId, saved: done.title, learner: title });
-      await deps.changed();
+      if (saved.warning !== null) store.set({ notice: saved.warning });
       return id;
     } catch (e) {
       // A stop is the learner's, and an ended draft (its Space gone, or a new one begun) has nothing left to say.

@@ -18,7 +18,8 @@ import { colourOfHue } from "../record/colour";
 import type { Models } from "../models/models";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import { REFUSED, type DraftArea, type NewSpaceFields, type NewSpaceStage, type NewSpaceState, type WorkStore } from "./jobs";
+import { commit, REFUSED } from "./commit";
+import type { DraftArea, NewSpaceFields, NewSpaceStage, NewSpaceState, WorkStore } from "./jobs";
 
 /** The page with nothing drafted on it. */
 const BLANK = { title: "", icon: null, areas: [], error: null } as const;
@@ -215,10 +216,11 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
         if (!store.live(job)) return; // ended by the learner or by the Space going
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });
         // One change, written only if the Space still has no areas (another window may have given it some while this drafted).
-        const written = await space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true, contexts: done.contexts });
+        const saved = await commit(() => space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true, contexts: done.contexts }), deps.changed);
+        if ("refused" in saved) return show(job, { phase: "failed", areas: [], error: saved.refused });
         show(job, null);
-        await deps.changed();
-        if (written) void ensureOverview(spaceId); // else the page already shows what is true
+        if (saved.warning !== null) set({ notice: saved.warning });
+        if (saved.written) void ensureOverview(spaceId); // else the page already shows what is true
       } catch (e) {
         const error = workError(e, REFUSED);
         show(job, error.code === "STOPPED" ? null : { phase: "failed", areas: [], error });
