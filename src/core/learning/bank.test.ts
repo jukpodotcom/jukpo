@@ -186,6 +186,19 @@ describe("when practice on a key point is about to run out", () => {
     expect(runningOut(point([...bank, t], [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(false);
     expect(runningOut(point([...bank, t], [at(bank[0]!, 0), at(t, 0, "gotIt")]), NOW, DEFAULT_RULES)).toBe(true);
   });
+  it("is, when its unseen questions are only a lesson's card checks, which practice never asks", () => {
+    // Weight four: a bank of five, two of them card checks never answered, three practice questions of three types seen yesterday.
+    const practice = [q("recall"), q("apply"), q("tellApart")];
+    const bank = [card(), card(), ...practice, q("transfer")];
+    const p = { ...point(bank, practice.map((x) => at(x, 1))), mustHaves: [1, 2], wrongs: [1, 2] } as unknown as KeyPointView;
+    expect(refillNeed(p, NOW, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(true);
+  });
+  it("is, when its unseen practice questions are held back by a report, which practice never asks", () => {
+    const bank = [q("recall"), q("apply"), q("tellApart"), q("recall"), q("transfer")];
+    const p = { ...point(bank, bank.slice(0, 2).map((x) => at(x, 1))), held: [bank[2]!.id, bank[3]!.id] } as KeyPointView;
+    expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(true);
+  });
 });
 
 describe("a bank at its cap", () => {

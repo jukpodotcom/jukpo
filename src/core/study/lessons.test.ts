@@ -709,11 +709,13 @@ describe("background work is lean: the next idea only, top-ups only when running
     const id = await w.idea("Alpha");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
+    // The learner has left the idea: its bank, one question short once the report withdraws it, is not topped up ahead.
+    w.lessons.focus(null);
     const gone = (await w.view(id)).keyPoints[0]!.bank.find((q) => !q.card && q.keyPoints.length === 1)!;
     await w.space.retireQuestion(gone.id, "reported");
     expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: gone, retired: true, note: null })).toBe("replace");
     await vi.waitFor(() => expect(refills(w)).toBe(1));
-    // The replacement alone is asked for: the bank is not running out.
+    // The replacement alone is asked for: the bank is not topped up ahead.
     expect(w.calls.filter((c) => c.task === "bank.refill")[0]!.text).not.toContain("transfer question");
     const urgent = w.lessons.maintain(w.sid, id, true);
     await w.release();
