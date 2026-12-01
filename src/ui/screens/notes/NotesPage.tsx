@@ -11,10 +11,10 @@
  * Hides: the layout's three widths (two columns; two with the narrower list; and, when the page is too narrow for
  * two, the list or the note, one at a time, with a way back); which note is shown when none was asked for (the one
  * most recently written, shown as the page's choice, not the learner's, so nothing counts as read until they touch
- * it); the first visit's line (dismissed for good); Ctrl+Shift+F, which puts the cursor in the search.
+ * it); the first visit's line (dismissed for good); how Ctrl+Shift+F (the shell's key) reaches the search here.
  */
 import { X } from "lucide-react";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_WIDTH, SPACE_NOTEBOOK, nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
@@ -26,7 +26,7 @@ import { useNotebooks } from "../../notes/useNotebook";
 import { NoteList } from "./NoteList";
 import { NotePane } from "./NotePane";
 import { Empty } from "./Empty";
-import { focusSearch } from "./search";
+import { dropSearch, searchVisit } from "./search";
 
 /**
  * Below this width of the page the list or the note is shown, not both: the window below about 860 px with the sidebar at
@@ -88,23 +88,24 @@ export function NotesPage() {
   const shownSpace = shown ? spaces.find((s) => s.id === shown.space) : undefined;
   const book = shown ? books.find((b) => b.space === shown.space) : undefined;
 
-  // Ctrl/Cmd+Shift+F on this page: the cursor to the search (Ctrl+F stays find in the note).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-        e.preventDefault();
-        if (narrow && route.open) ws.go({ page: "notes" });
-        focusSearch();
-      }
+  // Ctrl/Cmd+Shift+F (the shell's key) while this page is shown: one column with a note open shows the list, whose field
+  // takes the cursor. The visit is the page's mounting, so the request ends with it.
+  const onAsk = useRef(() => undefined as void);
+  useLayoutEffect(() => {
+    onAsk.current = () => {
+      if (narrow && route.open) ws.go({ page: "notes" });
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [ws, narrow, route.open]);
+  });
+  useEffect(() => searchVisit(() => onAsk.current()), []);
 
   const open = useCallback((space: SpaceId, note: string) => ws.go({ page: "notes", open: { space, note } }), [ws]);
   const start = useCallback((space: SpaceId, idea: string) => void ws.notebook(space).add(idea as IdeaId).then(() => open(space, idea)), [ws, open]);
   // Nothing yet, and no note asked for (Start its notebook opens one that is still empty).
   const empty = !loading && !route.open && nothingYet(spaces);
+  const fieldless = read !== null && empty;
+  useEffect(() => {
+    if (fieldless) dropSearch();
+  }, [fieldless]);
   const listWidth = width !== null && width < WIDE_LIST ? 272 : 320;
 
   return (
@@ -118,7 +119,7 @@ export function NotesPage() {
         </p>
       )}
       <div ref={box} data-testid="notes-page" data-layout={narrow ? "one" : "two"} className="flex min-h-0 flex-1">
-        {read !== null && empty ? (
+        {fieldless ? (
           <Empty spaces={spaces} entries={entries} onStart={(space) => open(space, SPACE_NOTEBOOK)} />
         ) : (
           <>
