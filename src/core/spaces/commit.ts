@@ -15,7 +15,7 @@ import { RecordError } from "../record/context";
 
 export const GONE = "That Space or area is no longer there, so nothing was saved.";
 /** The record's refusals, in the learner's words. */
-export const REFUSED: Refusals = {
+const REFUSED: Refusals = {
   "not-found": GONE,
   "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
 };
