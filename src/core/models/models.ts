@@ -104,6 +104,7 @@ interface ElsewhereReply<T> {
 export interface Models {
   /** Every call made through this object, as it happens (activity.ts). */
   readonly activity: Activity;
+  /** This device's work settings; rejects while their file cannot be read (calls run on the defaults meanwhile), and reads it again when next asked. */
   workSettings(): Promise<WorkSettings>;
   setWorkSettings(settings: WorkSettings): Promise<void>;
   onWorkSettings(listener: (settings: WorkSettings) => void): () => void;
@@ -246,9 +247,28 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   let workSettings: WorkSettings = DEFAULT_WORK_SETTINGS;
   let workWriting: Promise<unknown> = Promise.resolve();
   const workListeners = new Set<(settings: WorkSettings) => void>();
-  const workLoaded = (async () => {
-    if (files) workSettings = parseWorkSettings(await files.readText(DEVICE_FILES.rules));
-  })();
+  /**
+   * The device's work settings, read once a read succeeds (or a change is kept): a read that fails is not kept, so the next
+   * asking reads again. Until then `workSettings` is the defaults, which the scheduler runs calls on.
+   */
+  let workKnown = false;
+  let workReading: Promise<void> | null = null;
+  const loadWork = (): Promise<void> => {
+    if (workKnown || !files) return Promise.resolve();
+    workReading ??= files.readText(DEVICE_FILES.rules).then(
+      (text) => {
+        if (workKnown) return;
+        workSettings = parseWorkSettings(text);
+        workKnown = true;
+        scheduler.refresh();
+      },
+      (e: unknown) => {
+        workReading = null;
+        throw e;
+      },
+    );
+    return workReading;
+  };
   const tracking = (task: TaskId | "diagnostics", about?: About, work?: Work): Track => {
     let current: CallTrack | null = null;
     const words = task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity;
@@ -316,7 +336,8 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   const send = async (track: Track, answerer: Answerer, task: TaskId | "diagnostics", system: string, messages: readonly ChatMessage[], options: Omit<AskOptions, "read">, began: (inner: Completion) => void): Promise<string> => {
     const { model: choice, label } = answerer;
     const row = task === "diagnostics" ? null : tasks.info(task);
-    await workLoaded;
+    // Settings that cannot be read are Settings' to say (`workSettings` rejects); a call runs on the defaults meanwhile.
+    await loadWork().catch(() => undefined);
     const work = options.work;
     const request: CallRequest = { provider: choice.provider, ...(work ? { work } : {}) };
     purposes.set(request, track.purpose);
@@ -383,7 +404,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     activity,
     reserveWork: scheduler.reserve,
     workSettings: () => guard(async () => {
-      await workLoaded;
+      await loadWork();
       await workWriting;
       return { ...workSettings };
     }),
@@ -391,9 +412,9 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       if (!isWorkSettings(value)) throw new ModelError("INVALID", "Model work settings are invalid.");
       const next = { ...value };
       const run = workWriting.then(async () => {
-        await workLoaded;
         if (files) await files.writeText(DEVICE_FILES.rules, mergeWorkSettings(await files.readText(DEVICE_FILES.rules), next));
         workSettings = next;
+        workKnown = true;
         scheduler.refresh();
         for (const listener of [...workListeners]) listener({ ...next });
       });
