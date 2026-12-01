@@ -23,12 +23,8 @@ export function Explain({ step, kind, guess, rules }: { step: StepOf<"explain">;
         <AskView
           ask={step.ask}
           rules={rules}
-          showTag
-          activity="explain"
-          reports={reportsOf(study)}
-          {...(kind ? { hint: EXPLAIN_HINT[kind] } : {})}
-          next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Next</Button>}
-          leave={<Leave />}
+          head={{ activity: "explain", tag: true, ...(kind ? { hint: EXPLAIN_HINT[kind] } : {}) }}
+          actions={{ reports: reportsOf(study), next: <Button variant="primary" autoFocus onClick={() => void study.next()}>Next</Button>, leave: <Leave /> }}
         />
       </StepCard>
     </>
@@ -42,12 +38,8 @@ export function Recall({ step, rules }: { step: StepOf<"recall">; rules: IdeaSes
       <AskView
         ask={step.ask}
         rules={rules}
-        showTag
-        activity="missed"
-        reports={reportsOf(study)}
-        {...(step.of > 1 ? { detail: `${step.n} of ${step.of}` } : {})}
-        next={<Button variant="primary" autoFocus onClick={() => void study.next()}>{step.n < step.of ? "Next" : "Done"}</Button>}
-        leave={<Leave />}
+        head={{ activity: "missed", tag: true, ...(step.of > 1 ? { detail: `${step.n} of ${step.of}` } : {}) }}
+        actions={{ reports: reportsOf(study), next: <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.n < step.of ? "Next" : "Done"}</Button>, leave: <Leave /> }}
       />
     </StepCard>
   );

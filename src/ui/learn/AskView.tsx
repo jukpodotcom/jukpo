@@ -16,12 +16,13 @@
  * draws by case: the question's form and stage (`Ask`) say which part shows,
  * and the session cannot hand in a combination with nothing to draw.
  *
- * The reports ("This wasn't taught", "Report an error") are the host's to give, and act on the question drawn here (and its
- * answer), named to the session; a host that does not want them offered on a question gives none.
+ * A host gives the head (`AskHead`) and, for the question being asked, its actions (`AskActions`): the reports ("This
+ * wasn't taught", "Report an error"), which act on the question drawn here (and its answer), named to the session, and
+ * the foot's ways on and out. A past question shown above the one being asked gets no actions.
  *
  * The practice note (whether this answer counts, and why) is said once, in the
- * head of whatever stage is showing. The host gives the way on (`next`, shown
- * once answered) and the way out (`leave`, always); the foot holds them.
+ * head of whatever stage is showing. The way on (`next`) shows once answered
+ * and the way out (`leave`) always; the foot holds them.
  *
  * Once answered, and not before, its words may be selected and asked about
  * (content/selection.ts): asking about a question still open would answer it.
@@ -42,24 +43,36 @@ import { useWorkspace } from "../app/workspace";
 export interface AskProps {
   ask: Ask;
   rules: IdeaSession["rules"];
-  /** Say whether the answer counts (practice and a sitting's questions). */
-  showTag: boolean;
+  /** How it is headed. */
+  head: AskHead;
+  /** What the host offers on the question being asked; none for a past one shown above it (only read: no reports, no foot of its own to act in). */
+  actions?: AskActions;
+}
+
+/** How a question is headed: what the host says around it. */
+export interface AskHead {
   /** The head's title; null for none (a card's check, under the card). */
-  activity: ActivityKind | null;
-  /** The line over a typed answer's box, in place of its kind's ("Two or three sentences, in your own words."). */
-  hint?: string;
+  readonly activity: ActivityKind | null;
   /** After the title: "1 of 2". */
-  detail?: string;
+  readonly detail?: string;
+  /** Say whether the answer counts (practice and a sitting's questions). */
+  readonly tag: boolean;
+  /** The line over a typed answer's box, in place of its kind's ("Two or three sentences, in your own words."). */
+  readonly hint?: string;
   /** A line under the head (what was said before, "In a new form"). */
-  context?: ReactNode;
+  readonly context?: ReactNode;
+}
+
+/** What the host offers on the question being asked: its reports and the foot's ways on and out. */
+export interface AskActions {
+  /** What "This wasn't taught" and "Report an error" do, once answered. */
+  readonly reports: Reports;
   /** The way on, once answered. */
-  next?: ReactNode;
+  readonly next: ReactNode;
   /** The way out, always. */
-  leave?: ReactNode;
+  readonly leave?: ReactNode;
   /** More quiet actions at the foot's right. */
-  quiet?: ReactNode;
-  /** What "This wasn't taught" and "Report an error" do, once answered; none for a question the host is not reporting on (a past check above the one being asked). */
-  reports?: Reports;
+  readonly quiet?: ReactNode;
 }
 
 /** What a report is about: the question drawn, and its answer if it has one. */
@@ -87,7 +100,11 @@ export function AskView(props: AskProps) {
   return <Body key={props.ask.shown} {...props} />;
 }
 
-function Body({ ask, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet, reports }: AskProps) {
+function Body({ ask, rules, head: { activity: given, detail: givenDetail, tag: showTag, hint, context }, actions }: AskProps) {
+  const reports = actions?.reports;
+  const next = actions?.next;
+  const leave = actions?.leave;
+  const quiet = actions?.quiet;
   const { study } = useWorkspace();
   const q = ask.question;
   // A question of a kind with a name of its own is headed by it; the activity it is asked in follows.

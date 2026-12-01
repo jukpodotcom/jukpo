@@ -67,16 +67,16 @@ export function Looked({ look, rules, highlights }: { look: Look; rules: IdeaSes
                 <div className="mt-2 overflow-hidden rounded-control border border-line">
                   {typedWords}
                   {/* The first answer is a past one: the session reports on the question asked again below it, so it carries no reports. */}
-                  <AskView ask={answered} rules={rules} showTag activity="practice" />
+                  <AskView ask={answered} rules={rules} head={{ activity: "practice", tag: true }} />
                 </div>
               </details>
               <Part><p data-testid="again-note" className="text-small text-faint">{PLAN.againNote}</p></Part>
-              <AskView key={tries} ask={again} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button>} />
+              <AskView key={tries} ask={again} rules={rules} head={{ activity: "practice", tag: true }} actions={{ reports: reportsOf(study), next: back, leave: canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button> }} />
             </>
           ) : (
             <>
               {typedWords}
-              <AskView ask={answered} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={tryAgain} />
+              <AskView ask={answered} rules={rules} head={{ activity: "practice", tag: true }} actions={{ reports: reportsOf(study), next: back, leave: tryAgain }} />
             </>
           )}
         </StepCard>

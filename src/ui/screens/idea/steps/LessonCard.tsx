@@ -60,10 +60,10 @@ export function LessonCard({ step, guess, hint, rules, highlights }: { step: Ste
           )}
         </Part>
         {step.answered.map((a) => (
-          <AskView key={a.question.id} ask={a} rules={rules} showTag={false} activity={null} />
+          <AskView key={a.question.id} ask={a} rules={rules} head={{ activity: null, tag: false }} />
         ))}
         {step.ask ? (
-          <AskView ask={step.ask} rules={rules} showTag activity={null} reports={reportsOf(study)} next={nextCard} leave={<Leave />} quiet={reportCard} />
+          <AskView ask={step.ask} rules={rules} head={{ activity: null, tag: true }} actions={{ reports: reportsOf(study), next: nextCard, leave: <Leave />, quiet: reportCard }} />
         ) : (
           <Foot quiet={reportCard}>{nextCard}<Leave /></Foot>
         )}

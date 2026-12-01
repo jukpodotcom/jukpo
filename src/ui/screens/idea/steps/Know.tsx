@@ -20,12 +20,8 @@ export function Know({ step, rules }: { step: StepOf<"know">; rules: IdeaSession
         <AskView
           ask={step.ask}
           rules={rules}
-          showTag={false}
-          activity="prove"
-          reports={reportsOf(study)}
-          detail={`${step.index + 1} of ${step.of}`}
-          next={<Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next question" : "Finish"}</Button>}
-          leave={<Leave />}
+          head={{ activity: "prove", tag: false, detail: `${step.index + 1} of ${step.of}` }}
+          actions={{ reports: reportsOf(study), next: <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next question" : "Finish"}</Button>, leave: <Leave /> }}
         />
       )}
       {step.result !== null && (

@@ -18,7 +18,7 @@ export function Practice({ step, rules, upNext, moreComing }: { step: StepOf<"pr
     <StepCard label="Practice">
       {step.ask ? (
         // The live region stays mounted (and empty) so the line is announced when it comes; it is the foot's quiet words, so the foot stays last.
-        <AskView ask={step.ask} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>} leave={<Leave />} quiet={<span role="status" data-testid="more-coming" className="inline-flex text-small text-faint empty:hidden">{moreComing ? WAITING.moreComing : null}</span>} />
+        <AskView ask={step.ask} rules={rules} head={{ activity: "practice", tag: true }} actions={{ reports: reportsOf(study), next: <Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>, leave: <Leave />, quiet: <span role="status" data-testid="more-coming" className="inline-flex text-small text-faint empty:hidden">{moreComing ? WAITING.moreComing : null}</span> }} />
       ) : (
         <>
           <Part>
