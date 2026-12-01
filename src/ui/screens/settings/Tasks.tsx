@@ -114,12 +114,7 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
                     settings={settings}
                     onModel={(m) => void run(() => core.models.setTaskModel(row.task.id, m))}
                     onEdit={() => setEditing(row.task.id)}
-                    onReset={() =>
-                      void run(async () => {
-                        await core.models.setTaskModel(row.task.id, null);
-                        if (!row.follows) await core.models.setTaskInstructions(row.task.id, null);
-                      })
-                    }
+                    onReset={() => void run(() => core.models.resetTask(row.task.id))}
                   />
                 ))}
               </section>

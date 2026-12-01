@@ -66,14 +66,7 @@ export function CustomFailingNotice() {
           }}>
           Open it
         </Button>
-        <Button
-          onClick={() =>
-            void (async () => {
-              await core.models.setTaskModel(task, null);
-              if (!TASKS.info(task).follows) await core.models.setTaskInstructions(task, null);
-            })().then(done, (e: unknown) => setProblem(learnerMessage(e)))
-          }
-        >
+        <Button onClick={() => void core.models.resetTask(task).then(done, (e: unknown) => setProblem(learnerMessage(e)))}>
           Reset this task
         </Button>
       </div>

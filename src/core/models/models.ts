@@ -133,6 +133,8 @@ export interface Models {
   setTaskModel(task: TaskId, model: TaskModel | null): Promise<void>;
   /** Replaces a task's instructions (kept as `cleanInstructions` says); null, blank or the default text puts the default back. A task that follows another's instructions has none of its own: INVALID. */
   setTaskInstructions(task: TaskId, instructions: string | null): Promise<void>;
+  /** One task back to its tier and its default instructions, in one write, so it is never half reset (a task that follows another's instructions keeps that task's). INVALID for a task that does not exist. */
+  resetTask(task: TaskId): Promise<void>;
   /** Every task back to its tier and its default instructions. */
   resetTasks(): Promise<void>;
   /** The tiers' models, as the port keeps them (the core reads them: whether a model is chosen at all, the providers in use). The other model settings are the port's, read and changed there. */
@@ -477,6 +479,12 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
         const kept = clean === null || clean === tasks.info(id).prompt.instructions ? null : clean;
         refusals.clear();
         await change((s) => withTask(s, id, { instructions: kept }));
+      }),
+    resetTask: (task) =>
+      guard(async () => {
+        const id = known(task);
+        refusals.clear();
+        await change((s) => withTask(s, id, { model: null, instructions: null }));
       }),
     resetTasks: () =>
       guard(async () => {

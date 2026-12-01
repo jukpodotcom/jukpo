@@ -160,6 +160,26 @@ describe("the device file", () => {
     await models.setTaskInstructions("idea.ask", null);
     expect(await models.taskSettings()).toEqual({ "idea.ask": { model: "fast" } });
   });
+
+  it("resets one task whole in one write: its model and its instructions, never half; a task that follows another's keeps that one's", async () => {
+    const port = fakePort();
+    const models = createModels(port.models, TASKS, port.device);
+    await models.setTaskModel("idea.ask", "fast");
+    await models.setTaskInstructions("idea.ask", "Answer in one sentence.");
+    await models.setTaskModel("area.redraft", "deep");
+    await models.setTaskInstructions("area.open", "Keep ideas small.");
+    const writes: string[] = [];
+    const write = port.device.writeText.bind(port.device);
+    port.device.writeText = async (path, text) => {
+      writes.push(path);
+      await write(path, text);
+    };
+    await models.resetTask("idea.ask");
+    expect(writes).toEqual(["tasks.json"]);
+    await models.resetTask("area.redraft");
+    expect(await models.taskSettings()).toEqual({ "area.open": { instructions: "Keep ideas small." } });
+    await expect(models.resetTask("no.such" as never)).rejects.toMatchObject({ code: "INVALID" });
+  });
 });
 
 describe("the independent check", () => {
