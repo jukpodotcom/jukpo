@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
+  NO_TIERS,
   chosenKey,
   learnerMessage,
   taskModelMenu,
@@ -36,8 +37,6 @@ import { core } from "../../app/core";
 import { useAsync } from "../../app/useAsync";
 import { Changed, TaskEditor } from "./TaskEditor";
 
-const NONE: Tiers = { fast: null, standard: null, deep: null };
-
 const readTasks = () => Promise.all([core.models.tiers(), core.models.taskSettings()]);
 
 /**
@@ -46,7 +45,7 @@ const readTasks = () => Promise.all([core.models.tiers(), core.models.taskSettin
  */
 function useTasks(version: number) {
   const [read, setRead] = useAsync(readTasks, [version]);
-  const [tiers, settings]: readonly [Tiers, TaskSettings] = read ?? [NONE, {}];
+  const [tiers, settings]: readonly [Tiers, TaskSettings] = read ?? [NO_TIERS, {}];
   const [error, setError] = useState<string | null>(null);
   const run = useCallback(
     async (change: () => Promise<void>): Promise<string | null> => {

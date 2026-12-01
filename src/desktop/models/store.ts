@@ -24,6 +24,7 @@ import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
+import { NO_TIERS } from "../../core/models/tiers";
 import { isObject } from "../../core/record/schema";
 import { changeSettings, readSettings } from "../files/settings";
 import { errnoOf, Fault } from "./fault";
@@ -42,7 +43,7 @@ export interface ModelSettings {
 export const defaults = (): ModelSettings => ({
   enabled: { antigravity: true, claude: true, codex: true, openai: false },
   baseUrl: DEFAULT_BASE_URL,
-  tiers: { fast: null, standard: null, deep: null },
+  tiers: NO_TIERS,
   showThinking: true,
 });
 

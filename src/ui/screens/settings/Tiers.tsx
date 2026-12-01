@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
+  NO_TIERS,
   isModel,
   levelsOf,
   sameChoice,
@@ -25,8 +26,6 @@ import { DropdownMenu } from "../../components/Menu";
 import { PROVIDER_ICONS } from "../../components/provider-icons";
 import { core, modelSettings } from "../../app/core";
 
-const NONE: Tiers = { fast: null, standard: null, deep: null };
-
 export function TiersCard({
   statuses,
   onChanged,
@@ -35,7 +34,7 @@ export function TiersCard({
   /** After a tier's model is saved. */
   onChanged?(): void;
 }) {
-  const [tiers, setTiers] = useState<Tiers>(NONE);
+  const [tiers, setTiers] = useState<Tiers>(NO_TIERS);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void core.models.tiers().then(setTiers, () => undefined);
