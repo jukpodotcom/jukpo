@@ -37,7 +37,7 @@ export function SittingPage() {
 
   // A sitting that is gone (the window was reloaded under it) leaves nothing to draw: back to Home.
   useEffect(() => {
-    if (!sitting) ws.go({ page: "home" });
+    if (!sitting) ws.navigation.go({ page: "home" });
   }, [sitting, ws]);
 
   if (!sitting) return null;
@@ -217,8 +217,8 @@ function CloseCard({ close, space, title }: { close: Close; space: SittingState[
         {close.practice.map((p) => <p key={p} data-testid="close-practice" className="text-small text-faint">{p}</p>)}
       </section>
       <div className="flex gap-2">
-        <Button variant="primary" autoFocus onClick={() => ws.go({ page: "space", space })}>Back to {title}</Button>
-        <Button variant="quiet" onClick={() => ws.go({ page: "home" })}>Home</Button>
+        <Button variant="primary" autoFocus onClick={() => ws.navigation.go({ page: "space", space })}>Back to {title}</Button>
+        <Button variant="quiet" onClick={() => ws.navigation.go({ page: "home" })}>Home</Button>
       </div>
     </>
   );

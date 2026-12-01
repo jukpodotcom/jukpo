@@ -57,8 +57,8 @@ export function Home() {
             className="text-sage-ink underline-offset-2 hover:underline"
             onClick={() => {
               ws.dismissMoveNotice();
-              ws.setSettingsSection("storage");
-              ws.go({ page: "settings" });
+              ws.navigation.setSettingsSection("storage");
+              ws.navigation.go({ page: "settings" });
             }}
           >
             Open Storage
@@ -99,7 +99,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
   return (
     <>
       <Banner height={240} expandLabel="Expand the graph" onExpand={onExpand}>
-        <GraphCanvas graph={graph} aspect={2.6} mode={{ kind: "groups", choose: (space) => ws.go({ page: "space", space: space as SpaceId }) }} />
+        <GraphCanvas graph={graph} aspect={2.6} mode={{ kind: "groups", choose: (space) => ws.navigation.go({ page: "space", space: space as SpaceId }) }} />
       </Banner>
 
       {(() => {
@@ -116,7 +116,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             <Eyebrow>Continue</Eyebrow>
             <Panel>
               {going.map((g) => (
-                <button key={g.idea.id} type="button" onClick={() => ws.go({ page: "idea", space: g.space, idea: g.idea.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
+                <button key={g.idea.id} type="button" onClick={() => ws.navigation.go({ page: "idea", space: g.space, idea: g.idea.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
                   <span className="min-w-0 flex-1 truncate text-body">{g.idea.title}<span className="ml-2 text-small text-faint">{g.spaceTitle}</span></span>
                   <span className="shrink-0 text-tiny text-faint">{cardsLeft(g.lesson)}</span>
                 </button>
@@ -142,7 +142,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             const next = nextOf(state, learning);
             const folder = folders.folders.find((f) => f.id === folders.of[entry.id])?.title ?? null;
             return (
-              <button key={entry.id} type="button" data-recent={entry.title} onClick={() => ws.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover">
+              <button key={entry.id} type="button" data-recent={entry.title} onClick={() => ws.navigation.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover">
                 <SpaceTile space={entry} size="md" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-title font-semibold">{entry.title}</span>
@@ -171,14 +171,14 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
       <section aria-label="Activity" className="flex flex-col gap-2.5">
         <Eyebrow
           action={
-            <Button variant="quiet" onClick={() => ws.go(historyRoute(null))}>
+            <Button variant="quiet" onClick={() => ws.navigation.go(historyRoute(null))}>
               {HISTORY.showAll}
             </Button>
           }
         >
           Activity · all spaces
         </Eyebrow>
-        <ActivityGrid days={home.activity} today={home.today} label={`${activityWords({ answers, changes })} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}: pick a day to see it in History`} onPick={(day) => ws.go(historyRoute(null, day))} />
+        <ActivityGrid days={home.activity} today={home.today} label={`${activityWords({ answers, changes })} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}: pick a day to see it in History`} onPick={(day) => ws.navigation.go(historyRoute(null, day))} />
       </section>
     </>
   );

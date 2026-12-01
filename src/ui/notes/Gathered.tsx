@@ -13,7 +13,7 @@ export function Gathered({ space, highlights }: { space: SpaceId; highlights: re
   return (
     <div className="mt-3 flex flex-col gap-1.5">
       <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Highlights</p>
-      <HighlightList highlights={highlights} onRemove={(id) => void ws.removeHighlight(space, id)} />
+      <HighlightList highlights={highlights} onRemove={(id) => void ws.notes.removeHighlight(space, id)} />
     </div>
   );
 }

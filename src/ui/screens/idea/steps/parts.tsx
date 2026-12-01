@@ -17,7 +17,7 @@ export type StepOf<K extends IdeaSession["step"]["kind"]> = Extract<IdeaSession[
 
 /** Reading the lesson makes answers on the idea practice for a while: the line the first three times, then a clock. */
 export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
-  const text = useWorkspace().readsHint();
+  const text = useWorkspace().notes.readsHint();
   if (!mode) return null;
   return mode === "line" ? (
     <p data-testid="reads-hint" className="text-small text-faint">{text}</p>
@@ -72,7 +72,7 @@ export function useWaysOut(): { readonly inSitting: boolean; toHead(): void; toS
     inSitting: false,
     toHead: () => void ws.study.toHead(),
     toSpace: () => {
-      if (session) ws.go({ page: "space", space: session.space });
+      if (session) ws.navigation.go({ page: "space", space: session.space });
     },
   };
 }

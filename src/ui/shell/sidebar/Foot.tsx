@@ -36,7 +36,7 @@ export function Foot({ stacked = false }: { /** The collapsed rail's: one above 
   const archived = `${WORDS.archived} (${count})`;
   return (
     <div data-testid="sidebar-foot" className={cx("flex shrink-0 items-center", stacked ? "flex-col gap-2 pb-3" : "gap-1 border-t border-line px-2.5 py-2")}>
-      <FootButton label={archived} current={route.page === "archive"} onClick={() => ws.go({ page: "archive" })}>
+      <FootButton label={archived} current={route.page === "archive"} onClick={() => ws.navigation.go({ page: "archive" })}>
         <Archive className="size-3.5" />
         {count > 0 && (
           <span aria-hidden data-testid="archived-count" className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-line bg-card px-0.5 text-eyebrow font-medium tabular-nums text-soft">
@@ -50,7 +50,7 @@ export function Foot({ stacked = false }: { /** The collapsed rail's: one above 
           <Gauge className="size-3.5" />
         </FootButton>
       </UsagePopover>
-      <FootButton label={WORDS.settings} current={route.page === "settings"} onClick={() => ws.go({ page: "settings" })}>
+      <FootButton label={WORDS.settings} current={route.page === "settings"} onClick={() => ws.navigation.go({ page: "settings" })}>
         <SettingsIcon className="size-3.5" />
       </FootButton>
     </div>

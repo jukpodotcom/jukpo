@@ -17,8 +17,8 @@ export function ModelLink({ error, onGo }: { error: WorkError; onGo?(): void }) 
       className="text-sage-ink underline-offset-2 hover:underline"
       onClick={() => {
         onGo?.();
-        ws.setSettingsSection("model");
-        ws.go({ page: "settings" });
+        ws.navigation.setSettingsSection("model");
+        ws.navigation.go({ page: "settings" });
       }}
     >
       Open Settings › Model

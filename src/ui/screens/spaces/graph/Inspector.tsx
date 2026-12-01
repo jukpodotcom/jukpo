@@ -93,7 +93,7 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
             {bridges.map((b) => (
               <li key={b.id} data-bridge={b.id} data-state={b.state} className="rounded-row border border-line bg-recessed p-2.5">
                 <div>
-                  <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
+                  <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.navigation.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
                     {b.other.title}
                   </button>
                   <span className="text-faint"> — in {b.other.spaceTitle}</span>
@@ -103,13 +103,13 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
                   {b.state === "suggested" && (
                     <>
                       <span className="text-faint">Suggested</span>
-                      <Button onClick={() => void ws.setBridge(b.id, { state: "kept" })}>
+                      <Button onClick={() => void ws.spaces.setBridge(b.id, { state: "kept" })}>
                         <Check className="size-3" /> Keep
                       </Button>
                     </>
                   )}
                   {b.state === "kept" && <span className="text-sage-ink">Kept</span>}
-                  <Button variant="quiet" onClick={() => void ws.setBridge(b.id, { state: "dismissed" })}>
+                  <Button variant="quiet" onClick={() => void ws.spaces.setBridge(b.id, { state: "dismissed" })}>
                     <X className="size-3" /> Dismiss
                   </Button>
                 </div>
@@ -119,7 +119,7 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
         )}
       </section>
 
-      <Button onClick={() => void ws.addNote(view.state.id, i.id)}>{noted.has(i.id) ? "Open its note" : "Add a note"}</Button>
+      <Button onClick={() => void ws.notes.add(view.state.id, i.id)}>{noted.has(i.id) ? "Open its note" : "Add a note"}</Button>
       <Button onClick={() => onOpenArea(area.id, i.id)}>Open in its area</Button>
     </aside>
   );

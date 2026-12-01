@@ -73,7 +73,7 @@ function Heading() {
         </Tooltip>
         <DropdownMenu.Content align="start">
           <DropdownMenu.Label>Sort by</DropdownMenu.Label>
-          <DropdownMenu.RadioGroup value={snap.sidebar.sort} onValueChange={(v) => ws.setSort(v as SortId)}>
+          <DropdownMenu.RadioGroup value={snap.sidebar.sort} onValueChange={(v) => ws.sidebar.setSort(v as SortId)}>
             {SORTS.map((s) => (
               <DropdownMenu.RadioItem key={s.id} value={s.id}>
                 {s.label}
@@ -94,7 +94,7 @@ function Heading() {
           <DropdownMenu.Item icon={<Plus className="size-3.5" />} onSelect={() => ws.work.openNewSpace()}>
             {WORDS.newSpace}
           </DropdownMenu.Item>
-          <DropdownMenu.Item icon={<FolderPlus className="size-3.5" />} onSelect={() => ws.createFolder()}>
+          <DropdownMenu.Item icon={<FolderPlus className="size-3.5" />} onSelect={() => ws.sidebar.createFolder()}>
             {WORDS.newFolder}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
@@ -140,7 +140,7 @@ export function Sidebar({ onSearch, onCollapse, searching, collapseRef }: { onSe
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id).slice(6) as SpaceId);
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null);
-    if (e.over) ws.drop(String(e.active.id).slice(6) as SpaceId, targetOf(String(e.over.id)));
+    if (e.over) ws.sidebar.drop(String(e.active.id).slice(6) as SpaceId, targetOf(String(e.over.id)));
   };
 
   // The width being dragged is the sidebar's own until the pointer is let go: only then does the workspace (and everything that reads it) hear of it.
@@ -154,7 +154,7 @@ export function Sidebar({ onSearch, onCollapse, searching, collapseRef }: { onSe
       const up = (ev: PointerEvent) => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
-        ws.setWidth(ev.clientX - left);
+        ws.sidebar.setWidth(ev.clientX - left);
         setDragWidth(null);
       };
       window.addEventListener("pointermove", move);
@@ -184,8 +184,8 @@ export function Sidebar({ onSearch, onCollapse, searching, collapseRef }: { onSe
 
       <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <nav aria-label="Spaces" className="flex min-h-0 flex-1 flex-col gap-px px-2">
-          <Nav id="home" label={WORDS.home} icon={Home} selected={route.page === "home"} onClick={() => ws.go({ page: "home" })} />
-          <Nav id="notes" label={WORDS.allNotes} icon={LibraryBig} drop={false} selected={route.page === "notes"} onClick={() => ws.go(route.page === "notes" ? route : { page: "notes" })} />
+          <Nav id="home" label={WORDS.home} icon={Home} selected={route.page === "home"} onClick={() => ws.navigation.go({ page: "home" })} />
+          <Nav id="notes" label={WORDS.allNotes} icon={LibraryBig} drop={false} selected={route.page === "notes"} onClick={() => ws.navigation.go(route.page === "notes" ? route : { page: "notes" })} />
           <Heading />
           <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2">
             {snap.status === "failed" && <p role="alert" className="px-2 py-1 text-tiny text-danger">The record could not be opened. {snap.problem}</p>}
@@ -216,11 +216,11 @@ export function Sidebar({ onSearch, onCollapse, searching, collapseRef }: { onSe
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
-            ws.setWidth(width + (e.key === "ArrowRight" ? 16 : -16));
+            ws.sidebar.setWidth(width + (e.key === "ArrowRight" ? 16 : -16));
           }
         }}
         className="group/grip absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:bg-transparent after:content-[''] hover:after:bg-edge focus-visible:after:bg-sage"
-        onDoubleClick={() => ws.setWidth(DEFAULT_WIDTH)}
+        onDoubleClick={() => ws.sidebar.setWidth(DEFAULT_WIDTH)}
       />
       <StyleDialog space={styling} onClose={() => setStyling(null)} returnFocus={row} />
       {/* A folder the move made is being named: its field keeps the focus, not the row. */}

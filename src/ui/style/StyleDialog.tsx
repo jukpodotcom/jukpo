@@ -133,7 +133,7 @@ function Chooser({ space }: { space: SpaceId }) {
   if (!entry) return null;
   const style = styleOf(entry);
   const colour = hueCss(style.hue);
-  const choose = (degrees: number) => void ws.setStyle(space, { colour: colourOfHue(degrees) });
+  const choose = (degrees: number) => void ws.spaces.setStyle(space, { colour: colourOfHue(degrees) });
   // The ring is one radio group and one tab stop: the chosen hue. The arrows go round it moving the focus (a choice is written to the record, so one is made with Space or Enter, not by passing over a hue); Home and End go to the top and the last.
   const onRing = (e: KeyboardEvent<HTMLElement>) => {
     const by = ({ ArrowRight: 10, ArrowDown: 10, ArrowLeft: -10, ArrowUp: -10 } as Record<string, number>)[e.key];
@@ -177,11 +177,11 @@ function Chooser({ space }: { space: SpaceId }) {
         <h3 className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Icon</h3>
         <div className="flex items-center gap-2">
           <TextInput data-autofocus="" aria-label="Search icons" placeholder="Search icons" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <Button variant="quiet" disabled={style.icon === null} onClick={() => void ws.setStyle(space, { icon: NO_ICON })}>
+          <Button variant="quiet" disabled={style.icon === null} onClick={() => void ws.spaces.setStyle(space, { icon: NO_ICON })}>
             Remove icon
           </Button>
         </div>
-        {ready ? <IconGrid key={query} icons={icons} chosen={style.icon} colour={colour} onChoose={(id) => void ws.setStyle(space, { icon: id })} /> : <p className="py-6 text-center text-body text-faint">Loading icons…</p>}
+        {ready ? <IconGrid key={query} icons={icons} chosen={style.icon} colour={colour} onChoose={(id) => void ws.spaces.setStyle(space, { icon: id })} /> : <p className="py-6 text-center text-body text-faint">Loading icons…</p>}
       </section>
     </div>
   );

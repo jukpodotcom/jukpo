@@ -37,7 +37,7 @@ export function StepBody({ step, session, title, kind = null, highlights = [] }:
     void ws.study.saveTake(text);
   };
   // The next idea is offered where a round ends (a practice round with nothing left), as the quiet way on.
-  const upNext = session.next ? <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: session.next!.idea })}>Next: {session.next.title}</Button> : null;
+  const upNext = session.next ? <Button variant="quiet" onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: session.next!.idea })}>Next: {session.next.title}</Button> : null;
   // A past step looked at from the plan rail is drawn in place of the step, which waits underneath as it was.
   if (session.look) return <Looked look={session.look} rules={session.rules} highlights={highlights} />;
   switch (step.kind) {

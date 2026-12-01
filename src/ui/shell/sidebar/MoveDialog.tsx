@@ -44,7 +44,7 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
 
   const choose = (row: PickerRow) => {
     if (!choosable(row)) return;
-    ws.moveTo(space, row);
+    ws.sidebar.moveTo(space, row);
     onClose();
   };
 

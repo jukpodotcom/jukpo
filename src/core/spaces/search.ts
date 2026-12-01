@@ -65,7 +65,7 @@ export interface SearchItem {
  * all the Spaces, then all the areas, then all the ideas, then the notes that
  * have any text (`notes`, by Space), so each group lists in the sidebar's
  * order. Only live Spaces are findable. `readLately` is the 30-minute rule's
- * (the workspace's `recentRead`): what says whether a due idea's note is covered.
+ * (the workspace's `notes.recentRead`): what says whether a due idea's note is covered.
  */
 export function searchItems(spaces: readonly SpaceState[], folders: Folders, notes: ReadonlyMap<SpaceId, readonly NoteCard[]> = new Map(), readLately: ReadLately = () => false): SearchItem[] {
   const spaceItems: SearchItem[] = [];

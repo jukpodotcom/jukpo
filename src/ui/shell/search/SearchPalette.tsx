@@ -34,9 +34,9 @@ function Palette({ onDone }: { onDone(): void }) {
   const { spaces, revision } = useSnapshot();
   // What is findable is read when the palette opens, so it is never older than the sidebar, and read again if the record is
   // read again while it is open (it may have been opened a moment after the window).
-  const [found] = useAsync(() => ws.searchIndex(), [ws, revision]);
+  const [found] = useAsync(() => ws.pages.search(), [ws, revision]);
   // The notes take longer to read; the rest is there to use meanwhile.
-  const [noteItems] = useAsync(() => ws.searchNotes(), [ws, revision]);
+  const [noteItems] = useAsync(() => ws.pages.searchNotes(), [ws, revision]);
   // Spaces, areas and ideas are read when the palette opens; until then there is nothing to act on.
   const ready = found !== null;
   // An Enter pressed before they were read waits for them, and then opens the first result of the query as it is by then.
@@ -55,7 +55,7 @@ function Palette({ onDone }: { onDone(): void }) {
   const choose = (i: number) => {
     const hit = hits[i];
     if (!hit) return;
-    ws.open(hit.item.target);
+    ws.navigation.open(hit.item.target);
     onDone();
   };
   // The active result stays in view as the arrows walk the list (the first with its group's heading above it).

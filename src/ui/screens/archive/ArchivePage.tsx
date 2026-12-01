@@ -40,7 +40,7 @@ export function ArchivePage() {
           <Archive className="size-6 text-faint" />
           <p className="text-title font-semibold">Nothing is archived</p>
           <p className="text-small text-faint">Archive a Space from its menu to put it away without losing anything.</p>
-          <Button className="mt-2" onClick={() => ws.go({ page: "home" })}>
+          <Button className="mt-2" onClick={() => ws.navigation.go({ page: "home" })}>
             Go to Home
           </Button>
         </div>
@@ -58,7 +58,7 @@ export function ArchivePage() {
                 </div>
               </div>
               {t.unarchivable && (
-                <Button disabled={readOnly || t.entry.readOnly} onClick={() => void ws.unarchiveSpace(t.entry.id)}>
+                <Button disabled={readOnly || t.entry.readOnly} onClick={() => void ws.archive.unarchive(t.entry.id)}>
                   <ArchiveRestore className="size-3.5" />
                   {WORDS.unarchive}
                 </Button>
@@ -85,7 +85,7 @@ export function ArchivePage() {
             onClick={() => {
               const id = erasing?.entry.id;
               setErasing(null);
-              if (id) void ws.eraseSpace(id);
+              if (id) void ws.archive.erase(id);
             }}
           >
             {WORDS.deleteForever}

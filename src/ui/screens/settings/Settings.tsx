@@ -38,7 +38,7 @@ const SECTIONS = [
 
 export function Settings() {
   const section: SettingsSection = useSnapshot().settingsSection;
-  const setSection = useWorkspace().setSettingsSection;
+  const setSection = useWorkspace().navigation.setSettingsSection;
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const show = (id: SettingsSection) => searching || section === id;

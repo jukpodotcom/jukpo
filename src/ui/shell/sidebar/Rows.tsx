@@ -96,8 +96,8 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
   const { setNodeRef: dropRef, isOver } = useDroppable({ id: `space:${space.id}` });
   const indent = depth === 1 ? "pl-5.5" : "";
 
-  const rename = () => ws.edit({ kind: "space", id: space.id });
-  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onArchive={() => void ws.archiveSpace(space.id)} />;
+  const rename = () => ws.sidebar.edit({ kind: "space", id: space.id });
+  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onArchive={() => void ws.archive.archive(space.id)} />;
 
   return (
     <ContextMenu.Root>
@@ -123,9 +123,9 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
           {selected && <Marker colour={colourVar(space.colour)} />}
           <SpaceTile space={space} size="xs" />
           {renaming ? (
-            <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.renameSpace(space.id, name)} onCancel={() => ws.edit(null)} />
+            <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.spaces.rename(space.id, name)} onCancel={() => ws.sidebar.edit(null)} />
           ) : (
-            <button ref={(el) => buttonRef(space.id, el)} type="button" onClick={() => ws.go({ page: "space", space: space.id })} aria-current={selected ? "page" : undefined} className="min-w-0 flex-1 truncate rounded-chip text-left" title={space.title}>
+            <button ref={(el) => buttonRef(space.id, el)} type="button" onClick={() => ws.navigation.go({ page: "space", space: space.id })} aria-current={selected ? "page" : undefined} className="min-w-0 flex-1 truncate rounded-chip text-left" title={space.title}>
               {space.title}
             </button>
           )}
@@ -165,14 +165,14 @@ export const FolderRow = memo(function FolderRow({ folder, count, renaming }: Fo
       setConfirming(false);
       setTimeout(() => toggle.current?.focus(), 0);
     };
-    return <Confirm label={`Delete ${folder.title}`} indent="" question={`Delete “${folder.title}”? Its ${count === 1 ? "Space stays" : `${count} Spaces stay`}.`} onDelete={() => ws.deleteFolder(folder.id)} onCancel={cancel} />;
+    return <Confirm label={`Delete ${folder.title}`} indent="" question={`Delete “${folder.title}”? Its ${count === 1 ? "Space stays" : `${count} Spaces stay`}.`} onDelete={() => ws.sidebar.deleteFolder(folder.id)} onCancel={cancel} />;
   }
 
   // A folder with Spaces in it asks first (they stay, but the learner should know); an empty one goes at once.
-  const remove = () => (count > 0 ? setConfirming(true) : ws.deleteFolder(folder.id));
+  const remove = () => (count > 0 ? setConfirming(true) : ws.sidebar.deleteFolder(folder.id));
   const items = (kit: typeof DropdownMenu): ReactNode => (
     <>
-      <kit.Item icon={<Pencil className="size-3.5" />} onSelect={() => ws.edit({ kind: "folder", id: folder.id })}>
+      <kit.Item icon={<Pencil className="size-3.5" />} onSelect={() => ws.sidebar.edit({ kind: "folder", id: folder.id })}>
         Rename
       </kit.Item>
       <kit.Separator />
@@ -185,13 +185,13 @@ export const FolderRow = memo(function FolderRow({ folder, count, renaming }: Fo
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>
         <div ref={setNodeRef} data-folder={folder.title} className={cx(ROW, "gap-1.5 pl-1.5 text-faint hover:bg-hover hover:text-ink", isOver && "outline outline-2 outline-peach")}>
-          <button ref={toggle} type="button" aria-label={`${folder.open ? "Close" : "Open"} ${folder.title}`} aria-expanded={folder.open} onClick={() => ws.toggleFolder(folder.id)} className="flex size-5 shrink-0 items-center justify-center rounded-chip text-faint hover:text-ink">
+          <button ref={toggle} type="button" aria-label={`${folder.open ? "Close" : "Open"} ${folder.title}`} aria-expanded={folder.open} onClick={() => ws.sidebar.toggleFolder(folder.id)} className="flex size-5 shrink-0 items-center justify-center rounded-chip text-faint hover:text-ink">
             {folder.open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </button>
           {renaming ? (
-            <InlineRename initial={folder.title} label="Folder name" onCommit={(name) => ws.renameFolder(folder.id, name)} onCancel={() => ws.edit(null)} />
+            <InlineRename initial={folder.title} label="Folder name" onCommit={(name) => ws.sidebar.renameFolder(folder.id, name)} onCancel={() => ws.sidebar.edit(null)} />
           ) : (
-            <button type="button" tabIndex={-1} onClick={() => ws.toggleFolder(folder.id)} className="min-w-0 flex-1 truncate text-left" title={folder.title}>
+            <button type="button" tabIndex={-1} onClick={() => ws.sidebar.toggleFolder(folder.id)} className="min-w-0 flex-1 truncate text-left" title={folder.title}>
               {folder.title}
             </button>
           )}

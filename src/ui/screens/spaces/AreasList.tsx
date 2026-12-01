@@ -398,7 +398,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
                   className={cx("mr-1", !hasNote && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100")}
                   title={hasNote ? "Open its note" : "Add a note"}
                   aria-label={hasNote ? `Open the note of ${i.title}` : `Add a note to ${i.title}`}
-                  onClick={() => void ws.addNote(space, i.id)}
+                  onClick={() => void ws.notes.add(space, i.id)}
                 >
                   {hasNote ? <NotebookText className="size-3.5 text-soft" /> : <NotebookPen className="size-3.5" />}
                 </Button>

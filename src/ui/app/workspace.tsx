@@ -1,12 +1,13 @@
 /**
  * How UI state flows. The core is the source of truth: `createWorkspace`
  * (core/workspace/workspace.ts) holds the record's Spaces, the sidebar, the route and the
- * appearance, and every change is one of its methods. This file is the whole of
- * React's side of that: a context that carries the workspace, a hook that
- * subscribes to it (`useSnapshot`), and one that subscribes to any of the core's
- * own stores (`useStore`; the work in progress, the tutor, the study and the
- * sitting have named hooks on it), so a component reads them and calls
- * `useWorkspace().someIntent()`, and there is no Redux and no second copy.
+ * appearance, and every change is an intent on the object of it that owns it
+ * (`navigation`, `pages`, `notes`, `spaces`, `archive`, `sidebar`). This file is
+ * the whole of React's side of that: a context that carries the workspace, a
+ * hook that subscribes to it (`useSnapshot`), and one that subscribes to any of
+ * the core's own stores (`useStore`; the work in progress, the tutor, the study
+ * and the sitting have named hooks on it), so a component reads them and calls
+ * `useWorkspace().sidebar.drop(…)`, and there is no Redux and no second copy.
  *
  * What stays in a component's own `useState` is only what no one else needs
  * and the core should not remember: whether a menu or the search is open, what

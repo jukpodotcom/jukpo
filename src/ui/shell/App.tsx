@@ -84,7 +84,7 @@ function Window() {
   const [searching, setSearching] = useState(false);
   // Remembered on this device (the sidebar file), so a restart finds it as it was left.
   const collapsed = snap.sidebar.collapsed;
-  const setCollapsed = (on: boolean) => workspace.setCollapsed(on);
+  const setCollapsed = (on: boolean) => workspace.sidebar.setCollapsed(on);
   useAppearance();
   const ownFrame = useWindowFrame() === "own";
 
@@ -109,7 +109,7 @@ function Window() {
     const refresh = () => void workspace.refresh();
     window.addEventListener("focus", refresh);
     // A reload ends the page without asking: what was typed is saved, or kept in the device folder, as the page goes.
-    const flush = () => void workspace.flushNotes();
+    const flush = () => void workspace.notes.flush();
     window.addEventListener("beforeunload", flush);
     // What is ready or worth revisiting depends on the time: ask again once a minute.
     const tick = setInterval(() => workspace.snapshot().route.page !== "settings" && refresh(), 60_000);
@@ -139,7 +139,7 @@ function Window() {
         e.preventDefault();
         askSearch();
         // The page shown, not the route under it: the New space page covers the route it was opened from.
-        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes") workspace.go({ page: "notes" });
+        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes") workspace.navigation.go({ page: "notes" });
       }
     };
     window.addEventListener("keydown", onKey);

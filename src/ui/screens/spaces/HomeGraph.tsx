@@ -45,7 +45,7 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
         <div className="relative min-w-0 flex-1 bg-canvas">
           <GraphCanvas graph={model} aspect={1.5} mode={{ kind: "ideas", selected, choose: (id) => setSelected(id as IdeaId | null), tools: toolbar.tools }} />
         </div>
-        {view && space && selected && <Inspector view={view} idea={selected} onSelect={setSelected} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.go({ page: "space", space, area, idea })} />}
+        {view && space && selected && <Inspector view={view} idea={selected} onSelect={setSelected} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.navigation.go({ page: "space", space, area, idea })} />}
       </div>
     </Frame>
   );

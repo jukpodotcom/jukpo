@@ -49,7 +49,7 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
         e.preventDefault();
         const next = !ws.snapshot().notesOpen;
         focusAfter.current = next ? "editor" : "rail";
-        ws.setNotesOpen(next);
+        ws.notes.setOpen(next);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -65,7 +65,7 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
       if (want === "rail") rail.current?.focus();
       else if (want === "picker") document.querySelector<HTMLElement>('[data-testid="note-picker"]')?.focus();
       else {
-        const nb = ws.notebook(space);
+        const nb = ws.notes.notebook(space);
         nb.show(nb.snapshot().current);
       }
     }, 0);
@@ -79,7 +79,7 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
         space={space}
         onOpen={() => {
           focusAfter.current = "picker";
-          ws.setNotesOpen(true);
+          ws.notes.setOpen(true);
         }}
       />
     );
@@ -92,7 +92,7 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
         cover={cover}
         onClose={() => {
           focusAfter.current = "rail";
-          ws.setNotesOpen(false);
+          ws.notes.setOpen(false);
         }}
       />
     </Sized>
@@ -142,7 +142,7 @@ function Sized({ children }: { children: React.ReactNode }) {
   const fit = (px: number) => Math.round(Math.min(most(), Math.max(PANEL_WIDTH.min, px)));
   const commit = (px: number) => {
     setLive(null);
-    ws.setNotesWidth(fit(px));
+    ws.notes.setWidth(fit(px));
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

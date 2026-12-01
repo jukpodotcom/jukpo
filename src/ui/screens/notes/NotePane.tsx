@@ -78,7 +78,7 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const quote = (k: Kept, from = k.from) => api.current?.insert(quoteBlock(k.quote, from));
   const kept = idea ? keptOf(idea) : [];
   const hintMode = view.current === note ? view.hint : null;
-  const crumbs = [...(compact && note !== SPACE_NOTEBOOK ? [] : [{ label: space.title, go: () => ws.go({ page: "space", space: space.id }) }]), ...(areaTitle ? [{ label: areaTitle, go: null }] : []), { label: title, go: null }];
+  const crumbs = [...(compact && note !== SPACE_NOTEBOOK ? [] : [{ label: space.title, go: () => ws.navigation.go({ page: "space", space: space.id }) }]), ...(areaTitle ? [{ label: areaTitle, go: null }] : []), { label: title, go: null }];
   const total = spaces.reduce((n, s) => n + s.cards.length, 0);
   const standing = idea ? standingFor(space.learning, idea.id) : null;
   const margin = wide && note !== SPACE_NOTEBOOK && kept.length > 0;
@@ -90,7 +90,7 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
       {card && <SaveState save={card.save} />}
       <NoteHint mode={hintMode} place="icon" />
       {idea && (
-        <Button data-testid="open-idea" onClick={() => ws.go({ page: "idea", space: space.id, idea: idea.id })}>
+        <Button data-testid="open-idea" onClick={() => ws.navigation.go({ page: "idea", space: space.id, idea: idea.id })}>
           <SquareArrowOutUpRight className="size-3.5" aria-hidden />
           {compact ? "Open" : ALL_NOTES.openIdea}
         </Button>
@@ -215,7 +215,7 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
         {covered && (
           <NoteCover testId="due-cover" title={ALL_NOTES.dueTitle} line={ALL_NOTES.dueLine}>
             {idea && (
-              <Button variant="primary" onClick={() => void ws.recall(space.id, idea.id)}>
+              <Button variant="primary" onClick={() => void ws.navigation.recall(space.id, idea.id)}>
                 {ALL_NOTES.startRecall}
               </Button>
             )}

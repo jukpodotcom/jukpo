@@ -55,8 +55,8 @@ function UsagePanel() {
           icon
           aria-label="Settings › Model"
           onClick={() => {
-            ws.setSettingsSection("model");
-            ws.go({ page: "settings" });
+            ws.navigation.setSettingsSection("model");
+            ws.navigation.go({ page: "settings" });
           }}
         >
           <Cog aria-hidden className="size-3.5" />

@@ -23,14 +23,14 @@ export function UndoToast() {
 
   useEffect(() => {
     if (!pending) return;
-    const over = setTimeout(() => void ws.commitArchive(), pending.seconds * 1000);
+    const over = setTimeout(() => void ws.archive.commit(), pending.seconds * 1000);
     const onKey = (e: KeyboardEvent) => {
       if (!(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || typing(e.target)) return;
       e.preventDefault();
-      ws.undoArchive();
+      ws.archive.undo();
     };
     // A reload ends the page without asking the window: the delete is written as it goes.
-    const leaving = () => void ws.commitArchive();
+    const leaving = () => void ws.archive.commit();
     window.addEventListener("keydown", onKey);
     window.addEventListener("beforeunload", leaving);
     return () => {
@@ -47,12 +47,12 @@ export function UndoToast() {
         <div className="truncate font-medium text-ink">“{pending.title}” archived</div>
         <div className="text-tiny text-faint">It is kept, whole, under Archived at the foot of the sidebar.</div>
       </div>
-      <Button onClick={() => ws.undoArchive()} aria-keyshortcuts={mac ? "Meta+Z" : "Control+Z"}>
+      <Button onClick={() => ws.archive.undo()} aria-keyshortcuts={mac ? "Meta+Z" : "Control+Z"}>
         <Undo2 className="size-3.5" />
         Undo
         <Keycap>{mac ? "⌘Z" : "Ctrl+Z"}</Keycap>
       </Button>
-      <Button variant="quiet" icon aria-label="Close" onClick={() => void ws.commitArchive()}>
+      <Button variant="quiet" icon aria-label="Close" onClick={() => void ws.archive.commit()}>
         <X className="size-3.5" />
       </Button>
     </div>

@@ -65,7 +65,7 @@ describe("starting", () => {
     const port = fakePort({ "jukpo-record.json": "{ torn" });
     const { w } = await started(port);
     expect(w.snapshot()).toMatchObject({ status: "failed", problem: "jukpo-record.json does not parse; it was left alone" });
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
     w.setAppearance({ theme: "dark" });
     expect(w.snapshot().route.page).toBe("settings");
     await settle();
@@ -92,7 +92,7 @@ describe("Spaces", () => {
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(s.route).toEqual({ page: "space", space: made!.id });
     expect(w.work.state().newSpace.open).toBe(false);
-    const view = await w.readSpace(made!.id);
+    const view = await w.pages.space(made!.id);
     expect(view?.state.areas.map((a) => a.title)).toEqual(["First area"]);
   });
   it("a Space whose page was left while it was sketched is made all the same, and the learner is not moved", async () => {
@@ -101,7 +101,7 @@ describe("Spaces", () => {
     w.work.setGoal("Chemistry");
     const made = w.work.startNewSpace();
     w.work.closeNewSpace();
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
     expect(await made).toMatchObject({ here: false });
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().route).toEqual({ page: "settings" });
@@ -115,7 +115,7 @@ describe("Spaces", () => {
     w.subscribe(() => {
       if (moved || w.snapshot().spaces.length === 0) return;
       moved = true;
-      w.go({ page: "settings" });
+      w.navigation.go({ page: "settings" });
     });
     expect(await w.work.startNewSpace()).not.toBeNull();
     expect(moved).toBe(true);
@@ -129,7 +129,7 @@ describe("Spaces", () => {
     w.subscribe(() => {
       if (moved || w.snapshot().spaces.length === 0) return;
       moved = true;
-      w.go({ page: "settings" });
+      w.navigation.go({ page: "settings" });
       w.work.openNewSpace();
     });
     expect(await w.work.startNewSpace()).not.toBeNull();
@@ -142,7 +142,7 @@ describe("Spaces", () => {
     w.work.openNewSpace();
     w.work.setGoal("Chemistry");
     const made = w.work.startNewSpace();
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
     w.work.openNewSpace();
     const id = (await made)!.id;
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
@@ -162,17 +162,17 @@ describe("Spaces", () => {
     await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
     await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
     await w.refresh();
-    const view = (await w.readSpace(plants.id))!;
+    const view = (await w.pages.space(plants.id))!;
     expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
       expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
     );
-    const back = (await w.readSpace(cells.id))!;
+    const back = (await w.pages.space(cells.id))!;
     expect(back.bridges).toHaveLength(1);
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
-    await w.archiveSpace(cells.id);
-    await w.commitArchive();
-    expect((await w.readSpace(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
+    await w.archive.archive(cells.id);
+    await w.archive.commit();
+    expect((await w.pages.space(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
     const { w, port } = await started();
@@ -201,9 +201,9 @@ describe("Spaces", () => {
     const a = await named(w, "A");
     port.time.now += 1000;
     const b = await named(w, "B");
-    await w.setStyle(a, { icon: "leaf", colour: "sage" });
+    await w.spaces.setStyle(a, { icon: "leaf", colour: "sage" });
     expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
-    const home = await w.readHome();
+    const home = await w.pages.home();
     expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
     expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(home.activity.reduce((n, d) => n + d.changes, 0)).toBeGreaterThan(0);
@@ -212,22 +212,22 @@ describe("Spaces", () => {
   it("renaming changes the title in the record; a blank name changes nothing", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
-    await w.renameSpace(id, "   ");
+    await w.spaces.rename(id, "   ");
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().editing).toBeNull();
   });
   it("deleting the selected Space goes Home; its row is gone, and the folder it was in stays", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
-    w.moveTo(id, { kind: "new", title: "Science" });
-    await w.archiveSpace(id);
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+    await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], route: { page: "home" } });
     expect(rowNames(w)).toEqual(["[Science]"]);
   });
   it("a failure is a notice, not a change on screen", async () => {
     const { w } = await started();
     await named(w, "A");
-    await w.renameSpace("s_zzzzzzzzzzzz" as SpaceId, "B");
+    await w.spaces.rename("s_zzzzzzzzzzzz" as SpaceId, "B");
     expect(w.snapshot().notice).not.toBeNull();
     expect(titles(w)).toEqual(["A"]);
     w.dismissNotice();
@@ -240,49 +240,49 @@ describe("the sidebar", () => {
     const { w } = await started();
     const b = await named(w, "Biology");
     await named(w, "Art");
-    w.createFolder();
+    w.sidebar.createFolder();
     const f = editedFolder(w);
-    w.renameFolder(f, "Science");
-    w.drop(b, { kind: "folder", id: f });
+    w.sidebar.renameFolder(f, "Science");
+    w.sidebar.drop(b, { kind: "folder", id: f });
     expect(rowNames(w)).toEqual(["[Science]", "  Biology", "Art"]);
-    w.toggleFolder(f);
+    w.sidebar.toggleFolder(f);
     expect(rowNames(w)).toEqual(["[Science (closed)]", "Art"]);
-    w.setSort("name-desc");
+    w.sidebar.setSort("name-desc");
     expect(w.snapshot().sidebar.sort).toBe("name-desc");
   });
   it("a new folder opens straight into rename, as New folder, New folder 2", async () => {
     const { w } = await started();
-    w.createFolder();
+    w.sidebar.createFolder();
     expect(w.snapshot().editing).toMatchObject({ kind: "folder" });
-    w.edit(null);
-    w.createFolder();
+    w.sidebar.edit(null);
+    w.sidebar.createFolder();
     expect(w.snapshot().sidebar.folders.folders.map((f) => f.title)).toEqual(["New folder", "New folder 2"]);
   });
   it("Move to… with a new name makes the folder and moves in; with none, makes New folder to rename", async () => {
     const { w } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     expect(rowNames(w)).toEqual(["[Science]", "  Chem"]);
     expect(w.snapshot().editing).toBeNull();
-    w.moveTo(id, { kind: "new", title: null });
+    w.sidebar.moveTo(id, { kind: "new", title: null });
     expect(w.snapshot().editing).toMatchObject({ kind: "folder" });
     expect(w.snapshot().sidebar.folders.folders.map((f) => f.title)).toEqual(["Science", "New folder"]);
   });
   it("deleting a folder keeps its Spaces", async () => {
     const { w } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
-    w.deleteFolder(w.snapshot().sidebar.folders.folders[0]!.id);
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.deleteFolder(w.snapshot().sidebar.folders.folders[0]!.id);
     expect(rowNames(w)).toEqual(["Chem"]);
   });
   it("the sort, the width (kept inside 180 to 420) and the folders are kept in the device folder, and read back", async () => {
     const { w, port } = await started();
     await named(w, "Chem");
-    w.setSort("created-asc");
-    w.setWidth(1000);
+    w.sidebar.setSort("created-asc");
+    w.sidebar.setWidth(1000);
     await settle();
     expect(JSON.parse(port.device.text("sidebar.json")!)).toMatchObject({ sort: "created-asc", width: 420 });
-    w.setWidth(333);
+    w.sidebar.setWidth(333);
     await settle();
     const again = createWorkspace(port);
     await again.start();
@@ -317,8 +317,8 @@ describe("a move that failed at the start", () => {
     expect(w.snapshot()).toMatchObject({ status: "loading", moveNotice: "The record was not moved" });
     // What Home's Open Storage does.
     w.dismissMoveNotice();
-    w.setSettingsSection("storage");
-    w.go({ page: "settings" });
+    w.navigation.setSettingsSection("storage");
+    w.navigation.go({ page: "settings" });
     open();
     await starting;
     expect(w.snapshot()).toMatchObject({ status: "ready", route: { page: "settings" }, settingsSection: "storage", moveNotice: null });
@@ -329,36 +329,36 @@ describe("going somewhere", () => {
   it("Settings remembers its section while the window is open", async () => {
     const { w } = await started();
     expect(w.snapshot().settingsSection).toBe("appearance");
-    w.go({ page: "settings" });
-    w.setSettingsSection("storage");
-    w.go({ page: "home" });
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
+    w.navigation.setSettingsSection("storage");
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "settings" });
     expect(w.snapshot().settingsSection).toBe("storage");
   });
   it("opening a Space unfolds its folder; opening what is already open writes nothing", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     const f = w.snapshot().sidebar.folders.folders[0]!.id;
-    w.toggleFolder(f);
+    w.sidebar.toggleFolder(f);
     expect(rowNames(w)).toEqual(["[Science (closed)]"]);
-    w.go({ page: "home" });
-    w.open({ space: id });
+    w.navigation.go({ page: "home" });
+    w.navigation.open({ space: id });
     expect(rowNames(w)).toEqual(["[Science]", "  Chem"]);
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
     await settle();
     const written = (await port.device.stat("sidebar.json"))!.modified;
     port.time.now += 60_000;
-    w.open({ space: id });
+    w.navigation.open({ space: id });
     await settle();
     expect((await port.device.stat("sidebar.json"))!.modified).toBe(written);
   });
   it("search finds Spaces in a closed folder, with the folder in their path", async () => {
     const { w } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
-    w.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
-    expect((await w.searchIndex()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
+    expect((await w.pages.search()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
   });
   it("a Space that another device deleted is replaced by Home on refresh", async () => {
     const port = fakePort();
@@ -366,8 +366,8 @@ describe("going somewhere", () => {
     const id = await named(w, "Chem");
     const other = createWorkspace(port);
     await other.start();
-    await other.archiveSpace(id);
-    await other.commitArchive();
+    await other.archive.archive(id);
+    await other.archive.commit();
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
@@ -375,7 +375,7 @@ describe("going somewhere", () => {
     const port = fakePort();
     const { w } = await started(port);
     const id = await named(w, "Chem");
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited long enough.
     const waiting = tid("s", "waiting");
     const area = ev({ kind: "area.create", area: tid("a", "w"), space: waiting, pos: "i", title: "Left", afterThis: "", by: "learner" });
@@ -385,8 +385,8 @@ describe("going somewhere", () => {
     port.time.now += STRANDED_AFTER;
     const other = createWorkspace(port);
     await other.start();
-    await other.archiveSpace(id);
-    await other.commitArchive();
+    await other.archive.archive(id);
+    await other.archive.commit();
     const torn: Route[] = [];
     w.subscribe(() => {
       const s = w.snapshot();
@@ -418,7 +418,7 @@ describe("going somewhere", () => {
     const revision = w.snapshot().revision;
     gated = true;
     // A change that writes nothing the record's token covers (it is live already), then the read it asks for.
-    const changed = w.unarchiveSpace(id);
+    const changed = w.archive.unarchive(id);
     await held;
     await w.refresh();
     expect(w.snapshot().revision).toBe(revision);
@@ -455,7 +455,7 @@ describe("going somewhere", () => {
     hidden = false;
     await w.refresh();
     expect(titles(w)).toContain("Physics");
-    w.go({ page: "space", space: synced });
+    w.navigation.go({ page: "space", space: synced });
     open();
     await first;
     expect(w.snapshot().route).toEqual({ page: "space", space: synced });
@@ -465,10 +465,10 @@ describe("going somewhere", () => {
     const { w } = await started();
     let n = 0;
     const off = w.subscribe(() => n++);
-    w.setSort("name-desc");
+    w.sidebar.setSort("name-desc");
     expect(n).toBe(1);
     off();
-    w.setSort("name-asc");
+    w.sidebar.setSort("name-asc");
     expect(n).toBe(1);
   });
 });
@@ -525,12 +525,12 @@ describe("a lesson the learner started finishes wherever they go", () => {
       it(`Start the lesson, then ${place}, Prepare ahead ${prepareAhead ? "on" : "off"}: the lesson and its questions are there on return, written once`, async () => {
         const t = await held(prepareAhead);
         const [one] = t.ideas;
-        t.w.go({ page: "idea", space: t.id, idea: one });
+        t.w.navigation.go({ page: "idea", space: t.id, idea: one });
         await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
         void t.w.study.continueLesson();
         await until(() => lessonsOf(t.port, "One") === 1);
         expect(lessonsOf(t.port, "One")).toBe(1);
-        t.w.go(to(t) as never);
+        t.w.navigation.go(to(t) as never);
         await settle();
         await t.release();
         await t.w.lessons.idle();
@@ -541,7 +541,7 @@ describe("a lesson the learner started finishes wherever they go", () => {
         expect(banksOf(t.port, "One")).toBe(1);
         expect(t.stops).toEqual([]);
         // Back on it: the lesson is there to read, and nothing is asked again.
-        t.w.go({ page: "idea", space: t.id, idea: one });
+        t.w.navigation.go({ page: "idea", space: t.id, idea: one });
         await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
         expect(t.w.lessons.lessonState(one)?.phase ?? "ready").toBe("ready");
         expect(lessonsOf(t.port, "One")).toBe(1);
@@ -552,11 +552,11 @@ describe("a lesson the learner started finishes wherever they go", () => {
   it("archiving the Space stops the lesson it was writing, and nothing is written", async () => {
     const t = await held(true);
     const [one] = t.ideas;
-    t.w.go({ page: "idea", space: t.id, idea: one });
+    t.w.navigation.go({ page: "idea", space: t.id, idea: one });
     await until(() => t.w.study.state()?.step.kind === "head");
     void t.w.study.continueLesson();
     await until(() => lessonsOf(t.port, "One") === 1);
-    t.w.go({ page: "home" });
+    t.w.navigation.go({ page: "home" });
     await t.r.archiveSpace(t.id);
     await t.w.refresh();
     await until(() => t.stops.includes("idea.lesson"));
@@ -585,7 +585,7 @@ describe("notes", () => {
   async function tutorReply(t: Awaited<ReturnType<typeof withNotes>>) {
     const script = t.port.models.script;
     t.port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
-    t.w.go({ page: "idea", space: t.id, idea: t.idea as never });
+    t.w.navigation.go({ page: "idea", space: t.id, idea: t.idea as never });
     await until(() => t.w.study.state()?.step.kind === "head");
     await t.w.tutor.explain(t.id, t.idea as never);
   }
@@ -593,8 +593,8 @@ describe("notes", () => {
   it("the panel starts closed, and its open state and width are remembered on this device", async () => {
     const { w, port } = await started();
     expect(w.snapshot()).toMatchObject({ notesOpen: false, notesWidth: 360 });
-    w.setNotesOpen(true);
-    w.setNotesWidth(10_000);
+    w.notes.setOpen(true);
+    w.notes.setWidth(10_000);
     expect(w.snapshot()).toMatchObject({ notesOpen: true, notesWidth: 640 });
     await settle();
     const again = createWorkspace(port);
@@ -604,44 +604,44 @@ describe("notes", () => {
 
   it("one session per Space, kept: its drafts and open cards are there when asked for again", async () => {
     const { w, id } = await withNotes();
-    const nb = w.notebook(id);
+    const nb = w.notes.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nplans");
-    expect(w.notebook(id)).toBe(nb);
-    expect(w.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
+    expect(w.notes.notebook(id)).toBe(nb);
+    expect(w.notes.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
   });
 
   it("a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it goes", async () => {
     const t = await withNotes(fakePort(), true);
     const { w, port, id, idea } = t;
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
     await tutorReply(t);
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     port.time.now += 20 * 60_000;
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     w.tutor.clear();
     port.time.now += 29 * 60_000;
-    expect(w.recentRead(id, idea)).not.toBeNull();
+    expect(w.notes.recentRead(id, idea)).not.toBeNull();
     port.time.now += 2 * 60_000;
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
   });
 
   it("a tutor's reply the page does not offer the tutor beside (as after Explain it) is not on screen, so not read", async () => {
     const t = await withNotes();
     await tutorReply(t);
     expect(t.w.study.state()?.tutor).toBe(false);
-    expect(t.w.recentRead(t.id, t.idea)).toBeNull();
+    expect(t.w.notes.recentRead(t.id, t.idea)).toBeNull();
   });
 
   it("sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no longer read", async () => {
     const t = await withNotes(fakePort(), true);
     const { w, port, id, idea } = t;
     await tutorReply(t);
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     await (await openRecord(port)).archiveSpace(id);
     await w.refresh();
     expect(w.snapshot().route).toEqual({ page: "home" });
-    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
   });
 
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
@@ -650,39 +650,39 @@ describe("notes", () => {
     const h = await handle.highlight({ idea: idea as never, lesson: lessonId("a".repeat(32)), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
-    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
-    await w.removeHighlight(id, h);
-    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
+    expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
+    await w.notes.removeHighlight(id, h);
+    expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
   });
 
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
     const { w, id, idea } = await withNotes();
-    w.setNotesOpen(false);
-    await w.addNote(id, idea);
+    w.notes.setOpen(false);
+    await w.notes.add(id, idea);
     expect(w.snapshot().notesOpen).toBe(true);
-    const nb = w.notebook(id);
+    const nb = w.notes.notebook(id);
     nb.edit(idea, "# Dichotomy\n\nwhat is up to us");
     await nb.save(idea);
-    const found = await w.searchNotes();
+    const found = await w.pages.searchNotes();
     expect(found).toEqual([expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } })]);
   });
 
   it("choosing a note result opens it on All notes, leaving the panel as it was", async () => {
     const { w, id, idea } = await withNotes();
-    await w.addNote(id, idea);
-    w.go({ page: "home" });
-    w.setNotesOpen(false);
-    w.open({ space: id, note: idea });
+    await w.notes.add(id, idea);
+    w.navigation.go({ page: "home" });
+    w.notes.setOpen(false);
+    w.navigation.open({ space: id, note: idea });
     expect(w.snapshot()).toMatchObject({ route: { page: "notes", open: { space: id, note: idea } }, notesOpen: false });
   });
 
   it("All notes reads each live Space from the one reading, in the sidebar's order, and its first-visit line is dismissed for good", async () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
-    w.setSort("name-asc");
-    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
+    w.sidebar.setSort("name-asc");
+    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
     expect(w.snapshot().notesPageHint).toBe(true);
-    w.dismissNotesPageHint();
+    w.notes.dismissPageHint();
     expect(w.snapshot().notesPageHint).toBe(false);
     await settle();
     const again = createWorkspace(port);
@@ -712,23 +712,23 @@ describe("notes", () => {
     const starting = w.start();
     await held;
     expect(w.snapshot().status).toBe("loading");
-    expect(await w.readNotesPage()).toBeNull();
+    expect(await w.pages.notes()).toBeNull();
     open();
     await starting;
-    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
+    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([id]);
   });
 
   it("Start the recall opens the idea's page at practice", async () => {
     const { w, id, idea } = await withNotes();
-    await w.recall(id, idea);
+    await w.navigation.recall(id, idea);
     expect(w.snapshot().route).toEqual({ page: "idea", space: id, idea });
   });
 
   it("exports the Space through the shell's fixed operation, after saving what was typed", async () => {
     const { w, port, id, idea } = await withNotes();
-    await w.addNote(id, idea);
-    w.notebook(id).edit(idea, "# Dichotomy\n\ntyped, not saved");
-    expect(await w.exportNotes({ space: id })).toBe("~/exports/Stoicism");
+    await w.notes.add(id, idea);
+    w.notes.notebook(id).edit(idea, "# Dichotomy\n\ntyped, not saved");
+    expect(await w.notes.export({ space: id })).toBe("~/exports/Stoicism");
     const out = port.shell.exported[0]!;
     expect(out.folder).toBe("Stoicism");
     expect(out.files.map((f) => f.name)).toEqual(["space.md", "Dichotomy.md", "index.md"]);
@@ -738,52 +738,52 @@ describe("notes", () => {
   it("exports one note, or every Space's notes in a folder each", async () => {
     const { w, port, id, idea } = await withNotes();
     await named(w, "Aristotle");
-    await w.addNote(id, idea);
-    w.notebook(id).edit(idea, "# Dichotomy\n\nup to us");
-    expect(await w.exportNotes({ space: id, note: idea })).toBe("~/exports/Dichotomy");
+    await w.notes.add(id, idea);
+    w.notes.notebook(id).edit(idea, "# Dichotomy\n\nup to us");
+    expect(await w.notes.export({ space: id, note: idea })).toBe("~/exports/Dichotomy");
     expect(port.shell.exported[0]!.files).toEqual([{ name: "Dichotomy.md", text: "# Dichotomy\n\nup to us" }]);
-    expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
+    expect(await w.notes.export("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[1]!.files.map((f) => f.name).sort()).toEqual(["Aristotle/index.md", "Aristotle/space.md", "Stoicism/Dichotomy.md", "Stoicism/index.md", "Stoicism/space.md", "index.md"]);
   });
 
   it("everything is what All notes holds: a Space held for archive's Undo is in neither", async () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
-    await w.archiveSpace(other);
-    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
-    expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
+    await w.archive.archive(other);
+    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([id]);
+    expect(await w.notes.export("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[0]!.files.map((f) => f.name).filter((n) => n.startsWith("Aristotle/"))).toEqual([]);
     expect(port.shell.exported[0]!.files.map((f) => f.name)).toContain("Stoicism/index.md");
   });
 
   it("one note asked for that is not there exports nothing, never its whole Space, and says why", async () => {
     const { w, port, id, idea } = await withNotes();
-    expect(await w.exportNotes({ space: id, note: idea })).toBeNull();
+    expect(await w.notes.export({ space: id, note: idea })).toBeNull();
     expect(port.shell.exported).toEqual([]);
     expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
   });
 
   it("what was typed in a note that cannot be saved (changed on another device) stops an export that takes it, and says which note", async () => {
     const { w, port, id, idea } = await withNotes();
-    await w.addNote(id, idea);
+    await w.notes.add(id, idea);
     const handle = (await openRecord(port)).space(id);
     const before = await handle.readNote({ idea });
-    w.notebook(id).edit(idea, "# Dichotomy\n\nmine");
+    w.notes.notebook(id).edit(idea, "# Dichotomy\n\nmine");
     await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
     for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
       w.dismissNotice();
-      expect(await w.exportNotes(scope)).toBeNull();
+      expect(await w.notes.export(scope)).toBeNull();
       expect(w.snapshot().notice).toBe("Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.");
     }
     expect(port.shell.exported).toEqual([]);
     // Only what the export takes: another note of the Space exports.
-    expect(await w.exportNotes({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
+    expect(await w.notes.export({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
   });
 
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, named for the learner's day, and says so once, and the next start does not sweep it", async () => {
     // 23:30 UTC on 24 November is already the 25th an hour east of UTC.
     const { w, port, id } = await withNotes(fakePort({}, { now: Date.UTC(2026, 10, 24, 23, 30), utcOffset: 60 }));
-    const nb = w.notebook(id);
+    const nb = w.notes.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nwords I had not saved");
     await (await openRecord(port)).archiveSpace(id);
@@ -809,32 +809,32 @@ describe("notes", () => {
     port.shell.exportNotes = async () => {
       throw new Error("Error invoking remote method 'shell:exportNotes': Error: EACCES: Stoicism");
     };
-    expect(await w.exportNotes({ space: id })).toBeNull();
+    expect(await w.notes.export({ space: id })).toBeNull();
     expect(w.snapshot().notice).toBe("Couldn't export: no permission to write in Stoicism");
   });
 
   it("a cancelled picker exports nothing and is no failure", async () => {
     const { w, port, id } = await withNotes();
     port.shell.exportTo = null;
-    expect(await w.exportNotes({ space: id })).toBeNull();
+    expect(await w.notes.export({ space: id })).toBeNull();
     expect(w.snapshot().notice).toBeNull();
   });
 
   it("says whether an idea was read lately: its own card, or the Space notebook, while open and for 30 minutes after", async () => {
     const { w, port, id, idea } = await withNotes();
-    expect(w.recentRead(id, idea)).toBeNull();
-    const nb = w.notebook(id);
+    expect(w.notes.recentRead(id, idea)).toBeNull();
+    const nb = w.notes.notebook(id);
     await nb.refresh();
     nb.setVisible(true);
     // The notebook has only its title: nothing in it to have read.
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
     nb.edit("space", "# Stoicism\n\nplans");
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     nb.setVisible(false);
     port.time.now += 29 * 60_000;
-    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
     port.time.now += 2 * 60_000;
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
   });
 });
 
@@ -852,11 +852,11 @@ describe("the big picture of a Space that has none", () => {
     await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
     able = true;
-    w.go({ page: "space", space: id });
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     for (let i = 0; i < 20; i++) await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     for (let i = 0; i < 5; i++) await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
     expect(typeof w.work.ensureOverview).toBe("function");
@@ -895,7 +895,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     await w.lessons.idle();
     // A Space not opened this session has no background work.
     expect(rewritten(port)).toBe(1);
-    w.go({ page: "space", space: o.sid });
+    w.navigation.go({ page: "space", space: o.sid });
     await until(() => rewritten(port) === 2);
     expect(rewritten(port)).toBe(2);
     await w.lessons.idle();
@@ -907,7 +907,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     const o = await owed(port);
     const w = createWorkspace(port);
     await w.start();
-    w.go({ page: "space", space: o.sid });
+    w.navigation.go({ page: "space", space: o.sid });
     await w.lessons.idle();
     await settle();
     const before = port.models.requests.length;
@@ -933,7 +933,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     await w.start();
     await w.lessons.idle();
     expect(port.models.requests.filter((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"'))).toHaveLength(0);
-    w.go({ page: "space", space: o.sid });
+    w.navigation.go({ page: "space", space: o.sid });
     await until(() => port.models.requests.some((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')));
     await w.lessons.idle();
     expect((await o.space.state()).areas[0]!.ideas.find((i) => i.title === "Next")!.lesson).not.toBeNull();
@@ -967,7 +967,7 @@ describe("starting a sitting", () => {
 
   it("opens the sitting's page before its first lesson is written: the sitting shows the lesson being written", async () => {
     const { w, id, writing, release } = await heldLesson();
-    const start = w.startSitting({ space: id });
+    const start = w.navigation.startSitting({ space: id });
     await writing;
     try {
       expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
@@ -981,31 +981,31 @@ describe("starting a sitting", () => {
 
   it("a sitting left is started again when its Space is entered from outside, its page opened before its first lesson is written", async () => {
     const { w, id, writing, release } = await heldLesson();
-    const start = w.startSitting({ space: id });
+    const start = w.navigation.startSitting({ space: id });
     await writing;
-    w.go({ page: "home" });
+    w.navigation.go({ page: "home" });
     await start;
     expect(w.sittings.state()).toBeNull();
     // A new sitting asks for its lesson again, held as the first was.
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     await until(() => w.snapshot().route.page === "sitting");
     expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
     expect(w.sittings.state()?.space).toBe(id);
     release();
     // From inside the Space its own page is one click away, and then it is the place.
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
-    w.go({ page: "home" });
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "space", space: id });
     await settle();
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
   });
 
   it("a Start the learner left while it was being planned does not take them back to it", async () => {
     const { w, id, writing, release } = await heldLesson();
-    const start = w.startSitting({ space: id });
+    const start = w.navigation.startSitting({ space: id });
     await writing;
-    w.go({ page: "home" });
+    w.navigation.go({ page: "home" });
     release();
     await start;
     expect(w.snapshot().route).toEqual({ page: "home" });
@@ -1029,18 +1029,18 @@ describe("where the learner was in each Space", () => {
   }
   it("going into a Space from Home or another Space returns to the idea it was on; from inside, the Space's page is one click away", async () => {
     const { w, a, b, one } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
-    w.go({ page: "space", space: b });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "space", space: b });
     expect(w.snapshot().route).toEqual({ page: "space", space: b });
-    w.go({ page: "space", space: a });
+    w.navigation.go({ page: "space", space: a });
     await until(() => w.snapshot().route.page === "idea");
     expect(w.snapshot().route).toEqual({ page: "idea", space: a, idea: one });
     // The breadcrumb: the Space's own page, which is then where the learner was.
-    w.go({ page: "space", space: a });
+    w.navigation.go({ page: "space", space: a });
     expect(w.snapshot().route).toEqual({ page: "space", space: a });
-    w.go({ page: "home" });
-    w.open({ space: a });
+    w.navigation.go({ page: "home" });
+    w.navigation.open({ space: a });
     await settle();
     expect(w.snapshot().route).toEqual({ page: "space", space: a });
     await w.lessons.idle();
@@ -1048,20 +1048,20 @@ describe("where the learner was in each Space", () => {
 
   it("a search result that names an idea goes to it, not to where the learner was", async () => {
     const { w, a, one, two } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
-    w.open({ space: a, idea: two });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
+    w.navigation.open({ space: a, idea: two });
     expect(w.snapshot().route).toEqual({ page: "space", space: a, idea: two });
     await w.lessons.idle();
   });
 
   it("an idea that is gone by the time its Space is entered again lands on the Space's page", async () => {
     const { w, r, a, one } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
     await r.space(a).remove(one);
     await w.refresh();
-    w.go({ page: "space", space: a });
+    w.navigation.go({ page: "space", space: a });
     await until(() => w.snapshot().route.page !== "home");
     expect(w.snapshot().route).toEqual({ page: "space", space: a });
     await w.lessons.idle();
@@ -1069,10 +1069,10 @@ describe("where the learner was in each Space", () => {
 
   it("a learner who goes somewhere else while the Space is being entered stays there", async () => {
     const { w, a, one } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
-    w.go({ page: "space", space: a });
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "space", space: a });
+    w.navigation.go({ page: "settings" });
     await settle();
     await w.lessons.idle();
     expect(w.snapshot().route).toEqual({ page: "settings" });
@@ -1081,12 +1081,12 @@ describe("where the learner was in each Space", () => {
   it("a restart is a fresh session: the window starts on Home, and a Space opens on its page", async () => {
     const port = fakePort();
     const { w, a, one } = await twoSpaces(port);
-    w.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "idea", space: a, idea: one });
     await w.lessons.idle();
     const again = createWorkspace(port);
     await again.start();
     expect(again.snapshot().route).toEqual({ page: "home" });
-    again.go({ page: "space", space: a });
+    again.navigation.go({ page: "space", space: a });
     await settle();
     expect(again.snapshot().route).toEqual({ page: "space", space: a });
     await again.lessons.idle();
@@ -1097,28 +1097,28 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
   it("archiving is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written meanwhile", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     const appends = port.record.calls.length;
-    await w.archiveSpace(id);
+    await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], archive: [], route: { page: "home" }, pendingArchive: { id, title: "Chemistry", seconds: 10 } });
-    expect((await w.readHome()).spaces).toEqual([]);
+    expect((await w.pages.home()).spaces).toEqual([]);
     expect(port.record.calls.length).toBe(appends);
-    w.undoArchive();
+    w.archive.undo();
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().pendingArchive).toBeNull();
-    await w.commitArchive();
+    await w.archive.commit();
     expect(port.record.calls.length).toBe(appends);
   });
 
   it("when the undo time is over it is in the Archive; Unarchive brings it back with its folder", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
-    w.moveTo(id, { kind: "new", title: "Science" });
-    await w.archiveSpace(id);
-    await w.commitArchive();
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+    await w.archive.archive(id);
+    await w.archive.commit();
     expect(w.snapshot().pendingArchive).toBeNull();
     expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([["Chemistry", true, 0]]);
-    await w.unarchiveSpace(id);
+    await w.archive.unarchive(id);
     expect(w.snapshot().archive).toEqual([]);
     expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
   });
@@ -1127,8 +1127,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w, port } = await started();
     const a = await named(w, "A");
     const b = await named(w, "B");
-    await w.archiveSpace(a);
-    await w.archiveSpace(b);
+    await w.archive.archive(a);
+    await w.archive.archive(b);
     expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([a]);
     expect(w.snapshot().pendingArchive?.id).toBe(b);
     await port.window.closing();
@@ -1138,9 +1138,9 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
   it("while the archiving is written the Space stays out of the sidebar", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
-    await w.archiveSpace(id);
+    await w.archive.archive(id);
     const writing = port.record.hold("appendText");
-    const committing = w.commitArchive();
+    const committing = w.archive.commit();
     await writing.reached;
     expect(titles(w)).toEqual([]);
     writing.release();
@@ -1154,13 +1154,13 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const a = await named(w, "A");
     const b = await named(w, "B");
     const c = await named(w, "C");
-    await w.archiveSpace(a);
+    await w.archive.archive(a);
     // B writes A's while C asks: neither B nor C is lost, and Undo is C's, the one asked last.
     const writing = port.record.hold("appendText");
-    const asking = w.archiveSpace(b);
+    const asking = w.archive.archive(b);
     await writing.reached;
     expect(titles(w)).toEqual(["C"]);
-    const last = w.archiveSpace(c);
+    const last = w.archive.archive(c);
     writing.release();
     await Promise.all([asking, last]);
     expect(w.snapshot().pendingArchive?.id).toBe(c);
@@ -1174,7 +1174,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
     const other = await named(w, "Physics");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     w.spaceViews.set(id, { graph: true });
     // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
     const [idea, kept] = ["i_000000000001", "i_000000000002"];
@@ -1183,16 +1183,16 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await port.device.writeText(`drafts/${kept}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other }));
-    await w.archiveSpace(id);
-    await w.commitArchive();
-    await w.eraseSpace(id);
+    await w.archive.archive(id);
+    await w.archive.commit();
+    await w.archive.erase(id);
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
     expect(port.device.text(`drafts/${kept}.json`)).toContain("mine");
     expect(w.snapshot().archive).toEqual([]);
     expect(w.snapshot().notice).toBeNull();
     expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
     expect(w.snapshot().sidebar.folders.of).toEqual({});
-    await w.flushNotes();
+    await w.notes.flush();
     expect(port.device.text("notes.json") ?? "").not.toContain(id);
     expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
   });
@@ -1201,8 +1201,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
     const { w } = await started(port);
     const id = await named(w, "Old");
-    await w.archiveSpace(id);
-    await w.commitArchive();
+    await w.archive.archive(id);
+    await w.archive.commit();
     for (let day = 1; day <= 400; day += 7) {
       port.time.now += 7 * 86_400_000;
       await w.refresh();
@@ -1219,7 +1219,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const port = fakePort();
     const { w } = await started(port);
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     const other = await openRecord(port);
     await other.archiveSpace(id);
     await other.eraseSpace(id);
@@ -1235,8 +1235,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
-    await w.archiveSpace(id);
-    await w.commitArchive();
+    await w.archive.archive(id);
+    await w.archive.commit();
     // Once the folder is gone, the record cannot be listed: the read that follows the erasure fails.
     const erase = port.record.eraseSpace.bind(port.record);
     port.record.eraseSpace = async (space) => {
@@ -1245,7 +1245,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
         throw new Error("the record went away");
       };
     };
-    await w.eraseSpace(id);
+    await w.archive.erase(id);
     expect(w.snapshot().notice).toBe("the record went away");
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
   });
@@ -1355,9 +1355,9 @@ it("turning background work on settles the owed work of every Space opened this 
   expect(count()).toBe(1);
   // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
   await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-  w.go({ page: "space", space: id });
+  w.navigation.go({ page: "space", space: id });
   await settle();
-  w.go({ page: "home" });
+  w.navigation.go({ page: "home" });
   await settle();
   expect(count()).toBe(1);
   await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
@@ -1377,7 +1377,7 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   models.work.settings = () => { seen++; return read(); };
   const w = createWorkspace(port, models);
   await w.start();
-  w.go({ page: "space", space: id });
+  w.navigation.go({ page: "space", space: id });
   await settle();
   await r.archiveSpace(id);
   await w.refresh();
@@ -1392,8 +1392,8 @@ it("the Archive says how many whole days ago each Space was archived", async () 
   const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 12) });
   const { w } = await started(port);
   const id = await named(w, "Old");
-  await w.archiveSpace(id);
-  await w.commitArchive();
+  await w.archive.archive(id);
+  await w.archive.commit();
   port.time.now += 365 * 86_400_000 - 1;
   await w.refresh();
   expect(w.snapshot().archive.map((t) => [t.entry.title, t.daysAgo])).toEqual([["Old", 364]]);

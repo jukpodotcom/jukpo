@@ -78,7 +78,7 @@ export function End({ step, session, title }: { step: StepOf<"end">; session: Id
         {sitting || !next ? (
           <Button variant="primary" autoFocus onClick={() => void study.next()}>{sitting ? "Next" : LESSON_END.done}</Button>
         ) : (
-          <Button variant="primary" autoFocus onClick={() => ws.go({ page: "idea", space: session.space, idea: next.idea })}>{LESSON_END.continue}</Button>
+          <Button variant="primary" autoFocus onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: next.idea })}>{LESSON_END.continue}</Button>
         )}
         {step.practise && <Button variant="secondary" onClick={() => void study.practice()}>{LESSON_END.practise}</Button>}
         {sitting && <Leave />}

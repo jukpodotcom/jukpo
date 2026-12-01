@@ -45,7 +45,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pl-3 pr-2">
         <div className="min-w-0 flex-1">
-          <NotePicker cards={view.cards} areas={areas} idea={idea} current={view.current} title={title} area={card?.area ?? null} covered={covered} onChoose={(key) => notebook.show(key)} onOpenAll={() => ws.go({ page: "notes", open: { space, note: view.current } })} />
+          <NotePicker cards={view.cards} areas={areas} idea={idea} current={view.current} title={title} area={card?.area ?? null} covered={covered} onChoose={(key) => notebook.show(key)} onOpenAll={() => ws.navigation.go({ page: "notes", open: { space, note: view.current } })} />
         </div>
         {card && <SaveState save={card.save} />}
         <NoteHint mode={view.hint} place="icon" />
@@ -75,7 +75,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
         {card ? (
           <NoteView key={card.key} card={card} notebook={notebook} askAbout={card.key === idea} under={card.kind === "idea" && spaceView ? <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} /> : undefined} />
         ) : (
-          view.status === "ready" && view.current !== SPACE_NOTEBOOK && <NoNote title={title} onStart={() => void ws.addNote(space, view.current as IdeaId)} />
+          view.status === "ready" && view.current !== SPACE_NOTEBOOK && <NoNote title={title} onStart={() => void ws.notes.add(space, view.current as IdeaId)} />
         )}
       </div>
       {covered && (

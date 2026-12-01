@@ -45,7 +45,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
   const session = useStudy();
   const mine = session && session.idea === idea ? session : null;
   const found = view ? placeOf(view.state, idea) : null;
-  const back = () => ws.go({ page: "space", space });
+  const back = () => ws.navigation.go({ page: "space", space });
 
   return (
     <Frame
@@ -61,7 +61,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
             <nav aria-label="Where this is" className="flex flex-wrap items-center gap-2 text-small text-faint">
               {history && (
                 <>
-                  <button type="button" className="inline-flex items-center gap-1 font-medium text-soft hover:text-ink" onClick={() => ws.go(history)}>
+                  <button type="button" className="inline-flex items-center gap-1 font-medium text-soft hover:text-ink" onClick={() => ws.navigation.go(history)}>
                     <ArrowLeft className="size-3.5" aria-hidden="true" />
                     {HISTORY.back}
                   </button>
@@ -70,7 +70,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
               )}
               <button type="button" className="hover:text-ink" onClick={back}>{view.state.title}</button>
               <span aria-hidden>›</span>
-              <button type="button" className="hover:text-ink" onClick={() => ws.go({ page: "space", space, area: found.area.id })}>{found.area.title}</button>
+              <button type="button" className="hover:text-ink" onClick={() => ws.navigation.go({ page: "space", space, area: found.area.id })}>{found.area.title}</button>
               <span aria-hidden>›</span>
               <span className="font-medium text-ink">{found.idea.title}</span>
             </nav>
