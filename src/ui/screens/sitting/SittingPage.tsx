@@ -137,11 +137,11 @@ function StepView({ sitting }: { sitting: SittingState }) {
             <AskView
               ask={practice.ask}
               rules={session.rules}
-              showTag
-              activity="practice"
-              reports={{ notTaught: (note, about) => void ws.sittings.report("notTaught", note, about), error: (note, about) => void ws.sittings.report("error", note, about) }}
-              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined}
-              next={<Button variant="primary" autoFocus onClick={next}>Next</Button>}
+              head={{ activity: "practice", tag: true, context: step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined }}
+              actions={{
+                reports: { notTaught: (note, about) => void ws.sittings.report("notTaught", note, about), error: (note, about) => void ws.sittings.report("error", note, about) },
+                next: <Button variant="primary" autoFocus onClick={next}>Next</Button>,
+              }}
             />
           ) : (
             <Part><p className="text-body text-soft">{WAITING.noQuestion}</p></Part>

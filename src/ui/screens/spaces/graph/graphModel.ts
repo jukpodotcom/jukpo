@@ -1,22 +1,25 @@
 /**
  * A Space (`spaceGraph`: its areas as groups) or all of Home's Spaces
- * (`homeGraph`: each Space a group) as what the layout takes: groups, nodes and
- * links; and the two questions a graph asks of it, which ideas a search finds
- * and which a filter by group keeps.
+ * (`homeGraph`: each Space a group) as a picture draws it: what it is called,
+ * its groups, nodes and links, how each idea stands and each group is
+ * coloured; and the two questions a graph asks of it, which ideas a search
+ * finds and which a filter by group keeps.
  *
  * Hides: what draws a link (an idea builds on another; on Home, a bridge that
  * is not dismissed; in a Space, a bridge is a stub out of the idea), that a
- * group with no ideas is still a group, what a search looks in (the idea's
- * title, its group's title, and its sentence or its Space's title), and how it
- * matches (core's `startsWords`: every word, as the start of a word, ignoring
- * case and accents).
+ * group with no ideas is still a group, the seed a graph is laid out with,
+ * what a search looks in (the idea's title, its group's title, and its
+ * sentence or its Space's title), and how it matches (core's `startsWords`:
+ * every word, as the start of a word, ignoring case and accents).
  *
- * What a caller may rely on: the result is a pure function of the Spaces and
- * their bridges, so the layout built from it, seeded the same, is the same
+ * What a caller may rely on: the result is a pure function of the Spaces,
+ * their learning and their bridges, so the layout built from it is the same
  * each time.
  */
 import { useMemo } from "react";
-import { startsWords, words, type HomeView, type IdeaView, type SpaceBridge, type SpaceState } from "../../../../core";
+import { startsWords, words, type HomeView, type IdeaView, type SpaceBridge, type SpaceView } from "../../../../core";
+import { standingFor, type Standing } from "../../../components/Standing";
+import { colourVar } from "../../../style/SpaceTile";
 import { layoutGraph, type Layout, type LayoutLink, type LayoutNode } from "./layout";
 
 /** A bridge to another Space, drawn as a short stub out of the idea. */
@@ -28,9 +31,14 @@ export interface Stub {
 }
 
 export interface GraphModel {
-  readonly groups: readonly { id: string; title: string }[];
+  /** What the picture is called, for a screen reader. */
+  readonly name: string;
+  /** What it is laid out with, so the same graph always draws the same. */
+  readonly seed: string;
+  /** `colour`: the CSS colour a group's marks are centred in and its name drawn in; null where the groups are not told apart by colour. */
+  readonly groups: readonly { id: string; title: string; colour: string | null }[];
   /** `text` is what a search looks in. */
-  readonly nodes: readonly (LayoutNode & { title: string; text: string })[];
+  readonly nodes: readonly (LayoutNode & { title: string; text: string; standing: Standing })[];
   /** Builds-on, and on Home the bridges between its Spaces. */
   readonly links: readonly LayoutLink[];
   /** In a Space: its bridges to other Spaces. Home has none. */
@@ -41,21 +49,25 @@ export interface GraphModel {
 interface Group {
   readonly id: string;
   readonly title: string;
-  readonly ideas: readonly { readonly idea: IdeaView; readonly words: string }[];
+  readonly colour: string | null;
+  readonly ideas: readonly { readonly idea: IdeaView; readonly words: string; readonly standing: Standing }[];
 }
 
-function graphOf(groups: readonly Group[], stubs: (ids: ReadonlySet<string>) => Stub[], bridges: (ids: ReadonlySet<string>) => LayoutLink[]): GraphModel {
-  const nodes = groups.flatMap((g) => g.ideas.map(({ idea, words }) => ({ id: idea.id as string, group: g.id, title: idea.title, text: `${idea.title} ${g.title} ${words}` })));
+function graphOf(name: string, seed: string, groups: readonly Group[], stubs: (ids: ReadonlySet<string>) => Stub[], bridges: (ids: ReadonlySet<string>) => LayoutLink[]): GraphModel {
+  const nodes = groups.flatMap((g) => g.ideas.map(({ idea, words, standing }) => ({ id: idea.id as string, group: g.id, title: idea.title, text: `${idea.title} ${g.title} ${words}`, standing })));
   const ids = new Set(nodes.map((n) => n.id));
   const links: LayoutLink[] = [];
   for (const g of groups) for (const { idea } of g.ideas) for (const on of idea.buildsOn) if (ids.has(on)) links.push({ source: idea.id, target: on, kind: "builds" });
   links.push(...bridges(ids));
-  return { groups: groups.map((g) => ({ id: g.id, title: g.title })), nodes, links, stubs: stubs(ids) };
+  return { name, seed, groups: groups.map((g) => ({ id: g.id, title: g.title, colour: g.colour })), nodes, links, stubs: stubs(ids) };
 }
 
-export function spaceGraph(state: SpaceState, bridges: readonly SpaceBridge[]): GraphModel {
+/** A Space's graph. `colour`: the CSS colour every mark is centred in (the Space's, on its banner); none by default, its areas not being told apart by colour. */
+export function spaceGraph({ state, learning, bridges }: Pick<SpaceView, "state" | "learning" | "bridges">, colour: string | null = null): GraphModel {
   return graphOf(
-    state.areas.map((a) => ({ id: a.id, title: a.title, ideas: a.ideas.map((idea) => ({ idea, words: idea.afterThis })) })),
+    `Graph of ${state.title}`,
+    state.id,
+    state.areas.map((a) => ({ id: a.id, title: a.title, colour, ideas: a.ideas.map((idea) => ({ idea, words: idea.afterThis, standing: standingFor(learning, idea.id) })) })),
     (ids) => bridges.filter((b) => b.state !== "dismissed" && ids.has(b.mine)).map((b) => ({ id: b.id as string, idea: b.mine as string, label: b.other.spaceTitle, state: b.state })),
     () => [],
   );
@@ -64,7 +76,9 @@ export function spaceGraph(state: SpaceState, bridges: readonly SpaceBridge[]): 
 /** Home's graph: each Space a group (one with no ideas draws nothing), and the bridges between them as links. */
 export function homeGraph(home: Pick<HomeView, "spaces" | "bridges">): GraphModel {
   return graphOf(
-    home.spaces.map((s) => ({ id: s.entry.id, title: s.entry.title, ideas: s.state.areas.flatMap((a) => a.ideas.map((idea) => ({ idea, words: a.title }))) })),
+    "All your Spaces",
+    "home",
+    home.spaces.map((s) => ({ id: s.entry.id, title: s.entry.title, colour: colourVar(s.entry.colour), ideas: s.state.areas.flatMap((a) => a.ideas.map((idea) => ({ idea, words: a.title, standing: standingFor(s.learning, idea.id) }))) })),
     () => [],
     (ids) => home.bridges.filter((b) => b.state !== "dismissed" && ids.has(b.ends[0]) && ids.has(b.ends[1])).map((b) => ({ source: b.ends[0], target: b.ends[1], kind: "bridge" as const })),
   );
@@ -78,17 +92,17 @@ export function homeGraph(home: Pick<HomeView, "spaces" | "bridges">): GraphMode
 export const signatureOf = (model: GraphModel): string => JSON.stringify([model.groups.map((g) => g.id), model.nodes.map((n) => [n.id, n.group]), model.links.map((l) => [l.source, l.target, l.kind])]);
 
 /** `aspect`: how much wider than tall it is shown. */
-export const layoutOf = (model: GraphModel, seed: string, aspect?: number): Layout => layoutGraph(model.groups, model.nodes, model.links, seed, aspect);
+export const layoutOf = (model: GraphModel, aspect?: number): Layout => layoutGraph(model.groups, model.nodes, model.links, model.seed, aspect);
 
 /**
  * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes nothing
  * a picture shows (a bridge kept, a rename, a key point, the window gaining the focus, Home's minute) gives the canvas the same
  * layout, which it never refits.
  */
-export function useLayout(model: GraphModel, seed: string, aspect?: number): Layout {
+export function useLayout(model: GraphModel, aspect?: number): Layout {
   const signature = signatureOf(model);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => layoutOf(model, seed, aspect), [signature, seed, aspect]);
+  return useMemo(() => layoutOf(model, aspect), [signature, model.seed, aspect]);
 }
 
 /**

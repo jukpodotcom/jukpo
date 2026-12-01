@@ -4,39 +4,38 @@
  *
  * Owns: what was typed and which groups are filtered, Enter choosing the first
  * match, Escape clearing the search, the words of the count, toggling and
- * resetting the filter (a group no longer offered is no longer chosen), and which ideas that leaves dimmed or matched. A host
- * says what the groups are called and what choosing an idea does, and draws
- * `bar` where its title bar wants it and `dimmed`/`matches` into its canvas.
+ * resetting the filter (a group no longer in the graph is no longer chosen), which ideas that leaves dimmed or matched, and
+ * the camera its buttons drive. A host says what the groups are called and what choosing an idea does, and draws
+ * `bar` where its title bar wants it and hands `tools` to its canvas.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { Search } from "lucide-react";
-import { useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../components/Button";
 import { TextInput } from "../../../components/Controls";
 import { cx } from "../../../components/cx";
-import { GraphControls, type CanvasControls } from "./GraphCanvas";
+import { GraphControls, type CanvasControls, type CanvasTools } from "./GraphCanvas";
 import { dimmedIdeas, searchIdeas, type GraphModel } from "./graphModel";
 
 export interface GraphToolbarOptions {
+  /** The graph; the filter offers its groups, in order. */
   model: GraphModel;
-  /** The groups the filter offers, in order. */
-  groups: readonly { id: string; title: string }[];
   /** What a group is called: "Spaces" / "Space", "Areas" / "area". */
   plural: string;
   singular: string;
-  controls: RefObject<CanvasControls | null>;
   /** Enter in the finder chooses the first match. */
   onPick(id: string): void;
 }
 
 export interface GraphToolbar {
   bar: ReactNode;
-  dimmed: ReadonlySet<string>;
-  /** The ideas matching the search; undefined while nothing is typed. */
-  matches: ReadonlySet<string> | undefined;
+  /** For the canvas: what is dimmed and matched, and the camera the buttons drive. */
+  tools: CanvasTools;
 }
 
-export function useGraphToolbar({ model, groups, plural, singular, controls, onPick }: GraphToolbarOptions): GraphToolbar {
+export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolbarOptions): GraphToolbar {
+  const { groups } = model;
+  const camera = useRef<CanvasControls>(null);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   // Only groups still offered are chosen: one gone (a Space archived by a sync, say) leaves the filter as it would have
@@ -107,9 +106,9 @@ export function useGraphToolbar({ model, groups, plural, singular, controls, onP
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
-      <GraphControls controls={controls} />
+      <GraphControls controls={camera} />
     </>
   );
 
-  return { bar, dimmed, matches: searching ? matches : undefined };
+  return { bar, tools: { dimmed, matches: searching ? matches : undefined, camera } };
 }

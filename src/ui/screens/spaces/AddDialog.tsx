@@ -45,14 +45,14 @@ export function AddDialog({ open, words, subtitle, limits, cancel, returnTo, aft
       title={words.title}
       subtitle={subtitle}
       done={null}
-      place="top"
+      top={96}
       className="w-[460px] max-w-[calc(100vw-2rem)]"
-      onCloseAutoFocus={(e) => {
-        e.preventDefault();
-        if (added) {
-          setAdded(false);
-          afterAdd?.();
-        } else returnTo.current?.focus();
+      // Nothing added: back to what opened it. Something added: `afterAdd` puts the focus on it, and the dialog leaves it there.
+      returnFocus={() => {
+        if (!added) return returnTo.current;
+        setAdded(false);
+        afterAdd?.();
+        return null;
       }}
     >
       {/* Mounted only while open, so each opening starts empty. */}

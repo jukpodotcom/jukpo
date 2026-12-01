@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../../../../core/testing/fake-port";
 import { openRecord } from "../../../../core/record/record";
-import type { SpaceBridge } from "../../../../core";
+import type { SpaceBridge, SpaceLearning } from "../../../../core";
 import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./graphModel";
+
+const UNSTUDIED: SpaceLearning = { ideas: new Map(), ready: [], inProgress: [], nextNew: null, here: null };
 
 async function world() {
   const record = await openRecord(fakePort());
@@ -22,7 +24,7 @@ async function world() {
 describe("a Space as a graph", () => {
   it("has the areas as groups (the empty one too), the ideas as nodes, builds-on as links, and a stub for each live bridge to another Space", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), w.bridges);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     expect(model.groups.map((g) => g.title)).toEqual(["Light reactions", "Calvin cycle", "Not opened yet"]);
     expect(model.nodes.map((n) => n.title)).toEqual(["Proton gradient", "ATP synthase", "Carbon fixation"]);
     expect(model.links).toEqual([{ source: w.ids.b, target: w.ids.a, kind: "builds" }]);
@@ -32,29 +34,29 @@ describe("a Space as a graph", () => {
 
   it("does not lay out again, nor move the camera, when the Space is read again with the same structure: the signature is what decides", async () => {
     const w = await world();
-    const first = spaceGraph(await w.space.state(), w.bridges);
+    const first = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     // A bridge kept, a rename, a key point: new objects, the same picture.
     await w.space.set(w.ids.light, { title: "Light" });
     await w.space.addKeyPoint(w.ids.a as never, "another");
-    const again = spaceGraph(await w.space.state(), [{ ...w.bridges[0]!, state: "kept" }, ...w.bridges.slice(1)]);
+    const again = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: [{ ...w.bridges[0]!, state: "kept" }, ...w.bridges.slice(1)] });
     expect(again).not.toBe(first);
     expect(signatureOf(again)).toBe(signatureOf(first));
     // An idea added, or one moved to another area, is a different picture.
     await w.space.addIdea(w.ids.calvin, { title: "New", kind: "fact" });
-    expect(signatureOf(spaceGraph(await w.space.state(), w.bridges))).not.toBe(signatureOf(first));
+    expect(signatureOf(spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges }))).not.toBe(signatureOf(first));
   });
 
   it("lays out the same each time for a Space, and the area not opened yet is not drawn", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), w.bridges);
-    const first = layoutOf(model, w.id);
-    expect(layoutOf(model, w.id)).toEqual(first);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
+    const first = layoutOf(model);
+    expect(layoutOf(model)).toEqual(first);
     expect(first.groups).toHaveLength(model.groups.length - 1);
   });
 
   it("searches by the start of every word, in the idea's title, its area and its sentence", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), w.bridges);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     const found = (q: string) => [...searchIdeas(model, q, new Set())].map((id) => model.nodes.find((n) => n.id === id)!.title);
     expect(found("prot")).toEqual(["Proton gradient"]);
     expect(found("light")).toEqual(["Proton gradient", "ATP synthase"]);
@@ -67,21 +69,21 @@ describe("a Space as a graph", () => {
   it("searches ignoring case and accents, as the window's search does", async () => {
     const w = await world();
     const cafe = await w.space.addIdea(w.ids.light, { title: "Café crème", kind: "concept" });
-    const model = spaceGraph(await w.space.state(), w.bridges);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     expect([...searchIdeas(model, "cafe CREME", new Set())]).toEqual([cafe]);
     expect([...searchIdeas(model, "CAFÉ", new Set())]).toEqual([cafe]);
   });
 
   it("searches words split at punctuation, so a hyphen typed finds the words apart", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), w.bridges);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     expect([...searchIdeas(model, "atp-synthase", new Set())]).toEqual([w.ids.b]);
     expect([...searchIdeas(model, "(proton)", new Set())]).toEqual([w.ids.a]);
   });
 
   it("finds only ideas the area filter keeps, so the count, the highlights and Enter agree with what is shown", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), w.bridges);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     // "f" starts "Follow" (Proton gradient's sentence) and "fixation"; with only the Calvin cycle shown, only the latter is found.
     expect([...searchIdeas(model, "f", new Set())].sort()).toEqual([w.ids.a, w.ids.c].sort());
     expect([...searchIdeas(model, "f", new Set([w.ids.calvin]))]).toEqual([w.ids.c]);
@@ -89,7 +91,7 @@ describe("a Space as a graph", () => {
 
   it("dims what the area filter and the search leave out, and nothing when neither is used", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), w.bridges);
+    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     expect(dimmedIdeas(model, new Set(), new Set(), false).size).toBe(0);
     expect([...dimmedIdeas(model, new Set([w.ids.calvin]), new Set(), false)]).toEqual([w.ids.a, w.ids.b]);
     expect([...dimmedIdeas(model, new Set(), new Set([w.ids.a]), true)]).toEqual([w.ids.b, w.ids.c]);

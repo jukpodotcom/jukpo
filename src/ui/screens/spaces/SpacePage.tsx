@@ -19,7 +19,7 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
-import { spaceGraph, useLayout } from "./graph/graphModel";
+import { spaceGraph } from "./graph/graphModel";
 import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
 import { cardsLeft, HISTORY, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
@@ -334,8 +334,7 @@ function DraftAreas({ id }: { id: SpaceId }) {
 /** The Space's graph in a 132 px banner, with a way to open the full one. */
 function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
   const { state, learning } = view;
-  const model = useMemo(() => spaceGraph(state, []), [state]);
-  const layout = useLayout(model, state.id, 3.5);
+  const model = useMemo(() => spaceGraph({ state, learning, bridges: [] }, colourVar(state.colour)), [state, learning]);
   if (model.nodes.length === 0) {
     const c = colourVar(state.colour);
     return (
@@ -349,7 +348,7 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
   }
   return (
     <Banner height={132} expandLabel="Open the graph" onExpand={onExpand}>
-      <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standingFor(learning, i)} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="none" />
+      <GraphCanvas graph={model} aspect={3.5} mode={{ kind: "preview" }} />
     </Banner>
   );
 }
