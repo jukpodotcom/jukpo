@@ -7,7 +7,7 @@
  * grade. Its question is a sample, and it reads the marks the way the record does (the core's `readAnswer`). Nothing is written.
  */
 import { useState } from "react";
-import { DEFAULT_RULES, quoted, readAnswer, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../../core";
+import { DEFAULT_RULES, disputable, modelReading, readAnswer, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../../core";
 import { Button } from "../../components/Button";
 import { StepCard } from "../../components/StepCard";
 import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "../../learn/SelfMark";
@@ -82,10 +82,12 @@ export function TypedHarness({ sample = TEXT }: { sample?: TypedSample }) {
           : { mark: said, quote: (sent ?? "").split(" ").slice(0, 4).join(" "), ...(said === "gotIt" ? {} : { missing: "It leaves out that no other key moves.", tip: "Check what stays where it is." }) };
     // The marks as evidence reads them, as the real host does.
     const grades: Grade[] = [...(grade ? [grade] : []), ...(mod ? [{ by: { kind: "model" as const, provider: "claude-code" as const, model: "harness" }, points: { [p.id]: mod } }] : [])];
-    const outcome = readAnswer({ form: "typed", answer: { text: sent ?? "" }, grades, disputed: false }, p.id).outcome;
+    const answered = { form: "typed" as const, answer: { text: sent ?? "" }, grades, disputed: false };
+    const outcome = readAnswer(answered, p.id).outcome;
+    const reading = modelReading(answered, p.id);
     return {
       id: p.id, text: p.text, learner, model: mod, confirmed: outcome?.confirmed ?? false, mark: outcome?.mark ?? null,
-      quoteOk: !!mod?.quote && quoted(sent ?? "", mod.quote),
+      grader: reading?.mark ?? null, quoteOk: reading?.quoteOk ?? false, disputable: disputable(answered, p.id),
       missed: p.mustHaves.filter((h) => !(grade?.points[p.id]?.ticked ?? []).includes(h.id)).map((h) => h.text),
       reteach: ["Adding a node takes over only the keys that fall between it and the node before it."],
     };

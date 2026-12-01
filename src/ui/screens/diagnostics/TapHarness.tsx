@@ -68,7 +68,7 @@ function Sample({ question }: { question: TapQuestion }) {
         head={{ kind: kindOf(question) ?? "practice" }}
         after={result && question.reason !== undefined && (
           <>
-            <ReasonFeedback reason={reason} points={graded ? [{ id: question.keyPoints[0]!, text: "", learner: null, model: { mark: "partly", missing: "It says the keys move, not why only some do.", tip: "Say who owns a key." }, quoteOk: false, confirmed: true, mark: "partly", missed: [], reteach: [] }] : []} summary={graded ? "A start: the reason names no owner." : null} pending={!graded} reading={!graded} />
+            <ReasonFeedback reason={reason} points={graded ? [{ id: question.keyPoints[0]!, text: "", learner: null, model: { mark: "partly", missing: "It says the keys move, not why only some do.", tip: "Say who owns a key." }, grader: "partly", quoteOk: false, confirmed: true, disputable: false, mark: "partly", missed: [], reteach: [] }] : []} summary={graded ? "A start: the reason names no owner." : null} pending={!graded} reading={!graded} />
             {!graded && <Button onClick={() => setGraded(true)}>Grader reads it</Button>}
           </>
         )}

@@ -158,6 +158,18 @@ export function modelReading(a: Pick<Answered, "answer" | "grades">, point: KeyP
   return { grade, mark: succeeded(p.mark) && !quoteOk ? "partly" : p.mark, quoteOk };
 }
 
+/**
+ * Whether the learner may say "I did say that" of `point`, the one reading of it: once the grader has read the point, when
+ * something is held against them, by the grader alone (its reading, the quote check applied, is not Got it or Mostly) or where
+ * their own mark and the grader's reading disagree (so neither is confirmed); never once disputed.
+ */
+export function disputable(a: Answered, point: KeyPointId): boolean {
+  const reading = modelReading(a, point);
+  if (a.disputed || !reading) return false;
+  const learner = a.grades.findLast((g) => g.by.kind === "learner" && g.points[point] !== undefined && g.points[point].mark !== "untested")?.points[point]?.mark;
+  return learner === undefined || learner === "untested" ? !succeeded(reading.mark) : classOf(learner) !== classOf(reading.mark);
+}
+
 /** What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out. */
 export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome | null; leftOut: boolean } {
   let code: Mark | null = null;
