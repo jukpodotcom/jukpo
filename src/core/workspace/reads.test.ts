@@ -196,8 +196,8 @@ describe("one refresh reads each Space once", () => {
     const onPage = await counted(port, async () => expect((await w.readSpace(ids[1]!))?.state.title).toBe("Renamed here"));
     const onHome = await counted(port, async () => expect((await w.readHome()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"));
     // Nothing is read from disk for it; Home's grid works out the renamed Space's days again (its logs changed): its log folder,
-    // the folders of the device that made it and of this one, and their two files.
-    expect({ onPage, onHome }).toEqual({ onPage: { spaceReads: 0, lists: 0, readTexts: 0 }, onHome: { spaceReads: 1, lists: 3, readTexts: 2 } });
+    // the folder of the device that made it, which is this one (reopened, it keeps its id), and its one file.
+    expect({ onPage, onHome }).toEqual({ onPage: { spaceReads: 0, lists: 0, readTexts: 0 }, onHome: { spaceReads: 1, lists: 2, readTexts: 1 } });
     held.release();
     await renamed;
     expect(w.snapshot().spaces.find((s) => s.id === ids[1])?.title).toBe("Renamed here");

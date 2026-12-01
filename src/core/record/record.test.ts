@@ -453,6 +453,27 @@ describe("devices", () => {
     const state = await space.state();
     expect(state).toEqual(await rb.space(id).state());
   });
+
+  it("a device never writes below what it wrote last, in any Space: one that adopted a clock ahead is not its own clone after a restart", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    b.skew = 3_600_000; // b's clock is an hour ahead
+    const ra = await a.open();
+    const one = await oneSpace(ra);
+    const two = await ra.createSpace({ title: "Unrelated" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(one.id).set(one.idea, { title: "from an hour ahead" });
+    sim.syncAll();
+    // a writes after b's event in the first Space (adopting b's clock), then in the second, which has seen nothing of b's.
+    await one.space.set(one.idea, { title: "after it" });
+    await ra.space(two).addArea({ title: "elsewhere" });
+    const before = ra.device;
+    const again = await a.restart();
+    await again.space(one.id).set(one.idea, { title: "after a restart" });
+    expect(again.device).toBe(before);
+    expect(again.deviceNotice()).toBeNull();
+  });
 });
 
 describe("generated content", () => {

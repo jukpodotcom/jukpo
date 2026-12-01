@@ -23,7 +23,9 @@
  * - `wrote` records that this device has ever written, so that a record that has gone
  *   missing is not mistaken for a first run;
  * - `lastWritten` is saved before the line is appended, so it is never behind
- *   anything this device has written;
+ *   anything this device has written; `floor` is it, and every event this
+ *   device writes, in any Space, is ordered after it (log.ts), so what it
+ *   wrote itself is never taken for a clone's after a restart;
  * - a `device.json` that does not parse is copied to `damaged/` and never
  *   overwritten in place; a new id is made.
  */
@@ -77,6 +79,10 @@ export class Identity {
   /** This device has written to a record before. */
   get hasWritten(): boolean {
     return this.file.wrote === true;
+  }
+  /** The clock of the last event this device wrote, anywhere, under this id: the next must be after it. Null under a new id. */
+  get floor(): Hlc | null {
+    return this.lastWritten;
   }
   /** Why the id changed since this run began, for the app to say; null if it did not. */
   changed: "machine" | "clone" | null = null;

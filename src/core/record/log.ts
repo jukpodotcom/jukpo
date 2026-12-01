@@ -20,10 +20,12 @@
  *   seen; a torn last line is skipped now and read when the rest arrives;
  * - `append` first refreshes, so an event is ordered after every event this
  *   device could have seen; its `h` is `[now, 0]` if now is ahead of the
- *   latest event in the set by this device and by others whose clock is at
- *   most 24 hours ahead of now, else the next counter after it. A device's
- *   own events never go backwards, and a far-future clock elsewhere does not
- *   drag this device's forward (it is ordered by its `h`, but not adopted);
+ *   latest event in the set by this device, by others whose clock is at
+ *   most 24 hours ahead of now, and the last this device wrote anywhere
+ *   (`Identity.floor`), else the next counter after it. A device's own events
+ *   never go backwards, in one Space or across them, and a far-future clock
+ *   elsewhere does not drag this device's forward (it is ordered by its `h`,
+ *   but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
 import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
@@ -241,7 +243,8 @@ export class Scope {
       const dev = this.identity.id;
       const events: Event[] = [];
       for (const draft of drafts) {
-        const floor = events.length > 0 ? events[events.length - 1]!.h : null;
+        // After the batch's last, or else after the last this device wrote anywhere: never below it, in any Space.
+        const floor = events.length > 0 ? events[events.length - 1]!.h : this.identity.floor;
         const h = scopes.map((s) => s.nextHlc(now, floor)).reduce((a, b) => (compareHlc(a, b) >= 0 ? a : b));
         const envelope = { id: newId("e", this.port.random), v: CURRENT_VERSION, h, dev, at: now, tz: this.port.clock.utcOffset(now), ...(isStructuralKind(draft.kind) ? { map: true } : {}) };
         events.push({ ...envelope, ...draft } as Event);
