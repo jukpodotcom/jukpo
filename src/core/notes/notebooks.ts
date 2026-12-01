@@ -5,9 +5,10 @@
  * Hides: the keeping (a Space's notebook is the same object every time, so the panel finds its drafts
  * and the note it showed as they were on another page of the Space); that a note opened or closed
  * changes what an answer counts for (the 30-minute rule), said through `readsChanged`; how the window's
- * closing saves (what was typed is kept in the device folder first, before anything is waited for, as a
- * reload gives no time; a save that then succeeds clears it again); and that a Space gone from the
- * record takes its notebook with it, while what was typed in it is rescued.
+ * closing saves (each notebook's checkpoint: what was typed is kept in the device folder first, before
+ * anything is waited for, as a reload gives no time, and each draft stays there until its own write
+ * lands); and that a Space gone from the record takes its notebook with it, while what was typed in it
+ * is rescued.
  *
  * The rescue is the one owner of a gone Space's unsaved text: the text goes to the device folder (its
  * stash) before anything can fail, and the stash is removed only once `rescue.keep` has kept it. A
@@ -122,10 +123,8 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
       return (await Promise.all(spaces.flatMap((s) => kept.get(s)?.saveAll() ?? []))).flat();
     },
     async flush() {
-      const all = [...kept.values()];
-      const stashed = all.map((nb) => nb.stash());
-      await Promise.all(all.map((nb) => nb.saveAll()));
-      await Promise.all(stashed);
+      // Each checkpoint backs its drafts up before it waits for anything.
+      await Promise.all([...kept.values()].map((nb) => nb.saveAll()));
       await deps.device.flush();
     },
     keepSpaces(live) {

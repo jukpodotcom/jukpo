@@ -6,6 +6,7 @@ import { createNotesDevice, type NotesDevice } from "./notes-device";
 import { openRecord } from "../record/record";
 import { recentRead as readWithin, type Reads } from "./reads";
 import { DEFAULT_RULES } from "../learning/rules";
+import { hashText } from "../record/sha256";
 
 /** Was any of `keys` read lately: in the rules' default window (the one the notes device here keeps) unless a test names one. */
 const recentRead = (reads: Reads, keys: readonly string[], now: number, windowMs = DEFAULT_RULES.notesMinutes * 60_000) => readWithin(reads, keys, now, windowMs);
@@ -410,21 +411,23 @@ describe("keeping a sync copy saves at once", () => {
 });
 
 describe("words are never lost", () => {
-  it("every unsaved draft is kept in the device folder, and restored on the next start", async () => {
+  it("every unsaved draft is in the device folder before a checkpoint writes any, and is restored on the next start", async () => {
     const t = await setup();
     await t.nb.add(t.a);
     t.nb.edit(t.a, "# Dichotomy\n\ntyped, never saved");
     t.nb.edit("space", "# Stoicism\n\nalso typed");
-    await t.nb.stash();
+    const held = t.port.record.hold("writeText");
+    void t.nb.saveAll();
+    await held.reached;
     await t.device.flush();
-    // A new session (the window reloaded, or the app opened again) finds both.
-    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    // The window went before a write landed: a new session (the window reloaded, or the app opened again) finds both.
+    const reopened = (await openRecord(t.port)).space(t.spaceId);
+    const again = createNotebook({ space: reopened, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
     await again.refresh();
     const cards = Object.fromEntries(again.snapshot().cards.map((c) => [c.key, c]));
     expect(cards[t.a]).toMatchObject({ text: "# Dichotomy\n\ntyped, never saved", save: "unsaved" });
     expect(cards["space"]).toMatchObject({ text: "# Stoicism\n\nalso typed", save: "unsaved" });
-    await again.saveAll();
-    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntyped, never saved");
+    held.release();
   });
 
   it("a draft in Changed elsewhere is stashed when it becomes so, and comes back as the same choice", async () => {
@@ -444,9 +447,7 @@ describe("words are never lost", () => {
     const t = await setup();
     await t.nb.add(t.a);
     t.nb.edit(t.a, "# Dichotomy\n\nx");
-    await t.nb.stash();
-    await t.nb.save(t.a);
-    await t.nb.stash();
+    await t.nb.saveAll();
     await t.device.flush();
     const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
     await again.refresh();
@@ -454,11 +455,30 @@ describe("words are never lost", () => {
     expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 
+  it("a restored draft stays in the device folder until its write lands: the app may stop while it is being written", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    // An earlier session left a draft against the note as it still is.
+    t.device.writeStash(t.spaceId, { [t.a]: { text: "# Dichotomy\n\nfrom last time", base: hashText("# Dichotomy\n\n") } });
+    await t.device.flush();
+    const held = t.port.record.hold("writeText", (p) => p === t.path(t.a));
+    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    await again.refresh();
+    await held.reached;
+    await t.device.flush();
+    expect(await t.device.readStash(t.spaceId)).toMatchObject({ [t.a]: { text: "# Dichotomy\n\nfrom last time" } });
+    held.release();
+    await again.saveAll();
+    await t.device.flush();
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nfrom last time");
+    expect(await t.device.readStash(t.spaceId)).toEqual({});
+  });
+
   it("a stashed draft whose note file is gone comes back as a rescued note, and its stash is kept until it is written", async () => {
     const t = await setup();
     await t.nb.add(t.a);
-    t.nb.edit(t.a, "# Dichotomy\n\ntyped, never saved");
-    await t.nb.stash();
+    // An earlier session left a draft on the device.
+    t.device.writeStash(t.spaceId, { [t.a]: { text: "# Dichotomy\n\ntyped, never saved", base: hashText("# Dichotomy\n\n") } });
     await t.device.flush();
     // A sync removes the note's file before the next start.
     t.port.record.drop(t.path(t.a));

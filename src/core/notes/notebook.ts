@@ -19,6 +19,9 @@
  * - **A re-read never loses a draft** (`refresh`, when the window gains the
  *   focus): a card with no draft shows the new text; a card with one, whose file
  *   changed, becomes "changed elsewhere" at once, before a save would find out.
+ * - **A draft backed up stays backed up** until it is written or the learner drops it: `saveAll`, the checkpoint (the panel
+ *   leaving, the window going, an export), puts every draft in the device folder before it writes any; a draft that cannot
+ *   be written (changed elsewhere, a failed save) goes there as soon as that is known; the next session restores them all.
  * - **Sync copies** (conflict files a sync tool left) are shown in the card until
  *   dismissed on this device; the learner keeps one, adds it to the note, or
  *   dismisses it. They are never merged.
@@ -94,8 +97,11 @@ export interface Notebook {
   /** Writes the card's draft if it has one and the file is as it was read. */
   save(key: string): Promise<void>;
   /**
-   * Writes every card's draft as `save` does; answers the notes whose text is still not written after (changed elsewhere,
-   * or a save that failed): what anything that reads the files now would miss.
+   * The checkpoint (the panel leaving, the window closing, an export): puts every card's draft in the device folder at once,
+   * before anything is waited for (a reload gives no time), then writes each as `save` does. A draft in the device folder stays
+   * there until it is written or the learner drops it, so the next session restores whatever this one did not finish. Answers the
+   * notes whose text is still not written after (changed elsewhere, or a save that failed): what anything that reads the files
+   * now would miss.
    */
   saveAll(): Promise<Unsaved[]>;
   /** Whether any card has text not yet written (for the window to ask before it goes). */
@@ -116,12 +122,6 @@ export interface Notebook {
   choose(key: string, choice: Choice): Promise<void>;
   /** A sync copy becomes the note ("replace") or a section of it ("append"); either way it is dismissed, and the note is saved. */
   keepCopy(key: string, name: string, how: "replace" | "append"): Promise<void>;
-  /**
-   * Keeps every unsaved draft in the device folder (the window is about to go): `saveAll` first, then this, for what could
-   * not be written. A draft that cannot be written (changed elsewhere, a failed save) is kept as soon as that is known,
-   * without this. The next session restores them.
-   */
-  stash(): Promise<void>;
   /** Every note's unsaved text, against what its note was (its Space is gone: notebooks.ts rescues it). */
   drafts(): Stash;
   /** Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke redraws nothing there). */
@@ -137,6 +137,8 @@ interface Entry {
   elsewhere: Note | null;
   saving: boolean;
   failed: boolean;
+  /** The draft is in the device folder (a checkpoint put it there, it came back from there, or it could not be written): it stays there until it is written or dropped. */
+  backedUp: boolean;
   /** The card's version is what the file is (false after a write whose re-read failed: it is read again before the next write). */
   versionKnown: boolean;
 }
@@ -234,7 +236,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     for (const card of cards) {
       const had = entries.get(card.key);
       if (!had) {
-        next.set(card.key, { card, draft: null, elsewhere: null, saving: false, failed: false, versionKnown: true });
+        next.set(card.key, { card, draft: null, elsewhere: null, saving: false, failed: false, backedUp: false, versionKnown: true });
         continue;
       }
       const changed = card.note.text !== had.card.note.text;
@@ -308,9 +310,13 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     }
   }
 
-  /** Writes the unsaved drafts that cannot go to the record (or all of them) to the device folder, if that is not what is there already. */
-  function persist(all: boolean): Promise<void> {
-    const drafts = draftsOf((e) => all || e.elsewhere !== null || e.failed);
+  /**
+   * Writes the drafts the device folder holds, if that is not what is there already: each one backed up (by `saveAll`, or come
+   * back from there) or that cannot be written (changed elsewhere, a failed save), until it is written or dropped.
+   */
+  function persist(): Promise<void> {
+    for (const e of entries.values()) e.backedUp = e.draft !== null && (e.backedUp || e.elsewhere !== null || e.failed);
+    const drafts = draftsOf((e) => e.backedUp);
     const text = JSON.stringify(drafts);
     if (text !== lastStash && !(lastStash === "" && text === "{}")) {
       lastStash = text === "{}" ? "" : text;
@@ -340,12 +346,13 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     gone.forEach((key, i) => {
       const ref = key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : { idea: key as IdeaId };
       const card: NoteCard = { key, ref, kind: "removed", title: `Notes from ${headingOf(kept[key]!.text) || "a removed idea"}`, area: null, ready: false, note: notes[i]! };
-      entries.set(key, { card, draft: null, elsewhere: null, saving: false, failed: false, versionKnown: true });
+      entries.set(key, { card, draft: null, elsewhere: null, saving: false, failed: false, backedUp: false, versionKnown: true });
     });
     for (const [key, { text, base }] of Object.entries(kept)) {
       const e = entries.get(key)!;
       if (e.draft !== null || text === e.card.note.text) continue;
       e.draft = text;
+      e.backedUp = true;
       if (hashText(e.card.note.text) !== base) e.elsewhere = e.card.note;
       else back.push(key);
     }
@@ -375,7 +382,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
           error = learnerMessage(cause);
         }
         syncReads();
-        void persist(false);
+        void persist();
         emit();
       }),
 
@@ -398,6 +405,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
         e.card = { ...e.card, note: e.elsewhere };
         e.elsewhere = null;
       }
+      // Dropped: the device folder lets it go too.
+      if (e.draft === null && e.backedUp) void persist();
       syncReads();
       emit();
     },
@@ -413,17 +422,20 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
             e.versionKnown = true;
           } else if (fresh) {
             e.elsewhere = fresh;
-            void persist(false);
+            void persist();
             emit();
             return;
           } else return;
         }
         await write(e, e.draft, e.card.note);
-        void persist(false);
+        void persist();
         emit();
       }),
     saveAll: async () => {
+      for (const e of entries.values()) if (e.draft !== null) e.backedUp = true;
+      const backedUp = persist();
       await Promise.all([...entries.keys()].map((k) => notebook.save(k)));
+      await backedUp;
       return [...entries.values()].filter((e) => e.draft !== null).map((e) => ({ key: e.card.key, title: e.card.title }));
     },
     unsaved: () => [...entries.values()].some((e) => e.draft !== null),
@@ -467,7 +479,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
           // Written against what the file is now (theirs), so a third change in the meantime is a new choice, never an overwrite.
           await write(e, e.draft, theirs);
         }
-        void persist(false);
+        void persist();
         emit();
       }),
 
@@ -480,7 +492,6 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       notebook.dismissCopy(key, name);
       await notebook.save(key);
     },
-    stash: () => persist(true),
     drafts: () => draftsOf(() => true),
     noted: () => noted,
     dismissCopy(key, name) {
