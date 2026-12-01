@@ -34,7 +34,7 @@
  * - nothing here writes the record.
  */
 import { learnerMessage } from "../learner-message";
-import type { EventId, IdeaId, KeyPointId, QuestionId, SittingId, SpaceId } from "../ids";
+import type { EventId, IdeaId, SittingId, SpaceId } from "../ids";
 import { learningOf, type SpaceLearning } from "../learning";
 import type { Rules } from "../learning/rules";
 import type { LearningRecord } from "../record/record";
@@ -61,8 +61,6 @@ export interface Work {
   readonly sit: Sit | null;
   /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
   readonly round: Round;
-  /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
-  recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
 }
 
 /** The work as only this module keeps it: its generation, the walk's trail for the plan, and whether an intent is under way. */
@@ -243,7 +241,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     },
     start(space, idea, sitting) {
       const g = ++gen;
-      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, trail: NO_TRAIL, recall: null };
+      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, trail: NO_TRAIL };
       session = { space, idea, sitting, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
       for (const l of listeners) l();
       return g;

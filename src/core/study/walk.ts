@@ -11,8 +11,9 @@
  * back (reads, the guess and a notice that the lesson was set out again);
  * that Explain it is the idea's whole-idea typed question, and the wait for
  * the first bank when there is none yet; that after Explain it each key point
- * it missed gets one quick question and then the lesson's end is drawn; and
- * that a write of where the learner is (`opened`, `progress`) never stops the
+ * it missed gets one quick question and then the lesson's end is drawn (which
+ * points are still to ask is the walk's own, kept per session here, never in
+ * `Work`); and that a write of where the learner is (`opened`, `progress`) never stops the
  * walk, but a failure of one is the page's error, said once the step is drawn.
  *
  * What a caller may rely on:
@@ -25,13 +26,13 @@
  * - `settled()` resolves once a settling under way has put the kept lesson on screen.
  */
 import { readGuess, writeGuess } from "../grading";
-import type { CardId, KeyPointId } from "../ids";
+import type { CardId, KeyPointId, QuestionId } from "../ids";
 import { isAnswerTo } from "../learning/bank";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles } from "../port";
 import type { IdeaView } from "../record/replay";
 import type { LessonRead } from "../types";
-import { recallQuestion } from "./wrap-up";
+import { recallPoints, recallQuestion } from "./wrap-up";
 import { openerAsks, type At, type CardMove, type DraftMove, type Reading, type Walk } from "./reading";
 import type { Lessons } from "./lessons";
 import { bankOf, isTyped, type Asking } from "./asking";
@@ -48,7 +49,7 @@ export interface WalkDeps {
   now(): number;
   device: DeviceFiles;
   lessons: Pick<Lessons, "ensure" | "lessonState" | "subscribe">;
-  reads: Pick<StudyReads, "show">;
+  reads: Pick<StudyReads, "show" | "hide">;
   /** The record changed: tell the page's readers (never fails, never waited on). */
   settle(): void;
 }
@@ -56,9 +57,18 @@ export interface WalkDeps {
 /** A write of where the learner is: it is the failure, or null. The walk goes on either way; the caller says it once its step is drawn (drawing a step clears the error). */
 const keep = (write: Promise<unknown>): Promise<unknown> => write.then(() => null, (e: unknown) => e ?? new Error("write failed"));
 
+/** After Explain it: the key points still to get their quick question (`at`, the next), and the explanation's question (never asked again). */
+interface Recall {
+  readonly points: readonly KeyPointId[];
+  at: number;
+  readonly explained: QuestionId;
+}
+
 export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: Reading, deps: WalkDeps) {
   const { asking } = asks;
   const { publish, setStep, live } = screen;
+  /** Each session's recall after Explain it, until the lesson's end is drawn or the lesson begins again; gone with its session. */
+  const recalls = new WeakMap<Work, Recall>();
 
   /** What reading is told: the step on screen, the lesson being read, the writing, the guess. */
   const atOf = (s: IdeaSession, w: Work): At => ({ step: s.step, kept: w.lesson, job: deps.lessons.lessonState(s.idea), guess: s.guess });
@@ -215,7 +225,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (m.to === "settle") return settleReading(g, m.kept);
     const kept = m.kept;
     w.lesson = kept;
-    w.recall = null;
+    recalls.delete(w);
     const lost = r.view.opened ? null : await keep(screen.spaceOf()!.set(idea, { opened: true }));
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = head.lessonStateOf();
@@ -254,13 +264,29 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     setStep(g, { ...step, answered: [...step.answered, step.ask!], ask, more: Math.max(0, checks.length - 1) });
   };
 
+  /**
+   * Next on Explain it, once it is answered: the guess at the opening problem is done with, and each key point the explanation
+   * missed gets one quick question (`recallNext`), the lesson's end after them.
+   */
+  const explained = async (c: Current, step: Extract<Step, { kind: "explain" }>): Promise<void> => {
+    if (step.ask.stage !== "answered") return;
+    deps.reads.hide(c.s.idea);
+    const lesson = c.w.lesson;
+    if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
+    publish(c.g, { guess: "" });
+    // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
+    // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
+    recalls.set(c.w, { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id });
+    return recallNext(c.g);
+  };
+
   /** After Explain it: the next quick question on a point it missed, or, with none left, the lesson's end. */
   const recallNext = async (g: number): Promise<void> => {
     const r = await screen.read();
     const c = screen.current();
     if (!c || c.g !== g || !r) return;
     const { s: session, w } = c;
-    const rc = w.recall;
+    const rc = recalls.get(w);
     while (rc && rc.at < rc.points.length) {
       const point = rc.points[rc.at++]!;
       const q = recallQuestion(r.view, point, deps.now(), deps.rules(), [...w.round.asked, rc.explained]);
@@ -271,7 +297,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
       setStep(g, { kind: "recall", ask, n: rc.at, of: rc.points.length });
       return;
     }
-    w.recall = null;
+    recalls.delete(w);
     // What the head offers besides the way on, never in a sitting (its way on is the sitting's own).
     const offers = head.headOf(r);
     setStep(g, { kind: "end", level: r.learning.ideas.get(r.view.id)?.level ?? "learning", next: head.nextTitle(r.state, r.learning, r.view.id), ...(session.sitting !== null ? { practise: false, readAgain: false } : { practise: offers.practise, readAgain: offers.readLesson }) });
@@ -318,7 +344,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   });
 
   return {
-    atOf, lessonOf, shownCards, checksOf, go, toExplain, beginLesson, teach, nextCheck, recallNext,
+    atOf, lessonOf, shownCards, checksOf, go, toExplain, beginLesson, teach, nextCheck, explained, recallNext,
     /** Resolves once a settling under way has put the kept lesson on screen. */
     settled: (): Promise<void> => settling,
   };

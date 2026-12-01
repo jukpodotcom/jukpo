@@ -70,7 +70,6 @@
  */
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { createReading } from "./reading";
-import { recallPoints } from "./wrap-up";
 import { writeGuess } from "../grading";
 import { ask as askOn, knowNext, knowRun, runResult, type PracticeAt } from "./practice";
 import { bankShort, isAnswerTo, pointsShort } from "../learning/bank";
@@ -484,17 +483,7 @@ export function createStudy(deps: StudyDeps): Study {
         }
         // In the lesson, reading says where Next goes: the next card, an owed check, the end of the cards, or a wait.
         if (step.kind === "opener" || step.kind === "card") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
-        if (step.kind === "explain") {
-          if (step.ask.stage !== "answered") return;
-          deps.reads.hide(c.s.idea);
-          const lesson = c.w.lesson;
-          if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
-          publish(c.g, { guess: "" });
-          // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
-          // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
-          c.w.recall = { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id };
-          return recallNext(c.g);
-        }
+        if (step.kind === "explain") return walk.explained(c, step);
         if (step.kind === "recall") return recallNext(c.g);
         if (step.kind === "end") return toHeadNow(c.g);
         if (step.kind === "practice") {
