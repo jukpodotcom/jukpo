@@ -131,6 +131,14 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
     // The preview graph is a picture, not a row of unnamed buttons: its one action is the banner's Open the graph.
     await expect(win.getByRole("group", { name: "Graph of Photosynthesis" }).locator('[role="button"], [tabindex]')).toHaveCount(0);
+    // Back from the graph finds the page where it was scrolled.
+    const pageBody = win.getByTestId("page-body");
+    // Scrolled, and the scroll event delivered (it comes with the next frame), as a learner's scrolling is before a click.
+    await pageBody.evaluate((b) => new Promise((done) => { b.addEventListener("scroll", done, { once: true }); b.scrollTop = 240; }));
+    await openGraph(win);
+    await backToSpace(win);
+    await expect(win.getByTestId("page-body")).toBeVisible();
+    await expect.poll(() => win.getByTestId("page-body").evaluate((b) => b.scrollTop)).toBe(240);
     await openGraph(win);
     await expect(win.locator("[data-stub]")).toHaveCount(2, { timeout: 10_000 });
     expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku", "sonnet", "haiku"]);

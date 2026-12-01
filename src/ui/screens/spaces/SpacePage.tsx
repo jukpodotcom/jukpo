@@ -83,15 +83,18 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     if (left.idea && ideaIn(view.state, left.idea) !== undefined) ws.go({ page: "space", space: id, idea: left.idea as IdeaId });
   }, [view, ws, id, left]);
 
-  // The page scrolls back to where it was (`left.scroll` is null when the route names an idea or area: that scrolls to itself).
+  // The page scrolls back to where it was when it shows: on opening (`left.scroll` is null when the route names an idea or
+  // area, which scrolls to itself) and on Back from the graph (where it was when the graph opened).
   const body = useRef<HTMLDivElement>(null);
-  const scrolled = useRef(false);
+  const top = useRef(left.scroll);
+  const restoreTo = useRef(left.scroll);
   const showing = !!view && !graph;
   useEffect(() => {
-    if (!showing || scrolled.current) return;
-    scrolled.current = true;
-    if (left.scroll !== null && body.current) body.current.scrollTop = left.scroll;
-  }, [showing, left]);
+    if (!showing) return;
+    const at = restoreTo.current;
+    restoreTo.current = null;
+    if (at !== null && body.current) body.current.scrollTop = at;
+  }, [showing]);
 
   const select = (idea: IdeaId | null) => {
     if (!idea) ws.spaceViews.set(id, { idea: null });
@@ -110,7 +113,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { restoreTo.current = top.current; setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
@@ -144,7 +147,10 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts it on the title.
   return (
-    <Page title={title} testId="space-title" focusTitle aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
+    <Page title={title} testId="space-title" focusTitle aside={aside} bodyRef={body} onScrolled={(at) => {
+        top.current = at;
+        ws.spaceViews.set(id, { scroll: at });
+      }}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
           <Mark standing={standingFor(view!.learning, picked.idea.id)} size={20} />
