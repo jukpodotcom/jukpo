@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GRADE_MARKER, GRADE_PROMPT, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, readGrades, type GradeAsk } from "./grade";
+import { readAnswer } from "../learning/evidence";
 import { clearDraft, forgetSpaceDrafts, readDraft, writeDraft, writeGuess } from "./draft";
 import { NOTE_MAX, cleanNote } from "../record/note";
 import { report } from "./objections";
@@ -100,6 +101,13 @@ describe("reading a reply", () => {
   it("bounds a quote's length", () => {
     const [a] = grades(reply({ P1: { mark: "gotIt", quote: "x".repeat(5000) } }), [ask(1, "1")]);
     expect(a!.points[tid("k", "1")]!.quote!.length).toBeLessThanOrEqual(600);
+  });
+  it("keeps a quote as the learner wrote it, markup and all, so it is still their words: a Got it on <div></div> stays Got it", () => {
+    const answer = "<div></div>";
+    const [a] = grades(reply({ P1: { mark: "gotIt", quote: answer } }), [{ ...ask(1, "1"), answer }]);
+    expect(a!.points[tid("k", "1")]!.quote).toBe(answer);
+    const graded = { by: { kind: "model" as const, provider: "openai" as const, model: "m" }, points: a!.points };
+    expect(readAnswer({ form: "typed", answer: { text: answer }, grades: [graded], disputed: false }, tid("k", "1")).outcome?.mark).toBe("gotIt");
   });
   it("reads the feedback: a missing and a tip per point, a summary for the answer", () => {
     const text = JSON.stringify({ answers: [{ answer: "A1", summary: "Close.", points: { P1: { mark: "partly", quote: "words", missing: "No other key moves.", tip: "Look at the ring." } } }] });
