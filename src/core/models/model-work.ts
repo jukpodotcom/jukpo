@@ -19,7 +19,7 @@
  */
 import type { Completion, DeviceFiles, ModelChoice, Tier } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
-import { ModelError, toModelError } from "./model-error";
+import { ModelError, guard } from "./model-error";
 import { createActivity, type Activity, type ActivityFeed, type CallTrack, type Waiting } from "./activity";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
 import { createScheduler, type CallRequest, type Work } from "./scheduler";
@@ -106,13 +106,6 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
       track.asked();
     }
   });
-  const guard = async <T>(run: () => Promise<T>): Promise<T> => {
-    try {
-      return await run();
-    } catch (e) {
-      throw toModelError(e);
-    }
-  };
 
   return {
     activity,

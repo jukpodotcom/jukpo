@@ -99,7 +99,7 @@ describe("a second try at a lesson's form", () => {
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
     };
     const models = createModels(port.models, TASKS);
-    await models.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
+    await models.settings.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
     const got = await createTeaching(models).lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
     expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
@@ -132,7 +132,7 @@ describe("who wrote it", () => {
       const taken = await underlying();
       if (first) {
         first = false;
-        await models.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
+        await models.settings.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
       }
       return taken;
     };

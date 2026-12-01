@@ -121,8 +121,8 @@ describe("the tutor", () => {
   it("refuses a reply as its task's: with changed instructions it says they may be why, and from the second refusal the listeners hear", async () => {
     const empty = await world(() => ["  "]);
     const heard: string[] = [];
-    empty.models.onCustomFailing((task) => heard.push(task));
-    await empty.models.setTaskInstructions("idea.explain", "Answer in one word.");
+    empty.models.settings.onCustomFailing((task) => heard.push(task));
+    await empty.models.settings.setTaskInstructions("idea.explain", "Answer in one word.");
     await empty.tutor.explain(empty.spaceId, empty.idea);
     expect(empty.tutor.state()).toMatchObject({ status: "failed", text: "", error: expect.stringMatching(/^The tutor sent nothing back\. .*instructions were changed.*may be why/) });
     await empty.tutor.explain(empty.spaceId, empty.idea);

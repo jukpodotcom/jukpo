@@ -33,12 +33,12 @@ const NOT_READ = { inUse: [], statuses: null };
 /** What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again now. */
 export function useUsage(): { readonly usage: readonly ProviderUsage[] | null; readonly refreshing: ReadonlySet<ProviderId>; refresh(ids: readonly ProviderId[]): void } {
   const ended = lastEnded(useActivity());
-  const [usage, setUsage] = useAsync(() => core.models.usage(), [ended]);
+  const [usage, setUsage] = useAsync(() => core.models.settings.usage(), [ended]);
   const [refreshing, setRefreshing] = useState<ReadonlySet<ProviderId>>(new Set());
   const refresh = useCallback((ids: readonly ProviderId[]) => {
     setRefreshing((r) => new Set([...r, ...ids]));
     for (const id of ids)
-      void core.models
+      void core.models.settings
         .usage(id)
         .then(setUsage, () => undefined)
         .finally(() => setRefreshing((r) => new Set([...r].filter((x) => x !== id))));
@@ -61,7 +61,7 @@ export function useInUse(): { readonly inUse: readonly ProviderId[]; readonly st
     // A call that ends asks at once, and the next timed ask is a full MODEL_EVERY after it.
   }, [ended]);
   const [state] = useAsync(
-    () => Promise.all([core.models.tiers(), core.models.taskSettings(), modelSettings.providers()]).then(([tiers, settings, statuses]) => ({ inUse: providersInUse(tiers, settings), statuses })),
+    () => Promise.all([core.models.settings.tiers(), core.models.settings.taskSettings(), modelSettings.providers()]).then(([tiers, settings, statuses]) => ({ inUse: providersInUse(tiers, settings), statuses })),
     [ended, asked],
   );
   return state ?? NOT_READ;

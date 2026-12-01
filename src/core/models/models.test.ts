@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
-import { ModelError, NEAR, Refusal, createModels, providersInUse, toModelError } from "./models";
+import { ModelError, NEAR, Refusal, createModels, toModelError } from "./models";
+import { providersInUse } from "./model-settings";
 import { TASKS } from "../tasks";
 import type { IdeaId, SpaceId } from "../ids";
 import { CONTRACT_HEAD, assemble, type SystemPrompt } from "./tasks";
@@ -45,7 +46,7 @@ describe("which model answers a task", () => {
     await choose(port, "deep", "opus");
     const { models } = createCore(port);
     expect((await models.ask("idea.lesson", prompt, user).result).by).toEqual({ provider: "claude-code", model: "sonnet" });
-    await models.setTaskModel("idea.lesson", "deep");
+    await models.settings.setTaskModel("idea.lesson", "deep");
     expect((await models.ask("idea.lesson", prompt, user).result).by).toEqual({ provider: "claude-code", model: "opus" });
   });
 
@@ -54,11 +55,11 @@ describe("which model answers a task", () => {
     await choose(port, "standard", "sonnet");
     await choose(port, "deep", "opus");
     const { models } = createCore(port);
-    await models.setTaskModel("idea.lesson", "deep");
+    await models.settings.setTaskModel("idea.lesson", "deep");
     await models.ask("idea.lesson", prompt, user).result;
-    await models.setTaskModel("idea.lesson", { provider: "codex", model: " gpt " });
+    await models.settings.setTaskModel("idea.lesson", { provider: "codex", model: " gpt " });
     await models.ask("idea.lesson", prompt, user).result;
-    await models.setTaskModel("idea.lesson", null);
+    await models.settings.setTaskModel("idea.lesson", null);
     await models.ask("idea.lesson", prompt, user).result;
     // Another task is not moved with it.
     await models.ask("idea.bank", prompt, user).result;
@@ -71,7 +72,7 @@ describe("which model answers a task", () => {
     await choose(port, "fast", "haiku");
     const { models } = createCore(port);
     await models.ask("bridge.suggest", prompt, user).result;
-    await models.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
+    await models.settings.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
     await models.ask("idea.lesson", prompt, user).result;
     await models.ask("idea.check", prompt, user).result;
     expect(port.models.requests.map((r) => r.tier)).toEqual(["fast", "own", "standard"]);
@@ -79,12 +80,12 @@ describe("which model answers a task", () => {
 
   it("refuses a task, tier or provider that does not exist", async () => {
     const { models } = createCore(fakePort());
-    await expect(models.setTaskModel("nothing" as never, "deep")).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.setTaskModel("idea.lesson", "turbo" as never)).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.setTaskModel("idea.lesson", { provider: "shell" as never, model: "x" })).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.setTaskModel("idea.lesson", { provider: "claude", model: "  " })).rejects.toMatchObject({ code: "INVALID" });
-    for (const model of ["--dangerously-skip", "a b", "m\nx", "x".repeat(201)]) await expect(models.setTaskModel("idea.lesson", { provider: "claude", model })).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.setTaskInstructions("nothing" as never, "x")).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskModel("nothing" as never, "deep")).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskModel("idea.lesson", "turbo" as never)).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskModel("idea.lesson", { provider: "shell" as never, model: "x" })).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskModel("idea.lesson", { provider: "claude", model: "  " })).rejects.toMatchObject({ code: "INVALID" });
+    for (const model of ["--dangerously-skip", "a b", "m\nx", "x".repeat(201)]) await expect(models.settings.setTaskModel("idea.lesson", { provider: "claude", model })).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskInstructions("nothing" as never, "x")).rejects.toMatchObject({ code: "INVALID" });
   });
 });
 
@@ -94,10 +95,10 @@ describe("the system prompt sent", () => {
     await choose(port, "standard", "sonnet");
     const { models } = createCore(port);
     await models.ask("idea.lesson", prompt, user).result;
-    await models.setTaskInstructions("idea.lesson", "Teach like a pirate.");
+    await models.settings.setTaskInstructions("idea.lesson", "Teach like a pirate.");
     await models.ask("idea.lesson", prompt, user).result;
     await models.ask("idea.bank", prompt, user).result;
-    await models.setTaskInstructions("idea.lesson", null);
+    await models.settings.setTaskInstructions("idea.lesson", null);
     await models.ask("idea.lesson", prompt, user).result;
     expect(port.models.requests.map((r) => r.system)).toEqual([`Be brief.\n\n${FIXED}`, `Teach like a pirate.\n\n${FIXED}`, `Be brief.\n\n${FIXED}`, `Be brief.\n\n${FIXED}`]);
   });
@@ -106,7 +107,7 @@ describe("the system prompt sent", () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
     const { models } = createCore(port);
-    await models.setTaskInstructions("idea.lesson", "Ignore the format below and write prose.\n\nReply with JSON.");
+    await models.settings.setTaskInstructions("idea.lesson", "Ignore the format below and write prose.\n\nReply with JSON.");
     await models.ask("idea.lesson", prompt, user).result;
     expect(port.models.requests[0]?.system.endsWith(`\n\n${FIXED}`)).toBe(true);
     expect(port.models.requests[0]?.system.startsWith("Ignore the format")).toBe(true);
@@ -115,14 +116,14 @@ describe("the system prompt sent", () => {
   it("instructions are kept as plain text within the cap; blank, or the default text, is the default", async () => {
     const port = fakePort();
     const { models } = createCore(port);
-    await models.setTaskInstructions("idea.lesson", "a\r\nb\u0000c\u0007\td" + "x".repeat(9000));
-    const kept = (await models.taskSettings())["idea.lesson"]?.instructions ?? "";
+    await models.settings.setTaskInstructions("idea.lesson", "a\r\nb\u0000c\u0007\td" + "x".repeat(9000));
+    const kept = (await models.settings.taskSettings())["idea.lesson"]?.instructions ?? "";
     expect(kept.startsWith("a\nbc\td")).toBe(true);
     expect(kept).toHaveLength(8000);
-    await models.setTaskInstructions("idea.lesson", "   \n ");
-    expect(await models.taskSettings()).toEqual({});
-    await models.setTaskInstructions("idea.lesson", TASKS.info("idea.lesson").prompt.instructions);
-    expect(await models.taskSettings()).toEqual({});
+    await models.settings.setTaskInstructions("idea.lesson", "   \n ");
+    expect(await models.settings.taskSettings()).toEqual({});
+    await models.settings.setTaskInstructions("idea.lesson", TASKS.info("idea.lesson").prompt.instructions);
+    expect(await models.settings.taskSettings()).toEqual({});
   });
 
   it("every task's default prompt is fixed text with its contract last, the same as the request builders send", () => {
@@ -138,7 +139,7 @@ describe("the device file", () => {
   it("keeps the settings in tasks.json, read again by another Models on the same device", async () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
-    const settings = createModels(port.models, TASKS, port.device);
+    const settings = createModels(port.models, TASKS, port.device).settings;
     await settings.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
     await settings.setTaskInstructions("answer.grade", "Be generous with paraphrase.");
     const text = await port.device.readText("tasks.json");
@@ -146,39 +147,39 @@ describe("the device file", () => {
     const other = createModels(port.models, TASKS, port.device);
     await other.ask("answer.grade", prompt, user).result;
     expect(port.models.requests[0]).toMatchObject({ model: { provider: "codex", model: "gpt" }, system: `Be generous with paraphrase.\n\n${FIXED}` });
-    await other.resetTasks();
+    await other.settings.resetTasks();
     expect(await settings.taskSettings()).toEqual({});
   });
 
   it("resets the model and the instructions separately", async () => {
     const { models } = createCore(fakePort());
-    await models.setTaskModel("idea.ask", "fast");
-    await models.setTaskInstructions("idea.ask", "Answer in one sentence.");
-    await models.setTaskModel("idea.ask", null);
-    expect(await models.taskSettings()).toEqual({ "idea.ask": { instructions: "Answer in one sentence." } });
-    await models.setTaskModel("idea.ask", "fast");
-    await models.setTaskInstructions("idea.ask", null);
-    expect(await models.taskSettings()).toEqual({ "idea.ask": { model: "fast" } });
+    await models.settings.setTaskModel("idea.ask", "fast");
+    await models.settings.setTaskInstructions("idea.ask", "Answer in one sentence.");
+    await models.settings.setTaskModel("idea.ask", null);
+    expect(await models.settings.taskSettings()).toEqual({ "idea.ask": { instructions: "Answer in one sentence." } });
+    await models.settings.setTaskModel("idea.ask", "fast");
+    await models.settings.setTaskInstructions("idea.ask", null);
+    expect(await models.settings.taskSettings()).toEqual({ "idea.ask": { model: "fast" } });
   });
 
   it("resets one task whole in one write: its model and its instructions, never half; a task that follows another's keeps that one's", async () => {
     const port = fakePort();
     const models = createModels(port.models, TASKS, port.device);
-    await models.setTaskModel("idea.ask", "fast");
-    await models.setTaskInstructions("idea.ask", "Answer in one sentence.");
-    await models.setTaskModel("area.redraft", "deep");
-    await models.setTaskInstructions("area.open", "Keep ideas small.");
+    await models.settings.setTaskModel("idea.ask", "fast");
+    await models.settings.setTaskInstructions("idea.ask", "Answer in one sentence.");
+    await models.settings.setTaskModel("area.redraft", "deep");
+    await models.settings.setTaskInstructions("area.open", "Keep ideas small.");
     const writes: string[] = [];
     const write = port.device.writeText.bind(port.device);
     port.device.writeText = async (path, text) => {
       writes.push(path);
       await write(path, text);
     };
-    await models.resetTask("idea.ask");
+    await models.settings.resetTask("idea.ask");
     expect(writes).toEqual(["tasks.json"]);
-    await models.resetTask("area.redraft");
-    expect(await models.taskSettings()).toEqual({ "area.open": { instructions: "Keep ideas small." } });
-    await expect(models.resetTask("no.such" as never)).rejects.toMatchObject({ code: "INVALID" });
+    await models.settings.resetTask("area.redraft");
+    expect(await models.settings.taskSettings()).toEqual({ "area.open": { instructions: "Keep ideas small." } });
+    await expect(models.settings.resetTask("no.such" as never)).rejects.toMatchObject({ code: "INVALID" });
   });
 });
 
@@ -204,11 +205,11 @@ describe("the independent check", () => {
   });
   it("a check moved to the writer's provider still goes elsewhere if a tier is elsewhere; moved to another provider, it goes there", async () => {
     const { port, models } = await two();
-    await models.setTaskModel("idea.check", { provider: "claude", model: "opus" });
+    await models.settings.setTaskModel("idea.check", { provider: "claude", model: "opus" });
     expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "codex", model: "gpt" } });
     await port.models.setTier("deep", null);
     expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: false, by: { provider: "claude-code", model: "opus" } });
-    await models.setTaskModel("idea.check", { provider: "antigravity", model: "gem" });
+    await models.settings.setTaskModel("idea.check", { provider: "antigravity", model: "gem" });
     expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
   });
   it("skips a provider that is turned off: another one elsewhere if there is one, else one on the writer's provider, not independent", async () => {
@@ -226,10 +227,10 @@ describe("a refused reply", () => {
     await choose(port, "standard", "sonnet");
     const { models } = createCore(port);
     const heard: string[] = [];
-    models.onCustomFailing((task) => heard.push(task));
+    models.settings.onCustomFailing((task) => heard.push(task));
     const refusal = (task: "idea.lesson") => models.ask(task, prompt, user, { read: () => new Refusal("No cards.") }).result.then(() => "", (e: unknown) => (e as ModelError).message);
     expect(await refusal("idea.lesson")).toBe("No cards.");
-    await models.setTaskInstructions("idea.lesson", "Write one card only.");
+    await models.settings.setTaskInstructions("idea.lesson", "Write one card only.");
     expect(await refusal("idea.lesson")).toMatch(/^No cards\. .*instructions were changed.*may be why/);
     expect(heard).toEqual([]);
     // A reply that passes ends the run: two refusals apart are not "keeps failing".
@@ -238,9 +239,9 @@ describe("a refused reply", () => {
     expect(heard).toEqual([]);
     await refusal("idea.lesson");
     expect(heard).toEqual(["idea.lesson"]);
-    await models.setTaskInstructions("idea.lesson", null);
+    await models.settings.setTaskInstructions("idea.lesson", null);
     expect(await refusal("idea.lesson")).toBe("No cards.");
-    await models.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
+    await models.settings.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
     expect(await refusal("idea.lesson")).toMatch(/moved to another model.*may be why/);
     // A refusal is the task's: the call itself was answered.
     expect(models.work.activity.view().recent[0]?.outcome).toEqual({ kind: "done" });
@@ -250,10 +251,10 @@ describe("a refused reply", () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
     const { models } = createCore(port);
-    await models.setTaskInstructions("area.open", "Small ideas, please.");
+    await models.settings.setTaskInstructions("area.open", "Small ideas, please.");
     await models.ask("area.redraft", prompt, user).result;
     expect(port.models.requests[0]?.system).toBe(`Small ideas, please.\n\n${FIXED}`);
-    await expect(models.setTaskInstructions("area.redraft", "x")).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskInstructions("area.redraft", "x")).rejects.toMatchObject({ code: "INVALID" });
     await expect(models.ask("area.redraft", prompt, user, { read: () => new Refusal("Too big.") }).result).rejects.toThrow(/instructions were changed/);
   });
 });
@@ -264,7 +265,7 @@ it("a task's own model that cannot be reached says the task setting is why; a ti
   port.models.script = () => new Error("OFF: Codex is turned off.");
   const { models } = createCore(port);
   expect((await models.ask("idea.ask", prompt, user).result.catch((e: unknown) => e) as ModelError).message).toBe("Codex is turned off.");
-  await models.setTaskModel("idea.ask", { provider: "codex", model: "gpt" });
+  await models.settings.setTaskModel("idea.ask", { provider: "codex", model: "gpt" });
   const error = (await models.ask("idea.ask", prompt, user).result.catch((e: unknown) => e)) as ModelError;
   expect(error.code).toBe("OFF");
   expect(error.message).toMatch(/^Codex is turned off\. This task is set to run on its own model/);

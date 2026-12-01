@@ -29,7 +29,7 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   const seen: SpaceWork[] = [];
   let changes = 0;
   const written: [string, string][] = [];
-  const work = createSpaceWork({ models, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]), ...(shown ? { shown } : {}) });
+  const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]), ...(shown ? { shown } : {}) });
   work.subscribe(() => {
     seen.push(work.state());
     onChange?.(work);
@@ -110,7 +110,7 @@ describe("making a Space from a line", () => {
     const port = fakePort();
     const models = createModels(port.models, TASKS);
     const record = await openRecord(port);
-    const work = createSpaceWork({ models, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
     work.openNewSpace();
     await settle();
     expect(work.state().newSpace.hasModel).toBe(false);
@@ -832,7 +832,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const models = createModels(w.port.models, TASKS);
     await models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
-    const work = createSpaceWork({ models, modelWork: models.work, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
     work.openNewSpace();
     await w.settle();
     work.setGoal("photosynthesis");
@@ -849,7 +849,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
 
   it("a Space saved whose listing then fails is still the learner's: it is landed on, its big picture is started, and the failure is said", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
-    const work = createSpaceWork({ models: w.models, modelWork: w.models.work, drafting: createDrafting(w.models), random: w.port.random, record: () => w.record, changed: async () => { throw new Error("the disk went away"); } });
+    const work = createSpaceWork({ modelSettings: w.models.settings, modelWork: w.models.work, drafting: createDrafting(w.models), random: w.port.random, record: () => w.record, changed: async () => { throw new Error("the disk went away"); } });
     work.openNewSpace();
     await w.settle();
     work.setGoal("photosynthesis");
@@ -862,7 +862,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
 
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
-    const second = createSpaceWork({ models: createModels(w.port.models, TASKS), modelWork: createModels(w.port.models, TASKS).work, drafting: createDrafting(createModels(w.port.models, TASKS)), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const second = createSpaceWork({ modelSettings: createModels(w.port.models, TASKS).settings, modelWork: createModels(w.port.models, TASKS).work, drafting: createDrafting(createModels(w.port.models, TASKS)), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     await Promise.all([w.work.ensureOverview(id), second.ensureOverview(id)]);
     const log = (await w.record.space(id).state()).overview;
@@ -900,7 +900,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const w = await world(() => [WORDS]);
     const models = createModels(w.port.models, TASKS);
     await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-    const work = createSpaceWork({ models, modelWork: models.work, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     await work.prepareOverview(id);
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(0);
@@ -929,7 +929,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const w = await world(() => [WORDS]);
     const models = createModels(w.port.models, TASKS);
     await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-    const work = createSpaceWork({ models, modelWork: models.work, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     const opened = work.prepareOverview(id);
     await work.ensureOverview(id);

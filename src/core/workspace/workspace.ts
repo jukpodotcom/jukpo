@@ -364,7 +364,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       setSidebar(withFolders(state.sidebar, (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
     },
   });
-  const spaceWork = createSpaceWork({ models, modelWork: models.work, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
+  const spaceWork = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     // A read that fails leaves the screens as they were; the next change reads again.

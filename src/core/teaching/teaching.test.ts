@@ -562,7 +562,7 @@ describe("a bank written point by point", () => {
     let n = 0;
     port.models.script = (request) => [request.task === BANK_TASK ? cut : refillAnswer(request.messages[0]!.content, ` #${++n}`)];
     const models = createModels(port.models, TASKS);
-    await models.setTaskInstructions(BANK_TASK, "Favour questions set in a kitchen.");
+    await models.settings.setTaskInstructions(BANK_TASK, "Favour questions set in a kitchen.");
     const got = await createTeaching(models).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
     expect(port.models.requests.map((r) => r.task)).toEqual([BANK_TASK, REFILL_TASK, REFILL_TASK, REFILL_TASK]);
     expect(got.batches.map((b) => b.questions.length)).toEqual([2, 2, 2]);
@@ -589,7 +589,7 @@ describe("a bank written point by point", () => {
     let n = 0;
     port.models.script = (request) => {
       if (request.task === BANK_TASK) return [cut];
-      if (++n === 1) void models.setTaskModel(REFILL_TASK, { provider: "codex", model: "gpt" });
+      if (++n === 1) void models.settings.setTaskModel(REFILL_TASK, { provider: "codex", model: "gpt" });
       return [refillAnswer(request.messages[0]!.content, ` #${n}`)];
     };
     const got = await createTeaching(models).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;

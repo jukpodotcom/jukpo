@@ -96,7 +96,7 @@ export type { Port, PlanId, ProviderId, ProviderStatus, ProviderPatch, ModelChoi
 export { PROVIDER_IDS, TIERS, isPlan } from "./port";
 
 // Models: providers, tiers, tasks, settings, usage, and the activity of calls.
-export { providersInUse } from "./models/models";
+export { providersInUse } from "./models/model-settings";
 export { fixedInSettings } from "./models/model-error";
 export type { Models } from "./models/models";
 export type { TaskCalls } from "./models/call-log";

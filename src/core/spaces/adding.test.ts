@@ -30,7 +30,7 @@ async function world(script: (request: CompleteRequest) => readonly string[] | E
   const models = createModels(port.models, TASKS);
   const record = await openRecord(port);
   const seen: SpaceWork[] = [];
-  const work = createSpaceWork({ models, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
+  const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
   work.subscribe(() => seen.push(work.state()));
   const id = await record.createSpace({ title: "Photosynthesis" });
   const space = record.space(id);

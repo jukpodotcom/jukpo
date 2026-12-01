@@ -34,6 +34,15 @@ export function toModelError(e: unknown): ModelError {
   return code ? new ModelError(code, found?.[2] ?? text) : new ModelError("FAILED", text);
 }
 
+/** What `run` brings, with any rejection as a `ModelError` (`toModelError`): what every models/ operation rejects with. */
+export async function guard<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    throw toModelError(e);
+  }
+}
+
 /**
  * Whether a code means no model will answer until the learner changes something in Settings › Model (none chosen, a
  * provider off, not installed, signed out, needing setup): the grader stops asking until the next flush, and the

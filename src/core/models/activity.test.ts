@@ -53,7 +53,7 @@ describe("the model work feed", () => {
     const stopped = models.ask("idea.explain", prompt, user, { about: { name: "Quorums" }, onStatus: () => stopped.stop() });
     await expect(stopped.result).rejects.toMatchObject({ code: "STOPPED" });
     expect(models.work.activity.view().recent[0]).toMatchObject({ line: "Explaining Quorums more simply", outcome: { kind: "stopped" } });
-    await models.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
+    await models.settings.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
     await models.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
     expect(models.work.activity.view().recent[0]).toMatchObject({ line: "Grading 3 answers", model: { provider: "codex", model: "gpt", tier: null } });
   });

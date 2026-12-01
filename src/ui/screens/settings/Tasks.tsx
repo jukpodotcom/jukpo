@@ -37,7 +37,7 @@ import { core } from "../../app/core";
 import { useAsync } from "../../app/useAsync";
 import { Changed, TaskEditor } from "./TaskEditor";
 
-const readTasks = () => Promise.all([core.models.tiers(), core.models.taskSettings()]);
+const readTasks = () => Promise.all([core.models.settings.tiers(), core.models.settings.taskSettings()]);
 
 /**
  * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above) moves.
@@ -111,9 +111,9 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
                     statuses={statuses}
                     tiers={tiers}
                     settings={settings}
-                    onModel={(m) => void run(() => core.models.setTaskModel(row.task.id, m))}
+                    onModel={(m) => void run(() => core.models.settings.setTaskModel(row.task.id, m))}
                     onEdit={() => setEditing(row.task.id)}
-                    onReset={() => void run(() => core.models.resetTask(row.task.id))}
+                    onReset={() => void run(() => core.models.settings.resetTask(row.task.id))}
                   />
                 ))}
               </section>
@@ -126,14 +126,14 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
           </div>
         )}
       </Card>
-      {editing && <TaskEditor task={editing} custom={settings[editing]?.instructions ?? null} onClose={() => setEditing(null)} onSave={(text) => run(() => core.models.setTaskInstructions(editing, text))} />}
+      {editing && <TaskEditor task={editing} custom={settings[editing]?.instructions ?? null} onClose={() => setEditing(null)} onSave={(text) => run(() => core.models.settings.setTaskInstructions(editing, text))} />}
       <Dialog open={confirming} onOpenChange={setConfirming} title="Reset every task?" subtitle="Each task goes back to its tier and its defaults." done="Close" className="w-[440px] max-w-[calc(100vw-2rem)]">
         <p className="text-body text-soft">The models you chose for single tasks and every instruction you wrote are forgotten on this device. The tiers above stay as they are.</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button autoFocus onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void run(() => core.models.resetTasks()).then(() => setConfirming(false))}>
+          <Button variant="primary" onClick={() => void run(() => core.models.settings.resetTasks()).then(() => setConfirming(false))}>
             Reset all
           </Button>
         </div>

@@ -37,13 +37,13 @@ export function TiersCard({
   const [tiers, setTiers] = useState<Tiers>(NO_TIERS);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void core.models.tiers().then(setTiers, () => undefined);
+    void core.models.settings.tiers().then(setTiers, () => undefined);
   }, []);
   const choose = useCallback(async (tier: Tier, choice: ModelChoice | null) => {
     setError(null);
     try {
       await modelSettings.setTier(tier, choice);
-      setTiers(await core.models.tiers());
+      setTiers(await core.models.settings.tiers());
       onChanged?.();
     } catch (e) {
       setError(learnerMessage(e));

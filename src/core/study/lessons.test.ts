@@ -262,7 +262,7 @@ describe("who wrote each question", () => {
       reply: (r) => {
         if (r.task === "idea.bank") return '{"questions": [{"points": ["P1"], "ty';
         // The learner moves the refill task to another model while the first key point's call is answered.
-        if (r.task === "bank.refill" && ++refill === 1) void w.models.setTaskModel("bank.refill", { provider: "codex", model: "gpt" });
+        if (r.task === "bank.refill" && ++refill === 1) void w.models.settings.setTaskModel("bank.refill", { provider: "codex", model: "gpt" });
         return undefined;
       },
     });
@@ -278,7 +278,7 @@ describe("who wrote each question", () => {
     const w = await world();
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
-    await w.models.setTaskModel("idea.bank", { provider: "codex", model: "gpt" });
+    await w.models.settings.setTaskModel("idea.bank", { provider: "codex", model: "gpt" });
     await w.lessons.regenerate(w.sid, id);
     const questions = added(w.port.record.store);
     expect(new Set(questions.filter((q) => q.card !== undefined).map((q) => q.model))).toEqual(new Set(["sonnet"]));

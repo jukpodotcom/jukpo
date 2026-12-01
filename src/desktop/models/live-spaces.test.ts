@@ -48,7 +48,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
       const drafting = createDrafting(models);
       const record = await openRecord(port);
 
-      const work = createSpaceWork({ models, modelWork: models.work, drafting, random: port.random, record: () => record, changed: async () => {} });
+      const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting, random: port.random, record: () => record, changed: async () => {} });
       const clock = () => Date.now();
 
       /** Drafts a Space from one line, writes it, and opens its first area through the same work the window uses. */
