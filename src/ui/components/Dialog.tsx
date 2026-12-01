@@ -12,7 +12,7 @@
  * dialog for screen readers (its title, and a description), and the focus: a
  * field marked `data-autofocus` takes it when the dialog opens (otherwise
  * Radix takes the first control), and when it closes it goes back to what had
- * it before unless a `Dialog`'s caller says otherwise.
+ * it before, or to what `returnFocus` finds a turn later.
  */
 import * as D from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
@@ -36,11 +36,15 @@ export interface DialogProps extends Common {
   done?: "Done" | "Close" | null;
   /** How far from the window's top it sits, in px (a list or a search that grows as it is used stays put); centred without it. */
   top?: number;
-  /** Where the focus goes when it closes; by default back to what opened it. */
-  onCloseAutoFocus?(event: Event): void;
+  /**
+   * What takes the focus once it has closed, found a turn later, once what closing changed is drawn (a Space's row after a
+   * move), for a dialog whose opener is gone (a menu) or is not where the focus belongs; null leaves the focus where it is.
+   * Without it, the focus goes back to what had it when the dialog opened.
+   */
+  returnFocus?(): HTMLElement | null;
 }
 
-export function Dialog({ open, onOpenChange, title, subtitle, done = "Done", top, onCloseAutoFocus, className, children }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, subtitle, done = "Done", top, returnFocus, className, children }: DialogProps) {
   return (
     <Shell
       open={open}
@@ -53,7 +57,13 @@ export function Dialog({ open, onOpenChange, title, subtitle, done = "Done", top
       }
       description={title}
       style={top === undefined ? undefined : { top }}
-      onCloseAutoFocus={onCloseAutoFocus}
+      onCloseAutoFocus={
+        returnFocus &&
+        ((e) => {
+          e.preventDefault();
+          setTimeout(() => returnFocus()?.focus(), 0);
+        })
+      }
       className={cx("rounded-panel p-5", top === undefined && "top-1/2 -translate-y-1/2", className)}
     >
       {children}

@@ -112,12 +112,7 @@ export function StyleDialog({ space, onClose, returnFocus }: { space: SpaceId | 
     <Dialog open={space !== null} onOpenChange={(open) => !open && onClose()} title="Icon and colour" subtitle={entry?.title}
       top={48}
       className="w-[460px] max-h-[calc(100vh-64px)] max-w-[calc(100vw-2rem)]"
-      onCloseAutoFocus={(e) => {
-        const target = returnFocus?.();
-        if (!target) return;
-        e.preventDefault();
-        setTimeout(() => target.focus(), 0);
-      }}
+      returnFocus={returnFocus}
     >
       {/* Mounted only while open, so each opening starts with an empty search. */}
       {space && <Chooser space={space} />}

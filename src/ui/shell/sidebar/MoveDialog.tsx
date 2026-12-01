@@ -24,11 +24,8 @@ export function MoveDialog({ space, returnFocus, onClose }: { space: SpaceId | n
       subtitle={title}
       top={96}
       className="w-[420px] h-[520px] max-h-[calc(100vh-96px)] max-w-[calc(100vw-2rem)]"
-      // The menu that opened this is gone, so the focus goes where the sidebar says, a turn later, once the move is drawn.
-      onCloseAutoFocus={(e) => {
-        e.preventDefault();
-        setTimeout(() => returnFocus()?.focus(), 0);
-      }}
+      // The menu that opened this is gone, so the focus goes where the sidebar says, once the move is drawn.
+      returnFocus={returnFocus}
     >
       {/* Mounted only while open, so each opening starts with an empty search. */}
       {space && <Picker space={space} onClose={onClose} />}
