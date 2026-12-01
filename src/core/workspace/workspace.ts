@@ -1,54 +1,44 @@
 /**
  * The workspace/ folder owns the one store the window draws (this module, which
- * wires the rest), its published snapshot (state), the record's reading the
- * window shows and reading it again (listing), the device files the window
- * remembers (device-writes), the sidebar as the window keeps it (sidebar), the
- * Archive and its Undo (archive), moving the window and the sessions a page is
- * (navigation), what each page and the search read (pages), the notes panel,
- * notebooks and exports (notes), renaming and restyling a Space and keeping
- * its bridges (space-edits), the route and where it goes when its Space is gone (route),
- * where the learner was in each Space this session (places), and where the
- * window finds itself again at launch (reopen). The window always starts on
- * Home.
+ * wires the rest) and the objects the window calls on it: moving the window and
+ * the sessions a page is (navigation), what each page and the search read
+ * (pages), the notes panel, notebooks and exports (notes), renaming and
+ * restyling a Space and keeping its bridges (space-edits), the Archive and its
+ * Undo (archive), and the sidebar (sidebar). Behind them: the published
+ * snapshot (state), the record's reading the window shows and reading it again
+ * (listing), the device files the window remembers (device-writes), a tutor's
+ * reply counted as read while on screen (tutor-reads), the route and where it
+ * goes when its Space is gone (route), where the learner was in each Space this
+ * session (places), and where the window finds itself again at launch (reopen).
+ * The window always starts on Home.
  *
  * The workspace: what the window shows and every change the learner can make
  * to it, as one store the UI subscribes to. The core is the source of truth;
  * the UI keeps no copy of it.
  *
  * How state flows: a person does something in the window; the UI calls one
- * intent on the object that owns it (`navigation.go`, `sidebar.drop`, `archive.undo`…);
- * the intent changes the record or the device folder through the port; the
- * workspace replaces its snapshot with a new object and tells its subscribers;
- * the UI reads `snapshot()` (React: `useSyncExternalStore`) and draws it. There
- * is no second place state lives, so a screen cannot disagree with the record.
+ * intent on the object that owns it (`navigation.go`, `sidebar.drop`,
+ * `archive.undo`…); the intent changes the record or the device folder through
+ * the port; the workspace replaces its snapshot with a new object and tells its
+ * subscribers; the UI reads `snapshot()` (React: `useSyncExternalStore`) and
+ * draws it. There is no second place state lives, so a screen cannot disagree
+ * with the record.
  *
- * Hides:
- * - the order of the sidebar: the sort and the folders (sidebar/), applied once
- *   in `snapshot().rows`, with a closed folder's Spaces left out;
- * - persistence: the sidebar and the appearance are written to the device
- *   folder after each change (device-writes);
+ * Hides how its parts are wired, and:
  * - that the record may not open (a folder chosen for it is missing): the
  *   sidebar and Settings still work, so the learner can choose another folder;
- * - the Space list's freshness: `refresh()` reads the record again (for another
- *   device's changes arriving by sync), and each read tells the owners of what
- *   follows from it, one verb each: what this device keeps for an erased Space,
- *   for those the record says may be forgotten (sidebar/folders, and the files
- *   of notes/notes-device, grading/draft and the record's kept-aside lines,
- *   forgotten once each by device/forget-once and never waited for before the
- *   list is shown), a Space stranded by an erasure
- *   (record/stranded), the drafts, page state and notebook of a Space gone
- *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
- *   a changed record may owe (study/lesson-work) and where the route goes (route).
- *   The record is read once per refresh (`LearningRecord.read`): that reading is
- *   kept, with the Space list it made, and Home, a Space's page, search and
- *   Start's offer are drawn from it, so each Space's logs are read once however
- *   many of them the window draws; a new reading replaces it, never a guess
- *   that it is stale;
- *
- * - archiving a Space, with its time to undo it (archive.ts); one another
- *   device deleted forever is erased here when the record is read again
- *   (carrying out that choice), and this device's sidebar and notes state for it
- *   are forgotten.
+ * - what follows from each reading of the record shown (listing.ts), one verb
+ *   to each owner: what this device keeps for the Spaces the record says may be
+ *   forgotten (sidebar/folders, and the files of notes/notes-device,
+ *   grading/draft and the record's kept-aside lines, forgotten once each by
+ *   device/forget-once and never waited for before the list is shown), the
+ *   drafts, page state and notebook of a Space gone (spaces, study/lessons,
+ *   spaces/space-view, notes/notebooks), the lesson work a changed record may
+ *   owe (study/lesson-work), and the sessions on a route sync moved;
+ * - that a Space erased here takes what this device keeps for it at once, not
+ *   at the read after: a crash between leaves nothing behind;
+ * - what the window waits for before it closes: what was typed is saved, an
+ *   archiving still undoable is written, and the device files are written.
  *
  * What a caller may rely on: no method throws; a failure is `snapshot().notice`
  * and the change is not shown as made. A selected Space that is deleted, or
@@ -57,7 +47,7 @@
 import { createDrafting } from "../drafting";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
 import { createNotesDevice, DEFAULT_NOTES } from "../notes/notes-device";
-import { cardsKey, setShown, showCards, tutorKey } from "../notes/reads";
+import { cardsKey, setShown, showCards } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { forgetSpaceDrafts } from "../grading";
@@ -74,7 +64,7 @@ import { createStudy, type Study } from "../study/study";
 import { createSittings, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
-import type { IdeaId, SpaceId } from "../ids";
+import type { SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { SpaceEntry } from "../record/record";
 import { spaceIn } from "./route";
@@ -90,6 +80,7 @@ import { createSidebar, type SidebarEdits } from "./sidebar";
 import { createSpaceEdits, type SpaceEdits } from "./space-edits";
 import { createListing, type Shown } from "./listing";
 import { createWindowState, type Parts, type Snapshot } from "./state";
+import { watchTutorReads } from "./tutor-reads";
 
 export interface Workspace {
   snapshot(): Snapshot;
@@ -234,25 +225,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     allNotes: () => pageReads.allNotes(),
   });
   const spaceViews = createSpaceViews(notesDevice);
-  // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
-  // A reply asked for finishes and is kept when the learner leaves its idea's page (they find it there when they come back), so it is
-  // on screen only while that page is, and only while its session offers the tutor (`IdeaSession.tutor`, what the page draws it by:
-  // Explain it, for one, hides it).
-  let tutorShown: IdeaId | null = null;
-  const tutorRead = (idea: IdeaId, shown: boolean) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), shown, port.clock.now()) }));
-  const showTutor = () => {
-    const reply = tutor.state();
-    const route = win.snapshot().route;
-    const session = study.state();
-    const idea = reply && reply.text !== "" && route.page === "idea" && route.idea === reply.idea && session?.idea === reply.idea && session.tutor ? reply.idea : null;
-    if (idea === tutorShown) return;
-    if (tutorShown) tutorRead(tutorShown, false);
-    tutorShown = idea;
-    if (idea) tutorRead(idea, true);
-    void study.retag();
-  };
-  tutor.subscribe(showTutor);
-  study.subscribe(showTutor);
+  const tutorReads = watchTutorReads({ tutor, study, route: () => win.snapshot().route, device: notesDevice, now: () => port.clock.now() });
   const navigator = createNavigation({
     state: win,
     record: () => listing.record(),
@@ -263,7 +236,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // The lesson work learns which Space is now on screen, and which was, and a tutor's reply off screen stops being read.
     moved(from) {
       lessonWork.opened(spaceIn(win.snapshot().route), spaceIn(from));
-      showTutor();
+      tutorReads.check();
     },
   });
   const pageReads = createPages({ clock: port.clock, state: win, listing, archiving, offers: (state) => splits.offers(state), recent: (space, idea) => notes.recentRead(space, idea) !== null });
@@ -345,7 +318,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async refresh() {
       study.beat();
-      if (tutorShown) tutorRead(tutorShown, true);
+      tutorReads.beat();
       try {
         await listing.read(false);
         // Notes are files another device may have changed: the record's change token does not cover them.
