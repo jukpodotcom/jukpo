@@ -41,7 +41,7 @@
  * events; a practice answer moves nothing but the exposure, except that a
  * stated error brings the point back within a retry.
  */
-import type { Mark } from "../types";
+import type { AttemptCounts, Mark } from "../types";
 import { succeeded } from "./evidence";
 import type { Rules } from "./rules";
 
@@ -82,7 +82,7 @@ export const survivedAt = (t: Track, at: number): number | null => (t.exposedAt 
 
 interface Answer {
   readonly at: number;
-  readonly counts: "cold" | "practice";
+  readonly counts: AttemptCounts;
   /** The mark that times the return (`Outcome.timing`); null while the answer has no grade for this point. */
   readonly timing: Mark | null;
   /** The answer stated an error about this point. */

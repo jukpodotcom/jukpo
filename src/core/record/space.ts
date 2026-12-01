@@ -19,7 +19,13 @@
  *   read-only: every edit, and every note started or written, throws
  *   `RecordError("read-only")` and writes nothing (its notes still read); one
  *   still waiting for its first event throws "not-found" (one rule for all:
- *   `writeRefusal`, context.ts);
+ *   `writeRefusal`, context.ts), judged against the Space as the write reads
+ *   it, so an archive that arrives meanwhile refuses it too;
+ * - an edit has one of two outcomes: it throws, and nothing of it was written;
+ *   or its events are written, and it answers. Nothing after the write makes it
+ *   throw: a split's or merge's note copies follow it, and one that fails leaves
+ *   what the notes read anyway (a split idea shows its source's note until it
+ *   has its own; a merged one's note stays among the removed notes);
  * - `state()` is always the replay of everything on disk now (only what changed
  *   is read again), and is the same object until something changes;
  * - notes and generated content are written by the file rules of notes.ts and
@@ -38,7 +44,7 @@ import { learningOf } from "../learning";
 import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
-import { between, spread, type Pos } from "./positions";
+import { makeRoom, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
 import { belongsTo, ideaIn, lessonHomes, placeOf, UNSORTED, view, whole, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import { areaNameTaken, ideaNameTaken, sameKey } from "./names";
@@ -49,12 +55,14 @@ import type {
 } from "../types";
 
 /**
- * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held. Checked in the
- * record's queue, against the Space as it is on disk then; if anything differs (another device moved, added, deleted or merged
- * something) nothing is written and the call throws `RecordError("stale")`.
+ * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held; and what the
+ * change keeps of each idea or area (its title, exactly, and its line), as it was then. Checked in the record's queue, against the
+ * Space as it is on disk then; if anything differs (another device moved, added, deleted or merged something, or the learner
+ * renamed what a part keeps the name of) nothing is written and the call throws `RecordError("stale")`.
  */
 interface Held {
   readonly expect?: Readonly<Record<string, readonly string[]>>;
+  readonly keeps?: Readonly<Record<string, { readonly title: string; readonly afterThis: string }>>;
 }
 
 export interface SpaceHandle {
@@ -105,9 +113,10 @@ export interface SpaceHandle {
    */
   addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; unique?: boolean; backlinks?: readonly { from: string; to: string }[]; areaTitle?: string }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
-  addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
-  addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
-  addChecklistItem(idea: IdeaId, text: string, at?: Placement): Promise<ChecklistId>;
+  /** Adds a must-have, a wrong answer or a checklist item after the last. */
+  addMustHave(keyPoint: KeyPointId, text: string): Promise<MustHaveId>;
+  addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }): Promise<WrongId>;
+  addChecklistItem(idea: IdeaId, text: string): Promise<ChecklistId>;
   setBuildsOn(idea: IdeaId, on: IdeaId, value?: boolean): Promise<void>;
 
   moveArea(area: AreaId, at: Placement): Promise<void>;
@@ -237,37 +246,38 @@ export interface NewIdea {
 interface Plan<T> {
   drafts: Draft[];
   result: T | ((events: Event[]) => T);
+  /** What follows the write (a split's or merge's notes). It cannot undo the change, so its failure is not the change's (see the module's opening comment). */
   after?: () => Promise<void>;
-  /** Run again after the append's own read (`Scope.append`'s `check`): what the plan checked may not hold once it brings in another device's lines. Throws to write nothing. */
-  check?: () => void;
 }
 
 const posOf = (fold: Fold, id: string): Pos | null => fold.entities.get(id)?.get<PlaceIn<string>>("place")?.pos ?? null;
 
-/** A position for a new or moved sibling among `order` (their ids, in order; `skip` is left out, for a move). */
-function placeAmong(fold: Fold, order: readonly string[], at: Placement | undefined, skip?: string): Pos {
+/** A sibling moved to make room, and where to. */
+interface Moved {
+  readonly id: string;
+  readonly pos: Pos;
+}
+
+/**
+ * Room for `count` new siblings at `index` among `order` (their ids, as the Space shows them): their positions, and the siblings
+ * tied across that gap that must move to make it (`makeRoom`). Every sibling the Space shows has a place.
+ */
+function room(fold: Fold, order: readonly string[], index: number, count = 1): { slots: Pos[]; moves: Moved[] } {
+  const { slots, moves } = makeRoom(order.map((x) => posOf(fold, x) ?? ""), index, count);
+  return { slots, moves: moves.map((m) => ({ id: order[m.index]!, pos: m.pos })) };
+}
+
+/** Where a new or moved sibling goes among `order` (`skip` is left out, for a move), and the siblings that move to make room. */
+function placeAmong(fold: Fold, order: readonly string[], at: Placement | undefined, skip?: string): { pos: Pos; moves: Moved[] } {
   const ids = order.filter((id) => id !== skip);
-  if (at === "first") return between(null, ids.length > 0 ? posOf(fold, ids[0]!) : null);
-  const index = at !== undefined && at !== "last" ? ids.indexOf(at.after) : ids.length - 1;
-  const at2 = index < 0 ? ids.length - 1 : index;
-  return between(at2 >= 0 ? posOf(fold, ids[at2]!) : null, at2 + 1 < ids.length ? posOf(fold, ids[at2 + 1]!) : null);
+  const before = typeof at === "object" ? ids.indexOf(at.after) : -1;
+  const { slots, moves } = room(fold, ids, at === "first" ? 0 : before >= 0 ? before + 1 : ids.length);
+  return { pos: slots[0]!, moves };
 }
 
-/** `count` positions after the last of `order`, one after another. */
+/** `count` positions after the last of `order`, one after another: nothing ties past the end, so nothing moves. */
 function after(fold: Fold, order: readonly string[], count: number): Pos[] {
-  const out: Pos[] = [];
-  let last = order.length > 0 ? posOf(fold, order[order.length - 1]!) : null;
-  for (let i = 0; i < count; i++) out.push((last = between(last, null)));
-  return out;
-}
-
-/** `count` positions that follow `from` and come before `next`: the slot a split's parts take in place of their source. */
-function slotsAfter(fold: Fold, from: string, next: string | undefined, count: number): Pos[] {
-  const out: Pos[] = [];
-  let lo = posOf(fold, from);
-  const hi = next ? posOf(fold, next) : null;
-  for (let i = 0; i < count; i++) out.push((lo = between(lo, hi)));
-  return out;
+  return room(fold, order, order.length, count).slots;
 }
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
@@ -339,7 +349,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       return job(current(), scope().fold);
     });
 
-  /** Like `read`, but the Space must be writable (`writeRefusal`): every write of a Space, its events and its notes alike. */
+  /** Like `read`, but the Space must be writable (`writeRefusal`): a write of its notes. */
   const write = <T>(job: (state: SpaceState, fold: Fold) => Promise<T> | T): Promise<T> =>
     read((state, fold) => {
       const refused = writeRefusal(ctx.frozen, state);
@@ -348,16 +358,26 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     });
 
   /**
-   * Like `write`, for events. `plan` says what to append,
-   * what to return (a value, or a function of the events as written), and what
-   * to do once they are written (notes follow a split or a merge).
+   * The one way a Space's events are written. `plan` works out what to append from the Space as the append reads it, just
+   * before the write (`Scope.append`), once it is writable (`writeRefusal`, asked here for every change, so no edit can be
+   * written into a Space another device archived meanwhile); it says what to return (a value, or a function of the events
+   * as written) and what to do once they are written (notes follow a split or a merge).
    */
   const change = <T>(plan: (state: SpaceState, fold: Fold) => Plan<T> | Promise<Plan<T>>): Promise<T> =>
-    write(async (state, fold) => {
-      const { drafts, result, after, check } = await plan(state, fold);
-      const events = await scope().append(drafts, [], check);
-      await after?.();
-      return typeof result === "function" ? (result as (events: Event[]) => T)(events) : result;
+    ctx.serial(async () => {
+      let planned!: Plan<T>;
+      const events = await scope().append(() => {
+        const state = current();
+        const refused = writeRefusal(ctx.frozen, state);
+        if (refused) throw refused;
+        const made = plan(state, scope().fold);
+        // A plan that waits (a file written first) stays one: the append reads again after it (`Scope.append`).
+        if (made instanceof Promise) return made.then((p) => (planned = p).drafts);
+        return (planned = made).drafts;
+      });
+      // Written: what follows cannot unwrite it, and what the notes show does not depend on it (the module's opening comment).
+      await planned.after?.().catch(() => undefined);
+      return typeof planned.result === "function" ? (planned.result as (events: Event[]) => T)(events) : planned.result;
     });
 
   /** Throws unless every one of `ids` is a thing of this Space now (a deleted one still is; one of a sibling in the lineage, or never seen, is not). */
@@ -410,16 +430,27 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   const free = (taken: string | null) => {
     if (taken !== null) throw new RecordError("taken", taken);
   };
-  /** Throws `stale` unless every idea and area named in `opts.expect` is live and holds exactly the listed key points or ideas. */
+  /** Throws `stale` unless every idea and area named in `opts` is live, holds exactly the listed key points or ideas, and has the title and line it keeps. */
   const holds = (state: SpaceState, opts: Held | undefined) => {
+    const find = (container: string) => (container.startsWith("i_") ? ideaIn(state, container as IdeaId) : findArea(state, container as AreaId));
+    const stale = (container: string) => new RecordError("stale", `${container} is not what the change was worked out from`);
     for (const [container, items] of Object.entries(opts?.expect ?? {})) {
-      const now = container.startsWith("i_") ? ideaIn(state, container as IdeaId)?.keyPoints.map((k) => k.id as string) : findArea(state, container as AreaId)?.ideas.map((i) => i.id as string);
-      if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw new RecordError("stale", `${container} is not what the change was worked out from`);
+      const found = find(container);
+      const now = found ? ("keyPoints" in found ? found.keyPoints : found.ideas).map((x) => x.id as string) : null;
+      if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw stale(container);
+    }
+    for (const [container, kept] of Object.entries(opts?.keeps ?? {})) {
+      const found = find(container);
+      if (!found || found.title !== kept.title || found.afterThis !== kept.afterThis) throw stale(container);
     }
   };
   const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== UNSORTED).map((a) => a.id);
   const ideaOrder = (state: SpaceState, area: AreaId) => findArea(state, area)?.ideas.map((i) => i.id) ?? [];
   const keyPointOrder = (state: SpaceState, idea: IdeaId) => ideaIn(state, idea)?.keyPoints.map((k) => k.id) ?? [];
+  /** The events that move the siblings `room` made way for: areas of this Space, ideas in `area`, key points in `idea`. */
+  const placeAreas = (moves: readonly Moved[]): Draft[] => moves.map((m) => ({ kind: "area.place", area: m.id as AreaId, space: id, pos: m.pos }));
+  const placeIdeas = (area: AreaId, moves: readonly Moved[]): Draft[] => moves.map((m) => ({ kind: "idea.place", idea: m.id as IdeaId, area, space: id, pos: m.pos }));
+  const placeKeyPoints = (idea: IdeaId, moves: readonly Moved[]): Draft[] => moves.map((m) => ({ kind: "keyPoint.place", keyPoint: m.id as KeyPointId, idea, pos: m.pos }));
 
   const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
   const setThing = (target: string, c: Record<string, unknown>, unique: boolean): Promise<void> => {
@@ -537,10 +568,16 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       const area = mk("a");
       return change((state, fold) => {
         if (unique) free(areaNameTaken(state, title));
-        return { drafts: [{ kind: "area.create", area, space: id, pos: placeAmong(fold, areaOrder(state), at), title, afterThis, by }], result: area };
+        const { pos, moves } = placeAmong(fold, areaOrder(state), at);
+        return { drafts: [{ kind: "area.create", area, space: id, pos, title, afterThis, by }, ...placeAreas(moves)], result: area };
       });
     },
-    moveArea: (area, at) => change((state, fold) => (need(fold, area), { drafts: [{ kind: "area.place", area, space: id, pos: placeAmong(fold, areaOrder(state), at, area) }], result: undefined })),
+    moveArea: (area, at) =>
+      change((state, fold) => {
+        need(fold, area);
+        const { pos, moves } = placeAmong(fold, areaOrder(state), at, area);
+        return { drafts: [{ kind: "area.place", area, space: id, pos }, ...placeAreas(moves)], result: undefined };
+      }),
     splitArea: (area, parts, opts) => {
       const areas = parts.map(() => mk("a"));
       return change((state, fold) => {
@@ -548,8 +585,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         need(fold, area, ...parts.flatMap((p) => p.ideas));
         // The new areas take the old one's place, in order: after it, before its next sibling.
         const here = areaOrder(state);
-        const next = here[here.indexOf(area) + 1];
-        const slots = slotsAfter(fold, area, next, parts.length);
+        const { slots, moves } = room(fold, here, here.indexOf(area) + 1, parts.length);
         return {
           drafts: [{
             kind: "area.split", from: area,
@@ -557,7 +593,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
               area: areas[i]!, pos: slots[i]!, title: part.title, afterThis: part.afterThis ?? "",
               ideas: part.ideas.map((idea, j) => ({ idea, pos: spread(part.ideas.length)[j]! })),
             })),
-          }],
+          }, ...placeAreas(moves)],
           result: areas,
         };
       });
@@ -573,10 +609,11 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
 
     addIdea: (area, { title, kind, afterThis = "", sampleQuestion, by = "learner", at }) => {
       const idea = mk("i");
-      return change((state, fold) => (need(fold, area), {
-        drafts: [{ kind: "idea.create", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at), title, ideaKind: kind, afterThis, ...(sampleQuestion !== undefined ? { sampleQuestion } : {}), by }],
-        result: idea,
-      }));
+      return change((state, fold) => {
+        need(fold, area);
+        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at);
+        return { drafts: [{ kind: "idea.create", idea, area, space: id, pos, title, ideaKind: kind, afterThis, ...(sampleQuestion !== undefined ? { sampleQuestion } : {}), by }, ...placeIdeas(area, moves)], result: idea };
+      });
     },
     addAreas: (areas, { ifEmpty = false, contexts } = {}) =>
       change((state, fold) => {
@@ -600,7 +637,12 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const rename: Draft[] = areaTitle !== undefined && areaNameTaken(state, areaTitle, area) === null ? [{ kind: "area.set", area, set: { title: areaTitle } }] : [];
         return { drafts: [...rename, ...drafts], result: ids };
       }),
-    moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
+    moveIdea: (idea, area, at) =>
+      change((state, fold) => {
+        need(fold, idea, area);
+        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at, idea);
+        return { drafts: [{ kind: "idea.place", idea, area, space: id, pos }, ...placeIdeas(area, moves)], result: undefined };
+      }),
     splitIdea: (idea, parts, opts) => {
       const ideas = parts.map(() => mk("i"));
       return change((state, fold) => {
@@ -609,7 +651,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const place = placeOf(state, idea);
         const source = place?.idea;
         const order = place?.area.ideas.map((i) => i.id) ?? [];
-        const slots = slotsAfter(fold, idea, order[order.indexOf(idea) + 1], parts.length);
+        const { slots, moves } = room(fold, order, order.indexOf(idea) + 1, parts.length);
         return {
           drafts: [{
             kind: "idea.split", from: idea,
@@ -617,7 +659,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
               idea: ideas[i]!, pos: slots[i]!, title: part.title, kind: part.kind ?? source?.kind ?? "concept", afterThis: part.afterThis ?? "",
               keyPoints: part.keyPoints.map((keyPoint, j) => ({ keyPoint, pos: spread(part.keyPoints.length)[j]! })),
             })),
-          }],
+          }, ...(place && place.area.id !== UNSORTED ? placeIdeas(place.area.id, moves) : [])],
           result: ideas,
           after: async () => { for (const to of ideas) await copyNote(ctx.port, home, idea, to); },
         };
@@ -641,20 +683,30 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
 
     addKeyPoint: (idea, text, { by = "learner", at } = {}) => {
       const keyPoint = mk("k");
-      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "keyPoint.create", keyPoint, idea, pos: placeAmong(fold, keyPointOrder(state, idea), at), text, by }], result: keyPoint }));
+      return change((state, fold) => {
+        need(fold, idea);
+        const { pos, moves } = placeAmong(fold, keyPointOrder(state, idea), at);
+        return { drafts: [{ kind: "keyPoint.create", keyPoint, idea, pos, text, by }, ...placeKeyPoints(idea, moves)], result: keyPoint };
+      });
     },
-    moveKeyPoint: (keyPoint, idea, at) => change((state, fold) => (need(fold, keyPoint, idea), { drafts: [{ kind: "keyPoint.place", keyPoint, idea, pos: placeAmong(fold, keyPointOrder(state, idea), at, keyPoint) }], result: undefined })),
-    addMustHave: (keyPoint, text, at) => {
+    moveKeyPoint: (keyPoint, idea, at) =>
+      change((state, fold) => {
+        need(fold, keyPoint, idea);
+        const { pos, moves } = placeAmong(fold, keyPointOrder(state, idea), at, keyPoint);
+        return { drafts: [{ kind: "keyPoint.place", keyPoint, idea, pos }, ...placeKeyPoints(idea, moves)], result: undefined };
+      }),
+    // Criteria and checklist items have no event that moves them: a new one goes after the last, which no tie can get past.
+    addMustHave: (keyPoint, text) => {
       const mustHave = mk("m");
-      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "mustHave.create", mustHave, keyPoint, pos: placeAmong(fold, findKeyPoint(state, keyPoint)?.mustHaves.map((m) => m.id) ?? [], at), text }], result: mustHave }));
+      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "mustHave.create", mustHave, keyPoint, pos: after(fold, findKeyPoint(state, keyPoint)?.mustHaves.map((m) => m.id) ?? [], 1)[0]!, text }], result: mustHave }));
     },
-    addWrong: (keyPoint, { text, why }, at) => {
+    addWrong: (keyPoint, { text, why }) => {
       const wrong = mk("w");
-      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "wrong.create", wrong, keyPoint, pos: placeAmong(fold, findKeyPoint(state, keyPoint)?.wrongs.map((w) => w.id) ?? [], at), text, why }], result: wrong }));
+      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "wrong.create", wrong, keyPoint, pos: after(fold, findKeyPoint(state, keyPoint)?.wrongs.map((w) => w.id) ?? [], 1)[0]!, text, why }], result: wrong }));
     },
-    addChecklistItem: (idea, text, at) => {
+    addChecklistItem: (idea, text) => {
       const item = mk("x");
-      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: placeAmong(fold, ideaIn(state, idea)?.checklist.map((c) => c.id) ?? [], at), text }], result: item }));
+      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: after(fold, ideaIn(state, idea)?.checklist.map((c) => c.id) ?? [], 1)[0]!, text }], result: item }));
     },
 
     setLesson: (idea, lesson) => {
@@ -668,50 +720,52 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       });
     },
     setTeaching: (idea, teaching, { expect } = {}) => {
-      // Another device's lesson may arrive while the file is written: `expect` is asked again after the append's own read.
-      const stale = (state: SpaceState) => expect !== undefined && (ideaIn(state, idea)?.lesson?.id ?? null) !== expect;
-      const superseded = new Error("superseded");
+      // The cards' ids are made once: a plan decided again (another device wrote while the file was written) finds the same file.
+      const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
       return change<LessonId | null>(async (state, fold) => {
         const view = ideaIn(state, idea);
         need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
-        if (stale(state)) return { drafts: [], result: null };
-        const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
-        // The file first, then the events naming it: a crash between leaves an unused file.
+        if (expect !== undefined && (view?.lesson?.id ?? null) !== expect) return { drafts: [], result: null };
+        // The file first, then the event naming it: a crash between leaves an unused file.
         const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
-        const drafts: Draft[] = [{ kind: "lesson.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by, ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}) }];
-        // Everything is written with the lesson it belongs to, and nothing older is deleted or retired: the old lesson's
-        // must-haves, wrong answers and questions stay for the answers that name them, and are simply no longer active.
+        // Everything is written with the lesson it belongs to, in one event (all or none, events.ts), and nothing older is
+        // deleted or retired: the old lesson's must-haves, wrong answers and questions stay for the answers that name them,
+        // and are simply no longer active.
         const wrongIds = new Map<KeyPointId, WrongId[]>();
-        for (const c of teaching.criteria) {
-          const mustSlots = spread(c.mustHaves.length);
-          c.mustHaves.forEach((text, i) => drafts.push({ kind: "mustHave.create", mustHave: mk("m"), keyPoint: c.keyPoint, pos: mustSlots[i]!, text, lesson: file }));
-          const wrongSlots = spread(c.wrongs.length);
-          const ids = c.wrongs.map(() => mk("w"));
-          c.wrongs.forEach((w, i) => drafts.push({ kind: "wrong.create", wrong: ids[i]!, keyPoint: c.keyPoint, pos: wrongSlots[i]!, text: w.text, why: w.why, lesson: file }));
-          wrongIds.set(c.keyPoint, ids);
-        }
+        const mustHaves = teaching.criteria.flatMap((c) => {
+          const slots = spread(c.mustHaves.length);
+          return c.mustHaves.map((text, i) => ({ mustHave: mk("m"), keyPoint: c.keyPoint, pos: slots[i]!, text }));
+        });
+        const wrongs = teaching.criteria.flatMap((c) => {
+          const slots = spread(c.wrongs.length);
+          const made = c.wrongs.map((w, i) => ({ wrong: mk("w"), keyPoint: c.keyPoint, pos: slots[i]!, text: w.text, why: w.why }));
+          wrongIds.set(c.keyPoint, made.map((w) => w.wrong));
+          return made;
+        });
         const keep = new Set(teaching.checklist.map(sameKey));
         const have = new Set<string>();
+        const removed: ChecklistId[] = [];
         for (const item of view?.checklist ?? []) {
           if (keep.has(sameKey(item.text)) && !have.has(sameKey(item.text))) have.add(sameKey(item.text));
-          else drafts.push({ kind: "checklist.delete", item: item.id });
+          else removed.push(item.id);
         }
         const fresh = teaching.checklist.filter((text) => !have.has(sameKey(text)));
         const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameKey(c.text))).map((c) => c.id), fresh.length);
-        fresh.forEach((text, i) => drafts.push({ kind: "checklist.create", item: mk("x"), idea, pos: itemSlots[i]!, text }));
-        for (const batch of teaching.questions) {
-          for (const q of batch.questions) {
+        const added = fresh.map((text, i) => ({ item: mk("x"), pos: itemSlots[i]!, text }));
+        const questions = teaching.questions.flatMap((batch) =>
+          batch.questions.map((q) => {
             need(fold, ...q.keyPoints);
-            drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: batch.by, lesson: file });
-          }
-        }
-        const check = () => {
-          if (stale(current())) throw superseded;
+            return { question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: batch.by };
+          }),
+        );
+        return {
+          drafts: [{
+            kind: "teaching.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by,
+            ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}),
+            mustHaves, wrongs, checklist: { removed, added }, questions,
+          }],
+          result: lessonId(file),
         };
-        return { drafts, result: lessonId(file), check };
-      }).catch((e: unknown) => {
-        if (e === superseded) return null;
-        throw e;
       });
     },
     addQuestions: (questions, { lesson, cards }, by) =>

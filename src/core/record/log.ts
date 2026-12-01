@@ -20,13 +20,15 @@
  *   seen; a torn last line is skipped now and read when the rest arrives;
  * - `append` first refreshes, so an event is ordered after every event this
  *   device could have seen; its `h` is `[now, 0]` if now is ahead of the
- *   latest event in the set by this device and by others whose clock is at
- *   most 24 hours ahead of now, else the next counter after it. A device's
- *   own events never go backwards, and a far-future clock elsewhere does not
- *   drag this device's forward (it is ordered by its `h`, but not adopted);
+ *   latest event in the set by this device, by others whose clock is at
+ *   most 24 hours ahead of now, and the last this device wrote anywhere
+ *   (`Identity.floor`), else the next counter after it. A device's own events
+ *   never go backwards, in one Space or across them, and a far-future clock
+ *   elsewhere does not drag this device's forward (it is ordered by its `h`,
+ *   but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
-import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
+import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type SingleEvent, type Stamp, unpack } from "./events";
 import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
@@ -220,28 +222,43 @@ export class Scope {
   }
 
   /**
-   * Appends events to this device's log for this scope, in order, after
-   * refreshing; returns them as written. Their clocks follow one another, so
-   * the batch keeps the order it was given. `also` names other scopes that
-   * get the very same lines (a merge is one event with one id, in the target's
+   * Appends the events `plan` says, in order, to this device's log for this
+   * scope; returns them as written. Their clocks follow one another, so the
+   * batch keeps the order it was given. `also` names other scopes that get
+   * the very same lines (a merge is one event with one id, in the target's
    * log and in each source's); its clock then follows every one of them.
-   * `check`, when given, runs after each of those reads and before anything is
-   * written: what the caller checked before may no longer hold once they have
-   * brought in what another device wrote, and it throws to write nothing.
+   *
+   * `plan` runs after this scope and each of `also` have read what is on disk,
+   * just before the write, so whatever it decides from (whether a Space may be
+   * written, where a new sibling goes, what a split holds) includes what
+   * another device wrote that this one can see: no precondition is checked
+   * against an older reading. A plan that waits (it writes a file first) is
+   * decided again if what it read changed while it waited. It throws to write
+   * nothing; an empty plan writes nothing. It may also run again if a clone
+   * was found meanwhile (nothing was written; the events are made again,
+   * under a new id).
    */
-  async append(drafts: readonly Draft[], also: readonly Scope[] = [], check?: () => void): Promise<Event[]> {
-    if (drafts.length === 0) return [];
+  async append(plan: () => readonly Draft[] | Promise<readonly Draft[]>, also: readonly Scope[] = []): Promise<Event[]> {
     const scopes = [this, ...also.filter((s) => s !== this)];
     for (;;) {
       // Read first, so a clone's events are seen before the id is used; then make a new id if it was.
       for (const scope of scopes) await scope.refresh();
-      check?.();
+      const planned = plan();
+      let drafts: readonly Draft[];
+      if (planned instanceof Promise) {
+        drafts = await planned;
+        let moved = false;
+        for (const scope of scopes) if (await scope.refresh()) moved = true;
+        if (moved) continue;
+      } else drafts = planned;
+      if (drafts.length === 0) return [];
       await this.identity.ensure();
       const now = this.port.clock.now();
       const dev = this.identity.id;
       const events: Event[] = [];
       for (const draft of drafts) {
-        const floor = events.length > 0 ? events[events.length - 1]!.h : null;
+        // After the batch's last, or else after the last this device wrote anywhere: never below it, in any Space.
+        const floor = events.length > 0 ? events[events.length - 1]!.h : this.identity.floor;
         const h = scopes.map((s) => s.nextHlc(now, floor)).reduce((a, b) => (compareHlc(a, b) >= 0 ? a : b));
         const envelope = { id: newId("e", this.port.random), v: CURRENT_VERSION, h, dev, at: now, tz: this.port.clock.utcOffset(now), ...(isStructuralKind(draft.kind) ? { map: true } : {}) };
         events.push({ ...envelope, ...draft } as Event);
@@ -269,8 +286,11 @@ export async function readLines(files: LogReads, space: SpaceId): Promise<Parsed
   return out;
 }
 
-/** Every event in these folders' logs, once each (a repeated id is one event), in the order of events. Unreadable and unknown lines are skipped, as everywhere. */
-export async function readEvents(port: Port, homes: readonly string[]): Promise<Event[]> {
+/**
+ * Every event in these folders' logs, once each (a repeated id is one event), in the order of events, each change of a teaching
+ * as its own event (`unpack`). Unreadable and unknown lines are skipped, as everywhere.
+ */
+export async function readEvents(port: Port, homes: readonly string[]): Promise<SingleEvent[]> {
   const out = new Map<string, Event>();
   for (const home of homes) {
     for await (const { path } of logFiles(port.record, home)) {
@@ -280,7 +300,7 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
       }
     }
   }
-  return [...out.values()].sort(compareEvents);
+  return [...out.values()].sort(compareEvents).flatMap(unpack);
 }
 
 /** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */

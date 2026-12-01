@@ -1,20 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { fakePort, FakeRecordFiles } from "../testing/fake-port";
-import { openRecord, RecordError, type LearningRecord } from "./record";
+import { openRecord, RecordError, type LearningRecord, type SpaceHandle } from "./record";
 import { Simulation, type SimDevice } from "../testing/simulator";
-import type { SpaceId } from "../ids";
+import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import { ev, putLegacyDelete, tid } from "../testing/testkit";
-import type { SpaceState } from "./replay";
+import { replay, type SpaceState } from "./replay";
 import { hashText } from "./sha256";
 import { lessonId } from "./lesson-id";
-import { parseLine } from "./events";
+import { parseLine, type Parsed } from "./events";
 
 const YEAR = 365 * 86_400_000;
 const logPaths = (files: { paths(): string[] }) => files.paths().filter((p) => p.includes("/log/"));
 const ideas = (s: SpaceState) => s.areas.flatMap((a) => a.ideas);
 const model = { provider: "openai", model: "m" } as const;
 
-async function oneSpace(record: LearningRecord) {
+interface OneSpace {
+  readonly id: SpaceId;
+  readonly space: SpaceHandle;
+  readonly area: AreaId;
+  readonly idea: IdeaId;
+  readonly kp: KeyPointId;
+}
+
+async function oneSpace(record: LearningRecord): Promise<OneSpace> {
   const id = await record.createSpace({ title: "Stoicism" });
   const space = record.space(id);
   const area = await space.addArea({ title: "Control" });
@@ -255,6 +263,47 @@ describe("two devices", () => {
     expect(ideas(await sb.state()).map((i) => i.title).sort()).toEqual(["From a", "From b"]);
   });
 
+  it("a sibling added after one of two that tie (each device made the first) goes right after it, for areas, ideas, key points and splits", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Ties" });
+    sim.syncAll();
+    const sa = ra.space(id);
+    const sb = (await b.open()).space(id);
+    // each device adds the first of a kind of sibling: equal positions, ordered by id
+    await sa.addArea({ title: "from a" });
+    await sb.addArea({ title: "from b" });
+    sim.syncAll();
+    const [first, second] = (await sa.state()).areas.map((x) => x.id as AreaId);
+    await sa.addArea({ title: "between", at: { after: first! } });
+    expect((await sa.state()).areas.map((x) => x.id)).toEqual([first, expect.any(String), second]);
+    sim.syncAll();
+    await sa.addIdea(first!, { title: "i from a", kind: "fact" });
+    await sb.addIdea(first!, { title: "i from b", kind: "fact" });
+    sim.syncAll();
+    const [i1, i2] = (await sa.state()).areas[0]!.ideas.map((x) => x.id);
+    await sa.addIdea(first!, { title: "i between", kind: "fact", at: { after: i1! } });
+    expect((await sa.state()).areas[0]!.ideas.map((x) => x.id)).toEqual([i1, expect.any(String), i2]);
+    sim.syncAll();
+    await sa.addKeyPoint(i1!, "k from a");
+    await sb.addKeyPoint(i1!, "k from b");
+    sim.syncAll();
+    const [k1, k2] = ideas(await sa.state()).find((x) => x.id === i1)!.keyPoints.map((x) => x.id);
+    await sa.addKeyPoint(i1!, "k between", { at: { after: k1! } });
+    expect(ideas(await sa.state()).find((x) => x.id === i1)!.keyPoints.map((x) => x.id)).toEqual([k1, expect.any(String), k2]);
+    // a split of the first of two tied ideas puts its parts in its place, before the other
+    sim.syncAll();
+    await sb.addIdea(second!, { title: "j from b", kind: "fact" });
+    await sa.addIdea(second!, { title: "j from a", kind: "fact" });
+    sim.syncAll();
+    const [j1, j2] = (await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id);
+    const parts = await sa.splitIdea(j1!, [{ title: "p1", keyPoints: [] }, { title: "p2", keyPoints: [] }]);
+    expect((await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id)).toEqual([...parts, j2]);
+    sim.syncAll();
+    expect(await sb.state()).toEqual(await sa.state());
+  });
+
   it("of margins written on two devices, the later in the order wins on both, even with one device's clock behind", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
@@ -453,6 +502,27 @@ describe("devices", () => {
     const state = await space.state();
     expect(state).toEqual(await rb.space(id).state());
   });
+
+  it("a device never writes below what it wrote last, in any Space: one that adopted a clock ahead is not its own clone after a restart", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    b.skew = 3_600_000; // b's clock is an hour ahead
+    const ra = await a.open();
+    const one = await oneSpace(ra);
+    const two = await ra.createSpace({ title: "Unrelated" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(one.id).set(one.idea, { title: "from an hour ahead" });
+    sim.syncAll();
+    // a writes after b's event in the first Space (adopting b's clock), then in the second, which has seen nothing of b's.
+    await one.space.set(one.idea, { title: "after it" });
+    await ra.space(two).addArea({ title: "elsewhere" });
+    const before = ra.device;
+    const again = await a.restart();
+    await again.space(one.id).set(one.idea, { title: "after a restart" });
+    expect(again.device).toBe(before);
+    expect(again.deviceNotice()).toBeNull();
+  });
 });
 
 describe("generated content", () => {
@@ -473,6 +543,35 @@ describe("generated content", () => {
     const same = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
     expect(same).not.toBe(file); // card ids differ, so the bytes do
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
+  });
+
+  it("a lesson written again with its criteria, checklist and questions is all or none: every torn prefix of the write shows the old lesson whole or the new one whole", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, space, idea, kp } = await oneSpace(record);
+    const teaching = (word: string) => ({
+      lesson: { opener: { kind: "problem" as const, text: word }, cards: [{ text: word, keyPoints: [kp] }], by: model },
+      criteria: [{ keyPoint: kp, mustHaves: [`${word} must`], wrongs: [{ text: `${word} wrong`, why: "because" }] }],
+      checklist: [`${word} item`],
+      questions: [{ by: model, questions: [{ form: "typed" as const, keyPoints: [kp], type: "recall" as const, prompt: `${word}?`, reference: word, taughtBy: { card: 0, sentence: word } }] }],
+    });
+    await space.setTeaching(idea, teaching("old"));
+    const [log] = logPaths(port.record);
+    const before = port.record.text(log!)!;
+    await space.setTeaching(idea, teaching("new"));
+    const written = port.record.text(log!)!.slice(before.length);
+    const shown = (text: string) => {
+      const lines = text.split("\n").filter((l) => l.trim() !== "").map((l) => ({ ...parseLine(l), log: id }) as Parsed);
+      return ideas(replay(lines, id)).find((i) => i.id === idea)!;
+    };
+    const old = shown(before);
+    const next = shown(before + written);
+    expect(next.lesson?.id).not.toBe(old.lesson?.id);
+    for (let cut = 0; cut < written.length; cut++) {
+      const got = shown(before + written.slice(0, cut));
+      // A line whole but for its newline is the event whole: only then does the new lesson show, with everything beside it.
+      expect(got, `torn after ${cut} of ${written.length}`).toEqual(written.slice(0, cut).trim() === written.trim() ? next : old);
+    }
   });
 
   it("teaching expecting no lesson writes nothing when another device's lesson arrives while its file is written", async () => {
@@ -633,6 +732,28 @@ describe("notes", () => {
     for (const p of a.record.paths()) if (!p.includes(`${one}.md`)) sim.deliver(a, b, p);
     const sb = (await b.open()).space(id);
     expect(await sb.readNote({ idea: one! })).toMatchObject({ inherited: true, text: expect.stringContaining("precious") });
+  });
+
+  it("a split or merge whose notes cannot be written is still written, and says so by answering: what the notes show follows from the record", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { space, idea, kp } = await oneSpace(record);
+    const note = await space.startNote({ idea });
+    await space.writeNote({ idea }, `${note.text}source words`, note);
+    const [one, two] = await space.splitIdea(idea, [{ title: "One", keyPoints: [kp] }, { title: "Two", keyPoints: [] }]);
+    const write = port.record.writeText.bind(port.record);
+    port.record.writeText = async (path, text, expect) => {
+      if (path.includes("/notes/")) throw new Error("disk full");
+      return write(path, text, expect);
+    };
+    const [three, four] = await space.splitIdea(one!, [{ title: "Three", keyPoints: [kp] }, { title: "Four", keyPoints: [] }]);
+    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four, two]);
+    // the copy that failed is not needed to read it: a split idea shows its source's note until it has its own
+    expect(await space.readNote({ idea: four! })).toMatchObject({ inherited: true, text: expect.stringContaining("source words") });
+    await expect(space.mergeIdeas([two!], three!)).resolves.toBeUndefined();
+    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four]);
+    // the merged idea's note, not appended, stays among the removed ones
+    expect((await space.removedNotes()).map((n) => n.idea)).toContain(two);
   });
 });
 
@@ -1208,6 +1329,72 @@ describe("splitting and merging Spaces that cannot be changed", () => {
         expect(appended(), `${which}, read ${nth}`).toBe(before);
       }
     }
+  });
+});
+
+describe("an edit decided from the Space as it is when written", () => {
+  /** Runs `edit` once for each read it makes of `log` (a folder of logs), with `line` arriving at that read; answers each outcome and whether it appended. */
+  async function atEveryRead(log: (s: OneSpace) => string, line: (s: OneSpace) => string, edit: (record: LearningRecord, s: OneSpace) => Promise<unknown>) {
+    const out: { outcome: unknown; appended: boolean }[] = [];
+    for (let nth = 1; ; nth++) {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const s = await oneSpace(record);
+      const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+      const before = appended();
+      const list = port.record.list.bind(port.record);
+      let seen = 0;
+      let arrivedAt: number | null = null;
+      port.record.list = async (path) => {
+        if (path === log(s) && ++seen === nth) {
+          port.record.put(`${log(s)}/d_00000000zzzz/2026-11.jsonl`, `${line(s)}\n`);
+          arrivedAt = appended();
+        }
+        return list(path);
+      };
+      const outcome = await edit(record, s).then(() => "written", (e: unknown) => e);
+      if (arrivedAt !== before) return out; // it arrived after the write, or not at all: every read before the write is covered
+      out.push({ outcome, appended: appended() !== before });
+    }
+  }
+  const archive = (s: { id: SpaceId }) => JSON.stringify(ev({ kind: "space.archive", space: s.id }, { h: 9_999_999_999_998, dev: "zzzz" }));
+  const edits: Record<string, (record: LearningRecord, s: OneSpace) => Promise<unknown>> = {
+    "an area added": (_r, s) => s.space.addArea({ title: "More" }),
+    "a rename": (_r, s) => s.space.set(s.id, { title: "Renamed" }),
+    "a key point added": (_r, s) => s.space.addKeyPoint(s.idea, "More"),
+    "a big picture": (_r, s) => s.space.setOverview("# Big picture", model),
+    "an answer": (_r, s) => s.space.recordAttempt({ idea: s.idea, keyPoints: [s.kp], question: tid("q", 1), prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "free", grades: [] }),
+  };
+
+  it.each(Object.keys(edits))("%s, of a Space archived on another device at any read before it is written, is refused: nothing is written", async (name) => {
+    const runs = await atEveryRead((s) => `spaces/${s.id}/log`, archive, edits[name]!);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const [n, run] of runs.entries()) expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
+  });
+
+  it("a bridge, when the bridges' log gets a line of a newer Jukpo at any read before it is written, is refused: nothing is written", async () => {
+    const newer = JSON.stringify({ id: "e_00000000zzzy", v: 1, h: [9_999_999_999_999, 0], dev: "d_00000000zzzz", at: 1, tz: 0, kind: "bridge.explode", map: true });
+    const runs = await atEveryRead(() => "log", () => newer, (record, s) => record.addBridge([s.idea, tid("i", 9)], "both"));
+    expect(runs.length).toBeGreaterThan(0);
+    for (const [n, run] of runs.entries()) expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
+  });
+
+  it("a split that keeps a name or a line worked out before it changed writes nothing, so it cannot undo the rename", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { space, area, idea, kp } = await oneSpace(record);
+    const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+    await space.set(idea, { title: "Renamed" });
+    await space.set(area, { afterThis: "A new line" });
+    const before = appended();
+    const keepsIdea = (title: string) => ({ expect: { [idea]: [kp] }, keeps: { [idea]: { title, afterThis: "" } } });
+    await expect(space.splitIdea(idea, [{ title: "Dichotomy", keyPoints: [kp] }], keepsIdea("Dichotomy"))).rejects.toMatchObject({ code: "stale" });
+    await expect(space.splitArea(area, [{ title: "Control", ideas: [idea] }], { keeps: { [area]: { title: "Control", afterThis: "" } } })).rejects.toMatchObject({ code: "stale" });
+    expect(appended()).toBe(before);
+    // worked out from what it holds now, it is written
+    const [part] = await space.splitIdea(idea, [{ title: "Renamed", keyPoints: [kp] }], keepsIdea("Renamed"));
+    expect(ideas(await space.state()).map((i) => i.title)).toEqual(["Renamed"]);
+    expect(part).toBeDefined();
   });
 });
 

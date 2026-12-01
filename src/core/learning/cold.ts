@@ -36,7 +36,7 @@
  * orders reads and answers and applies them; schedule.ts holds the rules
  * (what an exposure is, what gap a recall survived, how the step moves).
  */
-import type { AttemptInput } from "../types";
+import type { AttemptCounts, AttemptInput } from "../types";
 import { stillSeen } from "./bank";
 import type { Outcome } from "./evidence";
 import type { Rules } from "./rules";
@@ -48,7 +48,7 @@ export type ColdWhy = NonNullable<AttemptInput["why"]>;
 const DEVICE_ONLY: ReadonlySet<ColdWhy> = new Set(["notesOpen", "afterRefresher", "reAsk", "inLesson"]);
 
 interface Verdict {
-  readonly counts: "cold" | "practice";
+  readonly counts: AttemptCounts;
   /** Why it is practice, when the rule can say (a cancelled or frozen answer has no reason of its own). */
   readonly why?: ColdWhy;
 }
@@ -58,7 +58,7 @@ interface ColdFacts {
   readonly at: number;
   readonly form: "tap" | "typed";
   /** The device's claim, and the reason it gave if it claimed practice. */
-  readonly claimed: "cold" | "practice";
+  readonly claimed: AttemptCounts;
   readonly claimedWhy?: ColdWhy;
   readonly cancelled: boolean;
   /** The lesson the idea showed when this was answered is blamed. */

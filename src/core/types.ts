@@ -166,6 +166,16 @@ export interface Grade {
 /** A tap's answer is its options; a choice that asks for a reason also has the reason. */
 export type AttemptAnswer = { options: OptionId[]; reason?: string } | { text: string; dictated?: boolean } | { gaps: string[] };
 
+/** What an answer counts as: a cold answer is evidence of what is remembered, practice is not. The one list the type and the event check are made from. */
+export const ATTEMPT_COUNTS = ["cold", "practice"] as const;
+export type AttemptCounts = (typeof ATTEMPT_COUNTS)[number];
+/** Why an answer is practice: the device's reason, or the cold rule's own (learning/cold.ts). The one list the type and the event check are made from. */
+export const ATTEMPT_WHY = ["notFirstToday", "notReady", "seenRecently", "guessing", "notesOpen", "afterRefresher", "reAsk", "inLesson"] as const;
+export type AttemptWhy = (typeof ATTEMPT_WHY)[number];
+/** Where an answer was given: in a lesson, in a sitting, freely, or in a run of "I already know this". The one list the type and the event check are made from. */
+export const ATTEMPT_VIA = ["lesson", "sitting", "free", "knowIt"] as const;
+export type AttemptVia = (typeof ATTEMPT_VIA)[number];
+
 export interface AttemptInput {
   /** The idea at the time, for History; never used to join. */
   idea: IdeaId;
@@ -177,9 +187,9 @@ export interface AttemptInput {
   answer: AttemptAnswer;
   guessing?: boolean;
   /** This device's claim: replay corrects it per key point (two cold answers within 16 hours). */
-  counts: "cold" | "practice";
-  why?: "notFirstToday" | "notReady" | "seenRecently" | "guessing" | "notesOpen" | "afterRefresher" | "reAsk" | "inLesson";
-  via: "lesson" | "sitting" | "free" | "knowIt";
+  counts: AttemptCounts;
+  why?: AttemptWhy;
+  via: AttemptVia;
   sitting?: SittingId;
   grades: Grade[];
 }
