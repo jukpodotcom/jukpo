@@ -346,10 +346,7 @@ export function createStudy(deps: StudyDeps): Study {
       close();
     },
 
-    continueLesson: () => starting(async (c, release) => {
-      c.w.run = null;
-      await beginLesson(c.g, release);
-    }),
+    continueLesson: () => starting((c, release) => beginLesson(c.g, release)),
 
     readLesson: () => once(async (c) => {
       const lesson = await lessonOf();
@@ -363,7 +360,6 @@ export function createStudy(deps: StudyDeps): Study {
     }),
 
     practice: () => once(async (c) => {
-      c.w.run = null;
       c.w.round.begin();
       publish(c.g, { moreComing: false });
       await ensureKept(c);
@@ -408,17 +404,16 @@ export function createStudy(deps: StudyDeps): Study {
         void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
         return;
       }
-      c.w.run = { id: newId("t", deps.random), questions: run.questions, attempts: [] };
+      const id = newId("t", deps.random);
       const ask = await asking(r.state, c.s.idea, run.questions[0]!, false);
       if (!live(c.g)) return;
-      setStep(c.g, { kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null });
+      screen.startRun(c.g, { id, questions: run.questions }, { kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null });
     }),
 
     lessonAtMissed: () => starting(async (c, release) => {
       const step = c.s.step;
       const missed = step.kind === "know" || step.kind === "offer" ? step.missed : null;
       if (missed === null) return;
-      c.w.run = null;
       const lesson = await lessonOf();
       const r = await read();
       if (!live(c.g) || !r) return;
@@ -522,7 +517,6 @@ export function createStudy(deps: StudyDeps): Study {
 
     toHead: () => intent(async (c) => {
       deps.reads.hide(c.s.idea);
-      c.w.run = null;
       await toHeadNow(c.g);
     }),
 
@@ -632,7 +626,7 @@ export function createStudy(deps: StudyDeps): Study {
   async function nextKnow(c: Current, step: Extract<Step, { kind: "know" }>): Promise<void> {
     const run = c.w.run;
     if (!run) return;
-    if (step.ask?.attempt) run.attempts.push(step.ask.attempt);
+    if (step.ask?.attempt) run.answered(step.ask.attempt);
     const next = knowNext(run.questions, step.index);
     if (next.to === "question") {
       const r = await read();

@@ -12,8 +12,10 @@
  * of the question's turn (turns.ts), so no ticket to the question before it can
  * change the one after; that an answer given is still being written when the idea
  * is read again (`land`, `read`); that an intent does nothing with no idea open and
- * says its failure in the page (`intent`); and that an intent which moves the page on
- * is one at a time (`once`, `starting`).
+ * says its failure in the page (`intent`); that an intent which moves the page on
+ * is one at a time (`once`, `starting`); and that a run of "I already know this"
+ * is its steps: it begins with its first and ends with the first step put on
+ * screen that is not one of them, so no intent has to remember to end it.
  *
  * The generation and the turn are two lifetimes on purpose, and stay two counters: the generation is the idea's
  * (an intent and the work it started may change the page for as long as the same idea is open: the round's "more are
@@ -52,11 +54,13 @@ const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
   : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
 
 /**
- * What a session holds that the page does not draw, as the modules it is made of read it. The lesson kept and the sitting's ask
- * are changed only here (`keepLesson`, `sitQuestion`, `sitLesson`), the round only through its own operations (round.ts).
+ * What a session holds that the page does not draw, as the modules it is made of read it. The lesson kept, the sitting's ask and
+ * the run are changed only here (`keepLesson`, `sitQuestion`, `sitLesson`, `startRun`), the round and a run's answers only through
+ * their own operations (round.ts, `Run`).
  */
 export interface Work {
-  run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null;
+  /** The run of "I already know this" on screen (`startRun`); null while no step of one is. */
+  readonly run: Run | null;
   /** The lesson the session keeps (`keepLesson`), whose cards its answers' feedback, a report on a card and the plan name; null until one is read. */
   readonly lesson: LessonRead | null;
   /** The sitting's ask for its question (its points, and its reason for practice) until it asks for the lesson; null in free study. */
@@ -70,12 +74,23 @@ interface Kept extends Work {
   readonly gen: number;
   lesson: LessonRead | null;
   sit: Sit | null;
+  run: Run | null;
   /** What the walk on screen has kept of its steps, for its plan. */
   trail: Trail;
   /** An intent that moves the page on is under way in this session (see `once`). */
   busy: boolean;
   /** The lesson is being started (see `starting`). */
   starting: boolean;
+}
+
+/** A run of "I already know this": its id (its answers carry it), its questions in order, and the answers given in it so far. */
+export interface Run {
+  readonly id: SittingId;
+  readonly questions: readonly Question[];
+  /** The run's answers, in the order given. */
+  readonly attempts: readonly EventId[];
+  /** Next is pressed on one of the run's questions, answered (`attempt`): its result counts the answer. */
+  answered(attempt: EventId): void;
 }
 
 /** The session open now: what the page draws, what it does not, and its generation. */
@@ -148,9 +163,14 @@ export interface Screen {
   keepLesson(g: number, lesson: LessonRead): void;
   /**
    * A sitting's question, in the session of generation `g`: practice asks on `ask`'s points (with its reason) until the sitting asks
-   * for the lesson, and the question is a walk of its own: its plan begins again, a look over it is dropped, no run is under way.
+   * for the lesson, and the question is a walk of its own: its plan begins again, and a look over it is dropped.
    */
   sitQuestion(g: number, ask: Sit): void;
+  /**
+   * A run of "I already know this" (`id`, its `questions`) begins, in the session of generation `g`, with its first step put on
+   * screen (as `setStep`); it lasts while its steps are on screen.
+   */
+  startRun(g: number, run: { readonly id: SittingId; readonly questions: readonly Question[] }, first: Extract<Step, { kind: "know" }>): void;
   /** A sitting's lesson, in the session of generation `g`: practice no longer asks on the sitting's points. */
   sitLesson(g: number): void;
 }
@@ -187,6 +207,8 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     if (!session) return;
     let next = { ...session, ...change };
     if (work) {
+      // A run is its steps: the first step on screen that is not one of them ends it.
+      if (next.step.kind !== "know") work.run = null;
       const trail = note(work.trail, next.step);
       // Out of the walk (back at the head), a look at its past ends with it.
       if (trail.walk !== work.trail.walk) next = { ...next, look: null };
@@ -203,6 +225,8 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     if (change.step !== undefined) turns.moved();
     emit(change);
   };
+
+  const setStep: Screen["setStep"] = (g, step, extra = {}) => publish(g, { step, notice: null, error: null, ...extra });
 
   const spaceOf = (): SpaceHandle | null => (session ? (deps.record()?.space(session.space) ?? null) : null);
 
@@ -261,7 +285,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     current,
     emit,
     publish,
-    setStep: (g, step, extra = {}) => publish(g, { step, notice: null, error: null, ...extra }),
+    setStep,
     fail,
     spaceOf,
     scope,
@@ -315,12 +339,18 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       const w = work;
       if (!w || w.gen !== g) return;
       w.sit = ask;
-      w.run = null;
       w.trail = NO_TRAIL;
       if (session?.look) emit({ look: null });
     },
     keepLesson(g, lesson) {
       if (work?.gen === g) work.lesson = lesson;
+    },
+    startRun(g, { id, questions }, first) {
+      const w = work;
+      if (!w || w.gen !== g) return;
+      const attempts: EventId[] = [];
+      w.run = { id, questions, attempts, answered: (attempt) => void attempts.push(attempt) };
+      setStep(g, first);
     },
     sitLesson(g) {
       if (work?.gen === g) work.sit = null;
