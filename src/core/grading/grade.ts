@@ -27,7 +27,9 @@
  *   in a clause, how that guess compares; nothing else of the reply changes.
  * - quotes and errors are kept at most `MAX_TEXT` characters, a `missing`
  *   `MAX_MISSING`, a `tip` `MAX_TIP` and a `summary` `MAX_SUMMARY`; text that
- *   is empty is left out.
+ *   is empty is left out. A quote is evidence, kept as the model copied it from
+ *   the learner's words (markup and all: it is shown as text, never as
+ *   Markdown); the rest is shown as Markdown and repaired for it.
  */
 import type { KeyPointId, EventId } from "../ids";
 import type { Models, Work } from "../models/models";
@@ -145,11 +147,17 @@ function gradeMessage(asks: readonly GradeAsk[]): string {
   });
 }
 
-/** An optional text field of the reply: absent or empty is left out, not text refuses the reply, and the rest is cut to `max`. */
+/** An optional text field of the reply, as written: absent or empty is left out, not text refuses the reply, and the rest is cut to `max`. */
 function optional(o: Record<string, unknown>, field: string, max: number): string | undefined {
   const v = o[field];
   if (v !== undefined && typeof v !== "string") throw refused(`${field} is not text`);
-  return typeof v === "string" && v.trim() !== "" ? repairMarkdown(sentence(v, max)) : undefined;
+  return typeof v === "string" && v.trim() !== "" ? sentence(v, max) : undefined;
+}
+
+/** An optional field shown as Markdown (the feedback): `optional`, repaired so it draws as written. */
+function prose(o: Record<string, unknown>, field: string, max: number): string | undefined {
+  const v = optional(o, field, max);
+  return v === undefined ? undefined : repairMarkdown(v);
 }
 
 /** A reply read against the batch it answers: one `Graded` per ask, or why it was refused (a sentence for the learner). */
@@ -190,12 +198,12 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
       const mark = g?.["mark"];
       if (!g || !MARKS.some((m) => m === mark)) throw refused(`${answerLabel(i)} ${label} has no mark`);
       const quote = optional(g, "quote", MAX_TEXT);
-      const error = optional(g, "error", MAX_TEXT);
-      const missing = optional(g, "missing", MAX_MISSING);
-      const tip = optional(g, "tip", MAX_TIP);
+      const error = prose(g, "error", MAX_TEXT);
+      const missing = prose(g, "missing", MAX_MISSING);
+      const tip = prose(g, "tip", MAX_TIP);
       out[p.id] = { mark: mark as Mark | "untested", ...(quote ? { quote } : {}), ...(error ? { error } : {}), ...(missing ? { missing } : {}), ...(tip ? { tip } : {}) };
     }
-    const summary = optional(o, "summary", MAX_SUMMARY);
+    const summary = prose(o, "summary", MAX_SUMMARY);
     return { points: out, ...(summary ? { summary } : {}) };
   });
 }

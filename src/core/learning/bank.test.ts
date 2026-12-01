@@ -77,13 +77,14 @@ describe("which question next", () => {
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(plain.id);
   });
 
-  it("never gives a transfer case or a retired one from an ordinary pick, and respects a typed-only need", () => {
+  it("never gives a transfer case or a retired one from an ordinary pick; owed a typed answer, a typed one when there is one", () => {
     const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
     const typed = q("apply");
     const transfer = q("transfer");
     const p = point([transfer, tap, typed]);
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
-    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { typed: true })?.id).toBe(typed.id);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { owed: "typed" })?.id).toBe(typed.id);
+    expect(nextQuestion(idea(point([transfer, tap])), [K], NOW, DEFAULT_RULES, { owed: "typed" })?.id).toBe(tap.id);
     expect(nextQuestion(idea(point([transfer])), [K], NOW, DEFAULT_RULES)).toBeNull();
   });
 
@@ -103,19 +104,21 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([tap, tap2], [at(tap, 9), at(tap2, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
   });
 
-  it("gives an unseen transfer case when asked for one, only if it was never used", () => {
+  it("gives an unseen transfer case when one is owed, only if it was never used; else ordinary practice", () => {
     const t1 = q("transfer");
     const t2 = q("transfer");
-    expect(nextQuestion(idea(point([t1, t2], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { transfer: true })?.id).toBe(t2.id);
-    expect(nextQuestion(idea(point([t1], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { transfer: true })).toBeNull();
+    const plain = q("recall");
+    expect(nextQuestion(idea(point([t1, t2], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { owed: "transfer" })?.id).toBe(t2.id);
+    expect(nextQuestion(idea(point([t1], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { owed: "transfer" })).toBeNull();
+    expect(nextQuestion(idea(point([t1, plain], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { owed: "transfer" })?.id).toBe(plain.id);
   });
 
   it("gives nothing for a key point with no active questions (no question yet), not an error", () => {
     // After a merge into an idea that shows another lesson, the moved points' tagged questions are inactive until it is regenerated.
     const empty = point([]);
     expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES)).toBeNull();
-    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { typed: true })).toBeNull();
-    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { transfer: true })).toBeNull();
+    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { owed: "typed" })).toBeNull();
+    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { owed: "transfer" })).toBeNull();
     expect(nextQuestion(idea(empty), [tid("k", 9)], NOW, DEFAULT_RULES)).toBeNull();
   });
 
@@ -185,6 +188,19 @@ describe("when practice on a key point is about to run out", () => {
     const t = q("transfer");
     expect(runningOut(point([...bank, t], [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(false);
     expect(runningOut(point([...bank, t], [at(bank[0]!, 0), at(t, 0, "gotIt")]), NOW, DEFAULT_RULES)).toBe(true);
+  });
+  it("is, when its unseen questions are only a lesson's card checks, which practice never asks", () => {
+    // Weight four: a bank of five, two of them card checks never answered, three practice questions of three types seen yesterday.
+    const practice = [q("recall"), q("apply"), q("tellApart")];
+    const bank = [card(), card(), ...practice, q("transfer")];
+    const p = { ...point(bank, practice.map((x) => at(x, 1))), mustHaves: [1, 2], wrongs: [1, 2] } as unknown as KeyPointView;
+    expect(refillNeed(p, NOW, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(true);
+  });
+  it("is, when its unseen practice questions are held back by a report, which practice never asks", () => {
+    const bank = [q("recall"), q("apply"), q("tellApart"), q("recall"), q("transfer")];
+    const p = { ...point(bank, bank.slice(0, 2).map((x) => at(x, 1))), held: [bank[2]!.id, bank[3]!.id] } as KeyPointView;
+    expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(true);
   });
 });
 

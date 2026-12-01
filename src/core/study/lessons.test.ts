@@ -57,7 +57,7 @@ async function world(options: Options = {}) {
       const opener = { fact: { kind: "hook", text: "A fact to wonder at." }, procedure: { kind: "worked", text: "Step one." }, viewpoint: { kind: "take", text: "What is your take?" } }[kind];
       return [lessonReply(opener ? { opener } : {})];
     }
-    if (request.task === "idea.bank") return [firstBankReply()];
+    if (request.task === "idea.bank") return [firstBankReply(2, request.messages[0]!.content)];
     if (request.task === "bank.refill") return [refillFor(request)];
     if (request.task === "idea.check") return ['{"ok": true}'];
     if (request.task === "bank.whole") return [JSON.stringify({ questions: [whole({ prompt: `Whole question ${++refills}: use all three.` })] })];
@@ -709,11 +709,13 @@ describe("background work is lean: the next idea only, top-ups only when running
     const id = await w.idea("Alpha");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
+    // The learner has left the idea: its bank, one question short once the report withdraws it, is not topped up ahead.
+    w.lessons.focus(null);
     const gone = (await w.view(id)).keyPoints[0]!.bank.find((q) => !q.card && q.keyPoints.length === 1)!;
     await w.space.retireQuestion(gone.id, "reported");
     expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: gone, retired: true, note: null })).toBe("replace");
     await vi.waitFor(() => expect(refills(w)).toBe(1));
-    // The replacement alone is asked for: the bank is not running out.
+    // The replacement alone is asked for: the bank is not topped up ahead.
     expect(w.calls.filter((c) => c.task === "bank.refill")[0]!.text).not.toContain("transfer question");
     const urgent = w.lessons.maintain(w.sid, id, true);
     await w.release();
@@ -748,6 +750,31 @@ describe("background work is lean: the next idea only, top-ups only when running
     // Within the pause, nothing; after it, the second key point's replacement is asked for again, alone.
     await w.lessons.maintain(w.sid, id);
     expect(w.calls.length).toBe(before);
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.maintain(w.sid, id);
+    const again = w.calls.slice(before).filter((c) => c.task === "bank.refill");
+    expect(again).toHaveLength(1);
+    expect(again[0]!.text).toContain(JSON.stringify(gone[1]!.prompt));
+    expect(again[0]!.text).not.toContain(JSON.stringify(gone[0]!.prompt));
+  });
+
+  it("two withdrawn questions on one key point, a reply that writes one practice question and a transfer case for it: one is replaced, the other asked for after a pause", async () => {
+    // A model that writes, for the first key point, its transfer case and one practice question, however many were asked for.
+    const oneEach = (r: CompleteRequest) => {
+      if (r.task !== "bank.refill") return small(r);
+      const all = JSON.parse(refillAnswer(r.messages[0]!.content)) as { questions: { points: string[]; type: string }[] };
+      const mine = all.questions.filter((q) => q.points[0] === "P1");
+      return JSON.stringify({ questions: [...mine.filter((q) => q.type !== "transfer").slice(0, 1), ...mine.filter((q) => q.type === "transfer")] });
+    };
+    const w = await world({ reply: oneEach });
+    const id = await w.idea("Alpha");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const gone = (await w.view(id)).keyPoints[0]!.bank.filter((q) => !q.card && q.keyPoints.length === 1).slice(0, 2);
+    for (const q of gone) await w.space.retireQuestion(q.id, "reported");
+    for (const q of gone) w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: q, retired: true, note: null });
+    await w.lessons.idle();
+    const before = w.calls.length;
     w.port.time.now += RETRY_FIRST_MS;
     await w.lessons.maintain(w.sid, id);
     const again = w.calls.slice(before).filter((c) => c.task === "bank.refill");

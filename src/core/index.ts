@@ -129,7 +129,7 @@ export { listed } from "./content/steps";
 export { cleanDiagram, diagramProblem } from "./content/rich";
 export { overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";
 export type { OverallWord } from "./learning/marks";
-export { quoted, succeeded, readAnswer } from "./learning/evidence";
+export { disputable, modelReading, readAnswer } from "./learning/evidence";
 
 // Learning standing and the rules behind it.
 export type { SpaceLearning, Level } from "./learning";

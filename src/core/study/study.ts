@@ -276,13 +276,11 @@ export function createStudy(deps: StudyDeps): Study {
     const r = await read();
     if (!live(g) || !r) return "unavailable";
     const next = askOn(practiceAt(r, w));
-    if (next.to === "nothing") {
-      setStep(g, { kind: "practice", ask: null });
-      return "unavailable";
-    }
-    // Round the bank again: the rest of it is asked for now, once a round, and its new questions are taken as they land. Only when the
-    // bank is short (a key point, or the whole-idea question): at the cap nothing can be written, so no line promises more.
-    const over = next.again && bankShort(r.view, deps.now(), deps.rules()) ? w.round.topUp() : null;
+    // The bank short of what would be asked (none to give until more is written), or the round going round it again: the rest of
+    // it is asked for now, once a round, and its new questions are taken as they land. Going round again, only when the bank is short
+    // (a key point, or the whole-idea question): at the cap nothing can be written, so no line promises more.
+    const short = next.to === "write" || (next.to === "question" && next.again && bankShort(r.view, deps.now(), deps.rules()));
+    const over = short ? w.round.topUp() : null;
     if (over) {
       // The line "more are being written" holds until that upkeep is over, whatever came of it.
       publish(g, { moreComing: true });
@@ -293,6 +291,10 @@ export function createStudy(deps: StudyDeps): Study {
         .then(() => {
           if (over()) publish(g, { moreComing: false });
         });
+    }
+    if (next.to !== "question") {
+      setStep(g, { kind: "practice", ask: null });
+      return "unavailable";
     }
     const q = next.question;
     // Last in the round's order: the next time round, it comes after the others.

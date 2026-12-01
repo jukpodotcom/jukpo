@@ -14,12 +14,13 @@
  * `refillBelow`, or, once practised, no unused transfer case), which is the
  * only moment a bank is topped up without the learner asking; before a
  * lesson is ready, what its first practice needs (`firstNeed`); and what a refill request says of each key point it writes
- * for (`refillAsk`: its need, and what its bank already has). It reads the replayed state and the rules and `now`; it
- * writes nothing and asks no model.
+ * for (`refillAsk`: its need, and what its bank already has). It also owns eligibility (`eligibility`): whether a key point can
+ * be asked now, needs a question written first, or has nothing to ask, so Start, a sitting's choice, practice and its top-up never
+ * disagree. It reads the replayed state and the rules and `now`; it writes nothing and asks no model.
  *
  * What a caller may rely on: every function is pure and returns the same for
  * the same arguments; `nextQuestion` gives a question of the bank (never a
- * retired one) or null only if there is none to give; a refill need is null
+ * retired one) or null only if there is none to give, whatever the point is owed; a refill need is null
  * when nothing is short.
  */
 import type { KeyPointId, QuestionId } from "../ids";
@@ -72,11 +73,16 @@ export const seenUntil = (at: number, rules: Pick<Rules, "seenDays">): number =>
 const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: Rules): boolean => !stillSeen(lastAnswered(point, question), now, rules);
 
 /**
- * A key point's practice questions, the only ones practice may ask: on it alone, not a transfer case, not a lesson card's check (asked
- * while the card is read), not held back by a "not taught" report. `haveOf` still counts a check toward the bank's size, so a bank
- * holds its checks and its practice questions together; `firstNeed` is the one count that leaves them out.
+ * Whether practice may ask `q` of the key point, the one rule for it: on it alone, not a transfer case, not a lesson card's check
+ * (asked while the card is read), not held back by a "not taught" report. Choosing (`practiceOf`) and how fresh a bank is
+ * (`refillNeed`, `runningOut`) both read it, so a check or a held question never makes a bank look fresh. A check still counts
+ * toward the bank's size (`haveOf`), so a bank holds its checks and its practice questions together; `firstNeed` is the one count
+ * that leaves them out.
  */
-export const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type !== "transfer" && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id));
+const asksAsPractice = (point: KeyPointView, q: Question): boolean => q.type !== "transfer" && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
+
+/** A key point's practice questions, the only ones practice may ask (`asksAsPractice`). */
+const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => asksAsPractice(point, q));
 const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type === "transfer" && !point.held.includes(q.id));
 
 /** A key point's practice questions are asked over at least this many types. */
@@ -92,7 +98,7 @@ interface Counted {
 interface BankHave {
   /** Practice questions (one key point, not a transfer case). */
   readonly practice: number;
-  /** Of those, unseen in the rules' `seenDays`. */
+  /** Of those, the ones practice may ask (`asksAsPractice`) that are unseen in the rules' `seenDays`. */
   readonly fresh: number;
   /** Distinct types among the practice questions. */
   readonly types: number;
@@ -136,13 +142,13 @@ export function haveOf<Q extends Counted>(id: KeyPointId, questions: readonly Q[
   return { practice: practice.length, fresh: practice.filter(fresh).length, types: new Set(practice.map((q) => q.type)).size, transfers: mine.filter((q) => q.type === "transfer" && unused(q)).length };
 }
 
+/** What a key point's own bank holds now: fresh only what practice may ask and has not seen in the window. */
+const bankHave = (point: KeyPointView, now: number, rules: Rules): BankHave =>
+  haveOf(point.id, point.bank, (q) => asksAsPractice(point, q) && unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0);
+
 /** How many more a key point of the idea's bank needs; null if it is not short. */
 export function refillNeed(point: KeyPointView, now: number, rules: Rules): { practice: number; transfer: boolean } | null {
-  return needOf(
-    haveOf(point.id, point.bank, (q) => unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0),
-    weightOf(point),
-    rules,
-  );
+  return needOf(bankHave(point, now, rules), weightOf(point), rules);
 }
 
 /** What a key point needs written: practice questions, and whether a transfer case. */
@@ -176,7 +182,7 @@ export function refillAsk<P extends { readonly id: KeyPointId; readonly text: st
 export function runningOut(point: KeyPointView, now: number, rules: Rules): boolean {
   // Not while nothing can be written: a bank at the cap whose questions were all seen is short of nothing (`needOf`), and they come round again.
   if (refillNeed(point, now, rules) === null) return false;
-  const have = haveOf(point.id, point.bank, (q) => unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0);
+  const have = bankHave(point, now, rules);
   if (have.fresh < rules.refillBelow) return true;
   const byId = new Map(point.bank.map((q) => [q.id, q]));
   const practised = point.evidence.some((a) => !a.cancelled && byId.get(a.question)?.card === undefined);
@@ -218,19 +224,42 @@ export function spentTransfers(point: KeyPointView): QuestionId[] {
     .map((q) => q.id);
 }
 
+/** How a question is chosen: what the first key point is owed, and what may not be given. */
 export interface Choice {
-  /** Typed answers only: the key point needs its next answer typed. */
-  readonly typed?: boolean;
-  /** An unseen transfer case rather than a practice question. */
-  readonly transfer?: boolean;
+  /**
+   * What the first key point is owed, given first when its bank has it: an unused transfer case, or a typed answer. When it has
+   * none, its ordinary practice is given all the same, so an owed question not written yet never leaves a ready point with nothing
+   * to ask (upkeep writes the missing transfer case: `runningOut`).
+   */
+  readonly owed?: "transfer" | "typed";
   /** Only a practice question this key point never answered (an answer that was cancelled does not count), however long ago the others were: what a run needs, as a question answered before cannot pass it. */
   readonly unanswered?: boolean;
   /** Questions not to give (the one just asked, for a re-ask). */
   readonly exclude?: readonly QuestionId[];
 }
 
+/** The key point's transfer case never used, or null: what a run of "I already know this" ends on. */
+export const unusedTransfer = (point: KeyPointView): Question | null => transfersOf(point).find((q) => answers(point, q.id).length === 0) ?? null;
+
 /**
- * The next question for these key points of an idea. Two or more asked together get a whole-idea question if one is unseen;
+ * Whether a key point can be asked now, the one reading of it (Start, a sitting's choice, practice and its top-up read it):
+ * `askable` when it has a practice question, which `nextQuestion` gives whatever the point is owed; `needs-writing` when it has
+ * none and a refill would write one (`refillNeed`); else `nothing` (each question it keeps is a card's check or held back, and its
+ * bank is at the cap).
+ */
+export type Eligibility = "askable" | "needs-writing" | "nothing";
+
+export function eligibility(point: KeyPointView, now: number, rules: Rules): Eligibility {
+  if (askable(point)) return "askable";
+  return (refillNeed(point, now, rules)?.practice ?? 0) > 0 ? "needs-writing" : "nothing";
+}
+
+/** Whether a key point has a question to ask now (`eligibility` is `askable`): what reads no clock or rules, for Start and a sitting's choice. */
+export const askable = (point: KeyPointView): boolean => point.bank.some((q) => asksAsPractice(point, q));
+
+/**
+ * The next question for these key points of an idea. What the first is owed comes first when its bank has it (`Choice`). Two or
+ * more asked together get a whole-idea question if one is unseen;
  * otherwise (and for one key point) the practice question, unseen in the rules' `seenDays`, whose type and then context the key
  * point's answers used longest ago ("unseen" is a window: a question answered more than `seenDays` ago is unseen again; a run
  * asks for `unanswered` instead, never answered at all). With none unseen, the typed one answered longest ago (a tap seen within `seenDays` can only
@@ -241,14 +270,18 @@ export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: reado
   const first = points[0];
   if (!first) return null;
   const skip = new Set(pick.exclude ?? []);
-  if (pick.transfer) return transfersOf(first).find((q) => !skip.has(q.id) && answers(first, q.id).length === 0) ?? null;
+  const transfer = pick.owed === "transfer" ? transfersOf(first).find((q) => !skip.has(q.id) && answers(first, q.id).length === 0) : undefined;
+  if (transfer) return transfer;
   if (points.length > 1) {
     const wholes = idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => q.keyPoints.length > 1 && q.form === "typed" && !idea.keyPoints.some((k) => k.held.includes(q.id)) && all.findIndex((o) => o.id === q.id) === i && !skip.has(q.id));
     const asked = (q: Question) => Math.max(-1, ...idea.keyPoints.flatMap((k) => answers(k, q.id).map((a) => a.at)));
     const fresh = wholes.filter((q) => !stillSeen(asked(q), now, rules)).sort((a, b) => asked(a) - asked(b));
     if (fresh[0]) return fresh[0];
   }
-  const all = practiceOf(first).filter((q) => !skip.has(q.id) && (!pick.typed || q.form === "typed") && (!pick.unanswered || answers(first, q.id).length === 0));
+  const ordinary = practiceOf(first).filter((q) => !skip.has(q.id) && (!pick.unanswered || answers(first, q.id).length === 0));
+  // Owed a typed answer: a typed question when there is one, else any.
+  const typedOnly = pick.owed === "typed" ? ordinary.filter((q) => q.form === "typed") : [];
+  const all = typedOnly.length > 0 ? typedOnly : ordinary;
   const fresh = all.filter((q) => unseen(first, q.id, now, rules));
   if (fresh.length === 0) {
     const typed = all.filter((q) => q.form === "typed");

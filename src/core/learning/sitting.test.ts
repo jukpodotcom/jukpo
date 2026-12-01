@@ -147,6 +147,17 @@ describe("choosing the Space", () => {
     for (const intent of ["review", "learn", "both", "practice"] as const) expect(canSit(empty.learning, intent, empty.state)).toBe(false);
   });
 
+  it("review needs a ready point with a question to ask: a due point whose every question was withdrawn starts no review", async () => {
+    const w = await world([{ title: "A", readDaysAgo: 3 }]);
+    for (const q of w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank) await w.space.retireQuestion(q.id, "reported");
+    const state = await w.space.state();
+    const after = { state, learning: learningOf(state, R, NOW) };
+    expect(after.learning.ready).toHaveLength(1);
+    expect(canSit(after.learning, "review", state)).toBe(false);
+    expect(chooseSpace([{ id: "S", ...after }], "review")).toBeNull();
+    expect(createVisit().next(ctx(after))).toMatchObject({ kind: "everything", more: { review: false } });
+  });
+
   it("the lesson Learn gives is the half-finished idea, else the next new one", async () => {
     const w = await world([{ title: "Unread", readDaysAgo: null }, { title: "Half", readDaysAgo: 0.1, half: true }]);
     expect(lessonNext(w.state, w.learning)).toEqual({ kind: "continue", idea: w.ideas[1]!.id });
@@ -392,6 +403,20 @@ describe("the close, on answers not yet settled", () => {
     const close = await typed((kp) => [learner(kp, "gotIt"), { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "notYet", error: "wrong" } } }]);
     expect(close.stuck).toBeNull();
     expect(close.pending).toBe("2 answers are being looked at again: you and the grader read them differently.");
+  });
+
+  it("counts answers, not the points they speak to: one whole-idea answer on two points waiting is one answer", async () => {
+    const w = await world([{ title: "A", points: 2, readDaysAgo: 3 }]);
+    const idea = w.state.areas[0]!.ideas[0]!;
+    const sitting = "t_000000000003" as never;
+    const both = idea.keyPoints.map((k) => k.id);
+    const whole = idea.keyPoints[0]!.bank.find((q) => q.keyPoints.length > 1)!;
+    const marks: Grade[] = [{ by: { kind: "learner" }, points: Object.fromEntries(both.map((k) => [k, { mark: "gotIt", ticked: [] }])) }];
+    await w.space.recordAttempt({ idea: idea.id, keyPoints: both, question: whole.id, prompt: "p", form: "typed", answer: { text: "my words here" }, counts: "cold", via: "sitting", sitting, grades: marks });
+    const state = await w.space.state();
+    const close = closeOf({ id: sitting, state, before: w.learning, after: learningOf(state, R, NOW), now: NOW, away: null });
+    expect(close.pending).toBe("1 answer is still being read; your levels move once it is.");
+    expect(close.answered).toBe(1);
   });
 });
 

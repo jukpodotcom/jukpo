@@ -31,7 +31,7 @@ import type { SpaceHandle } from "../record/space";
 import { isAnswerTo, seenUntil } from "../learning/bank";
 import { judge, type ColdWhy } from "../learning/cold";
 import type { Rules } from "../learning/rules";
-import { quoted, waitsForModel } from "../learning/evidence";
+import { disputable, modelReading, waitsForModel } from "../learning/evidence";
 import { overallWord, type OverallWord } from "../learning/marks";
 
 interface AnswerBase {
@@ -129,10 +129,14 @@ export interface PointResult {
   readonly learner: Mark | null;
   /** The model's reading: its mark, the learner's words that earned it, what was missing and what to look at (`missing` reads an older `error` too). */
   readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string; readonly missing?: string; readonly tip?: string } | null;
+  /** What the grader's reading counts as, the quote check applied (a Mostly with words not the learner's is Partly); null until a model has marked the point. */
+  readonly grader: Mark | null;
   readonly quoteOk: boolean;
   readonly confirmed: boolean;
   /** The learner said "I did say that" of this key point's part of the answer, and the record has not settled it since (a disputed point is never graded again, so it stays noted): what the feedback shows as noted, so it is the same on any screen that draws the answer. `feedback` always says; only a hand-made result (a stand-in host) may leave it out, meaning not disputed. */
   readonly disputed?: boolean;
+  /** "I did say that" is offered (the core's `disputable`): something is held against the learner, or their mark and the grader's disagree; never once disputed. */
+  readonly disputable: boolean;
   readonly mark: Mark | null;
   readonly missed: string[];
   readonly reteach: string[];
@@ -169,8 +173,8 @@ const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
 /** The key points of a typed question, as self-marking draws them. */
 export const markPointsOf = (view: IdeaView, question: Question): MarkPoint[] => view.keyPoints.filter((k) => question.keyPoints.includes(k.id)).map((k) => ({ id: k.id, text: k.text, mustHaves: k.mustHaves }));
 
-/** The answer `attempt` to `question`, as the record has it now. `sent`: the learner's words; `cards`: the lesson's, for what to read again. */
-export function feedback(view: IdeaView, question: Question, attempt: EventId, sent: string | null, cards: LessonRead["cards"]): Feedback {
+/** The answer `attempt` to `question`, as the record has it now; `cards`: the lesson's, for what to read again. */
+export function feedback(view: IdeaView, question: Question, attempt: EventId, cards: LessonRead["cards"]): Feedback {
   const typed: PointResult[] = [];
   let pending = false;
   let summary: string | null = null;
@@ -179,19 +183,22 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
     const e = k.evidence.find((a) => a.id === attempt);
     if (!e) continue;
     const learner = learnerMark(e.grades, k.id);
-    const modelGrade = e.grades.find((x) => x.by.kind === "model");
-    const m = modelGrade?.points[k.id];
-    summary ??= modelGrade?.summary ?? null;
+    // The model's reading that stands (a later grade replaces an earlier: `modelReading`), else its word that the answer left the point out.
+    const reading = modelReading(e, k.id);
+    const shown = reading?.grade ?? e.grades.findLast((x) => x.by.kind === "model" && x.points[k.id] !== undefined);
+    const m = shown?.points[k.id];
+    summary ??= shown?.summary ?? null;
     const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
     // Typed words (or a reason given with a pick, though code has settled the pick) wait for the model until it has read them.
     if (waitsForModel(e)) pending = true;
-    const given = sent ?? "";
     const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
     typed.push({
       id: k.id, text: k.text, learner, model,
-      quoteOk: !!model?.quote && quoted(given, model.quote),
+      grader: reading?.mark ?? null,
+      quoteOk: reading?.quoteOk ?? false,
       confirmed: e.outcome?.confirmed ?? false,
       disputed: e.disputed,
+      disputable: disputable(e, k.id),
       mark: e.outcome?.mark ?? learner,
       missed: k.mustHaves.filter((h) => !ticked.has(h.id)).map((h) => h.text),
       reteach: cards.filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
