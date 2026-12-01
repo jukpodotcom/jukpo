@@ -19,7 +19,13 @@
  *   read-only: every edit, and every note started or written, throws
  *   `RecordError("read-only")` and writes nothing (its notes still read); one
  *   still waiting for its first event throws "not-found" (one rule for all:
- *   `writeRefusal`, context.ts);
+ *   `writeRefusal`, context.ts), judged against the Space as the write reads
+ *   it, so an archive that arrives meanwhile refuses it too;
+ * - an edit has one of two outcomes: it throws, and nothing of it was written;
+ *   or its events are written, and it answers. Nothing after the write makes it
+ *   throw: a split's or merge's note copies follow it, and one that fails leaves
+ *   what the notes read anyway (a split idea shows its source's note until it
+ *   has its own; a merged one's note stays among the removed notes);
  * - `state()` is always the replay of everything on disk now (only what changed
  *   is read again), and is the same object until something changes;
  * - notes and generated content are written by the file rules of notes.ts and
@@ -237,6 +243,7 @@ export interface NewIdea {
 interface Plan<T> {
   drafts: Draft[];
   result: T | ((events: Event[]) => T);
+  /** What follows the write (a split's or merge's notes). It cannot undo the change, so its failure is not the change's (see the module's opening comment). */
   after?: () => Promise<void>;
 }
 
@@ -363,7 +370,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         if (made instanceof Promise) return made.then((p) => (planned = p).drafts);
         return (planned = made).drafts;
       });
-      await planned.after?.();
+      // Written: what follows cannot unwrite it, and what the notes show does not depend on it (the module's opening comment).
+      await planned.after?.().catch(() => undefined);
       return typeof planned.result === "function" ? (planned.result as (events: Event[]) => T)(events) : planned.result;
     });
 

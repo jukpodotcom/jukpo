@@ -663,6 +663,28 @@ describe("notes", () => {
     const sb = (await b.open()).space(id);
     expect(await sb.readNote({ idea: one! })).toMatchObject({ inherited: true, text: expect.stringContaining("precious") });
   });
+
+  it("a split or merge whose notes cannot be written is still written, and says so by answering: what the notes show follows from the record", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { space, idea, kp } = await oneSpace(record);
+    const note = await space.startNote({ idea });
+    await space.writeNote({ idea }, `${note.text}source words`, note);
+    const [one, two] = await space.splitIdea(idea, [{ title: "One", keyPoints: [kp] }, { title: "Two", keyPoints: [] }]);
+    const write = port.record.writeText.bind(port.record);
+    port.record.writeText = async (path, text, expect) => {
+      if (path.includes("/notes/")) throw new Error("disk full");
+      return write(path, text, expect);
+    };
+    const [three, four] = await space.splitIdea(one!, [{ title: "Three", keyPoints: [kp] }, { title: "Four", keyPoints: [] }]);
+    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four, two]);
+    // the copy that failed is not needed to read it: a split idea shows its source's note until it has its own
+    expect(await space.readNote({ idea: four! })).toMatchObject({ inherited: true, text: expect.stringContaining("source words") });
+    await expect(space.mergeIdeas([two!], three!)).resolves.toBeUndefined();
+    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four]);
+    // the merged idea's note, not appended, stays among the removed ones
+    expect((await space.removedNotes()).map((n) => n.idea)).toContain(two);
+  });
 });
 
 describe("Spaces: splits, merges, deletion", () => {
