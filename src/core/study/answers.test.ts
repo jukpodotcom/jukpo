@@ -74,7 +74,21 @@ describe("answer", () => {
     const model: Grade = { by: { kind: "model", provider: "openai", model: "m" }, points: { [w.kp]: { mark: "notYet" }, [k2]: { mark: "notYet" } } };
     const { attempt } = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, q, { text: "x" }, { via: "free", grades: [learner, model] });
     await w.space.dispute(attempt, w.kp);
-    const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, "x", []);
+    const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []);
     expect(got.typed.map((p) => [p.id === w.kp ? "P1" : "P2", p.disputed])).toEqual([["P1", true], ["P2", false]]);
+  });
+
+  it("shows the grade that stands: a later model grade replaces the first, its mark, quote and summary", async () => {
+    const w = await world();
+    const q = { ...w.question(8), form: "typed", reference: "r" } as unknown as Parameters<typeof answer>[5];
+    const words = "only the keys next to the new node move";
+    const by = { kind: "model", provider: "openai", model: "m" } as const;
+    const first: Grade = { by, summary: "It misses which keys move.", points: { [w.kp]: { mark: "notYet", missing: "which keys move" } } };
+    const { attempt } = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, q, { text: words }, { via: "free", grades: [first] });
+    await w.space.addGrade(attempt, { by, summary: "Right: you said which keys move.", points: { [w.kp]: { mark: "gotIt", quote: "keys next to the new node move" } } });
+    const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []);
+    expect(got.summary).toBe("Right: you said which keys move.");
+    expect(got.typed[0]).toMatchObject({ mark: "gotIt", model: { mark: "gotIt", quote: "keys next to the new node move" }, quoteOk: true });
+    expect(got.typed[0]!.model).not.toHaveProperty("missing");
   });
 });

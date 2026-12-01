@@ -119,7 +119,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
   const turnsOf = (where: Where) => (where === "look" ? screen.lookTurns : screen.turns);
 
   /** The answer on screen's feedback, as the record has it now (the model's grade may have come since). */
-  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, ask.sent, screen.work?.lesson?.cards ?? []);
+  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, screen.work?.lesson?.cards ?? []);
 
   /**
    * Whether an answer counts in the practice round's tally (round.ts: the misses in a row that offer the lesson again): only an
@@ -154,7 +154,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
   const tallyLate = (w: Work, view: IdeaView, attempt: EventId): void => {
     const u = w.round.waiting(attempt);
     if (!u) return;
-    const fb = feedback(view, u.question, attempt, u.sent, []);
+    const fb = feedback(view, u.question, attempt, []);
     if (fb.pending || fb.verdict === null) return;
     w.round.graded(attempt, fb.verdict === "right");
   };
@@ -262,12 +262,12 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           const after = (await screen.read(on).catch(() => null)) ?? r;
           // An Explain it's words start the idea's note when it has none.
           if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, text).catch(() => false))) deps.noteStarted(on.space);
-          const fb = feedback(after.view, question, done.attempt, text, on.w.lesson?.cards ?? []);
+          const fb = feedback(after.view, question, done.attempt, on.w.lesson?.cards ?? []);
           // Answered at once: the learner's words beside a good answer, Next live, the marks drawn in as the model's grade lands.
           await settleAnswer(on, t, done, (now, settled) => (now.form === "typed" ? { ...now, ...settled, sent: text, markPoints: markPointsOf(after.view, question), typed: fb.typed, pending: true, reading: true, summary: null, word: null } : now), { sent: text }, question);
           void deps.grading.answered(on.space, done.attempt, guess.trim() ? { guess } : undefined).then(async (graded) => {
             const now = await screen.read(on).catch(() => null);
-            const still = now ? feedback(now.view, question, done.attempt, text, on.w.lesson?.cards ?? []) : null;
+            const still = now ? feedback(now.view, question, done.attempt, on.w.lesson?.cards ?? []) : null;
             // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on screen.
             if (!graded && still?.pending) setAsk(t, (a) => (a.form === "typed" && a.attempt === done.attempt && a.stage === "answered" ? { ...a, stage: "marking", sent: text, attempt: done.attempt, reading: false } : a), on.where);
             else await redraw(done.attempt, false);
@@ -283,7 +283,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
       const on = given();
       const ask = askOf();
       if (!on || !ask || ask.stage !== "marking") return;
-      const { question, sent, attempt } = ask;
+      const { question, attempt } = ask;
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turnsOf(on.where).answer("marking", async (t) => {
         try {
@@ -302,7 +302,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
             return;
           }
           if (!after) return;
-          const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
+          const fb = feedback(after.view, question, attempt, on.w.lesson?.cards ?? []);
           // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round
           // counts them now (it took the answer as not known yet when it was sent).
           on.w.round.graded(attempt, fb.verdict === "right");

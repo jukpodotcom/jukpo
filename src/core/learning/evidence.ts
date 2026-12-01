@@ -135,11 +135,34 @@ function quotedIn(g: Grade, point: KeyPointId, text: string, quote: string | und
   return ok;
 }
 
+/** The model's reading of a key point that stands, and what it counts as. */
+export interface ModelReading {
+  /** The model grade it comes from: what its quote, its words and its summary are read from. */
+  readonly grade: Grade;
+  /** What it counts as: its mark, except a Got it or Mostly whose quote is not in the answer, which reads as Partly (the quote check). */
+  readonly mark: Mark;
+  /** Its quote is in the learner's words. */
+  readonly quoteOk: boolean;
+}
+
+/**
+ * The model's reading of `point` that stands, the one place that says which: its latest grade that marks the point (a later one
+ * replaces an earlier; one that says "untested" replaces none). Null if no model has marked it. What an outcome is made from, and
+ * what feedback shows.
+ */
+export function modelReading(a: Pick<Answered, "answer" | "grades">, point: KeyPointId): ModelReading | null {
+  const grade = a.grades.findLast((g) => g.by.kind === "model" && g.points[point] !== undefined && g.points[point].mark !== "untested");
+  const p = grade?.points[point];
+  if (!grade || !p || p.mark === "untested") return null;
+  const quoteOk = p.quote !== undefined && p.quote !== "" && quotedIn(grade, point, wordsOf(a.answer), p.quote);
+  return { grade, mark: succeeded(p.mark) && !quoteOk ? "partly" : p.mark, quoteOk };
+}
+
 /** What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out. */
 export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome | null; leftOut: boolean } {
   let code: Mark | null = null;
   let learner: Mark | null = null;
-  let model: Mark | null = null;
+  const model = modelReading(a, point)?.mark ?? null;
   let modelSilent = false;
   let error = false;
   let skipped = false;
@@ -154,11 +177,8 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
       if (g.by.kind === "model") modelSilent = true;
     } else if (g.by.kind === "code") code = p.mark;
     else if (g.by.kind === "learner") learner = p.mark;
-    else {
-      // A later model grade replaces an earlier one; a quote that is not in the answer downgrades it.
-      model = succeeded(p.mark) && !quotedIn(g, point, text, p.quote) ? "partly" : p.mark;
-      modelSilent = false;
-    }
+    // The model's mark is its standing reading (`modelReading`); one that says "untested" since leaves the point silent.
+    else modelSilent = false;
   }
   const outcome = ((): Outcome | null => {
     if (code !== null) {
