@@ -52,11 +52,13 @@ const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
   : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
 
 /**
- * What a session holds that the page does not draw, as the modules it is made of read it. The sitting's ask is changed only here
- * (`sitQuestion`, `sitLesson`), the round only through its own operations (round.ts).
+ * What a session holds that the page does not draw, as the modules it is made of read it. The lesson kept and the sitting's ask
+ * are changed only here (`keepLesson`, `sitQuestion`, `sitLesson`), the round only through its own operations (round.ts).
  */
 export interface Work {
-  lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null;
+  run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null;
+  /** The lesson the session keeps (`keepLesson`), whose cards its answers' feedback, a report on a card and the plan name; null until one is read. */
+  readonly lesson: LessonRead | null;
   /** The sitting's ask for its question (its points, and its reason for practice) until it asks for the lesson; null in free study. */
   readonly sit: Sit | null;
   /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
@@ -66,6 +68,7 @@ export interface Work {
 /** The work as only this module keeps it: its generation, the walk's trail for the plan, and whether an intent is under way. */
 interface Kept extends Work {
   readonly gen: number;
+  lesson: LessonRead | null;
   sit: Sit | null;
   /** What the walk on screen has kept of its steps, for its plan. */
   trail: Trail;
@@ -141,6 +144,8 @@ export interface Screen {
   starting(run: (c: Current, release: () => void) => Promise<void>): Promise<void>;
   /** The step of the walk on screen whose plan dot is `key`, as it can be shown again; null if it cannot be (or no idea is open). */
   lookAt(key: string): Look | null;
+  /** The session of generation `g` keeps `lesson`, as read from the record now (`Work.lesson`). */
+  keepLesson(g: number, lesson: LessonRead): void;
   /**
    * A sitting's question, in the session of generation `g`: practice asks on `ask`'s points (with its reason) until the sitting asks
    * for the lesson, and the question is a walk of its own: its plan begins again, a look over it is dropped, no run is under way.
@@ -313,6 +318,9 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       w.run = null;
       w.trail = NO_TRAIL;
       if (session?.look) emit({ look: null });
+    },
+    keepLesson(g, lesson) {
+      if (work?.gen === g) work.lesson = lesson;
     },
     sitLesson(g) {
       if (work?.gen === g) work.sit = null;

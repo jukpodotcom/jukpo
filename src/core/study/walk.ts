@@ -81,6 +81,13 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     return handle.lesson(screen.session.idea).catch(() => null);
   };
 
+  /** The session keeps a lesson from now on: the one it keeps already, or, with none, the one the record has (if any). */
+  const ensureKept = async ({ w, g }: Current): Promise<void> => {
+    if (w.lesson) return;
+    const lesson = await lessonOf();
+    if (lesson) screen.keepLesson(g, lesson);
+  };
+
   /** The idea's lesson cards are on screen: the rule's source is told, and the opening line (or its icon) is shown if some point of the idea is ready. */
   const shownCards = (g: number, r: Read): void => {
     const ready = r.learning.ready.some((x) => x.idea === r.view.id);
@@ -181,7 +188,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const handle = screen.spaceOf();
     const r = await screen.read();
     if (!handle || !r || !live(g)) return;
-    work.lesson = lesson;
+    screen.keepLesson(g, lesson);
     // The first write that fails is the one said; the rest are still tried (each card read is its own fact).
     let lost: unknown = r.view.opened ? null : await keep(handle.set(idea, { opened: true }));
     for (const i of s.read) lost ??= await keep(handle.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[i]!.card } }));
@@ -224,7 +231,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     }
     if (m.to === "settle") return settleReading(g, m.kept);
     const kept = m.kept;
-    w.lesson = kept;
+    screen.keepLesson(g, kept);
     recalls.delete(w);
     const lost = r.view.opened ? null : await keep(screen.spaceOf()!.set(idea, { opened: true }));
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
@@ -245,8 +252,8 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   };
 
   /** "Read the lesson" after a miss: the kept lesson, opened at the card that teaches the key point missed. */
-  const teach = async ({ s: { idea }, w, g }: Current, lesson: LessonRead, missed: KeyPointId, r: Read): Promise<void> => {
-    w.lesson = lesson;
+  const teach = async ({ s: { idea }, g }: Current, lesson: LessonRead, missed: KeyPointId, r: Read): Promise<void> => {
+    screen.keepLesson(g, lesson);
     const lost = r.view.opened ? null : await keep(screen.spaceOf()!.set(idea, { opened: true }));
     await go(g, reading.teaching(idea, lesson, missed));
     if (lost) screen.fail(g, lost);
@@ -344,7 +351,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   });
 
   return {
-    atOf, lessonOf, shownCards, checksOf, go, toExplain, beginLesson, teach, nextCheck, explained, recallNext,
+    atOf, lessonOf, ensureKept, shownCards, checksOf, go, toExplain, beginLesson, teach, nextCheck, explained, recallNext,
     /** Resolves once a settling under way has put the kept lesson on screen. */
     settled: (): Promise<void> => settling,
   };

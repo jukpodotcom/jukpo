@@ -263,7 +263,7 @@ export function createStudy(deps: StudyDeps): Study {
   const { live, publish, setStep, emit, current, spaceOf, read, intent, once, starting } = screen;
   const { headOf, toHeadNow, nextTitle } = head;
   const { asking, stepAsk, lookAsk, unmarkedAsk } = asks;
-  const { go, lessonOf, atOf, shownCards, beginLesson, nextCheck, recallNext } = walk;
+  const { go, lessonOf, ensureKept, atOf, shownCards, beginLesson, nextCheck, recallNext } = walk;
 
   // ---- the walks: free practice, and a run of "I already know this" ----------------------------
 
@@ -325,7 +325,7 @@ export function createStudy(deps: StudyDeps): Study {
         // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
         screen.sitQuestion(c.g, ask);
         try {
-          c.w.lesson ??= await lessonOf();
+          await ensureKept(c);
           return { to: await askNext(c) };
         } catch (e) {
           // The sitting shows the failure, with its Try again: the idea session's own page is not the sitting's.
@@ -354,7 +354,7 @@ export function createStudy(deps: StudyDeps): Study {
     readLesson: () => once(async (c) => {
       const lesson = await lessonOf();
       if (!live(c.g) || !lesson) return;
-      c.w.lesson = lesson;
+      screen.keepLesson(c.g, lesson);
       const r = await read();
       if (!live(c.g)) return;
       if (r) shownCards(c.g, r);
@@ -366,7 +366,7 @@ export function createStudy(deps: StudyDeps): Study {
       c.w.run = null;
       c.w.round.begin();
       publish(c.g, { moreComing: false });
-      c.w.lesson ??= await lessonOf();
+      await ensureKept(c);
       // An answer sent and left unmarked (no model could read it) is marked first: the learner's marks are its only grade.
       const r = await read();
       const device = deps.record()?.device;
@@ -384,7 +384,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!live(c.g) || !r) return false;
       const q = bankOf(r.view).find((b) => b.id === question);
       if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id)))) return false;
-      c.w.lesson ??= await lessonOf();
+      await ensureKept(c);
       c.w.round.put(q.id);
       const ask = await asking(r.state, c.s.idea, q, false);
       if (!live(c.g)) return false;
