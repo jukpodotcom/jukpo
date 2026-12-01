@@ -24,7 +24,7 @@
  */
 import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";
-import { compareEvents, type By, type Event, type EventOf, type Parsed, type Stamp } from "./events";
+import { compareEvents, unpack, type By, type EventOf, type Parsed, type SingleEvent, type Stamp } from "./events";
 
 const later = (a: Stamp, b: Stamp) => compareEvents(a, b) > 0;
 
@@ -117,7 +117,7 @@ export class Fold {
       return newLog;
     }
     this.seen.add(e.id);
-    this.apply(e, parsed.log);
+    for (const part of unpack(e)) this.apply(part, parsed.log);
     this.version = ++versions;
     return true;
   }
@@ -229,7 +229,7 @@ export class Fold {
     for (const [field, value] of Object.entries(set)) if (value !== undefined) this.set(id, field, value, ev);
   }
 
-  private apply(e: Event, log: SpaceId | undefined): void {
+  private apply(e: SingleEvent, log: SpaceId | undefined): void {
     const place = <P extends string>(parent: P | null, pos: string, space?: SpaceId): PlaceIn<P> => ({ parent, pos, ...(space ? { space } : {}) });
     switch (e.kind) {
       // ---- Spaces

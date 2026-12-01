@@ -28,7 +28,7 @@
  *   but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
-import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
+import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type SingleEvent, type Stamp, unpack } from "./events";
 import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
@@ -286,8 +286,11 @@ export async function readLines(files: LogReads, space: SpaceId): Promise<Parsed
   return out;
 }
 
-/** Every event in these folders' logs, once each (a repeated id is one event), in the order of events. Unreadable and unknown lines are skipped, as everywhere. */
-export async function readEvents(port: Port, homes: readonly string[]): Promise<Event[]> {
+/**
+ * Every event in these folders' logs, once each (a repeated id is one event), in the order of events, each change of a teaching
+ * as its own event (`unpack`). Unreadable and unknown lines are skipped, as everywhere.
+ */
+export async function readEvents(port: Port, homes: readonly string[]): Promise<SingleEvent[]> {
   const out = new Map<string, Event>();
   for (const home of homes) {
     for await (const { path } of logFiles(port.record, home)) {
@@ -297,7 +300,7 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
       }
     }
   }
-  return [...out.values()].sort(compareEvents);
+  return [...out.values()].sort(compareEvents).flatMap(unpack);
 }
 
 /** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */

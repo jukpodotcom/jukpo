@@ -717,36 +717,46 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const view = ideaIn(state, idea);
         need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
         if (expect !== undefined && (view?.lesson?.id ?? null) !== expect) return { drafts: [], result: null };
-        // The file first, then the events naming it: a crash between leaves an unused file.
+        // The file first, then the event naming it: a crash between leaves an unused file.
         const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
-        const drafts: Draft[] = [{ kind: "lesson.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by, ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}) }];
-        // Everything is written with the lesson it belongs to, and nothing older is deleted or retired: the old lesson's
-        // must-haves, wrong answers and questions stay for the answers that name them, and are simply no longer active.
+        // Everything is written with the lesson it belongs to, in one event (all or none, events.ts), and nothing older is
+        // deleted or retired: the old lesson's must-haves, wrong answers and questions stay for the answers that name them,
+        // and are simply no longer active.
         const wrongIds = new Map<KeyPointId, WrongId[]>();
-        for (const c of teaching.criteria) {
-          const mustSlots = spread(c.mustHaves.length);
-          c.mustHaves.forEach((text, i) => drafts.push({ kind: "mustHave.create", mustHave: mk("m"), keyPoint: c.keyPoint, pos: mustSlots[i]!, text, lesson: file }));
-          const wrongSlots = spread(c.wrongs.length);
-          const ids = c.wrongs.map(() => mk("w"));
-          c.wrongs.forEach((w, i) => drafts.push({ kind: "wrong.create", wrong: ids[i]!, keyPoint: c.keyPoint, pos: wrongSlots[i]!, text: w.text, why: w.why, lesson: file }));
-          wrongIds.set(c.keyPoint, ids);
-        }
+        const mustHaves = teaching.criteria.flatMap((c) => {
+          const slots = spread(c.mustHaves.length);
+          return c.mustHaves.map((text, i) => ({ mustHave: mk("m"), keyPoint: c.keyPoint, pos: slots[i]!, text }));
+        });
+        const wrongs = teaching.criteria.flatMap((c) => {
+          const slots = spread(c.wrongs.length);
+          const made = c.wrongs.map((w, i) => ({ wrong: mk("w"), keyPoint: c.keyPoint, pos: slots[i]!, text: w.text, why: w.why }));
+          wrongIds.set(c.keyPoint, made.map((w) => w.wrong));
+          return made;
+        });
         const keep = new Set(teaching.checklist.map(sameKey));
         const have = new Set<string>();
+        const removed: ChecklistId[] = [];
         for (const item of view?.checklist ?? []) {
           if (keep.has(sameKey(item.text)) && !have.has(sameKey(item.text))) have.add(sameKey(item.text));
-          else drafts.push({ kind: "checklist.delete", item: item.id });
+          else removed.push(item.id);
         }
         const fresh = teaching.checklist.filter((text) => !have.has(sameKey(text)));
         const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameKey(c.text))).map((c) => c.id), fresh.length);
-        fresh.forEach((text, i) => drafts.push({ kind: "checklist.create", item: mk("x"), idea, pos: itemSlots[i]!, text }));
-        for (const batch of teaching.questions) {
-          for (const q of batch.questions) {
+        const added = fresh.map((text, i) => ({ item: mk("x"), pos: itemSlots[i]!, text }));
+        const questions = teaching.questions.flatMap((batch) =>
+          batch.questions.map((q) => {
             need(fold, ...q.keyPoints);
-            drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: batch.by, lesson: file });
-          }
-        }
-        return { drafts, result: lessonId(file) };
+            return { question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: batch.by };
+          }),
+        );
+        return {
+          drafts: [{
+            kind: "teaching.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by,
+            ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}),
+            mustHaves, wrongs, checklist: { removed, added }, questions,
+          }],
+          result: lessonId(file),
+        };
       });
     },
     addQuestions: (questions, { lesson, cards }, by) =>

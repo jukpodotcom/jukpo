@@ -36,10 +36,20 @@
  * optional `place` (which appearance of its words) is an unknown key to a reader that
  * predates it, which marks the words' first appearance instead.
  *
+ * A lesson written with everything beside it (its criteria, checklist and
+ * questions) is one `teaching.set` line, so a write cut short leaves the line
+ * unreadable and none of it shows: never a new lesson without its bank. It
+ * replays as the lines that said the same before it existed (`unpack`: a
+ * `lesson.set`, then each `mustHave.create`, `wrong.create`, `checklist.delete`,
+ * `checklist.create` and `question.add`), and those lines, already in logs,
+ * replay as they always did. It is structural, so a Jukpo that predates it
+ * opens the Space read-only rather than show a lesson without its bank.
+ *
  * What a caller may rely on: an `Event` is whole (its fields are what its
  * kind declares) and never edited; a change to what it said is a later event.
  * An optional field added to a kind does not change its `v`; a change a
- * reader must understand raises it. This app knows version 1 of every kind.
+ * reader must understand raises it, or is a kind of its own. This app knows
+ * version 1 of every kind.
  */
 import type { SpaceId } from "../ids";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
@@ -105,6 +115,8 @@ export type Mark = Infer<typeof mark>;
 
 // ---- the catalogue ----------------------------------------------------------------
 
+/** A lesson's own fields: what `lesson.set` says, and `teaching.set` with all that is written beside it. */
+const lessonFields = { idea: id("i"), file: hash, opener, cards: arr(obj({ card: id("c"), keyPoints: arr(id("k")) })), by: modelRef };
 
 /** Structural kinds: they may change a Space's (or the bridges') structure, and carry `map: true`. */
 const STRUCTURAL = {
@@ -156,9 +168,20 @@ const STRUCTURAL = {
   "checklist.create": obj({ item: id("x"), idea: id("i"), pos, text: str }),
   "checklist.delete": obj({ item: id("x") }),
   // Lessons and questions.
-  "lesson.set": obj({ idea: id("i"), file: hash, opener, cards: arr(obj({ card: id("c"), keyPoints: arr(id("k")) })), by: modelRef }, { told: arr(id("e")) }),
+  "lesson.set": obj(lessonFields, { told: arr(id("e")) }),
   "question.add": obj({ question, by: modelRef }, { lesson: hash }),
   "question.retire": obj({ question: id("q"), why: oneOf("spent", "disputed", "reported", "flagged") }),
+  // A lesson with everything written beside it, as one line (see the opening comment); the criteria, items and questions carry the lesson's `file`.
+  "teaching.set": obj(
+    {
+      ...lessonFields,
+      mustHaves: arr(obj({ mustHave: id("m"), keyPoint: id("k"), pos, text: str })),
+      wrongs: arr(obj({ wrong: id("w"), keyPoint: id("k"), pos, text: str, why: str })),
+      checklist: obj({ removed: arr(id("x")), added: arr(obj({ item: id("x"), pos, text: str })) }),
+      questions: arr(obj({ question, by: modelRef })),
+    },
+    { told: arr(id("e")) },
+  ),
   // The record log: bridges between ideas in different Spaces.
   "bridge.add": obj({ bridge: id("b"), ends: pair(id("i"), id("i")), sentence: str, by }),
   "bridge.set": obj({ bridge: id("b"), set: partial({ sentence: str, state: oneOf("suggested", "kept", "dismissed") }) }),
@@ -247,4 +270,26 @@ export function compareEvents(a: Stamp, b: Stamp): number {
 export type Stamp = Pick<Envelope, "h" | "dev" | "id">;
 
 export const compareHlc = (a: Hlc, b: Hlc): number => a[0] - b[0] || a[1] - b[1];
+
+/** An event that is one change of one kind: every kind but `teaching.set`, which is several (`unpack`). */
+export type SingleEvent = Exclude<Event, EventOf<"teaching.set">>;
+
+/**
+ * The single changes an event makes, in order, each as the event of its own kind that says it, with this event's envelope
+ * (one id, one place in the order): a `teaching.set` is its `lesson.set`, then its criteria, the checklist items it removes
+ * and adds, and its questions, as the lines of one change said them before it was one line; any other event is itself.
+ */
+export function unpack(e: Event): SingleEvent[] {
+  if (e.kind !== "teaching.set") return [e];
+  const env = { id: e.id, v: e.v, h: e.h, dev: e.dev, at: e.at, tz: e.tz, map: true as const };
+  const lesson = e.file;
+  return [
+    { ...env, kind: "lesson.set", idea: e.idea, file: e.file, opener: e.opener, cards: e.cards, by: e.by, ...(e.told ? { told: e.told } : {}) },
+    ...e.mustHaves.map((m) => ({ ...env, kind: "mustHave.create" as const, ...m, lesson })),
+    ...e.wrongs.map((w) => ({ ...env, kind: "wrong.create" as const, ...w, lesson })),
+    ...e.checklist.removed.map((item) => ({ ...env, kind: "checklist.delete" as const, item })),
+    ...e.checklist.added.map((x) => ({ ...env, kind: "checklist.create" as const, ...x, idea: e.idea })),
+    ...e.questions.map((q) => ({ ...env, kind: "question.add" as const, question: q.question, by: q.by, lesson })),
+  ];
+}
 

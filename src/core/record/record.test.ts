@@ -4,10 +4,10 @@ import { openRecord, RecordError, type LearningRecord, type SpaceHandle } from "
 import { Simulation, type SimDevice } from "../testing/simulator";
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import { ev, putLegacyDelete, tid } from "../testing/testkit";
-import type { SpaceState } from "./replay";
+import { replay, type SpaceState } from "./replay";
 import { hashText } from "./sha256";
 import { lessonId } from "./lesson-id";
-import { parseLine } from "./events";
+import { parseLine, type Parsed } from "./events";
 
 const YEAR = 365 * 86_400_000;
 const logPaths = (files: { paths(): string[] }) => files.paths().filter((p) => p.includes("/log/"));
@@ -543,6 +543,35 @@ describe("generated content", () => {
     const same = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
     expect(same).not.toBe(file); // card ids differ, so the bytes do
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
+  });
+
+  it("a lesson written again with its criteria, checklist and questions is all or none: every torn prefix of the write shows the old lesson whole or the new one whole", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, space, idea, kp } = await oneSpace(record);
+    const teaching = (word: string) => ({
+      lesson: { opener: { kind: "problem" as const, text: word }, cards: [{ text: word, keyPoints: [kp] }], by: model },
+      criteria: [{ keyPoint: kp, mustHaves: [`${word} must`], wrongs: [{ text: `${word} wrong`, why: "because" }] }],
+      checklist: [`${word} item`],
+      questions: [{ by: model, questions: [{ form: "typed" as const, keyPoints: [kp], type: "recall" as const, prompt: `${word}?`, reference: word, taughtBy: { card: 0, sentence: word } }] }],
+    });
+    await space.setTeaching(idea, teaching("old"));
+    const [log] = logPaths(port.record);
+    const before = port.record.text(log!)!;
+    await space.setTeaching(idea, teaching("new"));
+    const written = port.record.text(log!)!.slice(before.length);
+    const shown = (text: string) => {
+      const lines = text.split("\n").filter((l) => l.trim() !== "").map((l) => ({ ...parseLine(l), log: id }) as Parsed);
+      return ideas(replay(lines, id)).find((i) => i.id === idea)!;
+    };
+    const old = shown(before);
+    const next = shown(before + written);
+    expect(next.lesson?.id).not.toBe(old.lesson?.id);
+    for (let cut = 0; cut < written.length; cut++) {
+      const got = shown(before + written.slice(0, cut));
+      // A line whole but for its newline is the event whole: only then does the new lesson show, with everything beside it.
+      expect(got, `torn after ${cut} of ${written.length}`).toEqual(written.slice(0, cut).trim() === written.trim() ? next : old);
+    }
   });
 
   it("teaching expecting no lesson writes nothing when another device's lesson arrives while its file is written", async () => {

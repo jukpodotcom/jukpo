@@ -73,3 +73,33 @@ describe("criteria and questions belong to their lesson", () => {
     expect(point([...base(), lesson(F3, { h: 10 }), must(1, F1, { h: 10 })]).mustHaves).toEqual([]);
   });
 });
+
+describe("a teaching written as one line", () => {
+  const C = tid("c", 1), X0 = tid("x", 0), X1 = tid("x", 1), T = tid("e", "told");
+  const question = { id: tid("q", 1), keyPoints: [K], type: "recall" as const, taughtBy: { card: C, sentence: "s" }, form: "typed" as const, prompt: "q1", reference: "r" };
+  const before = [...base(), ev({ kind: "checklist.create", item: X0, idea: I, pos: "m", text: "old item" }, { h: 5 })];
+
+  it("replays exactly as the lines that said the same before it existed, which still replay as they did", () => {
+    const lines: Draft[] = [
+      { kind: "lesson.set", idea: I, file: F1, opener: "problem", cards: [{ card: C, keyPoints: [K] }], by: BY, told: [T] },
+      { kind: "mustHave.create", mustHave: tid("m", 1), keyPoint: K, pos: "m", text: "must", lesson: F1 },
+      { kind: "wrong.create", wrong: tid("w", 1), keyPoint: K, pos: "m", text: "wrong", why: "y", lesson: F1 },
+      { kind: "checklist.delete", item: X0 },
+      { kind: "checklist.create", item: X1, idea: I, pos: "m", text: "new item" },
+      { kind: "question.add", question, by: BY, lesson: F1 },
+    ];
+    const old = lines.map((draft, n) => ev(draft, { h: [10, n], at: 10 }));
+    const one = ev({
+      kind: "teaching.set", idea: I, file: F1, opener: "problem", cards: [{ card: C, keyPoints: [K] }], by: BY, told: [T],
+      mustHaves: [{ mustHave: tid("m", 1), keyPoint: K, pos: "m", text: "must" }],
+      wrongs: [{ wrong: tid("w", 1), keyPoint: K, pos: "m", text: "wrong", why: "y" }],
+      checklist: { removed: [X0], added: [{ item: X1, pos: "m", text: "new item" }] },
+      questions: [{ question, by: BY }],
+    }, { h: 10 });
+    const fromLines = replay(parsedOf([...before, ...old]), S);
+    expect(replay(parsedOf([...before, one]), S)).toEqual(fromLines);
+    expect(fromLines.areas[0]!.ideas[0]!.lesson?.id).toBe(F1);
+    expect(fromLines.areas[0]!.ideas[0]!.checklist.map((x) => x.text)).toEqual(["new item"]);
+    expect(fromLines.areas[0]!.ideas[0]!.keyPoints[0]!.mustHaves.map((m) => m.text)).toEqual(["must"]);
+  });
+});

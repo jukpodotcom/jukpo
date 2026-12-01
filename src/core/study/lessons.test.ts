@@ -6,6 +6,7 @@ import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
 import { fileOf, lessonId } from "../record/lesson-id";
 import { openRecord } from "../record/record";
+import { parseLine, unpack } from "../record/events";
 import { RETRY_FIRST_MS } from "./backoff";
 import { createLessons, type LessonReport, type Lessons } from "./lessons";
 import { createLessonWork } from "./lesson-work";
@@ -248,13 +249,12 @@ describe("writing a lesson", () => {
 });
 
 describe("who wrote each question", () => {
-  /** Every question added to the record (its files' events), in order, with the model the record names as its author. */
+  /** Every question added to the record (its files' events, a teaching's among them), in order, with the model the record names as its author. */
   const added = (files: ReadonlyMap<string, { readonly text: string }>) =>
     [...files.values()].flatMap((f) => f.text.split("\n")).flatMap((line) => {
-      if (!line.includes('"question.add"')) return [];
-      const e = JSON.parse(line) as { by: { model: string }; question: { keyPoints: string[]; card?: string } };
-      return [{ keyPoints: e.question.keyPoints, card: e.question.card, model: e.by.model }];
-    });
+      const parsed = parseLine(line);
+      return parsed.kind === "event" ? unpack(parsed.event) : [];
+    }).flatMap((e) => (e.kind === "question.add" ? [{ keyPoints: e.question.keyPoints, card: e.question.card, model: e.by.model }] : []));
 
   it("is the model that wrote its batch when a cut bank is written point by point by different models", async () => {
     let refill = 0;
