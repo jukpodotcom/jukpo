@@ -147,6 +147,17 @@ describe("choosing the Space", () => {
     for (const intent of ["review", "learn", "both", "practice"] as const) expect(canSit(empty.learning, intent, empty.state)).toBe(false);
   });
 
+  it("review needs a ready point with a question to ask: a due point whose every question was withdrawn starts no review", async () => {
+    const w = await world([{ title: "A", readDaysAgo: 3 }]);
+    for (const q of w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank) await w.space.retireQuestion(q.id, "reported");
+    const state = await w.space.state();
+    const after = { state, learning: learningOf(state, R, NOW) };
+    expect(after.learning.ready).toHaveLength(1);
+    expect(canSit(after.learning, "review", state)).toBe(false);
+    expect(chooseSpace([{ id: "S", ...after }], "review")).toBeNull();
+    expect(createVisit().next(ctx(after))).toMatchObject({ kind: "everything", more: { review: false } });
+  });
+
   it("the lesson Learn gives is the half-finished idea, else the next new one", async () => {
     const w = await world([{ title: "Unread", readDaysAgo: null }, { title: "Half", readDaysAgo: 0.1, half: true }]);
     expect(lessonNext(w.state, w.learning)).toEqual({ kind: "continue", idea: w.ideas[1]!.id });

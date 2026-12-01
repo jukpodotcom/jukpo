@@ -82,7 +82,7 @@ const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: R
 const asksAsPractice = (point: KeyPointView, q: Question): boolean => q.type !== "transfer" && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
 
 /** A key point's practice questions, the only ones practice may ask (`asksAsPractice`). */
-export const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => asksAsPractice(point, q));
+const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => asksAsPractice(point, q));
 const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type === "transfer" && !point.held.includes(q.id));
 
 /** A key point's practice questions are asked over at least this many types. */

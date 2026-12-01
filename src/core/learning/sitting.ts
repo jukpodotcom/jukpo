@@ -55,7 +55,7 @@
 import { plural } from "../counts";
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
 import { ideaIn, type AttemptView, type IdeaView, type SpaceState } from "../record/replay";
-import { practiceOf } from "./bank";
+import { askable } from "./bank";
 import { succeeded, waitsForModel } from "./evidence";
 import type { Level } from "./levels";
 import { nextNewIdea, type SpaceLearning } from "./index";
@@ -198,8 +198,19 @@ function itemDone(progress: Progress, item: Item, spoke: readonly KeyPointId[] |
 
 // ---- the Space -----------------------------------------------------------------------------------------------------
 
-/** How much is at risk in a Space: the sum of the ranks of its ready points. */
-const riskOf = (learning: SpaceLearning): number => learning.ready.reduce((sum, r) => sum + r.rank, 0);
+/**
+ * The ready points a review can ask (`askable`), most at risk first: the one reading of "something to review" for Start, the
+ * choice of a Space, a visit's review and its close, so a point due but with nothing to ask never opens a visit that asks nothing.
+ */
+function readyToAsk(state: SpaceState, learning: SpaceLearning): SpaceLearning["ready"] {
+  return learning.ready.filter((r) => {
+    const point = ideaIn(state, r.idea)?.keyPoints.find((k) => k.id === r.point);
+    return point !== undefined && askable(point);
+  });
+}
+
+/** How much is at risk in a Space: the sum of the ranks of the ready points a review can ask. */
+const riskOf = (c: Candidate<unknown>): number => readyToAsk(c.state, c.learning).reduce((sum, r) => sum + r.rank, 0);
 
 interface Candidate<Id> {
   readonly id: Id;
@@ -208,21 +219,21 @@ interface Candidate<Id> {
 }
 
 /**
- * The key points practice may ask: those of begun, unfrozen ideas with a practice question (`practiceOf`).
+ * The key points practice may ask: those of begun, unfrozen ideas with a question to ask (`askable`).
  */
 export function practisable(state: SpaceState, learning: SpaceLearning): { idea: IdeaId; point: KeyPointId; step: number; exposedAt: number }[] {
   return ideasOf(state)
     .filter((i) => !i.frozen && (learning.ideas.get(i.id)?.level ?? "new") !== "new")
-    .flatMap((i) => i.keyPoints.filter((k) => practiceOf(k).length > 0).map((k) => ({ idea: i.id, point: k.id, step: k.track.step, exposedAt: k.track.exposedAt ?? 0 })));
+    .flatMap((i) => i.keyPoints.filter(askable).map((k) => ({ idea: i.id, point: k.id, step: k.track.step, exposedAt: k.track.exposedAt ?? 0 })));
 }
 
 /**
- * Whether a visit with this intent has something to do in the Space: review needs a point ready, learn a lesson to go on with
+ * Whether a visit with this intent has something to do in the Space: review needs a ready point with a question to ask, learn a lesson to go on with
  * or begin, both either, practice a begun idea with questions.
  */
 export function canSit(learning: SpaceLearning, intent: Intent, state: SpaceState): boolean {
   if (intent === "practice") return practisable(state, learning).length > 0;
-  const review = learning.ready.length > 0;
+  const review = readyToAsk(state, learning).length > 0;
   const learn = learning.inProgress.length > 0 || learning.nextNew !== null;
   return intent === "review" ? review : intent === "learn" ? learn : review || learn;
 }
@@ -236,7 +247,7 @@ export function chooseSpace<Id>(candidates: readonly Candidate<Id>[], intent: In
   let best: Candidate<Id> | null = null;
   for (const c of candidates) {
     if (!canSit(c.learning, intent, c.state)) continue;
-    if (best === null || (intent !== "learn" && riskOf(c.learning) > riskOf(best.learning))) best = c;
+    if (best === null || (intent !== "learn" && riskOf(c) > riskOf(best))) best = c;
   }
   return best?.id ?? null;
 }
@@ -327,7 +338,7 @@ function nextItem(c: Context, progress: Progress): Item {
   if (due) return { kind: "reask", idea: due.idea, point: due.point };
 
   // Ready points not yet asked in this visit, riskiest first.
-  const ready = learning.ready.filter((r) => !progress.reviewed.has(r.point) && !progress.lastAsked.has(r.point));
+  const ready = readyToAsk(state, learning).filter((r) => !progress.reviewed.has(r.point) && !progress.lastAsked.has(r.point));
   const lesson = lessonNext(state, learning, progress.done);
   const learns = intent === "learn" || intent === "both";
 
@@ -473,7 +484,7 @@ export function closeOf(input: {
   }
 
   const soonest = [...after.ideas.values()].flatMap((i) => i.points).filter((p) => !p.ready && p.readyAt !== null && p.readyAt > now).map((p) => p.readyAt!).sort((a, b) => a - b)[0];
-  const next = after.ready.length > 0 ? "Something here is ready for the next sitting." : soonest !== undefined ? `The next of this will be ready ${whenWord(soonest, now)}.` : null;
+  const next = readyToAsk(state, after).length > 0 ? "Something here is ready for the next sitting." : soonest !== undefined ? `The next of this will be ready ${whenWord(soonest, now)}.` : null;
 
   const why = new Map<string, number>();
   for (const a of mine) {
