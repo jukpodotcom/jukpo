@@ -263,6 +263,47 @@ describe("two devices", () => {
     expect(ideas(await sb.state()).map((i) => i.title).sort()).toEqual(["From a", "From b"]);
   });
 
+  it("a sibling added after one of two that tie (each device made the first) goes right after it, for areas, ideas, key points and splits", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Ties" });
+    sim.syncAll();
+    const sa = ra.space(id);
+    const sb = (await b.open()).space(id);
+    // each device adds the first of a kind of sibling: equal positions, ordered by id
+    await sa.addArea({ title: "from a" });
+    await sb.addArea({ title: "from b" });
+    sim.syncAll();
+    const [first, second] = (await sa.state()).areas.map((x) => x.id as AreaId);
+    await sa.addArea({ title: "between", at: { after: first! } });
+    expect((await sa.state()).areas.map((x) => x.id)).toEqual([first, expect.any(String), second]);
+    sim.syncAll();
+    await sa.addIdea(first!, { title: "i from a", kind: "fact" });
+    await sb.addIdea(first!, { title: "i from b", kind: "fact" });
+    sim.syncAll();
+    const [i1, i2] = (await sa.state()).areas[0]!.ideas.map((x) => x.id);
+    await sa.addIdea(first!, { title: "i between", kind: "fact", at: { after: i1! } });
+    expect((await sa.state()).areas[0]!.ideas.map((x) => x.id)).toEqual([i1, expect.any(String), i2]);
+    sim.syncAll();
+    await sa.addKeyPoint(i1!, "k from a");
+    await sb.addKeyPoint(i1!, "k from b");
+    sim.syncAll();
+    const [k1, k2] = ideas(await sa.state()).find((x) => x.id === i1)!.keyPoints.map((x) => x.id);
+    await sa.addKeyPoint(i1!, "k between", { at: { after: k1! } });
+    expect(ideas(await sa.state()).find((x) => x.id === i1)!.keyPoints.map((x) => x.id)).toEqual([k1, expect.any(String), k2]);
+    // a split of the first of two tied ideas puts its parts in its place, before the other
+    sim.syncAll();
+    await sb.addIdea(second!, { title: "j from b", kind: "fact" });
+    await sa.addIdea(second!, { title: "j from a", kind: "fact" });
+    sim.syncAll();
+    const [j1, j2] = (await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id);
+    const parts = await sa.splitIdea(j1!, [{ title: "p1", keyPoints: [] }, { title: "p2", keyPoints: [] }]);
+    expect((await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id)).toEqual([...parts, j2]);
+    sim.syncAll();
+    expect(await sb.state()).toEqual(await sa.state());
+  });
+
   it("of margins written on two devices, the later in the order wins on both, even with one device's clock behind", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];

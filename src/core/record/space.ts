@@ -44,7 +44,7 @@ import { learningOf } from "../learning";
 import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
-import { between, spread, type Pos } from "./positions";
+import { makeRoom, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
 import { belongsTo, ideaIn, lessonHomes, placeOf, UNSORTED, view, whole, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import { areaNameTaken, ideaNameTaken, sameKey } from "./names";
@@ -111,9 +111,10 @@ export interface SpaceHandle {
    */
   addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; unique?: boolean; backlinks?: readonly { from: string; to: string }[]; areaTitle?: string }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
-  addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
-  addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
-  addChecklistItem(idea: IdeaId, text: string, at?: Placement): Promise<ChecklistId>;
+  /** Adds a must-have, a wrong answer or a checklist item after the last. */
+  addMustHave(keyPoint: KeyPointId, text: string): Promise<MustHaveId>;
+  addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }): Promise<WrongId>;
+  addChecklistItem(idea: IdeaId, text: string): Promise<ChecklistId>;
   setBuildsOn(idea: IdeaId, on: IdeaId, value?: boolean): Promise<void>;
 
   moveArea(area: AreaId, at: Placement): Promise<void>;
@@ -249,30 +250,32 @@ interface Plan<T> {
 
 const posOf = (fold: Fold, id: string): Pos | null => fold.entities.get(id)?.get<PlaceIn<string>>("place")?.pos ?? null;
 
-/** A position for a new or moved sibling among `order` (their ids, in order; `skip` is left out, for a move). */
-function placeAmong(fold: Fold, order: readonly string[], at: Placement | undefined, skip?: string): Pos {
+/** A sibling moved to make room, and where to. */
+interface Moved {
+  readonly id: string;
+  readonly pos: Pos;
+}
+
+/**
+ * Room for `count` new siblings at `index` among `order` (their ids, as the Space shows them): their positions, and the siblings
+ * tied across that gap that must move to make it (`makeRoom`). Every sibling the Space shows has a place.
+ */
+function room(fold: Fold, order: readonly string[], index: number, count = 1): { slots: Pos[]; moves: Moved[] } {
+  const { slots, moves } = makeRoom(order.map((x) => posOf(fold, x) ?? ""), index, count);
+  return { slots, moves: moves.map((m) => ({ id: order[m.index]!, pos: m.pos })) };
+}
+
+/** Where a new or moved sibling goes among `order` (`skip` is left out, for a move), and the siblings that move to make room. */
+function placeAmong(fold: Fold, order: readonly string[], at: Placement | undefined, skip?: string): { pos: Pos; moves: Moved[] } {
   const ids = order.filter((id) => id !== skip);
-  if (at === "first") return between(null, ids.length > 0 ? posOf(fold, ids[0]!) : null);
-  const index = at !== undefined && at !== "last" ? ids.indexOf(at.after) : ids.length - 1;
-  const at2 = index < 0 ? ids.length - 1 : index;
-  return between(at2 >= 0 ? posOf(fold, ids[at2]!) : null, at2 + 1 < ids.length ? posOf(fold, ids[at2 + 1]!) : null);
+  const before = typeof at === "object" ? ids.indexOf(at.after) : -1;
+  const { slots, moves } = room(fold, ids, at === "first" ? 0 : before >= 0 ? before + 1 : ids.length);
+  return { pos: slots[0]!, moves };
 }
 
-/** `count` positions after the last of `order`, one after another. */
+/** `count` positions after the last of `order`, one after another: nothing ties past the end, so nothing moves. */
 function after(fold: Fold, order: readonly string[], count: number): Pos[] {
-  const out: Pos[] = [];
-  let last = order.length > 0 ? posOf(fold, order[order.length - 1]!) : null;
-  for (let i = 0; i < count; i++) out.push((last = between(last, null)));
-  return out;
-}
-
-/** `count` positions that follow `from` and come before `next`: the slot a split's parts take in place of their source. */
-function slotsAfter(fold: Fold, from: string, next: string | undefined, count: number): Pos[] {
-  const out: Pos[] = [];
-  let lo = posOf(fold, from);
-  const hi = next ? posOf(fold, next) : null;
-  for (let i = 0; i < count; i++) out.push((lo = between(lo, hi)));
-  return out;
+  return room(fold, order, order.length, count).slots;
 }
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
@@ -435,6 +438,10 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== UNSORTED).map((a) => a.id);
   const ideaOrder = (state: SpaceState, area: AreaId) => findArea(state, area)?.ideas.map((i) => i.id) ?? [];
   const keyPointOrder = (state: SpaceState, idea: IdeaId) => ideaIn(state, idea)?.keyPoints.map((k) => k.id) ?? [];
+  /** The events that move the siblings `room` made way for: areas of this Space, ideas in `area`, key points in `idea`. */
+  const placeAreas = (moves: readonly Moved[]): Draft[] => moves.map((m) => ({ kind: "area.place", area: m.id as AreaId, space: id, pos: m.pos }));
+  const placeIdeas = (area: AreaId, moves: readonly Moved[]): Draft[] => moves.map((m) => ({ kind: "idea.place", idea: m.id as IdeaId, area, space: id, pos: m.pos }));
+  const placeKeyPoints = (idea: IdeaId, moves: readonly Moved[]): Draft[] => moves.map((m) => ({ kind: "keyPoint.place", keyPoint: m.id as KeyPointId, idea, pos: m.pos }));
 
   const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
   const setThing = (target: string, c: Record<string, unknown>, unique: boolean): Promise<void> => {
@@ -552,10 +559,16 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       const area = mk("a");
       return change((state, fold) => {
         if (unique) free(areaNameTaken(state, title));
-        return { drafts: [{ kind: "area.create", area, space: id, pos: placeAmong(fold, areaOrder(state), at), title, afterThis, by }], result: area };
+        const { pos, moves } = placeAmong(fold, areaOrder(state), at);
+        return { drafts: [{ kind: "area.create", area, space: id, pos, title, afterThis, by }, ...placeAreas(moves)], result: area };
       });
     },
-    moveArea: (area, at) => change((state, fold) => (need(fold, area), { drafts: [{ kind: "area.place", area, space: id, pos: placeAmong(fold, areaOrder(state), at, area) }], result: undefined })),
+    moveArea: (area, at) =>
+      change((state, fold) => {
+        need(fold, area);
+        const { pos, moves } = placeAmong(fold, areaOrder(state), at, area);
+        return { drafts: [{ kind: "area.place", area, space: id, pos }, ...placeAreas(moves)], result: undefined };
+      }),
     splitArea: (area, parts, opts) => {
       const areas = parts.map(() => mk("a"));
       return change((state, fold) => {
@@ -563,8 +576,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         need(fold, area, ...parts.flatMap((p) => p.ideas));
         // The new areas take the old one's place, in order: after it, before its next sibling.
         const here = areaOrder(state);
-        const next = here[here.indexOf(area) + 1];
-        const slots = slotsAfter(fold, area, next, parts.length);
+        const { slots, moves } = room(fold, here, here.indexOf(area) + 1, parts.length);
         return {
           drafts: [{
             kind: "area.split", from: area,
@@ -572,7 +584,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
               area: areas[i]!, pos: slots[i]!, title: part.title, afterThis: part.afterThis ?? "",
               ideas: part.ideas.map((idea, j) => ({ idea, pos: spread(part.ideas.length)[j]! })),
             })),
-          }],
+          }, ...placeAreas(moves)],
           result: areas,
         };
       });
@@ -588,10 +600,11 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
 
     addIdea: (area, { title, kind, afterThis = "", sampleQuestion, by = "learner", at }) => {
       const idea = mk("i");
-      return change((state, fold) => (need(fold, area), {
-        drafts: [{ kind: "idea.create", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at), title, ideaKind: kind, afterThis, ...(sampleQuestion !== undefined ? { sampleQuestion } : {}), by }],
-        result: idea,
-      }));
+      return change((state, fold) => {
+        need(fold, area);
+        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at);
+        return { drafts: [{ kind: "idea.create", idea, area, space: id, pos, title, ideaKind: kind, afterThis, ...(sampleQuestion !== undefined ? { sampleQuestion } : {}), by }, ...placeIdeas(area, moves)], result: idea };
+      });
     },
     addAreas: (areas, { ifEmpty = false, contexts } = {}) =>
       change((state, fold) => {
@@ -615,7 +628,12 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const rename: Draft[] = areaTitle !== undefined && areaNameTaken(state, areaTitle, area) === null ? [{ kind: "area.set", area, set: { title: areaTitle } }] : [];
         return { drafts: [...rename, ...drafts], result: ids };
       }),
-    moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
+    moveIdea: (idea, area, at) =>
+      change((state, fold) => {
+        need(fold, idea, area);
+        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at, idea);
+        return { drafts: [{ kind: "idea.place", idea, area, space: id, pos }, ...placeIdeas(area, moves)], result: undefined };
+      }),
     splitIdea: (idea, parts, opts) => {
       const ideas = parts.map(() => mk("i"));
       return change((state, fold) => {
@@ -624,7 +642,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const place = placeOf(state, idea);
         const source = place?.idea;
         const order = place?.area.ideas.map((i) => i.id) ?? [];
-        const slots = slotsAfter(fold, idea, order[order.indexOf(idea) + 1], parts.length);
+        const { slots, moves } = room(fold, order, order.indexOf(idea) + 1, parts.length);
         return {
           drafts: [{
             kind: "idea.split", from: idea,
@@ -632,7 +650,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
               idea: ideas[i]!, pos: slots[i]!, title: part.title, kind: part.kind ?? source?.kind ?? "concept", afterThis: part.afterThis ?? "",
               keyPoints: part.keyPoints.map((keyPoint, j) => ({ keyPoint, pos: spread(part.keyPoints.length)[j]! })),
             })),
-          }],
+          }, ...(place && place.area.id !== UNSORTED ? placeIdeas(place.area.id, moves) : [])],
           result: ideas,
           after: async () => { for (const to of ideas) await copyNote(ctx.port, home, idea, to); },
         };
@@ -656,20 +674,30 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
 
     addKeyPoint: (idea, text, { by = "learner", at } = {}) => {
       const keyPoint = mk("k");
-      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "keyPoint.create", keyPoint, idea, pos: placeAmong(fold, keyPointOrder(state, idea), at), text, by }], result: keyPoint }));
+      return change((state, fold) => {
+        need(fold, idea);
+        const { pos, moves } = placeAmong(fold, keyPointOrder(state, idea), at);
+        return { drafts: [{ kind: "keyPoint.create", keyPoint, idea, pos, text, by }, ...placeKeyPoints(idea, moves)], result: keyPoint };
+      });
     },
-    moveKeyPoint: (keyPoint, idea, at) => change((state, fold) => (need(fold, keyPoint, idea), { drafts: [{ kind: "keyPoint.place", keyPoint, idea, pos: placeAmong(fold, keyPointOrder(state, idea), at, keyPoint) }], result: undefined })),
-    addMustHave: (keyPoint, text, at) => {
+    moveKeyPoint: (keyPoint, idea, at) =>
+      change((state, fold) => {
+        need(fold, keyPoint, idea);
+        const { pos, moves } = placeAmong(fold, keyPointOrder(state, idea), at, keyPoint);
+        return { drafts: [{ kind: "keyPoint.place", keyPoint, idea, pos }, ...placeKeyPoints(idea, moves)], result: undefined };
+      }),
+    // Criteria and checklist items have no event that moves them: a new one goes after the last, which no tie can get past.
+    addMustHave: (keyPoint, text) => {
       const mustHave = mk("m");
-      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "mustHave.create", mustHave, keyPoint, pos: placeAmong(fold, findKeyPoint(state, keyPoint)?.mustHaves.map((m) => m.id) ?? [], at), text }], result: mustHave }));
+      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "mustHave.create", mustHave, keyPoint, pos: after(fold, findKeyPoint(state, keyPoint)?.mustHaves.map((m) => m.id) ?? [], 1)[0]!, text }], result: mustHave }));
     },
-    addWrong: (keyPoint, { text, why }, at) => {
+    addWrong: (keyPoint, { text, why }) => {
       const wrong = mk("w");
-      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "wrong.create", wrong, keyPoint, pos: placeAmong(fold, findKeyPoint(state, keyPoint)?.wrongs.map((w) => w.id) ?? [], at), text, why }], result: wrong }));
+      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "wrong.create", wrong, keyPoint, pos: after(fold, findKeyPoint(state, keyPoint)?.wrongs.map((w) => w.id) ?? [], 1)[0]!, text, why }], result: wrong }));
     },
-    addChecklistItem: (idea, text, at) => {
+    addChecklistItem: (idea, text) => {
       const item = mk("x");
-      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: placeAmong(fold, ideaIn(state, idea)?.checklist.map((c) => c.id) ?? [], at), text }], result: item }));
+      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: after(fold, ideaIn(state, idea)?.checklist.map((c) => c.id) ?? [], 1)[0]!, text }], result: item }));
     },
 
     setLesson: (idea, lesson) => {
