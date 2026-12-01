@@ -4,8 +4,9 @@
  *
  * Hides: that a Space's areas are opened one at a time, in a line, so each sees the ideas the one before wrote (the
  * `known` it may build on), one waiting in it showing "queued"; that an area's ideas are written in one change only
- * if the area is still there and empty (if another window opened it meanwhile, the learner is told once, `notice`),
- * with the name the reply tidied for an area the learner added (unless another area has it); that a reply with more
+ * if the area is still there and empty (if another window opened it meanwhile, the learner is told once, `notice`)
+ * and none of their names is one the Space has then (each idea's name is its own: what builds on what is said by
+ * name), with the name the reply tidied for an area the learner added (unless another area has it); that a reply with more
  * ideas than an area keeps is cut, and the learner told; and that once the ideas are written the lessons ahead are
  * told of (`areaWritten`) and bridges are proposed.
  */
@@ -99,11 +100,12 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
       if (!store.live(job)) return;
       show(job, { phase: "writing", ideas: done.ideas, error: null });
 
-      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty,
-      // and takes the tidied name only if no other area has it then (a duplicate: the area keeps the learner's). Once it is written it is
-      // the learner's, whatever follows.
+      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty
+      // and that no idea of these names came meanwhile (`unique`: the area fails, naming it, and Try again drafts around it), and takes the
+      // tidied name only if no other area has it then (a duplicate: the area keeps the learner's). Once it is written it is the learner's,
+      // whatever follows.
       const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-      const saved = await commit(() => space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks, ...(done.tidied !== null ? { areaTitle: done.tidied } : {}) }), deps.changed);
+      const saved = await commit(() => space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, unique: true, backlinks: done.backlinks, ...(done.tidied !== null ? { areaTitle: done.tidied } : {}) }), deps.changed);
       // A Space that went meanwhile has nothing to report.
       if ("refused" in saved) return show(job, { phase: "failed", ideas: [], error: saved.refused });
       if (!store.live(job)) return;

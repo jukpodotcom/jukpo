@@ -561,6 +561,44 @@ describe("opening areas in the order the learner likes", () => {
   });
 });
 
+describe("an idea's name is its own in its Space: what builds on what is said by name", () => {
+  const idea = (title: string, buildsOn: string[] = []) => ({ title, kind: "concept", afterThis: "Explain it.", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn });
+  const OPENED = JSON.stringify({ ideas: [idea("pump"), idea("Turbine", ["Pump"])] });
+
+  it("a drafted idea named like one the Space has is redrafted, never written twice, and what builds on the name builds on the Space's", async () => {
+    const w = await world((task) => (task === "area.open" ? [OPENED] : task === "area.redraft" ? ['{"ideas":[]}'] : [BRIDGES]));
+    const id = await w.record.createSpace({ title: "Power", areas: [{ title: "Water" }, { title: "Wind" }] });
+    const [water, wind] = (await w.record.space(id).state()).areas;
+    const [pump] = (await w.record.space(id).addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
+    await w.work.openArea(id, wind!.id as AreaId);
+    // The redraft was asked to replace it, naming the idea the Space has.
+    expect(w.port.models.requests.find((r) => r.task === "area.redraft")!.messages[0]!.content).toContain("already has an idea called");
+    const state = await w.record.space(id).state();
+    expect(state.areas.flatMap((a) => a.ideas.map((i) => i.title))).toEqual(["Pump", "Turbine"]);
+    expect(state.areas[1]!.ideas[0]!.buildsOn).toEqual([pump]);
+  });
+
+  it("a name the Space came to have while the ideas were drafted is refused where they are written, and nothing is", async () => {
+    let go!: () => void;
+    const gate = new Promise<void>((r) => (go = r));
+    const w = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [idea("Rotor"), idea("Turbine", ["Rotor"])] })] : [BRIDGES]));
+    const real = w.port.models.complete.bind(w.port.models);
+    w.port.models.complete = (request, onText, onStatus) => {
+      const inner = real(request, onText, onStatus);
+      return { ...inner, result: gate.then(() => inner.result) };
+    };
+    const id = await w.record.createSpace({ title: "Power", areas: [{ title: "Water" }, { title: "Wind" }] });
+    const [water, wind] = (await w.record.space(id).state()).areas;
+    const opening = w.work.openArea(id, wind!.id as AreaId);
+    while (w.port.models.requests.length === 0) await w.settle();
+    await w.record.space(id).addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
+    go();
+    await opening;
+    expect(w.work.state().opening[wind!.id]).toMatchObject({ phase: "failed", error: { code: "RECORD", message: "This Space already has an idea called “turbine”." } });
+    expect((await w.record.space(id).state()).areas[1]!.ideas).toEqual([]);
+  });
+});
+
 describe("opening several areas, and a Space that goes", () => {
   const LIGHT_ONLY = JSON.stringify({ ideas: [
     { title: "Chloroplast", kind: "concept", sampleQuestion: "Why?", keyPoints: ["Two membranes", "Thylakoids"] },

@@ -124,15 +124,15 @@ export function createDrafting(models: Models): Drafting {
       let current: { stop(): void } | null = null;
       let stopped = false;
       const result = (async () => {
-        const first = draft(IDEAS_TASK, ideasRequest(input), { about: { name: input.area.title }, preview: { of: previewIdeas, show: onPartial }, read: screenIdeas, ...thinking(onThinking) });
+        const first = draft(IDEAS_TASK, ideasRequest(input), { about: { name: input.area.title }, preview: { of: previewIdeas, show: onPartial }, read: (t) => screenIdeas(t, input.known), ...thinking(onThinking) });
         current = first;
         const screened = await first.result;
-        // One redraft for the ideas the size test refused. If it fails the refused ideas are simply dropped, but a stop is the learner's and ends it all.
+        // One redraft for the ideas the size test (or a title the Space has) refused. If it fails the refused ideas are simply dropped, but a stop is the learner's and ends it all.
         const refused = refusedOf(screened);
         let replacements: Replacements = [];
         if (refused.length > 0) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
-          const second = draft(REDRAFT_TASK, redraftRequest(input, keptOf(screened), refused), { about: { name: input.area.title }, read: screenReplacements, ...thinking(onThinking) });
+          const second = draft(REDRAFT_TASK, redraftRequest(input, keptOf(screened), refused), { about: { name: input.area.title }, read: (t) => screenReplacements(t, input.known), ...thinking(onThinking) });
           current = second;
           replacements = await second.result.catch((e: unknown) => {
             if (e instanceof ModelError && e.code === "STOPPED") throw e;
