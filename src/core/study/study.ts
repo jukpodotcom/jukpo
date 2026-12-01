@@ -84,7 +84,7 @@ import { ideaIn } from "../record/replay";
 import type { Grade, HighlightPlace, LessonRead } from "../types";
 import type { Grader } from "./grader";
 import { learnerMessage } from "../learner-message";
-import { along, lookAt, NO_TRAIL, type LessonShape } from "./plan";
+import { along, type LessonShape } from "./plan";
 import type { IdeaSession, Notice, Sit, Step } from "./session";
 import { createScreen, type Current, type Read, type Work } from "./screen";
 import { createHead } from "./head";
@@ -323,11 +323,8 @@ export function createStudy(deps: StudyDeps): Study {
       const g = await enter(space, idea, ask.sitting);
       return intent<Sat>(async (c) => {
         if (c.g !== g) return { to: "unavailable" };
-        c.w.sit = ask;
-        c.w.run = null;
         // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
-        c.w.trail = NO_TRAIL;
-        if (c.s.look) emit({ look: null });
+        screen.sitQuestion(c.g, ask);
         try {
           c.w.lesson ??= await lessonOf();
           return { to: await askNext(c) };
@@ -342,7 +339,7 @@ export function createStudy(deps: StudyDeps): Study {
       const g = await enter(space, idea, sitting);
       const c = current();
       if (g === null || !c || c.g !== g) return;
-      c.w.sit = null;
+      screen.sitLesson(c.g);
       await study.continueLesson();
     },
 
@@ -570,7 +567,7 @@ export function createStudy(deps: StudyDeps): Study {
       const dot = c?.s.plan?.groups.flatMap((g) => g.dots).find((d) => d.key === key);
       if (!c || !dot?.visitable) return;
       if (dot.state === "here") return study.back();
-      const look = lookAt(c.w.trail, key, shapeOf(c.s, c.w.lesson));
+      const look = screen.lookAt(key);
       if (!look) return;
       screen.lookTurns.moved();
       emit({ look });

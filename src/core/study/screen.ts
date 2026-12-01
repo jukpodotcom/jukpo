@@ -8,7 +8,7 @@
  * a read that finishes after the learner has left) can no longer reach the next
  * session's page: `live(g)` is false for it and `publish(g, …)` does nothing; that
  * the plan and the learner's place are worked out with every change (plan.ts)
- * from the trail the walk has left in `Work`, and so is whether the tutor is offered; that a step put on screen is a move
+ * from the trail the walk leaves (kept here, out of `Work`), and so is whether the tutor is offered; that a step put on screen is a move
  * of the question's turn (turns.ts), so no ticket to the question before it can
  * change the one after; that an answer given is still being written when the idea
  * is read again (`land`, `read`); that an intent does nothing with no idea open and
@@ -41,29 +41,40 @@ import type { LearningRecord } from "../record/record";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { LessonRead, Question } from "../types";
-import { NO_TRAIL, note, placeOf, planOf, type LessonShape, type Trail } from "./plan";
+import { lookAt, NO_TRAIL, note, placeOf, planOf, type LessonShape, type Trail } from "./plan";
 import { createRound, type Round } from "./round";
 import { createTurns, type Turns } from "./turns";
-import type { IdeaSession, Sit, Step } from "./session";
+import type { IdeaSession, Look, Sit, Step } from "./session";
 
 /** Whether the tutor is offered beside what is on screen (`IdeaSession.tutor`). */
 const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
   step.kind === "head" ? (head?.lessonKept ?? false) && lesson?.phase !== "writing"
   : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
 
-/** What a session holds that the page does not draw. */
+/**
+ * What a session holds that the page does not draw, as the modules it is made of read it. The sitting's ask is changed only here
+ * (`sitQuestion`, `sitLesson`), the round only through its own operations (round.ts).
+ */
 export interface Work {
-  gen: number; lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sit: Sit | null;
+  lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null;
+  /** The sitting's ask for its question (its points, and its reason for practice) until it asks for the lesson; null in free study. */
+  readonly sit: Sit | null;
   /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
   readonly round: Round;
+  /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
+  recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
+}
+
+/** The work as only this module keeps it: its generation, the walk's trail for the plan, and whether an intent is under way. */
+interface Kept extends Work {
+  readonly gen: number;
+  sit: Sit | null;
+  /** What the walk on screen has kept of its steps, for its plan. */
+  trail: Trail;
   /** An intent that moves the page on is under way in this session (see `once`). */
   busy: boolean;
   /** The lesson is being started (see `starting`). */
   starting: boolean;
-  /** What the walk on screen has kept of its steps, for its plan. */
-  trail: Trail;
-  /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
-  recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
 }
 
 /** The session open now: what the page draws, what it does not, and its generation. */
@@ -130,6 +141,15 @@ export interface Screen {
    * reads the draft's cards, presses Next, leaves and comes back meanwhile.
    */
   starting(run: (c: Current, release: () => void) => Promise<void>): Promise<void>;
+  /** The step of the walk on screen whose plan dot is `key`, as it can be shown again; null if it cannot be (or no idea is open). */
+  lookAt(key: string): Look | null;
+  /**
+   * A sitting's question, in the session of generation `g`: practice asks on `ask`'s points (with its reason) until the sitting asks
+   * for the lesson, and the question is a walk of its own: its plan begins again, a look over it is dropped, no run is under way.
+   */
+  sitQuestion(g: number, ask: Sit): void;
+  /** A sitting's lesson, in the session of generation `g`: practice no longer asks on the sitting's points. */
+  sitLesson(g: number): void;
 }
 
 export interface ScreenDeps {
@@ -144,7 +164,7 @@ export interface ScreenDeps {
  */
 export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: LessonRead | null) => LessonShape | null): Screen {
   let session: IdeaSession | null = null;
-  let work: Work | null = null;
+  let work: Kept | null = null;
   let gen = 0;
   const turns = createTurns();
   const lookTurns = createTurns();
@@ -286,6 +306,18 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       } finally {
         release();
       }
+    },
+    lookAt: (key) => (session && work ? lookAt(work.trail, key, shapeOf(session, work.lesson)) : null),
+    sitQuestion(g, ask) {
+      const w = work;
+      if (!w || w.gen !== g) return;
+      w.sit = ask;
+      w.run = null;
+      w.trail = NO_TRAIL;
+      if (session?.look) emit({ look: null });
+    },
+    sitLesson(g) {
+      if (work?.gen === g) work.sit = null;
     },
   };
 }
