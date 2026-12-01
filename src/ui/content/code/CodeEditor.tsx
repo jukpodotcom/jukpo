@@ -13,7 +13,7 @@
  *
  * `value` changing from outside replaces the document without calling
  * `onChange`. The code is never run, and is never shown as anything but text.
- * More than `maxLength` characters is not taken: a paste is cut at it. Its name, description and `disabled` follow the props.
+ * More than `maxLength` characters is not taken: a paste is cut to the room left, never the code already there (`keepWithin`). Its name, description and `disabled` follow the props.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab } from "@codemirror/commands";
@@ -24,6 +24,7 @@ import { drawSelection, EditorView, keymap, placeholder, type Command } from "@c
 import { classHighlighter } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
 import { useAsync } from "../../app/useAsync";
+import { keepWithin } from "./limit";
 
 const external = Annotation.define<boolean>();
 
@@ -98,8 +99,7 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
           theme,
           placeholder("Write your code here…"),
           props.current.of(propsOf(label, describedBy, disabled)),
-          // A paste that would pass the limit is cut at it (the count under the box shows the limit was met), never dropped whole.
-          EditorState.transactionFilter.of((tr) => (tr.docChanged && tr.newDoc.length > maxLength ? [tr, { changes: { from: maxLength, to: tr.newDoc.length }, sequential: true }] : tr)),
+          keepWithin(maxLength),
           keymap.of([
             { key: "Escape", run: () => ((escaped = true), true) },
             { key: "Tab", run: leaving(tab), shift: leaving(indentLess) },
