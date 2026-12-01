@@ -214,7 +214,7 @@ export type Event = { [K in Kind]: EventOf<K> }[Kind];
 /** An event before it has an envelope: what a writer says. The core adds the id, clock and device. */
 export type Draft = { [K in Kind]: { kind: K } & Infer<Bodies[K]> }[Kind];
 
-export const isStructuralKind = (kind: Kind): kind is StructuralKind => kind in STRUCTURAL;
+export const isStructuralKind = (kind: Kind): kind is StructuralKind => Object.hasOwn(STRUCTURAL, kind);
 
 export type Parsed =
   | { kind: "event"; event: Event; /** The Space whose log this line was read from, if it was read from one. */ log?: SpaceId }
@@ -231,7 +231,8 @@ export function parseLine(line: string): Parsed {
     return SKIP;
   }
   if (!envelope.check(raw)) return SKIP;
-  const body = (BODIES as Record<string, Schema<unknown>>)[raw.kind];
+  // An own property only: a kind named like one every object inherits (`constructor`) is a kind this app does not know.
+  const body = Object.hasOwn(BODIES, raw.kind) ? (BODIES as Record<string, Schema<unknown>>)[raw.kind] : undefined;
   if (!body || raw.v > CURRENT_VERSION) return { kind: "unknown", structural: raw.map === true };
   if (raw.v !== CURRENT_VERSION || !body.check(raw)) return SKIP;
   return { kind: "event", event: raw as Event };

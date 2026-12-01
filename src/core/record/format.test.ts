@@ -54,6 +54,17 @@ describe("checked", () => {
   });
 });
 
+describe("a kind this app does not know", () => {
+  const line = JSON.parse(JSON.stringify(ev({ kind: "open", idea: I1 }, { h: 5 })));
+
+  it("is unknown, never a crash, whatever its name: one an object inherits is no kind", () => {
+    for (const kind of ["notYetKnown", "constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(parseLine(JSON.stringify({ ...line, kind })), kind).toEqual({ kind: "unknown", structural: false });
+      expect(parseLine(JSON.stringify({ ...line, kind, map: true })), kind).toEqual({ kind: "unknown", structural: true });
+    }
+  });
+});
+
 describe("a tap option's side", () => {
   const option = { id: tid("o", 1), text: "x", side: "left" };
   const question = (options: object[]) =>
