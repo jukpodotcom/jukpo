@@ -16,6 +16,10 @@
  *      on macOS and Windows, `record/` inside `userData`, already the data folder.
  *   Never `userData` itself: that holds Chromium's own files.
  *
+ * The record is never the device folder nor a folder holding it, judged by real places (links followed): the
+ * record's adapter would otherwise reach the device folder's hidden files, which its own adapter keeps from the
+ * renderer. The record inside the device folder is fine. Such a folder is refused when chosen and at start.
+ *
  * Never silently a fresh record. If the learner chose a folder and it is now
  * missing (an unplugged drive) or no longer holds a record, or `settings.json`
  * does not parse or cannot be read, `preparePlaces` reports a `problem` (not
@@ -37,14 +41,16 @@
  * stays in use and `notice` says why, by a code and fixed words, never a place
  * on this computer (the raw error goes to the main process's log); a request
  * that cannot be forgotten (settings.json cannot be written) stays saved for the next start.
- * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`) before it is made, so
- * one left by a crashed move is removed at the next start by that exact place; nothing is removed for its name.
- * One that cannot be removed stays saved and is tried again at each start, which opens as usual meanwhile; no
- * move is made until it is gone.
+ * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`: its place and a random id)
+ * before it is made, and holds a file naming that id, so one left by a crashed move is removed at the next start
+ * only once it proves to be that copy: the setting alone is never proof, as it may be stale or mistaken. One that
+ * does not prove it is left alone, and forgotten. (An older version saved the place alone: that is removed only when
+ * it is named as a copy and sits where the saved move would have made one.) One that cannot be removed stays saved
+ * and is tried again at each start, which opens as usual meanwhile; no move is made until it is gone.
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
-import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { clearTemp, createRecordFiles, isReserved } from "./files";
@@ -55,7 +61,7 @@ import { isObject } from "../../core/record/schema";
 const SETTINGS = "settings.json";
 
 export interface Problem {
-  readonly code: "SETTINGS_DAMAGED" | "SETTINGS_UNREADABLE" | "RECORD_MISSING" | "NOT_A_RECORD";
+  readonly code: "SETTINGS_DAMAGED" | "SETTINGS_UNREADABLE" | "RECORD_MISSING" | "NOT_A_RECORD" | "RECORD_HOLDS_DEVICE";
   /** Safe to show the renderer: no absolute path. */
   readonly message: string;
 }
@@ -87,18 +93,32 @@ const codeOf = (e: unknown): string => {
 
 const DAMAGED: Problem = { code: "SETTINGS_DAMAGED", message: "settings.json does not parse, or says something unusable about where the record is, so Jukpo does not know where it is; it was left alone. Repair or remove that file in Jukpo's settings folder, then start again" };
 
-/** `record`, if there is one, is an object whose `path`, `next` and `staging`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
+/** `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths, and whose `staging`, if there is one, is a `Staging`: anything else is not a quiet fall back to the default place. */
 function wellFormed(settings: Settings): boolean {
   const record = settings["record"];
   if (record === undefined) return true;
   if (!isObject(record)) return false;
-  return (["path", "next", "staging"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null);
+  return (["path", "next"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null) && (record["staging"] === undefined || stagingOf(record["staging"]) !== null);
 }
 
 const recordOf = (s: Settings): Settings => (isObject(s["record"]) ? s["record"] : {});
 /** `r` without `key`; `r` itself when it has none, so a change that removes nothing writes nothing. */
 const without = (key: string) => (r: Settings): Settings => (r[key] === undefined ? r : Object.fromEntries(Object.entries(r).filter(([k]) => k !== key)));
 const absolutePath = (x: unknown): string | null => (typeof x === "string" && isAbsolute(x) ? x : null);
+
+/** The file in a copy's hidden sibling that names its id: proof that Jukpo made that folder. */
+const OWNER = ".jukpo-copy-owner";
+const COPY_ID = /^[0-9a-f]{16}$/;
+/** The hidden sibling a copy is made in, as saved: its place and id, or (saved by an older version) its place alone. */
+type Staging = { readonly path: string; readonly id: string | null };
+function stagingOf(x: unknown): Staging | null {
+  const bare = absolutePath(x);
+  if (bare) return { path: bare, id: null };
+  if (!isObject(x)) return null;
+  const path = absolutePath(x["path"]);
+  const id = x["id"];
+  return path && typeof id === "string" && COPY_ID.test(id) ? { path, id } : null;
+}
 
 /** Changes the `record` key of settings.json and nothing else; a change that returns the record it was given writes nothing. */
 async function changeRecord(device: string, change: (record: Settings) => Settings): Promise<void> {
@@ -155,10 +175,10 @@ async function locate(where: Environment): Promise<Places> {
 
   // A crashed move's copy that cannot be removed must not stop the start: it stays saved, for the next start to try
   // again, and no move is made meanwhile (a new copy would replace the one place it is saved).
-  const staging = absolutePath(recordOf(settings)["staging"]);
-  const stuck = staging && (await removeStaging(device, staging).then(() => null, (e: unknown) => e));
-  if (stuck) console.warn("A crashed move's copy could not be removed:", stuck);
   const next = absolutePath(recordOf(settings)["next"]);
+  const staging = stagingOf(recordOf(settings)["staging"]);
+  const stuck = staging && (await removeStaging(device, staging, next).then(() => null, (e: unknown) => e));
+  if (stuck) console.warn("A crashed move's copy could not be removed:", stuck);
   if (next && stuck) {
     notice = `The record was not moved yet, and is still where it was: ${codeOf(stuck)}: the copy an earlier move left could not be removed. The next start tries again`;
   } else if (next) {
@@ -176,6 +196,8 @@ async function locate(where: Environment): Promise<Places> {
     }
   }
 
+  // A place that cannot be judged (an unreadable parent) is left to the checks below and to the record's own refusal.
+  if (await holdsDevice(device, current).catch(() => false)) return { device, record: current, notice, problem: { code: "RECORD_HOLDS_DEVICE", message: "the folder chosen for the record is, or holds, Jukpo's settings folder, so it was not opened. Nothing was changed; choose the record's folder again in settings.json, or remove that file, then start again" } };
   if (saved) {
     if (!(await exists(saved))) return { device, record: saved, notice, problem: { code: "RECORD_MISSING", message: "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again" } };
     // A marker that is there but does not parse is the record's to refuse ("damaged"), in its own words.
@@ -213,6 +235,18 @@ const inside = (outer: string, p: string) => {
   const rel = relative(outer, p);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
+/** `p`'s real place, links followed; for a place not there yet, its nearest existing folder's real place with the rest added. */
+async function canonical(p: string): Promise<string> {
+  try {
+    return await realpath(p);
+  } catch (e) {
+    const parent = dirname(p);
+    if (codeOf(e) !== "ENOENT" || parent === p) throw e;
+    return join(await canonical(parent), basename(p));
+  }
+}
+/** Whether `record` is `device` or holds it, by real places: then the record's adapter would reach the device folder's hidden files. */
+const holdsDevice = async (device: string, record: string) => inside(await canonical(record), await canonical(device));
 
 /** Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a copy against its original. */
 async function signature(dir: string, base = dir): Promise<string[]> {
@@ -228,32 +262,59 @@ async function signature(dir: string, base = dir): Promise<string[]> {
 
 /**
  * Copies `from` to `to` (empty or missing) through a hidden sibling, checked against the original, so `to` is whole or
- * untouched. The sibling is saved as `record.staging` before it is made and removed, with the key, however the copy
- * ends; a crash in between leaves it for the next start to remove by that exact place.
+ * untouched. The sibling is saved as `record.staging` before it is made, made new (never a folder already there), and
+ * given its `OWNER` file before anything is copied in; it is removed, with the key, however the copy ends. A crash in
+ * between leaves it for the next start to remove once it proves to be this copy.
  */
 async function copyInto(device: string, from: string, to: string): Promise<void> {
   await mkdir(dirname(to), { recursive: true });
-  const staging = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
+  const id = randomBytes(8).toString("hex");
+  const staging: Staging = { path: join(dirname(to), `.${basename(to)}.copy-${id}`), id };
   await changeRecord(device, (record) => ({ ...record, staging }));
   try {
-    await cp(from, staging, { recursive: true, filter: (src) => !isReserved(relative(from, src)) });
-    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(staging))) throw new Safe("EMISMATCH: the copy does not match the original");
+    await mkdir(staging.path);
+    await writeFile(join(staging.path, OWNER), id, { flag: "wx" });
+    await cp(from, staging.path, { recursive: true, filter: (src) => !isReserved(relative(from, src)) });
+    const copied = (await signature(staging.path)).filter((entry) => !entry.startsWith(`${OWNER}:`));
+    if (JSON.stringify(await signature(from)) !== JSON.stringify(copied)) throw new Safe("EMISMATCH: the copy does not match the original");
     if (await exists(to)) await rmdir(to); // empty, so this cannot lose anything
-    await rename(staging, to);
+    await rename(staging.path, to);
+    await rm(join(to, OWNER), { force: true });
   } finally {
-    await removeStaging(device, staging);
+    await removeStaging(device, staging, null);
   }
 }
 
-/** Removes the hidden sibling a copy was made in (already gone once renamed into place), then forgets it. */
-async function removeStaging(device: string, staging: string): Promise<void> {
-  await rm(staging, { recursive: true, force: true });
+/**
+ * Removes the hidden sibling a copy was made in (already gone once renamed into place) if it proves to be one Jukpo
+ * made, then forgets it. A folder that does not prove it is left as it is: a stale or mistaken setting never removes
+ * anything. With an id, the proof is its name and the `OWNER` file in it naming that id; saved by an older version
+ * (no id), its name and a place beside where the move to `next` would have made the record (`next` or `next/Jukpo`).
+ */
+async function removeStaging(device: string, staging: Staging, next: string | null): Promise<void> {
+  if (await ownStaging(staging, next)) await rm(staging.path, { recursive: true, force: true });
+  else console.warn("A folder saved as a crashed move's copy is not one Jukpo made, so it is left alone:", staging.path);
   await changeRecord(device, without("staging"));
+}
+
+async function ownStaging({ path, id }: Staging, next: string | null): Promise<boolean> {
+  const name = basename(path);
+  if (id === null) {
+    const besideTarget = next !== null && [resolve(next), dirname(resolve(next))].includes(dirname(path));
+    if (!besideTarget || !/^\..+\.copy-[0-9a-f]{8}$/.test(name)) return false;
+  } else if (!name.startsWith(".") || !name.endsWith(`.copy-${id}`)) return false;
+  const folder = await lstat(path).catch((e: unknown) => (codeOf(e) === "ENOENT" ? null : Promise.reject(e)));
+  if (folder === null) return true; // nothing there to remove
+  if (!folder.isDirectory()) return false;
+  if (id === null) return true;
+  const owner = join(path, OWNER);
+  const proof = await lstat(owner).catch(() => null);
+  return proof !== null && proof.isFile() && (await readFile(owner, "utf8")) === id;
 }
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  /** EOCCUPIED, EDAMAGED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
+  /** EOCCUPIED, EDAMAGED, ENOTHING, ENESTED or EDEVICE; or the filesystem's code (EACCES, …) when a folder cannot be read. */
   readonly code: string;
   readonly message: string;
 }
@@ -270,25 +331,26 @@ export type MovePlan = { readonly kind: "use"; readonly where: string } | { read
  * marker does not parse is refused, never used, so the switch saved at start
  * is never to a record that will not open. A copy is refused when `Jukpo/`
  * holds other files, when there is no sound record to copy, when the two
- * folders contain each other, or when a folder cannot be read (by the
+ * folders contain each other, when the folder is or holds `device` (EDEVICE), or when a folder cannot be read (by the
  * filesystem's code, or ESCAPE for a marker that is a link, which the record's
  * port would refuse; nothing thrown names a place).
  */
-export async function planRecordMove(current: string, chosen: string): Promise<MovePlan> {
+export async function planRecordMove(device: string, current: string, chosen: string): Promise<MovePlan> {
   try {
-    return await plan(current, chosen);
+    return await plan(device, current, chosen);
   } catch (e) {
     console.warn("A record folder could not be read:", e);
     return { kind: "refuse", where: resolve(chosen), code: codeOf(e), message: "a folder could not be read" };
   }
 }
 
-async function plan(current: string, chosen: string): Promise<MovePlan> {
+async function plan(device: string, current: string, chosen: string): Promise<MovePlan> {
   const picked = resolve(chosen);
   const pickedMarker = await markerOf(picked);
   const intoJukpo = pickedMarker === "none" && !(await isEmptyOrMissing(picked));
   const where = intoJukpo ? join(picked, "Jukpo") : picked;
   const refuse = (code: string, message: string): MovePlan => ({ kind: "refuse", where, code, message });
+  if (await holdsDevice(device, where)) return refuse("EDEVICE", "the folder is, or holds, Jukpo's settings folder");
   const marker = intoJukpo ? await markerOf(where) : pickedMarker;
   if (marker === "record") return { kind: "use", where };
   if (marker === "damaged") return refuse("EDAMAGED", `the folder's ${RECORD_MARKER} does not parse (has it finished syncing?), so it cannot be used`);
@@ -304,7 +366,7 @@ async function plan(current: string, chosen: string): Promise<MovePlan> {
 
 /** Makes `chosen` the record by `planRecordMove`, planned again now, just before writing. Returns the folder to use. */
 async function moveRecord(device: string, current: string, chosen: string): Promise<string> {
-  const planned = await planRecordMove(current, chosen);
+  const planned = await planRecordMove(device, current, chosen);
   if (planned.kind === "refuse") throw new Safe(`${planned.code}: ${planned.message}`);
   if (planned.kind === "copy") await copyInto(device, resolve(current), planned.where);
   return planned.where;

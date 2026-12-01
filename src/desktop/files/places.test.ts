@@ -177,7 +177,7 @@ describe("moving the record happens at start, before anything opens", () => {
     const synced = join(root, "Dropbox");
     await mkdir(synced);
     await writeFile(join(synced, "jukpo-record.json"), "{}");
-    expect(await planRecordMove(current(), synced)).toMatchObject({ kind: "refuse", code: "EDAMAGED" });
+    expect(await planRecordMove(userData, current(), synced)).toMatchObject({ kind: "refuse", code: "EDAMAGED" });
     const places = await move(synced);
     expect(places).toMatchObject({ record: current(), problem: null });
     expect(places.notice).toMatch(/EDAMAGED/);
@@ -190,10 +190,34 @@ describe("moving the record happens at start, before anything opens", () => {
     await mkdir(synced);
     await writeFile(join(root, "elsewhere.json"), MARKER);
     await symlink(join(root, "elsewhere.json"), join(synced, "jukpo-record.json"));
-    expect(await planRecordMove(current(), synced)).toMatchObject({ kind: "refuse", code: "ESCAPE" });
+    expect(await planRecordMove(userData, current(), synced)).toMatchObject({ kind: "refuse", code: "ESCAPE" });
     const places = await move(synced);
     expect(places).toMatchObject({ record: current(), problem: null });
     expect(places.notice).toMatch(/ESCAPE/);
+  });
+
+  it("refuses a folder that is or holds the device folder, by its real place, but takes one inside it", async () => {
+    await writeFile(join(root, "jukpo-record.json"), MARKER);
+    await symlink(root, join(current(), "link"));
+    for (const chosen of [root, join(current(), "link")]) expect(await planRecordMove(userData, current(), chosen), chosen).toMatchObject({ kind: "refuse", code: "EDEVICE" });
+    await writeFile(join(userData, "jukpo-record.json"), MARKER);
+    expect(await planRecordMove(userData, current(), userData)).toMatchObject({ kind: "refuse", code: "EDEVICE" });
+    expect(await planRecordMove(userData, current(), join(userData, "record"))).toMatchObject({ kind: "copy", where: join(userData, "record") });
+    const places = await move(root);
+    expect(places).toMatchObject({ record: current(), problem: null });
+    expect(places.notice).toMatch(/EDEVICE/);
+  });
+
+  it("refuses to start on a saved record that is or holds the device folder, by its real place", async () => {
+    await writeFile(join(root, "jukpo-record.json"), MARKER);
+    await symlink(userData, join(current(), "link"));
+    await writeFile(join(userData, "jukpo-record.json"), MARKER);
+    for (const path of [root, userData, join(current(), "link")]) {
+      await settings({ format: 1, record: { path } });
+      const places = await at({});
+      expect(places.problem?.code, path).toBe("RECORD_HOLDS_DEVICE");
+      expect(places.problem?.message).not.toContain(root);
+    }
   });
 
   it("refuses a copy whose text no longer matches the original, even at the same length", async () => {
@@ -306,28 +330,57 @@ describe("moving the record happens at start, before anything opens", () => {
   });
 
   it("a crashed copy is removed even when no move is asked for any more", async () => {
-    const crashed = join(root, ".new.copy-0a1b2c3d");
+    const crashed = join(root, ".new.copy-0123456789abcdef");
     await mkdir(crashed);
-    await settings({ format: 1, record: { path: current(), staging: crashed } });
+    await writeFile(join(crashed, ".jukpo-copy-owner"), "0123456789abcdef");
+    await settings({ format: 1, record: { path: current(), staging: { path: crashed, id: "0123456789abcdef" } } });
     expect(await at({})).toMatchObject({ record: current(), problem: null, notice: null });
     await expect(readdir(crashed)).rejects.toThrow();
     expect((await saved()).record).toEqual({ path: current() });
   });
 
+  it("never removes a folder a stale or mistaken staging setting names without proof it is a copy Jukpo made; it is forgotten", async () => {
+    const precious = join(root, "Photos");
+    await mkdir(precious);
+    await writeFile(join(precious, "cat.jpg"), "keep");
+    const owned = join(root, ".new.copy-0123456789abcdef");
+    await mkdir(owned);
+    await writeFile(join(owned, ".jukpo-copy-owner"), "ffffffffffffffff");
+    const elsewhere = join(root, "Documents", ".Jukpo.copy-0a1b2c3d");
+    await mkdir(elsewhere, { recursive: true });
+    for (const staging of [precious, { path: precious, id: "0123456789abcdef" }, { path: owned, id: "0123456789abcdef" }, elsewhere]) {
+      await settings({ format: 1, record: { path: current(), next: join(root, "Elsewhere"), staging } });
+      expect((await at({})).problem, JSON.stringify(staging)).toBeNull();
+      expect((await saved()).record).toEqual({ path: join(root, "Elsewhere") });
+    }
+    expect(await readFile(join(precious, "cat.jpg"), "utf8")).toBe("keep");
+    expect(await readdir(owned)).toEqual([".jukpo-copy-owner"]);
+    expect(await readdir(join(root, "Documents"))).toEqual([".Jukpo.copy-0a1b2c3d"]);
+  });
+
+  it("a staging setting that is neither an absolute path nor a path with an id is damaged settings", async () => {
+    for (const staging of ["rel", { path: "rel", id: "0123456789abcdef" }, { path: join(root, "x"), id: "../x" }, 5]) {
+      await settings({ format: 1, record: { path: current(), staging } });
+      expect((await at({})).problem?.code, JSON.stringify(staging)).toBe("SETTINGS_DAMAGED");
+    }
+  });
+
   // A folder whose parent may not be written is a POSIX mode: Windows ignores it, and root may remove anything.
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a crashed copy that cannot be removed does not stop the start: it stays saved, and no move is made until it is gone", async () => {
     const locked = join(root, "locked");
-    const crashed = join(locked, ".new.copy-0a1b2c3d");
+    const crashed = join(locked, ".new.copy-0123456789abcdef");
     await mkdir(crashed, { recursive: true });
+    await writeFile(join(crashed, ".jukpo-copy-owner"), "0123456789abcdef");
+    const staging = { path: crashed, id: "0123456789abcdef" };
     const next = join(root, "new");
-    await settings({ format: 1, record: { path: current(), next, staging: crashed } });
+    await settings({ format: 1, record: { path: current(), next, staging } });
     await chmod(locked, 0o500);
     try {
       const places = await at({});
       expect(places).toMatchObject({ record: current(), problem: null });
       expect(places.notice).toMatch(/EACCES/);
       expect(places.notice).not.toContain(root);
-      expect((await saved()).record).toEqual({ path: current(), next, staging: crashed });
+      expect((await saved()).record).toEqual({ path: current(), next, staging });
       await expect(readdir(next)).rejects.toThrow();
     } finally {
       await chmod(locked, 0o755);
