@@ -337,7 +337,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   let lastToken: string | null = null;
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({
-    models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
+    modelWork: models.work, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
     // A lesson cache that cannot be read starts empty: what it kept is only a guess at what to prepare.
     memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
   });
@@ -364,7 +364,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       setSidebar(withFolders(state.sidebar, (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
     },
   });
-  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
+  const spaceWork = createSpaceWork({ models, modelWork: models.work, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     // A read that fails leaves the screens as they were; the next change reads again.

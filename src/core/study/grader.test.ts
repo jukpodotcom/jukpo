@@ -108,7 +108,7 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     const w = await gradingWorld();
     generous(w);
     const g = grader(w);
-    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
     await w.answer("word word one", w.question, 1);
     await g.flush(w.space);
     expect(await gradesOf(w)).toEqual([1]);
@@ -117,7 +117,7 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     expect(await gradesOf(w)).toEqual([1, 1]);
     expect(w.port.models.requests).toHaveLength(2);
     // Every grading call was asked for.
-    expect(w.models.activity.view().recent.filter((c) => c.task === "answer.grade").map((c) => c.asked)).toEqual([true, true]);
+    expect(w.models.work.activity.view().recent.filter((c) => c.task === "answer.grade").map((c) => c.asked)).toEqual([true, true]);
   });
   it("a flush grades what is waiting, short of a full batch", async () => {
     const w = await gradingWorld();
@@ -220,7 +220,7 @@ describe("an answer and a flush at the same time", () => {
     const flush = g.flush();
     await hold.reached;
     const answered = g.answered(w.space, attempt);
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     hold.release();
     await Promise.all([flush, answered]);
     expect(learnersAsked(w)).toEqual(["old old answer"]);
@@ -627,7 +627,7 @@ it("a flush's grading is asked for, and holds back no other Space's work", async
   const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
   try {
     await settle();
-    const view = w.models.activity.view();
+    const view = w.models.work.activity.view();
     expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(true);
     expect(view.queued).toEqual([]);
     expect(w.port.models.requests.some((r) => r.model.provider === "codex")).toBe(true);

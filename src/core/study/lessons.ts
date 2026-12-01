@@ -34,7 +34,8 @@
  * regeneration that follows it, or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { NEAR, type Models } from "../models/models";
+import { NEAR } from "../models/models";
+import type { ModelWork } from "../models/model-work";
 import { workError, type Refusals, type WorkError } from "../learner-message";
 import { ideasFrom, type Place } from "../learning";
 import { DAY_MS } from "../learning/schedule";
@@ -159,7 +160,7 @@ export interface LessonReport {
 export type ReportAnswer = "replace" | "rewrite" | "capped" | "none";
 
 interface LessonsDeps {
-  models: Models;
+  modelWork: ModelWork;
   teaching: Teacher;
   record(): LearningRecord | null;
   rules(): Rules;
@@ -228,7 +229,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
   /** Whether Prepare ahead is on: the one reading of the setting, which work prepared ahead waits for (asked-for work never does). */
-  const aheadOn = async (): Promise<boolean> => (await deps.models.workSettings()).prepareAhead;
+  const aheadOn = async (): Promise<boolean> => (await deps.modelWork.settings()).prepareAhead;
 
   /** Runs `work` on its own, remembered so `idle` can wait for it; it never throws. */
   const detach = (work: Promise<void>): void => {
@@ -250,7 +251,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const spaceShown = (space: SpaceId) => shown === undefined || shown === space;
   const openedHere = (space: SpaceId) => shown === undefined || opened.has(space);
   const distance = (space: SpaceId, idea: IdeaId) => (!spaceShown(space) ? NEAR.elsewhere : onScreen(idea) ? NEAR.idea : NEAR.space);
-  const pump = () => deps.models.refreshWork();
+  const pump = () => deps.modelWork.refresh();
   const workOf = (space: SpaceId, idea: IdeaId, asked: () => boolean, stopped: () => boolean = () => false, onCall?: (stop: () => void) => void): Work => ({ asked, distance: () => distance(space, idea), stopped, ...(onCall ? { onCall } : {}) });
 
   const setState = (job: Job, change: Partial<LessonState>) => {
@@ -276,7 +277,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       })(),
     );
   const upkeep = createUpkeep({
-    models: deps.models,
+    modelWork: deps.modelWork,
     teaching: deps.teaching,
     rules: deps.rules,
     now: deps.now,
@@ -360,7 +361,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       work: workOf(space, idea, () => job.asked, () => job.stopped, (stop) => (job.stop = stop)),
     };
     jobs.set(idea, job);
-    const release = deps.models.reserveWork(job.work);
+    const release = deps.modelWork.reserve(job.work);
     notify();
     job.done = (async () => {
       try {
@@ -518,7 +519,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   // Prepare ahead turned on (or the first word of the settings): what was skipped while it was off is settled in every Space
   // opened this session, the one on screen first. Any other change to the settings only looks again at the one on screen.
   let wasOn: boolean | undefined;
-  deps.models.onWorkSettings((settings) => {
+  deps.modelWork.onSettings((settings) => {
     const turnedOn = settings.prepareAhead && wasOn !== true;
     wasOn = settings.prepareAhead;
     if (!settings.prepareAhead) return;

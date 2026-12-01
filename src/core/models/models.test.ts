@@ -243,7 +243,7 @@ describe("a refused reply", () => {
     await models.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
     expect(await refusal("idea.lesson")).toMatch(/moved to another model.*may be why/);
     // A refusal is the task's: the call itself was answered.
-    expect(models.activity.view().recent[0]?.outcome).toEqual({ kind: "done" });
+    expect(models.work.activity.view().recent[0]?.outcome).toEqual({ kind: "done" });
   });
 
   it("a redraft is sent with the area draft's instructions, and has none of its own", async () => {
@@ -341,19 +341,19 @@ describe("model call admission", () => {
     const ends: ((text: string) => void)[] = [];
     port.models.complete = () => ({ result: new Promise<string>((yes) => ends.push(yes)), stop: () => undefined });
     const models = createModels(port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
     const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
     const lesson = models.ask("idea.lesson", prompt, user, { about: { name: "Vnodes" }, work: { asked: () => false, distance: () => NEAR.space } });
     const refill = models.ask("bank.refill", prompt, user, { about: { name: "Slow pushing a wave", space: "s2" as SpaceId, idea: "i2" as IdeaId }, work: { asked: () => false, distance: () => NEAR.elsewhere } });
     await tick();
     // One slot is the learner's: the lesson runs, prepared ahead; the other Space's top-up waits.
-    expect(models.activity.view().running.map((c) => [c.line, c.asked])).toEqual([["Writing the lesson for Vnodes", false]]);
-    expect(models.activity.view().queued).toEqual([{ task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s2", idea: "i2" }, asked: false }]);
+    expect(models.work.activity.view().running.map((c) => [c.line, c.asked])).toEqual([["Writing the lesson for Vnodes", false]]);
+    expect(models.work.activity.view().queued).toEqual([{ task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s2", idea: "i2" }, asked: false }]);
     ends[0]!("done");
     await lesson.result.catch(() => undefined);
     await tick();
-    expect(models.activity.view().queued).toEqual([]);
-    expect(models.activity.view().running.map((c) => c.line)).toEqual(["Topping up questions for Slow pushing a wave"]);
+    expect(models.work.activity.view().queued).toEqual([]);
+    expect(models.work.activity.view().running.map((c) => c.line)).toEqual(["Topping up questions for Slow pushing a wave"]);
     refill.stop();
   });
 
@@ -375,23 +375,23 @@ describe("model call admission", () => {
     const promoted = models.ask("idea.lesson", prompt, user, { work: { asked: () => asked, distance: () => NEAR.space } });
     const ahead = models.ask("idea.bank", prompt, user, { work: { asked: () => false, distance: () => NEAR.space } });
     await tick();
-    expect(models.activity.view().running.map((c) => c.asked)).toEqual([false, false]);
+    expect(models.work.activity.view().running.map((c) => c.asked)).toEqual([false, false]);
     asked = true;
-    models.refreshWork();
-    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    models.work.refresh();
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
     await tick();
     expect(calls.map((c) => c.stopped)).toEqual([false, false]);
-    expect(models.activity.view().running.map((c) => c.asked)).toEqual([true, false]);
+    expect(models.work.activity.view().running.map((c) => c.asked)).toEqual([true, false]);
     // A third call prepared ahead does not start while it is off, and is not listed as waiting.
     const later = models.ask("bank.refill", prompt, user, { work: { asked: () => false, distance: () => NEAR.space } });
     await tick();
     expect(calls).toHaveLength(2);
-    expect(models.activity.view().queued).toEqual([]);
+    expect(models.work.activity.view().queued).toEqual([]);
     calls[0]!.resolve("asked");
     calls[1]!.resolve("ahead");
     expect((await promoted.result).value).toBe("asked");
     expect((await ahead.result).value).toBe("ahead");
-    expect(models.activity.view().recent.map((c) => c.outcome?.kind)).toEqual(["done", "done"]);
+    expect(models.work.activity.view().recent.map((c) => c.outcome?.kind)).toEqual(["done", "done"]);
     later.stop();
   });
 });

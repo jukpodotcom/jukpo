@@ -22,8 +22,8 @@ async function world() {
   const models = createModels(port.models, TASKS);
   // Every progress the feed shows for each task's running call, in order, once per change.
   const seen = new Map<string, string[]>();
-  models.activity.subscribe(() => {
-    for (const call of models.activity.view().running) {
+  models.work.activity.subscribe(() => {
+    for (const call of models.work.activity.view().running) {
       const list = seen.get(call.task) ?? [];
       if (list.at(-1) !== key(call.progress)) list.push(key(call.progress));
       seen.set(call.task, list);
@@ -47,7 +47,7 @@ describe("a lesson call's progress in the model work feed", () => {
     expect(w.seen.get("idea.lesson")).toEqual(["none", ...page]);
     // The guess before the count is known is about one card per key point; the last card is never whole while it streams.
     expect(page).toEqual(["0 of 3", "1 of 3", "2 of 3"]);
-    expect(w.models.activity.view().running).toEqual([]);
+    expect(w.models.work.activity.view().running).toEqual([]);
   });
 
   it("is null for every other task", async () => {

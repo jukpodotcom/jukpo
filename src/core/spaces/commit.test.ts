@@ -33,7 +33,7 @@ async function world(script: (request: CompleteRequest) => readonly string[] | E
   const record = await openRecord(port);
   let unreadable = false;
   const work = createSpaceWork({
-    models, drafting: createDrafting(models), random: port.random, record: () => record,
+    models, modelWork: models.work, drafting: createDrafting(models), random: port.random, record: () => record,
     changed: async () => {
       if (unreadable) throw new Error("EACCES: permission denied, scandir '/home/someone/record/spaces'");
     },

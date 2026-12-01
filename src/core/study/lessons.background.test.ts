@@ -77,9 +77,9 @@ async function world(options: Options = {}) {
   };
   const record = await openRecord(port);
   const models = createModels(port.models, TASKS);
-  await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+  await models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
   let changes = 0;
-  const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
+  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
   const lessons = make();
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);
@@ -125,12 +125,12 @@ const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
 it("a lesson rewritten for a split does not run with Background work off, and is written once it is on", async () => {
   const w = await world();
   const idea = await w.idea("A");
-  await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+  await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
   w.lessons.show(w.sid);
   w.lessons.focus(idea);
   await w.lessons.regenerate(w.sid, idea);
   expect(tasks(w.calls)).toEqual([]);
-  await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+  await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
   await w.lessons.settle(w.sid);
   await w.lessons.idle();
   expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(1);
@@ -141,7 +141,7 @@ it("a report on the lesson does not rewrite it with Background work off", async 
   const idea = await w.idea("A");
   w.lessons.show(w.sid);
   w.lessons.focus(idea);
-  await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+  await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
   await w.lessons.ensure(w.sid, idea);
   const before = tasks(w.calls).filter((t) => t === LESSON_TASK).length;
   await w.space.report({ what: "error", idea });

@@ -5,13 +5,13 @@
  * each asked for by the learner or prepared ahead. One source for
  * the status bar and its list, and the one place a call is put in words.
  *
- * Fed from one place: `models.ts` tells it of each call as it starts (with the
+ * Fed from one place: `model-work.ts` tells it of each call as it starts (with the
  * words its task's row gives, `CallWords`, and whether it was asked for), the
  * model chosen, each status the provider sends, how far the reply is when its
  * caller can say (`progress`), the moment work prepared ahead is asked for, and
  * the end. The callers only say what a call is for
  * (`About`: a name, and the idea it belongs to if any); the queue is read from
- * whoever keeps one (`watchQueue`: models.ts, over the scheduler), with the
+ * whoever keeps one (`watchQueue`: model-work.ts, over the scheduler), with the
  * same words. It knows no task: each task's words are in its row (tasks.ts),
  * so a new task changes nothing here.
  *
@@ -95,7 +95,7 @@ export interface ActivityView {
   readonly recent: readonly ModelCall[];
 }
 
-/** What `models.ts` says of one call. */
+/** What `model-work.ts` says of one call. */
 export interface CallTrack {
   chose(model: ModelChoice, tier: Tier | null): void;
   status(status: ModelStatus): void;
@@ -106,9 +106,14 @@ export interface CallTrack {
   end(outcome: CallEnd): void;
 }
 
-export interface Activity {
+/** The feed as it is read (the status bar): what it shows, and when that changed. */
+export interface ActivityFeed {
   view(): ActivityView;
   subscribe(listener: () => void): () => void;
+}
+
+/** The feed, and how it is fed (model-work.ts only). */
+export interface Activity extends ActivityFeed {
   /** A call starts; `words` are its task's; `asked`: the learner asked for it (false: prepared ahead). */
   begin(task: TaskId | "diagnostics", words: CallWords, about: About | undefined, asked: boolean): CallTrack;
   /** Where the calls waiting for a turn are read, and how to hear that they may have changed. */

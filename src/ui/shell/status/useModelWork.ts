@@ -1,6 +1,6 @@
 /**
  * What the activity pill and the Usage popover read: the core's feed
- * (`core.models.activity`), a clock that ticks only while something shows it,
+ * (`core.models.work.activity`), a clock that ticks only while something shows it,
  * the providers in use and their names, and the plan usage. Every fact is the
  * core's; this file only decides when to ask again.
  *
@@ -14,7 +14,7 @@ import { core, modelSettings } from "../../app/core";
 import { useAsync } from "../../app/useAsync";
 export { useNow } from "../../app/now";
 
-const activity = core.models.activity;
+const activity = core.models.work.activity;
 
 /** The feed, as it changes. */
 export function useActivity(): ActivityView {

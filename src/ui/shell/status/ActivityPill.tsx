@@ -51,7 +51,7 @@ import { useSystemReducesMotion } from "../../app/systemMotion";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 import { ago, duration, useActivity, useInUse, useNow } from "./useModelWork";
 
-const activity = core.models.activity;
+const activity = core.models.work.activity;
 
 /** How far the window's notices rise while the pill shows, so they sit above it. */
 const PILL_SPACE = "52px";

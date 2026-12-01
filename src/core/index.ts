@@ -12,7 +12,6 @@
  */
 import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
-import { createActivity } from "./models/activity";
 import { TASKS } from "./tasks";
 import { taskModelMenu as taskModelMenuOf, taskRows as taskRowsOf } from "./models/customize";
 import type { ProviderStatus, Tiers } from "./port";
@@ -35,7 +34,7 @@ export const taskRows = (statuses: readonly ProviderStatus[] | null, tiers: Tier
 export const taskModelMenu = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId) => taskModelMenuOf(TASKS, statuses, tiers, task);
 
 export function createCore(port: Port): Core {
-  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, createActivity(port.clock)) };
+  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, port.clock) };
 }
 
 // Identifiers and the record's plain value types.
