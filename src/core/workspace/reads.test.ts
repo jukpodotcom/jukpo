@@ -90,21 +90,21 @@ const tick = (port: FakePort) => (port.time.now += 60_000);
 
 const home = async (w: Workspace) => {
   await w.refresh();
-  await w.readHome();
+  await w.pages.home();
 };
 const spacePage = async (w: Workspace, id: SpaceId) => {
   await w.refresh();
-  await Promise.all([w.readSpace(id), w.readActivity(id), w.sittings.chosen(id)]);
+  await Promise.all([w.pages.space(id), w.pages.activity(id), w.sittings.chosen(id)]);
 };
 const search = async (w: Workspace) => {
   await w.refresh();
-  await Promise.all([w.readHome(), w.searchIndex(), w.searchNotes()]);
+  await Promise.all([w.pages.home(), w.pages.search(), w.pages.searchNotes()]);
 };
 /** All notes: the Spaces from the reading, and every Space's notebook read again with the refresh (notes are files the token does not cover). */
 const notesPage = async (w: Workspace, ids: readonly SpaceId[]) => {
   for (const id of ids) w.notebook(id);
   await w.refresh();
-  await w.readNotesPage();
+  await w.pages.notes();
 };
 
 /**
@@ -149,11 +149,11 @@ describe("one refresh reads each Space once", () => {
     const other = fakePort({}, { record: port.record, now: port.time.now, seed: 2, machine: "machine-2" });
     const theirs = await openRecord(other);
     await theirs.space(ids[3]!).set(ids[3]!, { title: "Renamed elsewhere" });
-    expect((await w.readHome()).spaces.some((s) => s.state.title === "Renamed elsewhere")).toBe(false);
-    let drawn: Awaited<ReturnType<Workspace["readHome"]>> | null = null;
+    expect((await w.pages.home()).spaces.some((s) => s.state.title === "Renamed elsewhere")).toBe(false);
+    let drawn: Awaited<ReturnType<Workspace["pages"]["home"]>> | null = null;
     const count = await counted(port, async () => {
       await w.refresh();
-      drawn = await w.readHome();
+      drawn = await w.pages.home();
     });
     expect(drawn!.spaces.find((s) => s.entry.id === ids[3])).toMatchObject({ entry: { title: "Renamed elsewhere" }, state: { title: "Renamed elsewhere" } });
     expect(w.snapshot().spaces.find((s) => s.id === ids[3])?.title).toBe("Renamed elsewhere");
@@ -193,8 +193,8 @@ describe("one refresh reads each Space once", () => {
     const held = holdListing(port);
     const renamed = w.renameSpace(ids[1]!, "Renamed here");
     await held.reached;
-    const onPage = await counted(port, async () => expect((await w.readSpace(ids[1]!))?.state.title).toBe("Renamed here"));
-    const onHome = await counted(port, async () => expect((await w.readHome()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"));
+    const onPage = await counted(port, async () => expect((await w.pages.space(ids[1]!))?.state.title).toBe("Renamed here"));
+    const onHome = await counted(port, async () => expect((await w.pages.home()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"));
     // Nothing is read from disk for it; Home's grid works out the renamed Space's days again (its logs changed): its log folder,
     // the folder of the device that made it, which is this one (reopened, it keeps its id), and its one file.
     expect({ onPage, onHome }).toEqual({ onPage: { spaceReads: 0, lists: 0, readTexts: 0 }, onHome: { spaceReads: 1, lists: 2, readTexts: 1 } });
@@ -213,7 +213,7 @@ describe("one refresh reads each Space once", () => {
     const held = holdListing(port);
     const starting = w.start();
     await held.reached;
-    const count = await counted(port, () => Promise.all([w.readHome(), w.readActivity(ids[0]!), w.readHome()]));
+    const count = await counted(port, () => Promise.all([w.pages.home(), w.pages.activity(ids[0]!), w.pages.home()]));
     // One reading for them all: each Space once (its one file read), and once more for its activity's days, worked out the first
     // time they are asked; the marker read once.
     expect(count).toEqual({ spaceReads: 40, lists: 84, readTexts: 41 });

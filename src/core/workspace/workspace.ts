@@ -4,7 +4,7 @@
  * window shows and reading it again (listing), the device files the window
  * remembers (device-writes), the sidebar as the window keeps it (sidebar), the
  * Archive and its Undo (archive), moving the window and the sessions a page is
- * (navigation), the route and where it goes when its Space is gone (route),
+ * (navigation), what each page and the search read (pages), the route and where it goes when its Space is gone (route),
  * where the learner was in each Space this session (places), and where the
  * window finds itself again at launch (reopen). The window always starts on
  * Home.
@@ -66,77 +66,35 @@ import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { dayOf } from "../record/calendar";
-import type { ActivityDay, HistoryEntry } from "../record/history";
 import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
 import { createLessonWork } from "../study/lesson-work";
 import { createLessons, type Lessons } from "../study/lessons";
 import { createTeaching } from "../teaching";
 import { createGrader } from "../study/grader";
-import { createSplits, type Offer, type SplitsApi } from "../spaces/splits";
+import { createSplits, type SplitsApi } from "../spaces/splits";
 import { createStudy, type Study } from "../study/study";
 import { createSittings, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
 import type { BridgeChange, SpaceChange } from "../types";
-import type { SpaceState } from "../record/replay";
-import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
 import type { BridgeId, EventId, IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
-import type { BridgeView, Reading, SpaceBridge, SpaceEntry } from "../record/record";
+import type { SpaceEntry } from "../record/record";
 import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
 import { spaceIn } from "./route";
-import { searchItems, type SearchItem } from "../spaces/search";
 import { orderSpaces } from "../sidebar/order";
-import { DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows } from "../sidebar/store";
+import { DEFAULT_SIDEBAR, parseSidebar, rows } from "../sidebar/store";
 import type { Port } from "../port";
 import { archivedOf, createArchive, type Archive } from "./archive";
 import { createDeviceWrites } from "./device-writes";
+import { createPages, type Pages } from "./pages";
 import { createNavigation, type Navigation } from "./navigation";
 import { createSidebar, type SidebarEdits } from "./sidebar";
 import { createListing, type Shown } from "./listing";
 import { createWindowState, type Parts, type Snapshot } from "./state";
 
-/** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
-export interface SpaceView {
-  readonly state: SpaceState;
-  /** How its ideas stand as of the minute it was read (learning/). */
-  readonly learning: SpaceLearning;
-  readonly bridges: readonly SpaceBridge[];
-  /** Splits and merges the Space is offered now (offers dismissed in the last 30 days left out); see splits.ts. */
-  readonly offers: readonly Offer[];
-}
-
-/** A live Space as Home and All notes read it: its entry, its state, and how its ideas stand as of the minute it was read (learning/). */
-export interface SpaceRead {
-  readonly entry: SpaceEntry;
-  readonly state: SpaceState;
-  readonly learning: SpaceLearning;
-}
-
-/** Home: every live Space, the one most recently worked in first, with the bridges and the days that had answers or changes. */
-export interface HomeView {
-  readonly spaces: readonly SpaceRead[];
-  readonly bridges: readonly BridgeView[];
-  readonly activity: readonly ActivityDay[];
-  /** Today, for the person using it: "2026-11-22". */
-  readonly today: string;
-}
-
-/** All notes as its page reads it: every live Space in the sidebar's order (closed folders included), as Home reads them; the notes are each Space's notebook's. */
-export interface NotesPageRead {
-  readonly spaces: readonly SpaceRead[];
-}
-
 /** What an export takes: one note ("space" is the notebook), one Space's notes, or every Space's. */
 export type ExportScope = { readonly space: SpaceId; readonly note?: string } | "everything";
-
-/** History as its page reads it: the lines (oldest first) and how each line's Space looks, by id. */
-export interface HistoryRead {
-  readonly entries: readonly HistoryEntry[];
-  readonly spaces: ReadonlyMap<SpaceId, { readonly title: string; readonly icon: string | null; readonly colour: string | null }>;
-  /** Today, for the person using it: "2026-11-22". */
-  readonly today: string;
-}
 
 export interface Workspace {
   snapshot(): Snapshot;
@@ -147,10 +105,6 @@ export interface Workspace {
 
   /** Going somewhere (a page, a search result, a due note's recall, Start) and what that opens and ends: see navigation.ts. */
   readonly navigation: Navigation;
-  /** Every Space, area and idea, in the sidebar's order; read when the search opens. */
-  searchIndex(): Promise<SearchItem[]>;
-  /** The notes with text, read when the search opens and after `searchIndex` (reading them takes longer, so the rest is not kept waiting). */
-  searchNotes(): Promise<SearchItem[]>;
 
   /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
   readonly work: SpaceWorkApi;
@@ -164,23 +118,8 @@ export interface Workspace {
   readonly sittings: Sittings;
   /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
   readonly tutor: Tutor;
-  /** A Space as its page shows it, read now; null while the record is not open. */
-  readSpace(id: SpaceId): Promise<SpaceView | null>;
-  /**
-   * History, read now: one Space's, or (null) every Space's that has not been erased, archived ones included (they can come
-   * back). Read only when History is opened: nothing else reads every line.
-   */
-  readHistory(id: SpaceId | null): Promise<HistoryRead>;
-  /** A Space's answers and changes by day, for its page's grid (kept until its logs change, so a page read reads no log). */
-  readActivity(id: SpaceId): Promise<readonly ActivityDay[]>;
-  /** The Space's big picture, as the model wrote it (Markdown for the prose renderer), or null while it has none or it cannot be read. */
-  readOverview(id: SpaceId): Promise<string | null>;
-  readHome(): Promise<HomeView>;
-  /**
-   * All notes: the Spaces, from the one reading (each Space's notes are its notebook's). Null until the window has first read
-   * the record: its Spaces are not known yet, which is not the same as no notes.
-   */
-  readNotesPage(): Promise<NotesPageRead | null>;
+  /** What each page, and the search, reads of the record: see pages.ts. */
+  readonly pages: Pages;
   /** All notes' first-visit line is dismissed, for good on this device. */
   dismissNotesPageHint(): void;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
@@ -226,15 +165,6 @@ export interface Workspace {
 
 
 const APPEARANCE = DEVICE_FILES.appearance;
-
-/** Each of `entries` as read from one reading, its ideas as they stand at `now` under the record's rules. */
-const spaceReads = (pass: Reading, rules: Rules, entries: readonly SpaceEntry[], now: number): Promise<SpaceRead[]> =>
-  Promise.all(
-    entries.map(async (entry) => {
-      const state = await pass.state(entry.id);
-      return { entry, state, learning: learningOf(state, rules, now) };
-    }),
-  );
 
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
@@ -378,6 +308,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       showTutor();
     },
   });
+  const pageReads = createPages({ clock: port.clock, state: win, listing, archiving, offers: (state) => splits.offers(state), recent: (space, idea) => readNow(space, idea) !== null });
   let starting: Promise<void> | null = null;
 
   /** The rest of the snapshot for these parts: the Spaces sorted, the rows drawn, the Archive listed. */
@@ -388,18 +319,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The learner's day at `at`: "2026-11-22". */
   const dayAt = (at: number): string => dayOf(at, port.clock.utcOffset(at));
-
-  /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
-  const searchOrder = (): SpaceEntry[] => inSidebarOrder(win.snapshot().spaces, win.snapshot().sidebar);
-
-  /**
-   * What All notes holds, and so what exporting everything writes: the live Spaces of one reading, in search's order, without
-   * one held for archive's Undo. One list, so the page's "Everything" is what it exports.
-   */
-  const notesOrder = (pass: Reading): SpaceEntry[] => {
-    const shown = new Set(archiving.shown(pass.spaces).map((s) => s.id));
-    return searchOrder().filter((e) => shown.has(e.id));
-  };
 
   /** What a reading shown changed, told to those who keep something per Space or per route. */
   function follow({ gone, live, changed, from, recovered }: Shown): void {
@@ -495,19 +414,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
 
     navigation: navigator.navigation,
-    async searchIndex() {
-      const pass = await listing.reading();
-      if (!pass) return [];
-      return searchItems(await Promise.all(searchOrder().map((s) => pass.state(s.id))), win.snapshot().sidebar.folders);
-    },
-    async searchNotes() {
-      const pass = await listing.reading();
-      if (!pass) return [];
-      const inOrder = searchOrder();
-      const states = await Promise.all(inOrder.map((s) => pass.state(s.id)));
-      const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await pass.notes(s.id).catch(() => [])] as const)));
-      return searchItems(states, win.snapshot().sidebar.folders, notes, (space, idea) => readNow(space, idea) !== null).filter((i) => i.group === "Notes");
-    },
+    pages: pageReads.pages,
 
     lessons,
     splits,
@@ -515,14 +422,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     sittings,
     tutor,
     work: navigator.work,
-    async readSpace(id) {
-      const record = listing.record();
-      if (!record) return null;
-      const pass = (await listing.reading())!;
-      const state = await pass.state(id);
-      // One reading of the Space: its bridges are those of the ideas this state shows.
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await pass.bridgesOf(state), offers: splits.offers(state) };
-    },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
     setNotesOpen,
@@ -548,7 +447,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!r) return null;
       try {
         win.set({ notice: null });
-        const spaces = scope === "everything" ? notesOrder((await listing.reading())!).map((s) => s.id) : [scope.space];
+        const spaces = scope === "everything" ? await pageReads.allNotes() : [scope.space];
         // What was typed is written first, so the files are what the learner sees; the notes are read from the record after. Text
         // that could not be written (changed elsewhere, a failed save) in a note this export takes stops it: the files would not hold it.
         const unsaved = (await notebooks.saveAll(spaces)).filter((u) => scope === "everything" || scope.note === undefined || u.key === scope.note);
@@ -569,44 +468,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     recentRead: (space, idea) => readNow(space, idea),
     readsHint: () => hintText(rules.notesMinutes),
-    async readHistory(id) {
-      const today = dayAt(port.clock.now());
-      const shown = [...listing.entries().filter((s) => s.status === "live"), ...win.snapshot().archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
-      const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
-      const r = listing.record();
-      if (!r) return { entries: [], spaces, today };
-      const lists = await Promise.all((id === null ? [...spaces.keys()] : [id]).map((s) => r.space(s).history().catch(() => [])));
-      return { entries: lists.flat(), spaces, today };
-    },
-    async readActivity(id) {
-      return (await listing.reading())?.activity(id) ?? [];
-    },
-    async readOverview(id) {
-      // An overview that cannot be read is no overview: the page offers to write it.
-      return listing.record()?.space(id).overview().catch(() => null) ?? null;
-    },
-    async readHome() {
-      const now = port.clock.now();
-      const today = dayAt(now);
-      const record = listing.record();
-      if (!record) return { spaces: [], bridges: [], activity: [], today };
-      const pass = (await listing.reading())!;
-      const states = await spaceReads(pass, record.rules, archiving.shown(pass.spaces), now);
-      const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
-      states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
-      // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
-      const shown = new Set(states.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => i.id as string))));
-      const bridges = (await pass.bridges()).filter((b) => shown.has(b.ends[0]) && shown.has(b.ends[1]));
-      return { spaces: states, bridges, activity: await pass.activity(), today };
-    },
-    async readNotesPage() {
-      // The page lists the Spaces in the sidebar's order, which is known only once the window has read them.
-      if (win.snapshot().status === "loading") return null;
-      const record = listing.record();
-      if (!record) return { spaces: [] };
-      const pass = (await listing.reading())!;
-      return { spaces: await spaceReads(pass, record.rules, notesOrder(pass), port.clock.now()) };
-    },
     dismissNotesPageHint() {
       if (!win.snapshot().notesPageHint) return;
       win.set({ notesPageHint: false });

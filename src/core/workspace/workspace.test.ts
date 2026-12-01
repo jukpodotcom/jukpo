@@ -92,7 +92,7 @@ describe("Spaces", () => {
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(s.route).toEqual({ page: "space", space: made!.id });
     expect(w.work.state().newSpace.open).toBe(false);
-    const view = await w.readSpace(made!.id);
+    const view = await w.pages.space(made!.id);
     expect(view?.state.areas.map((a) => a.title)).toEqual(["First area"]);
   });
   it("a Space whose page was left while it was sketched is made all the same, and the learner is not moved", async () => {
@@ -162,17 +162,17 @@ describe("Spaces", () => {
     await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
     await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
     await w.refresh();
-    const view = (await w.readSpace(plants.id))!;
+    const view = (await w.pages.space(plants.id))!;
     expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
       expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
     );
-    const back = (await w.readSpace(cells.id))!;
+    const back = (await w.pages.space(cells.id))!;
     expect(back.bridges).toHaveLength(1);
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
     await w.archive.archive(cells.id);
     await w.archive.commit();
-    expect((await w.readSpace(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
+    expect((await w.pages.space(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
     const { w, port } = await started();
@@ -203,7 +203,7 @@ describe("Spaces", () => {
     const b = await named(w, "B");
     await w.setStyle(a, { icon: "leaf", colour: "sage" });
     expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
-    const home = await w.readHome();
+    const home = await w.pages.home();
     expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
     expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(home.activity.reduce((n, d) => n + d.changes, 0)).toBeGreaterThan(0);
@@ -358,7 +358,7 @@ describe("going somewhere", () => {
     const id = await named(w, "Chem");
     w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     w.sidebar.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
-    expect((await w.searchIndex()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
+    expect((await w.pages.search()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
   });
   it("a Space that another device deleted is replaced by Home on refresh", async () => {
     const port = fakePort();
@@ -650,9 +650,9 @@ describe("notes", () => {
     const h = await handle.highlight({ idea: idea as never, lesson: lessonId("a".repeat(32)), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
-    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
+    expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
     await w.removeHighlight(id, h);
-    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
+    expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
   });
 
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
@@ -663,7 +663,7 @@ describe("notes", () => {
     const nb = w.notebook(id);
     nb.edit(idea, "# Dichotomy\n\nwhat is up to us");
     await nb.save(idea);
-    const found = await w.searchNotes();
+    const found = await w.pages.searchNotes();
     expect(found).toEqual([expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } })]);
   });
 
@@ -680,7 +680,7 @@ describe("notes", () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
     w.sidebar.setSort("name-asc");
-    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
+    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
     expect(w.snapshot().notesPageHint).toBe(true);
     w.dismissNotesPageHint();
     expect(w.snapshot().notesPageHint).toBe(false);
@@ -712,10 +712,10 @@ describe("notes", () => {
     const starting = w.start();
     await held;
     expect(w.snapshot().status).toBe("loading");
-    expect(await w.readNotesPage()).toBeNull();
+    expect(await w.pages.notes()).toBeNull();
     open();
     await starting;
-    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
+    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([id]);
   });
 
   it("Start the recall opens the idea's page at practice", async () => {
@@ -750,7 +750,7 @@ describe("notes", () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
     await w.archive.archive(other);
-    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
+    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([id]);
     expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[0]!.files.map((f) => f.name).filter((n) => n.startsWith("Aristotle/"))).toEqual([]);
     expect(port.shell.exported[0]!.files.map((f) => f.name)).toContain("Stoicism/index.md");
@@ -1101,7 +1101,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const appends = port.record.calls.length;
     await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], archive: [], route: { page: "home" }, pendingArchive: { id, title: "Chemistry", seconds: 10 } });
-    expect((await w.readHome()).spaces).toEqual([]);
+    expect((await w.pages.home()).spaces).toEqual([]);
     expect(port.record.calls.length).toBe(appends);
     w.archive.undo();
     expect(titles(w)).toEqual(["Chemistry"]);
