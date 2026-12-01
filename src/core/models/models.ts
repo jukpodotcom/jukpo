@@ -41,7 +41,7 @@
  * task; and no provider, key or address is visible here.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelErrorCode, ModelStatus, ModelsPort, ProviderId, ProviderUsage, Tier, Tiers } from "../port";
+import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelErrorCode, ModelStatus, ModelsPort, ProviderId, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
@@ -118,9 +118,8 @@ export interface Models {
    */
   ask<T = string>(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): Reply<T>;
   /**
-   * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote:
-   * the task's own model first, then each tier's, passing over a provider that is turned off. If none is elsewhere, the first of
-   * those on a provider that is on answers (the task's own model if every one is off) and `independent` is false.
+   * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote,
+   * chosen by `resolveElsewhere` with the providers as they are now; `independent` is false when none on another provider is on.
    */
   askElsewhere<T = string>(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): ElsewhereReply<T>;
   /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
@@ -176,6 +175,24 @@ function tierAnswerer(tiers: Tiers, tier: Tier): Answerer | null {
 export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Answerer | null {
   const chosen = settings[task]?.model;
   return typeof chosen === "object" ? { model: chosen, label: "own" } : tierAnswerer(tiers, chosen ?? tasks.info(task).tier);
+}
+
+/**
+ * Who checks `task`'s work on another provider than `notProvider`, so the check is not made by the one that wrote: the task's
+ * own model first, then each tier's, passing over a provider `statuses` says is turned off (it would only refuse; null, not yet
+ * known, passes over none). If none is elsewhere, the first on a provider that is on answers (the task's own model if every one
+ * is off) and `independent` is false. The task's own answerer keeps its label; another tier's model checking elsewhere has none.
+ * The one rule for both the check and Settings' warning about it (customize.ts). Null if no model is chosen.
+ */
+export function resolveElsewhere(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, statuses: readonly ProviderStatus[] | null, task: TaskId, notProvider: ProviderId): (Answerer & { readonly independent: boolean }) | null {
+  const own = resolveTask(tasks, tiers, settings, task);
+  const off = new Set((statuses ?? []).filter((p) => !p.enabled).map((p) => p.id));
+  const on = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null && !off.has(c.provider));
+  const elsewhere = on.find((c) => c.provider !== notProvider);
+  const use = elsewhere ?? on[0] ?? own?.model;
+  if (!use) return null;
+  const label = own && use.provider === own.model.provider && use.model === own.model.model ? own.label : null;
+  return { model: use, label, independent: elsewhere !== undefined };
 }
 
 /** The providers some tier or task points at, in the providers' order: the ones whose usage the learner cares about. */
@@ -433,18 +450,11 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const track = tracking(task, options.about, options.work);
       return reading(task, options.read, deferred(track, async (stopped, began) => {
         const [tiers, s, statuses] = await Promise.all([port.tiers(), settings(), port.providers()]);
-        const own = resolveTask(tasks, tiers, s, task);
-        const off = new Set(statuses.filter((p) => !p.enabled).map((p) => p.id));
-        // The task's own model first, then each tier's, skipping a provider that is turned off: it would only refuse.
-        const on = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null && !off.has(c.provider));
-        const elsewhere = on.find((c) => c.provider !== notProvider);
-        const use = elsewhere ?? on[0] ?? own?.model;
-        if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
+        const checker = resolveElsewhere(tasks, tiers, s, statuses, task, notProvider);
+        if (!checker) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        // The task's own answerer keeps its label; another tier's model checking elsewhere has none.
-        const label = own && use.provider === own.model.provider && use.model === own.model.model ? own.label : null;
-        const text = await send(track, { model: use, label }, task, promptOf(s, task, system), messages, options, began);
-        return { text, independent: elsewhere !== undefined, by: refOf(use), sent: s };
+        const text = await send(track, checker, task, promptOf(s, task, system), messages, options, began);
+        return { text, independent: checker.independent, by: refOf(checker.model), sent: s };
       }));
     },
     onCustomFailing(listener) {

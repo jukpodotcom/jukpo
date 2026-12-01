@@ -39,23 +39,30 @@ describe("a task's model menu", () => {
 
 describe("the check moved onto the writer's provider", () => {
   it("says nothing unless the check was moved, or when it is on another provider", () => {
-    expect(checkWarning(TASKS, tiers, {}, "idea.check")).toBeNull();
-    expect(checkWarning(TASKS, tiers, { "idea.check": { model: { provider: "codex", model: "g" } } }, "idea.check")).toBeNull();
+    expect(checkWarning(TASKS, statuses, tiers, {}, "idea.check")).toBeNull();
+    expect(checkWarning(TASKS, statuses, tiers, { "idea.check": { model: { provider: "codex", model: "g" } } }, "idea.check")).toBeNull();
   });
   it("says another tier's model checks when one is elsewhere, and that the check is not independent when none is", () => {
     const elsewhere: Tiers = { ...tiers, deep: { provider: "codex", model: "g" } };
-    expect(checkWarning(TASKS, elsewhere, { "idea.check": { model: "fast" } }, "idea.check")).toMatch(/also writes the lessons.*another provider will check instead/);
-    expect(checkWarning(TASKS, tiers, { "idea.check": { model: "fast" } }, "idea.check")).toMatch(/not independently checked/);
+    expect(checkWarning(TASKS, statuses, elsewhere, { "idea.check": { model: "fast" } }, "idea.check")).toMatch(/also writes the lessons.*another provider will check instead/);
+    expect(checkWarning(TASKS, statuses, tiers, { "idea.check": { model: "fast" } }, "idea.check")).toMatch(/not independently checked/);
+  });
+  it("passes over a provider that is turned off, as the check itself does: then no tier is elsewhere", () => {
+    const elsewhere: Tiers = { ...tiers, deep: { provider: "codex", model: "g@high" } };
+    const off = statuses.map((s) => (s.id === "codex" ? { ...s, enabled: false } : s));
+    const check = (st: typeof statuses) => taskRows(TASKS, st, elsewhere, { "idea.check": { model: claude("opus") } }).flatMap((g) => g.rows).find((r) => r.task.id === "idea.check")!.warning;
+    expect(check(statuses)).toMatch(/another provider will check instead/);
+    expect(check(off)).toMatch(/not independently checked/);
   });
 });
 
 describe("more of what a row says", () => {
   it("the check warning shows when the lesson writer was moved onto the check's provider too", () => {
     const split: Tiers = { fast: claude("haiku"), standard: claude("sonnet"), deep: { provider: "codex", model: "g" } };
-    expect(checkWarning(TASKS, split, {}, "idea.check")).toBeNull();
-    expect(checkWarning(TASKS, split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } }, "idea.check")).toMatch(/Codex, which also writes the lessons/);
+    expect(checkWarning(TASKS, statuses, split, {}, "idea.check")).toBeNull();
+    expect(checkWarning(TASKS, statuses, split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } }, "idea.check")).toMatch(/Codex, which also writes the lessons/);
     // Only a task that checks another's work can warn.
-    expect(checkWarning(TASKS, split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } }, "idea.lesson")).toBeNull();
+    expect(checkWarning(TASKS, statuses, split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } }, "idea.lesson")).toBeNull();
   });
 
   it("a task's own model that cannot answer now says why; a tier's model is the tiers' business", () => {
