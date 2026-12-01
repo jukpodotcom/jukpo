@@ -85,11 +85,11 @@ async function world(options: Options = {}) {
   };
   const record = await openRecord(port);
   const models = createModels(port.models, TASKS);
-  await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+  await models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
   let changes = 0;
   /** What reading the record again sets off, besides counting it (the workspace's settle, a screen's ensure). */
   let onChange: (() => Promise<void>) | null = null;
-  const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {
+  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {
     changes++;
     await onChange?.();
   } });
@@ -262,7 +262,7 @@ describe("who wrote each question", () => {
       reply: (r) => {
         if (r.task === "idea.bank") return '{"questions": [{"points": ["P1"], "ty';
         // The learner moves the refill task to another model while the first key point's call is answered.
-        if (r.task === "bank.refill" && ++refill === 1) void w.models.setTaskModel("bank.refill", { provider: "codex", model: "gpt" });
+        if (r.task === "bank.refill" && ++refill === 1) void w.models.settings.setTaskModel("bank.refill", { provider: "codex", model: "gpt" });
         return undefined;
       },
     });
@@ -278,7 +278,7 @@ describe("who wrote each question", () => {
     const w = await world();
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
-    await w.models.setTaskModel("idea.bank", { provider: "codex", model: "gpt" });
+    await w.models.settings.setTaskModel("idea.bank", { provider: "codex", model: "gpt" });
     await w.lessons.regenerate(w.sid, id);
     const questions = added(w.port.record.store);
     expect(new Set(questions.filter((q) => q.card !== undefined).map((q) => q.model))).toEqual(new Set(["sonnet"]));
@@ -824,7 +824,7 @@ describe("what a restart does not lift", () => {
     const w = await world();
     let kept: string | null = null;
     const memory = { read: async () => kept, write: async (text: string) => void (kept = text) };
-    const make = () => createLessons({ models: createModels(w.port.models, TASKS), teaching: createTeaching(createModels(w.port.models, TASKS)), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
+    const make = () => createLessons({ modelWork: createModels(w.port.models, TASKS).work, teaching: createTeaching(createModels(w.port.models, TASKS).asking), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
     const first = make();
     const id = await w.idea("A");
     await first.ensure(w.sid, id);
@@ -851,7 +851,7 @@ describe("the Prepare ahead switch", () => {
     w.lessons.focus(id);
     const opening = w.lessons.ensure(w.sid, id);
     await w.tick();
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     await w.tick();
     expect(w.stops).toEqual([]);
     expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(1);
@@ -873,13 +873,13 @@ describe("the Prepare ahead switch", () => {
     const before = await bank();
     void w.lessons.maintain(w.sid, idea);
     await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     await w.tick();
     expect(w.stops).toEqual([]);
-    expect(w.models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["bank.refill", false]]);
+    expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["bank.refill", false]]);
     // The learner asks for more: the same upkeep becomes theirs, as it runs.
     const urgent = w.lessons.maintain(w.sid, idea, true);
-    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["bank.refill", true]]));
+    await vi.waitFor(() => expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["bank.refill", true]]));
     await w.release();
     await urgent;
     expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(1);
@@ -899,10 +899,10 @@ describe("the Prepare ahead switch", () => {
     await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
     // A's upkeep holds the one background slot; B's waits behind it.
     void w.lessons.maintain(w.sid, b);
-    await vi.waitFor(() => expect(w.models.activity.view().queued.map((c) => c.task)).toContain("bank.refill"));
+    await vi.waitFor(() => expect(w.models.work.activity.view().queued.map((c) => c.task)).toContain("bank.refill"));
     const urgent = w.lessons.maintain(w.sid, b, true);
-    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => c.task)).toEqual(["bank.refill", "bank.refill"]));
-    expect(w.models.activity.view().queued).toEqual([]);
+    await vi.waitFor(() => expect(w.models.work.activity.view().running.map((c) => c.task)).toEqual(["bank.refill", "bank.refill"]));
+    expect(w.models.work.activity.view().queued).toEqual([]);
     expect(w.stops).toEqual([]);
     await w.release();
     await urgent;
@@ -912,7 +912,7 @@ describe("the Prepare ahead switch", () => {
   it("upkeep raised to urgent while it reads the settings, with background work off, still runs", async () => {
     const w = await world();
     const idea = await w.idea("A");
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     w.lessons.show(w.sid);
     w.lessons.focus(idea);
     await w.lessons.ensure(w.sid, idea);
@@ -926,7 +926,7 @@ describe("the Prepare ahead switch", () => {
 
   it("re-enabling prepares only the next idea in the Space on screen", async () => {
     const w = await world();
-    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
     const ids = [await w.idea("Alpha"), await w.idea("Beta"), await w.idea("Gamma")];
     const away = await w.other("Elsewhere");
     await away.add("Away");
@@ -936,7 +936,7 @@ describe("the Prepare ahead switch", () => {
     w.lessons.focus(null);
     await w.lessons.prepare(w.sid);
     expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(0);
-    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
+    await w.models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
     await w.lessons.idle();
     const written = await Promise.all(ids.map((id) => w.view(id)));
     expect(written.map((idea) => idea.lesson !== null)).toEqual([true, false, false]);
@@ -1039,7 +1039,7 @@ describe("the Space on screen goes first in the waiting line", () => {
     w.lessons.show(w.sid);
     w.lessons.focus(null);
     const preparing = w.lessons.prepare(w.sid);
-    await until(() => w.models.activity.view().queued.some((c) => c.task === LESSON_TASK));
+    await until(() => w.models.work.activity.view().queued.some((c) => c.task === LESSON_TASK));
     expect(w.calls.length).toBe(before);
     expect(w.stops).toEqual([]);
     // The other Space's refill in flight ends: this Space's lesson, then its bank, go before the other Space's next refill.
@@ -1048,7 +1048,7 @@ describe("the Space on screen goes first in the waiting line", () => {
     expect(w.calls.slice(before, before + 2).map(label)).toEqual([`${LESSON_TASK}:Alpha`, "idea.bank:Alpha"]);
     const ideas = (await w.space.state()).areas[0]!.ideas;
     expect(ideas.map((i) => i.lesson !== null)).toEqual([true, false, false]);
-    expect(w.models.activity.view().recent.filter((c) => c.outcome?.kind !== "done")).toEqual([]);
+    expect(w.models.work.activity.view().recent.filter((c) => c.outcome?.kind !== "done")).toEqual([]);
     await w.release();
     await w.lessons.idle();
     expect(w.stops).toEqual([]);
@@ -1081,7 +1081,7 @@ describe("the Space on screen goes first in the waiting line", () => {
     w.lessons.focus(ids[0]!);
     const fromIdea = w.lessons.prepare(w.sid, { idea: ids[0]! });
     // The other Space's refill in flight goes on; when it ends, the prepared lesson goes before that Space's next one.
-    await until(() => w.models.activity.view().queued.some((c) => c.task === LESSON_TASK));
+    await until(() => w.models.work.activity.view().queued.some((c) => c.task === LESSON_TASK));
     await w.releaseOnce();
     await Promise.all([fromSpace, fromIdea]);
     // The idea they are at does not take a prepared one's place: the one after it is written, before any refill elsewhere.
@@ -1098,16 +1098,16 @@ describe("preparing ahead", () => {
     const w = await world({ gate: true });
     const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C"), await w.idea("D")];
     let told = 0;
-    w.models.activity.subscribe(() => told++);
+    w.models.work.activity.subscribe(() => told++);
     const asked = Promise.all([...ids, ...ids, ids[0]!].map((i) => w.lessons.ensure(w.sid, i)));
     await w.tick();
     // Two run; the other two wait for a turn, and the feed can read how many, and hears when it moves.
-    expect(w.models.activity.view().queued).toHaveLength(2);
+    expect(w.models.work.activity.view().queued).toHaveLength(2);
     expect(told).toBeGreaterThan(0);
     await w.release();
     await asked;
     expect(w.most()).toBeLessThanOrEqual(2);
-    expect(w.models.activity.view().queued).toHaveLength(0);
+    expect(w.models.work.activity.view().queued).toHaveLength(0);
     expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(4);
     for (const id of ids) expect((await w.view(id)).lesson).not.toBeNull();
   });
@@ -1592,12 +1592,12 @@ describe("what the learner reported", () => {
     await w.space.report({ what: "error", idea: id, note: "first" });
     expect(w.lessons.answerReport(w.sid, id, lesson)).toBe("rewrite");
     await vi.waitFor(() => expect(w.lessons.lessonState(id)?.phase).toBe("writing"));
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     await w.space.report({ what: "error", idea: id, note: "second" });
     expect(w.lessons.answerReport(w.sid, id, lesson)).toBe("rewrite");
     // Its rewrite is held back while Prepare ahead is off.
     await w.tick();
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
     // The first rewrite is written, and the one that follows it answers the second report: the day's rewrites are used up.
     await vi.waitFor(async () => {
       await w.release();
@@ -1724,7 +1724,7 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     for (const prepareAhead of [true, false]) {
       it(`Start, then ${place}, with Prepare ahead ${prepareAhead ? "on" : "off"}: the lesson and its questions are written, with one call each and nothing stopped`, async () => {
         const w = await world({ gate: true });
-        await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead });
+        await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead });
         const id = await w.idea("Alpha");
         await w.idea("Beta");
         await w.idea("Gamma");
@@ -1748,9 +1748,9 @@ describe("work asked for always finishes, wherever the learner goes", () => {
         expect(w.stops).toEqual([]);
         expect(w.lessons.lessonState(id)?.phase).toBe("ready");
         // What the activity list shows: each of Alpha's calls ended once, as done (a stop or a failure would show here, a restart as a second call).
-        const ended = w.models.activity.view().recent.filter((c) => c.about.idea === id);
+        const ended = w.models.work.activity.view().recent.filter((c) => c.about.idea === id);
         expect(ended.map((c) => [c.task, c.outcome?.kind]).sort()).toEqual([["idea.bank", "done"], [LESSON_TASK, "done"]]);
-        expect(w.models.activity.view().running).toEqual([]);
+        expect(w.models.work.activity.view().running).toEqual([]);
       });
     }
   }
@@ -1762,7 +1762,7 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     w.lessons.focus(null);
     void w.lessons.prepare(w.sid);
     await vi.waitFor(() => expect(w.calls.map((c) => c.task)).toEqual([LESSON_TASK]));
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     w.lessons.focus(ids[0]!);
     void w.lessons.prepare(w.sid, { idea: ids[0]! });
     await w.release();
@@ -1788,14 +1788,14 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     w.lessons.focus(null);
     void w.lessons.prepare(w.sid);
     await vi.waitFor(() => expect(w.calls.map((c) => c.task)).toEqual([LESSON_TASK]));
-    expect(w.models.activity.view().running.map((c) => c.asked)).toEqual([false]);
+    expect(w.models.work.activity.view().running.map((c) => c.asked)).toEqual([false]);
     // The learner opens it and presses Start: the call under way is theirs from now on, never back.
     w.lessons.focus(id);
     const started = w.lessons.ensure(w.sid, id);
-    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => c.asked)).toEqual([true]));
+    await vi.waitFor(() => expect(w.models.work.activity.view().running.map((c) => c.asked)).toEqual([true]));
     w.lessons.focus(null);
     w.lessons.show(null);
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     await w.release();
     await started;
     await w.release();
@@ -1804,14 +1804,14 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     // Its first bank came with it, as work asked for, though Prepare ahead is off.
     expect(alpha.keyPoints.every((k) => k.bank.length > 0)).toBe(true);
     expect(w.calls.filter((c) => c.task === LESSON_TASK)).toHaveLength(1);
-    expect(w.models.activity.view().recent.filter((c) => c.task === "idea.bank").map((c) => c.asked)).toEqual([true]);
+    expect(w.models.work.activity.view().recent.filter((c) => c.task === "idea.bank").map((c) => c.asked)).toEqual([true]);
     expect(w.stops).toEqual([]);
   });
 
   it("Keep practising never waits behind upkeep's check, parked with Prepare ahead off: its top-up is written, with one call", async () => {
     const hold: string[] = [];
     const w = await world({ hold });
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     const a = await w.idea("A", "fact");
     w.lessons.show(w.sid);
     w.lessons.focus(a);
@@ -1820,16 +1820,16 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     expect(tasks(w.calls)).not.toContain(CHECK_TASK);
     // Something the learner asked for holds one slot; turned on, Prepare ahead settles the Space: upkeep asks for the check, which waits.
     hold.push(CHECK_TASK, "idea.explain");
-    const aside = w.models.ask("idea.explain", { instructions: "x", contract: "y" }, [{ role: "user", content: "aside" }]);
+    const aside = w.models.asking.ask("idea.explain", { instructions: "x", contract: "y" }, [{ role: "user", content: "aside" }]);
     await vi.waitFor(() => expect(tasks(w.calls)).toContain("idea.explain"));
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
-    await vi.waitFor(() => expect(w.models.activity.view().queued.map((c) => c.task)).toContain(CHECK_TASK));
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
+    await vi.waitFor(() => expect(w.models.work.activity.view().queued.map((c) => c.task)).toContain(CHECK_TASK));
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     // Keep practising: the top-up is asked for and written while the check still waits.
     await w.lessons.maintain(w.sid, a, true);
     expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(1);
     expect(tasks(w.calls)).not.toContain(CHECK_TASK);
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
     await w.release();
     await aside.result.catch(() => undefined);
     await w.lessons.idle();
@@ -1846,11 +1846,11 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     await w.lessons.idle();
     hold.push(LESSON_TASK);
     void w.lessons.regenerate(w.sid, a);
-    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]));
+    await vi.waitFor(() => expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]));
     await w.lessons.ensure(w.sid, a);
     await w.tick();
     // The learner reads the lesson that is there; the rewrite stays prepared ahead, and is not dropped.
-    expect(w.models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]);
+    expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]);
     expect(w.lessons.lessonState(a)?.phase).toBe("writing");
     await w.release();
     await w.lessons.idle();
@@ -1860,14 +1860,14 @@ describe("work asked for always finishes, wherever the learner goes", () => {
   it("archiving the Space ends upkeep's check", async () => {
     const hold: string[] = [];
     const w = await world({ hold });
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     const a = await w.idea("A", "fact");
     w.lessons.show(w.sid);
     w.lessons.focus(a);
     await w.lessons.ensure(w.sid, a);
     await w.lessons.idle();
     hold.push(CHECK_TASK);
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
     await vi.waitFor(() => expect(tasks(w.calls)).toContain(CHECK_TASK));
     w.lessons.forgetSpace(w.sid);
     await vi.waitFor(() => expect(w.stops).toEqual([CHECK_TASK]));

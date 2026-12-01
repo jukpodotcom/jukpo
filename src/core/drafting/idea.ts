@@ -14,6 +14,7 @@
  * learner's idea is one idea, so nothing in the reply but those can be built on). The learner's words are data
  * in the user message, never instructions.
  */
+import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { KIND_CHOICE, reasonsFor, readItem, SIZE_TEST, type IdeaDraft } from "./ideas";
@@ -92,10 +93,10 @@ export function previewIdea(text: string, title: string): IdeaDraft {
   return { title: cleanName(title), kind: item.kind ?? "concept", afterThis: item.afterThis, sampleQuestion: item.sampleQuestion, keyPoints: item.keyPoints, buildsOn: [] };
 }
 
-/** The finished reply read and judged: the draft, or the reasons the size test refuses it, or (a string) why it is not a reply at all. */
-export function screenIdea(text: string, input: Pick<IdeaInput, "title" | "known">): { draft: IdeaDraft } | { refused: string[] } | string {
+/** The finished reply read and judged: the draft, or the reasons the size test refuses it, or (a `Refusal`) why it is not a reply at all. */
+export function screenIdea(text: string, input: Pick<IdeaInput, "title" | "known">): { draft: IdeaDraft } | { refused: string[] } | Refusal {
   const value = asObject(asObject(findJson(text))?.["idea"]);
-  if (!value) return "The model did not answer with the idea that was asked for.";
+  if (!value) return new Refusal("The model did not answer with the idea that was asked for.");
   const title = tidied(input.title, value["name"], MAX_IDEA_NAME) ?? cleanName(input.title);
   const item = readItem({ ...value, title });
   const reasons = reasonsFor(item);

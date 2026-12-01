@@ -54,7 +54,7 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
 async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt", prepareAhead = true) {
   const w = await waiting(learnerMark);
   const models = createModels(w.port.models, TASKS);
-  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead });
+  await models.work.setSettings({ callsAtOnce: 4, prepareAhead });
   const ws = createWorkspace(w.port, models);
   await ws.start();
   await settle();
@@ -127,7 +127,7 @@ describe("the workspace's grading triggers", () => {
     const w = await waiting();
     await w.answer("some words");
     const models = createModels(w.port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
     await createWorkspace(w.port, models).start();
     await settle();
     expect(await w.graded()).toEqual([true]);

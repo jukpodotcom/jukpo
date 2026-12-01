@@ -34,9 +34,9 @@
  *
  * What a caller may rely on: `readBank` and `readRefill` never throw. They
  * return only questions that passed every rule, ready for `Space.addQuestions`
- * (with `card` and `taughtBy.card` naming the lesson's card by place), or why the whole reply is refused: a sentence
- * (a label names something that is not there, nothing in it survived, or a missed question has no fair version), or a `Refusal` whose reason is `NOT_JSON` when the
- * reply is not JSON, as a cut-off one is not.
+ * (with `card` and `taughtBy.card` naming the lesson's card by place), or a `Refusal` saying why the whole reply is refused
+ * (a label names something that is not there, nothing in it survived, or a missed question has no fair version), whose reason is
+ * `NOT_JSON` when the reply is not JSON, as a cut-off one is not.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";
@@ -513,7 +513,7 @@ function parse(text: string): Record<string, unknown> {
 }
 
 /** The finished bank reply as questions, or why it is refused. */
-export function readBank(text: string, input: BankInput): BankResult | string | Refusal {
+export function readBank(text: string, input: BankInput): BankResult | Refusal {
   try {
     const points = labelled(input.points);
     const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.used ?? [], prompts: [], quota: { perPoint: new Map(input.points.map((p) => [p.id, { practice: p.practice, transfer: false }] as const)), missed: input.missed?.length ?? 0, wholes: MAX_WHOLE } });
@@ -525,7 +525,7 @@ export function readBank(text: string, input: BankInput): BankResult | string | 
 }
 
 /** The finished refill reply as questions on the key points written for, or why it is refused. */
-export function readRefill(text: string, input: RefillInput): RefillResult | string | Refusal {
+export function readRefill(text: string, input: RefillInput): RefillResult | Refusal {
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
@@ -538,7 +538,7 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
 }
 
 /** The finished reply to a whole-idea question as that one question, or why it is refused. */
-export function readWhole(text: string, input: WholeInput): RefillResult | string | Refusal {
+export function readWhole(text: string, input: WholeInput): RefillResult | Refusal {
   try {
     const points = labelled(input.points);
     const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.have.contexts, prompts: input.have.prompts, quota: { perPoint: new Map(), missed: 0, wholes: MAX_WHOLE } });

@@ -6,11 +6,12 @@
 import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
 
 /**
- * A reply a task's checks refused for a reason its caller recovers from (a lesson set out wrongly, a bank cut off): `why` is the
- * sentence for the learner, `reason` the stable name the caller tells it by. A refusal nobody recovers from is just its sentence.
+ * A reply a task's checks refused (`AskOptions.read`): `why` is the sentence for the learner, and `reason` the stable name its
+ * caller tells it by when it recovers from it (a lesson set out wrongly, a bank cut off), else null. Its own type, so no value a
+ * reply is read as (a tutor's text included) can be taken for a refusal, or a refusal for a value.
  */
 export class Refusal {
-  constructor(readonly why: string, readonly reason: string) {}
+  constructor(readonly why: string, readonly reason: string | null = null) {}
 }
 
 /**
@@ -31,6 +32,15 @@ export function toModelError(e: unknown): ModelError {
   const found = /(?:^|[\s:'])([A-Z_]+): ([\s\S]*)$/.exec(text);
   const code = MODEL_ERROR_CODES.find((c) => c === found?.[1]);
   return code ? new ModelError(code, found?.[2] ?? text) : new ModelError("FAILED", text);
+}
+
+/** What `run` brings, with any rejection as a `ModelError` (`toModelError`): what every models/ operation rejects with. */
+export async function guard<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    throw toModelError(e);
+  }
 }
 
 /**

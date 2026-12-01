@@ -41,7 +41,7 @@ export function onAsked(listener: () => void): () => void {
 export function CustomFailingNotice() {
   const [tasks, setTasks] = useState<readonly TaskId[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => core.models.onCustomFailing((task) => setTasks((all) => (all.includes(task) ? all : [...all, task]))), []);
+  useEffect(() => core.models.settings.onCustomFailing((task) => setTasks((all) => (all.includes(task) ? all : [...all, task]))), []);
   const task = tasks[0];
   if (!task) return null;
   const { name } = TASKS.info(task);
@@ -66,7 +66,7 @@ export function CustomFailingNotice() {
           }}>
           Open it
         </Button>
-        <Button onClick={() => void core.models.resetTask(task).then(done, (e: unknown) => setProblem(learnerMessage(e)))}>
+        <Button onClick={() => void core.models.settings.resetTask(task).then(done, (e: unknown) => setProblem(learnerMessage(e)))}>
           Reset this task
         </Button>
       </div>

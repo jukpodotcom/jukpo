@@ -29,7 +29,7 @@ import type { IdeaId, SpaceId } from "../ids";
 import type { ModelStatus } from "../port";
 import type { ModelRef } from "../types";
 import type { AuthoredQuestions } from "../record/space";
-import { ModelError, providerOf, type AskOptions, type Models } from "../models/models";
+import { ModelError, providerOf, type AskOptions, type Asking } from "../models/models";
 import { streamed, type Streamed } from "../models/streamed";
 import type { About, TaskInfo } from "../models/tasks";
 import { BANK_ROWS, BANK_TASK, NOT_JSON, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type Dropped, type RefillInput, type RefillResult, type WholeInput } from "./bank";
@@ -79,7 +79,7 @@ const refillAbout = (ask: RefillInput): About => {
   return only === null ? aboutOf(ask) : { ...aboutOf(ask), name: `${ask.idea.title} · ${only.length > 32 ? `${only.slice(0, 31).trimEnd()}…` : only}` };
 };
 
-export function createTeaching(models: Models): Teaching {
+export function createTeaching(models: Asking): Teaching {
   return {
     lesson(input, onPartial, onStatus, work) {
       // Set inside `preview.show`, which the compiler does not follow: hence the cast.

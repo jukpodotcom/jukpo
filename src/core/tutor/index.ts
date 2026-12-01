@@ -32,7 +32,7 @@
  * lost when its step went.
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { onThoughts, toModelError, type Models } from "../models/models";
+import { onThoughts, toModelError, type Asking } from "../models/models";
 import { ASK_TASK, EXPLAIN_TASK, passageOf, readReply, request, type TutorContext } from "./prompt";
 
 export { TUTOR_ROWS, ASK_MARKER, EXPLAIN_MARKER } from "./prompt";
@@ -83,7 +83,7 @@ export interface Tutor {
  * `contextOf` reads what the idea has for the tutor (see context.ts); null if the idea is gone. `now` is the clock, in
  * milliseconds; the thinking is timed by it and by nothing of the window's.
  */
-export function createTutor(models: Models, contextOf: (space: SpaceId, idea: IdeaId) => Promise<TutorContext | null>, now: () => number): Tutor {
+export function createTutor(models: Asking, contextOf: (space: SpaceId, idea: IdeaId) => Promise<TutorContext | null>, now: () => number): Tutor {
   let current: TutorState | null = null;
   let stopCurrent: (() => void) | null = null;
   let turn = 0;
@@ -144,7 +144,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       };
       const { value } = await reply.result;
       if (!alive()) return;
-      done(value.said);
+      done(value);
     } catch (e) {
       if (!alive()) return;
       const error = toModelError(e);

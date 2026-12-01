@@ -29,7 +29,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
       await adapter.setTier("standard", { provider: "claude", model: "haiku" });
       const port = { ...fakePort({}, { now: Date.now() }), models: adapter };
       const models = createModels(adapter, TASKS);
-      const real = createTeaching(models);
+      const real = createTeaching(models.asking);
       const log: string[] = [];
       const teaching: Teaching = {
         ...real,
@@ -53,7 +53,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
       const area = (await space.state()).areas[0]!.id as never;
       const idea = await space.addIdea(area, { title: "The dichotomy of control", kind: "concept", afterThis: "Explain what is and is not up to you, and apply it." });
       for (const text of ["Some things are up to us: our judgements, intentions and actions", "Everything else, including outcomes and other people, is not up to us", "Peace comes from directing effort only at what is up to us"]) await space.addKeyPoint(idea, text);
-      const lessons = createLessons({ models, teaching, record: () => record, rules: () => DEFAULT_RULES, now: () => Date.now(), changed: async () => {} });
+      const lessons = createLessons({ modelWork: models.work, teaching, record: () => record, rules: () => DEFAULT_RULES, now: () => Date.now(), changed: async () => {} });
       const started = Date.now();
       await lessons.ensure(sid, idea);
       const state = (await space.state()).areas[0]!.ideas[0]!;

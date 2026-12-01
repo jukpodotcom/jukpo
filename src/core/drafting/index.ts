@@ -29,7 +29,7 @@
  * types would be a union the caller must narrow, and drafting by idea kind (new
  * kinds of idea) would still edit every registered kind.
  */
-import { ModelError, NEAR, onThoughts, type Models, type Work } from "../models/models";
+import { ModelError, NEAR, Refusal, onThoughts, type Asking, type Work } from "../models/models";
 import { streamed, type StreamedOptions } from "../models/streamed";
 import type { ModelRef } from "../types";
 import { iconShortlist, type IconShortlist } from "../look/style";
@@ -108,7 +108,7 @@ function withIcons<T>(start: (icons: IconShortlist) => Drafted<T>): Drafted<T> {
   };
 }
 
-export function createDrafting(models: Models): Drafting {
+export function createDrafting(models: Asking): Drafting {
   /** A draft: the value of one streamed reply, read by the task's checks. */
   const draft = <T, P = never>(task: TaskId, request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] }, options: StreamedOptions<T, P>): Drafted<T> => {
     const reply = streamed(models, task, request, options);
@@ -140,7 +140,7 @@ export function createDrafting(models: Models): Drafting {
           });
         }
         const done = finishIdeas(screened, replacements, input.known, input.links);
-        if (typeof done === "string") throw new ModelError("INVALID", done);
+        if (done instanceof Refusal) throw new ModelError("INVALID", done.why);
         return { ...done, tidied: tidiedArea(input, screened) };
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
@@ -153,7 +153,7 @@ export function createDrafting(models: Models): Drafting {
       const ask = (refused: readonly string[]) => {
         const read = (t: string) => {
           const got = screenIdea(t, input);
-          return refused.length > 0 && typeof got !== "string" && "refused" in got ? tooBig(input.title) : got;
+          return refused.length > 0 && !(got instanceof Refusal) && "refused" in got ? new Refusal(tooBig(input.title)) : got;
         };
         const one = draft(IDEA_TASK, ideaRequest(input, refused), { about: { name: input.title }, preview: { of: (t) => previewIdea(t, input.title), show: onPartial }, read, ...thinking(onThinking) });
         current = one;
@@ -171,7 +171,7 @@ export function createDrafting(models: Models): Drafting {
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
     // The learner's work, not automatic: the big picture is part of making the Space (`spaces.ts`).
-    overview: (input, work) => draft(OVERVIEW_TASK, overviewRequest(input), { about: { name: input.space }, read: (t, by) => { const d = readOverview(t); return typeof d === "string" ? d : { ...d, by }; }, work }),
+    overview: (input, work) => draft(OVERVIEW_TASK, overviewRequest(input), { about: { name: input.space }, read: (t, by) => { const d = readOverview(t); return d instanceof Refusal ? d : { ...d, by }; }, work }),
     splitIdea: (input) => draft(IDEA_SPLIT_TASK, ideaSplitRequest(input), { about: { name: input.title }, read: (t) => readIdeaSplit(t, input) }),
     splitArea: (input) => draft(AREA_SPLIT_TASK, areaSplitRequest(input), { about: { name: input.title }, read: (t) => readAreaSplit(t, input) }),
     splitSpace: (input) => draft(SPACE_SPLIT_TASK, spaceSplitRequest(input), { about: { name: input.title }, read: (t) => readSpaceSplit(t, input) }),

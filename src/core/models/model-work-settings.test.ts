@@ -41,10 +41,10 @@ describe("per-device model work settings", () => {
   it("are kept in the device folder: another Models on the same device, as after a restart, reads them back", async () => {
     const port = fakePort();
     const before = createModels(port.models, TASKS, port.device);
-    expect(await before.workSettings()).toEqual(DEFAULT_WORK_SETTINGS);
-    await before.setWorkSettings({ callsAtOnce: 6, prepareAhead: false });
+    expect(await before.work.settings()).toEqual(DEFAULT_WORK_SETTINGS);
+    await before.work.setSettings({ callsAtOnce: 6, prepareAhead: false });
     const after = createModels(port.models, TASKS, port.device);
-    expect(await after.workSettings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
+    expect(await after.work.settings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
   });
 
   it("that cannot be read are said where they are shown and read again next time; calls meanwhile run on the defaults", async () => {
@@ -58,9 +58,9 @@ describe("per-device model work settings", () => {
       return read(path);
     };
     const models = createModels(port.models, TASKS, port.device);
-    await expect(models.workSettings()).rejects.toThrow(/permission denied/);
-    expect((await models.ask("idea.lesson", { instructions: "", contract: "" }, [{ role: "user", content: "hi" }]).result).value).toBe("ok");
+    await expect(models.work.settings()).rejects.toThrow(/permission denied/);
+    expect((await models.asking.ask("idea.lesson", { instructions: "", contract: "" }, [{ role: "user", content: "hi" }]).result).value).toBe("ok");
     unreadable = false;
-    expect(await models.workSettings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
+    expect(await models.work.settings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
   });
 });

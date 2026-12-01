@@ -13,6 +13,7 @@
  * (possibly none: the lesson as a whole).
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
+import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
@@ -68,18 +69,18 @@ export function checkRequest(input: CheckInput): { system: SystemPrompt; message
   return { system: CHECK_PROMPT, messages: [{ role: "user", content }] };
 }
 
-export function readCheck(text: string, input: CheckInput): Verdict | string {
+export function readCheck(text: string, input: CheckInput): Verdict | Refusal {
   const value = asObject(findJson(text));
-  if (!value || typeof value["ok"] !== "boolean") return "The checking model did not say whether the lesson is right.";
+  if (!value || typeof value["ok"] !== "boolean") return new Refusal("The checking model did not say whether the lesson is right.");
   if (value["ok"]) return { ok: true, keyPoints: [], why: null };
   const why = sentence(value["why"], 500);
-  if (why === "") return "The checking model found a mistake but did not say what.";
+  if (why === "") return new Refusal("The checking model found a mistake but did not say what.");
   try {
     const raw = value["points"];
     const keyPoints = Array.isArray(raw) && raw.length > 0 ? labels(raw, labelled(input.points)).map((p) => p.id) : [];
     return { ok: false, keyPoints, why };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }

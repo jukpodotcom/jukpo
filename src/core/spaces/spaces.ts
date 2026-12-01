@@ -40,7 +40,8 @@ import type { Drafting } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import type { Models } from "../models/models";
+import type { ModelSettings } from "../models/model-settings";
+import type { ModelWork } from "../models/model-work";
 import { createAdding, type Adding } from "./adding";
 import { createAreaWork, type AreaWork } from "./area-work";
 import { createWorkStore, type SpaceWork } from "./jobs";
@@ -59,7 +60,8 @@ export interface SpaceWorkApi extends NewSpaceWork, AreaWork, Adding, Names, Pic
 
 /** What the Spaces' work is given; each workflow takes only its part. */
 export interface WorkDeps {
-  models: Models;
+  modelSettings: ModelSettings;
+  modelWork: ModelWork;
   drafting: Drafting;
   record(): LearningRecord | null;
   /** For the colour of a Space the model gave none. */

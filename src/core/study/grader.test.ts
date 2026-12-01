@@ -10,7 +10,7 @@ import { settle } from "../../../tests/support/settle";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
-const grader = (w: World, rules = DEFAULT_RULES) => createGrader({ record: () => w.record, models: w.models, rules: () => rules });
+const grader = (w: World, rules = DEFAULT_RULES) => createGrader({ record: () => w.record, models: w.models.asking, rules: () => rules });
 
 /** A model that grades every answer it is shown Got it on both points, quoting the learner's first words. */
 const generous = (w: World) =>
@@ -108,7 +108,7 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     const w = await gradingWorld();
     generous(w);
     const g = grader(w);
-    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
     await w.answer("word word one", w.question, 1);
     await g.flush(w.space);
     expect(await gradesOf(w)).toEqual([1]);
@@ -117,7 +117,7 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     expect(await gradesOf(w)).toEqual([1, 1]);
     expect(w.port.models.requests).toHaveLength(2);
     // Every grading call was asked for.
-    expect(w.models.activity.view().recent.filter((c) => c.task === "answer.grade").map((c) => c.asked)).toEqual([true, true]);
+    expect(w.models.work.activity.view().recent.filter((c) => c.task === "answer.grade").map((c) => c.asked)).toEqual([true, true]);
   });
   it("a flush grades what is waiting, short of a full batch", async () => {
     const w = await gradingWorld();
@@ -220,7 +220,7 @@ describe("an answer and a flush at the same time", () => {
     const flush = g.flush();
     await hold.reached;
     const answered = g.answered(w.space, attempt);
-    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
     hold.release();
     await Promise.all([flush, answered]);
     expect(learnersAsked(w)).toEqual(["old old answer"]);
@@ -457,7 +457,7 @@ describe("the model recorded", () => {
       }
       return taken;
     };
-    const g = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES });
+    const g = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
     const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find((x) => x.by.kind === "model")!;
     const asked = w.port.models.requests.at(-1)!.model;
@@ -474,7 +474,7 @@ describe("a failure to save", () => {
     const real = w.record.space(w.space);
     let writes = 0;
     const record = { ...w.record, device: w.record.device, space: () => ({ ...real, state: () => real.state(), addGrade: async (...args: Parameters<typeof real.addGrade>) => { if (++writes === 2) throw new Error("disk full"); return real.addGrade(...args); } }) } as unknown as typeof w.record;
-    const g = createGrader({ record: () => record, models: w.models, rules: () => DEFAULT_RULES });
+    const g = createGrader({ record: () => record, models: w.models.asking, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
     expect(g.state().failed).toMatchObject({ code: "RECORD" });
     expect(await gradesOf(w)).toEqual([1, 0]);
@@ -622,12 +622,12 @@ it("a flush's grading is asked for, and holds back no other Space's work", async
     began();
     return { result: held.then(() => reply.result), stop: reply.stop };
   };
-  const flush = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES, shown: () => null }).flush();
+  const flush = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES, shown: () => null }).flush();
   await reached;
-  const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
+  const aside = w.models.diagnostics.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
   try {
     await settle();
-    const view = w.models.activity.view();
+    const view = w.models.work.activity.view();
     expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(true);
     expect(view.queued).toEqual([]);
     expect(w.port.models.requests.some((r) => r.model.provider === "codex")).toBe(true);

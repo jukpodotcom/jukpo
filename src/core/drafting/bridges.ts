@@ -12,6 +12,7 @@
  * are dropped; at most four are kept (the first four offered); and it refuses only a reply with no JSON object. An empty list
  * is a good answer ("none of these").
  */
+import { Refusal } from "../models/model-error";
 import type { SystemPrompt, TaskInfo } from "../models/tasks";
 import { findJson } from "./json";
 import { asObject, objects, sentence } from "./text";
@@ -64,9 +65,9 @@ export function bridgesRequest(pairs: readonly Candidate[]): { system: SystemPro
   return { system: BRIDGES_PROMPT, messages: [{ role: "user", content: `Pairs:\n${lines.join("\n")}` }] };
 }
 
-export function readBridgeDrafts(text: string, offered: readonly Candidate[]): BridgeDraft[] | string {
+export function readBridgeDrafts(text: string, offered: readonly Candidate[]): BridgeDraft[] | Refusal {
   const value = asObject(findJson(text));
-  if (!value) return "The model did not answer with the bridges that were asked for.";
+  if (!value) return new Refusal("The model did not answer with the bridges that were asked for.");
   const taken = new Set<string>();
   const chosen: { index: number; sentence: string }[] = [];
   for (const item of objects(value["bridges"])) {

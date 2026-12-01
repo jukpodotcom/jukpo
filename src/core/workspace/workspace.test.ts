@@ -479,7 +479,7 @@ describe("a lesson the learner started finishes wherever they go", () => {
     const port = fakePort();
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const models = createModels(port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead });
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead });
     const w = createWorkspace(port, models);
     await w.start();
     const r = await openRecord(port);
@@ -877,7 +877,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     const idea = await space.addIdea(area as AreaId, { title: "Capture", kind: "concept", afterThis: "Say it." });
     for (const n of [1, 2, 3]) await space.addKeyPoint(idea, `Key point ${n}`);
     await space.set(idea, { opened: true });
-    const lessons = createLessons({ models: createModels(port.models, TASKS), teaching: createTeaching(createModels(port.models, TASKS)), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
+    const lessons = createLessons({ modelWork: createModels(port.models, TASKS).work, teaching: createTeaching(createModels(port.models, TASKS).asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
     await lessons.ensure(sid, idea);
     await lessons.idle();
     return { record, sid, space, idea };
@@ -1336,12 +1336,12 @@ it("turning background work on settles the owed work of every Space opened this 
   const models = createModels(port.models, TASKS, port.device);
   // Its own models, so it takes no part in the settings changes below.
   const earlier = createModels(port.models, TASKS);
-  const seed = createLessons({ models: earlier, teaching: createTeaching(earlier), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const seed = createLessons({ modelWork: earlier.work, teaching: createTeaching(earlier.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
   await seed.ensure(id, i);
   await seed.idle();
   const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
   await h.report({ what: "notTaught", idea: i, question: q.id });
-  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
   const w = createWorkspace(port, models);
   await w.start();
   await settle();
@@ -1349,18 +1349,18 @@ it("turning background work on settles the owed work of every Space opened this 
   const count = () => port.models.requests.filter((r) => r.task === "idea.lesson").length;
   expect(count()).toBe(1);
   // Never opened this session: turning background work on leaves it alone.
-  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
+  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
   await settle();
   await w.lessons.idle();
   expect(count()).toBe(1);
   // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
-  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
   w.go({ page: "space", space: id });
   await settle();
   w.go({ page: "home" });
   await settle();
   expect(count()).toBe(1);
-  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
+  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
   await settle();
   await w.lessons.idle();
   expect(count()).toBe(2);
@@ -1372,9 +1372,9 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   const r = await openRecord(port);
   const id = await r.createSpace({ title: "Archived" });
   const models = createModels(port.models, TASKS);
-  const read = models.workSettings.bind(models);
+  const read = models.work.settings.bind(models.work);
   let seen = 0;
-  models.workSettings = () => { seen++; return read(); };
+  models.work.settings = () => { seen++; return read(); };
   const w = createWorkspace(port, models);
   await w.start();
   w.go({ page: "space", space: id });

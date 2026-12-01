@@ -6,7 +6,7 @@ import { useWorkspace } from "../../app/workspace";
 
 /** Whether a Standard model is chosen (null until asked). Asked when the page is shown, and again when Settings may have changed it. */
 export function useHasModel(): boolean | null {
-  return useAsync(() => core.models.tiers().then((t) => t.standard !== null, () => false), [])[0];
+  return useAsync(() => core.models.settings.tiers().then((t) => t.standard !== null, () => false), [])[0];
 }
 
 /** `stacked` (on a Space's page): a label, the words, and the button under them; otherwise (the New space page) a dot, the words, and the button at the right. */

@@ -32,7 +32,8 @@
  *   Markdown); the rest is shown as Markdown and repaired for it.
  */
 import type { KeyPointId, EventId } from "../ids";
-import type { Models, Work } from "../models/models";
+import { Refusal } from "../models/model-error";
+import type { Asking, Work } from "../models/models";
 import { MARKS as KEPT_MARKS, type Grade, type Mark, type ModelRef } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
@@ -160,12 +161,12 @@ function prose(o: Record<string, unknown>, field: string, max: number): string |
   return v === undefined ? undefined : repairMarkdown(v);
 }
 
-/** A reply read against the batch it answers: one `Graded` per ask, or why it was refused (a sentence for the learner). */
-export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] | string {
+/** A reply read against the batch it answers: one `Graded` per ask, or why it was refused. */
+export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] | Refusal {
   try {
     return gradesOf(text, asks);
   } catch (e) {
-    if (e instanceof Refused) return e.message;
+    if (e instanceof Refused) return new Refusal(e.message);
     throw e;
   }
 }
@@ -209,7 +210,7 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
 }
 
 /** Asks the grading task's model to grade `asks` (`work`: given for grading the learner did not ask for; none: asked for); `by` is the model that answered, to be recorded with the grades. */
-export function gradeAnswers(models: Pick<Models, "ask">, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
+export function gradeAnswers(models: Asking, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
   const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { about: { count: asks.length }, read: (text) => readGrades(text, asks), ...(work ? { work } : {}) });
   const result = call.result.then(({ value, by }) => ({ graded: value, by }));
   return { result, stop: () => call.stop() };

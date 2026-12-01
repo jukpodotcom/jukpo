@@ -337,7 +337,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   let lastToken: string | null = null;
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({
-    models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
+    modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
     // A lesson cache that cannot be read starts empty: what it kept is only a guess at what to prepare.
     memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
   });
@@ -348,8 +348,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     (gone) => (record ? removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone), record.forgetKeptAside(gone)]) : Promise.resolve()),
     (e) => fail(e),
   );
-  const grader = createGrader({ record: () => record, models, rules: () => rules, shown: () => spaceIn(state.route) });
-  const drafting = createDrafting(models);
+  const grader = createGrader({ record: () => record, models: models.asking, rules: () => rules, shown: () => spaceIn(state.route) });
+  const drafting = createDrafting(models.asking);
   const splits = createSplits({
     drafting,
     record: () => record,
@@ -364,7 +364,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       setSidebar(withFolders(state.sidebar, (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
     },
   });
-  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
+  const spaceWork = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     // A read that fails leaves the screens as they were; the next change reads again.
@@ -372,7 +372,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   /** The 30-minute rule, asked of this device's reads in the window the rules name. */
   const readNow = (space: SpaceId, idea: IdeaId): Recent | null => readLately(notesDevice.get().reads, space, idea, port.clock.now(), rules.notesMinutes * 60_000);
-  const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null), () => port.clock.now());
+  const tutor = createTutor(models.asking, async (space, idea) => (record ? readContext(record.space(space), idea) : null), () => port.clock.now());
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
     grading: grader,

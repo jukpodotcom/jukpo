@@ -41,6 +41,7 @@
  * into an id.
  */
 import { IDEA_KINDS, type IdeaKind } from "../types";
+import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { sameKey } from "../record/names";
@@ -287,9 +288,9 @@ function screenList(raw: unknown, known: readonly string[]): ScreenedItem[] {
 }
 
 /** The finished reply read and judged, or why it is not one. `known` are the titles the Space already has: a new idea may not take one. */
-export function screenIdeas(text: string, known: readonly string[] = []): Screened | string {
+export function screenIdeas(text: string, known: readonly string[] = []): Screened | Refusal {
   const value = asObject(findJson(text));
-  if (!value) return "The model did not answer with the ideas that were asked for.";
+  if (!value) return new Refusal("The model did not answer with the ideas that were asked for.");
   return { items: screenList(value["ideas"], known).map(({ item, reasons }) => ({ item, reasons })), backlinks: value["backlinks"], name: value["name"] };
 }
 
@@ -305,9 +306,9 @@ interface Replacement {
 }
 /** A redraft's reply: the ideas that pass, in order; whatever is still refused is not used. */
 export type Replacements = readonly Replacement[];
-export function screenReplacements(text: string, known: readonly string[] = []): Replacements | string {
+export function screenReplacements(text: string, known: readonly string[] = []): Replacements | Refusal {
   const value = asObject(findJson(text));
-  if (!value) return "The model did not answer with the ideas that were asked for.";
+  if (!value) return new Refusal("The model did not answer with the ideas that were asked for.");
   return screenList(value["ideas"], known).filter((i) => i.reasons.length === 0).map(({ given, item }) => ({ item, replaces: line(given["replaces"], 100) }));
 }
 
@@ -316,7 +317,7 @@ export function screenReplacements(text: string, known: readonly string[] = []):
  * case and spacing), at most two; one that names no refused idea is not used, and a refused idea with none is dropped. Then the area
  * must have at least one idea; what passes the sanity cap is cut, and `cut` says so.
  */
-export function finishIdeas(screened: Screened, replacements: Replacements, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
+export function finishIdeas(screened: Screened, replacements: Replacements, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | Refusal {
   const taken = new Set(screened.items.filter((i) => i.reasons.length === 0).map((i) => sameKey(i.item.title)));
   const shares = new Map(screened.items.filter((i) => i.reasons.length > 0).map((i) => [sameKey(i.item.title), [] as Item[]]));
   for (const { item, replaces } of replacements) {
@@ -329,7 +330,7 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
   const items = screened.items.flatMap(({ item, reasons }) => (reasons.length === 0 ? [item] : shares.get(sameKey(item.title))!));
   const ideas = cleanIdeas(items.slice(0, SANE_IDEAS), known, true);
   const cut = items.length > SANE_IDEAS;
-  if (ideas.length < MIN_IDEAS) return "The model gave no usable ideas.";
+  if (ideas.length < MIN_IDEAS) return new Refusal("The model gave no usable ideas.");
   return { ideas, cut, backlinks: readBacklinks(screened.backlinks, ideas, known, links), tidied: null };
 }
 
@@ -337,9 +338,9 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
 export const tidiedArea = (input: IdeasInput, screened: Screened): string | null => (input.named ? tidied(input.area.title, screened.name, MAX_TITLE) : null);
 
 /** The finished reply as a draft, or why it is not one, with no redraft: a refused idea is dropped. `known` are the titles the Space already has, which `buildsOn` may name. */
-export function readIdeasDraft(text: string, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
+export function readIdeasDraft(text: string, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | Refusal {
   const screened = screenIdeas(text, known);
-  return typeof screened === "string" ? screened : finishIdeas(screened, [], known, links);
+  return screened instanceof Refusal ? screened : finishIdeas(screened, [], known, links);
 }
 
 /** The backlinks of a reply that can be kept, in the reply's order (see the header for the rules). */

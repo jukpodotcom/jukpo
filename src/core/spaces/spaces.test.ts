@@ -29,7 +29,7 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   const seen: SpaceWork[] = [];
   let changes = 0;
   const written: [string, string][] = [];
-  const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]), ...(shown ? { shown } : {}) });
+  const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models.asking), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]), ...(shown ? { shown } : {}) });
   work.subscribe(() => {
     seen.push(work.state());
     onChange?.(work);
@@ -110,7 +110,7 @@ describe("making a Space from a line", () => {
     const port = fakePort();
     const models = createModels(port.models, TASKS);
     const record = await openRecord(port);
-    const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models.asking), random: port.random, record: () => record, changed: async () => {} });
     work.openNewSpace();
     await settle();
     expect(work.state().newSpace.hasModel).toBe(false);
@@ -347,8 +347,8 @@ describe("opening an area", () => {
     let on: SpaceId | null = null;
     const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]), undefined, () => on);
     const works: Work[] = [];
-    const ask = w.models.ask.bind(w.models);
-    w.models.ask = (task, system, messages, options) => {
+    const ask = w.models.asking.ask.bind(w.models.asking);
+    w.models.asking.ask = (task, system, messages, options) => {
       if (task === "bridge.suggest" && options?.work) works.push(options.work);
       return ask(task, system, messages, options);
     };
@@ -831,8 +831,8 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
   it("starts the big picture the moment the Space is written, as the learner's work: it runs with Prepare ahead off, and the Space does not wait for it", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const models = createModels(w.port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
-    const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    await models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models.asking), random: w.port.random, record: () => w.record, changed: async () => {} });
     work.openNewSpace();
     await w.settle();
     work.setGoal("photosynthesis");
@@ -844,12 +844,12 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(w.port.models.requests.map((r) => r.task)).toEqual(["space.create", "space.overview"]);
     expect(await w.record.space(made!.id).overview()).toBe(WORDS);
     // The feed counts it as the learner's: what they started by making the Space.
-    expect(models.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({ asked: true, outcome: { kind: "done" } });
+    expect(models.work.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({ asked: true, outcome: { kind: "done" } });
   });
 
   it("a Space saved whose listing then fails is still the learner's: it is landed on, its big picture is started, and the failure is said", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
-    const work = createSpaceWork({ models: w.models, drafting: createDrafting(w.models), random: w.port.random, record: () => w.record, changed: async () => { throw new Error("the disk went away"); } });
+    const work = createSpaceWork({ modelSettings: w.models.settings, modelWork: w.models.work, drafting: createDrafting(w.models.asking), random: w.port.random, record: () => w.record, changed: async () => { throw new Error("the disk went away"); } });
     work.openNewSpace();
     await w.settle();
     work.setGoal("photosynthesis");
@@ -862,7 +862,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
 
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
-    const second = createSpaceWork({ models: createModels(w.port.models, TASKS), drafting: createDrafting(createModels(w.port.models, TASKS)), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const second = createSpaceWork({ modelSettings: createModels(w.port.models, TASKS).settings, modelWork: createModels(w.port.models, TASKS).work, drafting: createDrafting(createModels(w.port.models, TASKS).asking), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     await Promise.all([w.work.ensureOverview(id), second.ensureOverview(id)]);
     const log = (await w.record.space(id).state()).overview;
@@ -899,13 +899,13 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
   it("opening its page asks for it prepared ahead: nothing with Prepare ahead off; on, a Start meanwhile makes it the learner's", async () => {
     const w = await world(() => [WORDS]);
     const models = createModels(w.port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
-    const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models.asking), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     await work.prepareOverview(id);
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(0);
     // On: the page's retry is prepared ahead; the learner's Start while it runs makes it theirs, with no second call.
-    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
     const base = w.port.models.complete.bind(w.port.models);
@@ -914,11 +914,11 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       return { result: held.then(() => reply.result), stop: reply.stop };
     };
     const opened = work.prepareOverview(id);
-    for (let i = 0; i < 20 && models.activity.view().running.length === 0; i++) await w.settle();
-    expect(models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
+    for (let i = 0; i < 20 && models.work.activity.view().running.length === 0; i++) await w.settle();
+    expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
     await work.ensureOverview(id);
     for (let i = 0; i < 5; i++) await w.settle();
-    expect(models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", true]]);
+    expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", true]]);
     release();
     await opened;
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
@@ -928,8 +928,8 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
   it("a Start while the page's try reads the settings, with Prepare ahead off, still has it written", async () => {
     const w = await world(() => [WORDS]);
     const models = createModels(w.port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
-    const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
+    const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models.asking), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     const opened = work.prepareOverview(id);
     await work.ensureOverview(id);

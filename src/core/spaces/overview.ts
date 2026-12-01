@@ -13,7 +13,8 @@
  */
 import { shortlist, type Drafting } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";
-import { nearSpace, type Models } from "../models/models";
+import { nearSpace } from "../models/models";
+import type { ModelWork } from "../models/model-work";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED } from "../record/replay";
 import type { WorkStore } from "./jobs";
@@ -35,7 +36,7 @@ export interface Overview {
 
 /** What the work beside the learner's is given: the model's settings, the drafts, the record, who hears it change, and the Space on screen (null: none; without it, every Space counts as on screen). */
 interface OverviewDeps {
-  models: Pick<Models, "workSettings" | "refreshWork">;
+  modelWork: ModelWork;
   drafting: Drafting;
   record(): LearningRecord | null;
   changed(): Promise<void>;
@@ -53,7 +54,7 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
       // Asked for while it is prepared ahead: it is the learner's now, as it is.
       if (asked && !under.asked) {
         under.asked = true;
-        deps.models.refreshWork();
+        deps.modelWork.refresh();
       }
       return;
     }
@@ -61,7 +62,7 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
     const job = store.begin("overview", spaceId, spaceId, asked);
     try {
       // The job's own flag, asked again after the settings are read: a Start meanwhile made it the learner's, which runs with Prepare ahead off.
-      if (!job.asked && !(await deps.models.workSettings()).prepareAhead && !job.asked) return;
+      if (!job.asked && !(await deps.modelWork.settings()).prepareAhead && !job.asked) return;
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
@@ -85,12 +86,12 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
 
     async proposeBridges(record, spaceId, areaId) {
       try {
-        if (!(await deps.models.workSettings()).prepareAhead) return;
+        if (!(await deps.modelWork.settings()).prepareAhead) return;
         // One reading: this Space, the others and the bridges between them.
         const reading = await record.read();
         const current = await reading.state(spaceId);
         const others = await Promise.all(reading.spaces.filter((e) => e.status === "live" && e.id !== spaceId).map((e) => reading.state(e.id)));
-        if (!(await deps.models.workSettings()).prepareAhead) return;
+        if (!(await deps.modelWork.settings()).prepareAhead) return;
         const pairs = shortlist(current, areaId, others, await reading.bridges());
         const drafts = await deps.drafting.bridges(pairs, { asked: () => false, distance: distance(spaceId) }).result;
         for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");

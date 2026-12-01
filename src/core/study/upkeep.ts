@@ -22,7 +22,7 @@
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { bankShort, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers } from "../learning/bank";
 import type { Rules } from "../learning/rules";
-import type { Models } from "../models/models";
+import type { ModelWork } from "../models/model-work";
 import { ideaIn, type IdeaView } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { RefillInput, RefillPoint, Teaching } from "../teaching";
@@ -53,7 +53,7 @@ export interface Upkeep {
 }
 
 interface UpkeepDeps {
-  models: Pick<Models, "reserveWork" | "refreshWork">;
+  modelWork: ModelWork;
   teaching: Teaching;
   rules(): Rules;
   now(): number;
@@ -110,14 +110,14 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
     if (running) {
       if (urgent && !running.urgent) {
         running.urgent = true;
-        deps.models.refreshWork();
+        deps.modelWork.refresh();
       }
       if (running.toppingUp === false && !running.stopped) running.again = { urgent: urgent || (running.again?.urgent ?? false) };
       return running.done;
     }
     const entry: Entry = { done: Promise.resolve(), urgent, space, stopped: false, stop: () => {}, toppingUp: null, again: null };
     const calls = deps.workOf(space, ideaId, () => entry.urgent, () => entry.stopped, (stop) => (entry.stop = stop));
-    const release = deps.models.reserveWork(calls);
+    const release = deps.modelWork.reserve(calls);
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
       if (!(await deps.aheadOn()) && !entry.urgent) {

@@ -53,7 +53,7 @@ describe("a lesson card's form", () => {
   it("is checked after everything else, so only an otherwise good lesson is asked again", () => {
     const cards = JSON.parse(lessonReply()).cards;
     cards[0].text = "No heading here.";
-    expect(readLesson(lessonReply({ cards }), input)).toMatch(/card's check on something the card does not say/);
+    expect(readLesson(lessonReply({ cards }), input)).toMatchObject({ why: expect.stringMatching(/card's check on something the card does not say/) });
   });
 });
 
@@ -79,7 +79,7 @@ describe("a second try at a lesson's form", () => {
       asked.push(request.messages.length);
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
     };
-    const teaching = createTeaching(createModels(port.models, TASKS));
+    const teaching = createTeaching(createModels(port.models, TASKS).asking);
     const got = await teaching.lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
     expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
@@ -99,8 +99,8 @@ describe("a second try at a lesson's form", () => {
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
     };
     const models = createModels(port.models, TASKS);
-    await models.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
-    const got = await createTeaching(models).lesson(input, () => undefined).result;
+    await models.settings.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
+    const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
     expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
   });
@@ -111,7 +111,7 @@ describe("a second try at a lesson's form", () => {
     const replies = [[first.slice(0, 200), first.slice(200)], [lessonReply()]];
     port.models.script = () => replies.shift() ?? [];
     const seen: { cards: number; done: boolean; opener: string }[] = [];
-    await createTeaching(createModels(port.models, TASKS)).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
+    await createTeaching(createModels(port.models, TASKS).asking).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
     const last = seen.at(-1)!;
     expect(last.done).toBe(true);
     expect(last.cards).toBe(JSON.parse(first).cards.length);
@@ -132,11 +132,11 @@ describe("who wrote it", () => {
       const taken = await underlying();
       if (first) {
         first = false;
-        await models.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
+        await models.settings.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
       }
       return taken;
     };
-    const got = await createTeaching(models).lesson(input, () => undefined).result;
+    const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
     const answered = port.models.requests.at(-1)!.model;
     expect(got.by.model).toBe(answered.model);
   });
@@ -147,7 +147,7 @@ describe("how many checks a card and a key point get", () => {
   const parts = () => JSON.parse(lessonReply()) as { cards: Card[]; points: Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[] }> };
   const read = (cards: Card[], points?: unknown) => {
     const got = readLesson(lessonReply({ cards, ...(points !== undefined ? { points } : {}) }), input);
-    return typeof got === "string" ? got : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
+    return got instanceof Refusal ? got.why : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
   };
 
   it("still takes today's lesson: one choose check on every card", () => {

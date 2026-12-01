@@ -14,7 +14,7 @@ import { sameKey } from "../record/names";
 import type { SpaceId } from "../ids";
 import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import type { Models } from "../models/models";
+import type { ModelSettings } from "../models/model-settings";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import { commit, refusal } from "./commit";
@@ -63,7 +63,7 @@ export interface NewSpaceWork {
 
 /** What sketching a Space is given: whether a model is chosen, the drafts, the record, a colour's chance, and who hears the record change. */
 interface NewSpaceDeps {
-  models: Pick<Models, "tiers">;
+  modelSettings: ModelSettings;
   drafting: Drafting;
   record(): LearningRecord | null;
   random: RandomPort;
@@ -88,7 +88,7 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
 
   async function checkModel(): Promise<void> {
     const mine = epoch;
-    const has = await deps.models.tiers().then((t) => t.standard !== null, () => false);
+    const has = await deps.modelSettings.tiers().then((t) => t.standard !== null, () => false);
     if (mine === epoch && store.state().newSpace.open) form({ hasModel: has });
   }
 

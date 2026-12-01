@@ -2,7 +2,7 @@
  * How much model work this device runs: how many calls at once (`callsAtOnce`, 2 to 6) and whether
  * Jukpo prepares ahead (`prepareAhead`: writes the next idea's lesson and questions before the learner
  * gets there; off, nothing is written until they ask). Per device: kept beside the rules in the device
- * folder's rules file; models.ts reads it and holds it.
+ * folder's rules file; model-work.ts reads it and holds it.
  *
  * Hides: what a well-formed setting is; that reading never fails (a file that is missing, torn or
  * holds a field out of range is the defaults, field by field); and that Prepare ahead is stored under

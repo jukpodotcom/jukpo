@@ -34,14 +34,14 @@
  *
  * What a caller may rely on: `readLesson` never throws and returns the lesson
  * with the key points as ids (cards, wrong answers and checks named by place,
- * as `Space.setTeaching` takes them; `checks` is flat, in card order, each with its `card`) or why not: a sentence, or for
- * the two form refusals a `Refusal` whose reason `lessonRedo` takes. `lessonRedo` is null for any other reason, or none.
+ * as `Space.setTeaching` takes them; `checks` is flat, in card order, each with its `card`) or a `Refusal` saying why not, whose
+ * reason, for the two form refusals, `lessonRedo` takes. `lessonRedo` is null for any other reason, or none.
  */
 import { cleanNote } from "../record/note";
 import { isMarkerLine } from "../content/content";
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
-import type { Refusal } from "../models/model-error";
+import { Refusal } from "../models/model-error";
 import { listed, paragraphs } from "../content/steps";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { IDEA_KINDS, isOpener, type IdeaKind, type Opener, type SpaceKind } from "../types";
@@ -317,12 +317,12 @@ export function previewLesson(text: string): LessonPreview {
 export const openerFor = (kind: IdeaKind): Opener => OPENER[kind];
 
 /** The finished reply as a lesson or a split, or why it is neither. */
-export function readLesson(text: string, input: LessonInput): LessonResult | string | Refusal {
+export function readLesson(text: string, input: LessonInput): LessonResult | Refusal {
   const value = asObject(findJson(text));
-  if (!value) return "The model did not answer with a lesson.";
+  if (!value) return new Refusal("The model did not answer with a lesson.");
   const points = labelled(input.points.map((p) => ({ id: p.id, text: p.text })));
   try {
-    if (value["several"] !== undefined && input.again) return "The model said this is several ideas, but a lesson written afresh may not split an idea.";
+    if (value["several"] !== undefined && input.again) return new Refusal("The model said this is several ideas, but a lesson written afresh may not split an idea.");
     return value["several"] !== undefined ? readSplit(value["several"], points) : readCards(value, input, points);
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
