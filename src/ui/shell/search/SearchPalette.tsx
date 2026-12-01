@@ -13,7 +13,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flatten, GROUPS, runs, search, type SearchGroup } from "../../../core";
-import { Dialog } from "../../components/Dialog";
+import { PaletteDialog } from "../../components/Dialog";
 import { Tab } from "../../components/Marks";
 import { colourVar } from "../../style/SpaceTile";
 import { cx } from "../../components/cx";
@@ -22,10 +22,10 @@ import { useAsync } from "../../app/useAsync";
 
 export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area, an idea or a note" hideTitle bare place="top" className="w-[720px] max-w-[calc(100vw-2rem)]">
+    <PaletteDialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area, an idea or a note" className="w-[720px] max-w-[calc(100vw-2rem)]">
       {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and fresh results. */}
       <Palette onDone={() => onOpenChange(false)} />
-    </Dialog>
+    </PaletteDialog>
   );
 }
 

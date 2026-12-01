@@ -1,78 +1,114 @@
 /**
- * A modal dialog: Radix's, over a 30% scrim, with the panel look (page fill,
- * radius 12, large shadow, 20 px padding). Its head is the title (20/600), an
- * optional 13 px muted subtitle, and a ghost "Done" (or "Close") on the right;
- * a dialog has no button bar at its foot. The palette hides the head and draws
- * its own. Pass a `title` always: it names the dialog for screen readers.
+ * The modal dialogs: Radix's, over a 30% scrim, with the panel look (page
+ * fill, a border, a large shadow). Two kinds, each with its own look:
+ *
+ * - `Dialog`: radius 12, 20 px padding. Its head is the title (20/600), an
+ *   optional 13 px muted subtitle, and a ghost "Done" (or "Close") on the
+ *   right; it has no button bar at its foot.
+ * - `PaletteDialog`: lighter (no padding, radius 10), 88 px from the window's
+ *   top, its head hidden (still read out): the palette draws its own.
+ *
+ * Owns: the scrim and the panel's look, where each kind sits, naming the
+ * dialog for screen readers (its title, and a description), and the focus: a
+ * field marked `data-autofocus` takes it when the dialog opens (otherwise
+ * Radix takes the first control), and when it closes it goes back to what had
+ * it before unless a `Dialog`'s caller says otherwise.
  */
 import * as D from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
 import { Button } from "./Button";
 import { cx } from "./cx";
 
-export interface DialogProps {
+interface Common {
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Its name for screen readers; a `Dialog` shows it as its head. */
   title: string;
-  /** What the title is about (the Space's name), under the title. */
-  subtitle?: string;
-  description?: string;
-  /** Hide the head (it is still read out): a palette has its own. */
-  hideTitle?: boolean;
-  /** The word on the head's ghost button: "Done" (default) or "Close"; null for a form that has its own Cancel. */
-  done?: string | null;
+  /** Its size (width, and height if it has one). */
   className?: string;
-  /** Where in the window it sits: centred, or near the top (the search palette, Move to…). */
-  place?: "center" | "top";
-  /** For `place="top"`: the distance from the window's top in px (the palette's 88 and the dialogs' 96 are the defaults). */
-  top?: number;
-  /** A palette is lighter than a dialog: no padding, radius 10. */
-  bare?: boolean;
-  /** Where the focus goes when it closes; by default back to what opened it. */
-  onCloseAutoFocus?(event: Event): void;
   children: ReactNode;
 }
 
-export function Dialog({ open, onOpenChange, title, subtitle, description, hideTitle, done = "Done", className, place = "center", top, bare, onCloseAutoFocus, children }: DialogProps) {
+export interface DialogProps extends Common {
+  /** What the title is about (the Space's name), under the title. */
+  subtitle?: string;
+  /** The word on the head's ghost button: "Done" (default) or "Close"; null for a form that has its own Cancel. */
+  done?: "Done" | "Close" | null;
+  /** How far from the window's top it sits, in px (a list or a search that grows as it is used stays put); centred without it. */
+  top?: number;
+  /** Where the focus goes when it closes; by default back to what opened it. */
+  onCloseAutoFocus?(event: Event): void;
+}
+
+export function Dialog({ open, onOpenChange, title, subtitle, done = "Done", top, onCloseAutoFocus, className, children }: DialogProps) {
+  return (
+    <Shell
+      open={open}
+      onOpenChange={onOpenChange}
+      head={
+        <div className="mb-3 min-w-0 pr-14">
+          <D.Title className="truncate text-dialog font-semibold">{title}</D.Title>
+          {subtitle && <p className="mt-0.5 truncate text-body text-faint">{subtitle}</p>}
+        </div>
+      }
+      description={title}
+      style={top === undefined ? undefined : { top }}
+      onCloseAutoFocus={onCloseAutoFocus}
+      className={cx("rounded-panel p-5", top === undefined && "top-1/2 -translate-y-1/2", className)}
+    >
+      {children}
+      {/* Last in the document (the field a dialog opens on is the first thing to focus) and drawn at the head's right. */}
+      {done !== null && (
+        <D.Close asChild>
+          <Button variant="quiet" className="absolute right-3.5 top-4">
+            {done}
+          </Button>
+        </D.Close>
+      )}
+    </Shell>
+  );
+}
+
+export interface PaletteDialogProps extends Common {
+  /** What it is for, read out after its title ("Find a Space, an area, an idea or a note"). */
+  description: string;
+}
+
+export function PaletteDialog({ open, onOpenChange, title, description, className, children }: PaletteDialogProps) {
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} head={<D.Title className="sr-only">{title}</D.Title>} description={description} className={cx("top-[88px] rounded-palette", className)}>
+      {children}
+    </Shell>
+  );
+}
+
+interface ShellProps extends Pick<Common, "open" | "onOpenChange" | "children"> {
+  head: ReactNode;
+  description: string;
+  style?: { top: number };
+  onCloseAutoFocus?(event: Event): void;
+  className: string;
+}
+
+function Shell({ open, onOpenChange, head, description, style, onCloseAutoFocus, className, children }: ShellProps) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-[var(--scrim)]" />
         <D.Content
-          style={place === "top" && top !== undefined ? { top } : undefined}
+          style={style}
           onCloseAutoFocus={onCloseAutoFocus}
-          // A field marked `data-autofocus` takes the focus when the dialog opens, wherever it is in the dialog (otherwise Radix takes the first control).
           onOpenAutoFocus={(e) => {
             const field = e.currentTarget instanceof HTMLElement ? e.currentTarget.querySelector<HTMLElement>("[data-autofocus]") : null;
             if (!field) return;
             e.preventDefault();
             field.focus();
           }}
-          className={cx(
-            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col border border-line bg-page text-ink shadow-float outline-none",
-            bare ? "rounded-palette" : "rounded-panel p-5",
-            place === "top" ? (bare ? "top-[88px]" : "top-24") : "top-1/2 -translate-y-1/2",
-            className,
-          )}
+          className={cx("fixed left-1/2 z-50 flex -translate-x-1/2 flex-col border border-line bg-page text-ink shadow-float outline-none", className)}
         >
-          {hideTitle ? (
-            <D.Title className="sr-only">{title}</D.Title>
-          ) : (
-            <div className="mb-3 min-w-0 pr-14">
-              <D.Title className="truncate text-dialog font-semibold">{title}</D.Title>
-              {subtitle && <p className="mt-0.5 truncate text-body text-faint">{subtitle}</p>}
-            </div>
-          )}
-          <D.Description className="sr-only">{description ?? title}</D.Description>
+          {head}
+          <D.Description className="sr-only">{description}</D.Description>
           {children}
-          {/* Last in the document (the field a dialog opens on is the first thing to focus) and drawn at the head's right. */}
-          {!hideTitle && done !== null && (
-            <D.Close asChild>
-              <Button variant="quiet" className="absolute right-3.5 top-4">
-                {done}
-              </Button>
-            </D.Close>
-          )}
         </D.Content>
       </D.Portal>
     </D.Root>

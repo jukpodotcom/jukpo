@@ -45,7 +45,7 @@ export function AddDialog({ open, words, subtitle, limits, cancel, returnTo, aft
       title={words.title}
       subtitle={subtitle}
       done={null}
-      place="top"
+      top={96}
       className="w-[460px] max-w-[calc(100vw-2rem)]"
       onCloseAutoFocus={(e) => {
         e.preventDefault();

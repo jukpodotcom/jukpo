@@ -22,7 +22,7 @@ export function MoveDialog({ space, returnFocus, onClose }: { space: SpaceId | n
       onOpenChange={(open) => !open && onClose()}
       title="Move to…"
       subtitle={title}
-      place="top"
+      top={96}
       className="w-[420px] h-[520px] max-h-[calc(100vh-96px)] max-w-[calc(100vw-2rem)]"
       // The menu that opened this is gone, so the focus goes where the sidebar says, a turn later, once the move is drawn.
       onCloseAutoFocus={(e) => {
