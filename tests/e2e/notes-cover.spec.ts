@@ -90,3 +90,27 @@ test("the cover is reached and used from the keyboard, and respects reduced moti
     await close();
   }
 });
+
+test("while the notes are covered the picker lists the notes without their words, and opening it is not reading", async () => {
+  const { app, close } = await launch({ before: (h) => seeded(h) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Practice" }).first().click();
+    await expect(cover(win)).toBeVisible();
+    await win.getByTestId("note-picker").click();
+    const list = win.getByRole("listbox", { name: "Notes" });
+    await expect(list.getByRole("option").first()).toBeVisible();
+    await expect(list).not.toContainText("My words about the ring.");
+    await win.keyboard.press("Escape");
+    await expect(cover(win)).toBeVisible();
+    await expect(win.getByTestId("practice-tag")).toHaveCount(0);
+
+    // Shown by the learner's choice, the picker gives the words again.
+    await win.getByRole("button", { name: "Show notes" }).click();
+    await win.getByTestId("note-picker").click();
+    await expect(list).toContainText("My words about the ring.");
+  } finally {
+    await close();
+  }
+});

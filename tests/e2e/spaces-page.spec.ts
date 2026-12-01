@@ -129,6 +129,16 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await backToSpace(win);
     await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).click();
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
+    // The preview graph is a picture, not a row of unnamed buttons: its one action is the banner's Open the graph.
+    await expect(win.getByRole("group", { name: "Graph of Photosynthesis" }).locator('[role="button"], [tabindex]')).toHaveCount(0);
+    // Back from the graph finds the page where it was scrolled.
+    const pageBody = win.getByTestId("page-body");
+    // Scrolled, and the scroll event delivered (it comes with the next frame), as a learner's scrolling is before a click.
+    await pageBody.evaluate((b) => new Promise((done) => { b.addEventListener("scroll", done, { once: true }); b.scrollTop = 240; }));
+    await openGraph(win);
+    await backToSpace(win);
+    await expect(win.getByTestId("page-body")).toBeVisible();
+    await expect.poll(() => win.getByTestId("page-body").evaluate((b) => b.scrollTop)).toBe(240);
     await openGraph(win);
     await expect(win.locator("[data-stub]")).toHaveCount(2, { timeout: 10_000 });
     expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku", "sonnet", "haiku"]);
@@ -180,6 +190,19 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await win.getByRole("button", { name: /^Areas/ }).click();
     await win.locator('[data-filter]:has-text("Calvin cycle")').click();
     await expect(win.locator('[data-idea][opacity="0.14"]')).toHaveCount(4);
+    // A filtered idea is out of reach by its bridge stub too: a click there does not choose it.
+    const kept = win.locator('[data-idea]:not([opacity="0.14"])').first();
+    await kept.focus();
+    await win.keyboard.press("Enter");
+    await expect(kept).toHaveAttribute("data-selected", "true");
+    const fadedStub = win.locator(`[data-stub][data-of="${stubbed}"] circle`);
+    await expect(win.locator(`[data-idea="${stubbed}"]`)).toHaveAttribute("opacity", "0.14");
+    const at = (await fadedStub.boundingBox())!;
+    await win.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    // Nothing to wait for when nothing happens: a moment for a wrong choice to show, had the click made one.
+    await win.waitForTimeout(300);
+    await expect(win.locator(`[data-idea="${stubbed}"]`)).not.toHaveAttribute("data-selected", "true");
+    await win.getByRole("button", { name: /^Areas/ }).click();
     await win.getByRole("button", { name: "All areas" }).click();
     await win.keyboard.press("Escape");
     await expect(win.locator('[data-idea][opacity="0.14"]')).toHaveCount(0);

@@ -156,3 +156,31 @@ test("a task given the learner's instructions and its own model keeps them in ta
     await done();
   }
 });
+
+test("instructions typed while a save is under way are not lost: the editor stays open with them, not saved yet", async () => {
+  const { app, home, done } = await setUp();
+  try {
+    const win = await app.firstWindow();
+    await openCustomize(win);
+    await row(win, "space.create").getByRole("button", { name: "Start a Space: instructions" }).click();
+    const editor = win.getByRole("dialog", { name: "Start a Space" });
+    const box = editor.getByRole("textbox", { name: "Instructions" });
+    await box.fill(MINE);
+    // Save, then type more in the same moment, before the write can have finished.
+    await win.evaluate((more) => {
+      const area = document.getElementById("task-instructions") as HTMLTextAreaElement;
+      [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, area.value + more);
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }, " And kindly.");
+    await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
+    await expect(row(win, "space.create").getByTestId("runs-on")).toContainText("your instructions");
+    await expect(editor).toBeVisible();
+    await expect(box).toHaveValue(`${MINE} And kindly.`);
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { instructions: `${MINE} And kindly.` } });
+  } finally {
+    await done();
+  }
+});

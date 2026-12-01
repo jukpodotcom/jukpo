@@ -46,8 +46,8 @@ export interface CanvasProps {
   stubs?: readonly { id: string; idea: string; label: string; state: string }[];
   /** The ideas in the order the arrow keys walk them (an area's ideas, area by area). */
   order?: readonly string[];
-  /** What can be chosen: the ideas, or only the groups (Home's picture, where an idea is too small to aim at). */
-  choose: "nodes" | "groups";
+  /** What can be chosen: the ideas, only the groups (Home's picture, where an idea is too small to aim at), or nothing (a preview whose action is beside it). */
+  choose: "nodes" | "groups" | "none";
   onChoose?(id: string | null): void;
   /** Centre on this node when `n` changes. */
   centre?: { id: string; n: number } | null;
@@ -320,8 +320,9 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
             const x2 = node.x + ux * (NODE_RADIUS + 34);
             const y2 = node.y + uy * (NODE_RADIUS + 34);
             const faint = dimmed?.has(st.idea);
+            // A faded idea cannot be chosen, by its dot or by its stub.
             return (
-              <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
+              <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className={faint ? "pointer-events-none" : "cursor-pointer"} onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
                 <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={1.4} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
                 <circle cx={x2} cy={y2} r={3} fill="var(--peach)" />
                 <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">

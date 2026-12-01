@@ -3,9 +3,10 @@
  * it on request, and below them the fixed part the app relies on, read-only.
  * Saved with Save (Reset to default puts the default text back, to be saved);
  * closing with unsaved text asks first. The editor closes only once the text
- * is saved; when it cannot be, the text stays and the reason shows here.
+ * is saved and nothing was typed while it was being saved; when it cannot be,
+ * the text stays and the reason shows here.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MAX_INSTRUCTIONS, TASKS, countLine, fixedPart, type TaskId } from "../../../core";
 import { Button } from "../../components/Button";
 import { TextArea } from "../../components/Controls";
@@ -32,7 +33,13 @@ function Fixed({ label, text, testId }: { label: string; text: string; testId: s
 export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; custom: string | null; onClose(): void; /** Saves; resolves with why it could not be, or null once it was. */ onSave(text: string | null): Promise<string | null> }) {
   const info = TASKS.info(task);
   const saved = custom ?? info.prompt.instructions;
-  const [text, setText] = useState(saved);
+  const [text, setTextState] = useState(saved);
+  /** The text as it is now, for a Save that finishes after more was typed. */
+  const latest = useRef(text);
+  const setText = (next: string) => {
+    latest.current = next;
+    setTextState(next);
+  };
   const [showDefault, setShowDefault] = useState(false);
   /** Why the last Save did not save, until the next one. */
   const [failure, setFailure] = useState<string | null>(null);
@@ -94,7 +101,9 @@ export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; cu
           <Button onClick={close}>Cancel</Button>
           <Button variant="primary" disabled={!dirty} onClick={() => {
               setFailure(null);
-              void onSave(isDefault ? null : text).then((why) => (why === null ? onClose() : setFailure(why)));
+              const sent = text;
+              // Typed during the save: that text is not saved yet, so the editor stays open with it.
+              void onSave(isDefault ? null : sent).then((why) => (why !== null ? setFailure(why) : latest.current === sent && onClose()));
             }}>
             Save
           </Button>
