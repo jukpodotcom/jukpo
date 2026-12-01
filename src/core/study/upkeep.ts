@@ -174,10 +174,13 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
-            // A key point the reply wrote nothing for keeps its withdrawn questions for the next upkeep; the others are replaced.
+            // Each practice question the reply wrote for a key point replaces one of its withdrawn questions (a transfer case or a
+            // whole-idea question replaces none); those it did not replace are kept for the next upkeep.
             asks.forEach((a, i) => {
-              if (!got.value.questions.some((q) => q.keyPoints[0] === a.point.id)) handBack(replaced[i]!);
-              else for (const w of replaced[i]!) replaceRetry.clear(w);
+              const wrote = got.value.questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === a.point.id && q.type !== "transfer").length;
+              const mine = replaced[i]!;
+              for (const w of mine.slice(0, wrote)) replaceRetry.clear(w);
+              handBack(mine.slice(wrote));
             });
           } catch {
             // A refill that cannot be made now is asked for again at the next upkeep, and so are the questions it was to replace.
