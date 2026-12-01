@@ -43,7 +43,7 @@
  */
 import type { SpaceId } from "../ids";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
-import { IDEA_KINDS, MARKS, OPENERS, QUESTION_TYPES, RECORD_PROVIDER, TAP_SHAPES } from "../types";
+import { ATTEMPT_COUNTS, ATTEMPT_VIA, ATTEMPT_WHY, IDEA_KINDS, MARKS, OPENERS, QUESTION_TYPES, RECORD_PROVIDER, TAP_SHAPES } from "../types";
 
 export const CURRENT_VERSION = 1;
 
@@ -175,13 +175,13 @@ const ACTS = {
       prompt: str,
       form: oneOf("tap", "typed"),
       answer: either(obj({ options: arr(id("o")) }, { reason: str }), obj({ text: str }, { dictated: bool }), obj({ gaps: arr(str) })),
-      counts: oneOf("cold", "practice"),
-      via: oneOf("lesson", "sitting", "free", "knowIt"),
+      counts: oneOf(...ATTEMPT_COUNTS),
+      via: oneOf(...ATTEMPT_VIA),
       grades: arr(gradeSet),
     },
     {
       guessing: bool,
-      why: oneOf("notFirstToday", "notReady", "seenRecently", "guessing", "notesOpen", "afterRefresher", "reAsk", "inLesson"),
+      why: oneOf(...ATTEMPT_WHY),
       sitting: id("t"),
     },
   ),

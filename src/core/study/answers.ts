@@ -26,7 +26,7 @@
  */
 import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
-import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
+import type { AttemptAnswer, AttemptCounts, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
 import type { SpaceHandle } from "../record/space";
 import { isAnswerTo, seenUntil } from "../learning/bank";
 import { judge, type ColdWhy } from "../learning/cold";
@@ -48,7 +48,7 @@ export type AnswerOptions =
 
 export interface Answered {
   readonly attempt: EventId;
-  readonly counts: "cold" | "practice";
+  readonly counts: AttemptCounts;
   readonly why: ColdWhy | null;
 }
 
@@ -72,7 +72,7 @@ export function claim(
 ): Omit<Claim, "attempt"> {
   const view = ideaIn(state, idea);
   const points = new Set<KeyPointId>(question.keyPoints);
-  let counts: "cold" | "practice" = "practice";
+  let counts: AttemptCounts = "practice";
   let why: ColdWhy | null = null;
   let again: number | null = null;
   for (const k of view?.keyPoints ?? []) {
@@ -206,7 +206,7 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
  * before the grader gave up, so the marks were never offered), with what it was claimed to count for; null if none. Key points are
  * looked at in order, and within the first that has one, its newest such answer is taken.
  */
-export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: "cold" | "practice"; readonly why: ColdWhy | null } | null {
+export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: AttemptCounts; readonly why: ColdWhy | null } | null {
   for (const k of view.keyPoints)
     for (const e of [...k.evidence].reverse()) {
       if (e.form !== "typed" || e.via !== "free" || e.dev !== device || e.cancelled || !("text" in e.answer) || !waitsForModel(e) || e.grades.some((g) => g.by.kind === "learner")) continue;

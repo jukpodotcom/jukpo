@@ -44,7 +44,7 @@
  */
 import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "../ids";
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
-import type { AttemptAnswer, By, Grade, HighlightPlace, IdeaKind, ModelRef, Opener, Question } from "../types";
+import type { AttemptAnswer, AttemptCounts, AttemptVia, By, Grade, HighlightPlace, IdeaKind, ModelRef, Opener, Question } from "../types";
 import { cleanNote } from "./note";
 import { fallbackColour } from "./colour";
 import { Entity, Fold, type PlaceIn } from "./fold";
@@ -69,17 +69,17 @@ export interface AttemptView {
   readonly prompt: string;
   readonly form: "tap" | "typed";
   readonly answer: AttemptAnswer;
-  readonly via: "lesson" | "sitting" | "free" | "knowIt";
+  readonly via: AttemptVia;
   /** The run or sitting the answer belongs to; one "I already know this" run shares one. */
   readonly sitting: Id<"t"> | null;
   readonly guessing: boolean;
   /** After the cold rule (learning/cold.ts): the device's claim, corrected for this key point. */
-  readonly counts: "cold" | "practice";
+  readonly counts: AttemptCounts;
   /** What the answer says of this key point, worked out once here (learning/evidence.ts): null while no grade names it. */
   readonly outcome: Outcome | null;
   /** The lesson its idea showed when it was given had been blamed by then: on hold, it counts for nothing. */
   readonly frozen: boolean;
-  readonly claimed: "cold" | "practice";
+  readonly claimed: AttemptCounts;
   /** Why it is practice, when the rule says: the device's reason, or the rule's own. */
   readonly why: ColdWhy | null;
   /** The kind of question it answered (a transfer case counts toward Holding); null if the question is not in the record. */
