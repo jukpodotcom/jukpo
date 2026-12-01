@@ -182,6 +182,19 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await win.getByRole("button", { name: /^Areas/ }).click();
     await win.locator('[data-filter]:has-text("Calvin cycle")').click();
     await expect(win.locator('[data-idea][opacity="0.14"]')).toHaveCount(4);
+    // A filtered idea is out of reach by its bridge stub too: a click there does not choose it.
+    const kept = win.locator('[data-idea]:not([opacity="0.14"])').first();
+    await kept.focus();
+    await win.keyboard.press("Enter");
+    await expect(kept).toHaveAttribute("data-selected", "true");
+    const fadedStub = win.locator(`[data-stub][data-of="${stubbed}"] circle`);
+    await expect(win.locator(`[data-idea="${stubbed}"]`)).toHaveAttribute("opacity", "0.14");
+    const at = (await fadedStub.boundingBox())!;
+    await win.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    // Nothing to wait for when nothing happens: a moment for a wrong choice to show, had the click made one.
+    await win.waitForTimeout(300);
+    await expect(win.locator(`[data-idea="${stubbed}"]`)).not.toHaveAttribute("data-selected", "true");
+    await win.getByRole("button", { name: /^Areas/ }).click();
     await win.getByRole("button", { name: "All areas" }).click();
     await win.keyboard.press("Escape");
     await expect(win.locator('[data-idea][opacity="0.14"]')).toHaveCount(0);
