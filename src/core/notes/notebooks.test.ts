@@ -4,6 +4,7 @@ import type { SpaceId } from "../ids";
 import { openRecord } from "../record/record";
 import { createNotebooks } from "./notebooks";
 import { createNotesDevice } from "./notes-device";
+import { hashText } from "../record/sha256";
 import { settle } from "../../../tests/support/settle";
 
 async function setup() {
@@ -31,7 +32,7 @@ async function setup() {
     },
   });
   const notebooks = make();
-  return { port, spaceId, device, notebooks, make, rescue, changed: () => changed, close: () => void (open = null) };
+  return { port, record, spaceId, device, notebooks, make, rescue, changed: () => changed, close: () => void (open = null) };
 }
 
 describe("the window's notebooks", () => {
@@ -71,6 +72,25 @@ describe("the window's notebooks", () => {
     expect(t.rescue.kept).toEqual([t.spaceId]);
   });
 
+  it("rescue what was typed each time a Space goes, not only the first time", async () => {
+    const t = await setup();
+    const first = t.notebooks.get(t.spaceId);
+    await t.notebooks.refresh();
+    // Archived with nothing typed: nothing to rescue.
+    t.notebooks.keepSpaces(new Set());
+    await settle();
+    // Unarchived, typed in, and archived again on another device before a save.
+    const second = t.notebooks.get(t.spaceId);
+    expect(second).not.toBe(first);
+    await t.notebooks.refresh();
+    second.edit("space", "# Stoicism\n\nthe second time");
+    t.notebooks.keepSpaces(new Set());
+    await settle();
+    await t.notebooks.flush();
+    expect(t.rescue.texts).toEqual(["# Stoicism\n\nthe second time"]);
+    expect(t.rescue.kept).toEqual([t.spaceId]);
+  });
+
   it("keep a gone Space's text on this device until a rescue of it succeeds, whatever forgets the Space meanwhile", async () => {
     const t = await setup();
     const nb = t.notebooks.get(t.spaceId);
@@ -98,12 +118,43 @@ describe("the window's notebooks", () => {
     expect(t.rescue.texts).toHaveLength(1);
   });
 
+  it("keep every draft on this device while the window closes, each until its own write lands", async () => {
+    const t = await setup();
+    const space = t.record.space(t.spaceId);
+    const a = await space.addIdea(await space.addArea({ title: "Control" }), { title: "Dichotomy", kind: "concept" });
+    const nb = t.notebooks.get(t.spaceId);
+    await nb.add(a);
+    nb.edit("space", "# Stoicism\n\nfirst");
+    nb.edit(a, "# Dichotomy\n\nsecond");
+    // The window goes while the second write is under way: the first one landing must not take the second off the device.
+    const held = t.port.record.hold("writeText", (p) => p.endsWith(`/ideas/${a}.md`));
+    const closing = t.notebooks.flush();
+    await held.reached;
+    await t.device.flush();
+    expect(t.port.record.text(`spaces/${t.spaceId}/notes/space.md`)).toBe("# Stoicism\n\nfirst");
+    expect(await t.device.readStash(t.spaceId)).toMatchObject({ [a]: { text: "# Dichotomy\n\nsecond" } });
+    held.release();
+    await closing;
+    expect(await t.device.readStash(t.spaceId)).toEqual({});
+  });
+
+  it("save what an earlier session left before an export reads the notes, even while the notebook is still being read", async () => {
+    const t = await setup();
+    t.device.writeStash(t.spaceId, { space: { text: "# Stoicism\n\nfrom last time", base: hashText("# Stoicism\n\n") } });
+    await t.device.flush();
+    t.notebooks.get(t.spaceId);
+    expect(await t.notebooks.saveAll([t.spaceId])).toEqual([]);
+    expect(t.port.record.text(`spaces/${t.spaceId}/notes/space.md`)).toBe("# Stoicism\n\nfrom last time");
+  });
+
   it("let a Space erased here go with its text, unrescued", async () => {
     const t = await setup();
     const nb = t.notebooks.get(t.spaceId);
     await t.notebooks.refresh();
     nb.edit("space", "# Stoicism\n\ngoing");
-    await nb.stash();
+    // And an earlier session left text on the device.
+    t.device.writeStash(t.spaceId, { space: { text: "# Stoicism\n\nleft", base: "x" } });
+    await t.device.flush();
     await t.notebooks.discard(new Set([t.spaceId]));
     t.notebooks.keepSpaces(new Set());
     await t.notebooks.rescueStashes(new Set([t.spaceId]));
