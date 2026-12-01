@@ -127,19 +127,22 @@ function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] 
 /** A formula: its source until KaTeX arrives, then drawn; its source if KaTeX cannot draw it. */
 function Maths({ tex, display }: { tex: string; display: boolean }) {
   const el = useRef<HTMLSpanElement>(null);
-  const [drawn, setDrawn] = useState(false);
+  // The drawing belongs to the source it was drawn from: a changed formula shows its own source until it is drawn.
+  const [drawnTex, setDrawnTex] = useState<string | null>(null);
+  const drawn = drawnTex === tex;
   const tooLong = tex.length > MAX_TEX;
   const [katex] = useAsync(() => (tooLong ? Promise.resolve(null) : loadKatex()), [tooLong]);
   useEffect(() => {
     if (!katex || tooLong || !el.current) return;
     renderMath(katex, tex, el.current, display);
-    setDrawn(true);
+    setDrawnTex(tex);
   }, [katex, tooLong, tex, display]);
-  // KaTeX writes into `el`, which React never gives children, so what it draws and what React keeps do not meet.
+  // KaTeX writes into `el`, which React never gives children, so what it draws and what React keeps do not meet. It is
+  // made anew for each source, so an old drawing cannot outlive its formula.
   return (
     <span data-testid={display ? "math-block" : "math"} data-drawn={drawn} data-tex={tex} className={display ? "block overflow-x-auto py-1 text-center" : "inline-block max-w-full align-middle"}>
       {!drawn && <span className="font-mono text-small text-soft">{display ? tex : `$${tex}$`}</span>}
-      <span ref={el} className={drawn ? undefined : "hidden"} />
+      <span key={tex} ref={el} className={drawn ? undefined : "hidden"} />
     </span>
   );
 }
