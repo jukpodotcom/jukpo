@@ -215,6 +215,18 @@ describe("moving the record happens at start, before anything opens", () => {
     expect((await readdir(root)).filter((n) => n.startsWith("."))).toEqual([]);
   });
 
+  it("copies every file the record can name, a nested .tmp too, and leaves out only its own reserved .tmp", async () => {
+    await mkdir(join(current(), "spaces", "s_x", ".tmp"), { recursive: true });
+    await writeFile(join(current(), "spaces", "s_x", ".tmp", "draft.md"), "kept");
+    await mkdir(join(current(), ".TMP"), { recursive: true });
+    await writeFile(join(current(), ".TMP", "half.tmp"), "x");
+    const target = join(root, "new");
+    const places = await move(target);
+    expect(places).toMatchObject({ record: target, problem: null, notice: null });
+    expect(await readFile(join(target, "spaces", "s_x", ".tmp", "draft.md"), "utf8")).toBe("kept");
+    expect((await readdir(target)).sort()).toEqual(["jukpo-record.json", "spaces"]);
+  });
+
   it("puts a Jukpo/ folder inside any other folder", async () => {
     const docs = join(root, "Documents");
     await mkdir(docs);

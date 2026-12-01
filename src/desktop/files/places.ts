@@ -47,7 +47,7 @@
 import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { clearTemp, createRecordFiles } from "./files";
+import { clearTemp, createRecordFiles, isReserved } from "./files";
 import { changeSettings, readSettings, type Settings } from "./settings";
 import { parseMarker, RECORD_MARKER } from "../../core/record/record-marker";
 import { isObject } from "../../core/record/schema";
@@ -214,12 +214,12 @@ const inside = (outer: string, p: string) => {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
 
-/** Every file under `dir` with a hash of its content, sorted, apart from the reserved `.tmp`: to check a copy against its original. */
+/** Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a copy against its original. */
 async function signature(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
-    if (dir === base && e.name === ".tmp") continue;
     const full = join(dir, e.name);
+    if (isReserved(relative(base, full))) continue;
     if (e.isDirectory()) out.push(`${relative(base, full)}/`, ...(await signature(full, base)));
     else out.push(`${relative(base, full)}:${createHash("sha256").update(await readFile(full)).digest("hex")}`);
   }
@@ -236,7 +236,7 @@ async function copyInto(device: string, from: string, to: string): Promise<void>
   const staging = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
   await changeRecord(device, (record) => ({ ...record, staging }));
   try {
-    await cp(from, staging, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
+    await cp(from, staging, { recursive: true, filter: (src) => !isReserved(relative(from, src)) });
     if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(staging))) throw new Safe("EMISMATCH: the copy does not match the original");
     if (await exists(to)) await rmdir(to); // empty, so this cannot lose anything
     await rename(staging, to);
