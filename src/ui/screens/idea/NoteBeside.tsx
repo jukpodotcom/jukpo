@@ -3,43 +3,34 @@
  * the learner writes what the words made them think.
  *
  * Hides when it saves: as it is typed (after the notes' pause, `SAVE_AFTER_MS`), when the focus leaves it, and when it
- * closes, so nothing typed is lost however it is put away; "Saved" shows only once the words in the box were written,
- * and a save that failed says so and is tried again at the next of those (`noteSaver`). What a save writes (and that
- * the same words twice write nothing) is the caller's. Escape closes it and asks for the focus to go back to the highlight; a press elsewhere
- * closes it by the caller's doing (it unmounts, and saves as it goes). It holds no more than a note keeps
- * (`MAX_MARGIN_NOTE`), so the words it says are saved are the words written.
+ * closes; "Saved" shows only once the words in the box were written, and a save that failed says so and is tried again at
+ * the next of those. The words themselves are the session's (`note`, from `Study.marginNote`), not the box's: a box put
+ * away before they were written leaves them there, and the next box on that highlight opens with them. Escape closes it
+ * and asks for the focus to go back to the highlight; a press elsewhere closes it by the caller's doing (it unmounts, and
+ * saves as it goes). It holds no more than a note keeps (`MAX_MARGIN_NOTE`), so the words it says are saved are the words
+ * written.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MAX_MARGIN_NOTE } from "../../../core";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { MAX_MARGIN_NOTE, type MarginNote } from "../../../core";
 import { SAVE_AFTER_MS } from "../../notes/NoteView";
 import { useAnchored } from "./anchored";
-import { noteSaver, type SaveState } from "./noteSaver";
 
 const WIDTH = 320;
 
-export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DOMRect; quote: string; initial: string; onSave(text: string): Promise<boolean>; onClose(refocus: boolean): void }) {
-  const [text, setText] = useState(initial);
-  const [state, setState] = useState<SaveState>("saved");
-  const save = useRef(onSave);
-  useLayoutEffect(() => {
-    save.current = onSave;
-  });
-  // One saver for the box's life; it outlives the box only to finish what it was given.
-  const [saver] = useState(() => {
-    const made = noteSaver(initial, () => setState(made.state()));
-    return made;
-  });
-  const flush = () => void saver.flush(save.current);
+export function NoteBeside({ rect, quote, note, onClose }: { rect: DOMRect; quote: string; note: MarginNote; onClose(refocus: boolean): void }) {
+  const text = useSyncExternalStore(note.subscribe, note.text);
+  const state = useSyncExternalStore(note.subscribe, note.state);
+  const save = () => void note.save();
   const box = useRef<HTMLDivElement>(null);
   const { top, left } = useAnchored(box, rect, "below", { w: WIDTH, h: 120 });
 
   useEffect(() => {
-    if (saver.state() === "saved") return;
-    const t = setTimeout(() => void saver.flush(save.current), SAVE_AFTER_MS);
+    if (note.state() === "saved") return;
+    const t = setTimeout(() => void note.save(), SAVE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [text, saver]);
-  // Put away however it is: what was typed is kept.
-  useEffect(() => () => void saver.flush(save.current), [saver]);
+  }, [text, note]);
+  // Put away however it is: what was typed is saved, and kept by the session until it is.
+  useEffect(() => () => void note.save(), [note]);
 
   return (
     <div
@@ -59,16 +50,13 @@ export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DO
         maxLength={MAX_MARGIN_NOTE}
         value={text}
         placeholder="What do these words make you think?"
-        onChange={(e) => {
-          setText(e.target.value);
-          saver.type(e.target.value);
-        }}
-        onBlur={flush}
+        onChange={(e) => note.type(e.target.value)}
+        onBlur={save}
         onKeyDown={(e) => {
           if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
             e.preventDefault();
             e.stopPropagation();
-            flush();
+            save();
             onClose(true);
           }
         }}

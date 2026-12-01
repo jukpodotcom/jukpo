@@ -7,7 +7,8 @@
  *   toolbar becomes that highlight's; Note highlights the words and opens the note under them.
  * - A highlight pressed (or reached with Tab and opened with Enter): **Note** (add or edit) and **Remove**.
  * - The note: a small box under the highlighted words that saves as it is typed (and when it closes); Escape or a
- *   press elsewhere closes it, and the focus goes back to the highlight.
+ *   press elsewhere closes it, and the focus goes back to the highlight. Its words are the study session's
+ *   (`Study.marginNote`), so a box put away before they were saved opens again with them.
  *
  * Mounted once by the idea page around its steps (`SelectionTools`); the tutor panel, where it is shown, offers the
  * two ways of asking (`useOfferAsk`), so asking is offered exactly where the panel is and nowhere else.
@@ -21,7 +22,7 @@
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type HighlightPlace, type IdeaView, type SpaceId, type Study } from "../../../core";
+import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type HighlightPlace, type IdeaView, type MarginNote, type SpaceId, type Study } from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
 import { activate, highlightOf, highlightOnPage, selectionNow, type Quoted } from "../../content/selection";
 import { useAnchored } from "./anchored";
@@ -34,7 +35,7 @@ type Ask = (what: AboutSelection, passage: string, from: Quoted | null) => void;
 type Showing =
   | { kind: "selection"; rect: DOMRect; passage: string | null; from: Quoted | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null }
   | { kind: "highlight"; id: EventId; at: DOMRect | null; focus: boolean }
-  | { kind: "note"; id: EventId; at: DOMRect | null; /** Taken as the box opens: what it saves goes here, whatever is shown by then. */ space: SpaceId };
+  | { kind: "note"; id: EventId; at: DOMRect | null; note: MarginNote };
 
 /** Where Tab and the arrows are the text's own (the note's editor, a box): the toolbar is not reached by Tab from there. */
 const editing = () => !!document.activeElement?.closest("[contenteditable='true'], textarea, input");
@@ -223,6 +224,9 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
     if (gone && known.current.has(showing.id)) setShowing(null);
   }, [gone, showing]);
 
+  /** The note box on highlight `id`, its words the session's: taken as it opens, so what it saves goes to this Space whatever is shown by then. */
+  const noteOn = (id: EventId, at: DOMRect | null): Showing => ({ kind: "note", id, at, note: study.marginNote(space, id, highlights.find((h) => h.id === id)?.note ?? "") });
+
   const highlight = async (note: boolean) => {
     const s = now.current;
     if (s?.kind !== "selection" || !s.highlight) return;
@@ -231,7 +235,7 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
     window.getSelection()?.removeAllRanges();
     if (id === null) return setShowing(null);
     setAnnounce(note ? "Highlighted. Write your note." : "Highlighted.");
-    setShowing(note ? { kind: "note", id, at: s.rect, space } : { kind: "highlight", id, at: s.rect, focus: keyboard });
+    setShowing(note ? noteOn(id, s.rect) : { kind: "highlight", id, at: s.rect, focus: keyboard });
   };
 
   const remove = (id: EventId) => {
@@ -271,21 +275,19 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
     if (rect)
       content = (
         <Bar ref={bar} rect={rect} label="Your highlight">
-          <Tool icon={StickyNote} label={noted ? "Edit note" : "Add note"} onClick={() => setShowing({ kind: "note", id: showing.id, at: showing.at, space })} />
+          <Tool icon={StickyNote} label={noted ? "Edit note" : "Add note"} onClick={() => setShowing(noteOn(showing.id, showing.at))} />
           <Tool icon={Trash2} label="Remove" onClick={() => remove(showing.id)} />
         </Bar>
       );
   } else if (showing?.kind === "note") {
     const rect = highlightOnPage(showing.id)?.rect ?? showing.at;
-    const was = highlights.find((h) => h.id === showing.id);
     if (rect)
       content = (
         <NoteBeside
           key={showing.id}
           rect={rect}
-          quote={was?.quote ?? ""}
-          initial={was?.note ?? ""}
-          onSave={(text) => study.margin(showing.space, showing.id, text)}
+          quote={highlights.find((h) => h.id === showing.id)?.quote ?? ""}
+          note={showing.note}
           onClose={(refocus) => {
             setShowing(null);
             if (refocus) highlightOnPage(showing.id)?.first.focus();

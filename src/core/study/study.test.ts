@@ -4,7 +4,8 @@ import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads
 import { DEFAULT_RULES } from "../learning/rules";
 import { learningOf } from "../learning";
 import { openRecord } from "../record/record";
-import { createStudy } from "./study";
+import { createStudy, type Study } from "./study";
+import type { EventId, SpaceId } from "../ids";
 import type { LessonReport, Lessons, ReportAnswer } from "./lessons";
 import { settle } from "../../../tests/support/settle";
 
@@ -64,6 +65,14 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     await study.answerTap([ask.layout.options.find((o) => o.text === "right")!.id], false);
   };
   return { port, space, idea, kp, study, spaceId, right, deps, asked, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen, graded: () => gradeHeard.forEach((h) => h()) };
+}
+
+/** Writes `text` beside highlight `h` through its note box, opened over `saved` (what the record holds), and says how the box stands after. */
+async function margin(w: { study: Study; spaceId: SpaceId }, h: EventId, text: string, saved = "") {
+  const box = w.study.marginNote(w.spaceId, h, saved);
+  box.type(text);
+  await box.save();
+  return box.state();
 }
 
 describe("studying an idea", () => {
@@ -378,10 +387,39 @@ describe("the 30-minute rule, in one module", () => {
     const h = (await w.study.highlight(card.id!, "c1"))!;
     await w.study.leave();
     expect(w.study.state()).toBeNull();
-    expect(await w.study.margin(w.spaceId, h, "after leaving")).toBe(true);
+    expect(await margin(w, h, "after leaving")).toBe("saved");
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("after leaving");
     await w.space.unhighlight(h);
-    expect(await w.study.margin(w.spaceId, h, "too late")).toBe(false);
+    expect(await margin(w, h, "too late")).toBe("failed");
+  });
+
+  it("the words beside a highlight are the session's until written: a box put away unsaved opens again with them, and saveMargins writes them", async () => {
+    const w = await world({ typedFirst: true });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    const card = w.study.state()!.step;
+    if (card.kind !== "card") throw new Error("not a card");
+    const h = (await w.study.highlight(card.id!, "c1"))!;
+    const record = w.deps.record;
+    // The record cannot be written: the box's save fails, and the box is put away.
+    w.deps.record = (() => null) as never;
+    const box = w.study.marginNote(w.spaceId, h, "");
+    const stop = box.subscribe(() => undefined);
+    box.type("why few");
+    await box.save();
+    expect(box.state()).toBe("failed");
+    stop();
+    // Opened again over what the record holds, the box holds the words not written, and says so; another highlight's box is its own.
+    const again = w.study.marginNote(w.spaceId, h, "");
+    expect([again.text(), again.state()]).toEqual(["why few", "failed"]);
+    expect(w.study.marginNote(w.spaceId, "e_000000000099" as never, "").text()).toBe("");
+    // The window goes: what could not be written is tried again.
+    w.deps.record = record;
+    await w.study.saveMargins();
+    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("why few");
+    // Written and put away, the next box starts from what the record holds.
+    expect(w.study.marginNote(w.spaceId, h, "changed elsewhere").text()).toBe("changed elsewhere");
   });
 
   it("the same words at another place are another highlight; at the same place, the one there (one made without a place is at the first)", async () => {
@@ -414,15 +452,16 @@ describe("the 30-minute rule, in one module", () => {
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
     // The words beside it, written later and changed; the same words again write nothing.
     const noteOf = async () => (await w.space.state()).areas[0]!.ideas[0]!.highlights.find((h) => h.id === first)!.note;
-    expect(await w.study.margin(w.spaceId, first!, "  later  ")).toBe(true);
+    expect(await margin(w, first!, "  later  ")).toBe("saved");
     expect(await noteOf()).toBe("later");
     // Highlighting the same words again, with no note, is that highlight, note and all: no second one.
     expect(await w.study.highlight(card.id!, "c1")).toBe(first);
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
     const before = JSON.stringify(await w.space.state());
-    expect(await w.study.margin(w.spaceId, first!, "later")).toBe(true);
+    // A box opened over stale words (none) writes "later" again: the record decides the same words write nothing.
+    expect(await margin(w, first!, "later")).toBe("saved");
     expect(JSON.stringify(await w.space.state())).toBe(before);
-    await w.study.margin(w.spaceId, first!, " ");
+    await margin(w, first!, " ", "later");
     expect(await noteOf()).toBeNull();
 
     for (let i = 0; i < 3; i++) {

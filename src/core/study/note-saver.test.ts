@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteSaver } from "../../src/ui/screens/idea/noteSaver";
+import { noteSaver } from "./note-saver";
 
 describe("a note box's saving", () => {
   it("says saved only once the words in the box were written", async () => {
