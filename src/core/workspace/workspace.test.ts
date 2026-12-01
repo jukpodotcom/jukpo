@@ -868,7 +868,7 @@ describe("lesson work a Space owes is settled in the background", () => {
   async function owed(port: FakePort) {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     port.models.script = (request) =>
-      request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : request.task === "bank.refill" ? [refillReply(1, 2, true)] : request.task === "idea.check" ? ['{"ok": true}'] : echo(request);
+      request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply({ request: request.messages[0]!.content })] : request.task === "bank.refill" ? [refillReply(1, 2, true)] : request.task === "idea.check" ? ['{"ok": true}'] : echo(request);
     const record = await openRecord(port);
     const sid = await record.createSpace({ title: "Light", areas: [{ title: "First" }] });
     const space = record.space(sid);

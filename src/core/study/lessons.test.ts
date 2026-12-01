@@ -57,7 +57,7 @@ async function world(options: Options = {}) {
       const opener = { fact: { kind: "hook", text: "A fact to wonder at." }, procedure: { kind: "worked", text: "Step one." }, viewpoint: { kind: "take", text: "What is your take?" } }[kind];
       return [lessonReply(opener ? { opener } : {})];
     }
-    if (request.task === "idea.bank") return [firstBankReply()];
+    if (request.task === "idea.bank") return [firstBankReply(2, request.messages[0]!.content)];
     if (request.task === "bank.refill") return [refillFor(request)];
     if (request.task === "idea.check") return ['{"ok": true}'];
     if (request.task === "bank.whole") return [JSON.stringify({ questions: [whole({ prompt: `Whole question ${++refills}: use all three.` })] })];

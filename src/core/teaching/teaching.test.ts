@@ -223,17 +223,28 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     expect(r.questions.map((q) => q.type)).toEqual(["recall", "apply"]);
     expect(r.dropped.misplaced).toBe(2);
   });
-  it("lets a fair version of each question the learner met before the lesson through, besides the practice asked for", () => {
-    const text = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2), question(1, 3)] });
+  it("lets a fair version of each question the learner met before the lesson through, besides the practice asked for, by the label it replaces", () => {
+    const text = (over = {}) => JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2, over), question(1, 3)] });
     const one = { points: bankInput().points.slice(0, 1) };
-    expect(first(text, 2, one).questions).toHaveLength(2);
-    expect(first(text, 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
+    expect(first(text(), 2, one).questions).toHaveLength(2);
+    expect(first(text({ replaces: "M1" }), 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
+    expect(bankRequest(bankInput({ missed: ["Which keys move?"] })).messages[0]!.content).toContain('- M1: "Which keys move?"');
   });
   it("lets each missed question through once in all, not once on every key point", () => {
-    const text = JSON.stringify({ questions: [1, 2].flatMap((n) => [question(n, 0), question(n, 1), question(n, 2)]) });
+    const text = JSON.stringify({ questions: [1, 2].flatMap((n) => [question(n, 0), question(n, 1), question(n, 2, { replaces: "M1" })]) });
     const r = first(text, 2, { points: bankInput().points.slice(0, 2), missed: ["Which keys move?"] });
     expect(r.questions).toHaveLength(5);
     expect(r.dropped.misplaced).toBe(1);
+  });
+  it("refuses a reply with no fair version of a question the learner met before the lesson, however many others it writes", () => {
+    const one = (missed: string[]) => bankInput({ points: bankInput().points.slice(0, 1).map((p) => ({ ...p, practice: 2 })), missed });
+    const unlabelled = JSON.stringify({ questions: [0, 1, 2, 3].map((i) => question(1, i)) });
+    expect(refused(readBank(unlabelled, one(["Which keys move?"])))).toMatch(/fair version/);
+    // One of two: the other report would be answered by nothing.
+    const half = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2, { replaces: "M2" })] });
+    expect(refused(readBank(half, one(["Which keys move?", "Why?"])))).toMatch(/fair version/);
+    // A label that names no question asked about.
+    expect(refused(readBank(half, one(["Which keys move?"])))).toMatch(/M2/);
   });
   it("does not let a question it dropped keep another with the same prompt out", () => {
     const text = JSON.stringify({ questions: [transfer(1, { prompt: "Same words." }), question(1, 1, { prompt: "Same words." })] });
@@ -561,7 +572,7 @@ describe("a bank written point by point", () => {
   it("still asks for the fair versions of the missed questions, on any key point, and fails if it cannot have them", async () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    const fair = { ...question(2, 1), prompt: "Why is x odd, fairly?" };
+    const fair = { ...question(2, 1), prompt: "Why is x odd, fairly?", replaces: "M1" };
     port.models.script = (request) => [request.task === BANK_TASK ? cut : request.messages[0]!.content.includes("fair version") ? JSON.stringify({ questions: [fair] }) : refillAnswer(request.messages[0]!.content)];
     const teaching = createTeaching(createModels(port.models, TASKS));
     const input = bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })), missed: ["Why is x odd?"] });
