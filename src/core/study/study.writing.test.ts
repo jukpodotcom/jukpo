@@ -409,7 +409,7 @@ describe("reading the lesson as it is written", () => {
     expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: false });
   });
 
-  it("an idea split while its lesson was being read: its reading is dropped, and nothing is drawn for it", async () => {
+  it("an idea split while its lesson was being read: its reading is dropped, and the page goes back to the head, so a sitting moves on", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
     await w.study.continueLesson();
@@ -420,7 +420,7 @@ describe("reading the lesson as it is written", () => {
     await w.space.splitIdea(w.idea, [{ title: "A", kind: "fact", afterThis: "a", keyPoints: [kp] }, { title: "B", kind: "fact", afterThis: "b", keyPoints: [kp2] }]);
     w.gone();
     await w.settled();
-    expect(w.step()).toMatchObject({ kind: "card", draft: true });
+    expect(w.step()).toMatchObject({ kind: "head" });
     expect(w.study.state()!.error).toBeNull();
   });
 });

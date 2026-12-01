@@ -83,8 +83,8 @@ export function reportsOf(study: Study): Reports {
 }
 
 export function AskView(props: AskProps) {
-  // Keyed by question: the next question starts fresh.
-  return <Body key={props.ask.question.id} {...props} />;
+  // Keyed by showing: the next question, or the same one asked again, starts fresh (no entries, no guess flag).
+  return <Body key={props.ask.shown} {...props} />;
 }
 
 function Body({ ask, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet, reports }: AskProps) {

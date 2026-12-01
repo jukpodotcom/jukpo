@@ -37,10 +37,26 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const closed: string[] = [];
   const overviews: string[] = [];
-  // A Space whose state the study cannot read while `studyReads.fail`, as the idea session reads it to ask its question.
-  const studyReads = { fail: false };
+  // A Space whose state the study cannot read while `studyReads.fail` (or once, after `failOnce`), as the idea session reads it to ask
+  // its question; `hold` keeps the study's next read waiting until it resolves; `failAfterRetire` fails the read after a question is retired.
+  const studyReads: { fail: boolean; failOnce: boolean; hold: Promise<void> | null; failAfterRetire: boolean } = { fail: false, failOnce: false, hold: null, failAfterRetire: false };
+  const studyState = (h: { state(): Promise<unknown> }) => async () => {
+    if (studyReads.fail || studyReads.failOnce) {
+      studyReads.failOnce = false;
+      throw new Error("The Space could not be read.");
+    }
+    const hold = studyReads.hold;
+    studyReads.hold = null;
+    if (hold) await hold;
+    return h.state();
+  };
+  const studyRetire = (h: { retireQuestion(...a: never[]): Promise<unknown> }) => async (...a: never[]) => {
+    const out = await h.retireQuestion(...a);
+    if (studyReads.failAfterRetire) studyReads.failOnce = true;
+    return out;
+  };
   const studyRecord = new Proxy(record, {
-    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" && studyReads.fail ? async () => { throw new Error("The Space could not be read.") } : (h as never)[m]) }) : (t as never)[k]),
+    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" ? studyState(h) : m === "retireQuestion" ? studyRetire(h) : (h as never)[m]) }) : (t as never)[k]),
   });
   const study = createStudy({
     record: () => studyRecord, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
@@ -462,5 +478,69 @@ describe("what Start offers", () => {
     expect(await w.sittings.begin({ intent: "practice" })).toBe(true);
     expect(w.sittings.state()).toMatchObject({ intent: "practice", step: { kind: "practice" } });
     expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
+  });
+});
+
+describe("a sitting left while its question loads", () => {
+  it("ends only its own idea session: the idea opened in its place stays open", async () => {
+    const w = await world(2);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    let release!: () => void;
+    w.studyReads.hold = new Promise<void>((r) => (release = r));
+    const nexting = w.sittings.next();
+    await settle();
+    await w.sittings.leave();
+    const idea = (await w.space.state()).areas[0]!.ideas[0]!.id;
+    await w.study.open(w.spaceId, idea);
+    release();
+    await nexting;
+    await settle();
+    expect(w.study.state()).toMatchObject({ idea, sitting: null });
+  });
+});
+
+describe("a report whose refresh of the idea fails", () => {
+  it("was written: it is acknowledged, and the sitting goes on to its next step", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    w.studyReads.failAfterRetire = true;
+    await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
+    expect(w.sittings.state()!.notice).toMatchObject({ kind: "reported" });
+    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:here"]);
+    expect(w.sittings.state()!.error).toBeNull();
+  });
+});
+
+describe("a lesson that cannot be started", () => {
+  it("is the sitting's error with Try again, not a wait, and Try again starts it", async () => {
+    const w = await world(1, { unread: true });
+    w.studyReads.fail = true;
+    await w.sittings.begin({});
+    expect(w.sittings.state()!.step.kind).toBe("lesson");
+    expect(w.sittings.state()!.error).not.toBeNull();
+    w.studyReads.fail = false;
+    await w.sittings.retry();
+    expect(w.sittings.state()!.error).toBeNull();
+    expect(w.study.state()!.step.kind).not.toBe("head");
+  });
+});
+
+describe("a question asked again", () => {
+  it("is a new showing each time, so nothing typed or flagged for the last one carries over", async () => {
+    const w = await world(1);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    await w.sittings.next();
+    await w.sittings.keepGoing("practice");
+    const shown: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      shown.push((w.study.state()!.step as unknown as { ask: { shown: number } }).ask.shown);
+      await w.right();
+      await w.sittings.next();
+    }
+    expect(new Set(shown).size).toBe(4);
   });
 });

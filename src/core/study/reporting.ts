@@ -7,7 +7,8 @@
  *
  * What a caller may rely on: one press is one report (a second while the first is written does nothing); a question an
  * earlier report took out is said so, and nothing is written; `report` gives the notice once the report is written and
- * the page is at the head with it (null when nothing was written).
+ * the page is at the head with it (null when nothing was written). A report written is acknowledged even if the head cannot be
+ * read again after it: that failure is the page's error.
  */
 import { report as write, type Objection } from "../grading";
 import { cleanNote } from "../record/note";
@@ -39,7 +40,7 @@ const REPORTED = {
 } as const;
 
 export function createReporting(screen: Screen, asks: Pick<Asking, "askOf" | "screenAsks">, head: Pick<HeadOf, "toHeadNow">, deps: Pick<StudyDeps, "lessons"> & { settle(): void }): Pick<Study, "report"> {
-  const { intent, read, publish, spaceOf } = screen;
+  const { intent, read, publish, spaceOf, fail } = screen;
   const { askOf, screenAsks } = asks;
   const { toHeadNow } = head;
   /** The sessions writing a report now. */
@@ -77,7 +78,8 @@ export function createReporting(screen: Screen, asks: Pick<Asking, "askOf" | "sc
         const q = objection.on === "question" ? question! : null;
         const answered = deps.lessons.answerReport(c.s.space, idea, { what, on: objection.on, ...(q ? { question: { keyPoints: q.keyPoints, type: q.type, prompt: q.prompt } } : {}), retired, note: cleanNote(note) });
         const notice: Notice = answered === "capped" ? CAPPED : { kind: "reported", text: REPORTED[what][objection.on === "question" ? "question" : "lesson"] };
-        await toHeadNow(c.g, { notice });
+        // The report is in: a head that cannot be read again is the page's error, not a report lost.
+        await toHeadNow(c.g, { notice }).catch((e: unknown) => fail(c.g, e));
         deps.settle();
         return notice;
       } finally {

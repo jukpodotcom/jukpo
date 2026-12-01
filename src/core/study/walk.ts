@@ -291,11 +291,13 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
       });
       return;
     }
-    // The job is gone: stopped, or the idea was split into others. If the idea is gone with it, so is its reading.
+    // The job is gone: stopped, or the idea was split into others. If the idea is gone with it, so is its reading, and the draft
+    // on screen is read no further: the page goes back to its head (a sitting moves on from there).
     if (m.to === "gone") {
       void screen.read().then((r) => {
         if (r || !live(c.g)) return;
         reading.drop(c.s.idea);
+        return head.toHeadNow(c.g);
         // A read that fails keeps the reading in memory for this session only: harmless.
       }).catch(() => undefined);
       return;
