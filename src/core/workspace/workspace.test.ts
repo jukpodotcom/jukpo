@@ -170,8 +170,8 @@ describe("Spaces", () => {
     expect(back.bridges).toHaveLength(1);
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
-    await w.archiveSpace(cells.id);
-    await w.commitArchive();
+    await w.archive.archive(cells.id);
+    await w.archive.commit();
     expect((await w.readSpace(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
@@ -220,7 +220,7 @@ describe("Spaces", () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
     w.moveTo(id, { kind: "new", title: "Science" });
-    await w.archiveSpace(id);
+    await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], route: { page: "home" } });
     expect(rowNames(w)).toEqual(["[Science]"]);
   });
@@ -366,8 +366,8 @@ describe("going somewhere", () => {
     const id = await named(w, "Chem");
     const other = createWorkspace(port);
     await other.start();
-    await other.archiveSpace(id);
-    await other.commitArchive();
+    await other.archive.archive(id);
+    await other.archive.commit();
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
@@ -385,8 +385,8 @@ describe("going somewhere", () => {
     port.time.now += STRANDED_AFTER;
     const other = createWorkspace(port);
     await other.start();
-    await other.archiveSpace(id);
-    await other.commitArchive();
+    await other.archive.archive(id);
+    await other.archive.commit();
     const torn: Route[] = [];
     w.subscribe(() => {
       const s = w.snapshot();
@@ -418,7 +418,7 @@ describe("going somewhere", () => {
     const revision = w.snapshot().revision;
     gated = true;
     // A change that writes nothing the record's token covers (it is live already), then the read it asks for.
-    const changed = w.unarchiveSpace(id);
+    const changed = w.archive.unarchive(id);
     await held;
     await w.refresh();
     expect(w.snapshot().revision).toBe(revision);
@@ -749,7 +749,7 @@ describe("notes", () => {
   it("everything is what All notes holds: a Space held for archive's Undo is in neither", async () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
-    await w.archiveSpace(other);
+    await w.archive.archive(other);
     expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
     expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[0]!.files.map((f) => f.name).filter((n) => n.startsWith("Aristotle/"))).toEqual([]);
@@ -1099,14 +1099,14 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const id = await named(w, "Chemistry");
     w.go({ page: "space", space: id });
     const appends = port.record.calls.length;
-    await w.archiveSpace(id);
+    await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], archive: [], route: { page: "home" }, pendingArchive: { id, title: "Chemistry", seconds: 10 } });
     expect((await w.readHome()).spaces).toEqual([]);
     expect(port.record.calls.length).toBe(appends);
-    w.undoArchive();
+    w.archive.undo();
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().pendingArchive).toBeNull();
-    await w.commitArchive();
+    await w.archive.commit();
     expect(port.record.calls.length).toBe(appends);
   });
 
@@ -1114,11 +1114,11 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
     w.moveTo(id, { kind: "new", title: "Science" });
-    await w.archiveSpace(id);
-    await w.commitArchive();
+    await w.archive.archive(id);
+    await w.archive.commit();
     expect(w.snapshot().pendingArchive).toBeNull();
     expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([["Chemistry", true, 0]]);
-    await w.unarchiveSpace(id);
+    await w.archive.unarchive(id);
     expect(w.snapshot().archive).toEqual([]);
     expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
   });
@@ -1127,8 +1127,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w, port } = await started();
     const a = await named(w, "A");
     const b = await named(w, "B");
-    await w.archiveSpace(a);
-    await w.archiveSpace(b);
+    await w.archive.archive(a);
+    await w.archive.archive(b);
     expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([a]);
     expect(w.snapshot().pendingArchive?.id).toBe(b);
     await port.window.closing();
@@ -1138,9 +1138,9 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
   it("while the archiving is written the Space stays out of the sidebar", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
-    await w.archiveSpace(id);
+    await w.archive.archive(id);
     const writing = port.record.hold("appendText");
-    const committing = w.commitArchive();
+    const committing = w.archive.commit();
     await writing.reached;
     expect(titles(w)).toEqual([]);
     writing.release();
@@ -1154,13 +1154,13 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const a = await named(w, "A");
     const b = await named(w, "B");
     const c = await named(w, "C");
-    await w.archiveSpace(a);
+    await w.archive.archive(a);
     // B writes A's while C asks: neither B nor C is lost, and Undo is C's, the one asked last.
     const writing = port.record.hold("appendText");
-    const asking = w.archiveSpace(b);
+    const asking = w.archive.archive(b);
     await writing.reached;
     expect(titles(w)).toEqual(["C"]);
-    const last = w.archiveSpace(c);
+    const last = w.archive.archive(c);
     writing.release();
     await Promise.all([asking, last]);
     expect(w.snapshot().pendingArchive?.id).toBe(c);
@@ -1183,9 +1183,9 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await port.device.writeText(`drafts/${kept}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other }));
-    await w.archiveSpace(id);
-    await w.commitArchive();
-    await w.eraseSpace(id);
+    await w.archive.archive(id);
+    await w.archive.commit();
+    await w.archive.erase(id);
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
     expect(port.device.text(`drafts/${kept}.json`)).toContain("mine");
     expect(w.snapshot().archive).toEqual([]);
@@ -1201,8 +1201,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
     const { w } = await started(port);
     const id = await named(w, "Old");
-    await w.archiveSpace(id);
-    await w.commitArchive();
+    await w.archive.archive(id);
+    await w.archive.commit();
     for (let day = 1; day <= 400; day += 7) {
       port.time.now += 7 * 86_400_000;
       await w.refresh();
@@ -1235,8 +1235,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
-    await w.archiveSpace(id);
-    await w.commitArchive();
+    await w.archive.archive(id);
+    await w.archive.commit();
     // Once the folder is gone, the record cannot be listed: the read that follows the erasure fails.
     const erase = port.record.eraseSpace.bind(port.record);
     port.record.eraseSpace = async (space) => {
@@ -1245,7 +1245,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
         throw new Error("the record went away");
       };
     };
-    await w.eraseSpace(id);
+    await w.archive.erase(id);
     expect(w.snapshot().notice).toBe("the record went away");
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
   });
@@ -1392,8 +1392,8 @@ it("the Archive says how many whole days ago each Space was archived", async () 
   const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 12) });
   const { w } = await started(port);
   const id = await named(w, "Old");
-  await w.archiveSpace(id);
-  await w.commitArchive();
+  await w.archive.archive(id);
+  await w.archive.commit();
   port.time.now += 365 * 86_400_000 - 1;
   await w.refresh();
   expect(w.snapshot().archive.map((t) => [t.entry.title, t.daysAgo])).toEqual([["Old", 364]]);

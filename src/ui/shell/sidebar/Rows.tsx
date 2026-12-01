@@ -97,7 +97,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
   const indent = depth === 1 ? "pl-5.5" : "";
 
   const rename = () => ws.edit({ kind: "space", id: space.id });
-  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onArchive={() => void ws.archiveSpace(space.id)} />;
+  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onArchive={() => void ws.archive.archive(space.id)} />;
 
   return (
     <ContextMenu.Root>

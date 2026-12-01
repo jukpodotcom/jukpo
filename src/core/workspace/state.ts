@@ -13,18 +13,8 @@ import type { SpaceEntry } from "../record/record";
 import type { Appearance } from "../device/appearance";
 import type { Entry } from "../sidebar/folders";
 import type { Sidebar } from "../sidebar/store";
+import type { ArchivedSpace } from "./archive";
 import type { Route, SettingsSection } from "./route";
-
-/**
- * A Space in the Archive. `unarchivable` is false for one deleted before the Archive existed (that delete is final): it can
- * only be deleted forever. A Space another Space still reads (it was split or merged into it) is not listed.
- */
-export interface ArchivedSpace {
-  readonly entry: SpaceEntry;
-  /** Whole days since it was archived, as of when the list was drawn: 0 is "today". */
-  readonly daysAgo: number;
-  readonly unarchivable: boolean;
-}
 
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;

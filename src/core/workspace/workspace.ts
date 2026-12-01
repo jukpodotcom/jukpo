@@ -2,10 +2,10 @@
  * The workspace/ folder owns the one store the window draws (this module, which
  * wires the rest), its published snapshot (state), the record's reading the
  * window shows and reading it again (listing), the device files the window
- * remembers (device-writes), the route and where it goes when its Space is gone
- * (route), where the learner was in each Space this session (places), and where
- * the window finds itself again at launch (reopen). The window always starts on
- * Home.
+ * remembers (device-writes), the Archive and its Undo (archive), the route and
+ * where it goes when its Space is gone (route), where the learner was in each
+ * Space this session (places), and where the window finds itself again at
+ * launch (reopen). The window always starts on Home.
  *
  * The workspace: what the window shows and every change the learner can make
  * to it, as one store the UI subscribes to. The core is the source of truth;
@@ -42,12 +42,8 @@
  *   many of them the window draws; a new reading replaces it, never a guess
  *   that it is stale;
  *
- * - archiving a Space: it is held back for `undoSeconds` (the window's toast
- *   counts them and calls `commitArchive`; Undo calls `undoArchive`), and only
- *   then, or when the window closes, is written to the Archive. A crash or a kill
- *   during the hold loses the archiving (the Space stays), the safe way round.
- *   Nothing is ever erased but by Delete forever, asked for in the Archive; one
- *   another device deleted forever is erased here when the record is read again
+ * - archiving a Space, with its time to undo it (archive.ts); one another
+ *   device deleted forever is erased here when the record is read again
  *   (carrying out that choice), and this device's sidebar and notes state for it
  *   are forgotten.
  *
@@ -87,15 +83,14 @@ import { parseAppearance, serializeAppearance, type Appearance } from "../device
 import { newId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { BridgeView, Reading, SpaceBridge, SpaceEntry } from "../record/record";
-import { writeRefusal } from "../record/record";
 import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
-import { stillReadWords } from "./still-read";
-import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
+import { spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
 import { addFolder, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Folder, type PickerRow } from "../sidebar/folders";
 import { orderSpaces, type SortId } from "../sidebar/order";
 import { clampWidth, DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows, serializeSidebar, withFolders, type Sidebar } from "../sidebar/store";
 import type { Port } from "../port";
+import { archivedOf, createArchive, type Archive } from "./archive";
 import { createDeviceWrites } from "./device-writes";
 import { createListing, type Shown } from "./listing";
 import { createWindowState, type Editing, type Parts, type Snapshot } from "./state";
@@ -225,16 +220,8 @@ export interface Workspace {
   /** Changes a Space's icon and colour (names from style.ts). */
   setStyle(id: SpaceId, style: Pick<SpaceChange, "icon" | "colour">): Promise<void>;
   renameSpace(id: SpaceId, title: string): Promise<void>;
-  /** Archives a Space, undoably: it goes from the sidebar at once and is written to the Archive by `commitArchive` (a second archiving commits the first). */
-  archiveSpace(id: SpaceId): Promise<void>;
-  /** Undo: the Space just deleted comes back as it was; nothing was written. */
-  undoArchive(): void;
-  /** The undo time is over (or the window is closing): the Space just archived is written to the Archive. */
-  commitArchive(): Promise<void>;
-  /** The Archive's Unarchive. */
-  unarchiveSpace(id: SpaceId): Promise<void>;
-  /** The Archive's Delete forever, the only way anything is erased: on this device and, as they sync, on the others. */
-  eraseSpace(id: SpaceId): Promise<void>;
+  /** Archiving a Space (undoably), unarchiving it, and Delete forever: see archive.ts. */
+  readonly archive: Archive;
   createFolder(): void;
   renameFolder(id: FolderId, title: string): void;
   deleteFolder(id: FolderId): void;
@@ -256,13 +243,9 @@ export interface Workspace {
   dismissMoveNotice(): void;
 }
 
-const DAY = 86_400_000;
 
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
-
-/** The live Spaces of `entries` the window shows: one held for archive's Undo or being archived (`hidden`) is left out until it is written or undone. */
-const shownOf = (entries: readonly SpaceEntry[], hidden: (id: SpaceId) => boolean): SpaceEntry[] => entries.filter((s) => s.status === "live" && !hidden(s.id));
 
 /** Each of `entries` as read from one reading, its ideas as they stand at `now` under the record's rules. */
 const spaceReads = (pass: Reading, rules: Rules, entries: readonly SpaceEntry[], now: number): Promise<SpaceRead[]> =>
@@ -283,7 +266,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const listing = createListing({
     port,
     state: win,
-    hidden: (id) => hiddenBy(win.snapshot().pendingArchive)(id),
+    hidden: (id) => archiving.hidden(id),
     publish: (forgettable, change) => setSidebar(withFolders(win.snapshot().sidebar, (f) => forgetSpaces(f, forgettable)), change),
     swept(forgettable) {
       // Unsaved notes are rescued, not forgotten (notebooks.ts: a Space erased here took them with it already).
@@ -356,11 +339,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: grader,
   });
-  /** Spaces whose archiving is being written: out of every list, as while held, until the read after the write. */
-  const archiving = new Set<SpaceId>();
-  const hiddenBy = (held: Snapshot["pendingArchive"]) => (id: SpaceId) => id === held?.id || archiving.has(id);
-  /** Archivings asked so far: the latest one asked is the one held for Undo. */
-  let archiveAsks = 0;
+  const archiving = createArchive({
+    state: win,
+    listing,
+    rules: () => rules,
+    go: (route) => go(route),
+    forgetDrafts,
+    async erased(going) {
+      await notebooks.discard(going);
+      await forgetErased(going);
+    },
+  });
   const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => win.set({ notice: learnerMessage(e) }), () => rules.notesMinutes * 60_000);
   // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
   // A notebook lists its notes from the reading shown (its Space's logs are not read again for them; the note files are listed fresh).
@@ -402,16 +391,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The rest of the snapshot for these parts: the Spaces sorted, the rows drawn, the Archive listed. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Pick<Snapshot, "spaces" | "rows" | "archive"> {
-    const spaces = orderSpaces(shownOf(entries, hiddenBy(parts.pendingArchive)), parts.sidebar.sort);
-    const now = port.clock.now();
-    const archive = entries
-      .filter((s) => (s.status === "archived" || s.status === "deleted") && s.archivedAt !== null && !s.stillRead)
-      .map((entry) => {
-        const daysAgo = Math.max(0, Math.floor((now - entry.archivedAt!) / DAY));
-        return { entry, daysAgo, unarchivable: entry.status === "archived" };
-      })
-      .sort((a, b) => b.entry.archivedAt! - a.entry.archivedAt! || (a.entry.id < b.entry.id ? -1 : 1));
-    return { spaces, rows: rows(spaces, parts.sidebar), archive };
+    const spaces = orderSpaces(archiving.shown(entries, parts.pendingArchive), parts.sidebar.sort);
+    return { spaces, rows: rows(spaces, parts.sidebar), archive: archivedOf(entries, port.clock.now()) };
   }
 
   /** The learner's day at `at`: "2026-11-22". */
@@ -469,7 +450,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    * one held for archive's Undo. One list, so the page's "Everything" is what it exports.
    */
   const notesOrder = (pass: Reading): SpaceEntry[] => {
-    const shown = new Set(shownOf(pass.spaces, hiddenBy(win.snapshot().pendingArchive)).map((s) => s.id));
+    const shown = new Set(archiving.shown(pass.spaces).map((s) => s.id));
     return searchOrder().filter((e) => shown.has(e.id));
   };
 
@@ -495,7 +476,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    * What this device keeps for Spaces erased here (their folder entries, kept-aside lines, unsaved notes, unsent answers), given
    * only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
    */
-  function forgetErased(gone: ReadonlySet<string>): Promise<void> {
+  function forgetErased(gone: ReadonlySet<SpaceId>): Promise<void> {
     setSidebar(withFolders(win.snapshot().sidebar, (f) => forgetSpaces(f, gone)));
     return forgetLeftovers(gone);
   }
@@ -504,25 +485,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   function forgetDrafts(id: SpaceId): void {
     spaceWork.forgetSpace(id);
     lessons.forgetSpace(id);
-  }
-
-  /** Writes the delete that was waiting for its undo time to pass, if there is one. */
-  async function commitArchive(): Promise<void> {
-    const pending = win.snapshot().pendingArchive;
-    if (!pending) return;
-    archiving.add(pending.id);
-    win.set({ pendingArchive: null });
-    await writeArchive(pending.id);
-  }
-
-  /** Writes a Space's archiving; it stays out of the lists meanwhile, and comes back only if the write failed. */
-  async function writeArchive(id: SpaceId): Promise<void> {
-    archiving.add(id);
-    // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
-    forgetDrafts(id);
-    await listing.act((r) => r.archiveSpace(id));
-    archiving.delete(id);
-    win.set({});
   }
 
   /** Starts once: a second call (a remounted window) waits for the first. */
@@ -551,7 +513,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   // The window asks before it goes: what was typed is saved first, and a delete still undoable is written.
   port.window.beforeClose(async () => {
-    await Promise.all([notebooks.flush(), commitArchive()]);
+    await Promise.all([notebooks.flush(), archiving.archive.commit()]);
     await writes.settled();
   });
   study.subscribe(keepPlace);
@@ -787,7 +749,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const record = listing.record();
       if (!record) return { spaces: [], bridges: [], activity: [], today };
       const pass = (await listing.reading())!;
-      const states = await spaceReads(pass, record.rules, shownOf(pass.spaces, hiddenBy(win.snapshot().pendingArchive)), now);
+      const states = await spaceReads(pass, record.rules, archiving.shown(pass.spaces), now);
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
@@ -826,42 +788,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!text || win.snapshot().spaces.find((s) => s.id === id)?.title === text) return;
       await listing.act((r) => r.space(id).set(id, { title: text }));
     },
-    async archiveSpace(id) {
-      const record = listing.record();
-      const entry = listing.entries().find((s) => s.id === id && s.status === "live");
-      if (!record || !entry) return;
-      const refused = writeRefusal(record.readOnly, entry, "archive");
-      if (refused) return win.set({ notice: learnerMessage(refused) });
-      // It leaves every list at once (Home and the pages read again: `revision`), and its route with it.
-      const ask = ++archiveAsks;
-      archiving.add(id);
-      const to = recovered(win.snapshot().route, (s) => s === id);
-      if (to) go(to);
-      win.set({ notice: null, revision: win.snapshot().revision + 1 });
-      // One hold at a time, and its Undo is the latest archiving asked: what was held (or came to be held while an earlier one was
-      // written) is written first; an archiving overtaken meanwhile by a newer one is written as a second archiving writes the first.
-      while (win.snapshot().pendingArchive && ask === archiveAsks) await commitArchive();
-      if (ask !== archiveAsks) return writeArchive(id);
-      archiving.delete(id);
-      win.set({ pendingArchive: { id, title: entry.title, seconds: rules.undoSeconds } });
-    },
-    undoArchive() {
-      if (win.snapshot().pendingArchive) win.set({ pendingArchive: null, revision: win.snapshot().revision + 1 });
-    },
-    commitArchive,
-    async unarchiveSpace(id) {
-      await listing.act((r) => r.unarchiveSpace(id));
-    },
-    async eraseSpace(id) {
-      await listing.act(async (r) => {
-        // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
-        const going = await r.eraseSpace(id).catch((e: unknown) => {
-          throw stillReadWords(e, id, (sid) => listing.entries().find((s) => s.id === sid)?.title);
-        });
-        await notebooks.discard(new Set(going));
-        await forgetErased(new Set(going));
-      });
-    },
+    archive: archiving.archive,
 
     createFolder() {
       const id = makeFolderId();

@@ -136,7 +136,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           </DropdownMenu.Item>
         )}
         <DropdownMenu.Separator />
-        <DropdownMenu.Item icon={<Archive className="size-3.5" />} onSelect={() => void ws.archiveSpace(id)}>
+        <DropdownMenu.Item icon={<Archive className="size-3.5" />} onSelect={() => void ws.archive.archive(id)}>
           Archive
         </DropdownMenu.Item>
       </DropdownMenu.Content>
