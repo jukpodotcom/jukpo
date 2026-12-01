@@ -88,8 +88,12 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (lesson) screen.keepLesson(g, lesson);
   };
 
-  /** The idea's lesson cards are on screen: the rule's source is told, and the opening line (or its icon) is shown if some point of the idea is ready. */
+  /**
+   * The idea's lesson cards are on screen: the rule's source is told, and the opening line (or its icon) is shown if some point of the idea is ready.
+   * Only while generation `g` is the screen's: a step that went stale on the way (a write that lands after a leave) shows no material.
+   */
   const shownCards = (g: number, r: Read): void => {
+    if (!live(g)) return;
     const ready = r.learning.ready.some((x) => x.idea === r.view.id);
     publish(g, { hint: deps.reads.show(r.view.id, ready) });
   };
