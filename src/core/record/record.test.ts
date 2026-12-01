@@ -475,6 +475,23 @@ describe("generated content", () => {
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
   });
 
+  it("teaching expecting no lesson writes nothing when another device's lesson arrives while its file is written", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, idea, kp } = await oneSpace(record);
+    const other = await openRecord(fakePort({}, { record: port.record, seed: 2, machine: "machine-2" }));
+    const teaching = (text: string) => ({ lesson: { opener: { kind: "problem" as const, text }, cards: [{ text, keyPoints: [kp] }], by: model }, criteria: [], checklist: [], questions: [] });
+    const write = port.record.writeText.bind(port.record);
+    let theirs: Promise<unknown> | null = null;
+    port.record.writeText = async (path, text, expect) => {
+      if (theirs === null && path.includes("/lessons/")) await (theirs = other.space(id).setTeaching(idea, teaching("Theirs.")));
+      return write(path, text, expect);
+    };
+    expect(await record.space(id).setTeaching(idea, teaching("Mine."), { expect: null })).toBeNull();
+    const shown = (await record.space(id).state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
+    expect(shown.lesson?.id).toBe(await theirs);
+  });
+
   it("an overview whose file could not be put in place is not named: the change throws and writes no event", async () => {
     class Losing extends FakeRecordFiles {
       override async writeText(path: string, text: string, expect: Parameters<FakeRecordFiles["writeText"]>[2]): Promise<boolean> {

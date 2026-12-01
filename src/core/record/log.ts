@@ -62,7 +62,7 @@ export async function* logFiles<E extends { name: string; kind: "file" | "dir" }
 }
 
 /**
- * Every file anywhere under `home`'s log folder, whatever its folder or name: what erasure judges by. A newer Jukpo may lay its
+ * Every file anywhere under `home`'s log folder, whatever its folder or name: what erasure reads for a newer Jukpo's line, which stops it (never to find it gone). A newer Jukpo may lay its
  * logs out in a way `logFiles` does not recognise, and Delete forever cannot be undone, so nothing there goes unread before it.
  */
 export async function* everyFileOfLogs(files: { list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]> }, home: string): AsyncGenerator<string> {

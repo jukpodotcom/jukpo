@@ -530,6 +530,19 @@ describe("erasure and a Space's lineage", () => {
     expect(folderOf(port.record, y)).toEqual([]);
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
   });
+
+  it("a Space that would go with another but has a folder where its marker goes stays", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    const y = await record.createSpace({ title: "Y" });
+    await record.space(y).addArea({ title: "own" });
+    await record.mergeSpaces([id], y);
+    port.record.put(`${markerPath(id)}/stray`, "");
+    await record.archiveSpace(y);
+    expect(await record.eraseSpace(y)).toEqual([y]);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
 });
 
 describe("the erase port is a boundary", () => {
@@ -605,6 +618,20 @@ describe("when in doubt, nothing is erased", () => {
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
   });
 
+  it("an archive only in a log this one does not read erases nothing: such a log may stop erasing, never allow it", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    await record.archiveSpace(id);
+    const [log] = port.record.paths().filter((p) => p.startsWith(`spaces/${id}/log/`));
+    const lines = port.record.text(log!)!.split("\n");
+    port.record.put(log!, lines.filter((l) => !l.includes('"space.archive"')).join("\n"));
+    port.record.put(`spaces/${id}/log/backup/old.jsonl`, `${lines.find((l) => l.includes('"space.archive"'))!}\n`);
+    expect((await openRecord(port).then((r) => r.spaces())).find((e) => e.id === id)).toMatchObject({ status: "live" });
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NOT_ARCHIVED/);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
+
   it("a Space deleted on one device while another merged it into a live Space is still read: not offered, not erased", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
@@ -671,6 +698,23 @@ describe("when in doubt, nothing is erased", () => {
     expect(forgettable).toEqual(new Set([id]));
     await record.forgetKeptAside(forgettable);
     expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
+  });
+
+  it("the port erases nothing in a record made by a newer Jukpo, marked or not", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    const other = await oneSpace(record, "Other");
+    await record.archiveSpace(id);
+    await record.archiveSpace(other.id);
+    port.record.put(markerPath(other.id), markerText(other.id));
+    const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
+    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+    for (const s of [id, other.id]) {
+      await expect(port.record.eraseSpace(s)).rejects.toThrow(/^NEWER/);
+      expect(folderOf(port.record, s).length).toBeGreaterThan(0);
+    }
+    expect(port.record.text(markerPath(id))).toBeNull();
   });
 
   it("a record made by a newer Jukpo sweeps nothing and says nothing may be forgotten, whatever its markers say", async () => {

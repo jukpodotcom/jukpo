@@ -26,13 +26,18 @@
  * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
  * though it still stops writes into the folder; a marker write that loses to
  * a file it did not write erases only if that file is exactly the marker;
- * every file under the Space's `log/` is judged, however it is named
+ * every file under the Space's `log/` is read, however it is named
  * (`everyFileOfLogs`), so a newer Jukpo's line in a log laid out in a way this
- * one does not read still stops it; a Space of its lineage still waiting
+ * one does not read still stops it, though only the logs its readers read say
+ * it is gone (a stale backup's archive event does not); a Space of its lineage still waiting
  * for its create, which will read its logs once it arrives, keeps it; and a
  * Space split or merged away that the port would not mark (its marker file
  * not exactly a marker, say) is not taken along, so nothing is refused once a
  * folder is gone.
+ *
+ * Nothing is erased in a record made by a newer Jukpo (its `jukpo-record.json`
+ * says a later format), not even a Space marked already: the record is frozen
+ * there, and the port must not do what the record would not.
  *
  * What must stay true, and what a caller may rely on:
  * - **The marker comes first.** A crash after it and before the folder is gone
@@ -55,10 +60,11 @@
 import { Fold } from "./fold";
 import { parseLine, type Parsed } from "./events";
 import { isId, type SpaceId } from "../ids";
-import { everyFileOfLogs, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
+import { everyFileOfLogs, logFiles, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
 import { view, whole } from "./replay";
 import { isRecordPath } from "./record-path";
 import { DEFAULT_RULES } from "../learning/rules";
+import { isFrozen, RECORD_MARKER } from "./record-marker";
 
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";
@@ -139,7 +145,7 @@ export interface ErasePlan {
  * What erasing `space` would take, from the record's files as they are now: one read of every Space's logs and the markers.
  * Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too or
  * gone, and only if the port would mark each when its turn comes (`markRefusal`, and no marker file there that is not a
- * marker), so the port never refuses one after a folder is gone; one that is live, archived, waiting, made by a newer
+ * marker, nor a folder), so the port never refuses one after a folder is gone; one that is live, archived, waiting, made by a newer
  * Jukpo or without a folder is never taken, and is a reader if its state would change. The port removes the folders one
  * at a time and may be stopped between two, so a Space that stays is judged after each, not only after the last: two
  * folders that cancel out together may not when one is gone. The logs that stay are folded first in every fold compared,
@@ -149,6 +155,11 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
   const markers = await markerFiles(files);
   const gone = new Set(markers.filter((m) => isMarker(m.space, m.text)).map((m) => m.space));
   const damaged = new Set(markers.filter((m) => m.text !== null && !isMarker(m.space, m.text)).map((m) => m.space));
+  // A folder where a marker goes is no marker either, and the port could not read one there once it reached that Space.
+  for (const e of await files.list(ERASED_FOLDER)) {
+    const named = e.name.slice(0, -".json".length);
+    if (e.kind === "dir" && e.name.endsWith(".json") && isId("s", named)) damaged.add(named);
+  }
   const lines = new Map<SpaceId, Parsed[]>();
   for (const dir of await files.list(SPACES_FOLDER)) if (dir.kind === "dir" && isId("s", dir.name)) lines.set(dir.name, await readLines(files, dir.name));
   const foldOf = (members: readonly SpaceId[]) => {
@@ -201,16 +212,19 @@ interface EraseOps extends LogReads {
 type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
 
 /**
- * Why the port would not mark `space`, its marker file not there, by its own logs (every file under them, `everyFileOfLogs`)
- * and whether `marked` says each Space it was split or merged into has its marker; null if it would, once no Space that stays
+ * Why the port would not mark `space`, its marker file not there, by its own logs (gone by the logs its readers read,
+ * `logFiles`; a newer Jukpo's line in any file under them, `everyFileOfLogs`) and whether `marked` says each Space it was split or merged into has its marker; null if it would, once no Space that stays
  * reads it (`erasePlan`). Asked by the port of the Space it is to erase, and by the plan of each Space it takes along.
  */
 async function markRefusal(files: LogReads, space: SpaceId, marked: (s: SpaceId) => Promise<boolean>): Promise<EraseRefusal | null> {
-  const texts: string[] = [];
-  for await (const path of everyFileOfLogs(files, spaceHome(space))) texts.push((await files.readText(path)) ?? "");
-  const check = eraseCheck(space, texts);
+  // Gone, and into what, is what the Space's readers see (`logFiles`); every other file under its logs may only stop it.
+  const read: string[] = [];
+  for await (const { path } of logFiles(files, spaceHome(space))) read.push((await files.readText(path)) ?? "");
+  const check = eraseCheck(space, read);
   if (!check.gone) return "NOT_ARCHIVED";
-  if (check.newer) return "NEWER";
+  const all: string[] = [];
+  for await (const path of everyFileOfLogs(files, spaceHome(space))) all.push((await files.readText(path)) ?? "");
+  if (eraseCheck(space, all).newer) return "NEWER";
   for (const s of check.successors) if (!(await marked(s))) return "STILL_READ";
   return null;
 }
@@ -226,6 +240,8 @@ export class EraseRefused extends Error {
 /** The rule: the marker (if the Space may have one), then the folder. */
 export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void> {
   if (!isId("s", space)) throw new EraseRefused("INVALID", space);
+  // The record freezes the same way (record.ts): what a newer Jukpo wrote is not this one's to erase, marked or not.
+  if (isFrozen(await ops.readText(RECORD_MARKER))) throw new EraseRefused("NEWER", space);
   const marker = await ops.readText(markerPath(space));
   if (marker !== null && !isMarker(space, marker)) throw new EraseRefused("MARKER_DAMAGED", space);
   if (marker === null) {

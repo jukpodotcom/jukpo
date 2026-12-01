@@ -48,7 +48,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createRecordFiles } from "./files";
 import { changeSettings, readSettings, type Settings } from "./settings";
-import { parseMarker, RECORD_MARKER } from "../../core/record/record";
+import { parseMarker, RECORD_MARKER } from "../../core/record/record-marker";
 import { isObject } from "../../core/record/schema";
 
 const SETTINGS = "settings.json";
