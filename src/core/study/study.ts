@@ -70,7 +70,6 @@
  */
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { createReading } from "./reading";
-import { recallPoints } from "./wrap-up";
 import { writeGuess } from "../grading";
 import { ask as askOn, knowNext, knowRun, runResult, type PracticeAt } from "./practice";
 import { bankShort, isAnswerTo, pointsShort } from "../learning/bank";
@@ -84,7 +83,7 @@ import { ideaIn } from "../record/replay";
 import type { Grade, HighlightPlace, LessonRead } from "../types";
 import type { Grader } from "./grader";
 import { learnerMessage } from "../learner-message";
-import { along, lookAt, NO_TRAIL, type LessonShape } from "./plan";
+import { along, type LessonShape } from "./plan";
 import type { IdeaSession, Notice, Sit, Step } from "./session";
 import { createScreen, type Current, type Read, type Work } from "./screen";
 import { createHead } from "./head";
@@ -264,7 +263,7 @@ export function createStudy(deps: StudyDeps): Study {
   const { live, publish, setStep, emit, current, spaceOf, read, intent, once, starting } = screen;
   const { headOf, toHeadNow, nextTitle } = head;
   const { asking, stepAsk, lookAsk, unmarkedAsk } = asks;
-  const { go, lessonOf, atOf, shownCards, beginLesson, nextCheck, recallNext } = walk;
+  const { go, lessonOf, ensureKept, atOf, shownCards, beginLesson, nextCheck, recallNext } = walk;
 
   // ---- the walks: free practice, and a run of "I already know this" ----------------------------
 
@@ -323,13 +322,10 @@ export function createStudy(deps: StudyDeps): Study {
       const g = await enter(space, idea, ask.sitting);
       return intent<Sat>(async (c) => {
         if (c.g !== g) return { to: "unavailable" };
-        c.w.sit = ask;
-        c.w.run = null;
         // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
-        c.w.trail = NO_TRAIL;
-        if (c.s.look) emit({ look: null });
+        screen.sitQuestion(c.g, ask);
         try {
-          c.w.lesson ??= await lessonOf();
+          await ensureKept(c);
           return { to: await askNext(c) };
         } catch (e) {
           // The sitting shows the failure, with its Try again: the idea session's own page is not the sitting's.
@@ -342,7 +338,7 @@ export function createStudy(deps: StudyDeps): Study {
       const g = await enter(space, idea, sitting);
       const c = current();
       if (g === null || !c || c.g !== g) return;
-      c.w.sit = null;
+      screen.sitLesson(c.g);
       await study.continueLesson();
     },
 
@@ -350,15 +346,12 @@ export function createStudy(deps: StudyDeps): Study {
       close();
     },
 
-    continueLesson: () => starting(async (c, release) => {
-      c.w.run = null;
-      await beginLesson(c.g, release);
-    }),
+    continueLesson: () => starting((c, release) => beginLesson(c.g, release)),
 
     readLesson: () => once(async (c) => {
       const lesson = await lessonOf();
       if (!live(c.g) || !lesson) return;
-      c.w.lesson = lesson;
+      screen.keepLesson(c.g, lesson);
       const r = await read();
       if (!live(c.g)) return;
       if (r) shownCards(c.g, r);
@@ -367,10 +360,9 @@ export function createStudy(deps: StudyDeps): Study {
     }),
 
     practice: () => once(async (c) => {
-      c.w.run = null;
       c.w.round.begin();
       publish(c.g, { moreComing: false });
-      c.w.lesson ??= await lessonOf();
+      await ensureKept(c);
       // An answer sent and left unmarked (no model could read it) is marked first: the learner's marks are its only grade.
       const r = await read();
       const device = deps.record()?.device;
@@ -388,7 +380,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!live(c.g) || !r) return false;
       const q = bankOf(r.view).find((b) => b.id === question);
       if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id)))) return false;
-      c.w.lesson ??= await lessonOf();
+      await ensureKept(c);
       c.w.round.put(q.id);
       const ask = await asking(r.state, c.s.idea, q, false);
       if (!live(c.g)) return false;
@@ -412,17 +404,16 @@ export function createStudy(deps: StudyDeps): Study {
         void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
         return;
       }
-      c.w.run = { id: newId("t", deps.random), questions: run.questions, attempts: [] };
+      const id = newId("t", deps.random);
       const ask = await asking(r.state, c.s.idea, run.questions[0]!, false);
       if (!live(c.g)) return;
-      setStep(c.g, { kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null });
+      screen.startRun(c.g, { id, questions: run.questions }, { kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null });
     }),
 
     lessonAtMissed: () => starting(async (c, release) => {
       const step = c.s.step;
       const missed = step.kind === "know" || step.kind === "offer" ? step.missed : null;
       if (missed === null) return;
-      c.w.run = null;
       const lesson = await lessonOf();
       const r = await read();
       if (!live(c.g) || !r) return;
@@ -487,17 +478,7 @@ export function createStudy(deps: StudyDeps): Study {
         }
         // In the lesson, reading says where Next goes: the next card, an owed check, the end of the cards, or a wait.
         if (step.kind === "opener" || step.kind === "card") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
-        if (step.kind === "explain") {
-          if (step.ask.stage !== "answered") return;
-          deps.reads.hide(c.s.idea);
-          const lesson = c.w.lesson;
-          if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
-          publish(c.g, { guess: "" });
-          // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
-          // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
-          c.w.recall = { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id };
-          return recallNext(c.g);
-        }
+        if (step.kind === "explain") return walk.explained(c, step);
         if (step.kind === "recall") return recallNext(c.g);
         if (step.kind === "end") return toHeadNow(c.g);
         if (step.kind === "practice") {
@@ -536,7 +517,6 @@ export function createStudy(deps: StudyDeps): Study {
 
     toHead: () => intent(async (c) => {
       deps.reads.hide(c.s.idea);
-      c.w.run = null;
       await toHeadNow(c.g);
     }),
 
@@ -570,7 +550,7 @@ export function createStudy(deps: StudyDeps): Study {
       const dot = c?.s.plan?.groups.flatMap((g) => g.dots).find((d) => d.key === key);
       if (!c || !dot?.visitable) return;
       if (dot.state === "here") return study.back();
-      const look = lookAt(c.w.trail, key, shapeOf(c.s, c.w.lesson));
+      const look = screen.lookAt(key);
       if (!look) return;
       screen.lookTurns.moved();
       emit({ look });
@@ -646,7 +626,7 @@ export function createStudy(deps: StudyDeps): Study {
   async function nextKnow(c: Current, step: Extract<Step, { kind: "know" }>): Promise<void> {
     const run = c.w.run;
     if (!run) return;
-    if (step.ask?.attempt) run.attempts.push(step.ask.attempt);
+    if (step.ask?.attempt) run.answered(step.ask.attempt);
     const next = knowNext(run.questions, step.index);
     if (next.to === "question") {
       const r = await read();

@@ -152,7 +152,11 @@ interface SittingsDeps {
   utcOffset(at: number): number;
   random: RandomPort;
   device: DeviceFiles;
-  study: Study;
+  /**
+   * The idea session a visit drives, item by item: it opens a question (`sit`) or a lesson (`sitLesson`), presses Next and
+   * reports on the question on screen for the learner, watches the step drawn (`state`, `subscribe`), and leaves it.
+   */
+  study: Pick<Study, "state" | "subscribe" | "sit" | "sitLesson" | "next" | "report" | "leave">;
   /** The Space's big picture is written if it has none (and the model is there). */
   ensureOverview(space: SpaceId): Promise<void>;
   /** The model's reading of typed answers: what waits is flushed when a sitting closes. */
