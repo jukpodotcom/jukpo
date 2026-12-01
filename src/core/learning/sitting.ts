@@ -454,19 +454,21 @@ export function closeOf(input: {
   for (const idea of state.areas.flatMap((a) => a.ideas)) for (const k of idea.keyPoints) for (const a of k.evidence) if (a.sitting === input.id && !a.cancelled && !mine.includes(a)) mine.push(a);
   const answered = new Set(mine.map((a) => a.id)).size;
 
-  // What stuck: each point once, by its last cold answer in the sitting.
-  const cold = new Map<KeyPointId, { ok: boolean; confirmed: boolean; pending: boolean }>();
+  // What stuck: each point once, by its last cold answer in the sitting (`attempt`: that answer, as what waits is counted).
+  const cold = new Map<KeyPointId, { attempt: AttemptView["id"]; ok: boolean; confirmed: boolean; pending: boolean }>();
   for (const idea of state.areas.flatMap((a) => a.ideas)) {
     for (const k of idea.keyPoints) {
       const last = [...k.evidence].reverse().find((a) => a.sitting === input.id && a.counts === "cold" && !a.cancelled && (a.outcome !== null || waitsForModel(a)));
       // Words no one has graded yet have no outcome: they wait for the model.
-      if (last) cold.set(k.id, last.outcome ? { ok: succeeded(last.outcome.mark), confirmed: last.outcome.confirmed, pending: last.outcome.pending } : { ok: false, confirmed: false, pending: true });
+      if (last) cold.set(k.id, { attempt: last.id, ...(last.outcome ? { ok: succeeded(last.outcome.mark), confirmed: last.outcome.confirmed, pending: last.outcome.pending } : { ok: false, confirmed: false, pending: true }) });
     }
   }
   const settled = [...cold.values()].filter((v) => v.confirmed);
   const kept = settled.filter((v) => v.ok).length;
-  const waiting = [...cold.values()].filter((v) => v.pending).length;
-  const unsettled = [...cold.values()].filter((v) => !v.confirmed && !v.pending).length;
+  // What waits is answers, not points: one answer on several points (a whole-idea question) is one.
+  const answers = (which: (v: { confirmed: boolean; pending: boolean }) => boolean): number => new Set([...cold.values()].filter(which).map((v) => v.attempt)).size;
+  const waiting = answers((v) => v.pending);
+  const unsettled = answers((v) => !v.confirmed && !v.pending);
   const lead = input.away !== null ? `Back after ${spanWord(input.away)}: you still had` : "You still had";
   const stuck = settled.length > 0 ? `${lead} ${kept} of ${plural(settled.length, "point")}.` : null;
   const sentences = [
