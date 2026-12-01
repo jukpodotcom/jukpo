@@ -4,7 +4,8 @@
  *
  * What a caller may rely on: "saved" only once a save of exactly the words in the box said it succeeded. A save that
  * fails (or throws) leaves them unsaved ("failed" until they are typed over), and the next `flush` tries again. Saves
- * run one at a time, in order, so a slow one cannot land after a newer one.
+ * run one at a time, in order, so a slow one cannot land after a newer one. While a save is under way nothing is
+ * "saved": it may still change what the note holds (words typed back to the last written ones are written again).
  */
 export type SaveState = "saved" | "pending" | "failed";
 
@@ -21,6 +22,7 @@ export function noteSaver(initial: string, changed: () => void): NoteSaver {
   let latest = initial;
   let written = initial;
   let failed: string | null = null;
+  let underWay = 0;
   let queue = Promise.resolve();
   return {
     type(text) {
@@ -28,18 +30,20 @@ export function noteSaver(initial: string, changed: () => void): NoteSaver {
       changed();
     },
     flush(save) {
+      underWay++;
+      changed();
       queue = queue.then(async () => {
         const now = latest;
-        if (now === written) return;
-        const ok = await save(now).catch(() => false);
+        const ok = now === written || (await save(now).catch(() => false));
         if (ok) {
           written = now;
           failed = null;
         } else failed = now;
+        underWay--;
         changed();
       });
       return queue;
     },
-    state: () => (latest === written ? "saved" : latest === failed ? "failed" : "pending"),
+    state: () => (latest === written && underWay === 0 ? "saved" : latest === failed ? "failed" : "pending"),
   };
 }
