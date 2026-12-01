@@ -24,7 +24,7 @@
  * - round.ts: the practice round: what the session asked and in what order, its tally, and its one top-up;
  * - walk.ts: the lesson walk drawn from what reading.ts says, and what it writes of where the learner is;
  * - reporting.ts: a report on a question, a card or the lesson, and what the learner is told after;
- * - highlighting.ts: highlights and margin notes on the card on screen.
+ * - highlighting.ts: highlights and margin notes on the card on screen, and a note box's words until they are written.
  *
  * Hides: the walk (the lesson as reading.ts moves through it, each card drawn
  * with its checks, none to two, asked in order under it, Explain it, one quick
@@ -89,7 +89,7 @@ import { createScreen, type Current, type Read, type Work } from "./screen";
 import { createHead } from "./head";
 import { createAsking, bankOf } from "./asking";
 import { createAnswering } from "./answering";
-import { createHighlighting } from "./highlighting";
+import { createHighlighting, type MarginNote } from "./highlighting";
 import { createReporting } from "./reporting";
 import { createWalk } from "./walk";
 // ---- what the page draws ------------------------------------------------------------------
@@ -184,11 +184,14 @@ export interface Study {
   /** Takes a highlight (or margin note) off. */
   unhighlight(highlight: EventId): Promise<void>;
   /**
-   * Sets the words beside a highlight of `space` (blank: none), whichever idea is on screen by then (a note box closing
-   * as the learner leaves saves too). Longer is cut, like a margin note made with the highlight. True once written (or
-   * nothing needed writing); false if it could not be, so the caller keeps the words and tries again.
+   * The note box of a highlight of `space`, whose words the record holds as `saved`: it holds the words a box put away
+   * before could not write, if there are any (they stay the session's, kept by Space and highlight), else `saved`. Its saves
+   * go to `space` whichever idea is on screen by then (a box closing as the learner leaves saves too); longer is cut, like
+   * a margin note made with the highlight.
    */
-  margin(space: SpaceId, highlight: EventId, note: string): Promise<boolean>;
+  marginNote(space: SpaceId, highlight: EventId, saved: string): MarginNote;
+  /** Tries again to write every margin note's words not saved yet (the window is going); resolves when every try is done. */
+  saveMargins(): Promise<void>;
   /**
    * A step of the plan is shown again: a card (its words, without its check; how far the lesson was read is not
    * changed) or a question answered (the answer and its feedback, read only), over the step the learner is at, which

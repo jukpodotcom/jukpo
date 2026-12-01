@@ -302,9 +302,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     }
   }
 
-  // The window asks before it goes: what was typed is saved first, and a delete still undoable is written.
+  // The window asks before it goes: what was typed (notes, and the words beside highlights) is saved first, and a delete
+  // still undoable is written.
   port.window.beforeClose(async () => {
-    await Promise.all([notebooks.flush(), archiving.archive.commit()]);
+    await Promise.all([notebooks.flush(), study.saveMargins(), archiving.archive.commit()]);
     await writes.settled();
   });
 

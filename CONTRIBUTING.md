@@ -449,7 +449,9 @@ Everything that can be done with words on the idea page is offered by **one** sm
 - **The note** (`NoteBeside.tsx`) is a small box under the highlighted words (over them when there is no room under).
   It saves as it is typed (after the notes' pause), when the focus leaves it and when it closes, into the Space it was
   opened in (so a close as the learner leaves still saves); "Saved" shows only after a save succeeded, and a failed one
-  says "Not saved yet" and is tried again at the next of those (`noteSaver.ts`). Escape closes it and gives the focus
+  says "Not saved yet" and is tried again at the next of those. Its words are the study session's, kept by Space and
+  highlight until they are written (`src/core/study/highlighting.ts`): a box put away with words that could not be saved
+  opens again with them, still saying "Not saved yet", and closing the window tries them again. Escape closes it and gives the focus
   back to the highlight; Escape from the toolbar gives the focus back where it was before Tab took it there. A highlight with words beside it has a small sign after it, and its note is
   gathered with it under the idea's note in the notes panel, as before.
 - **The keyboard:** from selected words Tab goes into the toolbar (not from the note's editor, where Tab is the text's);

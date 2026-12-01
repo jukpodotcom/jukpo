@@ -1,4 +1,6 @@
 /** An idea's note, highlights and the tutor, on the idea page with the notes panel beside it. */
+import { chmod, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { TUTOR_ASK, TUTOR_EXPLAIN } from "../support/canned/tutor";
 import { MAX_MARGIN_NOTE } from "../../src/core/study/highlighting";
@@ -163,6 +165,59 @@ test("Note opens a note under the highlighted words that saves as it is typed, s
     await expect(box).toHaveValue("x".repeat(MAX_MARGIN_NOTE));
   } finally {
     await close();
+  }
+});
+
+/** Makes the record under `home` read-only, as a disk that refuses writes would leave it, or writable again. */
+async function recordWritable(home: string, writable: boolean) {
+  const walk = async (dir: string) => {
+    await chmod(dir, writable ? 0o755 : 0o555);
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) await walk(join(dir, e.name));
+      else await chmod(join(dir, e.name), writable ? 0o644 : 0o444);
+    }
+  };
+  await walk(join(home, "record"));
+}
+
+test("a note that could not be saved is kept: put away and opened again it holds the words, and they are written as the window closes", async () => {
+  const launched = await launch({ before: (h) => seeded(h) });
+  try {
+    let win = await launched.app.firstWindow();
+    const lesson = await reading(win);
+    await select(win, 0, 8, 1);
+    await (await toolbar(win)).getByRole("button", { name: "Note", exact: true }).click();
+    const note = win.getByTestId("note-beside");
+    const box = note.getByRole("textbox", { name: "Your note on the highlight" });
+    const status = note.getByTestId("note-beside-status");
+    await expect(box).toBeFocused();
+    await win.keyboard.type("Why few?");
+    await expect(status).toContainText("Saved");
+    await recordWritable(launched.home, false);
+    try {
+      await win.keyboard.type(" Only neighbours");
+      await expect(status).toContainText("Not saved yet");
+      // Escape puts the box away (its save fails again); opened again, it holds what was typed, still not saved.
+      await win.keyboard.press("Escape");
+      await expect(note).toHaveCount(0);
+      await lesson.getByTestId("highlight").click();
+      await (await toolbar(win)).getByRole("button", { name: "Edit note" }).click();
+      await expect(box).toHaveValue("Why few? Only neighbours");
+      await expect(status).toContainText("Not saved yet");
+      // A press elsewhere puts it away too.
+      await lesson.getByRole("heading").or(lesson.getByTestId("lesson-opener")).first().click();
+      await expect(note).toHaveCount(0);
+      await expect(win.getByTestId("notes-panel").getByTestId("margin-note")).toHaveText("Why few?");
+    } finally {
+      await recordWritable(launched.home, true);
+    }
+    // Nothing is open when the window closes: the words kept are written on its way out.
+    win = await (await launched.reopen()).firstWindow();
+    // The notes panel was left open, so it opens with the idea.
+    await open(win);
+    await expect(win.getByTestId("notes-panel").getByTestId("margin-note")).toHaveText("Why few? Only neighbours");
+  } finally {
+    await launched.close();
   }
 });
 

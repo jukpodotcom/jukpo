@@ -590,6 +590,18 @@ describe("notes", () => {
     await t.w.tutor.explain(t.id, t.idea as never);
   }
 
+  it("the words beside a highlight that are not saved yet are written as the window closes", async () => {
+    const t = await withNotes(fakePort(), true);
+    const handle = (await openRecord(t.port)).space(t.id);
+    const lesson = (await handle.lesson(t.idea))!;
+    const h = await handle.highlight({ idea: t.idea, lesson: lesson.id, card: lesson.cards[0]!.card, quote: "Card" });
+    await t.w.refresh();
+    // Typed, and the window closed before the box's pause saved it.
+    t.w.study.marginNote(t.id, h, "").type("why a ring");
+    await t.port.window.closing();
+    expect((await handle.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("why a ring");
+  });
+
   it("the panel starts closed, and its open state and width are remembered on this device", async () => {
     const { w, port } = await started();
     expect(w.snapshot()).toMatchObject({ notesOpen: false, notesWidth: 360 });
