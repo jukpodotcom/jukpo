@@ -4,7 +4,7 @@
  * calls summed up per task (the call log: medians of time and tokens), so a
  * change to the learner's waits is judged on numbers. For developers and
  * the live check; the window shows it only when the app was started
- * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `Models` and the
+ * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `ModelDiagnostics` and the
  * model settings (`modelSettings`), nothing else.
  *
  * This folder is that page and the stand-in hosts it shows the question kinds in
@@ -12,16 +12,16 @@
  * ever in a normal window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type Models, type ProviderId, type ProviderStatus, type TaskCalls, type Tier } from "../../../core";
+import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type ModelDiagnostics, type ProviderId, type ProviderStatus, type TaskCalls, type Tier } from "../../../core";
 import { modelSettings } from "../../app/core";
 
 const label = (p: ProviderStatus) => [p.state, p.account].filter(Boolean).join(" · ");
 const shown = (n: number | null, unit = "") => (n === null ? "–" : `${n}${unit}`);
 
 /** This device's calls per task: how many, and the medians of those that ended with a reply. */
-function Calls({ models }: { models: Models }) {
+function Calls({ diagnostics }: { diagnostics: ModelDiagnostics }) {
   const [calls, setCalls] = useState<TaskCalls[] | null>(null);
-  const load = useCallback(() => void models.calls().then(setCalls, () => setCalls([])), [models]);
+  const load = useCallback(() => void diagnostics.calls().then(setCalls, () => setCalls([])), [diagnostics]);
   useEffect(load, [load]);
   return (
     <>
@@ -45,7 +45,7 @@ function Calls({ models }: { models: Models }) {
   );
 }
 
-export function Diagnostics({ models }: { models: Models }) {
+export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) {
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [checking, setChecking] = useState(true);
   const [tier, setTier] = useState<Tier>("standard");
@@ -81,7 +81,7 @@ export function Diagnostics({ models }: { models: Models }) {
   const ask = async () => {
     setReply("");
     setProblem(null);
-    const call = models.askTier(tier, "", [{ role: "user", content: prompt }], { onText: (t) => setReply((r) => r + t) });
+    const call = diagnostics.askTier(tier, "", [{ role: "user", content: prompt }], { onText: (t) => setReply((r) => r + t) });
     running.current = call;
     try {
       setReply(await call.result);
@@ -133,7 +133,7 @@ export function Diagnostics({ models }: { models: Models }) {
       <button type="button" onClick={() => running.current?.stop()}>Stop</button>
       <pre data-testid="reply">{reply}</pre>
       {problem && <p role="alert">{problem}</p>}
-      <Calls models={models} />
+      <Calls diagnostics={diagnostics} />
     </section>
   );
 }

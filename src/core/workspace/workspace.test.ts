@@ -877,7 +877,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     const idea = await space.addIdea(area as AreaId, { title: "Capture", kind: "concept", afterThis: "Say it." });
     for (const n of [1, 2, 3]) await space.addKeyPoint(idea, `Key point ${n}`);
     await space.set(idea, { opened: true });
-    const lessons = createLessons({ modelWork: createModels(port.models, TASKS).work, teaching: createTeaching(createModels(port.models, TASKS)), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
+    const lessons = createLessons({ modelWork: createModels(port.models, TASKS).work, teaching: createTeaching(createModels(port.models, TASKS).asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
     await lessons.ensure(sid, idea);
     await lessons.idle();
     return { record, sid, space, idea };
@@ -1336,7 +1336,7 @@ it("turning background work on settles the owed work of every Space opened this 
   const models = createModels(port.models, TASKS, port.device);
   // Its own models, so it takes no part in the settings changes below.
   const earlier = createModels(port.models, TASKS);
-  const seed = createLessons({ modelWork: earlier.work, teaching: createTeaching(earlier), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const seed = createLessons({ modelWork: earlier.work, teaching: createTeaching(earlier.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
   await seed.ensure(id, i);
   await seed.idle();
   const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;

@@ -24,7 +24,7 @@ async function world(reply: (task: string) => string | Error = () => "{}", refre
   const regenerated: IdeaId[] = [];
   let changes = 0;
   const splits = createSplits({
-    drafting: createDrafting(createModels(port.models, TASKS)),
+    drafting: createDrafting(createModels(port.models, TASKS).asking),
     record: () => record,
     device: port.device,
     now: () => port.time.now,

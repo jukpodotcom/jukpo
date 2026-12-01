@@ -70,7 +70,7 @@ describe("the task table", () => {
     const port = fakePort();
     await port.models.setTier("standard", { provider: "claude", model: "m" });
     port.models.script = () => ['{"answers": []}'];
-    await gradeAnswers(createModels(port.models, TASKS), []).result.catch(() => undefined);
+    await gradeAnswers(createModels(port.models, TASKS).asking, []).result.catch(() => undefined);
     expect(port.models.requests[0]?.system).toBe(assemble(TASKS.info("answer.grade").prompt));
   });
 

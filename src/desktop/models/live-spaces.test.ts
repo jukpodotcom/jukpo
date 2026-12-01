@@ -45,7 +45,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
     menu: new FakeMenu(),
       };
       const models = createModels(adapter, TASKS);
-      const drafting = createDrafting(models);
+      const drafting = createDrafting(models.asking);
       const record = await openRecord(port);
 
       const work = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting, random: port.random, record: () => record, changed: async () => {} });

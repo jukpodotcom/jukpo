@@ -27,7 +27,7 @@ async function world(script: (marker: string) => readonly string[] | Error = () 
   const note = await space.startNote({ idea });
   await space.writeNote({ idea }, "# Ring\n\nMy own words about rings.\n", note);
   const models = createModels(port.models, TASKS);
-  const tutor = createTutor(models, (s, i) => readContext(record.space(s), i), () => port.clock.now());
+  const tutor = createTutor(models.asking, (s, i) => readContext(record.space(s), i), () => port.clock.now());
   return { port, models, tutor, spaceId, idea, space };
 }
 

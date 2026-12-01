@@ -563,7 +563,7 @@ describe("a bank written point by point", () => {
     port.models.script = (request) => [request.task === BANK_TASK ? cut : refillAnswer(request.messages[0]!.content, ` #${++n}`)];
     const models = createModels(port.models, TASKS);
     await models.settings.setTaskInstructions(BANK_TASK, "Favour questions set in a kitchen.");
-    const got = await createTeaching(models).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
+    const got = await createTeaching(models.asking).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
     expect(port.models.requests.map((r) => r.task)).toEqual([BANK_TASK, REFILL_TASK, REFILL_TASK, REFILL_TASK]);
     expect(got.batches.map((b) => b.questions.length)).toEqual([2, 2, 2]);
   });
@@ -572,7 +572,7 @@ describe("a bank written point by point", () => {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const fair = { ...question(2, 1), prompt: "Why is x odd, fairly?", replaces: "M1" };
     port.models.script = (request) => [request.task === BANK_TASK ? cut : request.messages[0]!.content.includes("fair version") ? JSON.stringify({ questions: [fair] }) : refillAnswer(request.messages[0]!.content)];
-    const teaching = createTeaching(createModels(port.models, TASKS));
+    const teaching = createTeaching(createModels(port.models, TASKS).asking);
     const input = bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })), missed: ["Why is x odd?"] });
     const got = await teaching.bank(input).result;
     const asked = port.models.requests.filter((r) => r.task === REFILL_TASK && r.messages[0]!.content.includes("fair version"));
@@ -592,7 +592,7 @@ describe("a bank written point by point", () => {
       if (++n === 1) void models.settings.setTaskModel(REFILL_TASK, { provider: "codex", model: "gpt" });
       return [refillAnswer(request.messages[0]!.content, ` #${n}`)];
     };
-    const got = await createTeaching(models).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
+    const got = await createTeaching(models.asking).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
     expect(got.batches.map((b) => [b.questions[0]!.keyPoints[0], b.by.model])).toEqual([[K[0], "sonnet"], [K[1], "gpt"], [K[2], "gpt"]]);
   });
 });

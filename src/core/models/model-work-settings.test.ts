@@ -59,7 +59,7 @@ describe("per-device model work settings", () => {
     };
     const models = createModels(port.models, TASKS, port.device);
     await expect(models.work.settings()).rejects.toThrow(/permission denied/);
-    expect((await models.ask("idea.lesson", { instructions: "", contract: "" }, [{ role: "user", content: "hi" }]).result).value).toBe("ok");
+    expect((await models.asking.ask("idea.lesson", { instructions: "", contract: "" }, [{ role: "user", content: "hi" }]).result).value).toBe("ok");
     unreadable = false;
     expect(await models.work.settings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
   });

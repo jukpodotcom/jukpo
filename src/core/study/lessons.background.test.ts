@@ -79,7 +79,7 @@ async function world(options: Options = {}) {
   const models = createModels(port.models, TASKS);
   await models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
   let changes = 0;
-  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
+  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
   const lessons = make();
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);

@@ -21,7 +21,7 @@ const ask = (n: number, ...points: string[]): GradeAsk => ({
 const sent = async (asks: readonly GradeAsk[]): Promise<string> => {
   const port = fakePort();
   await port.models.setTier("standard", { provider: "claude", model: "haiku" });
-  await gradeAnswers(createModels(port.models, TASKS), asks).result.catch(() => undefined);
+  await gradeAnswers(createModels(port.models, TASKS).asking, asks).result.catch(() => undefined);
   return port.models.requests[0]!.messages[0]!.content;
 };
 
@@ -57,7 +57,7 @@ describe("the grading prompt", () => {
   it("is asked on the Standard tier as JSON under its task id, with the marker phrase", async () => {
     const w = await gradingWorld();
     w.script(() => reply({ P1: { mark: "untested" } }));
-    await gradeAnswers(w.models, [ask(1, "1")]).result;
+    await gradeAnswers(w.models.asking, [ask(1, "1")]).result;
     const r = w.port.models.requests[0]!;
     expect([r.task, r.model, r.json]).toEqual(["answer.grade", { provider: "claude", model: "haiku" }, true]);
     expect(r.system).toContain(GRADE_MARKER);

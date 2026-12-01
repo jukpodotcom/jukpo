@@ -101,7 +101,7 @@ export interface TaskInfo {
   readonly prompt: SystemPrompt;
   /** A task that has no instructions of its own but follows another's (a redraft follows the draft it repairs). */
   readonly follows?: TaskId;
-  /** A check of another task's work, so made on another provider than the one that answers that task (`Models.askElsewhere`). */
+  /** A check of another task's work, so made on another provider than the one that answers that task (`Asking.askElsewhere`). */
   readonly independentOf?: TaskId;
   /** False for a task whose reply is text for the learner to read: no JSON is asked for. Every other task's reply is one JSON value, asked for as such (models.ts). */
   readonly json?: false;

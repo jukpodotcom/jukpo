@@ -11,7 +11,7 @@
  */
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
-import type { AskOptions, Models, Refusal } from "./models";
+import type { AskOptions, Asking, Refusal } from "./models";
 import type { About, SystemPrompt, TaskId } from "./tasks";
 
 /** A reply under way, with the model that wrote it. */
@@ -32,7 +32,7 @@ export interface StreamedOptions<T, P> {
   readonly progress?: AskOptions["progress"];
 }
 
-export function streamed<T, P = never>(models: Pick<Models, "ask">, task: TaskId, request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] }, options: StreamedOptions<T, P>): Streamed<T> {
+export function streamed<T, P = never>(models: Asking, task: TaskId, request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] }, options: StreamedOptions<T, P>): Streamed<T> {
   const { preview, onStatus, work, progress } = options;
   let text = "";
   let last = "";

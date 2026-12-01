@@ -9,7 +9,7 @@ const setup = async (script: (text: string) => string[] | Error) => {
   const port = fakePort();
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   port.models.script = (r) => script(r.messages[0]!.content);
-  return { port, drafting: createDrafting(createModels(port.models, TASKS)) };
+  return { port, drafting: createDrafting(createModels(port.models, TASKS).asking) };
 };
 
 const input = {

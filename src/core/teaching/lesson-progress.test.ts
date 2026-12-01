@@ -29,7 +29,7 @@ async function world() {
       seen.set(call.task, list);
     }
   });
-  return { port, models, teaching: createTeaching(models), seen };
+  return { port, models, teaching: createTeaching(models.asking), seen };
 }
 
 describe("a lesson call's progress in the model work feed", () => {

@@ -23,7 +23,7 @@ async function two(reply: string) {
   a.models.script = () => [reply];
   const ra = await openRecord(a);
   const rb = await openRecord(b);
-  const splits = createSplits({ drafting: createDrafting(createModels(a.models, TASKS)), record: () => ra, device: a.device, now: () => a.time.now, utcOffset: () => 0, changed: async () => undefined });
+  const splits = createSplits({ drafting: createDrafting(createModels(a.models, TASKS).asking), record: () => ra, device: a.device, now: () => a.time.now, utcOffset: () => 0, changed: async () => undefined });
   const sid = await ra.createSpace({ title: "S" });
   const sa = ra.space(sid);
   const [area] = (await sa.addAreas([{ title: "A" }]))!;

@@ -65,7 +65,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
       ];
       for (const [text] of answers) await handle.recordAttempt({ idea, keyPoints: [k1, k2], question, prompt: "p", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [{ by: { kind: "learner" }, points: {} }] });
 
-      const grader = createGrader({ record: () => record, models, rules: () => DEFAULT_RULES });
+      const grader = createGrader({ record: () => record, models: models.asking, rules: () => DEFAULT_RULES });
       const started = Date.now();
       await grader.flush(space);
       const ms = Date.now() - started;

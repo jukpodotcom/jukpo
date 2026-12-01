@@ -9,11 +9,16 @@
  * What a model is asked lives with the work that asks it (drafting/,
  * teaching/, grading/, tutor/).
  *
- * Models: what the rest of the core uses to get a reply from a language
- * model. It is given the task table (the core's entry assembles it from the
- * prompt folders' rows), so it names no task of its own. A section says what
- * it is doing (`task`, a row of the table), gives the task's system prompt
- * and the conversation, and gets text back, whole or piece by piece.
+ * Models: the model work of the core in four parts, each given only to who
+ * needs it: `asking` (here), what the rest of the core uses to get a reply
+ * from a language model; `settings` (model-settings.ts), which model answers
+ * what; `work` (model-work.ts), when calls run and the feed that shows them;
+ * and `diagnostics` (here), a tier tried with no task, and the call log,
+ * for the diagnostics page. Asking is given the task table (the core's entry
+ * assembles it from the prompt folders' rows), so it names no task of its
+ * own. A section says what it is doing (`task`, a row of the table), gives
+ * the task's system prompt and the conversation, and gets text back, whole or
+ * piece by piece.
  *
  * Hides, in one place each:
  * - which model answers a task: the learner's choice for that task on this
@@ -37,6 +42,10 @@
  * rejects; `stop()` is safe at any moment, including before the reply has
  * started; a custom prompt goes nowhere but the provider that answers the
  * task; and no provider, key or address is visible here.
+ *
+ * Design it twice: one `Models` with every member (asking, settings, the
+ * waiting line, the feed, diagnostics) let any caller do all of it; its
+ * callers each use one part, so each part is its own object.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
 import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelErrorCode, ModelStatus, ModelsPort, ProviderId, ProviderStatus, Tier, Tiers } from "../port";
@@ -99,11 +108,8 @@ interface ElsewhereReply<T> {
   stop(): void;
 }
 
-export interface Models {
-  /** Which model answers what, as the learner chose (model-settings.ts). */
-  readonly settings: ModelSettings;
-  /** When the calls run, under this device's work settings, and the feed that shows them (model-work.ts). */
-  readonly work: ModelWork;
+/** Replies from language models, for the work that asks for them. */
+export interface Asking {
   /**
    * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them).
    * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
@@ -114,10 +120,24 @@ export interface Models {
    * chosen by `resolveElsewhere` with the providers as they are now; `independent` is false when none on another provider is on.
    */
   askElsewhere<T = string>(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): ElsewhereReply<T>;
-  /** One reply from `tier`'s model with `system` as it is: for the diagnostics page, which is no task. */
+}
+
+/** What the diagnostics page reads and tries: never the learner's. */
+export interface ModelDiagnostics {
+  /** One reply from `tier`'s model with `system` as it is, for no task. */
   askTier(tier: Tier, system: string, messages: readonly ChatMessage[], options?: Omit<AskOptions, "read">): Completion;
-  /** The device's call log summed up per task (call-log.ts): for the diagnostics page, never the learner's. Empty without a device folder. */
+  /** The device's call log summed up per task (call-log.ts). Empty without a device folder. */
   calls(): Promise<TaskCalls[]>;
+}
+
+/** The four parts, for the core's entry and the workspace to hand each to who needs it. */
+export interface Models {
+  readonly asking: Asking;
+  /** Which model answers what, as the learner chose (model-settings.ts). */
+  readonly settings: ModelSettings;
+  /** When the calls run, under this device's work settings, and the feed that shows them (model-work.ts). */
+  readonly work: ModelWork;
+  readonly diagnostics: ModelDiagnostics;
 }
 
 /** A model as the record names it (the port's `claude` is the record's `claude-code`): for a value written to the record. */
@@ -244,42 +264,44 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     return { result, stop: call.stop };
   };
 
-  const ask: Models["ask"] = (task, system, messages, options = {}) => {
-    const call = work.call(purposeOf(task, options.about), options.work);
-    return reading(task, options.read, deferred(call, async (stopped, began) => {
-      const [tiers, s] = await Promise.all([port.tiers(), settings.taskSettings()]);
-      const answerer = resolveTask(tasks, tiers, s, task);
-      if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
-      if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      const text = await send(call, answerer, task, promptOf(s, task, system), messages, options, began);
-      return { text, by: refOf(answerer.model), sent: s };
-    }));
-  };
-
   return {
+    asking: {
+      ask(task, system, messages, options = {}) {
+        const call = work.call(purposeOf(task, options.about), options.work);
+        return reading(task, options.read, deferred(call, async (stopped, began) => {
+          const [tiers, s] = await Promise.all([port.tiers(), settings.taskSettings()]);
+          const answerer = resolveTask(tasks, tiers, s, task);
+          if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
+          if (stopped()) throw new ModelError("STOPPED", "Stopped.");
+          const text = await send(call, answerer, task, promptOf(s, task, system), messages, options, began);
+          return { text, by: refOf(answerer.model), sent: s };
+        }));
+      },
+      askElsewhere(task, notProvider, system, messages, options = {}) {
+        const call = work.call(purposeOf(task, options.about), options.work);
+        return reading(task, options.read, deferred(call, async (stopped, began) => {
+          const [tiers, s, statuses] = await Promise.all([port.tiers(), settings.taskSettings(), port.providers()]);
+          const checker = resolveElsewhere(tasks, tiers, s, statuses, task, notProvider);
+          if (!checker) throw new ModelError("NO_MODEL", NO_MODEL);
+          if (stopped()) throw new ModelError("STOPPED", "Stopped.");
+          const text = await send(call, checker, task, promptOf(s, task, system), messages, options, began);
+          return { text, independent: checker.independent, by: refOf(checker.model), sent: s };
+        }));
+      },
+    },
     settings,
     work,
-    ask,
-    askElsewhere(task, notProvider, system, messages, options = {}) {
-      const call = work.call(purposeOf(task, options.about), options.work);
-      return reading(task, options.read, deferred(call, async (stopped, began) => {
-        const [tiers, s, statuses] = await Promise.all([port.tiers(), settings.taskSettings(), port.providers()]);
-        const checker = resolveElsewhere(tasks, tiers, s, statuses, task, notProvider);
-        if (!checker) throw new ModelError("NO_MODEL", NO_MODEL);
-        if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        const text = await send(call, checker, task, promptOf(s, task, system), messages, options, began);
-        return { text, independent: checker.independent, by: refOf(checker.model), sent: s };
-      }));
+    diagnostics: {
+      askTier(tier, system, messages, options = {}) {
+        const call = work.call(purposeOf("diagnostics", options.about), options.work);
+        return deferred(call, async (stopped, began) => {
+          const answerer = tierAnswerer(await port.tiers(), tier);
+          if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
+          if (stopped()) throw new ModelError("STOPPED", "Stopped.");
+          return send(call, answerer, "diagnostics", system, messages, options, began);
+        });
+      },
+      calls: async () => (files ? summarize(await createCallLog(files).read()) : []),
     },
-    askTier(tier, system, messages, options = {}) {
-      const call = work.call(purposeOf("diagnostics", options.about), options.work);
-      return deferred(call, async (stopped, began) => {
-        const answerer = tierAnswerer(await port.tiers(), tier);
-        if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
-        if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        return send(call, answerer, "diagnostics", system, messages, options, began);
-      });
-    },
-    calls: async () => (files ? summarize(await createCallLog(files).read()) : []),
   };
 }

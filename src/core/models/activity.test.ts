@@ -24,7 +24,7 @@ describe("the model work feed", () => {
       seen.push(`${view.running.length}:${call?.phase}:${call?.model?.model ?? "-"}:${call?.outcome?.kind ?? "-"}`);
     });
     const started = port.clock.now();
-    const reply = models.ask("idea.lesson", prompt, user, { about: { name: "Leader election", space: "s1" as SpaceId, idea: "i1" as IdeaId } });
+    const reply = models.asking.ask("idea.lesson", prompt, user, { about: { name: "Leader election", space: "s1" as SpaceId, idea: "i1" as IdeaId } });
     expect(models.work.activity.view().running).toEqual([]);
     await reply.result;
     const done = models.work.activity.view();
@@ -40,27 +40,27 @@ describe("the model work feed", () => {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     port.models.script = () => new Error("SIGNED_OUT: Claude is not signed in.");
     const { models } = createCore(port);
-    await models.ask("bridge.suggest", prompt, user).result.catch(() => undefined);
+    await models.asking.ask("bridge.suggest", prompt, user).result.catch(() => undefined);
     expect(models.work.activity.view().recent[0]).toMatchObject({ line: "Looking for bridges between Spaces", outcome: { kind: "failed", code: "SIGNED_OUT", reason: "Claude is not signed in." }, model: { tier: "standard" } });
     port.models.script = () => ["a", "b"];
     const before = models.work.activity.view().recent;
-    const notStarted = models.ask("idea.explain", prompt, user);
+    const notStarted = models.asking.ask("idea.explain", prompt, user);
     notStarted.stop();
     await expect(notStarted.result).rejects.toMatchObject({ code: "STOPPED" });
     expect(models.work.activity.view().recent).toEqual(before);
 
     port.models.thinking = [{ phase: "thinking", seconds: 0 }];
-    const stopped = models.ask("idea.explain", prompt, user, { about: { name: "Quorums" }, onStatus: () => stopped.stop() });
+    const stopped = models.asking.ask("idea.explain", prompt, user, { about: { name: "Quorums" }, onStatus: () => stopped.stop() });
     await expect(stopped.result).rejects.toMatchObject({ code: "STOPPED" });
     expect(models.work.activity.view().recent[0]).toMatchObject({ line: "Explaining Quorums more simply", outcome: { kind: "stopped" } });
     await models.settings.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
-    await models.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
+    await models.asking.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
     expect(models.work.activity.view().recent[0]).toMatchObject({ line: "Grading 3 answers", model: { provider: "codex", model: "gpt", tier: null } });
   });
 
   it("with no model chosen, the call fails at once as NO_MODEL and is listed so", async () => {
     const { models } = createCore(fakePort());
-    await models.ask("idea.lesson", prompt, user).result.catch(() => undefined);
+    await models.asking.ask("idea.lesson", prompt, user).result.catch(() => undefined);
     expect(models.work.activity.view().recent[0]).toMatchObject({ model: null, outcome: { kind: "failed", code: "NO_MODEL" } });
   });
 
@@ -172,7 +172,7 @@ describe("the model work feed", () => {
     const port = fakePort();
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const { models } = createCore(port);
-    await models.askTier("standard", "x", user).result;
+    await models.diagnostics.askTier("standard", "x", user).result;
     expect(models.work.activity.view().recent[0]).toMatchObject({ task: "diagnostics", line: "Trying a model", done: "Answered" });
     const activity = createActivity({ now: () => 0 });
     begin(activity, "idea.lesson", { name: "Vnodes" }).end({ kind: "done" });

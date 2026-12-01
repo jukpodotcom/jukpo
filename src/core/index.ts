@@ -24,7 +24,7 @@ export interface Core {
   homeSummary(): Promise<HomeSummary>;
   /** Opens the learning record, making it (and this device's id) if the folder is new. */
   openRecord(): Promise<LearningRecord>;
-  /** Replies from language models. */
+  /** Language models: replies, the learner's settings for them, the work they do, and the diagnostics page's view (models/models.ts). */
   readonly models: Models;
 }
 
@@ -98,7 +98,7 @@ export { PROVIDER_IDS, TIERS, isPlan } from "./port";
 // Models: providers, tiers, tasks, settings, usage, and the activity of calls.
 export { providersInUse } from "./models/model-settings";
 export { fixedInSettings } from "./models/model-error";
-export type { Models } from "./models/models";
+export type { ModelDiagnostics } from "./models/models";
 export type { TaskCalls } from "./models/call-log";
 export { learnerMessage } from "./learner-message";
 export type { WorkError } from "./learner-message";

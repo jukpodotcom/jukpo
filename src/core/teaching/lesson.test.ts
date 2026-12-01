@@ -79,7 +79,7 @@ describe("a second try at a lesson's form", () => {
       asked.push(request.messages.length);
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
     };
-    const teaching = createTeaching(createModels(port.models, TASKS));
+    const teaching = createTeaching(createModels(port.models, TASKS).asking);
     const got = await teaching.lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
     expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
@@ -100,7 +100,7 @@ describe("a second try at a lesson's form", () => {
     };
     const models = createModels(port.models, TASKS);
     await models.settings.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
-    const got = await createTeaching(models).lesson(input, () => undefined).result;
+    const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
     expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
   });
@@ -111,7 +111,7 @@ describe("a second try at a lesson's form", () => {
     const replies = [[first.slice(0, 200), first.slice(200)], [lessonReply()]];
     port.models.script = () => replies.shift() ?? [];
     const seen: { cards: number; done: boolean; opener: string }[] = [];
-    await createTeaching(createModels(port.models, TASKS)).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
+    await createTeaching(createModels(port.models, TASKS).asking).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
     const last = seen.at(-1)!;
     expect(last.done).toBe(true);
     expect(last.cards).toBe(JSON.parse(first).cards.length);
@@ -136,7 +136,7 @@ describe("who wrote it", () => {
       }
       return taken;
     };
-    const got = await createTeaching(models).lesson(input, () => undefined).result;
+    const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
     const answered = port.models.requests.at(-1)!.model;
     expect(got.by.model).toBe(answered.model);
   });

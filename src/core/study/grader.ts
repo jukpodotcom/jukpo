@@ -50,7 +50,7 @@ import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
 import { fixedInSettings } from "../models/model-error";
-import { nearSpace, toModelError, type Models } from "../models/models";
+import { nearSpace, toModelError, type Asking } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -83,7 +83,7 @@ export interface Grader {
 
 interface GraderDeps {
   record(): LearningRecord | null;
-  models: Pick<Models, "ask">;
+  models: Asking;
   rules(): Rules;
   /** The Space on screen (null: none, as at Home): its flushed answers go first in the waiting line. Without it, every Space's counts as on screen. */
   shown?(): SpaceId | null;

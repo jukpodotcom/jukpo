@@ -33,7 +33,7 @@
  */
 import type { KeyPointId, EventId } from "../ids";
 import { Refusal } from "../models/model-error";
-import type { Models, Work } from "../models/models";
+import type { Asking, Work } from "../models/models";
 import { MARKS as KEPT_MARKS, type Grade, type Mark, type ModelRef } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
@@ -210,7 +210,7 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
 }
 
 /** Asks the grading task's model to grade `asks` (`work`: given for grading the learner did not ask for; none: asked for); `by` is the model that answered, to be recorded with the grades. */
-export function gradeAnswers(models: Pick<Models, "ask">, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
+export function gradeAnswers(models: Asking, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
   const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { about: { count: asks.length }, read: (text) => readGrades(text, asks), ...(work ? { work } : {}) });
   const result = call.result.then(({ value, by }) => ({ graded: value, by }));
   return { result, stop: () => call.stop() };

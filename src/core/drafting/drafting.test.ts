@@ -19,7 +19,7 @@ const setup = async (script: (text: string) => string[] | Error = () => ["{}"]) 
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   await port.models.setTier("fast", { provider: "claude", model: "haiku" });
   port.models.script = (r) => script(r.messages[0]!.content);
-  return { port, drafting: createDrafting(createModels(port.models, TASKS)) };
+  return { port, drafting: createDrafting(createModels(port.models, TASKS).asking) };
 };
 
 const CONTEXTS = '"contexts":["a lab","a garden","a classroom","a farm","a kitchen","a hospital"]';
@@ -107,7 +107,7 @@ describe("drafting a Space", () => {
 
   it("without a model says so (NO_MODEL) and asks nothing", async () => {
     const port = fakePort();
-    const error = await createDrafting(createModels(port.models, TASKS)).space("x", () => {}).result.catch((e: unknown) => e);
+    const error = await createDrafting(createModels(port.models, TASKS).asking).space("x", () => {}).result.catch((e: unknown) => e);
     expect((error as ModelError).code).toBe("NO_MODEL");
     expect(port.models.requests).toEqual([]);
   });

@@ -29,7 +29,7 @@
  * types would be a union the caller must narrow, and drafting by idea kind (new
  * kinds of idea) would still edit every registered kind.
  */
-import { ModelError, NEAR, Refusal, onThoughts, type Models, type Work } from "../models/models";
+import { ModelError, NEAR, Refusal, onThoughts, type Asking, type Work } from "../models/models";
 import { streamed, type StreamedOptions } from "../models/streamed";
 import type { ModelRef } from "../types";
 import { iconShortlist, type IconShortlist } from "../look/style";
@@ -108,7 +108,7 @@ function withIcons<T>(start: (icons: IconShortlist) => Drafted<T>): Drafted<T> {
   };
 }
 
-export function createDrafting(models: Models): Drafting {
+export function createDrafting(models: Asking): Drafting {
   /** A draft: the value of one streamed reply, read by the task's checks. */
   const draft = <T, P = never>(task: TaskId, request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] }, options: StreamedOptions<T, P>): Drafted<T> => {
     const reply = streamed(models, task, request, options);

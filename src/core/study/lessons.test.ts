@@ -89,7 +89,7 @@ async function world(options: Options = {}) {
   let changes = 0;
   /** What reading the record again sets off, besides counting it (the workspace's settle, a screen's ensure). */
   let onChange: (() => Promise<void>) | null = null;
-  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {
+  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {
     changes++;
     await onChange?.();
   } });
@@ -824,7 +824,7 @@ describe("what a restart does not lift", () => {
     const w = await world();
     let kept: string | null = null;
     const memory = { read: async () => kept, write: async (text: string) => void (kept = text) };
-    const make = () => createLessons({ modelWork: createModels(w.port.models, TASKS).work, teaching: createTeaching(createModels(w.port.models, TASKS)), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
+    const make = () => createLessons({ modelWork: createModels(w.port.models, TASKS).work, teaching: createTeaching(createModels(w.port.models, TASKS).asking), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
     const first = make();
     const id = await w.idea("A");
     await first.ensure(w.sid, id);
@@ -1820,7 +1820,7 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     expect(tasks(w.calls)).not.toContain(CHECK_TASK);
     // Something the learner asked for holds one slot; turned on, Prepare ahead settles the Space: upkeep asks for the check, which waits.
     hold.push(CHECK_TASK, "idea.explain");
-    const aside = w.models.ask("idea.explain", { instructions: "x", contract: "y" }, [{ role: "user", content: "aside" }]);
+    const aside = w.models.asking.ask("idea.explain", { instructions: "x", contract: "y" }, [{ role: "user", content: "aside" }]);
     await vi.waitFor(() => expect(tasks(w.calls)).toContain("idea.explain"));
     await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
     await vi.waitFor(() => expect(w.models.work.activity.view().queued.map((c) => c.task)).toContain(CHECK_TASK));

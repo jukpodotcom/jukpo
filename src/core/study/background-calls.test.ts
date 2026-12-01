@@ -57,14 +57,14 @@ it("a session (open a Space, read and practise its first idea, go to the next) f
 
   // An earlier run: Space B's idea was read and practised until it runs low. Then the app is started again.
   const b = await add("Elsewhere", ["Old"]);
-  const earlier = createLessons({ modelWork: models.work, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const earlier = createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
   await earlier.ensure(b.id, b.ideas[0]!);
   await earlier.idle();
   for (const k of (await viewOf(b.space, b.ideas[0]!)).keyPoints) for (const q of k.bank.filter((x) => x.keyPoints.length === 1 && x.type !== "transfer")) await answer(b.space, b.ideas[0]!, q);
   const a = await add("Light", ["First", "Second", "Third", "Fourth"]);
   port.models.requests.length = 0;
 
-  const lessons = createLessons({ modelWork: models.work, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const lessons = createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
   const work = createLessonWork(lessons);
   // The app's start, as each version tells it (an older one settled every live Space here).
   (work as unknown as { started?: (s: SpaceId[]) => void }).started?.([b.id, a.id]);

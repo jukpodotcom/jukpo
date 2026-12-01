@@ -10,7 +10,7 @@ import { settle } from "../../../tests/support/settle";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
-const grader = (w: World, rules = DEFAULT_RULES) => createGrader({ record: () => w.record, models: w.models, rules: () => rules });
+const grader = (w: World, rules = DEFAULT_RULES) => createGrader({ record: () => w.record, models: w.models.asking, rules: () => rules });
 
 /** A model that grades every answer it is shown Got it on both points, quoting the learner's first words. */
 const generous = (w: World) =>
@@ -457,7 +457,7 @@ describe("the model recorded", () => {
       }
       return taken;
     };
-    const g = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES });
+    const g = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
     const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find((x) => x.by.kind === "model")!;
     const asked = w.port.models.requests.at(-1)!.model;
@@ -474,7 +474,7 @@ describe("a failure to save", () => {
     const real = w.record.space(w.space);
     let writes = 0;
     const record = { ...w.record, device: w.record.device, space: () => ({ ...real, state: () => real.state(), addGrade: async (...args: Parameters<typeof real.addGrade>) => { if (++writes === 2) throw new Error("disk full"); return real.addGrade(...args); } }) } as unknown as typeof w.record;
-    const g = createGrader({ record: () => record, models: w.models, rules: () => DEFAULT_RULES });
+    const g = createGrader({ record: () => record, models: w.models.asking, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
     expect(g.state().failed).toMatchObject({ code: "RECORD" });
     expect(await gradesOf(w)).toEqual([1, 0]);
@@ -622,9 +622,9 @@ it("a flush's grading is asked for, and holds back no other Space's work", async
     began();
     return { result: held.then(() => reply.result), stop: reply.stop };
   };
-  const flush = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES, shown: () => null }).flush();
+  const flush = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES, shown: () => null }).flush();
   await reached;
-  const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
+  const aside = w.models.diagnostics.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
   try {
     await settle();
     const view = w.models.work.activity.view();

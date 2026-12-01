@@ -175,7 +175,7 @@ function Window() {
         {/* The test harnesses, inline at the foot: clear of the pill like any page. */}
         {showDiagnostics && (
           <div className="pb-[var(--pill-space,0px)]">
-          {showDiagnostics && <Diagnostics models={core.models} />}
+          {showDiagnostics && <Diagnostics diagnostics={core.models.diagnostics} />}
           {showDiagnostics && <TapHarness />}
           {showDiagnostics && <FillHarness />}
           {showDiagnostics && <TypedHarness />}
