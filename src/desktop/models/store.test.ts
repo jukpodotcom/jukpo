@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -95,6 +95,13 @@ describe("the key", () => {
     expect(await store.key("http://localhost:11434")).toBeNull();
     await store.setKey("stored", "https://openrouter.ai");
     expect(await store.key("https://openrouter.ai")).toBe("stored");
+  });
+
+  it("that cannot be saved fails by a code, naming secrets.json and no place on this computer", async () => {
+    await mkdir(join(dir, "secrets.json"));
+    const failure = await createStore(dir).setKey("sk-secret", OPENAI).then(() => null, (e: Error) => e.message);
+    expect(failure).toMatch(/^FAILED: secrets\.json could not be saved \(E[A-Z]+\)/);
+    expect(failure).not.toContain(dir);
   });
 });
 

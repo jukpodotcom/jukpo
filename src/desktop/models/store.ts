@@ -22,11 +22,11 @@
  */
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
 import { isObject } from "../../core/record/schema";
 import { changeSettings, readSettings } from "../files/settings";
-import { Fault } from "./fault";
+import { errnoOf, Fault } from "./fault";
 
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
@@ -164,16 +164,17 @@ export function createStore(device: string, env: Readonly<Record<string, string 
     }
   }
 
+  /** Writes `file` whole or not at all; a failure is a `Fault` naming the file, never its place on this computer. */
   async function writeWhole(file: string, value: unknown, mode: number): Promise<void> {
-    await mkdir(device, { recursive: true });
     const temp = join(device, `.${randomBytes(6).toString("hex")}.tmp`);
     try {
+      await mkdir(device, { recursive: true });
       await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, { mode });
       await chmod(temp, mode);
       await rename(temp, file);
     } catch (e) {
-      await rm(temp, { force: true });
-      throw e;
+      await rm(temp, { force: true }).catch(() => undefined);
+      throw new Fault("FAILED", `${basename(file)} could not be saved (${errnoOf(e)}).`);
     }
   }
 
