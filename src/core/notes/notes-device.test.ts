@@ -61,33 +61,27 @@ describe("what the notes keep on this device", () => {
     expect(device.get()).toMatchObject({ spaces: { s_b: kept }, reads: { "idea:i_a": { at: 0, open: false }, "space:s_b": { at: 0, open: false } }, dismissed: { "s_b/n/y.md": "h" } });
     expect(Object.keys(device.get().spaces)).toEqual(["s_b"]);
   });
-  it("removes an erased Space's unsaved text, and an older version's orphaned copy of it", async () => {
+  it("removes an erased Space's orphaned copy from an older version, and leaves its unsaved text to the rescue", async () => {
     const port = fakePort();
     const device = createNotesDevice(port.device, () => 0, () => undefined);
-    await device.load();
-    for (const s of ["s_a", "s_b"]) device.writeStash(s, { space: { text: "words", base: "h" } });
-    await port.device.writeText("orphans/notes-s_a.json", "{}");
-    await device.flush();
-    await device.forgetSpaces(new Set(["s_a"]));
-    await device.flush();
-    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual([]);
-    expect(port.device.paths()).toContain("drafts/notes-s_b.json");
-  });
-  it("tries both files of an erased Space whichever fails, rejects without saying it, and the queue goes on", async () => {
-    const port = fakePort();
-    const errors: unknown[] = [];
-    const device = createNotesDevice(port.device, () => 0, (e) => errors.push(e));
     await device.load();
     device.writeStash("s_a", { space: { text: "words", base: "h" } });
     await port.device.writeText("orphans/notes-s_a.json", "{}");
     await device.flush();
-    const remove = port.device.remove.bind(port.device);
-    port.device.remove = async (path) => {
-      if (path.startsWith("drafts/")) throw new Error("busy");
-      return remove(path);
+    await device.forgetSpaces(new Set(["s_a"]));
+    await device.flush();
+    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual(["drafts/notes-s_a.json"]);
+  });
+  it("rejects without saying it when the orphaned copy cannot go, and the queue goes on", async () => {
+    const port = fakePort();
+    const errors: unknown[] = [];
+    const device = createNotesDevice(port.device, () => 0, (e) => errors.push(e));
+    await device.load();
+    await port.device.writeText("orphans/notes-s_a.json", "{}");
+    port.device.remove = async () => {
+      throw new Error("busy");
     };
     await expect(device.forgetSpaces(new Set(["s_a"]))).rejects.toThrow("busy");
-    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual(["drafts/notes-s_a.json"]);
     device.update((d) => ({ ...d, hintSeen: 1 }));
     await device.flush();
     expect(port.device.text("notes.json")).toContain('"hintSeen": 1');

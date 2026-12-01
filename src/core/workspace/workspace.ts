@@ -405,7 +405,22 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: learnerMessage(e) }), () => rules.notesMinutes * 60_000);
   // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
   // A notebook lists its notes from the reading shown (its Space's logs are not read again for them; the note files are listed fresh).
-  const notebooks = createNotebooks({ record: () => record, notes: async (space) => (record ? (await lastReading(record)).notes(space) : []), device: notesDevice, now: () => port.clock.now(), readsChanged: () => void study.retag() });
+  /** Every Space's title as last listed: what a Space that went is called when its unsaved notes are rescued. */
+  const titles = new Map<SpaceId, string>();
+  const notebooks = createNotebooks({
+    record: () => record,
+    notes: async (space) => (record ? (await lastReading(record)).notes(space) : []),
+    device: notesDevice,
+    now: () => port.clock.now(),
+    readsChanged: () => void study.retag(),
+    // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is named for
+    // the learner's day, as Home and History say it.
+    rescue: {
+      keep: async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayAt(port.clock.now()))),
+      kept: (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
+      notKept: (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be saved to ${RESCUED_FOLDER} yet. It is kept on this device and tried again at the next start.` }),
+    },
+  });
   const spaceViews = createSpaceViews(notesDevice);
   // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
   // A reply asked for finishes and is kept when the learner leaves its idea's page (they find it there when they come back), so it is
@@ -533,6 +548,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased
     // here), for the Spaces the record says may be forgotten. Not waited for: a removal that fails or hangs never holds up the list.
     const swept = await record.sweep();
+    // Unsaved notes are rescued, not forgotten (notebooks.ts: a Space erased here took them with it already).
+    void notebooks.rescueStashes(swept.forgettable);
     void forgetLeftovers(swept.forgettable);
     // The token and the list are of one moment (one reading), so a change can never look old.
     const pass = await record.read();
@@ -558,7 +575,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   function reconcile(pass: Reading, erased: boolean, force: boolean): { change: Partial<Parts>; after: () => void } {
     const { token, spaces: all } = pass;
     const before = new Set(listed().filter((s) => s.status === "live").map((s) => s.id));
-    const titles = new Map(listed().map((s) => [s.id, s.title]));
+    for (const s of listed()) titles.set(s.id, s.title);
     const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const strandedNow = stranded.check(all, erased, port.clock.now());
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
@@ -584,14 +601,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       for (const s of all) if (s.status !== "live") forgetDrafts(s.id);
       for (const id of before) if (!all.some((s) => s.id === id)) forgetDrafts(id);
       spaceViews.keepSpaces([...live]);
-      // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is named for
-      // the learner's day, as Home and History say it.
-      notebooks.keepSpaces(
-        live,
-        async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayAt(port.clock.now()))),
-        (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
-        (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
-      );
+      notebooks.keepSpaces(live);
       // The record changed (by sync, or here): the Space that was on screen may owe lesson work (a report from another device, say).
       if (changed) {
         const on = spaceIn(from);
@@ -982,6 +992,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         const going = await r.eraseSpace(id).catch((e: unknown) => {
           throw stillReadWords(e, id, (sid) => listed().find((s) => s.id === sid)?.title);
         });
+        await notebooks.discard(new Set(going));
         await forgetErased(new Set(going));
       });
     },
