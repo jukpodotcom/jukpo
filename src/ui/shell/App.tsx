@@ -84,7 +84,7 @@ function Window() {
   const [searching, setSearching] = useState(false);
   // Remembered on this device (the sidebar file), so a restart finds it as it was left.
   const collapsed = snap.sidebar.collapsed;
-  const setCollapsed = (on: boolean) => workspace.setCollapsed(on);
+  const setCollapsed = (on: boolean) => workspace.sidebar.setCollapsed(on);
   useAppearance();
   const ownFrame = useWindowFrame() === "own";
 

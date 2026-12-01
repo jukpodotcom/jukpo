@@ -2,28 +2,28 @@
  * The workspace/ folder owns the one store the window draws (this module, which
  * wires the rest), its published snapshot (state), the record's reading the
  * window shows and reading it again (listing), the device files the window
- * remembers (device-writes), the Archive and its Undo (archive), the route and
- * where it goes when its Space is gone (route), where the learner was in each
- * Space this session (places), and where the window finds itself again at
- * launch (reopen). The window always starts on Home.
+ * remembers (device-writes), the sidebar as the window keeps it (sidebar), the
+ * Archive and its Undo (archive), the route and where it goes when its Space is
+ * gone (route), where the learner was in each Space this session (places), and
+ * where the window finds itself again at launch (reopen). The window always
+ * starts on Home.
  *
  * The workspace: what the window shows and every change the learner can make
  * to it, as one store the UI subscribes to. The core is the source of truth;
  * the UI keeps no copy of it.
  *
  * How state flows: a person does something in the window; the UI calls one
- * intent method here (`createSpace`, `drop`, `go`, `setSort`…); the intent
- * changes the record or the device folder through the port; the workspace
- * replaces its snapshot with a new object and tells its subscribers; the UI
- * reads `snapshot()` (React: `useSyncExternalStore`) and draws it. There is no
- * second place state lives, so a screen cannot disagree with the record.
+ * intent on the object that owns it (`sidebar.drop`, `archive.undo`, `go`…);
+ * the intent changes the record or the device folder through the port; the
+ * workspace replaces its snapshot with a new object and tells its subscribers;
+ * the UI reads `snapshot()` (React: `useSyncExternalStore`) and draws it. There
+ * is no second place state lives, so a screen cannot disagree with the record.
  *
  * Hides:
  * - the order of the sidebar: the sort and the folders (sidebar/), applied once
  *   in `snapshot().rows`, with a closed folder's Spaces left out;
- * - persistence: the sidebar (sort, width, folders) and the appearance are
- *   written to the device folder after each change, one write at a time and in
- *   order, and a write that fails is a notice, not a lost change on screen;
+ * - persistence: the sidebar and the appearance are written to the device
+ *   folder after each change (device-writes);
  * - that the record may not open (a folder chosen for it is missing): the
  *   sidebar and Settings still work, so the learner can choose another folder;
  * - the Space list's freshness: `refresh()` reads the record again (for another
@@ -80,20 +80,20 @@ import type { BridgeChange, SpaceChange } from "../types";
 import { ideaIn, type SpaceState } from "../record/replay";
 import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
-import { newId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
+import type { BridgeId, EventId, IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { BridgeView, Reading, SpaceBridge, SpaceEntry } from "../record/record";
 import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
 import { spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
-import { addFolder, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Folder, type PickerRow } from "../sidebar/folders";
-import { orderSpaces, type SortId } from "../sidebar/order";
-import { clampWidth, DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows, serializeSidebar, withFolders, type Sidebar } from "../sidebar/store";
+import { orderSpaces } from "../sidebar/order";
+import { DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows } from "../sidebar/store";
 import type { Port } from "../port";
 import { archivedOf, createArchive, type Archive } from "./archive";
 import { createDeviceWrites } from "./device-writes";
+import { createSidebar, type SidebarEdits } from "./sidebar";
 import { createListing, type Shown } from "./listing";
-import { createWindowState, type Editing, type Parts, type Snapshot } from "./state";
+import { createWindowState, type Parts, type Snapshot } from "./state";
 
 /** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
 export interface SpaceView {
@@ -222,29 +222,14 @@ export interface Workspace {
   renameSpace(id: SpaceId, title: string): Promise<void>;
   /** Archiving a Space (undoably), unarchiving it, and Delete forever: see archive.ts. */
   readonly archive: Archive;
-  createFolder(): void;
-  renameFolder(id: FolderId, title: string): void;
-  deleteFolder(id: FolderId): void;
-  toggleFolder(id: FolderId): void;
-  /** Starts or ends renaming in place. */
-  edit(editing: Editing): void;
-
-  drop(space: SpaceId, onto: DropTarget): void;
-  /** Picking a row of the Move to… picker. */
-  moveTo(space: SpaceId, row: PickerRow): void;
-
-  setSort(sort: SortId): void;
-  /** Sets and remembers the sidebar's width (a drag in progress is the sidebar's own business, and only its end comes here). */
-  setWidth(width: number): void;
-  /** Collapses the sidebar to its rail, or brings it back, and remembers which. */
-  setCollapsed(collapsed: boolean): void;
+  /** The sidebar's folders, sort, width and renaming in place: see sidebar.ts. */
+  readonly sidebar: SidebarEdits;
   setAppearance(change: Partial<Appearance>): void;
   dismissNotice(): void;
   dismissMoveNotice(): void;
 }
 
 
-const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
 
 /** Each of `entries` as read from one reading, its ideas as they stand at `now` under the record's rules. */
@@ -263,11 +248,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     (parts) => build(parts, listing.entries()),
   );
   const writes = createDeviceWrites(port.device, (e) => win.fail(e));
+  const sidebar = createSidebar(win, writes, port.random);
   const listing = createListing({
     port,
     state: win,
     hidden: (id) => archiving.hidden(id),
-    publish: (forgettable, change) => setSidebar(withFolders(win.snapshot().sidebar, (f) => forgetSpaces(f, forgettable)), change),
+    publish: (forgettable, change) => sidebar.forget(forgettable, change),
     swept(forgettable) {
       // Unsaved notes are rescued, not forgotten (notebooks.ts: a Space erased here took them with it already).
       void notebooks.rescueStashes(forgettable);
@@ -302,10 +288,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     changed: () => listing.read(),
     regenerate: (space, ideas) => lessonWork.ideasChanged(space, ideas),
     // A Space split may put its new Spaces in a folder named for the old one.
-    folder: (name, spaces) => {
-      const id = makeFolderId();
-      setSidebar(withFolders(win.snapshot().sidebar, (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
-    },
+    folder: (name, spaces) => sidebar.gather(name, spaces),
   });
   const spaceWork = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting, random: port.random, record: () => listing.record(), changed: () => listing.read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(win.snapshot().route) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
@@ -432,16 +415,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!shown && moves === here) visit(on);
   }
 
-  /** Shows `sidebar` (with `change`), and writes it if it changed. */
-  function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}): void {
-    const changed = sidebar !== win.snapshot().sidebar;
-    win.set({ sidebar, ...change });
-    if (changed) writes.write(SIDEBAR, serializeSidebar(sidebar));
-  }
-
-  const folders = () => win.snapshot().sidebar.folders;
-  const makeFolderId = (): FolderId => newId("f", port.random);
-
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
   const searchOrder = (): SpaceEntry[] => inSidebarOrder(win.snapshot().spaces, win.snapshot().sidebar);
 
@@ -477,7 +450,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    * only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
    */
   function forgetErased(gone: ReadonlySet<SpaceId>): Promise<void> {
-    setSidebar(withFolders(win.snapshot().sidebar, (f) => forgetSpaces(f, gone)));
+    sidebar.forget(gone);
     return forgetLeftovers(gone);
   }
 
@@ -490,12 +463,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** Starts once: a second call (a remounted window) waits for the first. */
   async function begin(): Promise<void> {
     // A sidebar, appearance or rules file that cannot be read is the default: nothing the learner wrote is lost by showing it.
-    const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
+    const stored = parseSidebar(await port.device.readText(DEVICE_FILES.sidebar).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
     // The rules come first: the device's reads are kept for the window they name.
     rules = parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
     await notesDevice.load();
-    win.set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen, notesWidth: notesDevice.get().panelWidth, notesPageHint: !notesDevice.get().pageHintDismissed });
+    win.set({ sidebar: stored, appearance, notesOpen: notesDevice.get().panelOpen, notesWidth: notesDevice.get().panelWidth, notesPageHint: !notesDevice.get().pageHintDismissed });
     // Reading it is optional: a shell that cannot say changes nothing.
     const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
     win.set({ moveNotice });
@@ -608,7 +581,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // Never rejects (an intent's failure is the session's `error`); the catch only keeps `opening` from throwing.
     if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
     else if (route.page !== "sitting" && study.state()) void study.leave();
-    setSidebar(opened ? withFolders(win.snapshot().sidebar, (f) => reveal(f, opened)) : win.snapshot().sidebar, { route, editing: null });
+    sidebar.reveal(opened, { route, editing: null });
     // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
     moved(from);
     keepPlace();
@@ -641,7 +614,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     open(target) {
       if (target.note !== undefined) {
         // Shown on All notes (which shows it as the learner's choice); its Space's folder unfolds as for any result.
-        setSidebar(withFolders(win.snapshot().sidebar, (f) => reveal(f, target.space)));
+        sidebar.reveal(target.space);
         go({ page: "notes", open: { space: target.space, note: target.note } });
         return;
       }
@@ -650,7 +623,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async searchIndex() {
       const pass = await listing.reading();
       if (!pass) return [];
-      return searchItems(await Promise.all(searchOrder().map((s) => pass.state(s.id))), folders());
+      return searchItems(await Promise.all(searchOrder().map((s) => pass.state(s.id))), win.snapshot().sidebar.folders);
     },
     async searchNotes() {
       const pass = await listing.reading();
@@ -658,7 +631,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const inOrder = searchOrder();
       const states = await Promise.all(inOrder.map((s) => pass.state(s.id)));
       const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await pass.notes(s.id).catch(() => [])] as const)));
-      return searchItems(states, folders(), notes, (space, idea) => readNow(space, idea) !== null).filter((i) => i.group === "Notes");
+      return searchItems(states, win.snapshot().sidebar.folders, notes, (space, idea) => readNow(space, idea) !== null).filter((i) => i.group === "Notes");
     },
 
     lessons,
@@ -790,41 +763,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     archive: archiving.archive,
 
-    createFolder() {
-      const id = makeFolderId();
-      setSidebar(withFolders(win.snapshot().sidebar, (f) => addFolder(f, id)), { editing: { kind: "folder", id }, notice: null });
-    },
-    renameFolder(id, title) {
-      setSidebar(withFolders(win.snapshot().sidebar, (f) => renameFolder(f, id, title)), { editing: null });
-    },
-    deleteFolder(id) {
-      setSidebar(withFolders(win.snapshot().sidebar, (f) => deleteFolder(f, id)));
-    },
-    toggleFolder(id) {
-      const open = folders().folders.find((f: Folder) => f.id === id)?.open ?? true;
-      setSidebar(withFolders(win.snapshot().sidebar, (f) => setOpen(f, id, !open)));
-    },
-    edit(editing) {
-      win.set({ editing });
-    },
-
-    drop(space, onto) {
-      setSidebar(withFolders(win.snapshot().sidebar, (f) => dropOnto(f, space, onto)));
-    },
-    moveTo(space, row) {
-      const picked = pick(folders(), space, row, makeFolderId);
-      setSidebar(withFolders(win.snapshot().sidebar, () => picked.state), picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
-    },
-
-    setSort(sort) {
-      setSidebar({ ...win.snapshot().sidebar, sort });
-    },
-    setWidth(width) {
-      setSidebar({ ...win.snapshot().sidebar, width: clampWidth(width) });
-    },
-    setCollapsed(collapsed) {
-      if (win.snapshot().sidebar.collapsed !== collapsed) setSidebar({ ...win.snapshot().sidebar, collapsed });
-    },
+    sidebar: sidebar.edits,
     setAppearance(change) {
       const appearance = { ...win.snapshot().appearance, ...change };
       win.set({ appearance });

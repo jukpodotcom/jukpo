@@ -219,7 +219,7 @@ describe("Spaces", () => {
   it("deleting the selected Space goes Home; its row is gone, and the folder it was in stays", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], route: { page: "home" } });
     expect(rowNames(w)).toEqual(["[Science]"]);
@@ -240,49 +240,49 @@ describe("the sidebar", () => {
     const { w } = await started();
     const b = await named(w, "Biology");
     await named(w, "Art");
-    w.createFolder();
+    w.sidebar.createFolder();
     const f = editedFolder(w);
-    w.renameFolder(f, "Science");
-    w.drop(b, { kind: "folder", id: f });
+    w.sidebar.renameFolder(f, "Science");
+    w.sidebar.drop(b, { kind: "folder", id: f });
     expect(rowNames(w)).toEqual(["[Science]", "  Biology", "Art"]);
-    w.toggleFolder(f);
+    w.sidebar.toggleFolder(f);
     expect(rowNames(w)).toEqual(["[Science (closed)]", "Art"]);
-    w.setSort("name-desc");
+    w.sidebar.setSort("name-desc");
     expect(w.snapshot().sidebar.sort).toBe("name-desc");
   });
   it("a new folder opens straight into rename, as New folder, New folder 2", async () => {
     const { w } = await started();
-    w.createFolder();
+    w.sidebar.createFolder();
     expect(w.snapshot().editing).toMatchObject({ kind: "folder" });
-    w.edit(null);
-    w.createFolder();
+    w.sidebar.edit(null);
+    w.sidebar.createFolder();
     expect(w.snapshot().sidebar.folders.folders.map((f) => f.title)).toEqual(["New folder", "New folder 2"]);
   });
   it("Move to… with a new name makes the folder and moves in; with none, makes New folder to rename", async () => {
     const { w } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     expect(rowNames(w)).toEqual(["[Science]", "  Chem"]);
     expect(w.snapshot().editing).toBeNull();
-    w.moveTo(id, { kind: "new", title: null });
+    w.sidebar.moveTo(id, { kind: "new", title: null });
     expect(w.snapshot().editing).toMatchObject({ kind: "folder" });
     expect(w.snapshot().sidebar.folders.folders.map((f) => f.title)).toEqual(["Science", "New folder"]);
   });
   it("deleting a folder keeps its Spaces", async () => {
     const { w } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
-    w.deleteFolder(w.snapshot().sidebar.folders.folders[0]!.id);
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.deleteFolder(w.snapshot().sidebar.folders.folders[0]!.id);
     expect(rowNames(w)).toEqual(["Chem"]);
   });
   it("the sort, the width (kept inside 180 to 420) and the folders are kept in the device folder, and read back", async () => {
     const { w, port } = await started();
     await named(w, "Chem");
-    w.setSort("created-asc");
-    w.setWidth(1000);
+    w.sidebar.setSort("created-asc");
+    w.sidebar.setWidth(1000);
     await settle();
     expect(JSON.parse(port.device.text("sidebar.json")!)).toMatchObject({ sort: "created-asc", width: 420 });
-    w.setWidth(333);
+    w.sidebar.setWidth(333);
     await settle();
     const again = createWorkspace(port);
     await again.start();
@@ -338,9 +338,9 @@ describe("going somewhere", () => {
   it("opening a Space unfolds its folder; opening what is already open writes nothing", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     const f = w.snapshot().sidebar.folders.folders[0]!.id;
-    w.toggleFolder(f);
+    w.sidebar.toggleFolder(f);
     expect(rowNames(w)).toEqual(["[Science (closed)]"]);
     w.go({ page: "home" });
     w.open({ space: id });
@@ -356,8 +356,8 @@ describe("going somewhere", () => {
   it("search finds Spaces in a closed folder, with the folder in their path", async () => {
     const { w } = await started();
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
-    w.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
     expect((await w.searchIndex()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
   });
   it("a Space that another device deleted is replaced by Home on refresh", async () => {
@@ -465,10 +465,10 @@ describe("going somewhere", () => {
     const { w } = await started();
     let n = 0;
     const off = w.subscribe(() => n++);
-    w.setSort("name-desc");
+    w.sidebar.setSort("name-desc");
     expect(n).toBe(1);
     off();
-    w.setSort("name-asc");
+    w.sidebar.setSort("name-asc");
     expect(n).toBe(1);
   });
 });
@@ -679,7 +679,7 @@ describe("notes", () => {
   it("All notes reads each live Space from the one reading, in the sidebar's order, and its first-visit line is dismissed for good", async () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
-    w.setSort("name-asc");
+    w.sidebar.setSort("name-asc");
     expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
     expect(w.snapshot().notesPageHint).toBe(true);
     w.dismissNotesPageHint();
@@ -1113,7 +1113,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
   it("when the undo time is over it is in the Archive; Unarchive brings it back with its folder", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     await w.archive.archive(id);
     await w.archive.commit();
     expect(w.snapshot().pendingArchive).toBeNull();
@@ -1174,7 +1174,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
     const other = await named(w, "Physics");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     w.spaceViews.set(id, { graph: true });
     // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
     const [idea, kept] = ["i_000000000001", "i_000000000002"];
@@ -1219,7 +1219,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const port = fakePort();
     const { w } = await started(port);
     const id = await named(w, "Chem");
-    w.moveTo(id, { kind: "new", title: "Science" });
+    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     const other = await openRecord(port);
     await other.archiveSpace(id);
     await other.eraseSpace(id);
