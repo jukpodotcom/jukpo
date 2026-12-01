@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pendingRecordFolder, planRecordMove, requestRecordFolder, resolvePlaces } from "./places";
+import { pendingRecordFolder, planRecordMove, requestRecordFolder, preparePlaces } from "./places";
 
 /** Run just after a move's copy is made, before it is checked: what a sync client could do meanwhile. */
 const afterCopy = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
@@ -23,7 +23,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const at = (env: Record<string, string>, platform = "linux", home = "/home/u") => resolvePlaces({ env, platform, home, userData });
+const at = (env: Record<string, string>, platform = "linux", home = "/home/u") => preparePlaces({ env, platform, home, userData });
 const settings = (value: unknown) => writeFile(join(userData, "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
 const saved = async () => JSON.parse(await readFile(join(userData, "settings.json"), "utf8"));
 const defaultRecord = (home: string) => join(home, ".local", "share", "Jukpo", "record");
@@ -56,6 +56,33 @@ describe("where the folders are", () => {
     expect(places.problem).toBeNull();
   });
 
+  it("empties what a crash left in each folder's .tmp", async () => {
+    const home = join(root, "home");
+    for (const dir of [home, join(home, "record")]) {
+      await mkdir(join(dir, ".tmp"), { recursive: true });
+      await writeFile(join(dir, ".tmp", "half.tmp"), "x");
+    }
+    expect(await at({ JUKPO_HOME: home })).toMatchObject({ problem: null, notice: null });
+    expect((await readdir(home)).sort()).toEqual(["record"]);
+    expect(await readdir(join(home, "record"))).toEqual([]);
+  });
+
+  // A folder that may not be written is a POSIX mode: Windows ignores it, and root may remove anything.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("what a crash left in .tmp that cannot be removed does not stop the start: the record opens, and the notice says so by a code", async () => {
+    const home = join(root, "home");
+    const stuck = join(home, "record", ".tmp", "stuck");
+    await mkdir(stuck, { recursive: true });
+    await writeFile(join(stuck, "half.tmp"), "x");
+    await chmod(stuck, 0o500);
+    try {
+      const places = await at({ JUKPO_HOME: home });
+      expect(places).toMatchObject({ record: join(home, "record"), problem: null });
+      expect(places.notice).toMatch(/EACCES/);
+      expect(places.notice).not.toContain(root);
+    } finally {
+      await chmod(stuck, 0o755);
+    }
+  });
 });
 
 describe("a saved record path that is not an absolute path", () => {

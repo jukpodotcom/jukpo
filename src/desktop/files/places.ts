@@ -18,7 +18,7 @@
  *
  * Never silently a fresh record. If the learner chose a folder and it is now
  * missing (an unplugged drive) or no longer holds a record, or `settings.json`
- * does not parse or cannot be read, `resolvePlaces` reports a `problem` (not
+ * does not parse or cannot be read, `preparePlaces` reports a `problem` (not
  * a rejection, so the window still opens to say it) and the app refuses to
  * open the record (every record call fails with the problem's code), rather
  * than starting an empty one somewhere else. Only the default place, which
@@ -26,7 +26,7 @@
  *
  * Moving the record happens at the NEXT START, before the core opens anything,
  * so no writer is running while files are copied. `requestRecordFolder` only
- * saves the request (`record.next`). At start, `resolvePlaces` carries it out
+ * saves the request (`record.next`). At start, `preparePlaces` carries it out
  * by `planRecordMove`, the same read-only plan the preview shows:
  * a folder holding a record is used as it is (how a second device joins a
  * synced record); an empty or missing one receives a copy of the current
@@ -47,7 +47,7 @@
 import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createRecordFiles } from "./files";
+import { clearTemp, createRecordFiles } from "./files";
 import { changeSettings, readSettings, type Settings } from "./settings";
 import { parseMarker, RECORD_MARKER } from "../../core/record/record-marker";
 import { isObject } from "../../core/record/schema";
@@ -116,7 +116,26 @@ function defaultRecord({ env, platform, home, userData }: Environment): string {
   return join(xdg && isAbsolute(xdg) ? xdg : join(home, ".local", "share"), "Jukpo", "record");
 }
 
-export async function resolvePlaces(where: Environment): Promise<Places> {
+/**
+ * The folders for this start, with the start's recovery done: a pending move carried out (or left, and said why), and
+ * what a crash left in each folder's `.tmp` removed. Never rejects: what recovery cannot do is a `problem` or a `notice`,
+ * so the window always opens to say it. Leftovers that cannot be removed stay (each write uses a fresh name there).
+ */
+export async function preparePlaces(where: Environment): Promise<Places> {
+  const places = await locate(where);
+  const notices = [places.notice];
+  // A record that must not be opened is not touched.
+  const cleared = places.problem ? [places.device] : [places.record, places.device];
+  for (const root of cleared) {
+    await clearTemp(root).catch((e: unknown) => {
+      console.warn("Files a crash left could not be removed:", e);
+      notices.push(`${codeOf(e)}: files an earlier crash left in ${root === places.device ? "Jukpo's settings folder" : "the record"} could not be removed; they are left as they are, and the next start tries again`);
+    });
+  }
+  return { ...places, notice: notices.filter((n) => n !== null).join(". ") || null };
+}
+
+async function locate(where: Environment): Promise<Places> {
   const fromEnv = where.env["JUKPO_HOME"];
   if (fromEnv) return { device: fromEnv, record: join(fromEnv, "record"), problem: null, notice: null };
 
