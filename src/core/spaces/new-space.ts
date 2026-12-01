@@ -12,13 +12,13 @@
 import type { Drafting } from "../drafting";
 import { sameKey } from "../record/names";
 import type { SpaceId } from "../ids";
-import { learnerMessage, workError } from "../learner-message";
 import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
 import type { Models } from "../models/models";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import { REFUSED, type DraftArea, type NewSpaceFields, type NewSpaceStage, type NewSpaceState, type WorkStore } from "./jobs";
+import { commit, refusal } from "./commit";
+import type { DraftArea, NewSpaceFields, NewSpaceStage, NewSpaceState, WorkStore } from "./jobs";
 
 /** The page with nothing drafted on it. */
 const BLANK = { title: "", icon: null, areas: [], error: null } as const;
@@ -121,20 +121,31 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       // One change writes the Space, its icon and its areas.
       // The model's hue, or else one of the least used by the learner's live Spaces: the colour is written with the Space.
       const colour = done.hue !== null ? colourOfHue(done.hue) : newSpaceColour((await record.spaces()).filter((e) => e.status === "live").map((e) => e.colour), deps.random);
-      const id = await record.createSpace({ title: done.title, colour, ...(done.icon ? { icon: done.icon } : {}), contexts: done.contexts, areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) });
-      if (mine !== epoch) return { id, here: false };
-      const here = store.state().newSpace.open;
-      epoch++;
-      set({ newSpace: NO_NEW_SPACE });
       // Saved: the Space is the learner's whatever the listing after does. One that fails is said, and the Space is still landed on
       // and its big picture started (the sidebar lists it at the next read).
-      await deps.changed().catch((e: unknown) => set({ notice: learnerMessage(e) }));
-      void ensureOverview(id);
-      return { id, here };
+      const page = { ours: false, here: false };
+      const saved = await commit(() => record.createSpace({ title: done.title, colour, ...(done.icon ? { icon: done.icon } : {}), contexts: done.contexts, areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) }), deps.changed, {
+        follow: () => {
+          if (mine !== epoch) return null;
+          page.ours = true;
+          page.here = store.state().newSpace.open;
+          epoch++;
+          set({ newSpace: NO_NEW_SPACE });
+          return null;
+        },
+      });
+      if ("refused" in saved) {
+        if (mine === epoch) form({ phase: "idle", error: saved.refused }, FAILED);
+        return null;
+      }
+      if (!page.ours) return { id: saved.written, here: false };
+      if (saved.warning !== null) set({ notice: saved.warning });
+      void ensureOverview(saved.written);
+      return { id: saved.written, here: page.here };
     } catch (e) {
       if (mine !== epoch) return null;
       drafting = null;
-      const error = workError(e, REFUSED);
+      const error = refusal(e);
       // A stop is the learner's: back to the composer, the words as they were. Anything else is told.
       if (error.code === "STOPPED") form(COMPOSER, WRITE);
       else form({ phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) }, FAILED);
@@ -215,12 +226,13 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
         if (!store.live(job)) return; // ended by the learner or by the Space going
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });
         // One change, written only if the Space still has no areas (another window may have given it some while this drafted).
-        const written = await space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true, contexts: done.contexts });
+        const saved = await commit(() => space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true, contexts: done.contexts }), deps.changed);
+        if ("refused" in saved) return show(job, { phase: "failed", areas: [], error: saved.refused });
         show(job, null);
-        await deps.changed();
-        if (written) void ensureOverview(spaceId); // else the page already shows what is true
+        if (saved.warning !== null) set({ notice: saved.warning });
+        if (saved.written) void ensureOverview(spaceId); // else the page already shows what is true
       } catch (e) {
-        const error = workError(e, REFUSED);
+        const error = refusal(e);
         show(job, error.code === "STOPPED" ? null : { phase: "failed", areas: [], error });
       }
     },

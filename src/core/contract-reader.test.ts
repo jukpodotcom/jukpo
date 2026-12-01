@@ -126,16 +126,18 @@ const ROWS: readonly Row[] = [
       { says: '"sampleQuestion"', reply: ideas(idea("A", { sampleQuestion: "" })), becomes: "refused" },
       { says: "earlier ones in your list", reply: ideas(idea("A", { buildsOn: ["B"] }), idea("B")), becomes: (got: { ideas: { title: string; buildsOn: string[] }[] }) => expect(got.ideas[0]!.buildsOn).toEqual([]) },
       { says: "at most 8", reply: json({ ideas: Array.from({ length: 10 }, (_, n) => idea(`New ${n}`)), backlinks: Array.from({ length: 10 }, (_, n) => ({ from: `Old ${n}`, to: `New ${n}` })) }), becomes: (got: { backlinks: unknown[] }) => expect(got.backlinks.length).toBeLessThanOrEqual(8) },
+      { says: "different from every idea the Space already has", reply: ideas(idea("known  IDEA"), idea("B")), becomes: (got: { ideas: { title: string }[] }) => expect(got.ideas.map((i) => i.title)).toEqual(["B"]) },
     ],
   },
   {
     task: "area.redraft",
-    read: screenReplacements,
+    read: (t) => screenReplacements(t, ["Known idea"]),
     ok: ideas(idea("Half one"), idea("Half two")),
     okIs: (got: { item: { title: string }; reasons: string[] }[]) => expect(got.map((r) => r.item.title)).toEqual(["Half one", "Half two"]),
     limits: [
       { says: "pass the size test", reply: ideas(idea("Half one"), idea("Too big", { keyPoints: ["1", "2", "3", "4", "5"] })), becomes: (got: { item: { title: string } }[]) => expect(got.map((r) => r.item.title)).toEqual(["Half one"]) },
       { says: 'no "backlinks"', reply: json({ ideas: [idea("Half one")], backlinks: [{ from: "Old", to: "Half one" }] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
+      { says: "different from every idea the Space already has", reply: ideas(idea("Half one"), idea("Known idea")), becomes: (got: { item: { title: string } }[]) => expect(got.map((r) => r.item.title)).toEqual(["Half one"]) },
     ],
   },
   {
@@ -327,11 +329,22 @@ describe("area.redraft: at most two for each refused idea", () => {
     const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
     const screened = screenIdeas(ideas(idea("Kept"), big("Too big")));
     expect(typeof screened).not.toBe("string");
-    const replacements = screenReplacements(ideas(...[1, 2, 3, 4, 5].map((n) => idea(`Half ${n}`))));
+    const replacements = screenReplacements(ideas(...[1, 2, 3, 4, 5].map((n) => idea(`Half ${n}`, { replaces: "Too big" }))));
     expect(typeof replacements).not.toBe("string");
     const got = finishIdeas(screened as never, replacements as never);
     expect(typeof got).not.toBe("string");
     expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual(["Kept", "Half 1", "Half 2"]);
+  });
+});
+
+describe("area.redraft: each replacement names the refused idea it replaces", () => {
+  it("is stated, and finishIdeas puts each where the idea it names stood, using none that names no refused idea", () => {
+    expect(TASKS.info("area.redraft").prompt.contract).toContain('"replaces": the title of the refused idea it replaces');
+    const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
+    const screened = screenIdeas(ideas(big("First"), idea("Kept"), big("Last")));
+    const replacements = screenReplacements(ideas(idea("Last part", { replaces: "Last" }), idea("Nameless"), idea("First part", { replaces: "first" })));
+    const got = finishIdeas(screened as never, replacements as never);
+    expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual(["First part", "Kept", "Last part"]);
   });
 });
 

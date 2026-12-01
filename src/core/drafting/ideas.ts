@@ -15,9 +15,12 @@
  * two skills: "and" then a skill verb with an object of its own ("explain X and describe the Y"). A pronoun pointing back
  * ("and apply it") or a noun ("church and state", "read and write locks") is one skill and is kept. (A title that reads as a topic has no
  * reliable code test: the prompt carries it. A kind that disagrees with the statement's verb is kept.)
- * `screenIdeas` reads a reply and marks each idea with its reasons; the caller redrafts the refused
- * ones once (`redraftRequest`) and `finishIdeas` puts the replacements where the refused ones stood and
- * drops whatever is still refused. `readIdeasDraft` is both steps without the redraft.
+ * An idea is refused too for a title the Space already has (`known`, by case and spacing): what builds on what is said
+ * by title, so an idea's title is its own in its Space (record/names.ts), and the record refuses a second one where it
+ * writes them. `screenIdeas` reads a reply and marks each idea with its reasons; the caller redrafts the refused
+ * ones once (`redraftRequest`), each replacement naming the refused idea it replaces by its title as listed (`"replaces"`),
+ * and `finishIdeas` puts the replacements where the idea each names stood and drops whatever is still refused or names
+ * no refused idea. `readIdeasDraft` is both steps without the redraft.
  *
  * Backlinks: with ideas already in the Space, a reply may also list
  * `{"from": <an existing idea>, "to": <one of the new ideas>}` for an existing idea that cannot be
@@ -155,7 +158,7 @@ const IDEAS_CONTRACT = `The Space, the area and the other areas are in the user 
 ${SIZE_TEST}
 
 For each idea give:
-- "title": a short name.
+- "title": a short name, different from every idea the Space already has.
 - "kind": ${KIND_CHOICE}. The statement's verb gives the kind. Two kinds that seem to belong together are two ideas.
 - "afterThis": one sentence beginning with one verb, saying what the learner can do after the idea. Do not join two skills with "and".
 - "sampleQuestion": one fair recall question for the idea, the question alone: a single sentence ending in a question mark, which does not state or hint at its answer, and which can be answered in one to three sentences.
@@ -174,7 +177,7 @@ const IDEAS_PROMPT: SystemPrompt = { instructions: IDEAS_INSTRUCTIONS, contract:
 /** The redraft's prompt: the same instructions by default, and the ideas' contract with what a redraft must reply. Fixed text, so it is the same for every redraft. */
 const REDRAFT_PROMPT: SystemPrompt = {
   instructions: IDEAS_INSTRUCTIONS,
-  contract: `${IDEAS_CONTRACT}\n\n${REDRAFT_MARKER} Code refused some of the ideas you drafted. Replace only those: write ideas that pass the size test and fix every reason given. Split an idea that is too big into ideas, and drop one that is too small. Reply with {"ideas": [...]} holding only the replacements, at most two for each refused idea, and no "name", no "areas" and no "backlinks".`,
+  contract: `${IDEAS_CONTRACT}\n\n${REDRAFT_MARKER} Code refused some of the ideas you drafted. Replace only those: write ideas that pass the size test and fix every reason given. Split an idea that is too big into ideas, and drop one that is too small. Reply with {"ideas": [...]} holding only the replacements, at most two for each refused idea, each with "replaces": the title of the refused idea it replaces, exactly as listed, and no "name", no "areas" and no "backlinks".`,
 };
 
 /** This module's rows of the task table (the core's entry assembles it). */
@@ -259,59 +262,71 @@ export function reasonsFor(item: Item): string[] {
   return out;
 }
 
-/** The finished reply read and judged, or why it is not one. `known` is not needed yet: titles are only resolved in `finishIdeas`. */
-export function screenIdeas(text: string): Screened | string {
-  const value = asObject(findJson(text));
-  if (!value) return "The model did not answer with the ideas that were asked for.";
-  const taken = new Set<string>();
-  const items: Screened["items"][number][] = [];
-  for (const r of objects(value["ideas"])) {
-    const item = readItem(r);
-    // An idea without a name, or that repeats an earlier one (by case and spacing), adds nothing.
-    if (item.title === "" || taken.has(sameKey(item.title))) continue;
-    taken.add(sameKey(item.title));
-    items.push({ item, reasons: reasonsFor(item) });
-  }
-  return { items, backlinks: value["backlinks"], name: value["name"] };
+/** One idea of a reply read and judged, with what the reply gave for it. */
+interface ScreenedItem {
+  readonly given: Record<string, unknown>;
+  readonly item: Item;
+  readonly reasons: readonly string[];
 }
 
-/** The ideas to redraft, with the reasons. */
+/** A reply's ideas, each read and judged: an idea without a name, or that repeats an earlier one (by case and spacing), adds nothing. */
+function screenList(raw: unknown, known: readonly string[]): ScreenedItem[] {
+  const taken = new Set<string>();
+  const had = new Map(known.map((t) => [sameKey(t), t]));
+  const out: ScreenedItem[] = [];
+  for (const given of objects(raw)) {
+    const item = readItem(given);
+    if (item.title === "" || taken.has(sameKey(item.title))) continue;
+    taken.add(sameKey(item.title));
+    const same = had.get(sameKey(item.title));
+    const reasons = reasonsFor(item);
+    if (same !== undefined) reasons.push(`the Space already has an idea called ${JSON.stringify(same)}: name this one for what it adds, or leave it out if it is the same idea`);
+    out.push({ given, item, reasons });
+  }
+  return out;
+}
+
+/** The finished reply read and judged, or why it is not one. `known` are the titles the Space already has: a new idea may not take one. */
+export function screenIdeas(text: string, known: readonly string[] = []): Screened | string {
+  const value = asObject(findJson(text));
+  if (!value) return "The model did not answer with the ideas that were asked for.";
+  return { items: screenList(value["ideas"], known).map(({ item, reasons }) => ({ item, reasons })), backlinks: value["backlinks"], name: value["name"] };
+}
+
+/** The ideas to redraft, with the reasons. Each one's title is the label a replacement names it by (`replaces`). */
 export const refusedOf = (screened: Screened): Refused[] => screened.items.filter((i) => i.reasons.length > 0).map((i) => ({ title: i.item.title, afterThis: i.item.afterThis, reasons: i.reasons }));
 /** The titles that stay as they are. */
 export const keptOf = (screened: Screened): string[] => screened.items.filter((i) => i.reasons.length === 0).map((i) => i.item.title);
 
+/** An idea of a redraft's reply, and the refused idea it replaces, by its title as the redraft was given it. */
+interface Replacement {
+  readonly item: Item;
+  readonly replaces: string;
+}
 /** A redraft's reply: the ideas that pass, in order; whatever is still refused is not used. */
-export type Replacements = Screened["items"];
-export function screenReplacements(text: string): Replacements | string {
-  const screened = screenIdeas(text);
-  return typeof screened === "string" ? screened : screened.items.filter((i) => i.reasons.length === 0);
+export type Replacements = readonly Replacement[];
+export function screenReplacements(text: string, known: readonly string[] = []): Replacements | string {
+  const value = asObject(findJson(text));
+  if (!value) return "The model did not answer with the ideas that were asked for.";
+  return screenList(value["ideas"], known).filter((i) => i.reasons.length === 0).map(({ given, item }) => ({ item, replaces: line(given["replaces"], 100) }));
 }
 
 /**
- * The draft from a screened reply. A refused idea is replaced, where it stood, by its share of `replacements` (shared out in order); a
- * refused idea with none left is dropped. Then the area must have at least one idea; what passes the sanity cap is cut, and `cut` says so.
+ * The draft from a screened reply. A refused idea is replaced, where it stood, by the replacements that name it (`replaces`, by
+ * case and spacing), at most two; one that names no refused idea is not used, and a refused idea with none is dropped. Then the area
+ * must have at least one idea; what passes the sanity cap is cut, and `cut` says so.
  */
 export function finishIdeas(screened: Screened, replacements: Replacements, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
-  // A refused idea has at most MAX_REPLACEMENTS_EACH replacements, as the redraft's contract says: any more are dropped.
-  const spare = replacements.slice(0, screened.items.filter((i) => i.reasons.length > 0).length * MAX_REPLACEMENTS_EACH);
   const taken = new Set(screened.items.filter((i) => i.reasons.length === 0).map((i) => sameKey(i.item.title)));
-  const items: Item[] = [];
-  // The replacements are shared out over the refused ideas' places, in order (which one answers which is not told): a split idea's halves stay together.
-  let slots = screened.items.filter((i) => i.reasons.length > 0).length;
-  for (const { item, reasons } of screened.items) {
-    if (reasons.length === 0) {
-      items.push(item);
-      continue;
-    }
-    for (let share = Math.min(MAX_REPLACEMENTS_EACH, Math.ceil(spare.length / slots--)); share > 0 && spare.length > 0; ) {
-      const next = spare.shift()!;
-      // A replacement whose title is already in the reply is not a second idea.
-      if (taken.has(sameKey(next.item.title))) continue;
-      taken.add(sameKey(next.item.title));
-      items.push(next.item);
-      share--;
-    }
+  const shares = new Map(screened.items.filter((i) => i.reasons.length > 0).map((i) => [sameKey(i.item.title), [] as Item[]]));
+  for (const { item, replaces } of replacements) {
+    const share = shares.get(sameKey(replaces));
+    // A refused idea has at most MAX_REPLACEMENTS_EACH replacements, as the redraft's contract says; a replacement whose title is already in the reply is not a second idea.
+    if (!share || share.length === MAX_REPLACEMENTS_EACH || taken.has(sameKey(item.title))) continue;
+    taken.add(sameKey(item.title));
+    share.push(item);
   }
+  const items = screened.items.flatMap(({ item, reasons }) => (reasons.length === 0 ? [item] : shares.get(sameKey(item.title))!));
   const ideas = cleanIdeas(items.slice(0, SANE_IDEAS), known, true);
   const cut = items.length > SANE_IDEAS;
   if (ideas.length < MIN_IDEAS) return "The model gave no usable ideas.";
@@ -323,7 +338,7 @@ export const tidiedArea = (input: IdeasInput, screened: Screened): string | null
 
 /** The finished reply as a draft, or why it is not one, with no redraft: a refused idea is dropped. `known` are the titles the Space already has, which `buildsOn` may name. */
 export function readIdeasDraft(text: string, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
-  const screened = screenIdeas(text);
+  const screened = screenIdeas(text, known);
   return typeof screened === "string" ? screened : finishIdeas(screened, [], known, links);
 }
 

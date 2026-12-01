@@ -16,7 +16,8 @@
  *   proposal says, from `size.ts`, what each level will be, and whether a merge
  *   lowers one, before the learner accepts;
  * - that what the learner wrote is kept: the first part of a split of an idea
- *   or area the learner made keeps their title and words;
+ *   or area the learner made keeps their title and words, as the proposal showed
+ *   them; renamed or reworded elsewhere since, the proposal is stale and nothing is written;
  * - that new ideas' lessons are regenerated, prepared ahead (`regenerate`,
  *   a seam: the old text stays readable, marked stale, until the new one
  *   arrives), and a new Space may be put in a folder named for the old one
@@ -41,6 +42,7 @@ import type { Rules } from "../learning/rules";
 import type { IdeaKind } from "../types";
 import { workError, type Refusals, type WorkError } from "../learner-message";
 import { DEVICE_FILES } from "../device/device-files";
+import { commit } from "./commit";
 
 export type { Offer, Proposable } from "../learning/size";
 
@@ -120,14 +122,17 @@ export const canSplitSpace = (state: SpaceState): boolean => state.areas.filter(
 const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n) => list[n]!);
 
 /**
- * What `accept` writes, worked out when the proposal was made: names and ids only. The split itself throws if it is not
- * written. Once it is, what is only added to it can fail without undoing it: the writer then says, in a sentence for the
- * learner, what is missing (null when nothing is), and `accept` tells it with "Done".
+ * What `accept` writes, worked out when the proposal was made: names and ids only. It writes the change, and resolves with
+ * what only adds to it (`commit`'s follow: a sentence for the learner on what it could not do, or null), which can fail
+ * without undoing the change.
  */
-type Writer = (options: { folder?: boolean }) => Promise<string | null>;
+type Writer = (options: { folder?: boolean }) => Promise<() => Promise<string | null>>;
 
-const LINKS_LOST = "the order the new ideas build on one another could not be saved";
-const STYLE_LOST = "the colour and icon could not be copied to the new Spaces";
+const LINKS_LOST = "The order the new ideas build on one another could not be saved.";
+const STYLE_LOST = "The colour and icon could not be copied to the new Spaces.";
+const DONE = "Done. Nothing you answered was lost.";
+/** A change with nothing added to it. */
+const NOTHING_MORE = async (): Promise<null> => null;
 
 export function createSplits(deps: SplitsDeps): SplitsApi {
   let state: SplitsState = { proposal: null, notice: null };
@@ -180,13 +185,15 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           const ids = await handle.splitIdea(idea.id, plan.parts.map((p, i) => ({
             title: titles[i]!, kind: p.kind as IdeaKind, afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis, keyPoints: groups[i]!,
-          })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) } });
+          })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) }, ...(mine1 ? { keeps: { [idea.id]: { title: idea.title, afterThis: idea.afterThis } } } : {}) });
           // Each part builds on the one before it (the order the points are best learned in). If a link cannot be written the
           // split stands (undoing it is not possible), and the learner is told rather than shown a finished split.
-          let linksLost = false;
-          for (let i = 1; i < ids.length; i++) await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => void (linksLost = true));
-          deps.regenerate?.(space, ids);
-          return linksLost ? LINKS_LOST : null;
+          return async () => {
+            let linksLost = false;
+            for (let i = 1; i < ids.length; i++) await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => void (linksLost = true));
+            deps.regenerate?.(space, ids);
+            return linksLost ? LINKS_LOST : null;
+          };
         };
         set({ proposal: { ...opening, phase: "ready", parts } });
         return;
@@ -200,8 +207,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         opening = base(space, offer, small.title);
         writer = async () => {
           await handle.mergeIdeas([small.id], into.id, { expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) } });
-          deps.regenerate?.(space, [into.id]);
-          return null;
+          return async () => (deps.regenerate?.(space, [into.id]), null);
         };
         set({
           proposal: {
@@ -227,8 +233,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           await handle.splitArea(area.id as AreaId, plan.parts.map((p, i) => ({
             title: titles[i]!, afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis, ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
-          })), { expect: { [area.id]: area.ideas.map((x) => x.id) } });
-          return null;
+          })), { expect: { [area.id]: area.ideas.map((x) => x.id) }, ...(mine1 ? { keeps: { [area.id]: { title: area.title, afterThis: area.afterThis } } } : {}) });
+          return NOTHING_MORE;
         };
         set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p, i) => ({ title: titles[i]!, items: pickAt(area.ideas, p.ideas).map((x) => x.title), level: null })) } });
         return;
@@ -245,13 +251,15 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       writer = async (options) => {
         const made = await record.splitSpace(space, plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })), { expect: areas.map((a) => a.id as AreaId) });
         // The new Spaces take the old one's colour and icon.
-        let styleLost = false;
-        for (const id of made) {
-          const style = { ...(current.colour ? { colour: current.colour } : {}), ...(current.icon ? { icon: current.icon } : {}) };
-          if (Object.keys(style).length > 0) await record.space(id).set(id, style).catch(() => void (styleLost = true));
-        }
-        if (options.folder) deps.folder?.(current.title, made);
-        return styleLost ? STYLE_LOST : null;
+        return async () => {
+          let styleLost = false;
+          for (const id of made) {
+            const style = { ...(current.colour ? { colour: current.colour } : {}), ...(current.icon ? { icon: current.icon } : {}) };
+            if (Object.keys(style).length > 0) await record.space(id).set(id, style).catch(() => void (styleLost = true));
+          }
+          if (options.folder) deps.folder?.(current.title, made);
+          return styleLost ? STYLE_LOST : null;
+        };
       };
       set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p) => ({ title: p.title, items: pickAt(areas, p.areas).map((a) => a.title), level: null })) } });
     } catch (e) {
@@ -284,18 +292,11 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const write = writer;
       if (!p || p.phase !== "ready" || !write) return;
       set({ proposal: { ...p, phase: "writing" } });
-      let missing: string | null;
-      try {
-        missing = await write(options);
-      } catch (e) {
-        fail(p, e);
-        return;
-      }
+      // Once written, what fails after it is said beside "Done", never as a failed split to try again (that would split twice).
+      const saved = await commit(() => write(options), deps.changed, { words: REFUSED, follow: (more) => more() });
+      if ("refused" in saved) return set({ proposal: { ...p, phase: "failed", error: saved.refused } });
       writer = null;
-      const done = missing === null ? "Done. Nothing you answered was lost." : `Done, and nothing you answered was lost, but ${missing}.`;
-      set({ proposal: null, notice: done });
-      // The split is written: a refresh that fails is said beside it, never as a failed split to try again (that would split twice).
-      await deps.changed().catch(() => set({ notice: `${done} The record could not be read again just now, so the change may not show yet.` }));
+      set({ proposal: null, notice: saved.warning === null ? DONE : `${DONE} ${saved.warning}` });
     },
     cancel() {
       if (state.proposal?.phase === "writing") return;

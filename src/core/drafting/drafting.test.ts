@@ -347,7 +347,7 @@ describe("the size test, in code", () => {
 
   it("redrafts the refused ideas once, with the reasons, and puts each replacement where the refused one stood", async () => {
     const first = JSON.stringify({ ideas: [good("One"), good("Broad", { keyPoints: ["1", "2", "3", "4", "5"] }), good("Three"), good("Four")] });
-    const second = JSON.stringify({ ideas: [good("Broad half"), good("Broad other half")] });
+    const second = JSON.stringify({ ideas: [good("Broad half", { replaces: "Broad" }), good("Broad other half", { replaces: "broad" })] });
     const { port, drafting } = await setup((text) => [text.includes("Refused ideas") ? second : first]);
     const draft = await drafting.ideas(input, () => {}).result;
     expect(draft.ideas.map((i) => i.title)).toEqual(["One", "Broad half", "Broad other half", "Three", "Four"]);
@@ -357,6 +357,15 @@ describe("the size test, in code", () => {
     expect(asked.messages[0]!.content).toContain('"Broad"');
     expect(asked.messages[0]!.content).toContain("5 key points");
     expect(asked.messages[0]!.content).toContain('["One","Three","Four"]');
+  });
+
+  it("puts each replacement where the refused idea it names stood, and drops one that names none", async () => {
+    const big = (title: string) => good(title, { keyPoints: ["1", "2", "3", "4", "5"] });
+    const first = JSON.stringify({ ideas: [big("A"), good("B"), big("C")] });
+    // Two halves of A, and nothing for C (it is dropped); a replacement that names no refused idea, or a kept one, is not used.
+    const second = JSON.stringify({ ideas: [good("A1", { replaces: "A" }), good("Stray", { replaces: "Z" }), good("Again", { replaces: "B" }), good("Unnamed"), good("A2", { replaces: "A" }), good("A3", { replaces: "A" })] });
+    const { drafting } = await setup((text) => [text.includes("Refused ideas") ? second : first]);
+    expect((await drafting.ideas(input, () => {}).result).ideas.map((i) => i.title)).toEqual(["A1", "A2", "B"]);
   });
 
   it("makes no second call when nothing is refused", async () => {

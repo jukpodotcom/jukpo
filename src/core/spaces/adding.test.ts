@@ -325,7 +325,9 @@ describe("a name the learner typed, tidied by the reply that drafts it", () => {
 
   it("an area's name reworded by the reply, or tidied into one the Space has, keeps the learner's and shows nothing", async () => {
     let name = "Leaf anatomy";
-    const w = await world((r) => (r.task === "area.open" ? [AREA_TIDIED(name)] : ['{"bridges":[]}']));
+    // Each area's ideas are named apart: an idea's name is its own in its Space.
+    let n = 0;
+    const w = await world((r) => (r.task === "area.open" ? [JSON.stringify({ ideas: JSON.parse(IDEAS).ideas.map((i: { title: string }) => ({ ...i, title: `${i.title} ${++n}` })), name })] : ['{"bridges":[]}']));
     const one = ((await w.work.addArea(w.id, { title: "Leaf stuff", covers: "" })) as { area: AreaId }).area;
     await settle();
     expect((await areaOf(w, one)).title).toBe("Leaf stuff");
