@@ -51,3 +51,25 @@ describe("a note box's saving", () => {
     expect(s.state()).toBe("saved");
   });
 });
+
+describe("a note box typed back to its saved words while a save is under way", () => {
+  it("is not saved until that save is done, and then writes the words back", async () => {
+    const writes: string[] = [];
+    let release: () => void = () => undefined;
+    const slow = new Promise<void>((r) => (release = r));
+    const save = async (t: string) => (t === "b" ? await slow : undefined, writes.push(t), true);
+    const s = noteSaver("a", () => undefined);
+    s.type("b");
+    const first = s.flush(save);
+    await new Promise((r) => setTimeout(r, 0));
+    s.type("a");
+    // "b" may still land: the box's "a" is not what the note will hold.
+    expect(s.state()).toBe("pending");
+    release();
+    await first;
+    expect(s.state()).toBe("pending");
+    await s.flush(save);
+    expect(writes).toEqual(["b", "a"]);
+    expect(s.state()).toBe("saved");
+  });
+});

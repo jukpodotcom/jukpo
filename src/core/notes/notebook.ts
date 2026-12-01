@@ -122,8 +122,8 @@ export interface Notebook {
    * without this. The next session restores them.
    */
   stash(): Promise<void>;
-  /** The Space is gone: its unsaved text is handed to `rescue`, and only when that has kept it is its stash removed. True if there was any; rejects if `rescue` did. */
-  orphan(rescue: (drafts: Stash) => Promise<void>): Promise<boolean>;
+  /** Every note's unsaved text, against what its note was (its Space is gone: notebooks.ts rescues it). */
+  drafts(): Stash;
   /** Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke redraws nothing there). */
   noted(): ReadonlySet<string>;
   dismissCopy(key: string, name: string): void;
@@ -310,14 +310,20 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
 
   /** Writes the unsaved drafts that cannot go to the record (or all of them) to the device folder, if that is not what is there already. */
   function persist(all: boolean): Promise<void> {
-    const drafts: Record<string, { text: string; base: string }> = {};
-    for (const [key, e] of entries) if (e.draft !== null && (all || e.elsewhere !== null || e.failed)) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
+    const drafts = draftsOf((e) => all || e.elsewhere !== null || e.failed);
     const text = JSON.stringify(drafts);
     if (text !== lastStash && !(lastStash === "" && text === "{}")) {
       lastStash = text === "{}" ? "" : text;
       device.writeStash(spaceId, drafts);
     }
     return device.flush();
+  }
+
+  /** The unsaved drafts of the notes `which` takes, each against the text its note was. */
+  function draftsOf(which: (e: Entry) => boolean): Stash {
+    const drafts: Record<string, { text: string; base: string }> = {};
+    for (const [key, e] of entries) if (e.draft !== null && which(e)) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
+    return drafts;
   }
 
   /**
@@ -475,15 +481,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       await notebook.save(key);
     },
     stash: () => persist(true),
-    async orphan(rescue) {
-      const drafts: Record<string, { text: string; base: string }> = {};
-      for (const [key, e] of entries) if (e.draft !== null) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
-      if (Object.keys(drafts).length === 0) return false;
-      await rescue(drafts);
-      device.writeStash(spaceId, {});
-      await device.flush();
-      return true;
-    },
+    drafts: () => draftsOf(() => true),
     noted: () => noted,
     dismissCopy(key, name) {
       const e = entries.get(key);

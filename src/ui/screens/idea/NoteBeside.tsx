@@ -6,9 +6,11 @@
  * closes, so nothing typed is lost however it is put away; "Saved" shows only once the words in the box were written,
  * and a save that failed says so and is tried again at the next of those (`noteSaver`). What a save writes (and that
  * the same words twice write nothing) is the caller's. Escape closes it and asks for the focus to go back to the highlight; a press elsewhere
- * closes it by the caller's doing (it unmounts, and saves as it goes).
+ * closes it by the caller's doing (it unmounts, and saves as it goes). It holds no more than a note keeps
+ * (`MAX_MARGIN_NOTE`), so the words it says are saved are the words written.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MAX_MARGIN_NOTE } from "../../../core";
 import { SAVE_AFTER_MS } from "../../notes/NoteView";
 import { useAnchored } from "./anchored";
 import { noteSaver, type SaveState } from "./noteSaver";
@@ -54,6 +56,7 @@ export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DO
         aria-description={`On: ${quote}`}
         autoFocus
         rows={3}
+        maxLength={MAX_MARGIN_NOTE}
         value={text}
         placeholder="What do these words make you think?"
         onChange={(e) => {

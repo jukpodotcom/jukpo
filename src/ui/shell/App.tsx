@@ -30,7 +30,7 @@ import { Home } from "../screens/spaces/Home";
 import { SpacePage } from "../screens/spaces/SpacePage";
 import { HistoryPage } from "../screens/spaces/HistoryPage";
 import { NotesPage } from "../screens/notes/NotesPage";
-import { focusSearch } from "../screens/notes/search";
+import { askSearch } from "../screens/notes/search";
 import { IdeaPage } from "../screens/idea/IdeaPage";
 import { SittingPage } from "../screens/sitting/SittingPage";
 import { NewSpacePage } from "../screens/spaces/NewSpacePage";
@@ -132,13 +132,14 @@ function Window() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Ctrl/Cmd+Shift+F from any page: All notes, with the cursor in its search (the page handles it itself while it is shown).
+  // Ctrl/Cmd+Shift+F from any page (All notes too; Ctrl+F stays find in a note): All notes shown, with the cursor in its search.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && workspace.snapshot().route.page !== "notes" && !document.querySelector('[role="dialog"]')) {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && !document.querySelector('[role="dialog"]')) {
         e.preventDefault();
-        workspace.go({ page: "notes" });
-        focusSearch();
+        askSearch();
+        // The page shown, not the route under it: the New space page covers the route it was opened from.
+        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes") workspace.go({ page: "notes" });
       }
     };
     window.addEventListener("keydown", onKey);

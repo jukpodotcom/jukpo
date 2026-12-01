@@ -14,8 +14,24 @@ async function setup() {
   await device.load();
   let changed = 0;
   let open: typeof record | null = record;
-  const notebooks = createNotebooks({ record: () => open, device, now: () => port.time.now, readsChanged: () => void changed++ });
-  return { port, spaceId, notebooks, changed: () => changed, close: () => void (open = null) };
+  /** What the rescue was given (`up` false: it fails), and what it said. */
+  const rescue = { up: true, texts: [] as string[], kept: [] as SpaceId[], notKept: [] as SpaceId[] };
+  const make = () => createNotebooks({
+    record: () => open,
+    device,
+    now: () => port.time.now,
+    readsChanged: () => void changed++,
+    rescue: {
+      async keep(_space, drafts) {
+        if (!rescue.up) throw new Error("disk full");
+        rescue.texts.push(...Object.values(drafts).map((d) => d.text));
+      },
+      kept: (s) => void rescue.kept.push(s),
+      notKept: (s) => void rescue.notKept.push(s),
+    },
+  });
+  const notebooks = make();
+  return { port, spaceId, device, notebooks, make, rescue, changed: () => changed, close: () => void (open = null) };
 }
 
 describe("the window's notebooks", () => {
@@ -43,17 +59,56 @@ describe("the window's notebooks", () => {
     const nb = t.notebooks.get(t.spaceId);
     await t.notebooks.refresh();
     nb.edit("space", "# Stoicism\n\nunsaved");
-    const orphaned: SpaceId[] = [];
-    const rescued: string[] = [];
-    t.notebooks.keepSpaces(new Set(), async (_s, drafts) => void rescued.push(...Object.values(drafts).map((d) => d.text)), (s) => orphaned.push(s), () => {});
+    t.notebooks.keepSpaces(new Set());
     await settle();
     await t.notebooks.flush();
-    expect(orphaned).toEqual([t.spaceId]);
-    expect(rescued).toEqual(["# Stoicism\n\nunsaved"]);
+    expect(t.rescue.kept).toEqual([t.spaceId]);
+    expect(t.rescue.texts).toEqual(["# Stoicism\n\nunsaved"]);
+    expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
     expect(t.notebooks.get(t.spaceId)).not.toBe(nb);
-    const none: SpaceId[] = [];
-    t.notebooks.keepSpaces(new Set(), async () => {}, (s) => none.push(s), () => {});
+    t.notebooks.keepSpaces(new Set());
     await settle();
-    expect(none).toEqual([]);
+    expect(t.rescue.kept).toEqual([t.spaceId]);
+  });
+
+  it("keep a gone Space's text on this device until a rescue of it succeeds, whatever forgets the Space meanwhile", async () => {
+    const t = await setup();
+    const nb = t.notebooks.get(t.spaceId);
+    await t.notebooks.refresh();
+    nb.edit("space", "# Stoicism\n\nthe only copy");
+    t.rescue.up = false;
+    t.notebooks.keepSpaces(new Set());
+    await settle();
+    await t.notebooks.flush();
+    expect(t.rescue.notKept).toEqual([t.spaceId]);
+    expect(t.rescue.texts).toEqual([]);
+    // The sweep forgets what the device keeps for the erased Space.
+    await t.device.forgetSpaces(new Set([t.spaceId]));
+    // Not again this session; at a later start the Space is still gone, and its text is rescued from the device then.
+    t.rescue.up = true;
+    await t.notebooks.rescueStashes(new Set([t.spaceId]));
+    expect(t.rescue.texts).toEqual([]);
+    const again = t.make();
+    await again.rescueStashes(new Set([t.spaceId]));
+    expect(t.rescue.texts).toEqual(["# Stoicism\n\nthe only copy"]);
+    expect(t.rescue.kept).toEqual([t.spaceId]);
+    expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
+    // Rescued once: nothing is left to rescue again.
+    await t.make().rescueStashes(new Set([t.spaceId]));
+    expect(t.rescue.texts).toHaveLength(1);
+  });
+
+  it("let a Space erased here go with its text, unrescued", async () => {
+    const t = await setup();
+    const nb = t.notebooks.get(t.spaceId);
+    await t.notebooks.refresh();
+    nb.edit("space", "# Stoicism\n\ngoing");
+    await nb.stash();
+    await t.notebooks.discard(new Set([t.spaceId]));
+    t.notebooks.keepSpaces(new Set());
+    await t.notebooks.rescueStashes(new Set([t.spaceId]));
+    await settle();
+    expect(t.rescue.texts).toEqual([]);
+    expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 });

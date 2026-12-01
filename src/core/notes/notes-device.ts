@@ -8,9 +8,10 @@
  * one), only no longer shown here.
  *
  * It also keeps a Space's unsaved note text: for the next start
- * (`drafts/notes-<space>.json`). (Older versions also kept a Space that went in
- * `orphans/notes-<space>.json`: erasing a Space still removes that file; the
- * text of a Space that went is now saved as a file in the record, rescued.ts.)
+ * (`drafts/notes-<space>.json`), and for a Space that went until its rescue
+ * (notebooks.ts) has saved it as a file in the record (rescued.ts): forgetting
+ * a Space never removes it. (Older versions also kept a Space that went in
+ * `orphans/notes-<space>.json`: erasing a Space still removes that file.)
  *
  * Hides: the files' names and shape, and that reading never fails (a file that is missing,
  * torn or from a newer Jukpo is the defaults, field by field; a width out of
@@ -135,9 +136,9 @@ export interface NotesDevice {
   flush(): Promise<void>;
   /**
    * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies
-   * (written only if there was any), and their unsaved text, kept and orphaned, in the write queue (they go before anything asked for
-   * after it is written). Resolves when those files are gone; tries both whichever fails, and rejects if one did, saying nothing
-   * itself: when to ask again and what to say is the caller's (device/forget-once.ts).
+   * (written only if there was any), and an older version's orphaned copy of their unsaved text, in the write queue (it goes before
+   * anything asked for after it is written). Their unsaved text itself is the rescue's (notebooks.ts). Resolves when those files are
+   * gone, and rejects if one could not go, saying nothing itself: when to ask again and what to say is the caller's (device/forget-once.ts).
    */
   forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
 }
@@ -173,7 +174,7 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      const files = writes.then(() => removeAll([...gone].flatMap((s) => [device.remove(stashPath(s)), device.remove(ORPHANS.notes(s))])));
+      const files = writes.then(() => removeAll([...gone].map((s) => device.remove(ORPHANS.notes(s)))));
       // The queue goes on whatever happened; the caller hears of a failure.
       writes = files.catch(() => undefined);
       forgetKept(gone);

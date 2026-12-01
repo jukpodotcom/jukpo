@@ -4,7 +4,7 @@
  *
  * Owns: what was typed and which groups are filtered, Enter choosing the first
  * match, Escape clearing the search, the words of the count, toggling and
- * resetting the filter, and which ideas that leaves dimmed or matched. A host
+ * resetting the filter (a group no longer offered is no longer chosen), and which ideas that leaves dimmed or matched. A host
  * says what the groups are called and what choosing an idea does, and draws
  * `bar` where its title bar wants it and `dimmed`/`matches` into its canvas.
  */
@@ -39,6 +39,9 @@ export interface GraphToolbar {
 export function useGraphToolbar({ model, groups, plural, singular, controls, onPick }: GraphToolbarOptions): GraphToolbar {
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  // Only groups still offered are chosen: one gone (a Space archived by a sync, say) leaves the filter as it would have
+  // been without it, never a count for it or ideas dimmed by it (adjusting state while rendering, as React advises).
+  if ([...chosen].some((id) => !groups.some((g) => g.id === id))) setChosen(new Set([...chosen].filter((id) => groups.some((g) => g.id === id))));
   const matches = useMemo(() => searchIdeas(model, query, chosen), [model, query, chosen]);
   const searching = query.trim() !== "";
   const dimmed = useMemo(() => dimmedIdeas(model, chosen, matches, searching), [model, chosen, matches, searching]);

@@ -10,7 +10,7 @@ import { launch } from "../support/launch";
 import { noteEditor, notesScene, openAllNotes, pane, row, type Scene } from "../support/notes-page";
 import { seed } from "../support/seed";
 import { scratchDir } from "../support/scratch";
-import { space, windowUp } from "../support/ui";
+import { openPlus, space, windowUp } from "../support/ui";
 
 /** The device's notes file; nothing written yet reads as nothing read. */
 const notesJson = async (home: string) => JSON.parse(await readFile(join(home, "notes.json"), "utf8").catch(() => '{"reads":{}}')) as { reads: Record<string, unknown>; pageHintDismissed?: boolean };
@@ -208,6 +208,46 @@ test("Ctrl+Shift+F puts the cursor in the search once: Tab away at once and what
     await win.keyboard.type("quorum", { delay: 80 });
     await expect(search).toHaveValue("");
     await expect(search).not.toBeFocused();
+  } finally {
+    await launched.close();
+  }
+});
+
+test("Ctrl+Shift+F over the New space page opened from All notes shows All notes again, with the cursor in its search", async () => {
+  const launched = await launch({ before: async (home) => void (await notesScene(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await windowUp(win);
+    await expect(space(win, "Hashing")).toBeVisible();
+    await openAllNotes(win);
+    await openPlus(win, "New space");
+    await expect(win.getByRole("region", { name: "New space" })).toBeVisible();
+    await win.keyboard.press("ControlOrMeta+Shift+F");
+    await expect(win.getByTestId("notes-search")).toBeFocused();
+  } finally {
+    await launched.close();
+  }
+});
+
+test("Ctrl+Shift+F on All notes with nothing written is spent there: a later visit, once there are notes, leaves the focus alone", async () => {
+  const launched = await launch({ before: (home) => seed(home, async (s) => void (await s.space("Stoicism", { Control: ["Dichotomy"] }))) });
+  try {
+    const win = await launched.app.firstWindow();
+    await windowUp(win);
+    await expect(space(win, "Stoicism")).toBeVisible();
+    const nav = win.getByRole("navigation", { name: "Spaces" });
+    await nav.getByRole("button", { name: "All notes" }).click();
+    await expect(win.getByTestId("notes-empty")).toContainText("No notes yet");
+    await win.keyboard.press("ControlOrMeta+Shift+F");
+    // A note written from the Space's panel; then All notes again, an ordinary visit.
+    await space(win, "Stoicism").getByRole("button").first().click();
+    await win.getByTestId("notes-rail").getByRole("button").click();
+    const editor = win.getByTestId("notes-panel").getByTestId("note-text").first();
+    await editor.click();
+    await win.keyboard.type("Only my judgements are mine.");
+    await nav.getByRole("button", { name: "All notes" }).click();
+    await expect(win.getByTestId("note-list")).toBeVisible();
+    await expect(win.getByTestId("notes-search")).not.toBeFocused();
   } finally {
     await launched.close();
   }

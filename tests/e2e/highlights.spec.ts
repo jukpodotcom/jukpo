@@ -1,6 +1,7 @@
 /** An idea's note, highlights and the tutor, on the idea page with the notes panel beside it. */
 import { expect, test, type Page } from "@playwright/test";
 import { TUTOR_ASK, TUTOR_EXPLAIN } from "../support/canned/tutor";
+import { MAX_MARGIN_NOTE } from "../../src/core/study/highlighting";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, ring } from "../support/ring";
@@ -155,6 +156,11 @@ test("Note opens a note under the highlighted words that saves as it is typed, s
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await win.getByRole("button", { name: "Read the lesson" }).click();
     await expect(win.getByTestId("lesson-reading").getByTestId("note-sign")).toBeVisible();
+    // The box holds no more than a note keeps, so "Saved" is never said of words that were dropped.
+    await win.getByTestId("lesson-reading").getByTestId("highlight").click();
+    await (await toolbar(win)).getByRole("button", { name: "Edit note" }).click();
+    await box.fill("x".repeat(MAX_MARGIN_NOTE + 1));
+    await expect(box).toHaveValue("x".repeat(MAX_MARGIN_NOTE));
   } finally {
     await close();
   }
