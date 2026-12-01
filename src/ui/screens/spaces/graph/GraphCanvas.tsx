@@ -2,16 +2,22 @@
  * The picture of a graph: clusters, links and ideas as SVG, with a camera
  * (wheel to zoom, drag to pan, buttons and keys as well). It draws a
  * `GraphModel` (graphModel.ts), laid out to rest (layout.ts), and knows
- * nothing of Spaces: its callers say which ideas are dimmed or matched, and
- * which is selected, and hear what was chosen.
+ * nothing of Spaces: its caller says how the picture is used (`CanvasMode`: a
+ * preview, a banner whose clusters are chosen, or a full graph with what is
+ * selected and the toolbar's `CanvasTools`), and hears what was chosen.
  *
- * Hides: laying the graph out, how the camera moves (a caller may hand in where it starts and hear
- * where it goes, `camera`/`onCamera`, but never drives it), turning a drag into a pan and a click into a selection, which labels
- * are shown (those that would overlap another are left out until there is
- * room, or the idea is hovered, focused, selected or matched), and the
- * keyboard: the ideas are one tab stop (the arrows move through them in the
- * order of the graph's ideas, Enter or Space chooses), and the camera has its
- * buttons (`GraphControls`, drawn by the page in its title bar and handed this picture's `controls`), and `+`, `-` and `0` while the picture has the focus.
+ * Hides: laying the graph out; what a mode implies (what is named, chosen and
+ * walked by the keyboard, whether the stubs, the legend, the wheel and the pan
+ * are there, how close the camera is fitted); how the camera moves (a caller
+ * never drives it: a full graph with a memory has it put back and hears where
+ * it goes, and an idea selected from outside the picture brought to the
+ * middle); turning a drag into a pan and a click into a selection; which
+ * labels are shown (the selected and found ideas, and one hovered or
+ * focused); and the keyboard: the ideas are one tab stop (the arrows move
+ * through them in the graph's order, Enter or Space chooses), and the camera
+ * has its buttons (`GraphControls`, which the toolbar draws, driving the
+ * `camera` of its `CanvasTools`), and `+`, `-` and `0` while the picture has
+ * the focus.
  *
  * What a caller may rely on: the camera is fitted once for each structure
  * (`signatureOf`: its groups, ideas and links), and kept (zoom and pan) while
@@ -20,39 +26,57 @@
  */
 import * as Popover from "@radix-ui/react-popover";
 import { useCallback, useImperativeHandle, useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { Camera } from "../../../../core";
+import type { Camera, KeptCamera } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { cx } from "../../../components/cx";
 import { NODE_RADIUS, type Layout } from "./layout";
-import { useLayout, type GraphModel } from "./graphModel";
+import { signatureOf, useLayout, type GraphModel } from "./graphModel";
 import { MarkAt, standingWord, type Standing } from "../../../components/Standing";
 import { LEVEL_WORDS, WORTH_REVISITING } from "../../../app/words";
 
 const NEW: Standing = { level: "new", worth: false, next: false };
 
+/** What a toolbar does to a picture (`useGraphToolbar`): the ideas it leaves faint and those it finds (none while nothing is searched), and the camera its buttons drive. */
+export interface CanvasTools {
+  readonly dimmed: ReadonlySet<string>;
+  readonly matches: ReadonlySet<string> | undefined;
+  readonly camera: RefObject<CanvasControls | null>;
+}
+
+/**
+ * How the picture is used, which says what is named, chosen and walked by the keyboard, and how far the camera moves.
+ * `preview` and `groups` are small pictures in a banner: no names under the marks, no wheel, pan or legend, the camera fitted
+ * close. `ideas` is a full graph.
+ */
+export type CanvasMode =
+  /** Nothing is chosen: the action is beside it (a Space's banner). */
+  | { readonly kind: "preview" }
+  /** A cluster is chosen, by click or by key; an idea is too small to aim at (Home's banner). */
+  | { readonly kind: "groups"; choose(group: string): void }
+  /**
+   * The ideas are chosen, named (the selected and found ones; one hovered or focused names itself) and walked by the arrow
+   * keys, through the toolbar's finder, filter and camera (`tools`), with the stubs out to other Spaces.
+   */
+  | {
+      readonly kind: "ideas";
+      readonly selected: string | null;
+      /** An idea, or null for a click on the background. */
+      choose(idea: string | null): void;
+      readonly tools: CanvasTools;
+      /**
+       * A graph the learner comes back to (a Space's): the camera left on it, put back only on a graph of the same
+       * structure, and where each one is kept as it moves. An idea selected from outside the picture (the finder, the
+       * inspector, a search result) is then brought to the middle, unless the camera was just put back.
+       */
+      readonly memory?: { readonly camera: KeptCamera | null; keep(camera: KeptCamera): void };
+    };
+
 export interface CanvasProps {
   /** What is drawn: the groups, ideas, links and stubs, what each is called, how each idea stands and each group is coloured. */
   graph: GraphModel;
+  mode: CanvasMode;
   /** How much wider than tall the picture is laid out (its box's shape). */
   aspect?: number;
-  /** Nodes drawn faint (filtered out or not matching a search). */
-  dimmed?: ReadonlySet<string>;
-  /** Nodes that match the search. */
-  matches?: ReadonlySet<string>;
-  selected?: string | null;
-  /** What can be chosen: the ideas, only the groups (Home's picture, where an idea is too small to aim at), or nothing (a preview whose action is beside it). */
-  choose: "nodes" | "groups" | "none";
-  onChoose?(id: string | null): void;
-  /** Centre on this node when `n` changes. */
-  centre?: { id: string; n: number } | null;
-  /** Hide the controls and labels of a small picture (Home's). */
-  compact?: boolean;
-  /** Filled in with this picture's camera controls, for `GraphControls` to drive. */
-  controls?: RefObject<CanvasControls | null>;
-  /** Where the camera was when the picture was last shown: it starts there instead of fitted. */
-  camera?: Camera | null;
-  /** Told where the camera is, each time it moves. */
-  onCamera?(camera: Camera): void;
 }
 
 export interface CanvasControls {
@@ -83,28 +107,38 @@ const MAX_K = 3;
 const FIT_K = 3;
 const clamp = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
-export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, onChoose, centre, compact, controls, camera: restored, onCamera }: CanvasProps) {
+export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
+  const ideas = mode.kind === "ideas" ? mode : null;
+  const compact = ideas === null;
+  const choose = ideas ? "nodes" : mode.kind === "groups" ? "groups" : "none";
+  const selected = ideas?.selected ?? null;
+  const dimmed = ideas?.tools.dimmed;
+  const matches = ideas?.tools.matches;
+  const memory = ideas?.memory;
   const layout = useLayout(graph, aspect);
+  const signature = useMemo(() => signatureOf(graph), [graph]);
   const groups = useMemo(() => new Map(graph.groups.map((g) => [g.id, g])), [graph]);
   const nodes = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
   const colourOf = (group: string) => groups.get(group)?.colour ?? null;
   const groupLabel = (group: string) => groups.get(group)?.title ?? "";
   const nodeLabel = (node: string) => nodes.get(node)?.title ?? "";
-  // Stubs out to other Spaces belong to a picture whose ideas are chosen; the arrows walk the ideas in the graph's order.
+  // The arrows walk the ideas in the graph's order.
   const stubs = choose === "nodes" ? graph.stubs : [];
   const order = graph.nodes.map((n) => n.id);
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  // Taken as the picture opens: a camera kept on another structure (an area opened since, say) is not put back.
+  const [restored] = useState(() => (memory?.camera?.layout === signature ? memory.camera.at : null));
   const [camera, setCamera] = useState<Camera>(restored ?? { x: 0, y: 0, k: 1 });
   const restoring = useRef(false);
   useLayoutEffect(() => {
     restoring.current = restored != null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const told = useRef(onCamera);
+  const told = useRef<((at: Camera) => void) | undefined>(undefined);
   useEffect(() => {
-    told.current = onCamera;
+    told.current = memory ? (at) => memory.keep({ at, layout: signature }) : undefined;
   });
   useEffect(() => told.current?.(camera), [camera]);
   const [hover, setHover] = useState<string | null>(null);
@@ -163,7 +197,7 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
     });
   }, []);
 
-  useImperativeHandle(controls, () => ({ zoomIn: () => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }), zoomOut: () => zoomAt(0.8, { x: size.width / 2, y: size.height / 2 }), fit }), [zoomAt, fit, size.width, size.height]);
+  useImperativeHandle(ideas?.tools.camera, () => ({ zoomIn: () => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }), zoomOut: () => zoomAt(0.8, { x: size.width / 2, y: size.height / 2 }), fit }), [zoomAt, fit, size.width, size.height]);
 
   // A wheel must not scroll the page: React's handler is passive, so it is attached here.
   useEffect(() => {
@@ -177,6 +211,26 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoomAt, compact]);
+
+  // A selection that came from outside the picture brings that idea to the middle, in a picture with a memory; one made here
+  // (`clicked`) is already in view, and a camera put back where it was is not moved to the chosen idea the first time.
+  const follows = memory !== undefined;
+  const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
+  const clicked = useRef(false);
+  const keepCamera = useRef(restored !== null);
+  useEffect(() => {
+    if (follows && selected && !clicked.current && !keepCamera.current) setCentre((c) => ({ id: selected, n: (c?.n ?? 0) + 1 }));
+    clicked.current = false;
+    keepCamera.current = false;
+  }, [selected, follows]);
+  const chooseIdea = (id: string | null) => {
+    if (!ideas) return;
+    clicked.current = id !== ideas.selected;
+    ideas.choose(id);
+  };
+  const chooseGroup = (group: string) => {
+    if (mode.kind === "groups") mode.choose(group);
+  };
 
   // Only a new request centres (a resize or a new layout must not pull the picture back); state adjusted while rendering, as React advises.
   const [centred, setCentred] = useState(0);
@@ -207,7 +261,7 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
     const moved = drag.current?.moved;
     drag.current = null;
     // A click on the background (not the end of a pan) chooses nothing.
-    if (moved === false) onChoose?.(null);
+    if (moved === false) chooseIdea(null);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -277,7 +331,7 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
               </>
             );
             return choose === "groups" ? (
-              <g key={g.id} data-group={g.id} role="button" tabIndex={0} aria-label={groupLabel(g.id)} className="cursor-pointer outline-none focus-visible:[&>[data-focus-ring]]:stroke-[var(--focus)] focus-visible:[&>text]:fill-[var(--ink)]" onClick={(e) => { e.stopPropagation(); onChoose?.(g.id); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChoose?.(g.id); } }} onPointerDown={(e) => e.stopPropagation()}>
+              <g key={g.id} data-group={g.id} role="button" tabIndex={0} aria-label={groupLabel(g.id)} className="cursor-pointer outline-none focus-visible:[&>[data-focus-ring]]:stroke-[var(--focus)] focus-visible:[&>text]:fill-[var(--ink)]" onClick={(e) => { e.stopPropagation(); chooseGroup(g.id); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); chooseGroup(g.id); } }} onPointerDown={(e) => e.stopPropagation()}>
                 {body}
               </g>
             ) : (
@@ -290,7 +344,7 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
             const a = byId.get(l.source);
             const b = byId.get(l.target);
             if (!a || !b) return null;
-            const touching = selected !== null && selected !== undefined && (l.source === selected || l.target === selected);
+            const touching = selected !== null && (l.source === selected || l.target === selected);
             const faint = (dimmed?.has(l.source) || dimmed?.has(l.target)) && !touching;
             // From the idea built on (target) to the one that builds on it (source), ending at the edge of the dot so the arrow head is seen.
             const len = Math.hypot(a.x - b.x, a.y - b.y) || 1;
@@ -322,7 +376,7 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
             const faint = dimmed?.has(st.idea);
             // A faded idea cannot be chosen, by its dot or by its stub.
             return (
-              <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className={faint ? "pointer-events-none" : "cursor-pointer"} onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
+              <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className={faint ? "pointer-events-none" : "cursor-pointer"} onPointerDown={(e) => e.stopPropagation()} onClick={() => chooseIdea(st.idea)}>
                 <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={1.4} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
                 <circle cx={x2} cy={y2} r={3} fill="var(--peach)" />
                 <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
@@ -363,11 +417,11 @@ export function GraphCanvas({ graph, aspect, dimmed, matches, selected, choose, 
                 opacity={isDim ? 0.14 : 1}
                 className={cx("outline-none focus-visible:[&>circle:first-of-type]:stroke-[var(--focus)] focus-visible:[&>circle:first-of-type]:stroke-2", isDim ? "pointer-events-none" : "cursor-pointer")}
                 onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => onChoose?.(n.id)}
+                onClick={() => chooseIdea(n.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onChoose?.(n.id);
+                    chooseIdea(n.id);
                   } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
                     e.preventDefault();
                     move(n.id, 1);

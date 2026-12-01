@@ -348,7 +348,7 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
   }
   return (
     <Banner height={132} expandLabel="Open the graph" onExpand={onExpand}>
-      <GraphCanvas compact graph={model} aspect={3.5} choose="none" />
+      <GraphCanvas graph={model} aspect={3.5} mode={{ kind: "preview" }} />
     </Banner>
   );
 }

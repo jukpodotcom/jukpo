@@ -99,15 +99,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
   return (
     <>
       <Banner height={240} expandLabel="Expand the graph" onExpand={onExpand}>
-        <GraphCanvas
-          compact
-          graph={graph}
-          aspect={2.6}
-          choose="groups"
-          onChoose={(id) => {
-            if (id !== null) ws.go({ page: "space", space: id as SpaceId });
-          }}
-        />
+        <GraphCanvas graph={graph} aspect={2.6} mode={{ kind: "groups", choose: (space) => ws.go({ page: "space", space: space as SpaceId }) }} />
       </Banner>
 
       {(() => {
