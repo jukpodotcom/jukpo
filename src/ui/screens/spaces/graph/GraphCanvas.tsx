@@ -46,8 +46,8 @@ export interface CanvasProps {
   stubs?: readonly { id: string; idea: string; label: string; state: string }[];
   /** The ideas in the order the arrow keys walk them (an area's ideas, area by area). */
   order?: readonly string[];
-  /** What can be chosen: the ideas, or only the groups (Home's picture, where an idea is too small to aim at). */
-  choose: "nodes" | "groups";
+  /** What can be chosen: the ideas, only the groups (Home's picture, where an idea is too small to aim at), or nothing (a preview whose action is beside it). */
+  choose: "nodes" | "groups" | "none";
   onChoose?(id: string | null): void;
   /** Centre on this node when `n` changes. */
   centre?: { id: string; n: number } | null;

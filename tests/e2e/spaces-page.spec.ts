@@ -129,6 +129,8 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await backToSpace(win);
     await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).click();
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
+    // The preview graph is a picture, not a row of unnamed buttons: its one action is the banner's Open the graph.
+    await expect(win.getByRole("group", { name: "Graph of Photosynthesis" }).locator('[role="button"], [tabindex]')).toHaveCount(0);
     await openGraph(win);
     await expect(win.locator("[data-stub]")).toHaveCount(2, { timeout: 10_000 });
     expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku", "sonnet", "haiku"]);

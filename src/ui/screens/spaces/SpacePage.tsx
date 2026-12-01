@@ -343,7 +343,7 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
   }
   return (
     <Banner height={132} expandLabel="Open the graph" onExpand={onExpand}>
-      <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standingFor(learning, i)} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="groups" />
+      <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standingFor(learning, i)} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="none" />
     </Banner>
   );
 }
