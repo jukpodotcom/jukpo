@@ -177,7 +177,7 @@ describe("moving the record happens at start, before anything opens", () => {
     const synced = join(root, "Dropbox");
     await mkdir(synced);
     await writeFile(join(synced, "jukpo-record.json"), "{}");
-    expect(await planRecordMove(current(), synced)).toMatchObject({ kind: "refuse", code: "EDAMAGED" });
+    expect(await planRecordMove(userData, current(), synced)).toMatchObject({ kind: "refuse", code: "EDAMAGED" });
     const places = await move(synced);
     expect(places).toMatchObject({ record: current(), problem: null });
     expect(places.notice).toMatch(/EDAMAGED/);
@@ -190,10 +190,34 @@ describe("moving the record happens at start, before anything opens", () => {
     await mkdir(synced);
     await writeFile(join(root, "elsewhere.json"), MARKER);
     await symlink(join(root, "elsewhere.json"), join(synced, "jukpo-record.json"));
-    expect(await planRecordMove(current(), synced)).toMatchObject({ kind: "refuse", code: "ESCAPE" });
+    expect(await planRecordMove(userData, current(), synced)).toMatchObject({ kind: "refuse", code: "ESCAPE" });
     const places = await move(synced);
     expect(places).toMatchObject({ record: current(), problem: null });
     expect(places.notice).toMatch(/ESCAPE/);
+  });
+
+  it("refuses a folder that is or holds the device folder, by its real place, but takes one inside it", async () => {
+    await writeFile(join(root, "jukpo-record.json"), MARKER);
+    await symlink(root, join(current(), "link"));
+    for (const chosen of [root, join(current(), "link")]) expect(await planRecordMove(userData, current(), chosen), chosen).toMatchObject({ kind: "refuse", code: "EDEVICE" });
+    await writeFile(join(userData, "jukpo-record.json"), MARKER);
+    expect(await planRecordMove(userData, current(), userData)).toMatchObject({ kind: "refuse", code: "EDEVICE" });
+    expect(await planRecordMove(userData, current(), join(userData, "record"))).toMatchObject({ kind: "copy", where: join(userData, "record") });
+    const places = await move(root);
+    expect(places).toMatchObject({ record: current(), problem: null });
+    expect(places.notice).toMatch(/EDEVICE/);
+  });
+
+  it("refuses to start on a saved record that is or holds the device folder, by its real place", async () => {
+    await writeFile(join(root, "jukpo-record.json"), MARKER);
+    await symlink(userData, join(current(), "link"));
+    await writeFile(join(userData, "jukpo-record.json"), MARKER);
+    for (const path of [root, userData, join(current(), "link")]) {
+      await settings({ format: 1, record: { path } });
+      const places = await at({});
+      expect(places.problem?.code, path).toBe("RECORD_HOLDS_DEVICE");
+      expect(places.problem?.message).not.toContain(root);
+    }
   });
 
   it("refuses a copy whose text no longer matches the original, even at the same length", async () => {

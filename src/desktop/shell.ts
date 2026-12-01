@@ -61,7 +61,7 @@ export function createShell(host: ShellHost): ShellPort {
 
   async function storage(): Promise<StorageInfo> {
     const pending = await pendingRecordFolder(host.device);
-    const next = pending ? await planRecordMove(host.record, pending) : null;
+    const next = pending ? await planRecordMove(host.device, host.record, pending) : null;
     return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: howOf(next) } : null, problem: host.problem?.message ?? null, notice: host.notice ?? null, fixedBy: host.fixedBy ?? null };
   }
 
@@ -85,7 +85,7 @@ export function createShell(host: ShellHost): ShellPort {
       const chosen = await host.pickFolder("Choose a folder for the record");
       if (chosen === null) return null;
       // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its place.
-      const plan = await planRecordMove(host.record, chosen);
+      const plan = await planRecordMove(host.device, host.record, chosen);
       if (host.problem && plan.kind !== "use") throw new Error("ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing");
       if (plan.kind === "refuse") throw new Error(`${plan.code}: ${plan.message}`);
       await requestRecordFolder(host.device, chosen);

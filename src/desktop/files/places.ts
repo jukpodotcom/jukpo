@@ -16,6 +16,10 @@
  *      on macOS and Windows, `record/` inside `userData`, already the data folder.
  *   Never `userData` itself: that holds Chromium's own files.
  *
+ * The record is never the device folder nor a folder holding it, judged by real places (links followed): the
+ * record's adapter would otherwise reach the device folder's hidden files, which its own adapter keeps from the
+ * renderer. The record inside the device folder is fine. Such a folder is refused when chosen and at start.
+ *
  * Never silently a fresh record. If the learner chose a folder and it is now
  * missing (an unplugged drive) or no longer holds a record, or `settings.json`
  * does not parse or cannot be read, `preparePlaces` reports a `problem` (not
@@ -46,7 +50,7 @@
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
-import { cp, lstat, mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { clearTemp, createRecordFiles, isReserved } from "./files";
@@ -57,7 +61,7 @@ import { isObject } from "../../core/record/schema";
 const SETTINGS = "settings.json";
 
 export interface Problem {
-  readonly code: "SETTINGS_DAMAGED" | "SETTINGS_UNREADABLE" | "RECORD_MISSING" | "NOT_A_RECORD";
+  readonly code: "SETTINGS_DAMAGED" | "SETTINGS_UNREADABLE" | "RECORD_MISSING" | "NOT_A_RECORD" | "RECORD_HOLDS_DEVICE";
   /** Safe to show the renderer: no absolute path. */
   readonly message: string;
 }
@@ -192,6 +196,8 @@ async function locate(where: Environment): Promise<Places> {
     }
   }
 
+  // A place that cannot be judged (an unreadable parent) is left to the checks below and to the record's own refusal.
+  if (await holdsDevice(device, current).catch(() => false)) return { device, record: current, notice, problem: { code: "RECORD_HOLDS_DEVICE", message: "the folder chosen for the record is, or holds, Jukpo's settings folder, so it was not opened. Nothing was changed; choose the record's folder again in settings.json, or remove that file, then start again" } };
   if (saved) {
     if (!(await exists(saved))) return { device, record: saved, notice, problem: { code: "RECORD_MISSING", message: "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again" } };
     // A marker that is there but does not parse is the record's to refuse ("damaged"), in its own words.
@@ -229,6 +235,18 @@ const inside = (outer: string, p: string) => {
   const rel = relative(outer, p);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
+/** `p`'s real place, links followed; for a place not there yet, its nearest existing folder's real place with the rest added. */
+async function canonical(p: string): Promise<string> {
+  try {
+    return await realpath(p);
+  } catch (e) {
+    const parent = dirname(p);
+    if (codeOf(e) !== "ENOENT" || parent === p) throw e;
+    return join(await canonical(parent), basename(p));
+  }
+}
+/** Whether `record` is `device` or holds it, by real places: then the record's adapter would reach the device folder's hidden files. */
+const holdsDevice = async (device: string, record: string) => inside(await canonical(record), await canonical(device));
 
 /** Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a copy against its original. */
 async function signature(dir: string, base = dir): Promise<string[]> {
@@ -296,7 +314,7 @@ async function ownStaging({ path, id }: Staging, next: string | null): Promise<b
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  /** EOCCUPIED, EDAMAGED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
+  /** EOCCUPIED, EDAMAGED, ENOTHING, ENESTED or EDEVICE; or the filesystem's code (EACCES, …) when a folder cannot be read. */
   readonly code: string;
   readonly message: string;
 }
@@ -313,25 +331,26 @@ export type MovePlan = { readonly kind: "use"; readonly where: string } | { read
  * marker does not parse is refused, never used, so the switch saved at start
  * is never to a record that will not open. A copy is refused when `Jukpo/`
  * holds other files, when there is no sound record to copy, when the two
- * folders contain each other, or when a folder cannot be read (by the
+ * folders contain each other, when the folder is or holds `device` (EDEVICE), or when a folder cannot be read (by the
  * filesystem's code, or ESCAPE for a marker that is a link, which the record's
  * port would refuse; nothing thrown names a place).
  */
-export async function planRecordMove(current: string, chosen: string): Promise<MovePlan> {
+export async function planRecordMove(device: string, current: string, chosen: string): Promise<MovePlan> {
   try {
-    return await plan(current, chosen);
+    return await plan(device, current, chosen);
   } catch (e) {
     console.warn("A record folder could not be read:", e);
     return { kind: "refuse", where: resolve(chosen), code: codeOf(e), message: "a folder could not be read" };
   }
 }
 
-async function plan(current: string, chosen: string): Promise<MovePlan> {
+async function plan(device: string, current: string, chosen: string): Promise<MovePlan> {
   const picked = resolve(chosen);
   const pickedMarker = await markerOf(picked);
   const intoJukpo = pickedMarker === "none" && !(await isEmptyOrMissing(picked));
   const where = intoJukpo ? join(picked, "Jukpo") : picked;
   const refuse = (code: string, message: string): MovePlan => ({ kind: "refuse", where, code, message });
+  if (await holdsDevice(device, where)) return refuse("EDEVICE", "the folder is, or holds, Jukpo's settings folder");
   const marker = intoJukpo ? await markerOf(where) : pickedMarker;
   if (marker === "record") return { kind: "use", where };
   if (marker === "damaged") return refuse("EDAMAGED", `the folder's ${RECORD_MARKER} does not parse (has it finished syncing?), so it cannot be used`);
@@ -347,7 +366,7 @@ async function plan(current: string, chosen: string): Promise<MovePlan> {
 
 /** Makes `chosen` the record by `planRecordMove`, planned again now, just before writing. Returns the folder to use. */
 async function moveRecord(device: string, current: string, chosen: string): Promise<string> {
-  const planned = await planRecordMove(current, chosen);
+  const planned = await planRecordMove(device, current, chosen);
   if (planned.kind === "refuse") throw new Safe(`${planned.code}: ${planned.message}`);
   if (planned.kind === "copy") await copyInto(device, resolve(current), planned.where);
   return planned.where;
