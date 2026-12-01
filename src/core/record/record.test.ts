@@ -1378,6 +1378,24 @@ describe("an edit decided from the Space as it is when written", () => {
     expect(runs.length).toBeGreaterThan(0);
     for (const [n, run] of runs.entries()) expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
   });
+
+  it("a split that keeps a name or a line worked out before it changed writes nothing, so it cannot undo the rename", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { space, area, idea, kp } = await oneSpace(record);
+    const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+    await space.set(idea, { title: "Renamed" });
+    await space.set(area, { afterThis: "A new line" });
+    const before = appended();
+    const keepsIdea = (title: string) => ({ expect: { [idea]: [kp] }, keeps: { [idea]: { title, afterThis: "" } } });
+    await expect(space.splitIdea(idea, [{ title: "Dichotomy", keyPoints: [kp] }], keepsIdea("Dichotomy"))).rejects.toMatchObject({ code: "stale" });
+    await expect(space.splitArea(area, [{ title: "Control", ideas: [idea] }], { keeps: { [area]: { title: "Control", afterThis: "" } } })).rejects.toMatchObject({ code: "stale" });
+    expect(appended()).toBe(before);
+    // worked out from what it holds now, it is written
+    const [part] = await space.splitIdea(idea, [{ title: "Renamed", keyPoints: [kp] }], keepsIdea("Renamed"));
+    expect(ideas(await space.state()).map((i) => i.title)).toEqual(["Renamed"]);
+    expect(part).toBeDefined();
+  });
 });
 
 describe("a question of a shape a reader does not know", () => {

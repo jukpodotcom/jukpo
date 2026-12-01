@@ -55,12 +55,14 @@ import type {
 } from "../types";
 
 /**
- * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held. Checked in the
- * record's queue, against the Space as it is on disk then; if anything differs (another device moved, added, deleted or merged
- * something) nothing is written and the call throws `RecordError("stale")`.
+ * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held; and what the
+ * change keeps of each idea or area (its title, exactly, and its line), as it was then. Checked in the record's queue, against the
+ * Space as it is on disk then; if anything differs (another device moved, added, deleted or merged something, or the learner
+ * renamed what a part keeps the name of) nothing is written and the call throws `RecordError("stale")`.
  */
 interface Held {
   readonly expect?: Readonly<Record<string, readonly string[]>>;
+  readonly keeps?: Readonly<Record<string, { readonly title: string; readonly afterThis: string }>>;
 }
 
 export interface SpaceHandle {
@@ -428,11 +430,18 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   const free = (taken: string | null) => {
     if (taken !== null) throw new RecordError("taken", taken);
   };
-  /** Throws `stale` unless every idea and area named in `opts.expect` is live and holds exactly the listed key points or ideas. */
+  /** Throws `stale` unless every idea and area named in `opts` is live, holds exactly the listed key points or ideas, and has the title and line it keeps. */
   const holds = (state: SpaceState, opts: Held | undefined) => {
+    const find = (container: string) => (container.startsWith("i_") ? ideaIn(state, container as IdeaId) : findArea(state, container as AreaId));
+    const stale = (container: string) => new RecordError("stale", `${container} is not what the change was worked out from`);
     for (const [container, items] of Object.entries(opts?.expect ?? {})) {
-      const now = container.startsWith("i_") ? ideaIn(state, container as IdeaId)?.keyPoints.map((k) => k.id as string) : findArea(state, container as AreaId)?.ideas.map((i) => i.id as string);
-      if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw new RecordError("stale", `${container} is not what the change was worked out from`);
+      const found = find(container);
+      const now = found ? ("keyPoints" in found ? found.keyPoints : found.ideas).map((x) => x.id as string) : null;
+      if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw stale(container);
+    }
+    for (const [container, kept] of Object.entries(opts?.keeps ?? {})) {
+      const found = find(container);
+      if (!found || found.title !== kept.title || found.afterThis !== kept.afterThis) throw stale(container);
     }
   };
   const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== UNSORTED).map((a) => a.id);
