@@ -43,7 +43,7 @@ export function ev(draft: Draft, at: At = {}): Event {
     ...draft,
   };
   const parsed = parseLine(JSON.stringify(line));
-  if (parsed.kind !== "event") throw new Error(`testkit: ${draft.kind} does not parse: ${JSON.stringify(line)}`);
+  if (parsed.kind !== "event" || parsed.event.kind === "batch") throw new Error(`testkit: ${draft.kind} does not parse: ${JSON.stringify(line)}`);
   return parsed.event;
 }
 

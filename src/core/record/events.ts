@@ -45,6 +45,18 @@
  * replay as they always did. It is structural, so a Jukpo that predates it
  * opens the Space read-only rather than show a lesson without its bank.
  *
+ * Any other change of several events is one `batch` line for the same reason
+ * (`pack`): all of it shows or none of it, so drafted areas never arrive one
+ * by one, and a retry finds the Space as it was before the change. Its parts
+ * are the events as separate lines would have said them (each its own id,
+ * clock and kind), less the device, time and offset the batch says for all,
+ * and they replay exactly as those lines would (`unpack`). A part this app
+ * cannot read makes the whole line unknown or skipped, never half applied.
+ * It carries `map: true` if any part does, so a Jukpo that predates it opens
+ * the Space read-only rather than miss a structural change; one of acts only
+ * it ignores, as it does any act it does not know. Lines Jukpo wrote before
+ * batches, one event each, replay as they always did.
+ *
  * What a caller may rely on: an `Event` is whole (its fields are what its
  * kind declares) and never edited; a change to what it said is a later event.
  * An optional field added to a kind does not change its `v`; a change a
@@ -239,12 +251,26 @@ export type Draft = { [K in Kind]: { kind: K } & Infer<Bodies[K]> }[Kind];
 
 export const isStructuralKind = (kind: Kind): kind is StructuralKind => Object.hasOwn(STRUCTURAL, kind);
 
+/** What a batch says once for all of its parts (`unpack` gives each part these again). */
+const SHARED = ["dev", "at", "tz"] as const satisfies readonly (keyof Envelope)[];
+/** A part of a batch: an event less what its batch says for all of its parts. */
+export type Part = { [K in Kind]: Omit<EventOf<K>, (typeof SHARED)[number]> }[Kind];
+/** Several events of one change, as one line (`pack`); never inside another. */
+export type Batch = Envelope & { kind: "batch"; v: typeof CURRENT_VERSION; events: Part[] };
+/** What one line of a log says: an event, or a batch of them. */
+export type Line = Event | Batch;
+
 export type Parsed =
-  | { kind: "event"; event: Event; /** The Space whose log this line was read from, if it was read from one. */ log?: SpaceId }
+  | { kind: "event"; event: Line; /** The Space whose log this line was read from, if it was read from one. */ log?: SpaceId }
   | { kind: "unknown"; structural: boolean }
   | { kind: "skip" };
 
 const SKIP: Parsed = { kind: "skip" };
+const part = obj({ id: id("e"), kind: str, v: count, h: hlc }, { map: yes });
+const batch = obj({ events: arr(part) });
+
+/** The fields kind `kind` declares, if this app knows it. An own property only: a kind named like one every object inherits (`constructor`) is a kind this app does not know. */
+const bodyOf = (kind: string): Schema<unknown> | undefined => (Object.hasOwn(BODIES, kind) ? (BODIES as Record<string, Schema<unknown>>)[kind] : undefined);
 
 export function parseLine(line: string): Parsed {
   let raw: unknown;
@@ -254,11 +280,36 @@ export function parseLine(line: string): Parsed {
     return SKIP;
   }
   if (!envelope.check(raw)) return SKIP;
-  // An own property only: a kind named like one every object inherits (`constructor`) is a kind this app does not know.
-  const body = Object.hasOwn(BODIES, raw.kind) ? (BODIES as Record<string, Schema<unknown>>)[raw.kind] : undefined;
-  if (!body || raw.v > CURRENT_VERSION) return { kind: "unknown", structural: raw.map === true };
+  const unknown: Parsed = { kind: "unknown", structural: raw.map === true };
+  if (raw.kind === "batch") {
+    if (raw.v > CURRENT_VERSION) return unknown;
+    if (raw.v !== CURRENT_VERSION || !batch.check(raw)) return SKIP;
+    // Whole or not at all: one part this app cannot read is the whole line's fate.
+    let known = true;
+    for (const p of raw.events) {
+      const body = bodyOf(p.kind);
+      if (!body || p.v > CURRENT_VERSION) known = false;
+      else if (p.v !== CURRENT_VERSION || !body.check(p)) return SKIP;
+    }
+    return known ? { kind: "event", event: raw as Batch } : unknown;
+  }
+  const body = bodyOf(raw.kind);
+  if (!body || raw.v > CURRENT_VERSION) return unknown;
   if (raw.v !== CURRENT_VERSION || !body.check(raw)) return SKIP;
   return { kind: "event", event: raw as Event };
+}
+
+/**
+ * The line one change's `events` are written as (one device's, at one time, their clocks in order): an event alone is
+ * itself; several are a batch, stamped as its last part (its id and clock: where the change ends in the order, and what
+ * makes a copy of the line one line), structural if any part is.
+ */
+export function pack(events: readonly Event[]): Line {
+  if (events.length === 1) return events[0]!;
+  const first = events[0]!;
+  const last = events[events.length - 1]!;
+  const parts = events.map((e) => Object.fromEntries(Object.entries(e).filter(([field]) => !(SHARED as readonly string[]).includes(field))) as Part);
+  return { id: last.id, kind: "batch", v: CURRENT_VERSION, h: last.h, dev: first.dev, at: first.at, tz: first.tz, ...(events.some((e) => e.map) ? { map: true } : {}), events: parts };
 }
 
 /** The order of every event, on every device: by `h[0]`, then `h[1]`, then `dev`, then `id`. Nothing else orders events. */
@@ -275,11 +326,13 @@ export const compareHlc = (a: Hlc, b: Hlc): number => a[0] - b[0] || a[1] - b[1]
 export type SingleEvent = Exclude<Event, EventOf<"teaching.set">>;
 
 /**
- * The single changes an event makes, in order, each as the event of its own kind that says it, with this event's envelope
- * (one id, one place in the order): a `teaching.set` is its `lesson.set`, then its criteria, the checklist items it removes
- * and adds, and its questions, as the lines of one change said them before it was one line; any other event is itself.
+ * The single changes a line makes, in order, each as the event of its own kind that says it. A batch is its parts, each
+ * with the batch's device, time and offset: the events as they were made. A `teaching.set` has this event's envelope
+ * (one id, one place in the order): its `lesson.set`, then its criteria, the checklist items it removes and adds, and its
+ * questions, as the lines of one change said them before it was one line. Any other event is itself.
  */
-export function unpack(e: Event): SingleEvent[] {
+export function unpack(e: Line): SingleEvent[] {
+  if (e.kind === "batch") return e.events.flatMap((p) => unpack({ ...p, dev: e.dev, at: e.at, tz: e.tz } as Event));
   if (e.kind !== "teaching.set") return [e];
   const env = { id: e.id, v: e.v, h: e.h, dev: e.dev, at: e.at, tz: e.tz, map: true as const };
   const lesson = e.file;
