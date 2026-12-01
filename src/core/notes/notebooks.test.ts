@@ -4,6 +4,7 @@ import type { SpaceId } from "../ids";
 import { openRecord } from "../record/record";
 import { createNotebooks } from "./notebooks";
 import { createNotesDevice } from "./notes-device";
+import { hashText } from "../record/sha256";
 import { settle } from "../../../tests/support/settle";
 
 async function setup() {
@@ -135,6 +136,15 @@ describe("the window's notebooks", () => {
     held.release();
     await closing;
     expect(await t.device.readStash(t.spaceId)).toEqual({});
+  });
+
+  it("save what an earlier session left before an export reads the notes, even while the notebook is still being read", async () => {
+    const t = await setup();
+    t.device.writeStash(t.spaceId, { space: { text: "# Stoicism\n\nfrom last time", base: hashText("# Stoicism\n\n") } });
+    await t.device.flush();
+    t.notebooks.get(t.spaceId);
+    expect(await t.notebooks.saveAll([t.spaceId])).toEqual([]);
+    expect(t.port.record.text(`spaces/${t.spaceId}/notes/space.md`)).toBe("# Stoicism\n\nfrom last time");
   });
 
   it("let a Space erased here go with its text, unrescued", async () => {

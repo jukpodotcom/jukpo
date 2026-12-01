@@ -98,10 +98,10 @@ export interface Notebook {
   save(key: string): Promise<void>;
   /**
    * The checkpoint (the panel leaving, the window closing, an export): puts every card's draft in the device folder at once,
-   * before anything is waited for (a reload gives no time), then writes each as `save` does. A draft in the device folder stays
-   * there until it is written or the learner drops it, so the next session restores whatever this one did not finish. Answers the
-   * notes whose text is still not written after (changed elsewhere, or a save that failed): what anything that reads the files
-   * now would miss.
+   * before anything is waited for (a reload gives no time), then, after a read under way and what it restores from an earlier
+   * session, writes each as `save` does. A draft in the device folder stays there until it is written or the learner drops it,
+   * so the next session restores whatever this one did not finish. Answers the notes whose text is still not written after
+   * (changed elsewhere, or a save that failed): what anything that reads the files now would miss.
    */
   saveAll(): Promise<Unsaved[]>;
   /** Whether any card has text not yet written (for the window to ask before it goes). */
@@ -434,6 +434,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     saveAll: async () => {
       for (const e of entries.values()) if (e.draft !== null) e.backedUp = true;
       const backedUp = persist();
+      // After a read under way, and what it puts back from an earlier session: those are drafts too.
+      await enqueue(async () => undefined);
       await Promise.all([...entries.keys()].map((k) => notebook.save(k)));
       await backedUp;
       return [...entries.values()].filter((e) => e.draft !== null).map((e) => ({ key: e.card.key, title: e.card.title }));
