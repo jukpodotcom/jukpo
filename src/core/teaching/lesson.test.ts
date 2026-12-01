@@ -6,7 +6,7 @@ import { TASKS } from "../tasks";
 import { tid } from "../testing/testkit";
 import { createTeaching, LESSON_TASK } from ".";
 import { lessonRedo, lessonRequest, readLesson, type LessonInput } from "./lesson";
-import { cardText, lessonReply, sentenceOf } from "./fixtures";
+import { lessonReply, sentenceOf } from "./fixtures";
 
 const K = [tid("k", 1), tid("k", 2), tid("k", 3)];
 const input: LessonInput = { space: { title: "S", kind: "knowledge" }, idea: { title: "Idea", kind: "concept", afterThis: "Do it." }, points: K.map((id, i) => ({ id, text: `Key point ${i + 1}` })) };
@@ -63,17 +63,36 @@ describe("a second try at a lesson's form", () => {
     const refusal = readLesson(reply, input);
     expect(refusal).toBeInstanceOf(Refusal);
     const redo = lessonRedo(input, reply, (refusal as Refusal).reason);
-    expect(redo?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    expect(redo?.messages[1]!.content).toBe(reply);
-    expect(redo?.messages[2]!.content).toContain('"### " heading');
+    expect(redo?.request.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(redo?.request.messages[1]!.content).toBe(reply);
+    expect(redo?.request.messages[2]!.content).toContain('"### " heading');
     expect(lessonRedo(input, reply, null)).toBeNull();
     expect(lessonRedo(input, reply, "The model wrote a lesson card without a heading.")).toBeNull();
+  });
+  it("keeps only the same lesson set out again: never a split, nor a lesson whose content changed", async () => {
+    const port = fakePort({}, { now: 1 });
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const first = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
+    let second = "";
+    port.models.script = (request) => [request.messages.length === 1 ? first : second];
+    const teaching = createTeaching(createModels(port.models, TASKS).asking);
+    const redo = async (reply: string) => ((second = reply), teaching.lesson(input, () => undefined).result);
+
+    await expect(redo(JSON.stringify({ several: [{ title: "A", kind: "concept", afterThis: "A.", points: ["P1"] }, { title: "B", kind: "concept", afterThis: "B.", points: ["P2", "P3"] }] }))).rejects.toThrow();
+    await expect(redo(lessonReply())).rejects.toThrow();
+    const reworded = JSON.parse(first);
+    reworded.points.P2.mustHaves = ["something else"];
+    reworded.cards[0].text = `### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`;
+    await expect(redo(JSON.stringify(reworded))).rejects.toThrow();
+
+    const got = await redo(withFirst(`### Key point 1\n\nCard 1 begins.\n${sentenceOf(1)}`));
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(`### Key point 1\n\nCard 1 begins.\n${sentenceOf(1)}`);
   });
   it("is made once by the lesson call, and a second refusal is final", async () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const asked: number[] = [];
-    let replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), lessonReply()];
+    let replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)];
     port.models.script = (request) => {
       expect(request.task).toBe(LESSON_TASK);
       asked.push(request.messages.length);
@@ -82,7 +101,7 @@ describe("a second try at a lesson's form", () => {
     const teaching = createTeaching(createModels(port.models, TASKS).asking);
     const got = await teaching.lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
-    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`);
 
     asked.length = 0;
     replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`)];
@@ -93,7 +112,7 @@ describe("a second try at a lesson's form", () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const asked: number[] = [];
-    const replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), lessonReply()];
+    const replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)];
     port.models.script = (request) => {
       asked.push(request.messages.length);
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
@@ -102,13 +121,13 @@ describe("a second try at a lesson's form", () => {
     await models.settings.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
     const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
-    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`);
   });
   it("streams the first reply only: a second, which re-sets the same lesson out, is stood for by the first, marked done", async () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const first = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
-    const replies = [[first.slice(0, 200), first.slice(200)], [lessonReply()]];
+    const replies = [[first.slice(0, 200), first.slice(200)], [withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)]];
     port.models.script = () => replies.shift() ?? [];
     const seen: { cards: number; done: boolean; opener: string }[] = [];
     await createTeaching(createModels(port.models, TASKS).asking).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;

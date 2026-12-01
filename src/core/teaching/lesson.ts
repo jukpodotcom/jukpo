@@ -22,7 +22,8 @@
  * - each card set out for reading: it opens with a heading, and its prose is
  *   not mostly paragraphs of one sentence. These two are the only refusals a
  *   second try can mend without writing anything new, so they are checked last
- *   and `lessonRedo` turns them into a request to fix just that;
+ *   and `lessonRedo` turns them into a request to fix just that, whose reader
+ *   keeps only the same lesson set out again (never a split, nor changed content);
  * - for every key point 1 to 4 must-haves and 1 to 3 wrong answers, each wrong
  *   answer with why it is wrong;
  * - for a procedure in a skill Space, a checklist of 1 to 5 items (and none
@@ -273,17 +274,59 @@ export function lessonRequest(input: LessonInput): { system: SystemPrompt; messa
 }
 
 /**
- * The request for a second try at a lesson refused only for how it is set out
- * (`reason` is the refusal's, as the `ModelError` carries it): the first request, the reply, and what to
- * fix. Null for any other refusal, which a second try would not mend.
+ * A second try at a lesson refused only for how it is set out (`reason` is the refusal's, as the `ModelError` carries it):
+ * the request (the first one, the reply, and what to fix) and the reader of its reply. The reader keeps only the first
+ * reply's lesson set out again: never a split, and refused when anything but its cards' headings and line breaks changed.
+ * Null for any other refusal, which a second try would not mend.
  */
-export function lessonRedo(input: LessonInput, reply: string, reason: string | null): { system: SystemPrompt; messages: { role: "user" | "assistant"; content: string }[] } | null {
+export function lessonRedo(input: LessonInput, reply: string, reason: string | null): LessonRedo | null {
   const problem = (Object.keys(FORM) as (keyof typeof FORM)[]).find((k) => k === reason);
-  if (!problem) return null;
+  const before = problem ? readCardsOf(reply, input) : null;
+  if (!problem || !before) return null;
   const first = lessonRequest(input);
   const fix = `That lesson is right but not set out for reading. ${FORM[problem].fix} Reply with the whole lesson again as one JSON object, with only that changed: the same cards, points, checks and "taughtBy" sentences.`;
-  return { system: first.system, messages: [...first.messages, { role: "assistant", content: reply }, { role: "user", content: fix }] };
+  return {
+    request: { system: first.system, messages: [...first.messages, { role: "assistant", content: reply }, { role: "user", content: fix }] },
+    read(text) {
+      const after = readLesson(text, input);
+      if (after instanceof Refusal) return after;
+      if (after.kind !== "lesson") return new Refusal("The model was asked to set a lesson out again but split the idea instead.");
+      return JSON.stringify(content(after)) === JSON.stringify(content(before)) ? after : new Refusal("The model was asked to set a lesson out again but changed what it says.");
+    },
+  };
 }
+
+export interface LessonRedo {
+  readonly request: { system: SystemPrompt; messages: { role: "user" | "assistant"; content: string }[] };
+  /** The second reply as the first reply's lesson, or why not. */
+  read(text: string): LessonWritten | Refusal;
+}
+
+/** A reply's lesson whatever its form, or null for anything else: what a second try at its form must keep. */
+function readCardsOf(text: string, input: LessonInput): LessonWritten | null {
+  const value = asObject(findJson(text));
+  if (!value || value["several"] !== undefined) return null;
+  try {
+    return readCards(value, input, labelled(input.points.map((p) => ({ id: p.id, text: p.text })))).lesson;
+  } catch (e) {
+    if (e instanceof ReplyError) return null;
+    throw e;
+  }
+}
+
+/** What a lesson says, without what a second try may change: its cards' headings and how their words are broken into lines. */
+const content = (lesson: LessonWritten) => ({
+  ...lesson,
+  cards: lesson.cards.map((c) => ({
+    ...c,
+    text: c.text
+      .split("\n")
+      .filter((l) => !/^#{1,6}\s/.test(l.trim()))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  })),
+});
 
 const checklistWanted = (input: Pick<LessonInput, "space" | "idea">): boolean => input.space.kind === "skill" && input.idea.kind === "procedure";
 
@@ -323,7 +366,11 @@ export function readLesson(text: string, input: LessonInput): LessonResult | Ref
   const points = labelled(input.points.map((p) => ({ id: p.id, text: p.text })));
   try {
     if (value["several"] !== undefined && input.again) return new Refusal("The model said this is several ideas, but a lesson written afresh may not split an idea.");
-    return value["several"] !== undefined ? readSplit(value["several"], points) : readCards(value, input, points);
+    if (value["several"] !== undefined) return readSplit(value["several"], points);
+    const { lesson, form } = readCards(value, input, points);
+    // Last, so a second try is asked for only when nothing else is wrong.
+    if (form !== null) return new Refusal(FORM[form].why, form);
+    return lesson;
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
     throw e;
@@ -377,7 +424,8 @@ function readCheck(raw: Record<string, unknown>, on: readonly PointInfo[], text:
   return frame === "predict" && frameFits(frame, question) ? { ...question, frame } : question;
 }
 
-function readCards(value: Record<string, unknown>, input: LessonInput, points: readonly PointInfo[]): LessonWritten {
+/** The lesson a reply writes, and the first way a card of it is not set out for reading (null if none), or a refusal thrown. */
+function readCards(value: Record<string, unknown>, input: LessonInput, points: readonly PointInfo[]): { lesson: LessonWritten; form: keyof typeof FORM | null } {
   const expected = OPENER[input.idea.kind];
   const opener = asObject(value["opener"]);
   const openerText = cleaned(opener?.["text"], 4000);
@@ -451,7 +499,5 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
     checklist = strings(value["checklist"], 200, MAX_CHECKLIST);
     if (checklist.length === 0) throw new ReplyError("The model wrote no checklist for a procedure that is practiced outside the app.");
   }
-  // Last, so a second try is asked for only when nothing else is wrong.
-  if (form !== null) throw new ReplyError(FORM[form].why, form);
-  return { kind: "lesson", opener: { kind: expected, text: openerText }, cards, criteria, checklist, checks };
+  return { lesson: { kind: "lesson", opener: { kind: expected, text: openerText }, cards, criteria, checklist, checks }, form };
 }
