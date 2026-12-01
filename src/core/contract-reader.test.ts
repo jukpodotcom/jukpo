@@ -329,11 +329,22 @@ describe("area.redraft: at most two for each refused idea", () => {
     const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
     const screened = screenIdeas(ideas(idea("Kept"), big("Too big")));
     expect(typeof screened).not.toBe("string");
-    const replacements = screenReplacements(ideas(...[1, 2, 3, 4, 5].map((n) => idea(`Half ${n}`))));
+    const replacements = screenReplacements(ideas(...[1, 2, 3, 4, 5].map((n) => idea(`Half ${n}`, { replaces: "Too big" }))));
     expect(typeof replacements).not.toBe("string");
     const got = finishIdeas(screened as never, replacements as never);
     expect(typeof got).not.toBe("string");
     expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual(["Kept", "Half 1", "Half 2"]);
+  });
+});
+
+describe("area.redraft: each replacement names the refused idea it replaces", () => {
+  it("is stated, and finishIdeas puts each where the idea it names stood, using none that names no refused idea", () => {
+    expect(TASKS.info("area.redraft").prompt.contract).toContain('"replaces": the title of the refused idea it replaces');
+    const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
+    const screened = screenIdeas(ideas(big("First"), idea("Kept"), big("Last")));
+    const replacements = screenReplacements(ideas(idea("Last part", { replaces: "Last" }), idea("Nameless"), idea("First part", { replaces: "first" })));
+    const got = finishIdeas(screened as never, replacements as never);
+    expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual(["First part", "Kept", "Last part"]);
   });
 });
 

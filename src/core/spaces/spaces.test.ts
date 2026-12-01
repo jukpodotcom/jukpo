@@ -798,7 +798,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
 
   it("refused ideas are redrafted once before anything is written; an area with nothing left writes nothing", async () => {
     const broad = idea("Broad", { keyPoints: ["1", "2", "3", "4", "5"] });
-    const w = await world((task) => (task === "area.redraft" ? [JSON.stringify({ ideas: [idea("Narrower")] })] : task === "area.open" ? [JSON.stringify({ ideas: [idea("A"), idea("B"), broad] })] : ['{"bridges":[]}']));
+    const w = await world((task) => (task === "area.redraft" ? [JSON.stringify({ ideas: [idea("Narrower", { replaces: "Broad" })] })] : task === "area.open" ? [JSON.stringify({ ideas: [idea("A"), idea("B"), broad] })] : ['{"bridges":[]}']));
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
     const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
     await w.work.openArea(id, area);

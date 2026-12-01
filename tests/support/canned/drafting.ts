@@ -15,7 +15,7 @@ export const BIG_AREA = JSON.stringify({
 
 /** Three ideas, one of them with five key points: refused, then redrafted by `REFUSED_REDRAFT`. */
 export const REFUSED_FIRST = JSON.stringify({ ideas: [idea("Light intensity"), idea("Carbon dioxide level"), idea("Everything at once", { keyPoints: ["1", "2", "3", "4", "5"] })] });
-export const REFUSED_REDRAFT = JSON.stringify({ ideas: [idea("Temperature")] });
+export const REFUSED_REDRAFT = JSON.stringify({ ideas: [idea("Temperature", { replaces: "Everything at once" })] });
 
 /** The ideas of the area a learner adds in the tests. */
 export const LEAF_AREA = JSON.stringify({ name: "Leaf structure", ideas: [idea("Leaf layers", { keyPoints: ["The epidermis covers the leaf", "The mesophyll holds the chloroplasts"] }), idea("Stomata", { keyPoints: ["They let gases in and out", "Guard cells open and close them"], buildsOn: ["Leaf layers"] })] });
