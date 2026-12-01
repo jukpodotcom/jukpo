@@ -14,8 +14,8 @@ export function ConnectModel({ onGo, testId, stacked }: { onGo?(): void; testId?
   const ws = useWorkspace();
   const open = () => {
     onGo?.();
-    ws.setSettingsSection("model");
-    ws.go({ page: "settings" });
+    ws.navigation.setSettingsSection("model");
+    ws.navigation.go({ page: "settings" });
   };
   if (stacked)
     return (

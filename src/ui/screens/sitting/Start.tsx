@@ -24,7 +24,7 @@ export function Start({ space }: { space: SpaceId }) {
   // It is the same three lines (eyebrow, sentence, buttons) as the real row, so it is the same height.
   if (chosen === undefined) return <div aria-hidden data-testid="start-placeholder" className={`invisible ${ROW}`}><p className="text-eyebrow">&nbsp;</p><p className="text-body">&nbsp;</p><div className="mt-3"><Button>&nbsp;</Button></div></div>;
   if (!chosen) return null;
-  const start = (intent: Intent) => void ws.startSitting({ space: chosen.space, intent });
+  const start = (intent: Intent) => void ws.navigation.startSitting({ space: chosen.space, intent });
   const offer = startOffer(chosen);
   return (
     <section aria-label="Start" data-testid="start" className={ROW}>

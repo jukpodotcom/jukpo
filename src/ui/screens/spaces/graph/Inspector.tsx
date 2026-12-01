@@ -93,7 +93,7 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
             {bridges.map((b) => (
               <li key={b.id} data-bridge={b.id} data-state={b.state} className="rounded-row border border-line bg-recessed p-2.5">
                 <div>
-                  <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
+                  <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.navigation.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
                     {b.other.title}
                   </button>
                   <span className="text-faint"> — in {b.other.spaceTitle}</span>

@@ -72,7 +72,7 @@ export function useWaysOut(): { readonly inSitting: boolean; toHead(): void; toS
     inSitting: false,
     toHead: () => void ws.study.toHead(),
     toSpace: () => {
-      if (session) ws.go({ page: "space", space: session.space });
+      if (session) ws.navigation.go({ page: "space", space: session.space });
     },
   };
 }

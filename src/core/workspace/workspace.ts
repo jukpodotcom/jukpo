@@ -3,17 +3,18 @@
  * wires the rest), its published snapshot (state), the record's reading the
  * window shows and reading it again (listing), the device files the window
  * remembers (device-writes), the sidebar as the window keeps it (sidebar), the
- * Archive and its Undo (archive), the route and where it goes when its Space is
- * gone (route), where the learner was in each Space this session (places), and
- * where the window finds itself again at launch (reopen). The window always
- * starts on Home.
+ * Archive and its Undo (archive), moving the window and the sessions a page is
+ * (navigation), the route and where it goes when its Space is gone (route),
+ * where the learner was in each Space this session (places), and where the
+ * window finds itself again at launch (reopen). The window always starts on
+ * Home.
  *
  * The workspace: what the window shows and every change the learner can make
  * to it, as one store the UI subscribes to. The core is the source of truth;
  * the UI keeps no copy of it.
  *
  * How state flows: a person does something in the window; the UI calls one
- * intent on the object that owns it (`sidebar.drop`, `archive.undo`, `go`…);
+ * intent on the object that owns it (`navigation.go`, `sidebar.drop`, `archive.undo`…);
  * the intent changes the record or the device folder through the port; the
  * workspace replaces its snapshot with a new object and tells its subscribers;
  * the UI reads `snapshot()` (React: `useSyncExternalStore`) and draws it. There
@@ -64,7 +65,6 @@ import { forgetSpaceDrafts } from "../grading";
 import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
-import { createPlaces, landing, type Place } from "./places";
 import { dayOf } from "../record/calendar";
 import type { ActivityDay, HistoryEntry } from "../record/history";
 import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
@@ -74,23 +74,24 @@ import { createTeaching } from "../teaching";
 import { createGrader } from "../study/grader";
 import { createSplits, type Offer, type SplitsApi } from "../spaces/splits";
 import { createStudy, type Study } from "../study/study";
-import { createSittings, type BeginOptions, type Sittings } from "../study/sittings";
+import { createSittings, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
 import type { BridgeChange, SpaceChange } from "../types";
-import { ideaIn, type SpaceState } from "../record/replay";
+import type { SpaceState } from "../record/replay";
 import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
 import type { BridgeId, EventId, IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { BridgeView, Reading, SpaceBridge, SpaceEntry } from "../record/record";
 import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
-import { spaceIn, type Route, type SettingsSection } from "./route";
-import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
+import { spaceIn } from "./route";
+import { searchItems, type SearchItem } from "../spaces/search";
 import { orderSpaces } from "../sidebar/order";
 import { DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows } from "../sidebar/store";
 import type { Port } from "../port";
 import { archivedOf, createArchive, type Archive } from "./archive";
 import { createDeviceWrites } from "./device-writes";
+import { createNavigation, type Navigation } from "./navigation";
 import { createSidebar, type SidebarEdits } from "./sidebar";
 import { createListing, type Shown } from "./listing";
 import { createWindowState, type Parts, type Snapshot } from "./state";
@@ -144,10 +145,8 @@ export interface Workspace {
   start(): Promise<void>;
   refresh(): Promise<void>;
 
-  go(route: Route): void;
-  setSettingsSection(section: SettingsSection): void;
-  /** Goes to what a search result is, and unfolds its Space's folder; a note opens on All notes. */
-  open(target: SearchTarget): void;
+  /** Going somewhere (a page, a search result, a due note's recall, Start) and what that opens and ends: see navigation.ts. */
+  readonly navigation: Navigation;
   /** Every Space, area and idea, in the sidebar's order; read when the search opens. */
   searchIndex(): Promise<SearchItem[]>;
   /** The notes with text, read when the search opens and after `searchIndex` (reading them takes longer, so the rest is not kept waiting). */
@@ -163,8 +162,6 @@ export interface Workspace {
   readonly study: Study;
   /** The sitting under way, if there is one: see sittings.ts. */
   readonly sittings: Sittings;
-  /** Start: begins a visit for `options.intent` (Both if not said), in `options.space`, else the Space that intent is best served in, and goes to it; a notice if nothing is there to do. */
-  startSitting(options: BeginOptions): Promise<void>;
   /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
   readonly tutor: Tutor;
   /** A Space as its page shows it, read now; null while the record is not open. */
@@ -186,8 +183,6 @@ export interface Workspace {
   readNotesPage(): Promise<NotesPageRead | null>;
   /** All notes' first-visit line is dismissed, for good on this device. */
   dismissNotesPageHint(): void;
-  /** "Start the recall" on a due note: the idea's page, at practice (its key points that are ready come first). */
-  recall(space: SpaceId, idea: IdeaId): Promise<void>;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
   flushNotes(): Promise<void>;
   /** A Space's notebook (its notes panel's state), made when first asked for and kept while the window lives and the Space does. */
@@ -326,7 +321,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     state: win,
     listing,
     rules: () => rules,
-    go: (route) => go(route),
+    go: (route) => navigator.navigation.go(route),
     forgetDrafts,
     async erased(going) {
       await notebooks.discard(going);
@@ -370,6 +365,19 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   };
   tutor.subscribe(showTutor);
   study.subscribe(showTutor);
+  const navigator = createNavigation({
+    state: win,
+    record: () => listing.record(),
+    sidebar,
+    work: spaceWork,
+    study,
+    sittings,
+    // The lesson work learns which Space is now on screen, and which was, and a tutor's reply off screen stops being read.
+    moved(from) {
+      lessonWork.opened(spaceIn(win.snapshot().route), spaceIn(from));
+      showTutor();
+    },
+  });
   let starting: Promise<void> | null = null;
 
   /** The rest of the snapshot for these parts: the Spaces sorted, the rows drawn, the Archive listed. */
@@ -380,40 +388,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The learner's day at `at`: "2026-11-22". */
   const dayAt = (at: number): string => dayOf(at, port.clock.utcOffset(at));
-
-  // ---- where the learner was in each Space (places.ts): kept as the page, the idea session and the sitting change, for this session only.
-  const places = createPlaces();
-  const keepPlace = (): void => places.keep(win.snapshot().route, study.state(), sittings.state());
-  /** Every move, counted: going into a Space lands on its place only if the learner has not gone elsewhere meanwhile. */
-  let moves = 0;
-
-  /**
-   * Going into a Space that has a place: there, once it is known that the idea is still in the Space; its page when it is not, or
-   * when the question it was on is gone or answered, or nothing is left to sit. The window stays where it is meanwhile.
-   */
-  async function enter(space: SpaceId, place: Place): Promise<void> {
-    const move = moves;
-    const still = () => moves === move;
-    // A Space that cannot be read has no idea to keep a place in: the route falls back as if it were gone.
-    const record = listing.record();
-    const st = place.kind === "idea" && record ? await record.space(space).state().catch(() => null) : null;
-    if (!still()) return;
-    const on = { page: "space", space } as const;
-    const to = landing(space, place, (idea) => (st && st.status === "live" ? ideaIn(st, idea) !== undefined : false));
-    if (to.kind === "sitting") {
-      // As Start does, but not taken to the sitting's page after the learner moved: then it is let go at once.
-      const started = await sittings.begin({ space, intent: to.intent }, (at) => (still() ? visit({ page: "sitting", space: at }) : void sittings.leave()));
-      if (still() && !(started && sittings.state())) visit(on);
-      return;
-    }
-    visit(to.route);
-    if (!to.step) return;
-    const here = moves;
-    await opening;
-    if (moves !== here) return;
-    const shown = to.step.kind === "card" ? (await study.continueLesson(), true) : await study.resume(to.step.question);
-    if (!shown && moves === here) visit(on);
-  }
 
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
   const searchOrder = (): SpaceEntry[] => inSidebarOrder(win.snapshot().spaces, win.snapshot().sidebar);
@@ -439,10 +413,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (on) lessonWork.recordChanged(on);
       void study.recordChanged();
     }
-    if (!recovered) return;
-    moved(from);
-    if (sittings.state()) void sittings.leave();
-    if (study.state()) void study.leave();
+    if (recovered) navigator.recovered(from);
   }
 
   /**
@@ -489,8 +460,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     await Promise.all([notebooks.flush(), archiving.archive.commit()]);
     await writes.settled();
   });
-  study.subscribe(keepPlace);
-  sittings.subscribe(keepPlace);
 
   function setNotesOpen(open: boolean): void {
     if (win.snapshot().notesOpen === open) return;
@@ -503,88 +472,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (win.snapshot().notesWidth === notesWidth) return;
     win.set({ notesWidth });
     notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
-  }
-
-  /**
-   * The request the New space page is making, and the move at which the learner was last on the page showing it: when they asked,
-   * or came back to its sketch or question. A fresh page (any other opening) is not that request's, so it drops it. Null: none.
-   */
-  let newSpaceRequest: { at: number } | null = null;
-
-  /**
-   * A learner still on the New space page lands on the new Space; one who went elsewhere finds it in the sidebar. Asked now, as
-   * the Space is ready: the page was shown when it was saved (`here`), it is still this request's page, and the learner has not
-   * moved since they were last on it, so a move made while it was being saved or listed (or one still being made, into a Space
-   * read first), or a fresh page opened meanwhile, wins.
-   */
-  async function landed(make: () => Promise<{ id: SpaceId; here: boolean } | null>) {
-    // A page already sketching refuses a second request: the one under way keeps its landing.
-    if (spaceWork.state().newSpace.stage === "sketch") return make();
-    const mine = { at: moves };
-    newSpaceRequest = mine;
-    const made = await make();
-    const stays = newSpaceRequest === mine && moves === mine.at;
-    if (newSpaceRequest === mine) newSpaceRequest = null;
-    if (made?.here && stays) go({ page: "space", space: made.id });
-    return made;
-  }
-
-  /** The New space page opened: back on the request under way (its sketch or question), or a fresh page that is no request's. */
-  function openNewSpace(): void {
-    const stage = spaceWork.state().newSpace.stage;
-    spaceWork.openNewSpace();
-    if (newSpaceRequest && (stage === "sketch" || stage === "ask")) newSpaceRequest.at = moves;
-    else newSpaceRequest = null;
-  }
-
-  /** The sitting's page opens as soon as the sitting is under way: its first step (a lesson being written, say) is waited for there. */
-  async function startSitting(options: BeginOptions): Promise<void> {
-    win.set({ notice: null });
-    const started = await sittings.begin(options, (space) => go({ page: "sitting", space }));
-    if (!started) win.set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
-  }
-
-  /**
-   * Whatever moved the window (a visit, or sync recovering it to Home), once the route is published: the lesson work learns which Space is
-   * now on screen, and which was, and a tutor's reply off screen stops being read. Every route change runs it, so none can skip one.
-   */
-  function moved(from: Route): void {
-    lessonWork.opened(spaceIn(win.snapshot().route), spaceIn(from));
-    showTutor();
-  }
-
-  /** The idea session being opened by the last visit, for an entry that goes on from it. */
-  let opening: Promise<void> = Promise.resolve();
-
-  /** Where the learner asked to go; going into a Space from outside it returns to where they were in it (places.ts). */
-  function go(route: Route): void {
-    const place = places.entering(route, win.snapshot().route);
-    if (place && route.page === "space") {
-      moves++;
-      void enter(route.space, place);
-    } else visit(route);
-  }
-
-  /** Shows `route`, as it is. */
-  function visit(route: Route): void {
-    const from = win.snapshot().route;
-    moves++;
-    // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
-    if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
-    // A Space made before it had a big picture (or whose model was away, or whose first try failed) is given one, once, without the learner
-    // waiting: prepared ahead, since opening the page asks for nothing.
-    if (route.page === "space") void spaceWork.prepareOverview(route.space);
-    const opened = spaceIn(route);
-    // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
-    if (route.page !== "sitting" && sittings.state()) void sittings.leave();
-    // An idea's page is a session: opened on entering it and ended on leaving it.
-    // Never rejects (an intent's failure is the session's `error`); the catch only keeps `opening` from throwing.
-    if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
-    else if (route.page !== "sitting" && study.state()) void study.leave();
-    sidebar.reveal(opened, { route, editing: null });
-    // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
-    moved(from);
-    keepPlace();
   }
 
   return {
@@ -607,19 +494,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       }
     },
 
-    go,
-    setSettingsSection(settingsSection) {
-      win.set({ settingsSection });
-    },
-    open(target) {
-      if (target.note !== undefined) {
-        // Shown on All notes (which shows it as the learner's choice); its Space's folder unfolds as for any result.
-        sidebar.reveal(target.space);
-        go({ page: "notes", open: { space: target.space, note: target.note } });
-        return;
-      }
-      go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
-    },
+    navigation: navigator.navigation,
     async searchIndex() {
       const pass = await listing.reading();
       if (!pass) return [];
@@ -638,14 +513,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     splits,
     study,
     sittings,
-    startSitting,
     tutor,
-    work: {
-      ...spaceWork,
-      openNewSpace,
-      startNewSpace: () => landed(() => spaceWork.startNewSpace()),
-      answerQuestion: (answer) => landed(() => spaceWork.answerQuestion(answer)),
-    },
+    work: navigator.work,
     async readSpace(id) {
       const record = listing.record();
       if (!record) return null;
@@ -742,12 +611,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!win.snapshot().notesPageHint) return;
       win.set({ notesPageHint: false });
       notesDevice.update((d) => ({ ...d, pageHintDismissed: true }));
-    },
-    async recall(space, idea) {
-      visit({ page: "idea", space, idea });
-      const here = moves;
-      await opening;
-      if (moves === here) await study.practice();
     },
     async setBridge(bridge, change) {
       await listing.act((r) => r.setBridge(bridge, change));

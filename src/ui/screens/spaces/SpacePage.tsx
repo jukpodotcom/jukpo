@@ -80,7 +80,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   useEffect(() => {
     if (!view || restored.current) return;
     restored.current = true;
-    if (left.idea && ideaIn(view.state, left.idea) !== undefined) ws.go({ page: "space", space: id, idea: left.idea as IdeaId });
+    if (left.idea && ideaIn(view.state, left.idea) !== undefined) ws.navigation.go({ page: "space", space: id, idea: left.idea as IdeaId });
   }, [view, ws, id, left]);
 
   // The page scrolls back to where it was when it shows: on opening (`left.scroll` is null when the route names an idea or
@@ -98,7 +98,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   const select = (idea: IdeaId | null) => {
     if (!idea) ws.spaceViews.set(id, { idea: null });
-    ws.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
+    ws.navigation.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
   };
   const next = view ? nextOf(view.state, view.learning) : null;
   const tint = colourVar(colour);
@@ -113,7 +113,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { restoreTo.current = top.current; setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { restoreTo.current = top.current; setGraph(false); ws.navigation.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
@@ -162,7 +162,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
               {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
             </p>
           </div>
-          <Button variant="secondary" onClick={() => ws.go({ page: "idea", space: id, idea: picked.idea.id })}>Open idea</Button>
+          <Button variant="secondary" onClick={() => ws.navigation.go({ page: "idea", space: id, idea: picked.idea.id })}>Open idea</Button>
         </div>
       )}
       <header className="flex items-center gap-3.5">
@@ -231,20 +231,20 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           {view.state.areas.length === 0 ? <DraftAreas id={id} /> : <MiniGraph view={view} onExpand={() => setGraph(true)} />}
           {view.state.areas.length > 0 && <Start space={id} />}
           <Offers space={id} view={view} />
-          {view.state.areas.length > 0 && <Continue view={view} onOpen={(idea) => ws.go({ page: "idea", space: id, idea })} />}
-          {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => ws.go({ page: "idea", space: id, idea: idea as IdeaId })} />}
+          {view.state.areas.length > 0 && <Continue view={view} onOpen={(idea) => ws.navigation.go({ page: "idea", space: id, idea })} />}
+          {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => ws.navigation.go({ page: "idea", space: id, idea: idea as IdeaId })} />}
           <section className="flex flex-col gap-2.5">
             <Eyebrow
               colour={tint}
               action={
-                <Button variant="quiet" onClick={() => ws.go(historyRoute(id))}>
+                <Button variant="quiet" onClick={() => ws.navigation.go(historyRoute(id))}>
                   {HISTORY.showAll}
                 </Button>
               }
             >
               Activity · this space
             </Eyebrow>
-            <ActivityGrid days={activity ?? []} today={localToday()} colour={tint} label="This Space's answers and changes over the last 52 weeks: pick a day to see it in History" onPick={(day) => ws.go(historyRoute(id, day))} />
+            <ActivityGrid days={activity ?? []} today={localToday()} colour={tint} label="This Space's answers and changes over the last 52 weeks: pick a day to see it in History" onPick={(day) => ws.navigation.go(historyRoute(id, day))} />
           </section>
         </>
       )}
@@ -277,7 +277,7 @@ function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, aside
       aside={aside}
     >
       <div className="min-h-0 flex-1">
-        <SpaceGraph kept={ws.spaceViews.get(id).camera} onCamera={(camera) => ws.spaceViews.set(id, { camera })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area, idea })} />
+        <SpaceGraph kept={ws.spaceViews.get(id).camera} onCamera={(camera) => ws.spaceViews.set(id, { camera })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.navigation.go({ page: "space", space: id, area, idea })} />
       </div>
       {dialogs}
     </Frame>

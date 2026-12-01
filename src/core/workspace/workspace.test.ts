@@ -65,7 +65,7 @@ describe("starting", () => {
     const port = fakePort({ "jukpo-record.json": "{ torn" });
     const { w } = await started(port);
     expect(w.snapshot()).toMatchObject({ status: "failed", problem: "jukpo-record.json does not parse; it was left alone" });
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
     w.setAppearance({ theme: "dark" });
     expect(w.snapshot().route.page).toBe("settings");
     await settle();
@@ -101,7 +101,7 @@ describe("Spaces", () => {
     w.work.setGoal("Chemistry");
     const made = w.work.startNewSpace();
     w.work.closeNewSpace();
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
     expect(await made).toMatchObject({ here: false });
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().route).toEqual({ page: "settings" });
@@ -115,7 +115,7 @@ describe("Spaces", () => {
     w.subscribe(() => {
       if (moved || w.snapshot().spaces.length === 0) return;
       moved = true;
-      w.go({ page: "settings" });
+      w.navigation.go({ page: "settings" });
     });
     expect(await w.work.startNewSpace()).not.toBeNull();
     expect(moved).toBe(true);
@@ -129,7 +129,7 @@ describe("Spaces", () => {
     w.subscribe(() => {
       if (moved || w.snapshot().spaces.length === 0) return;
       moved = true;
-      w.go({ page: "settings" });
+      w.navigation.go({ page: "settings" });
       w.work.openNewSpace();
     });
     expect(await w.work.startNewSpace()).not.toBeNull();
@@ -142,7 +142,7 @@ describe("Spaces", () => {
     w.work.openNewSpace();
     w.work.setGoal("Chemistry");
     const made = w.work.startNewSpace();
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
     w.work.openNewSpace();
     const id = (await made)!.id;
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
@@ -317,8 +317,8 @@ describe("a move that failed at the start", () => {
     expect(w.snapshot()).toMatchObject({ status: "loading", moveNotice: "The record was not moved" });
     // What Home's Open Storage does.
     w.dismissMoveNotice();
-    w.setSettingsSection("storage");
-    w.go({ page: "settings" });
+    w.navigation.setSettingsSection("storage");
+    w.navigation.go({ page: "settings" });
     open();
     await starting;
     expect(w.snapshot()).toMatchObject({ status: "ready", route: { page: "settings" }, settingsSection: "storage", moveNotice: null });
@@ -329,10 +329,10 @@ describe("going somewhere", () => {
   it("Settings remembers its section while the window is open", async () => {
     const { w } = await started();
     expect(w.snapshot().settingsSection).toBe("appearance");
-    w.go({ page: "settings" });
-    w.setSettingsSection("storage");
-    w.go({ page: "home" });
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "settings" });
+    w.navigation.setSettingsSection("storage");
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "settings" });
     expect(w.snapshot().settingsSection).toBe("storage");
   });
   it("opening a Space unfolds its folder; opening what is already open writes nothing", async () => {
@@ -342,14 +342,14 @@ describe("going somewhere", () => {
     const f = w.snapshot().sidebar.folders.folders[0]!.id;
     w.sidebar.toggleFolder(f);
     expect(rowNames(w)).toEqual(["[Science (closed)]"]);
-    w.go({ page: "home" });
-    w.open({ space: id });
+    w.navigation.go({ page: "home" });
+    w.navigation.open({ space: id });
     expect(rowNames(w)).toEqual(["[Science]", "  Chem"]);
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
     await settle();
     const written = (await port.device.stat("sidebar.json"))!.modified;
     port.time.now += 60_000;
-    w.open({ space: id });
+    w.navigation.open({ space: id });
     await settle();
     expect((await port.device.stat("sidebar.json"))!.modified).toBe(written);
   });
@@ -375,7 +375,7 @@ describe("going somewhere", () => {
     const port = fakePort();
     const { w } = await started(port);
     const id = await named(w, "Chem");
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited long enough.
     const waiting = tid("s", "waiting");
     const area = ev({ kind: "area.create", area: tid("a", "w"), space: waiting, pos: "i", title: "Left", afterThis: "", by: "learner" });
@@ -455,7 +455,7 @@ describe("going somewhere", () => {
     hidden = false;
     await w.refresh();
     expect(titles(w)).toContain("Physics");
-    w.go({ page: "space", space: synced });
+    w.navigation.go({ page: "space", space: synced });
     open();
     await first;
     expect(w.snapshot().route).toEqual({ page: "space", space: synced });
@@ -525,12 +525,12 @@ describe("a lesson the learner started finishes wherever they go", () => {
       it(`Start the lesson, then ${place}, Prepare ahead ${prepareAhead ? "on" : "off"}: the lesson and its questions are there on return, written once`, async () => {
         const t = await held(prepareAhead);
         const [one] = t.ideas;
-        t.w.go({ page: "idea", space: t.id, idea: one });
+        t.w.navigation.go({ page: "idea", space: t.id, idea: one });
         await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
         void t.w.study.continueLesson();
         await until(() => lessonsOf(t.port, "One") === 1);
         expect(lessonsOf(t.port, "One")).toBe(1);
-        t.w.go(to(t) as never);
+        t.w.navigation.go(to(t) as never);
         await settle();
         await t.release();
         await t.w.lessons.idle();
@@ -541,7 +541,7 @@ describe("a lesson the learner started finishes wherever they go", () => {
         expect(banksOf(t.port, "One")).toBe(1);
         expect(t.stops).toEqual([]);
         // Back on it: the lesson is there to read, and nothing is asked again.
-        t.w.go({ page: "idea", space: t.id, idea: one });
+        t.w.navigation.go({ page: "idea", space: t.id, idea: one });
         await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
         expect(t.w.lessons.lessonState(one)?.phase ?? "ready").toBe("ready");
         expect(lessonsOf(t.port, "One")).toBe(1);
@@ -552,11 +552,11 @@ describe("a lesson the learner started finishes wherever they go", () => {
   it("archiving the Space stops the lesson it was writing, and nothing is written", async () => {
     const t = await held(true);
     const [one] = t.ideas;
-    t.w.go({ page: "idea", space: t.id, idea: one });
+    t.w.navigation.go({ page: "idea", space: t.id, idea: one });
     await until(() => t.w.study.state()?.step.kind === "head");
     void t.w.study.continueLesson();
     await until(() => lessonsOf(t.port, "One") === 1);
-    t.w.go({ page: "home" });
+    t.w.navigation.go({ page: "home" });
     await t.r.archiveSpace(t.id);
     await t.w.refresh();
     await until(() => t.stops.includes("idea.lesson"));
@@ -585,7 +585,7 @@ describe("notes", () => {
   async function tutorReply(t: Awaited<ReturnType<typeof withNotes>>) {
     const script = t.port.models.script;
     t.port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
-    t.w.go({ page: "idea", space: t.id, idea: t.idea as never });
+    t.w.navigation.go({ page: "idea", space: t.id, idea: t.idea as never });
     await until(() => t.w.study.state()?.step.kind === "head");
     await t.w.tutor.explain(t.id, t.idea as never);
   }
@@ -670,9 +670,9 @@ describe("notes", () => {
   it("choosing a note result opens it on All notes, leaving the panel as it was", async () => {
     const { w, id, idea } = await withNotes();
     await w.addNote(id, idea);
-    w.go({ page: "home" });
+    w.navigation.go({ page: "home" });
     w.setNotesOpen(false);
-    w.open({ space: id, note: idea });
+    w.navigation.open({ space: id, note: idea });
     expect(w.snapshot()).toMatchObject({ route: { page: "notes", open: { space: id, note: idea } }, notesOpen: false });
   });
 
@@ -720,7 +720,7 @@ describe("notes", () => {
 
   it("Start the recall opens the idea's page at practice", async () => {
     const { w, id, idea } = await withNotes();
-    await w.recall(id, idea);
+    await w.navigation.recall(id, idea);
     expect(w.snapshot().route).toEqual({ page: "idea", space: id, idea });
   });
 
@@ -852,11 +852,11 @@ describe("the big picture of a Space that has none", () => {
     await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
     able = true;
-    w.go({ page: "space", space: id });
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     for (let i = 0; i < 20; i++) await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     for (let i = 0; i < 5; i++) await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
     expect(typeof w.work.ensureOverview).toBe("function");
@@ -895,7 +895,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     await w.lessons.idle();
     // A Space not opened this session has no background work.
     expect(rewritten(port)).toBe(1);
-    w.go({ page: "space", space: o.sid });
+    w.navigation.go({ page: "space", space: o.sid });
     await until(() => rewritten(port) === 2);
     expect(rewritten(port)).toBe(2);
     await w.lessons.idle();
@@ -907,7 +907,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     const o = await owed(port);
     const w = createWorkspace(port);
     await w.start();
-    w.go({ page: "space", space: o.sid });
+    w.navigation.go({ page: "space", space: o.sid });
     await w.lessons.idle();
     await settle();
     const before = port.models.requests.length;
@@ -933,7 +933,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     await w.start();
     await w.lessons.idle();
     expect(port.models.requests.filter((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"'))).toHaveLength(0);
-    w.go({ page: "space", space: o.sid });
+    w.navigation.go({ page: "space", space: o.sid });
     await until(() => port.models.requests.some((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')));
     await w.lessons.idle();
     expect((await o.space.state()).areas[0]!.ideas.find((i) => i.title === "Next")!.lesson).not.toBeNull();
@@ -967,7 +967,7 @@ describe("starting a sitting", () => {
 
   it("opens the sitting's page before its first lesson is written: the sitting shows the lesson being written", async () => {
     const { w, id, writing, release } = await heldLesson();
-    const start = w.startSitting({ space: id });
+    const start = w.navigation.startSitting({ space: id });
     await writing;
     try {
       expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
@@ -981,31 +981,31 @@ describe("starting a sitting", () => {
 
   it("a sitting left is started again when its Space is entered from outside, its page opened before its first lesson is written", async () => {
     const { w, id, writing, release } = await heldLesson();
-    const start = w.startSitting({ space: id });
+    const start = w.navigation.startSitting({ space: id });
     await writing;
-    w.go({ page: "home" });
+    w.navigation.go({ page: "home" });
     await start;
     expect(w.sittings.state()).toBeNull();
     // A new sitting asks for its lesson again, held as the first was.
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     await until(() => w.snapshot().route.page === "sitting");
     expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
     expect(w.sittings.state()?.space).toBe(id);
     release();
     // From inside the Space its own page is one click away, and then it is the place.
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
-    w.go({ page: "home" });
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "space", space: id });
     await settle();
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
   });
 
   it("a Start the learner left while it was being planned does not take them back to it", async () => {
     const { w, id, writing, release } = await heldLesson();
-    const start = w.startSitting({ space: id });
+    const start = w.navigation.startSitting({ space: id });
     await writing;
-    w.go({ page: "home" });
+    w.navigation.go({ page: "home" });
     release();
     await start;
     expect(w.snapshot().route).toEqual({ page: "home" });
@@ -1029,18 +1029,18 @@ describe("where the learner was in each Space", () => {
   }
   it("going into a Space from Home or another Space returns to the idea it was on; from inside, the Space's page is one click away", async () => {
     const { w, a, b, one } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
-    w.go({ page: "space", space: b });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "space", space: b });
     expect(w.snapshot().route).toEqual({ page: "space", space: b });
-    w.go({ page: "space", space: a });
+    w.navigation.go({ page: "space", space: a });
     await until(() => w.snapshot().route.page === "idea");
     expect(w.snapshot().route).toEqual({ page: "idea", space: a, idea: one });
     // The breadcrumb: the Space's own page, which is then where the learner was.
-    w.go({ page: "space", space: a });
+    w.navigation.go({ page: "space", space: a });
     expect(w.snapshot().route).toEqual({ page: "space", space: a });
-    w.go({ page: "home" });
-    w.open({ space: a });
+    w.navigation.go({ page: "home" });
+    w.navigation.open({ space: a });
     await settle();
     expect(w.snapshot().route).toEqual({ page: "space", space: a });
     await w.lessons.idle();
@@ -1048,20 +1048,20 @@ describe("where the learner was in each Space", () => {
 
   it("a search result that names an idea goes to it, not to where the learner was", async () => {
     const { w, a, one, two } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
-    w.open({ space: a, idea: two });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
+    w.navigation.open({ space: a, idea: two });
     expect(w.snapshot().route).toEqual({ page: "space", space: a, idea: two });
     await w.lessons.idle();
   });
 
   it("an idea that is gone by the time its Space is entered again lands on the Space's page", async () => {
     const { w, r, a, one } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
     await r.space(a).remove(one);
     await w.refresh();
-    w.go({ page: "space", space: a });
+    w.navigation.go({ page: "space", space: a });
     await until(() => w.snapshot().route.page !== "home");
     expect(w.snapshot().route).toEqual({ page: "space", space: a });
     await w.lessons.idle();
@@ -1069,10 +1069,10 @@ describe("where the learner was in each Space", () => {
 
   it("a learner who goes somewhere else while the Space is being entered stays there", async () => {
     const { w, a, one } = await twoSpaces();
-    w.go({ page: "idea", space: a, idea: one });
-    w.go({ page: "home" });
-    w.go({ page: "space", space: a });
-    w.go({ page: "settings" });
+    w.navigation.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "home" });
+    w.navigation.go({ page: "space", space: a });
+    w.navigation.go({ page: "settings" });
     await settle();
     await w.lessons.idle();
     expect(w.snapshot().route).toEqual({ page: "settings" });
@@ -1081,12 +1081,12 @@ describe("where the learner was in each Space", () => {
   it("a restart is a fresh session: the window starts on Home, and a Space opens on its page", async () => {
     const port = fakePort();
     const { w, a, one } = await twoSpaces(port);
-    w.go({ page: "idea", space: a, idea: one });
+    w.navigation.go({ page: "idea", space: a, idea: one });
     await w.lessons.idle();
     const again = createWorkspace(port);
     await again.start();
     expect(again.snapshot().route).toEqual({ page: "home" });
-    again.go({ page: "space", space: a });
+    again.navigation.go({ page: "space", space: a });
     await settle();
     expect(again.snapshot().route).toEqual({ page: "space", space: a });
     await again.lessons.idle();
@@ -1097,7 +1097,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
   it("archiving is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written meanwhile", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
-    w.go({ page: "space", space: id });
+    w.navigation.go({ page: "space", space: id });
     const appends = port.record.calls.length;
     await w.archive.archive(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], archive: [], route: { page: "home" }, pendingArchive: { id, title: "Chemistry", seconds: 10 } });
@@ -1355,9 +1355,9 @@ it("turning background work on settles the owed work of every Space opened this 
   expect(count()).toBe(1);
   // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
   await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-  w.go({ page: "space", space: id });
+  w.navigation.go({ page: "space", space: id });
   await settle();
-  w.go({ page: "home" });
+  w.navigation.go({ page: "home" });
   await settle();
   expect(count()).toBe(1);
   await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
@@ -1377,7 +1377,7 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   models.work.settings = () => { seen++; return read(); };
   const w = createWorkspace(port, models);
   await w.start();
-  w.go({ page: "space", space: id });
+  w.navigation.go({ page: "space", space: id });
   await settle();
   await r.archiveSpace(id);
   await w.refresh();

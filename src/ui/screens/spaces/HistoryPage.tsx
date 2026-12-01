@@ -71,18 +71,18 @@ function Body({ route }: { route: HistoryRoute }) {
   }, [back, timeline]);
 
   const space = route.space ? read?.spaces.get(route.space) : undefined;
-  const go = (change: Partial<HistoryRoute>) => ws.go({ ...route, ...change });
+  const go = (change: Partial<HistoryRoute>) => ws.navigation.go({ ...route, ...change });
   const open = (e: HistoryEntry) => {
     if (!e.answer?.idea) return;
     left.set(keyOf(route), { pages, top: top.current });
-    ws.go({ page: "idea", space: e.space, idea: e.answer.idea, back: route });
+    ws.navigation.go({ page: "idea", space: e.space, idea: e.answer.idea, back: route });
   };
 
   return (
     <Frame
       title={route.space ? (space?.title ?? "") : WORDS.home}
       testId="history-title"
-      onTitle={() => ws.go(route.space ? { page: "space", space: route.space } : { page: "home" })}
+      onTitle={() => ws.navigation.go(route.space ? { page: "space", space: route.space } : { page: "home" })}
       after={
         <>
           <span aria-hidden className="text-faint">›</span>

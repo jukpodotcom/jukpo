@@ -184,8 +184,8 @@ export function Sidebar({ onSearch, onCollapse, searching, collapseRef }: { onSe
 
       <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <nav aria-label="Spaces" className="flex min-h-0 flex-1 flex-col gap-px px-2">
-          <Nav id="home" label={WORDS.home} icon={Home} selected={route.page === "home"} onClick={() => ws.go({ page: "home" })} />
-          <Nav id="notes" label={WORDS.allNotes} icon={LibraryBig} drop={false} selected={route.page === "notes"} onClick={() => ws.go(route.page === "notes" ? route : { page: "notes" })} />
+          <Nav id="home" label={WORDS.home} icon={Home} selected={route.page === "home"} onClick={() => ws.navigation.go({ page: "home" })} />
+          <Nav id="notes" label={WORDS.allNotes} icon={LibraryBig} drop={false} selected={route.page === "notes"} onClick={() => ws.navigation.go(route.page === "notes" ? route : { page: "notes" })} />
           <Heading />
           <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2">
             {snap.status === "failed" && <p role="alert" className="px-2 py-1 text-tiny text-danger">The record could not be opened. {snap.problem}</p>}

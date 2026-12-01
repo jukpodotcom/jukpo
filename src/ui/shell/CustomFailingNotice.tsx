@@ -14,8 +14,8 @@ let asked: TaskId | null = null;
 const askedListeners = new Set<() => void>();
 function showTask(task: TaskId) {
   asked = TASKS.instructionsTask(task);
-  workspace.setSettingsSection("model");
-  workspace.go({ page: "settings" });
+  workspace.navigation.setSettingsSection("model");
+  workspace.navigation.go({ page: "settings" });
   for (const listener of [...askedListeners]) listener();
 }
 /** The task asked for, once: the asking is used up. */

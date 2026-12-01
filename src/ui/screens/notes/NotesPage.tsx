@@ -93,12 +93,12 @@ export function NotesPage() {
   const onAsk = useRef(() => undefined as void);
   useLayoutEffect(() => {
     onAsk.current = () => {
-      if (narrow && route.open) ws.go({ page: "notes" });
+      if (narrow && route.open) ws.navigation.go({ page: "notes" });
     };
   });
   useEffect(() => searchVisit(() => onAsk.current()), []);
 
-  const open = useCallback((space: SpaceId, note: string) => ws.go({ page: "notes", open: { space, note } }), [ws]);
+  const open = useCallback((space: SpaceId, note: string) => ws.navigation.go({ page: "notes", open: { space, note } }), [ws]);
   const start = useCallback((space: SpaceId, idea: string) => void ws.notebook(space).add(idea as IdeaId).then(() => open(space, idea)), [ws, open]);
   // Nothing yet, and no note asked for (Start its notebook opens one that is still empty).
   const empty = !loading && !route.open && nothingYet(spaces);
@@ -128,7 +128,7 @@ export function NotesPage() {
             )}
             {(!narrow || route.open) &&
               (shown && shownSpace && book ? (
-                <NotePane key={`${shown.space}:${shown.note}`} space={shownSpace} entry={entries.get(shown.space)!} spaces={spaces} notebook={book.notebook} view={book.view} note={shown.note} chosen={route.open !== undefined} readLately={readLately} compact={listWidth === 272 || narrow} onBack={narrow ? () => ws.go({ page: "notes" }) : null} />
+                <NotePane key={`${shown.space}:${shown.note}`} space={shownSpace} entry={entries.get(shown.space)!} spaces={spaces} notebook={book.notebook} view={book.view} note={shown.note} chosen={route.open !== undefined} readLately={readLately} compact={listWidth === 272 || narrow} onBack={narrow ? () => ws.navigation.go({ page: "notes" }) : null} />
               ) : (
                 !narrow && <p className="flex flex-1 items-center justify-center text-small text-faint">{loading ? "Reading the notes…" : ALL_NOTES.choose}</p>
               ))}

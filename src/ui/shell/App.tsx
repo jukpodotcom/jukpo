@@ -139,7 +139,7 @@ function Window() {
         e.preventDefault();
         askSearch();
         // The page shown, not the route under it: the New space page covers the route it was opened from.
-        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes") workspace.go({ page: "notes" });
+        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes") workspace.navigation.go({ page: "notes" });
       }
     };
     window.addEventListener("keydown", onKey);

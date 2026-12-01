@@ -40,7 +40,7 @@ export function ArchivePage() {
           <Archive className="size-6 text-faint" />
           <p className="text-title font-semibold">Nothing is archived</p>
           <p className="text-small text-faint">Archive a Space from its menu to put it away without losing anything.</p>
-          <Button className="mt-2" onClick={() => ws.go({ page: "home" })}>
+          <Button className="mt-2" onClick={() => ws.navigation.go({ page: "home" })}>
             Go to Home
           </Button>
         </div>

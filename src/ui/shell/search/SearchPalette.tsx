@@ -55,7 +55,7 @@ function Palette({ onDone }: { onDone(): void }) {
   const choose = (i: number) => {
     const hit = hits[i];
     if (!hit) return;
-    ws.open(hit.item.target);
+    ws.navigation.open(hit.item.target);
     onDone();
   };
   // The active result stays in view as the arrows walk the list (the first with its group's heading above it).
