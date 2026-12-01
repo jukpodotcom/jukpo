@@ -16,7 +16,8 @@
  *   proposal says, from `size.ts`, what each level will be, and whether a merge
  *   lowers one, before the learner accepts;
  * - that what the learner wrote is kept: the first part of a split of an idea
- *   or area the learner made keeps their title and words;
+ *   or area the learner made keeps their title and words, as the proposal showed
+ *   them; renamed or reworded elsewhere since, the proposal is stale and nothing is written;
  * - that new ideas' lessons are regenerated, prepared ahead (`regenerate`,
  *   a seam: the old text stays readable, marked stale, until the new one
  *   arrives), and a new Space may be put in a folder named for the old one
@@ -184,7 +185,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           const ids = await handle.splitIdea(idea.id, plan.parts.map((p, i) => ({
             title: titles[i]!, kind: p.kind as IdeaKind, afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis, keyPoints: groups[i]!,
-          })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) } });
+          })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) }, ...(mine1 ? { keeps: { [idea.id]: { title: idea.title, afterThis: idea.afterThis } } } : {}) });
           // Each part builds on the one before it (the order the points are best learned in). If a link cannot be written the
           // split stands (undoing it is not possible), and the learner is told rather than shown a finished split.
           return async () => {
@@ -232,7 +233,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           await handle.splitArea(area.id as AreaId, plan.parts.map((p, i) => ({
             title: titles[i]!, afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis, ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
-          })), { expect: { [area.id]: area.ideas.map((x) => x.id) } });
+          })), { expect: { [area.id]: area.ideas.map((x) => x.id) }, ...(mine1 ? { keeps: { [area.id]: { title: area.title, afterThis: area.afterThis } } } : {}) });
           return NOTHING_MORE;
         };
         set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p, i) => ({ title: titles[i]!, items: pickAt(area.ideas, p.ideas).map((x) => x.title), level: null })) } });

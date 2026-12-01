@@ -118,6 +118,22 @@ describe("a proposal that went stale is refused, not applied", () => {
     expect(x.splits.state().proposal?.error?.message).toBe(STALE);
     expect((await x.ra.spaces()).filter((e) => e.status === "live")).toHaveLength(1);
   });
+  it("an idea split whose learner-named idea was renamed, or its line changed: the first part would put the old words back", async () => {
+    for (const change of [{ title: "Big, renamed" }, { afterThis: "Say it better." }]) {
+      const x = await two(plan);
+      await x.splits.propose(x.sid, idea(x));
+      await x.later(() => x.sb.set(x.idea, change));
+      await refused(x, await x.shape());
+    }
+  });
+  it("an area split whose learner-named area was renamed, its ideas untouched", async () => {
+    const x = await two(JSON.stringify({ areas: [{ title: "X", ideas: ["I1", "I2", "I3"] }, { title: "Y", ideas: ["I4", "I5", "I6"] }] }));
+    for (let i = 0; i < 4; i++) await x.sa.addIdea(x.area, { title: `M${i}`, kind: "fact" });
+    await x.splits.propose(x.sid, { kind: "splitArea", area: x.area });
+    expect(x.splits.state().proposal?.phase).toBe("ready");
+    await x.later(() => x.sb.set(x.area, { title: "A, renamed" }));
+    await refused(x, await x.shape());
+  });
   it("an unchanged proposal still applies", async () => {
     const x = await two(plan);
     await x.splits.propose(x.sid, idea(x));
