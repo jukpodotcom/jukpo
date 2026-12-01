@@ -54,7 +54,7 @@ export function useShownNote(notebook: Notebook, cover: string | null): { covere
 
 /** The 30-minute rule's hint for the shown note (the notebook's `hint`): drawn where `place` is, the header's icon or the line under it, and nowhere if the notebook asks for the other. */
 export function NoteHint({ mode, place }: { mode: NotebookView["hint"]; place: "icon" | "line" }) {
-  const hint = useWorkspace().readsHint();
+  const hint = useWorkspace().notes.readsHint();
   if (mode !== place) return null;
   return place === "icon" ? (
     <Tooltip label={hint}>
@@ -94,7 +94,7 @@ export function useExport(): { exported: string | null; exportNotes(scope: Expor
     exported,
     exportNotes: (scope) => {
       setExported(null);
-      void ws.exportNotes(scope).then((where) => where && setExported(where));
+      void ws.notes.export(scope).then((where) => where && setExported(where));
     },
   };
 }

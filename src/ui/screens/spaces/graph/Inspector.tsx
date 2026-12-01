@@ -119,7 +119,7 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
         )}
       </section>
 
-      <Button onClick={() => void ws.addNote(view.state.id, i.id)}>{noted.has(i.id) ? "Open its note" : "Add a note"}</Button>
+      <Button onClick={() => void ws.notes.add(view.state.id, i.id)}>{noted.has(i.id) ? "Open its note" : "Add a note"}</Button>
       <Button onClick={() => onOpenArea(area.id, i.id)}>Open in its area</Button>
     </aside>
   );

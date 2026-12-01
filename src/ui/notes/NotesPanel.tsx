@@ -75,7 +75,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
         {card ? (
           <NoteView key={card.key} card={card} notebook={notebook} askAbout={card.key === idea} under={card.kind === "idea" && spaceView ? <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} /> : undefined} />
         ) : (
-          view.status === "ready" && view.current !== SPACE_NOTEBOOK && <NoNote title={title} onStart={() => void ws.addNote(space, view.current as IdeaId)} />
+          view.status === "ready" && view.current !== SPACE_NOTEBOOK && <NoNote title={title} onStart={() => void ws.notes.add(space, view.current as IdeaId)} />
         )}
       </div>
       {covered && (

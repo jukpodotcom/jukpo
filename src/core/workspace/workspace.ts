@@ -4,7 +4,8 @@
  * window shows and reading it again (listing), the device files the window
  * remembers (device-writes), the sidebar as the window keeps it (sidebar), the
  * Archive and its Undo (archive), moving the window and the sessions a page is
- * (navigation), what each page and the search read (pages), the route and where it goes when its Space is gone (route),
+ * (navigation), what each page and the search read (pages), the notes panel,
+ * notebooks and exports (notes), the route and where it goes when its Space is gone (route),
  * where the learner was in each Space this session (places), and where the
  * window finds itself again at launch (reopen). The window always starts on
  * Home.
@@ -53,19 +54,15 @@
  * that sync takes away, is replaced by Home (route.ts).
  */
 import { createDrafting } from "../drafting";
-import { exportEverything, exportNotice, exportSpace, NOTE_GONE, readExported, unsavedNotice } from "../notes/export";
-import type { Notebook } from "../notes/notebook";
-import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
-import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
-import { cardsKey, hintText, readLately, setShown, showCards, tutorKey, type Recent } from "../notes/reads";
+import { createNotesDevice, DEFAULT_NOTES } from "../notes/notes-device";
+import { cardsKey, setShown, showCards, tutorKey } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { forgetSpaceDrafts } from "../grading";
 import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
-import { dayOf } from "../record/calendar";
 import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
 import { createLessonWork } from "../study/lesson-work";
 import { createLessons, type Lessons } from "../study/lessons";
@@ -77,24 +74,21 @@ import { createSittings, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
 import type { BridgeChange, SpaceChange } from "../types";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
-import type { BridgeId, EventId, IdeaId, SpaceId } from "../ids";
+import type { BridgeId, IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { SpaceEntry } from "../record/record";
-import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
 import { spaceIn } from "./route";
 import { orderSpaces } from "../sidebar/order";
 import { DEFAULT_SIDEBAR, parseSidebar, rows } from "../sidebar/store";
 import type { Port } from "../port";
 import { archivedOf, createArchive, type Archive } from "./archive";
 import { createDeviceWrites } from "./device-writes";
+import { createNotes, type WindowNotes } from "./notes";
 import { createPages, type Pages } from "./pages";
 import { createNavigation, type Navigation } from "./navigation";
 import { createSidebar, type SidebarEdits } from "./sidebar";
 import { createListing, type Shown } from "./listing";
 import { createWindowState, type Parts, type Snapshot } from "./state";
-
-/** What an export takes: one note ("space" is the notebook), one Space's notes, or every Space's. */
-export type ExportScope = { readonly space: SpaceId; readonly note?: string } | "everything";
 
 export interface Workspace {
   snapshot(): Snapshot;
@@ -120,35 +114,10 @@ export interface Workspace {
   readonly tutor: Tutor;
   /** What each page, and the search, reads of the record: see pages.ts. */
   readonly pages: Pages;
-  /** All notes' first-visit line is dismissed, for good on this device. */
-  dismissNotesPageHint(): void;
-  /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
-  flushNotes(): Promise<void>;
-  /** A Space's notebook (its notes panel's state), made when first asked for and kept while the window lives and the Space does. */
-  notebook(space: SpaceId): Notebook;
+  /** The notes panel, each Space's notebook, exporting notes and the rule for a read to count: see notes.ts. */
+  readonly notes: WindowNotes;
   /** How each Space's page was left: folded areas and "Revisits only" (kept on this device), scroll, graph and camera (kept while the window lives). */
   readonly spaceViews: SpaceViews;
-  /** Opens or closes the notes panel, and remembers it. */
-  setNotesOpen(open: boolean): void;
-  /** Sets the panel's width (brought within its bounds) and remembers it: call it when a resize ends, not on every move. */
-  setNotesWidth(px: number): void;
-  /** Makes an idea's note if it has none, opens the panel and brings the note into view. */
-  addNote(space: SpaceId, idea: IdeaId): Promise<void>;
-  /** Takes a highlight off an idea of the Space (the notes panel lists them all, including those made on an earlier lesson). */
-  removeHighlight(space: SpaceId, highlight: EventId): Promise<void>;
-  /**
-   * Writes notes as Markdown files into a folder the learner picks (one note, a Space's, or every Space's; an idea's highlights at
-   * the end of its file; what was typed saved first); where they went, or null if they cancelled, it failed, or what was typed in a
-   * note it takes could not be saved (then `notice` says).
-   */
-  exportNotes(scope: ExportScope): Promise<string | null>;
-  /**
-   * Whether an idea's material (its note, or its Space's notebook) was read within the rules' window, and until when:
-   * what an answer on the idea asks before it counts. Device-local; null if not.
-   */
-  recentRead(space: SpaceId, idea: IdeaId): Recent | null;
-  /** The line that tells the learner the rule, with the window the rules name. */
-  readsHint(): string;
   /** The learner keeps or dismisses a bridge (or changes its sentence). */
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   /** Changes a Space's icon and colour (names from style.ts). */
@@ -221,8 +190,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A read that fails leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void listing.read().catch(() => undefined);
   });
-  /** The 30-minute rule, asked of this device's reads in the window the rules name. */
-  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => readLately(notesDevice.get().reads, space, idea, port.clock.now(), rules.notesMinutes * 60_000);
   const tutor = createTutor(models.asking, async (space, idea) => {
     const record = listing.record();
     return record ? readContext(record.space(space), idea) : null;
@@ -237,7 +204,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         return hint;
       },
       hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
-      recent: (space, idea) => readNow(space, idea),
+      recent: (space, idea) => notes.recentRead(space, idea),
     },
     noteStarted: (space) => void notebooks.refresh(space),
     changed: () => listing.read(),
@@ -259,21 +226,14 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
   });
   const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => win.set({ notice: learnerMessage(e) }), () => rules.notesMinutes * 60_000);
-  // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
-  // A notebook lists its notes from the reading shown (its Space's logs are not read again for them; the note files are listed fresh).
-  const notebooks = createNotebooks({
-    record: () => listing.record(),
-    notes: async (space) => (await listing.reading())?.notes(space) ?? [],
+  const { notes, notebooks } = createNotes({
+    port,
+    state: win,
+    listing,
     device: notesDevice,
-    now: () => port.clock.now(),
+    rules: () => rules,
     readsChanged: () => void study.retag(),
-    // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is named for
-    // the learner's day, as Home and History say it.
-    rescue: {
-      keep: async (id, drafts) => void (await rescueNotes(port.record, listing.title(id) ?? "", drafts, dayAt(port.clock.now()))),
-      kept: (id) => win.set({ notice: `Your unsaved note for “${listing.title(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
-      notKept: (id) => win.set({ notice: `Your unsaved note for “${listing.title(id) ?? "a Space"}” could not be saved to ${RESCUED_FOLDER} yet. It is kept on this device and tried again at the next start.` }),
-    },
+    allNotes: () => pageReads.allNotes(),
   });
   const spaceViews = createSpaceViews(notesDevice);
   // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
@@ -308,7 +268,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       showTutor();
     },
   });
-  const pageReads = createPages({ clock: port.clock, state: win, listing, archiving, offers: (state) => splits.offers(state), recent: (space, idea) => readNow(space, idea) !== null });
+  const pageReads = createPages({ clock: port.clock, state: win, listing, archiving, offers: (state) => splits.offers(state), recent: (space, idea) => notes.recentRead(space, idea) !== null });
   let starting: Promise<void> | null = null;
 
   /** The rest of the snapshot for these parts: the Spaces sorted, the rows drawn, the Archive listed. */
@@ -316,9 +276,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     const spaces = orderSpaces(archiving.shown(entries, parts.pendingArchive), parts.sidebar.sort);
     return { spaces, rows: rows(spaces, parts.sidebar), archive: archivedOf(entries, port.clock.now()) };
   }
-
-  /** The learner's day at `at`: "2026-11-22". */
-  const dayAt = (at: number): string => dayOf(at, port.clock.utcOffset(at));
 
   /** What a reading shown changed, told to those who keep something per Space or per route. */
   function follow({ gone, live, changed, from, recovered }: Shown): void {
@@ -380,19 +337,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     await writes.settled();
   });
 
-  function setNotesOpen(open: boolean): void {
-    if (win.snapshot().notesOpen === open) return;
-    win.set({ notesOpen: open });
-    notesDevice.update((d) => ({ ...d, panelOpen: open }));
-  }
-
-  function setNotesWidth(px: number): void {
-    const notesWidth = panelWidth(px);
-    if (win.snapshot().notesWidth === notesWidth) return;
-    win.set({ notesWidth });
-    notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
-  }
-
   return {
     snapshot: win.snapshot,
     subscribe: win.subscribe,
@@ -422,57 +366,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     sittings,
     tutor,
     work: navigator.work,
-    notebook: (space) => notebooks.get(space),
-    flushNotes: () => notebooks.flush(),
-    setNotesOpen,
-    setNotesWidth,
+    notes,
     spaceViews,
-    async addNote(space, idea) {
-      if (!listing.record()) return;
-      setNotesOpen(true);
-      await notebooks.get(space).add(idea);
-    },
-    async removeHighlight(space, highlight) {
-      const record = listing.record();
-      if (!record) return;
-      try {
-        await record.space(space).unhighlight(highlight);
-        await listing.read();
-      } catch (e) {
-        win.set({ notice: learnerMessage(e) });
-      }
-    },
-    async exportNotes(scope) {
-      const r = listing.record();
-      if (!r) return null;
-      try {
-        win.set({ notice: null });
-        const spaces = scope === "everything" ? await pageReads.allNotes() : [scope.space];
-        // What was typed is written first, so the files are what the learner sees; the notes are read from the record after. Text
-        // that could not be written (changed elsewhere, a failed save) in a note this export takes stops it: the files would not hold it.
-        const unsaved = (await notebooks.saveAll(spaces)).filter((u) => scope === "everything" || scope.note === undefined || u.key === scope.note);
-        if (unsaved.length > 0) {
-          win.set({ notice: unsavedNotice(unsaved.map((u) => u.title)) });
-          return null;
-        }
-        const out = scope === "everything" ? exportEverything(await Promise.all(spaces.map((s) => readExported(r.space(s))))) : exportSpace(await readExported(r.space(scope.space)), scope.note);
-        if (!out) {
-          win.set({ notice: NOTE_GONE });
-          return null;
-        }
-        return await port.shell.exportNotes(out.folder, out.files);
-      } catch (e) {
-        win.set({ notice: exportNotice(e) });
-        return null;
-      }
-    },
-    recentRead: (space, idea) => readNow(space, idea),
-    readsHint: () => hintText(rules.notesMinutes),
-    dismissNotesPageHint() {
-      if (!win.snapshot().notesPageHint) return;
-      win.set({ notesPageHint: false });
-      notesDevice.update((d) => ({ ...d, pageHintDismissed: true }));
-    },
     async setBridge(bridge, change) {
       await listing.act((r) => r.setBridge(bridge, change));
     },

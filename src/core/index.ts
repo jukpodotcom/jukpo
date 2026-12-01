@@ -63,7 +63,8 @@ export { NOTE_MAX as REPORT_NOTE_MAX } from "./record/note";
 
 // The workspace: the app's state, routes, and per-Space views.
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, ExportScope } from "./workspace/workspace";
+export type { Workspace } from "./workspace/workspace";
+export type { ExportScope } from "./workspace/notes";
 export type { SpaceView, HomeView, HistoryRead, NotesPageRead } from "./workspace/pages";
 export type { Snapshot } from "./workspace/state";
 export type { ArchivedSpace } from "./workspace/archive";

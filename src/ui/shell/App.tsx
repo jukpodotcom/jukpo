@@ -109,7 +109,7 @@ function Window() {
     const refresh = () => void workspace.refresh();
     window.addEventListener("focus", refresh);
     // A reload ends the page without asking: what was typed is saved, or kept in the device folder, as the page goes.
-    const flush = () => void workspace.flushNotes();
+    const flush = () => void workspace.notes.flush();
     window.addEventListener("beforeunload", flush);
     // What is ready or worth revisiting depends on the time: ask again once a minute.
     const tick = setInterval(() => workspace.snapshot().route.page !== "settings" && refresh(), 60_000);

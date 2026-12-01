@@ -102,7 +102,7 @@ const search = async (w: Workspace) => {
 };
 /** All notes: the Spaces from the reading, and every Space's notebook read again with the refresh (notes are files the token does not cover). */
 const notesPage = async (w: Workspace, ids: readonly SpaceId[]) => {
-  for (const id of ids) w.notebook(id);
+  for (const id of ids) w.notes.notebook(id);
   await w.refresh();
   await w.pages.notes();
 };

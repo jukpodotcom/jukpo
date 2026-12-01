@@ -24,7 +24,7 @@ import { createNotebook, type Notebook, type Unsaved } from "./notebook";
 import type { NotesDevice, Stash } from "./notes-device";
 import type { NoteCard } from "./notes";
 
-interface Notebooks {
+export interface Notebooks {
   /** A Space's notebook, made (and read) when first asked for. */
   get(space: SpaceId): Notebook;
   /** Reads the notes again (files another device may have changed): one Space's notebook if it is kept, else every one kept. */

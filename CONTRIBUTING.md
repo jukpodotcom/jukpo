@@ -356,7 +356,7 @@ the 30-minute rule's data.
 `notes/reads.ts` is that data: when each note's card was last open (an open card counts
 as read now, with a heartbeat; the Space notebook counts for every idea of its
 Space; closing the panel does not undo reading). It is device-local, not an
-event: what was read on another device is not known here. `workspace.recentRead(space,
+event: what was read on another device is not known here. `workspace.notes.recentRead(space,
 idea)` answers "was this idea's material read in the last 30 minutes, and until
 when"; the answer line and its three-times-then-clock-icon hint wait on
 the idea having a key point ready to come back (`ready` in `learning/levels.ts`;

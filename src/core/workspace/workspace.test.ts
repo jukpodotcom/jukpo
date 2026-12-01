@@ -593,8 +593,8 @@ describe("notes", () => {
   it("the panel starts closed, and its open state and width are remembered on this device", async () => {
     const { w, port } = await started();
     expect(w.snapshot()).toMatchObject({ notesOpen: false, notesWidth: 360 });
-    w.setNotesOpen(true);
-    w.setNotesWidth(10_000);
+    w.notes.setOpen(true);
+    w.notes.setWidth(10_000);
     expect(w.snapshot()).toMatchObject({ notesOpen: true, notesWidth: 640 });
     await settle();
     const again = createWorkspace(port);
@@ -604,44 +604,44 @@ describe("notes", () => {
 
   it("one session per Space, kept: its drafts and open cards are there when asked for again", async () => {
     const { w, id } = await withNotes();
-    const nb = w.notebook(id);
+    const nb = w.notes.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nplans");
-    expect(w.notebook(id)).toBe(nb);
-    expect(w.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
+    expect(w.notes.notebook(id)).toBe(nb);
+    expect(w.notes.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
   });
 
   it("a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it goes", async () => {
     const t = await withNotes(fakePort(), true);
     const { w, port, id, idea } = t;
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
     await tutorReply(t);
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     port.time.now += 20 * 60_000;
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     w.tutor.clear();
     port.time.now += 29 * 60_000;
-    expect(w.recentRead(id, idea)).not.toBeNull();
+    expect(w.notes.recentRead(id, idea)).not.toBeNull();
     port.time.now += 2 * 60_000;
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
   });
 
   it("a tutor's reply the page does not offer the tutor beside (as after Explain it) is not on screen, so not read", async () => {
     const t = await withNotes();
     await tutorReply(t);
     expect(t.w.study.state()?.tutor).toBe(false);
-    expect(t.w.recentRead(t.id, t.idea)).toBeNull();
+    expect(t.w.notes.recentRead(t.id, t.idea)).toBeNull();
   });
 
   it("sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no longer read", async () => {
     const t = await withNotes(fakePort(), true);
     const { w, port, id, idea } = t;
     await tutorReply(t);
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     await (await openRecord(port)).archiveSpace(id);
     await w.refresh();
     expect(w.snapshot().route).toEqual({ page: "home" });
-    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
   });
 
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
@@ -651,16 +651,16 @@ describe("notes", () => {
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
     expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
-    await w.removeHighlight(id, h);
+    await w.notes.removeHighlight(id, h);
     expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
   });
 
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
     const { w, id, idea } = await withNotes();
-    w.setNotesOpen(false);
-    await w.addNote(id, idea);
+    w.notes.setOpen(false);
+    await w.notes.add(id, idea);
     expect(w.snapshot().notesOpen).toBe(true);
-    const nb = w.notebook(id);
+    const nb = w.notes.notebook(id);
     nb.edit(idea, "# Dichotomy\n\nwhat is up to us");
     await nb.save(idea);
     const found = await w.pages.searchNotes();
@@ -669,9 +669,9 @@ describe("notes", () => {
 
   it("choosing a note result opens it on All notes, leaving the panel as it was", async () => {
     const { w, id, idea } = await withNotes();
-    await w.addNote(id, idea);
+    await w.notes.add(id, idea);
     w.navigation.go({ page: "home" });
-    w.setNotesOpen(false);
+    w.notes.setOpen(false);
     w.navigation.open({ space: id, note: idea });
     expect(w.snapshot()).toMatchObject({ route: { page: "notes", open: { space: id, note: idea } }, notesOpen: false });
   });
@@ -682,7 +682,7 @@ describe("notes", () => {
     w.sidebar.setSort("name-asc");
     expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
     expect(w.snapshot().notesPageHint).toBe(true);
-    w.dismissNotesPageHint();
+    w.notes.dismissPageHint();
     expect(w.snapshot().notesPageHint).toBe(false);
     await settle();
     const again = createWorkspace(port);
@@ -726,9 +726,9 @@ describe("notes", () => {
 
   it("exports the Space through the shell's fixed operation, after saving what was typed", async () => {
     const { w, port, id, idea } = await withNotes();
-    await w.addNote(id, idea);
-    w.notebook(id).edit(idea, "# Dichotomy\n\ntyped, not saved");
-    expect(await w.exportNotes({ space: id })).toBe("~/exports/Stoicism");
+    await w.notes.add(id, idea);
+    w.notes.notebook(id).edit(idea, "# Dichotomy\n\ntyped, not saved");
+    expect(await w.notes.export({ space: id })).toBe("~/exports/Stoicism");
     const out = port.shell.exported[0]!;
     expect(out.folder).toBe("Stoicism");
     expect(out.files.map((f) => f.name)).toEqual(["space.md", "Dichotomy.md", "index.md"]);
@@ -738,11 +738,11 @@ describe("notes", () => {
   it("exports one note, or every Space's notes in a folder each", async () => {
     const { w, port, id, idea } = await withNotes();
     await named(w, "Aristotle");
-    await w.addNote(id, idea);
-    w.notebook(id).edit(idea, "# Dichotomy\n\nup to us");
-    expect(await w.exportNotes({ space: id, note: idea })).toBe("~/exports/Dichotomy");
+    await w.notes.add(id, idea);
+    w.notes.notebook(id).edit(idea, "# Dichotomy\n\nup to us");
+    expect(await w.notes.export({ space: id, note: idea })).toBe("~/exports/Dichotomy");
     expect(port.shell.exported[0]!.files).toEqual([{ name: "Dichotomy.md", text: "# Dichotomy\n\nup to us" }]);
-    expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
+    expect(await w.notes.export("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[1]!.files.map((f) => f.name).sort()).toEqual(["Aristotle/index.md", "Aristotle/space.md", "Stoicism/Dichotomy.md", "Stoicism/index.md", "Stoicism/space.md", "index.md"]);
   });
 
@@ -751,39 +751,39 @@ describe("notes", () => {
     const other = await named(w, "Aristotle");
     await w.archive.archive(other);
     expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([id]);
-    expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
+    expect(await w.notes.export("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[0]!.files.map((f) => f.name).filter((n) => n.startsWith("Aristotle/"))).toEqual([]);
     expect(port.shell.exported[0]!.files.map((f) => f.name)).toContain("Stoicism/index.md");
   });
 
   it("one note asked for that is not there exports nothing, never its whole Space, and says why", async () => {
     const { w, port, id, idea } = await withNotes();
-    expect(await w.exportNotes({ space: id, note: idea })).toBeNull();
+    expect(await w.notes.export({ space: id, note: idea })).toBeNull();
     expect(port.shell.exported).toEqual([]);
     expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
   });
 
   it("what was typed in a note that cannot be saved (changed on another device) stops an export that takes it, and says which note", async () => {
     const { w, port, id, idea } = await withNotes();
-    await w.addNote(id, idea);
+    await w.notes.add(id, idea);
     const handle = (await openRecord(port)).space(id);
     const before = await handle.readNote({ idea });
-    w.notebook(id).edit(idea, "# Dichotomy\n\nmine");
+    w.notes.notebook(id).edit(idea, "# Dichotomy\n\nmine");
     await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
     for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
       w.dismissNotice();
-      expect(await w.exportNotes(scope)).toBeNull();
+      expect(await w.notes.export(scope)).toBeNull();
       expect(w.snapshot().notice).toBe("Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.");
     }
     expect(port.shell.exported).toEqual([]);
     // Only what the export takes: another note of the Space exports.
-    expect(await w.exportNotes({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
+    expect(await w.notes.export({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
   });
 
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, named for the learner's day, and says so once, and the next start does not sweep it", async () => {
     // 23:30 UTC on 24 November is already the 25th an hour east of UTC.
     const { w, port, id } = await withNotes(fakePort({}, { now: Date.UTC(2026, 10, 24, 23, 30), utcOffset: 60 }));
-    const nb = w.notebook(id);
+    const nb = w.notes.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nwords I had not saved");
     await (await openRecord(port)).archiveSpace(id);
@@ -809,32 +809,32 @@ describe("notes", () => {
     port.shell.exportNotes = async () => {
       throw new Error("Error invoking remote method 'shell:exportNotes': Error: EACCES: Stoicism");
     };
-    expect(await w.exportNotes({ space: id })).toBeNull();
+    expect(await w.notes.export({ space: id })).toBeNull();
     expect(w.snapshot().notice).toBe("Couldn't export: no permission to write in Stoicism");
   });
 
   it("a cancelled picker exports nothing and is no failure", async () => {
     const { w, port, id } = await withNotes();
     port.shell.exportTo = null;
-    expect(await w.exportNotes({ space: id })).toBeNull();
+    expect(await w.notes.export({ space: id })).toBeNull();
     expect(w.snapshot().notice).toBeNull();
   });
 
   it("says whether an idea was read lately: its own card, or the Space notebook, while open and for 30 minutes after", async () => {
     const { w, port, id, idea } = await withNotes();
-    expect(w.recentRead(id, idea)).toBeNull();
-    const nb = w.notebook(id);
+    expect(w.notes.recentRead(id, idea)).toBeNull();
+    const nb = w.notes.notebook(id);
     await nb.refresh();
     nb.setVisible(true);
     // The notebook has only its title: nothing in it to have read.
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
     nb.edit("space", "# Stoicism\n\nplans");
-    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
     nb.setVisible(false);
     port.time.now += 29 * 60_000;
-    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
+    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
     port.time.now += 2 * 60_000;
-    expect(w.recentRead(id, idea)).toBeNull();
+    expect(w.notes.recentRead(id, idea)).toBeNull();
   });
 });
 
@@ -1192,7 +1192,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().notice).toBeNull();
     expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
     expect(w.snapshot().sidebar.folders.of).toEqual({});
-    await w.flushNotes();
+    await w.notes.flush();
     expect(port.device.text("notes.json") ?? "").not.toContain(id);
     expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
   });

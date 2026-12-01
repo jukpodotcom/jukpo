@@ -63,7 +63,7 @@ export interface NoteRow {
   readonly due: boolean;
 }
 
-/** Whether an idea's material was read within the rules' window (the workspace's `recentRead`): what `dueCover` asks. */
+/** Whether an idea's material was read within the rules' window (the workspace's `notes.recentRead`): what `dueCover` asks. */
 export type ReadLately = (space: SpaceId, idea: IdeaId) => boolean;
 
 function rowsOf(s: NotesSpace, readLately: ReadLately): NoteRow[] {

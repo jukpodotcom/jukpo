@@ -58,7 +58,7 @@ export function NotesPage() {
   // until then, so the list's work is not redone for nothing.
   const minute = useNow(true, 60_000);
   const readLately = useCallback(
-    (space: SpaceId, idea: IdeaId) => ws.recentRead(space, idea) !== null,
+    (space: SpaceId, idea: IdeaId) => ws.notes.recentRead(space, idea) !== null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ws, books, minute],
   );
@@ -99,7 +99,7 @@ export function NotesPage() {
   useEffect(() => searchVisit(() => onAsk.current()), []);
 
   const open = useCallback((space: SpaceId, note: string) => ws.navigation.go({ page: "notes", open: { space, note } }), [ws]);
-  const start = useCallback((space: SpaceId, idea: string) => void ws.notebook(space).add(idea as IdeaId).then(() => open(space, idea)), [ws, open]);
+  const start = useCallback((space: SpaceId, idea: string) => void ws.notes.notebook(space).add(idea as IdeaId).then(() => open(space, idea)), [ws, open]);
   // Nothing yet, and no note asked for (Start its notebook opens one that is still empty).
   const empty = !loading && !route.open && nothingYet(spaces);
   const fieldless = read !== null && empty;
@@ -113,7 +113,7 @@ export function NotesPage() {
       {snap.notesPageHint && (
         <p role="note" data-testid="notes-page-hint" className="flex shrink-0 items-center gap-3 border-b border-line bg-card px-5 py-1.5 text-small text-soft">
           <span className="min-w-0 flex-1">{ALL_NOTES.hint}</span>
-          <Button variant="quiet" icon aria-label="Dismiss" onClick={() => ws.dismissNotesPageHint()}>
+          <Button variant="quiet" icon aria-label="Dismiss" onClick={() => ws.notes.dismissPageHint()}>
             <X className="size-3.5" />
           </Button>
         </p>
