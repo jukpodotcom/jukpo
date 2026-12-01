@@ -18,6 +18,7 @@
  * instructions.
  */
 import { chosenHue, chosenIcon, type IconShortlist } from "../look/style";
+import { Refusal } from "../models/model-error";
 import type { SystemPrompt, TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { sameKey } from "../record/names";
@@ -133,11 +134,11 @@ export function previewSpace(text: string): SpacePreview {
 }
 
 /** The finished reply as a draft, or why it is not one (a sentence safe to show the learner). */
-export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): SpaceDraft | string {
+export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): SpaceDraft | Refusal {
   const value = asObject(findJson(text));
-  if (!value) return "The model did not answer with the title and areas that were asked for.";
+  if (!value) return new Refusal("The model did not answer with the title and areas that were asked for.");
   const title = line(value["title"], MAX_TITLE);
-  if (title === "") return "The model gave no title.";
+  if (title === "") return new Refusal("The model gave no title.");
   const seen = new Set<string>([sameKey(title)]);
   const areas: AreaDraft[] = [];
   for (const area of objects(value["areas"])) {
@@ -148,10 +149,10 @@ export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): S
     areas.push({ title: name, afterThis: sentence(area["afterThis"], MAX_AREA_LINE) });
     if (areas.length === SANE_AREAS) break;
   }
-  if (areas.length === 0) return "The model gave no areas.";
+  if (areas.length === 0) return new Refusal("The model gave no areas.");
   // One line each; a repeat (by case and spacing) adds nothing; a runaway list is cut to the first 10.
   const contexts = strings(value["contexts"], 200, 40).map((c) => line(c, 80)).filter((c, i, all) => c !== "" && all.findIndex((d) => sameKey(d) === sameKey(c)) === i).slice(0, MAX_CONTEXTS);
-  if (contexts.length < MIN_CONTEXTS) return `The model gave ${contexts.length === 0 ? "no" : `only ${contexts.length}`} settings to draw questions from, and a Space needs at least ${MIN_CONTEXTS}.`;
+  if (contexts.length < MIN_CONTEXTS) return new Refusal(`The model gave ${contexts.length === 0 ? "no" : `only ${contexts.length}`} settings to draw questions from, and a Space needs at least ${MIN_CONTEXTS}.`);
   // The icon must be one the core would have offered: for the learner's words or for the title it drafted.
   const icon = chosenIcon(value["icon"], [...icons(goal), ...icons(title)]);
   return { title, icon, hue: chosenHue(value["hue"]), areas, contexts };
@@ -162,16 +163,16 @@ export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): S
  * `MAX_QUESTION` characters and 2 to 4 choices: blank ones, repeats and the learner's own words are dropped
  * (so a question whose choices were mostly those is refused); more than 4 are cut to the first 4.
  */
-export function readSpaceReply(text: string, icons: IconShortlist, goal: string, mayAsk: boolean): SpaceReply | string {
+export function readSpaceReply(text: string, icons: IconShortlist, goal: string, mayAsk: boolean): SpaceReply | Refusal {
   const value = asObject(findJson(text));
   const ask = asObject(value?.["ask"]);
   if (!ask) {
     const draft = readSpaceDraft(text, icons, goal);
-    return typeof draft === "string" ? draft : { kind: "plan", draft };
+    return draft instanceof Refusal ? draft : { kind: "plan", draft };
   }
-  if (!mayAsk) return "The model asked which part to start with when it was asked to map the line as it is.";
+  if (!mayAsk) return new Refusal("The model asked which part to start with when it was asked to map the line as it is.");
   const question = line(ask["question"], MAX_QUESTION);
-  if (question === "") return "The model asked a question without a question in it.";
+  if (question === "") return new Refusal("The model asked a question without a question in it.");
   const seen = new Set<string>([sameKey(goal)]);
   const choices: string[] = [];
   for (const item of Array.isArray(ask["choices"]) ? (ask["choices"] as unknown[]) : []) {
@@ -181,6 +182,6 @@ export function readSpaceReply(text: string, icons: IconShortlist, goal: string,
     choices.push(title);
     if (choices.length === MAX_CHOICES) break;
   }
-  if (choices.length < MIN_CHOICES) return `The model offered ${choices.length === 0 ? "no" : "only one"} usable choice to start with, and a question needs at least ${MIN_CHOICES}.`;
+  if (choices.length < MIN_CHOICES) return new Refusal(`The model offered ${choices.length === 0 ? "no" : "only one"} usable choice to start with, and a question needs at least ${MIN_CHOICES}.`);
   return { kind: "ask", ask: { question, choices } };
 }

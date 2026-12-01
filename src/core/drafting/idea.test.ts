@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
-import { createModels, ModelError } from "../models/models";
+import { createModels, ModelError, Refusal } from "../models/models";
 import { TASKS } from "../tasks";
 import { createDrafting } from "./index";
 import { IDEA_MARKER, MAX_IDEA_NAME, ideaRequest, previewIdea, screenIdea } from "./idea";
@@ -53,8 +53,8 @@ describe("drafting an idea the learner adds", () => {
     expect(refused({ kind: "topic" })).toMatchObject({ refused: [expect.stringContaining("its kind")] });
     expect(refused({ kind: "viewpoint" })).toMatchObject({ refused: [expect.stringContaining("exactly three")] });
     expect(refused({ afterThis: "Explain the colour and describe the spectrum." })).toMatchObject({ refused: [expect.stringContaining("two skills")] });
-    expect(screenIdea("not json", input)).toMatch(/did not answer/);
-    expect(screenIdea('{"ideas": []}', input)).toMatch(/did not answer/);
+    expect(screenIdea("not json", input)).toEqual(new Refusal(expect.stringMatching(/did not answer/)));
+    expect(screenIdea('{"ideas": []}', input)).toEqual(new Refusal(expect.stringMatching(/did not answer/)));
   });
 
   it("asks once more with the reasons when the size test refuses the draft, and takes the second", async () => {

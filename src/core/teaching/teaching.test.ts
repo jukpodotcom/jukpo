@@ -15,16 +15,14 @@ const K = [tid("k", 1), tid("k", 2), tid("k", 3)];
 const points = K.map((id, i) => ({ id, text: `Key point ${i + 1}` }));
 const lessonInput = (kind: LessonInput["idea"]["kind"] = "concept", space: "knowledge" | "skill" = "knowledge"): LessonInput => ({ space: { title: "S", kind: space }, idea: { title: "Idea", kind, afterThis: "Do it." }, points });
 /** A reply the reader accepted, or the test fails with why it refused it. */
-const ok = <T>(r: T | string | Refusal): T => {
-  if (typeof r === "string") throw new Error(r);
+const ok = <T>(r: T | Refusal): T => {
   if (r instanceof Refusal) throw new Error(r.why);
   return r;
 };
 /** The sentence a refused reply is refused with. */
 const refused = (r: unknown): string => {
-  if (r instanceof Refusal) return r.why;
-  expect(typeof r).toBe("string");
-  return r as string;
+  expect(r).toBeInstanceOf(Refusal);
+  return (r as Refusal).why;
 };
 
 describe("a lesson reply", () => {
@@ -324,7 +322,7 @@ describe("a bank reply", () => {
     const lesson = JSON.parse(lessonReply());
     lesson.cards[0].check = { ...lesson.cards[0].check, ...sort, options: undefined };
     const read = readLesson(JSON.stringify(lesson), lessonInput());
-    expect(typeof read).not.toBe("string");
+    expect(read).not.toBeInstanceOf(Refusal);
     expect((read as unknown as { checks: unknown[] }).checks[0]).toMatchObject({ form: "tap", shape: "sort", card: 0, keyPoints: [K[0]] });
   });
 
@@ -542,7 +540,7 @@ describe("more of the bank's rules", () => {
 
   it("refuses a reply that is not JSON with the reason that tells a cut-off reply from a bad label", () => {
     expect(readBank('{"questions": [{"points": ["P1"], "ty', bankInput())).toMatchObject({ reason: NOT_JSON });
-    expect(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput())).toBeTypeOf("string");
+    expect(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput())).toEqual(new Refusal(expect.any(String)));
   });
 
   it("reads one whole-idea question on every key point, and nothing else", () => {

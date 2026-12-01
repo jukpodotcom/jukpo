@@ -18,6 +18,7 @@
  * with a sentence safe to show; nothing is repaired by guessing which part a
  * stray item belongs to. Nothing here writes the record.
  */
+import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { IDEA_KINDS, type IdeaKind } from "../types";
 import { KIND_NAMES } from "./ideas";
@@ -161,12 +162,12 @@ function placed(list: unknown, count: number, prefix: string, field: string): { 
 const NOT_ENOUGH = "The model's plan did not divide it into parts that stand alone, so nothing was changed.";
 const titled = (item: Record<string, unknown>) => line(item["title"], MAX_TITLE);
 
-export function readIdeaSplit(text: string, input: IdeaSplitInput): IdeaSplitPlan | string {
+export function readIdeaSplit(text: string, input: IdeaSplitInput): IdeaSplitPlan | Refusal {
   const root = asObject(findJson(text));
-  if (!root) return "The model's plan could not be read, so nothing was changed.";
+  if (!root) return new Refusal("The model's plan could not be read, so nothing was changed.");
   const found = placed(root["ideas"], input.points.length, "P", "points");
-  if (typeof found === "string") return found;
-  if (found.length < 2 || found.length > 3 || found.some((p) => p.at.length === 0 || titled(p.item) === "")) return NOT_ENOUGH;
+  if (typeof found === "string") return new Refusal(found);
+  if (found.length < 2 || found.length > 3 || found.some((p) => p.at.length === 0 || titled(p.item) === "")) return new Refusal(NOT_ENOUGH);
   return {
     parts: found.map((p) => ({
       title: titled(p.item),
@@ -177,20 +178,20 @@ export function readIdeaSplit(text: string, input: IdeaSplitInput): IdeaSplitPla
   };
 }
 
-export function readAreaSplit(text: string, input: AreaSplitInput): AreaSplitPlan | string {
+export function readAreaSplit(text: string, input: AreaSplitInput): AreaSplitPlan | Refusal {
   const root = asObject(findJson(text));
-  if (!root) return "The model's plan could not be read, so nothing was changed.";
+  if (!root) return new Refusal("The model's plan could not be read, so nothing was changed.");
   const found = placed(root["areas"], input.ideas.length, "I", "ideas");
-  if (typeof found === "string") return found;
-  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === "")) return NOT_ENOUGH;
+  if (typeof found === "string") return new Refusal(found);
+  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === "")) return new Refusal(NOT_ENOUGH);
   return { parts: found.map((p) => ({ title: titled(p.item), afterThis: sentence(p.item["afterThis"], MAX_STATEMENT), ideas: [...p.at].sort((a, b) => a - b) })) };
 }
 
-export function readSpaceSplit(text: string, input: SpaceSplitInput): SpaceSplitPlan | string {
+export function readSpaceSplit(text: string, input: SpaceSplitInput): SpaceSplitPlan | Refusal {
   const root = asObject(findJson(text));
-  if (!root) return "The model's plan could not be read, so nothing was changed.";
+  if (!root) return new Refusal("The model's plan could not be read, so nothing was changed.");
   const found = placed(root["spaces"], input.areas.length, "A", "areas");
-  if (typeof found === "string") return found;
-  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === "")) return NOT_ENOUGH;
+  if (typeof found === "string") return new Refusal(found);
+  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === "")) return new Refusal(NOT_ENOUGH);
   return { parts: found.map((p) => ({ title: titled(p.item), areas: [...p.at].sort((a, b) => a - b) })) };
 }

@@ -32,6 +32,7 @@
  *   Markdown); the rest is shown as Markdown and repaired for it.
  */
 import type { KeyPointId, EventId } from "../ids";
+import { Refusal } from "../models/model-error";
 import type { Models, Work } from "../models/models";
 import { MARKS as KEPT_MARKS, type Grade, type Mark, type ModelRef } from "../types";
 import { findJson } from "../drafting/json";
@@ -160,12 +161,12 @@ function prose(o: Record<string, unknown>, field: string, max: number): string |
   return v === undefined ? undefined : repairMarkdown(v);
 }
 
-/** A reply read against the batch it answers: one `Graded` per ask, or why it was refused (a sentence for the learner). */
-export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] | string {
+/** A reply read against the batch it answers: one `Graded` per ask, or why it was refused. */
+export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] | Refusal {
   try {
     return gradesOf(text, asks);
   } catch (e) {
-    if (e instanceof Refused) return e.message;
+    if (e instanceof Refused) return new Refusal(e.message);
     throw e;
   }
 }

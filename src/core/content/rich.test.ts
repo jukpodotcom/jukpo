@@ -102,6 +102,6 @@ describe("a lesson with rich text", () => {
   });
   it("refuses a lesson with a diagram too large to draw", () => {
     const big = Array.from({ length: 200 }, (_, i) => `  N${i} --> N${i + 1}`).join("\n");
-    expect(read(`Card 1. ${sentenceOf(1)}\n\n\`\`\`mermaid\nflowchart TD\n${big}\n\`\`\``)).toMatch(/too large/);
+    expect(read(`Card 1. ${sentenceOf(1)}\n\n\`\`\`mermaid\nflowchart TD\n${big}\n\`\`\``)).toMatchObject({ why: expect.stringMatching(/too large/) });
   });
 });

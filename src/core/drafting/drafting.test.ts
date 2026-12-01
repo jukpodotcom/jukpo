@@ -1,7 +1,7 @@
 import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
-import { createModels, ModelError } from "../models/models";
+import { createModels, ModelError, Refusal } from "../models/models";
 import { TASKS } from "../tasks";
 import { createDrafting } from "./index";
 import { SANE_IDEAS, ideasRequest, previewIdeas, readIdeasDraft, screenIdeas } from "./ideas";
@@ -50,10 +50,10 @@ describe("drafting a Space", () => {
   });
 
   it("refuses what is not a title and areas, with a sentence for the learner", () => {
-    expect(readSpaceDraft("I cannot help", icons)).toMatch(/did not answer/);
-    expect(readSpaceDraft('{"areas":[{"title":"A"}]}', icons)).toBe("The model gave no title.");
-    expect(readSpaceDraft('{"title":"T","areas":[]}', icons)).toBe("The model gave no areas.");
-    expect(readSpaceDraft('{"title":"T","areas":"none"}', icons)).toBe("The model gave no areas.");
+    expect(readSpaceDraft("I cannot help", icons)).toEqual(new Refusal(expect.stringMatching(/did not answer/)));
+    expect(readSpaceDraft('{"areas":[{"title":"A"}]}', icons)).toEqual(new Refusal("The model gave no title."));
+    expect(readSpaceDraft('{"title":"T","areas":[]}', icons)).toEqual(new Refusal("The model gave no areas."));
+    expect(readSpaceDraft('{"title":"T","areas":"none"}', icons)).toEqual(new Refusal("The model gave no areas."));
   });
 
   it("repairs what cannot mislead: fences, blank and repeated areas, a missing sentence, the title as an area", () => {
@@ -63,14 +63,14 @@ describe("drafting a Space", () => {
 
   it("asks for 6 to 10 settings to draw questions from, and refuses fewer than 6 distinct ones", () => {
     const read = (contexts: unknown) => readSpaceDraft(JSON.stringify({ title: "T", contexts, areas: [{ title: "A" }] }), icons);
-    expect(read(["a", "b", "c", "d", "e"])).toBe("The model gave only 5 settings to draw questions from, and a Space needs at least 6.");
-    expect(read(undefined)).toBe("The model gave no settings to draw questions from, and a Space needs at least 6.");
+    expect(read(["a", "b", "c", "d", "e"])).toEqual(new Refusal("The model gave only 5 settings to draw questions from, and a Space needs at least 6."));
+    expect(read(undefined)).toEqual(new Refusal("The model gave no settings to draw questions from, and a Space needs at least 6."));
     // Repeats (by case and spacing) and blanks do not count.
-    expect(read(["a", "A", " a ", "b", "", "c", "d", "e"])).toMatch(/only 5/);
+    expect(read(["a", "A", " a ", "b", "", "c", "d", "e"])).toEqual(new Refusal(expect.stringMatching(/only 5/)));
     expect(read(["a", "b", "c", "d", "e", "f", "F"])).toMatchObject({ contexts: ["a", "b", "c", "d", "e", "f"] });
     // A long list is cut to the first ten.
     const draft = read(Array.from({ length: 25 }, (_, i) => `place ${i}`));
-    expect(typeof draft === "string" ? 0 : draft.contexts).toHaveLength(10);
+    expect(draft instanceof Refusal ? 0 : draft.contexts).toHaveLength(10);
     expect(assemble(spaceRequest("x", icons).system)).toMatch(/Contexts: 6 to 10/);
     expect(assemble(spaceRequest("x", icons).system)).toMatch(/is not first/);
   });
@@ -78,9 +78,9 @@ describe("drafting a Space", () => {
   it("keeps every area of a large Space, and cuts only a nonsense reply at the sanity cap", async () => {
     const areaList = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Chapter ${i}`, afterThis: "Explain it." }));
     const draft = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(60) }), icons);
-    expect(typeof draft === "string" ? 0 : draft.areas.length).toBe(60);
+    expect(draft instanceof Refusal ? 0 : draft.areas.length).toBe(60);
     const runaway = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(SANE_AREAS + 50) }), icons);
-    expect(typeof runaway === "string" ? 0 : runaway.areas.length).toBe(SANE_AREAS);
+    expect(runaway instanceof Refusal ? 0 : runaway.areas.length).toBe(SANE_AREAS);
     expect(assemble(spaceRequest("x", icons).system)).not.toMatch(/at most 15/);
     // A 30-area Space streams and parses through the fake model.
     const reply = JSON.stringify({ title: "Designing Data-Intensive Applications", contexts: CONTEXT_LIST, areas: areaList(30) });
@@ -151,16 +151,16 @@ describe("drafting an area's ideas", () => {
   });
 
   it("refuses no ideas and not JSON; keeps every idea of a large area up to the sanity cap", () => {
-    expect(readIdeasDraft("{}")).toBe("The model gave no usable ideas.");
+    expect(readIdeasDraft("{}")).toEqual(new Refusal("The model gave no usable ideas."));
     // An idea with fewer than two key points is not usable; one good idea is an area.
     const one = readIdeasDraft('{"ideas":[{"title":"A","kind":"fact","sampleQuestion":"Q?","keyPoints":["a","b"]},{"title":"B","kind":"fact","sampleQuestion":"Q?","keyPoints":["only"]}]}');
-    expect(typeof one === "string" ? [] : one.ideas.map((i) => i.title)).toEqual(["A"]);
-    expect(readIdeasDraft("sorry")).toMatch(/did not answer/);
+    expect(one instanceof Refusal ? [] : one.ideas.map((i) => i.title)).toEqual(["A"]);
+    expect(readIdeasDraft("sorry")).toEqual(new Refusal(expect.stringMatching(/did not answer/)));
     const list = (n: number) => ({ ideas: Array.from({ length: n }, (_, i) => ({ title: `Idea ${i}`, kind: "fact", sampleQuestion: "Q?", keyPoints: ["a", "b", "c"] })) });
     const draft = readIdeasDraft(JSON.stringify(list(25)));
-    expect(typeof draft === "string" ? [] : draft.ideas).toHaveLength(25);
+    expect(draft instanceof Refusal ? [] : draft.ideas).toHaveLength(25);
     const runaway = readIdeasDraft(JSON.stringify(list(SANE_IDEAS + 20)));
-    expect(typeof runaway === "string" ? [] : runaway.ideas).toHaveLength(SANE_IDEAS);
+    expect(runaway instanceof Refusal ? [] : runaway.ideas).toHaveLength(SANE_IDEAS);
     expect(runaway).toMatchObject({ cut: true });
     expect(draft).toMatchObject({ cut: false });
     expect(assemble(ideasRequest(input).system)).not.toMatch(/3 to 8|sibling/);
@@ -218,14 +218,14 @@ describe("drafting bridges", () => {
       { ends: [pairs[1]!.a, pairs[1]!.b], sentence: "ATP is made by the gradient." },
     ]);
     expect(readBridgeDrafts('{"bridges":[]}', pairs)).toEqual([]);
-    expect(readBridgeDrafts("none", pairs)).toMatch(/did not answer/);
+    expect(readBridgeDrafts("none", pairs)).toEqual(new Refusal(expect.stringMatching(/did not answer/)));
   });
 
   it("keeps at most four, the best-scored of those chosen (the offers are in score order)", () => {
     const many: Candidate[] = Array.from({ length: 9 }, (_, i) => ({ a: ref(i * 2 + 1, `A${i}`, "X"), b: ref(i * 2 + 2, `B${i}`, "Y"), score: 9 - i }));
     const reply = JSON.stringify({ bridges: many.map((_, i) => ({ pair: `p${9 - i}`, sentence: `s${9 - i}` })) });
     const drafts = readBridgeDrafts(reply, many);
-    expect(typeof drafts === "string" ? [] : drafts.map((d) => d.sentence)).toEqual(["s1", "s2", "s3", "s4"]);
+    expect(drafts instanceof Refusal ? [] : drafts.map((d) => d.sentence)).toEqual(["s1", "s2", "s3", "s4"]);
   });
 });
 
@@ -255,7 +255,7 @@ describe("backlinks: an existing idea that cannot be learned without a new one",
   const KNOWN = ["Pump", "Carrier", "Cycle"];
   const read = (backlinks: unknown, known: string[] = KNOWN, links: [string, string][] = [], ideas: unknown[] = NEW) => {
     const draft = readIdeasDraft(reply(ideas, backlinks), known, links);
-    if (typeof draft === "string") throw new Error(draft);
+    if (draft instanceof Refusal) throw new Error(draft.why);
     return draft.backlinks;
   };
 
@@ -300,7 +300,7 @@ describe("the size test, in code", () => {
   const input = { space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: [] };
   const reasons = (item: Record<string, unknown>) => {
     const screened = screenIdeas(JSON.stringify({ ideas: [item] }));
-    return typeof screened === "string" ? [screened] : screened.items[0]!.reasons;
+    return screened instanceof Refusal ? [screened.why] : screened.items[0]!.reasons;
   };
 
   it("refuses more than 4 key points, fewer than 2, no sample question, an unknown kind", () => {
@@ -422,9 +422,9 @@ describe("drafting a Space's big picture", () => {
     expect(content).toContain('- "Calvin": "not said"');
   });
   it("accepts 150 to 500 words, removes a code fence, and refuses the rest", () => {
-    expect(readOverview(words(149))).toMatch(/was 149 words/);
-    expect(readOverview(words(501))).toMatch(/was 501 words/);
-    expect(readOverview("  ")).toBe("The model gave no big picture.");
+    expect(readOverview(words(149))).toEqual(new Refusal(expect.stringMatching(/was 149 words/)));
+    expect(readOverview(words(501))).toEqual(new Refusal(expect.stringMatching(/was 501 words/)));
+    expect(readOverview("  ")).toEqual(new Refusal("The model gave no big picture."));
     expect(readOverview(words(150))).toMatchObject({ markdown: words(150) });
     expect(readOverview("```markdown\n" + words(200) + "\n```")).toMatchObject({ markdown: words(200) });
   });
@@ -454,17 +454,17 @@ describe("asking which part of a whole discipline to start with", () => {
   });
 
   it("refuses a question with no line or fewer than two usable choices, and any question when asking is not allowed", () => {
-    expect(readSpaceReply(ASK(["Organic chemistry"]), icons, "Chemistry", true)).toMatch(/only one usable choice/);
-    expect(readSpaceReply(ASK(["Chemistry", "chemistry "]), icons, "Chemistry", true)).toMatch(/no usable choice/);
-    expect(readSpaceReply(ASK("Organic chemistry"), icons, "Chemistry", true)).toMatch(/no usable choice/);
-    expect(readSpaceReply(ASK(["A", "B"], "  "), icons, "Chemistry", true)).toMatch(/without a question/);
-    expect(readSpaceReply(ASK(["A", "B"]), icons, "Chemistry", false)).toMatch(/asked to map the line/);
+    expect(readSpaceReply(ASK(["Organic chemistry"]), icons, "Chemistry", true)).toEqual(new Refusal(expect.stringMatching(/only one usable choice/)));
+    expect(readSpaceReply(ASK(["Chemistry", "chemistry "]), icons, "Chemistry", true)).toEqual(new Refusal(expect.stringMatching(/no usable choice/)));
+    expect(readSpaceReply(ASK("Organic chemistry"), icons, "Chemistry", true)).toEqual(new Refusal(expect.stringMatching(/no usable choice/)));
+    expect(readSpaceReply(ASK(["A", "B"], "  "), icons, "Chemistry", true)).toEqual(new Refusal(expect.stringMatching(/without a question/)));
+    expect(readSpaceReply(ASK(["A", "B"]), icons, "Chemistry", false)).toEqual(new Refusal(expect.stringMatching(/asked to map the line/)));
   });
 
   it("reads a plan as a plan, whether or not asking is allowed", () => {
     expect(readSpaceReply(SPACE, icons, "x", true)).toMatchObject({ kind: "plan", draft: { title: "Photosynthesis" } });
     expect(readSpaceReply(SPACE, icons, "x", false)).toMatchObject({ kind: "plan" });
-    expect(readSpaceReply("nope", icons, "x", true)).toMatch(/did not answer/);
+    expect(readSpaceReply("nope", icons, "x", true)).toEqual(new Refusal(expect.stringMatching(/did not answer/)));
   });
 
   it("says in the request whether asking is allowed and what the line was picked from, as data; the reply shape is in the fixed contract", () => {

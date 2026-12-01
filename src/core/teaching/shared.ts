@@ -34,9 +34,9 @@ export class ReplyError extends Error {
     super(message);
   }
 
-  /** The refusal as a task's checks return it (`AskOptions.read`): the sentence, or a `Refusal` when it has a reason. */
-  get refusal(): string | Refusal {
-    return this.reason === null ? this.message : new Refusal(this.message, this.reason);
+  /** The refusal as a task's checks return it (`AskOptions.read`): the sentence, and the reason if it has one. */
+  get refusal(): Refusal {
+    return new Refusal(this.message, this.reason);
   }
 }
 

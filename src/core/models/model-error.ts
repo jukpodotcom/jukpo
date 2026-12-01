@@ -6,11 +6,12 @@
 import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
 
 /**
- * A reply a task's checks refused for a reason its caller recovers from (a lesson set out wrongly, a bank cut off): `why` is the
- * sentence for the learner, `reason` the stable name the caller tells it by. A refusal nobody recovers from is just its sentence.
+ * A reply a task's checks refused (`AskOptions.read`): `why` is the sentence for the learner, and `reason` the stable name its
+ * caller tells it by when it recovers from it (a lesson set out wrongly, a bank cut off), else null. Its own type, so no value a
+ * reply is read as (a tutor's text included) can be taken for a refusal, or a refusal for a value.
  */
 export class Refusal {
-  constructor(readonly why: string, readonly reason: string) {}
+  constructor(readonly why: string, readonly reason: string | null = null) {}
 }
 
 /**

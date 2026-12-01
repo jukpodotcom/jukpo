@@ -16,6 +16,7 @@
  */
 import type { ChatMessage } from "../port";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
+import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import type { IdeaKind, SpaceKind } from "../types";
 
@@ -145,8 +146,8 @@ export const request = {
   ask: (context: TutorContext, question: string, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passage) }) }),
 };
 
-/** A finished reply as the learner reads it (`said`), or a sentence saying why not. */
-export function readReply(text: string): { readonly said: string } | string {
+/** A finished reply as the learner reads it, or a `Refusal` saying why not. */
+export function readReply(text: string): string | Refusal {
   const out = repairMarkdown(text.trim());
-  return out === "" ? "The tutor sent nothing back. Try again." : { said: out };
+  return out === "" ? new Refusal("The tutor sent nothing back. Try again.") : out;
 }

@@ -18,6 +18,7 @@
  */
 
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";
+import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 
 export const OVERVIEW_TASK = "space.overview";
@@ -71,11 +72,11 @@ export function overviewRequest(input: OverviewInput): { system: SystemPrompt; m
 const wordsIn = (text: string): number => text.split(/\s+/).filter((w) => w !== "").length;
 
 /** The finished reply as the big picture, or why it is not one (a sentence safe to show the learner). */
-export function readOverview(text: string): OverviewDraft | string {
+export function readOverview(text: string): OverviewDraft | Refusal {
   const markdown = repairMarkdown(text.trim().replace(/^```(?:markdown|md)?\s*\n/i, "").replace(/\n```\s*$/, "").trim());
   const n = wordsIn(markdown);
-  if (n === 0) return "The model gave no big picture.";
-  if (oversizedDiagram(markdown)) return "The model's big picture had a diagram too large to draw.";
-  if (n < MIN_WORDS || n > MAX_WORDS) return `The model's big picture was ${n} words, and it should be about 250 to 400.`;
+  if (n === 0) return new Refusal("The model gave no big picture.");
+  if (oversizedDiagram(markdown)) return new Refusal("The model's big picture had a diagram too large to draw.");
+  if (n < MIN_WORDS || n > MAX_WORDS) return new Refusal(`The model's big picture was ${n} words, and it should be about 250 to 400.`);
   return { markdown };
 }

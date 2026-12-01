@@ -67,13 +67,13 @@ export interface AskOptions<T = string> {
   /** The work it belongs to: who asked for it and how near it is (scheduler.ts). None: the learner asked for it, on what is on screen. */
   readonly work?: Work;
   /**
-   * The task's checks: the value read from the whole reply (`by` answered it), or why it was refused: a sentence safe to show, or a
-   * `Refusal` when the caller recovers from it. A value is the reply's (and the task's run of refusals ends); a refusal rejects it as
-   * INVALID, with a `Refusal`'s reason. If the learner changed the task as it was sent, the error's message says that may be why
-   * (the reason stays as it was), and from the second refusal in a row `onCustomFailing`'s listeners hear of it. A refusal is the
-   * task's, not the call's: the model work feed says the call was answered. None: the value is the text as written.
+   * The task's checks: the value read from the whole reply (`by` answered it), or a `Refusal` saying why it was refused. A value is
+   * the reply's (and the task's run of refusals ends); a refusal rejects it as INVALID, with the refusal's sentence and reason. If the
+   * learner changed the task as it was sent, the error's message says that may be why (the reason stays as it was), and from the
+   * second refusal in a row `onCustomFailing`'s listeners hear of it. A refusal is the task's, not the call's: the model work feed
+   * says the call was answered. None: the value is the text as written.
    */
-  readonly read?: (text: string, by: ModelRef) => T | string | Refusal;
+  readonly read?: (text: string, by: ModelRef) => T | Refusal;
 }
 
 /**
@@ -386,18 +386,17 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
   const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
   /** What the task's checks made of a reply (`AskOptions.read`), judged by the settings `sent` it was sent with. */
-  const checked = <T>(task: TaskId, sent: TaskSettings, outcome: T | string | Refusal): T => {
-    if (typeof outcome !== "string" && !(outcome instanceof Refusal)) {
+  const checked = <T>(task: TaskId, sent: TaskSettings, outcome: T | Refusal): T => {
+    if (!(outcome instanceof Refusal)) {
       refusals.delete(task);
-      return outcome as T;
+      return outcome;
     }
-    const [why, reason] = typeof outcome === "string" ? [outcome, null] : [outcome.why, outcome.reason];
     const setting = changed(tasks, sent, task);
-    if (!setting) throw new ModelError("INVALID", why, reason);
+    if (!setting) throw new ModelError("INVALID", outcome.why, outcome.reason);
     const count = (refusals.get(task) ?? 0) + 1;
     refusals.set(task, count);
     if (count >= 2) for (const listener of [...listeners]) listener(task);
-    throw new ModelError("INVALID", `${why} ${mayBeWhy(setting)}`, reason);
+    throw new ModelError("INVALID", `${outcome.why} ${mayBeWhy(setting)}`, outcome.reason);
   };
   /** `call`'s reply with its value: read by `read` once the call has ended (so the feed counts it answered), else the text. */
   const reading = <T, R extends { readonly text: string; readonly by: ModelRef; readonly sent: TaskSettings }>(task: TaskId, read: AskOptions<T>["read"], call: { result: Promise<R>; stop(): void }) => {

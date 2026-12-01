@@ -144,7 +144,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       };
       const { value } = await reply.result;
       if (!alive()) return;
-      done(value.said);
+      done(value);
     } catch (e) {
       if (!alive()) return;
       const error = toModelError(e);

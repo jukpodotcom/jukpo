@@ -6,7 +6,7 @@
  * and that nothing is told once the result has settled. Whether one JSON value is asked for is the task row's (models.ts).
  *
  * What a caller may rely on: `result` resolves with the value `read` accepted and `by`, the model that answered this very call,
- * or rejects with a `ModelError` (INVALID with `read`'s sentence, and a `Refusal`'s reason, when the reply is refused); `stop()`
+ * or rejects with a `ModelError` (INVALID with the `Refusal`'s sentence and reason, when `read` refuses the reply); `stop()`
  * is safe at any moment.
  */
 import type { ChatMessage, ModelStatus } from "../port";
@@ -23,8 +23,8 @@ export interface Streamed<T> {
 export interface StreamedOptions<T, P> {
   /** What the call is for, for the model work feed. */
   readonly about: About;
-  /** The task's checks on the whole reply: the value, or why it was refused (`AskOptions.read`). */
-  readonly read: (text: string, by: ModelRef) => T | string | Refusal;
+  /** The task's checks on the whole reply: the value, or a `Refusal` saying why it was refused (`AskOptions.read`). */
+  readonly read: (text: string, by: ModelRef) => T | Refusal;
   /** What the text so far shows (`of`), and who is told it (`show`): only when it changed. */
   readonly preview?: { readonly of: (soFar: string) => P; readonly show: (partial: P) => void };
   readonly onStatus?: (status: ModelStatus) => void;

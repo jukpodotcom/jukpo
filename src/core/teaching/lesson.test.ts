@@ -53,7 +53,7 @@ describe("a lesson card's form", () => {
   it("is checked after everything else, so only an otherwise good lesson is asked again", () => {
     const cards = JSON.parse(lessonReply()).cards;
     cards[0].text = "No heading here.";
-    expect(readLesson(lessonReply({ cards }), input)).toMatch(/card's check on something the card does not say/);
+    expect(readLesson(lessonReply({ cards }), input)).toMatchObject({ why: expect.stringMatching(/card's check on something the card does not say/) });
   });
 });
 
@@ -147,7 +147,7 @@ describe("how many checks a card and a key point get", () => {
   const parts = () => JSON.parse(lessonReply()) as { cards: Card[]; points: Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[] }> };
   const read = (cards: Card[], points?: unknown) => {
     const got = readLesson(lessonReply({ cards, ...(points !== undefined ? { points } : {}) }), input);
-    return typeof got === "string" ? got : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
+    return got instanceof Refusal ? got.why : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
   };
 
   it("still takes today's lesson: one choose check on every card", () => {

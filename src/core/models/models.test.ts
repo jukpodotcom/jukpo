@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
-import { ModelError, NEAR, createModels, providersInUse, toModelError } from "./models";
+import { ModelError, NEAR, Refusal, createModels, providersInUse, toModelError } from "./models";
 import { TASKS } from "../tasks";
 import type { IdeaId, SpaceId } from "../ids";
 import { CONTRACT_HEAD, assemble, type SystemPrompt } from "./tasks";
@@ -227,7 +227,7 @@ describe("a refused reply", () => {
     const { models } = createCore(port);
     const heard: string[] = [];
     models.onCustomFailing((task) => heard.push(task));
-    const refusal = (task: "idea.lesson") => models.ask(task, prompt, user, { read: () => "No cards." }).result.then(() => "", (e: unknown) => (e as ModelError).message);
+    const refusal = (task: "idea.lesson") => models.ask(task, prompt, user, { read: () => new Refusal("No cards.") }).result.then(() => "", (e: unknown) => (e as ModelError).message);
     expect(await refusal("idea.lesson")).toBe("No cards.");
     await models.setTaskInstructions("idea.lesson", "Write one card only.");
     expect(await refusal("idea.lesson")).toMatch(/^No cards\. .*instructions were changed.*may be why/);
@@ -254,7 +254,7 @@ describe("a refused reply", () => {
     await models.ask("area.redraft", prompt, user).result;
     expect(port.models.requests[0]?.system).toBe(`Small ideas, please.\n\n${FIXED}`);
     await expect(models.setTaskInstructions("area.redraft", "x")).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.ask("area.redraft", prompt, user, { read: () => "Too big." }).result).rejects.toThrow(/instructions were changed/);
+    await expect(models.ask("area.redraft", prompt, user, { read: () => new Refusal("Too big.") }).result).rejects.toThrow(/instructions were changed/);
   });
 });
 

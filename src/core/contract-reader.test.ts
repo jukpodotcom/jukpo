@@ -145,7 +145,7 @@ const ROWS: readonly Row[] = [
     // A draft the size test refuses is a refusal (the caller asks once more, then fails).
     read: (t) => {
       const got = screenIdea(t, { title: "Named by the learner", known: ["Known idea"] });
-      return typeof got === "string" ? got : "refused" in got ? got.refused.join("; ") : got.draft;
+      return got instanceof Refusal ? got : "refused" in got ? got.refused.join("; ") : got.draft;
     },
     ok: json({ idea: { ...idea("ignored"), buildsOn: ["Known idea"] } }),
     okIs: (got: { title: string; buildsOn: string[] }) => expect(got).toMatchObject({ title: "Named by the learner", buildsOn: ["Known idea"] }),
@@ -328,11 +328,11 @@ describe("area.redraft: at most two for each refused idea", () => {
     expect(contract).toContain("at most two for each refused idea");
     const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
     const screened = screenIdeas(ideas(idea("Kept"), big("Too big")));
-    expect(typeof screened).not.toBe("string");
+    expect(screened).not.toBeInstanceOf(Refusal);
     const replacements = screenReplacements(ideas(...[1, 2, 3, 4, 5].map((n) => idea(`Half ${n}`, { replaces: "Too big" }))));
-    expect(typeof replacements).not.toBe("string");
+    expect(replacements).not.toBeInstanceOf(Refusal);
     const got = finishIdeas(screened as never, replacements as never);
-    expect(typeof got).not.toBe("string");
+    expect(got).not.toBeInstanceOf(Refusal);
     expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual(["Kept", "Half 1", "Half 2"]);
   });
 });
