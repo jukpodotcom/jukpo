@@ -35,7 +35,7 @@
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
-import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
+import { appendSection, bodyOf, firstLine, headingOf, keepBoth } from "./note-text";
 import { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, type Note, type NoteCard } from "./notes";
 import type { NotesDevice, Stash } from "./notes-device";
 import { hashText } from "../record/sha256";
@@ -320,18 +320,30 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     return device.flush();
   }
 
-  /** Puts back what an earlier session kept: the words, and a conflict if the note changed since they were written. */
+  /**
+   * Puts back what an earlier session kept: the words, and a conflict if the note changed since they were written. A draft
+   * whose note is no longer listed (its file went, by sync) comes back as a rescued note: "Notes from" its title, against
+   * no file, so it is kept (and stashed) until the learner writes or drops it. Rejects, putting nothing back and leaving
+   * the stash as it is, if a gone note cannot be read; the next refresh tries again.
+   */
   async function restore(): Promise<string[]> {
-    restored = true;
     const back: string[] = [];
     const kept = await device.readStash(spaceId);
+    const gone = Object.keys(kept).filter((key) => !entries.has(key));
+    const notes = await Promise.all(gone.map((key) => space.readNote(key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : { idea: key as IdeaId })));
+    gone.forEach((key, i) => {
+      const ref = key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : { idea: key as IdeaId };
+      const card: NoteCard = { key, ref, kind: "removed", title: `Notes from ${headingOf(kept[key]!.text) || "a removed idea"}`, area: null, ready: false, note: notes[i]! };
+      entries.set(key, { card, draft: null, elsewhere: null, saving: false, failed: false, versionKnown: true });
+    });
     for (const [key, { text, base }] of Object.entries(kept)) {
-      const e = entries.get(key);
-      if (!e || e.draft !== null || text === e.card.note.text) continue;
+      const e = entries.get(key)!;
+      if (e.draft !== null || text === e.card.note.text) continue;
       e.draft = text;
       if (hashText(e.card.note.text) !== base) e.elsewhere = e.card.note;
       else back.push(key);
     }
+    restored = true;
     lastStash = JSON.stringify(kept);
     return back;
   }
@@ -373,7 +385,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       if (!e) return;
       if (key === current) chosen = true;
       // Typed back to the note (or to what the other device wrote): nothing of the learner's is left, and nothing to choose against.
-      e.draft = text === e.card.note.text || text === e.elsewhere?.text ? null : text;
+      // Not while a save is writing: the note is about to be what was sent, so text typed back to the old one is the learner's.
+      e.draft = !e.saving && (text === e.card.note.text || text === e.elsewhere?.text) ? null : text;
       e.failed = false;
       if (e.draft === null && e.elsewhere) {
         e.card = { ...e.card, note: e.elsewhere };

@@ -360,6 +360,22 @@ describe("a slow refresh never puts old text back", () => {
     expect(t.card(t.a)).toMatchObject({ elsewhere: null, save: "saved" });
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nmine, and more");
   });
+
+  it("an undo back to the saved text while a save is writing is kept, and written by the next save", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    const held = t.port.record.hold("writeText", (p) => p === t.path(t.a));
+    t.nb.edit(t.a, "# Dichotomy\n\nB");
+    const saving = t.nb.save(t.a);
+    await held.reached;
+    t.nb.edit(t.a, "# Dichotomy\n\n");
+    held.release();
+    await saving;
+    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\n", save: "unsaved" });
+    await t.nb.save(t.a);
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\n");
+    expect(t.card(t.a).save).toBe("saved");
+  });
 });
 
 describe("what is read for the 30-minute rule", () => {
@@ -436,6 +452,26 @@ describe("words are never lost", () => {
     await again.refresh();
     expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ save: "saved", text: "# Dichotomy\n\nx" });
     expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
+  });
+
+  it("a stashed draft whose note file is gone comes back as a rescued note, and its stash is kept until it is written", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.nb.edit(t.a, "# Dichotomy\n\ntyped, never saved");
+    await t.nb.stash();
+    await t.device.flush();
+    // A sync removes the note's file before the next start.
+    t.port.record.drop(t.path(t.a));
+    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    await again.refresh();
+    await t.device.flush();
+    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ kind: "removed", title: "Notes from Dichotomy", text: "# Dichotomy\n\ntyped, never saved", elsewhere: "" });
+    // A third session still finds it: the refresh did not write an empty stash over it.
+    const third = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    await third.refresh();
+    expect(third.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ text: "# Dichotomy\n\ntyped, never saved" });
+    await third.choose(t.a, "mine");
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntyped, never saved");
   });
 });
 
