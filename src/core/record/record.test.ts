@@ -134,6 +134,39 @@ describe("a Space is a log of events and its state is their replay", () => {
     expect(after).toContain("{ torn\n");
     expect((await again.space(id).state()).title).toBe("After the torn line");
   });
+
+  it("a change of several events is written whole or not at all: any prefix of its write shows none of it, and the retry writes it", async () => {
+    const areas = [{ title: "Control" }, { title: "Judgement" }];
+    const setUp = async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      return { port, record, id: await record.createSpace({ title: "Stoicism" }) };
+    };
+    // What the change appends, cut nowhere.
+    const whole = await setUp();
+    let text = "";
+    const appendWhole = whole.port.record.appendText.bind(whole.port.record);
+    whole.port.record.appendText = async (path, t) => ((text = t), appendWhole(path, t));
+    await whole.record.space(whole.id).addAreas(areas, { ifEmpty: true, contexts: ["work"] });
+    expect(text).not.toBe("");
+    // Cut anywhere short of the line's end: a crash part-way, or a sync tool that has copied that much so far.
+    for (let cut = 1; cut < text.trimEnd().length; cut++) {
+      const { port, record, id } = await setUp();
+      const append = port.record.appendText.bind(port.record);
+      port.record.appendText = async (path, t) => {
+        await append(path, t.slice(0, cut));
+        throw new Error(`EIO: appendText ${path}`);
+      };
+      await expect(record.space(id).addAreas(areas, { ifEmpty: true, contexts: ["work"] })).rejects.toThrow(/EIO/);
+      port.record.appendText = append;
+      const reopened = await openRecord(port);
+      const torn = await reopened.space(id).state();
+      expect({ cut, areas: torn.areas.length, contexts: torn.contexts }).toEqual({ cut, areas: 0, contexts: [] });
+      expect(await reopened.space(id).addAreas(areas, { ifEmpty: true, contexts: ["work"] })).toHaveLength(2);
+      const retried = await (await openRecord(port)).space(id).state();
+      expect({ cut, areas: retried.areas.map((a) => a.title), contexts: retried.contexts }).toEqual({ cut, areas: ["Control", "Judgement"], contexts: ["work"] });
+    }
+  });
 });
 
 describe("the API's edits", () => {
