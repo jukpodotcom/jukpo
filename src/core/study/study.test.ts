@@ -332,6 +332,25 @@ describe("the 30-minute rule, in one module", () => {
     expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
   });
 
+  it("a card's write that lands after the idea was left leaves its material closed: a later answer counts", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    await w.right();
+    const writing = w.port.record.hold("appendText");
+    const next = w.study.next();
+    await writing.reached;
+    await w.study.leave();
+    writing.release();
+    await next;
+    expect(w.reads()[cardsKey(w.idea)]?.open).toBe(false);
+    w.port.time.now += 31 * 60_000;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
+  });
+
   it("the tag of the question on screen counts down with each beat, and says it counts once the window is over", async () => {
     const w = await world({ readDaysAgo: 2 });
     const tag = () => (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; inMinutes: number | null } } }).ask.tag;
