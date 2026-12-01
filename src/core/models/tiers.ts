@@ -22,6 +22,9 @@ export const TIER_INFO: readonly { readonly id: Tier; readonly label: string; re
   { id: "deep", label: "Deep", hint: "Writing lessons and examples. Your most capable model." },
 ];
 
+/** Tiers with no model chosen: a first start's, and what Settings shows until the tiers are read. */
+export const NO_TIERS: Tiers = { fast: null, standard: null, deep: null };
+
 export const SAME_AS_STANDARD = "Same as Standard";
 /** What Standard's closed menu says with no model chosen (the error a call then fails with is models.ts's `NO_MODEL`). */
 export const CHOOSE_A_MODEL = "Choose a model";

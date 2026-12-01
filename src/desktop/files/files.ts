@@ -69,6 +69,12 @@ const codeOf = (e: unknown): string =>
 const isMissing = (e: unknown) => codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR";
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
+/**
+ * Whether a root-relative path is under the folder's own `.tmp`: its first name is `.tmp`, in any case. The one rule
+ * for what the port cannot name, `list` does not show, and a record move neither copies nor checks.
+ */
+export const isReserved = (rel: string): boolean => (rel.split(sep)[0] ?? "").toLowerCase() === TEMP;
+
 export async function clearTemp(root: string): Promise<void> {
   await rm(join(resolve(root), TEMP), { recursive: true, force: true });
 }
@@ -90,7 +96,7 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
     const escapes = isAbsolute(path) || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
     if (escapes) throw new FilesError("ESCAPE", op, path);
     const top = rel.split(sep)[0] ?? "";
-    if (top.toLowerCase() === TEMP) throw new FilesError("RESERVED", op, path);
+    if (isReserved(rel)) throw new FilesError("RESERVED", op, path);
     if (visible && top !== "" && !visible.has(top)) throw new FilesError("DENIED", op, path);
     await refuseLinks(op, path, rel);
     return full;
@@ -204,7 +210,7 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
       guard("list", path, async () => {
         try {
           const dir = await resolveInside("list", path);
-          const names = (await readdir(dir)).filter((name) => !(dir === base && (name === TEMP || (visible && !visible.has(name)))));
+          const names = (await readdir(dir)).filter((name) => !(dir === base && (isReserved(name) || (visible && !visible.has(name)))));
           // What a link is, by lstat, the test the other operations refuse by (readdir's type would also call a
           // Windows placeholder, such as OneDrive's, a link). A link is not shown, nor an entry gone since readdir.
           const entries = await Promise.all(names.map(async (name) => ({ name, s: await lstat(join(dir, name)).catch(() => null) })));

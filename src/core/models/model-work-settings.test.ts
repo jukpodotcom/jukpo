@@ -3,6 +3,7 @@ import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSett
 import { createModels } from "./models";
 import { TASKS } from "../tasks";
 import { fakePort } from "../testing/fake-port";
+import { DEVICE_FILES } from "../device/device-files";
 
 describe("per-device model work settings", () => {
   it("uses defaults for missing, malformed and non-object files", () => {
@@ -44,5 +45,22 @@ describe("per-device model work settings", () => {
     await before.setWorkSettings({ callsAtOnce: 6, prepareAhead: false });
     const after = createModels(port.models, TASKS, port.device);
     expect(await after.workSettings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
+  });
+
+  it("that cannot be read are said where they are shown and read again next time; calls meanwhile run on the defaults", async () => {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    await port.device.writeText(DEVICE_FILES.rules, JSON.stringify({ callsAtOnce: 6, background: false }));
+    let unreadable = true;
+    const read = port.device.readText.bind(port.device);
+    port.device.readText = async (path) => {
+      if (unreadable && path === DEVICE_FILES.rules) throw new Error("EACCES: permission denied");
+      return read(path);
+    };
+    const models = createModels(port.models, TASKS, port.device);
+    await expect(models.workSettings()).rejects.toThrow(/permission denied/);
+    expect((await models.ask("idea.lesson", { instructions: "", contract: "" }, [{ role: "user", content: "hi" }]).result).value).toBe("ok");
+    unreadable = false;
+    expect(await models.workSettings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
   });
 });

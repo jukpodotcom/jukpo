@@ -196,16 +196,21 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           }
           return false;
         };
+        // One bound for every line, whether its end came in the same chunk as the rest or later.
+        const bounded = (line: string): string => {
+          if (line.length > MAX_LINE) throw new Fault("FAILED", `${host} sent a line that is too long to read.`);
+          return line;
+        };
         const read = async () => {
           for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
             pending += decoder.decode(chunk, { stream: true });
             let newline: number;
             while ((newline = pending.indexOf("\n")) !== -1) {
-              const line = pending.slice(0, newline).replace(/\r$/, "");
+              const line = bounded(pending.slice(0, newline).replace(/\r$/, ""));
               pending = pending.slice(newline + 1);
               if (handle(line)) return;
             }
-            if (pending.length > MAX_LINE) throw new Fault("FAILED", `${host} sent a line that is too long to read.`);
+            bounded(pending);
           }
           // A server that closes the stream without saying it ended has still sent everything it will send.
           if (pending.trim() !== "") handle(pending.trim());

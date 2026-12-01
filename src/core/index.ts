@@ -105,7 +105,7 @@ export { learnerMessage } from "./learner-message";
 export type { WorkError } from "./learner-message";
 export { GUIDES, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
 export type { Tone } from "./models/providers";
-export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
+export { NO_TIERS, TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
 export { fixedPart } from "./models/tasks";
 export type { TaskId } from "./models/tasks";
 export { TASKS } from "./tasks";

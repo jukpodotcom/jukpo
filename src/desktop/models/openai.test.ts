@@ -144,6 +144,16 @@ describe("an OpenAI-compatible reply", () => {
     expect(failed.message.length).toBeLessThan(500);
   });
 
+  it("a line over the limit fails the reply however it is cut: its end arriving with it changes nothing", async () => {
+    // Just over 256 KiB, in two pieces: the second holds both the byte that crosses the limit and the line's end.
+    const head = `data: ${JSON.stringify(delta("")).slice(0, -5)}`;
+    const line = `${head}${"x".repeat(256 * 1024 + 100 - head.length)}"}}]}`;
+    const pieces = [line.slice(0, 200_000), `${line.slice(200_000)}\n\ndata: [DONE]\n\n`].map((p) => new TextEncoder().encode(p));
+    const body = new ReadableStream<Uint8Array>({ pull: (c) => void (pieces.length > 0 ? c.enqueue(pieces.shift()!) : c.close()) });
+    const cut = createOpenAI(testEnvironment("/unused", { path: "", home: "", platform: "linux" }, { fetch: async () => new Response(body) }), async () => ({ baseUrl: base, key: null }));
+    await expect(cut.stream(job(), () => undefined, live())).rejects.toThrow(/FAILED: .*too long/);
+  });
+
   it("a redirect is reported as one, not followed, and the key does not go to its target", async () => {
     handler = (_q, res) => { res.writeHead(307, { location: "http://127.0.0.1:9/elsewhere" }); res.end(); };
     const error = (await provider().stream(job(), () => undefined, live()).catch((e: unknown) => e)) as Fault;

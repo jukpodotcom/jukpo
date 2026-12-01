@@ -14,7 +14,7 @@
 import { app, BrowserWindow, clipboard, dialog, session, shell } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files/files";
+import { createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files/files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
 import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device/device-files";
@@ -24,7 +24,7 @@ import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { frameFor } from "./window/window-controls";
 import { openWindow } from "./window/window";
 import { readFile } from "node:fs/promises";
-import { resolvePlaces } from "./files/places";
+import { preparePlaces } from "./files/places";
 import { createServer, type Sent } from "./serve";
 import { createShell } from "./shell";
 import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
@@ -65,11 +65,9 @@ let models: ModelsAdapter | null = null;
 
 /** Returns the device folder, where the window finds the learner's choice of frame before it is made. */
 async function registerPort(): Promise<string> {
-  const places = await resolvePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
+  const places = await preparePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
   if (places.notice) console.warn(places.notice);
   // If the record cannot be opened (a chosen folder is missing, settings are damaged), it is refused, never replaced by an empty one.
-  if (!places.problem) await clearTemp(places.record);
-  await clearTemp(places.device);
   const record = places.problem ? refusingRecordFiles(places.problem.code, places.problem.message) : createRecordFiles(places.record);
   const device = createDeviceFiles(places.device, { visible: DEVICE_VISIBLE });
   server.serve("record", { calls: record });

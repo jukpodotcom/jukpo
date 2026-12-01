@@ -13,7 +13,7 @@
  */
 import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
-import { resolveTask } from "./models";
+import { resolveElsewhere, resolveTask } from "./models";
 import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";
 import { TASK_GROUPS, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
 import { TIER_INFO, keptName, tierMenu } from "./tiers";
@@ -55,7 +55,7 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
         modelChanged: chosen !== undefined,
         instructionsChanged: settings[task.follows ?? task.id]?.instructions !== undefined,
         follows: task.follows ? tasks.info(task.follows) : null,
-        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, checkWarning(tasks, tiers, settings, task.id)].filter((w) => w !== null).join(" ") || null,
+        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, checkWarning(tasks, statuses, tiers, settings, task.id)].filter((w) => w !== null).join(" ") || null,
       };
     }),
   }));
@@ -63,20 +63,20 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
 
 /**
  * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the check or the
- * lesson writer so that both are on one provider, say what happens: another tier's model is used if one is elsewhere, else the
- * check is not independent. Null for a task that checks no other's work (`independentOf`).
+ * lesson writer so that both are on one provider, say what happens, as the check decides it (`resolveElsewhere`): another tier's
+ * model on a provider that is on is used if there is one, else the check is not independent. Null for a task that checks no
+ * other's work (`independentOf`).
  */
-export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): string | null {
+export function checkWarning(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings, task: TaskId): string | null {
   const checked = tasks.info(task).independentOf;
   if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined)) return null;
   const check = resolveTask(tasks, tiers, settings, task)?.model;
   const writer = resolveTask(tasks, tiers, settings, checked)?.model;
   if (!check || !writer || check.provider !== writer.provider) return null;
   const name = providerName(check.provider);
-  const elsewhere = [...Object.values(tiers)].some((c) => c !== null && c.provider !== writer.provider);
-  return elsewhere
+  return resolveElsewhere(tasks, tiers, settings, statuses, task, writer.provider)?.independent
     ? `This is ${name}, which also writes the lessons. A check is made on another provider, so a tier's model on another provider will check instead.`
-    : `This is ${name}, which also writes the lessons, and no tier is on another provider: lessons will be checked by the provider that wrote them, and marked as not independently checked.`;
+    : `This is ${name}, which also writes the lessons, and no tier is on another provider that is on: lessons will be checked by the provider that wrote them, and marked as not independently checked.`;
 }
 
 /** Why a model chosen for a task cannot answer now (its provider is off or not ready, or no longer offers it), once the providers have answered; else null. */

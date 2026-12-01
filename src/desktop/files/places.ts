@@ -18,7 +18,7 @@
  *
  * Never silently a fresh record. If the learner chose a folder and it is now
  * missing (an unplugged drive) or no longer holds a record, or `settings.json`
- * does not parse or cannot be read, `resolvePlaces` reports a `problem` (not
+ * does not parse or cannot be read, `preparePlaces` reports a `problem` (not
  * a rejection, so the window still opens to say it) and the app refuses to
  * open the record (every record call fails with the problem's code), rather
  * than starting an empty one somewhere else. Only the default place, which
@@ -26,7 +26,7 @@
  *
  * Moving the record happens at the NEXT START, before the core opens anything,
  * so no writer is running while files are copied. `requestRecordFolder` only
- * saves the request (`record.next`). At start, `resolvePlaces` carries it out
+ * saves the request (`record.next`). At start, `preparePlaces` carries it out
  * by `planRecordMove`, the same read-only plan the preview shows:
  * a folder holding a record is used as it is (how a second device joins a
  * synced record); an empty or missing one receives a copy of the current
@@ -35,7 +35,8 @@
  * treated the same way, refused if that `Jukpo/` holds other files. The old record is kept, nothing is merged or deleted.
  * If the move fails (or there is no record yet to move) the current record
  * stays in use and `notice` says why, by a code and fixed words, never a place
- * on this computer (the raw error goes to the main process's log).
+ * on this computer (the raw error goes to the main process's log); a request
+ * that cannot be forgotten (settings.json cannot be written) stays saved for the next start.
  * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`) before it is made, so
  * one left by a crashed move is removed at the next start by that exact place; nothing is removed for its name.
  * One that cannot be removed stays saved and is tried again at each start, which opens as usual meanwhile; no
@@ -46,7 +47,7 @@
 import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createRecordFiles } from "./files";
+import { clearTemp, createRecordFiles, isReserved } from "./files";
 import { changeSettings, readSettings, type Settings } from "./settings";
 import { parseMarker, RECORD_MARKER } from "../../core/record/record-marker";
 import { isObject } from "../../core/record/schema";
@@ -115,7 +116,26 @@ function defaultRecord({ env, platform, home, userData }: Environment): string {
   return join(xdg && isAbsolute(xdg) ? xdg : join(home, ".local", "share"), "Jukpo", "record");
 }
 
-export async function resolvePlaces(where: Environment): Promise<Places> {
+/**
+ * The folders for this start, with the start's recovery done: a pending move carried out (or left, and said why), and
+ * what a crash left in each folder's `.tmp` removed. Never rejects: what recovery cannot do is a `problem` or a `notice`,
+ * so the window always opens to say it. Leftovers that cannot be removed stay (each write uses a fresh name there).
+ */
+export async function preparePlaces(where: Environment): Promise<Places> {
+  const places = await locate(where);
+  const notices = [places.notice];
+  // A record that must not be opened is not touched.
+  const cleared = places.problem ? [places.device] : [places.record, places.device];
+  for (const root of cleared) {
+    await clearTemp(root).catch((e: unknown) => {
+      console.warn("Files a crash left could not be removed:", e);
+      notices.push(`${codeOf(e)}: files an earlier crash left in ${root === places.device ? "Jukpo's settings folder" : "the record"} could not be removed; they are left as they are, and the next start tries again`);
+    });
+  }
+  return { ...places, notice: notices.filter((n) => n !== null).join(". ") || null };
+}
+
+async function locate(where: Environment): Promise<Places> {
   const fromEnv = where.env["JUKPO_HOME"];
   if (fromEnv) return { device: fromEnv, record: join(fromEnv, "record"), problem: null, notice: null };
 
@@ -150,8 +170,9 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
     } catch (e) {
       // The raw error names places on this computer: it stays in the main process's log.
       console.warn("The record was not moved:", e);
-      await changeRecord(device, without("next"));
-      notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}`;
+      // Forgetting the request is a write that can fail too: the request then stays, for the next start to carry out.
+      const kept = await changeRecord(device, without("next")).then(() => false, () => true);
+      notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}${kept ? ". The next start tries again" : ""}`;
     }
   }
 
@@ -193,12 +214,12 @@ const inside = (outer: string, p: string) => {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
 
-/** Every file under `dir` with a hash of its content, sorted, apart from the reserved `.tmp`: to check a copy against its original. */
+/** Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a copy against its original. */
 async function signature(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
-    if (dir === base && e.name === ".tmp") continue;
     const full = join(dir, e.name);
+    if (isReserved(relative(base, full))) continue;
     if (e.isDirectory()) out.push(`${relative(base, full)}/`, ...(await signature(full, base)));
     else out.push(`${relative(base, full)}:${createHash("sha256").update(await readFile(full)).digest("hex")}`);
   }
@@ -215,7 +236,7 @@ async function copyInto(device: string, from: string, to: string): Promise<void>
   const staging = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
   await changeRecord(device, (record) => ({ ...record, staging }));
   try {
-    await cp(from, staging, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
+    await cp(from, staging, { recursive: true, filter: (src) => !isReserved(relative(from, src)) });
     if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(staging))) throw new Safe("EMISMATCH: the copy does not match the original");
     if (await exists(to)) await rmdir(to); // empty, so this cannot lose anything
     await rename(staging, to);
