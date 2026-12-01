@@ -42,7 +42,9 @@ async function world(options: { reasoned?: boolean } = {}) {
   let held: { attempt: EventId; settle(graded: boolean): void }[] = [];
   let holding = true;
   const sent: EventId[] = [];
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", maintain: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined };
+  /** Upkeep asked for, each as whether the learner asked for it. */
+  const maintained: boolean[] = [];
+  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", maintain: async (_s: string, _i: string, urgent?: boolean) => void maintained.push(urgent ?? false), prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined };
   const grading = {
     answered: (_s: string, attempt: EventId): Promise<boolean> => {
       sent.push(attempt);
@@ -73,7 +75,7 @@ async function world(options: { reasoned?: boolean } = {}) {
     const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false, reason);
   };
-  return { study, step, ask, evidence, release, pick, space, spaceId, idea, kp, sent, stopHolding: () => { holding = false; }, record, port };
+  return { study, step, ask, evidence, release, pick, space, spaceId, idea, kp, sent, maintained, stopHolding: () => { holding = false; }, record, port };
 }
 
 describe("a practice round's misses in a row", () => {
@@ -213,5 +215,18 @@ describe("Practise this", () => {
     await twice.study.open(twice.spaceId, twice.idea);
     await Promise.all([twice.study.practice(), twice.study.practice()]);
     expect(twice.ask().question.prompt).toBe(first);
+  });
+});
+
+describe("a round with no question to ask", () => {
+  it("asks upkeep for more when the bank is short of one, rather than leaving the learner with nothing written", async () => {
+    const w = await world();
+    const bank = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank;
+    for (const q of bank.filter((b) => b.type !== "transfer")) await w.space.retireQuestion(q.id, "reported");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    await settle();
+    expect(w.step()).toMatchObject({ kind: "practice", ask: null });
+    expect(w.maintained).toContain(true);
   });
 });

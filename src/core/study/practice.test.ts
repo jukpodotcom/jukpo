@@ -60,6 +60,16 @@ describe("which points are asked", () => {
     expect(asks(at([point(K1, [plain, transfer])], { ready: [K1], standing: owed }))).toBe(transfer.id);
     expect(asks(at([point(K1, [plain, transfer])], { standing: owed }))).toBe(plain.id);
   });
+
+  it("the point owed a typed answer or its transfer case that is not written yet is asked an ordinary practice question, never nothing", () => {
+    const tap = q(K1, { form: "tap" } as Partial<Question>);
+    expect(asks(at([point(K1, [tap])], { ready: [K1], standing: standing("learned", [{ id: K1, needsTyped: true }]) }))).toBe(tap.id);
+    const plain = q(K1);
+    const used = q(K1, { type: "transfer" });
+    const owed = standing("learned", [{ id: K1, needsTransfer: true }]);
+    expect(asks(at([point(K1, [plain, used], [attempt(used, { mark: "gotIt" })])], { ready: [K1], standing: owed }))).toBe(plain.id);
+    expect(asks(at([point(K1, [plain])], { ready: [K1], standing: owed }))).toBe(plain.id);
+  });
 });
 
 describe("what is asked next, and when a round ends", () => {
@@ -78,9 +88,12 @@ describe("what is asked next, and when a round ends", () => {
     expect(ask(at([point(K1, [a, b, c])], { asked: [a.id, b.id] }))).toEqual({ to: "question", question: c, again: false });
     // One question only: it is asked again.
     expect(ask(at([point(K1, [a])], { asked: [a.id] }))).toEqual({ to: "question", question: a, again: true });
-    // No question at all: nothing, asked or not.
-    expect(ask(at([point(K1, [])]))).toEqual({ to: "nothing" });
-    expect(ask(at([point(K1, [])], { asked: [a.id] }))).toEqual({ to: "nothing" });
+    // No question at all: the bank is short of one, so more is to be written, asked or not.
+    expect(ask(at([point(K1, [])]))).toEqual({ to: "write" });
+    expect(ask(at([point(K1, [])], { asked: [a.id] }))).toEqual({ to: "write" });
+    // None that may be asked, and a bank at its cap of every type: nothing, and nothing to write.
+    const checks = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) => q(K1, { card: tid("c", i), type: (["recall", "apply", "tellApart"] as const)[i % 3] } as Partial<Question>));
+    expect(ask(at([point(K1, checks)]))).toEqual({ to: "nothing" });
   });
 
   it("a sitting's re-ask is not the question the point was last answered with, though no other was asked", () => {
@@ -116,7 +129,7 @@ describe("what is asked next, and when a round ends", () => {
 describe("what practice can ask", () => {
   it("never a card's check: the bank's one practice question is chosen instead", () => {
     const [check, practice] = [q(K1, { card: tid("c", 1) } as Partial<Question>), q(K1)];
-    expect(ask(at([point(K1, [check])]))).toEqual({ to: "nothing" });
+    expect(ask(at([point(K1, [check])]))).toEqual({ to: "write" });
     expect(ask(at([point(K1, [check, practice])]))).toMatchObject({ to: "question", question: { id: practice.id } });
   });
 });

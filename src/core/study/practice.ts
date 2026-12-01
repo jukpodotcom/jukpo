@@ -27,13 +27,14 @@
  * What a caller may rely on:
  * - the same arguments give the same answer; nothing here reads the record or
  *   the clock, writes, waits, or keeps anything between calls;
- * - `ask` says `nothing` only when the points have no question to give at all
- *   (nothing is written or due yet); otherwise it gives one, `again` when it was
+ * - `ask` says `write` when the points have no question to give and the bank
+ *   is short of one (upkeep would write it: `eligibility`), `nothing` when
+ *   writing could not give one either; otherwise it gives one, `again` when it was
  *   asked before in this session. A round ends only when the learner leaves.
  */
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { SpaceLearning } from "../learning";
-import { nextQuestion, type Choice } from "../learning/bank";
+import { eligibility, nextQuestion, unusedTransfer, type Choice } from "../learning/bank";
 import { succeeded, waitsForModel } from "../learning/evidence";
 import { levelGroup } from "../learning/levels";
 import type { Rules } from "../learning/rules";
@@ -56,7 +57,9 @@ export interface PracticeAt {
 type Asked =
   /** `again`: it was asked before in this session (the bank has all been asked; the top-up is worth asking for). */
   | { readonly to: "question"; readonly question: Question; readonly again: boolean }
-  /** There is no question to give: nothing is written or due yet. */
+  /** There is no question to give until upkeep writes one: the bank is short of what would be asked. */
+  | { readonly to: "write" }
+  /** There is no question to give, and writing could not give one. */
   | { readonly to: "nothing" };
 
 /**
@@ -81,34 +84,35 @@ export function offersLesson(answers: Answers, rules: Rules): boolean {
   return misses >= rules.lessonOfferMisses;
 }
 
-/** The points to ask about now, and what the most at risk of them asks of the question. */
+/** The points to ask about now, and what the most at risk of them is owed. */
 function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { points: KeyPointId[]; choice: Choice } {
   const standing = at.learning.ideas.get(at.view.id);
   const ready = at.learning.ready.filter((x) => x.idea === at.view.id).map((x) => x.point);
   // A sitting names the points; free study asks the ready ones, else all.
   const points = at.sit ? [...at.sit.points] : ready.length > 0 ? ready : at.view.keyPoints.map((k) => k.id);
-  // The most at risk point decides (`ready` is in that order): its forced typed answer, or the transfer case its idea is owed.
+  // The most at risk point decides (`ready` is in that order): the transfer case its idea is owed, else its forced typed answer.
   const first = standing?.points.find((p) => p.id === points[0]);
-  const choice: { typed?: boolean; transfer?: boolean } = {};
   const isReady = points[0] !== undefined && ready.includes(points[0]);
-  if (isReady && first?.needsTyped) choice.typed = true;
-  if (isReady && first?.needsTransfer) choice.transfer = true;
-  return { points, choice };
+  const owed = !isReady ? undefined : first?.needsTransfer ? "transfer" : first?.needsTyped ? "typed" : undefined;
+  return { points, choice: owed ? { owed } : {} };
 }
 
 /** The next question, or why there is none. */
 export function ask(at: PracticeAt): Asked {
   const { points, choice } = pointsToAsk(at);
+  const point = at.view.keyPoints.find((k) => k.id === points[0]);
+  // None to give: the bank says whether writing would give one.
+  const none = (): Asked => (point && eligibility(point, at.now, at.rules) === "needs-writing" ? { to: "write" } : { to: "nothing" });
   // Never asked here, whatever the round: the question the point was last answered with, for a re-ask (a new form).
   const never: QuestionId[] = [];
   if (at.sit?.practice === "reAsk") {
-    const last = at.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
+    const last = point?.evidence.filter((a) => !a.cancelled).at(-1);
     if (last) never.push(last.question);
   }
   // A question not yet asked this round first: new ones the top-up brings are taken as they land.
   const fresh = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude: [...never, ...at.asked] });
   if (fresh) return { to: "question", question: fresh, again: false };
-  if (at.asked.size === 0) return { to: "nothing" };
+  if (at.asked.size === 0) return none();
   // Round the bank again: the question asked longest ago that may be asked, never the one just asked while another can be.
   const order = [...at.asked];
   const last = order.at(-1);
@@ -119,7 +123,7 @@ export function ask(at: PracticeAt): Asked {
     if (again) return { to: "question", question: again, again: true };
   }
   const same = last !== undefined ? only(last) : null;
-  return same ? { to: "question", question: same, again: true } : { to: "nothing" };
+  return same ? { to: "question", question: same, again: true } : none();
 }
 
 /**
@@ -136,7 +140,7 @@ export function knowRun(view: Pick<IdeaView, "keyPoints">, rules: Rules, now: nu
     if (!q) return { to: "wait" };
     questions.push(q);
   }
-  const transfer = view.keyPoints.map((k) => nextQuestion(view, [k.id], now, rules, { transfer: true })).find((q) => q !== null) ?? null;
+  const transfer = view.keyPoints.map(unusedTransfer).find((q) => q !== null) ?? null;
   if (!transfer) return { to: "wait" };
   return { to: "run", questions: [...questions, transfer] };
 }
