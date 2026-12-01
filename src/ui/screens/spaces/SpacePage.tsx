@@ -177,7 +177,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
                 label="Space name"
                 onCommit={(name) => {
                   setRenaming(false);
-                  void ws.renameSpace(id, name);
+                  void ws.spaces.rename(id, name);
                 }}
                 onCancel={() => setRenaming(false)}
               />

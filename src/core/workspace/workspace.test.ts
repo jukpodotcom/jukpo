@@ -201,7 +201,7 @@ describe("Spaces", () => {
     const a = await named(w, "A");
     port.time.now += 1000;
     const b = await named(w, "B");
-    await w.setStyle(a, { icon: "leaf", colour: "sage" });
+    await w.spaces.setStyle(a, { icon: "leaf", colour: "sage" });
     expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
     const home = await w.pages.home();
     expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
@@ -212,7 +212,7 @@ describe("Spaces", () => {
   it("renaming changes the title in the record; a blank name changes nothing", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
-    await w.renameSpace(id, "   ");
+    await w.spaces.rename(id, "   ");
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(w.snapshot().editing).toBeNull();
   });
@@ -227,7 +227,7 @@ describe("Spaces", () => {
   it("a failure is a notice, not a change on screen", async () => {
     const { w } = await started();
     await named(w, "A");
-    await w.renameSpace("s_zzzzzzzzzzzz" as SpaceId, "B");
+    await w.spaces.rename("s_zzzzzzzzzzzz" as SpaceId, "B");
     expect(w.snapshot().notice).not.toBeNull();
     expect(titles(w)).toEqual(["A"]);
     w.dismissNotice();

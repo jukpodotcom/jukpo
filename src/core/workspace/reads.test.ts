@@ -191,7 +191,7 @@ describe("one refresh reads each Space once", () => {
     await home(w);
     // The read the rename asks for is held at its listing of the Spaces, before it reads anything.
     const held = holdListing(port);
-    const renamed = w.renameSpace(ids[1]!, "Renamed here");
+    const renamed = w.spaces.rename(ids[1]!, "Renamed here");
     await held.reached;
     const onPage = await counted(port, async () => expect((await w.pages.space(ids[1]!))?.state.title).toBe("Renamed here"));
     const onHome = await counted(port, async () => expect((await w.pages.home()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"));

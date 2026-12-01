@@ -123,7 +123,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
           {selected && <Marker colour={colourVar(space.colour)} />}
           <SpaceTile space={space} size="xs" />
           {renaming ? (
-            <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.renameSpace(space.id, name)} onCancel={() => ws.sidebar.edit(null)} />
+            <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.spaces.rename(space.id, name)} onCancel={() => ws.sidebar.edit(null)} />
           ) : (
             <button ref={(el) => buttonRef(space.id, el)} type="button" onClick={() => ws.navigation.go({ page: "space", space: space.id })} aria-current={selected ? "page" : undefined} className="min-w-0 flex-1 truncate rounded-chip text-left" title={space.title}>
               {space.title}

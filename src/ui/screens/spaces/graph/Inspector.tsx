@@ -103,13 +103,13 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
                   {b.state === "suggested" && (
                     <>
                       <span className="text-faint">Suggested</span>
-                      <Button onClick={() => void ws.setBridge(b.id, { state: "kept" })}>
+                      <Button onClick={() => void ws.spaces.setBridge(b.id, { state: "kept" })}>
                         <Check className="size-3" /> Keep
                       </Button>
                     </>
                   )}
                   {b.state === "kept" && <span className="text-sage-ink">Kept</span>}
-                  <Button variant="quiet" onClick={() => void ws.setBridge(b.id, { state: "dismissed" })}>
+                  <Button variant="quiet" onClick={() => void ws.spaces.setBridge(b.id, { state: "dismissed" })}>
                     <X className="size-3" /> Dismiss
                   </Button>
                 </div>

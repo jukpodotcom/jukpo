@@ -5,7 +5,8 @@
  * remembers (device-writes), the sidebar as the window keeps it (sidebar), the
  * Archive and its Undo (archive), moving the window and the sessions a page is
  * (navigation), what each page and the search read (pages), the notes panel,
- * notebooks and exports (notes), the route and where it goes when its Space is gone (route),
+ * notebooks and exports (notes), renaming and restyling a Space and keeping
+ * its bridges (space-edits), the route and where it goes when its Space is gone (route),
  * where the learner was in each Space this session (places), and where the
  * window finds itself again at launch (reopen). The window always starts on
  * Home.
@@ -72,9 +73,8 @@ import { createSplits, type SplitsApi } from "../spaces/splits";
 import { createStudy, type Study } from "../study/study";
 import { createSittings, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
-import type { BridgeChange, SpaceChange } from "../types";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
-import type { BridgeId, IdeaId, SpaceId } from "../ids";
+import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { SpaceEntry } from "../record/record";
 import { spaceIn } from "./route";
@@ -87,6 +87,7 @@ import { createNotes, type WindowNotes } from "./notes";
 import { createPages, type Pages } from "./pages";
 import { createNavigation, type Navigation } from "./navigation";
 import { createSidebar, type SidebarEdits } from "./sidebar";
+import { createSpaceEdits, type SpaceEdits } from "./space-edits";
 import { createListing, type Shown } from "./listing";
 import { createWindowState, type Parts, type Snapshot } from "./state";
 
@@ -118,11 +119,8 @@ export interface Workspace {
   readonly notes: WindowNotes;
   /** How each Space's page was left: folded areas and "Revisits only" (kept on this device), scroll, graph and camera (kept while the window lives). */
   readonly spaceViews: SpaceViews;
-  /** The learner keeps or dismisses a bridge (or changes its sentence). */
-  setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
-  /** Changes a Space's icon and colour (names from style.ts). */
-  setStyle(id: SpaceId, style: Pick<SpaceChange, "icon" | "colour">): Promise<void>;
-  renameSpace(id: SpaceId, title: string): Promise<void>;
+  /** Renaming a Space, its icon and colour, and its bridges: see space-edits.ts. */
+  readonly spaces: SpaceEdits;
   /** Archiving a Space (undoably), unarchiving it, and Delete forever: see archive.ts. */
   readonly archive: Archive;
   /** The sidebar's folders, sort, width and renaming in place: see sidebar.ts. */
@@ -368,18 +366,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     work: navigator.work,
     notes,
     spaceViews,
-    async setBridge(bridge, change) {
-      await listing.act((r) => r.setBridge(bridge, change));
-    },
-    async setStyle(id, style) {
-      await listing.act((r) => r.space(id).set(id, style));
-    },
-    async renameSpace(id, title) {
-      const text = title.trim();
-      win.set({ editing: null });
-      if (!text || win.snapshot().spaces.find((s) => s.id === id)?.title === text) return;
-      await listing.act((r) => r.space(id).set(id, { title: text }));
-    },
+    spaces: createSpaceEdits(win, listing),
     archive: archiving.archive,
 
     sidebar: sidebar.edits,
