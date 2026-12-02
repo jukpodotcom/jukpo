@@ -9,6 +9,7 @@
  * on: an implementation is only ever called with arguments its port's types allow.
  */
 import { ipcMain, type WebContents, type WebFrameMain } from "electron";
+import { isObject } from "../core/record/schema";
 import { CLOSE_DONE, checkArgs, methodsOf, type Calls, type Section, type Streams } from "./bridge";
 
 /** What of an IPC event says who sent it. */
@@ -22,13 +23,19 @@ type Answered<T> = {
   [M in keyof T]: T[M] extends (...args: infer A) => infer R ? (sender: WebContents, ...args: A) => R : never;
 };
 
-/** What answers a section: its calls as the port types them, and its streams, if it has any, with the asking window first. */
+/**
+ * What answers a section: its calls as the port types them, and its streams, if it has any, with the asking window
+ * first.
+ */
 export type Handlers<S extends Section> = { readonly calls: Calls<S> } & ([keyof Streams<S>] extends [never]
   ? unknown
   : { readonly streams: Answered<Streams<S>> });
 
 export interface Server {
-  /** Answers every method of `section`, from the app's own page; with `only`, from that window's page alone. Returns how to stop answering. */
+  /**
+   * Answers every method of `section`, from the app's own page; with `only`, from that window's page alone. Returns how
+   * to stop answering.
+   */
   serve<S extends Section>(section: S, handlers: Handlers<S>, only?: WebContents): () => void;
   /** Runs `run` when the window `only` says, from its own page, that it is ready to close. Returns how to stop. */
   heard(channel: typeof CLOSE_DONE, run: () => void, only: WebContents): () => void;
@@ -41,15 +48,14 @@ export function createServer(isOwnPage: (event: Sent) => boolean): Server {
   return {
     serve(section, handlers, only) {
       const methods = methodsOf(section);
-      // The one cast: the table is checked against the port's types (bridge.ts), so once `checkArgs` has passed, the
-      // arguments are what the method's parameters say; TypeScript cannot follow a method chosen by name at run time.
-      const answers = handlers as unknown as {
-        calls: Record<string, (...args: unknown[]) => unknown>;
-        streams?: Record<string, (...args: unknown[]) => unknown>;
-      };
+      // The table is checked against the port's types (bridge.ts), so once `checkArgs` has passed, the arguments are
+      // what the method's parameters say; TypeScript cannot follow a method chosen by name at run time.
       for (const { name, channel, streamed } of methods) {
-        const table = (streamed ? answers.streams : answers.calls)!;
-        const run = table[name]!.bind(table);
+        const table: unknown = Reflect.get(handlers, streamed ? "streams" : "calls");
+        if (!isObject(table)) throw new Error(`${channel}: the section has no ${streamed ? "streams" : "calls"}`);
+        const answer = table[name];
+        if (typeof answer !== "function") throw new Error(`${channel}: not answered`);
+        const run = (...given: unknown[]): unknown => Reflect.apply(answer, table, given);
         ipcMain.handle(channel, (event, ...args: unknown[]) => {
           if (!admitted(event, only)) throw new Error("EDENIED: not the app's own page");
           checkArgs(channel, args);

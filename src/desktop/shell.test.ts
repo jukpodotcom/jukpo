@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShell, display, type ShellHost } from "./shell";
 
 /**
- * While `stale` is on, the shell's every look at the disk finds nothing: as if what is there appeared just after it looked.
- * `beforeWrite`, when set, runs once before the next file write: what another writer (a sync client) could do meanwhile.
+ * While `stale` is on, the shell's every look at the disk finds nothing: as if what is there appeared just after it
+ * looked. `beforeWrite`, when set, runs once before the next file write: what another writer (a sync client) could do
+ * meanwhile.
  */
 const looks = vi.hoisted(() => ({ stale: false, beforeWrite: null as null | ((path: string) => Promise<void>) }));
 vi.mock("node:fs/promises", async (original) => {
@@ -70,17 +71,20 @@ describe("the shell", () => {
     expect(h.opened).toEqual(["https://code.claude.com/docs/en/setup"]);
     await expect(createShell(h).openGuide("openai" as "claude")).rejects.toThrow(/EINVAL/);
   });
-  it("copies a provider's install command for this system, nothing else, and opens the record folder in use", async () => {
-    const h = host();
-    await createShell(h).copyInstallCommand("claude");
-    await createShell(host({ ...h, platform: "win32" })).copyInstallCommand("claude");
-    await expect(createShell(h).copyInstallCommand("openai" as "claude")).rejects.toThrow(/EINVAL/);
-    await createShell(h).openRecordFolder();
-    expect([h.copied, h.paths]).toEqual([
-      ["curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"],
-      [join(root, "record")],
-    ]);
-  });
+  it(
+    "copies a provider's install command for this system, nothing else, and " + "opens the record folder in use",
+    async () => {
+      const h = host();
+      await createShell(h).copyInstallCommand("claude");
+      await createShell(host({ ...h, platform: "win32" })).copyInstallCommand("claude");
+      await expect(createShell(h).copyInstallCommand("openai" as "claude")).rejects.toThrow(/EINVAL/);
+      await createShell(h).openRecordFolder();
+      expect([h.copied, h.paths]).toEqual([
+        ["curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"],
+        [join(root, "record")],
+      ]);
+    },
+  );
   it("shows the home folder as ~", () => {
     expect(display(join(root, "a", "b"), root)).toBe(join("~", "a", "b"));
     expect(display(root, root)).toBe("~");
@@ -174,21 +178,24 @@ describe("choosing where the record is kept", () => {
     await expect(shell.chooseRecordFolder()).rejects.toThrow(/EFIXED.*JUKPO_HOME/);
     expect(opened).toBe(false);
   });
-  it("when the record cannot be opened, only a folder that holds a record can be chosen: there is nothing to copy", async () => {
-    const problem = { code: "RECORD_MISSING", message: "the folder is missing" } as const;
-    const empty = join(root, "empty");
-    await mkdir(empty);
-    await expect(createShell(host({ problem, pickFolder: async () => empty })).chooseRecordFolder()).rejects.toThrow(
-      /ENORECORD/,
-    );
-    expect((await createShell(host({ problem })).storage()).next).toBeNull();
-    const synced = join(root, "synced");
-    await mkdir(synced);
-    await writeFile(join(synced, "jukpo-record.json"), MARKER);
-    expect((await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how).toBe(
-      "uses-existing",
-    );
-  });
+  it(
+    "when the record cannot be opened, only a folder that holds a record can be " + "chosen: there is nothing to copy",
+    async () => {
+      const problem = { code: "RECORD_MISSING", message: "the folder is missing" } as const;
+      const empty = join(root, "empty");
+      await mkdir(empty);
+      await expect(createShell(host({ problem, pickFolder: async () => empty })).chooseRecordFolder()).rejects.toThrow(
+        /ENORECORD/,
+      );
+      expect((await createShell(host({ problem })).storage()).next).toBeNull();
+      const synced = join(root, "synced");
+      await mkdir(synced);
+      await writeFile(join(synced, "jukpo-record.json"), MARKER);
+      expect(
+        (await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how,
+      ).toBe("uses-existing");
+    },
+  );
   it("tells of a move that failed at the start", async () => {
     expect((await createShell(host({ notice: "The record was not moved" })).storage()).notice).toBe(
       "The record was not moved",
@@ -212,24 +219,30 @@ describe("exporting notes", () => {
     expect(await readFile(join(root, "Stoicism", "Dichotomy.md"), "utf8")).toBe("# Dichotomy\n\nx");
     expect(picked).toEqual(["Choose where to put the exported notes"]);
   });
-  it("never writes into a folder that is there: the next one is numbered, and what was there is untouched", async () => {
-    await mkdir(join(root, "Stoicism"));
-    await writeFile(join(root, "Stoicism", "space.md"), "mine");
-    const shell = createShell(host({ pickFolder: async () => root }));
-    expect(await shell.exportNotes("Stoicism", files)).toBe(join("~", "Stoicism 2"));
-    expect(await readFile(join(root, "Stoicism", "space.md"), "utf8")).toBe("mine");
-    expect(await readFile(join(root, "Stoicism 2", "space.md"), "utf8")).toBe("# Stoicism\n");
-  });
-  it("never replaces a folder that appears after any look at the disk: what is published cannot overwrite", async () => {
-    await mkdir(join(root, "Stoicism"));
-    const before = (await stat(join(root, "Stoicism"))).ino;
-    const shell = createShell(host({ pickFolder: async () => root }));
-    looks.stale = true;
-    const where = await shell.exportNotes("Stoicism", files).finally(() => (looks.stale = false));
-    expect(where).toBe(join("~", "Stoicism 2"));
-    expect((await stat(join(root, "Stoicism"))).ino).toBe(before);
-    expect(await readdir(join(root, "Stoicism"))).toEqual([]);
-  });
+  it(
+    "never writes into a folder that is there: the next one is numbered, and " + "what was there is untouched",
+    async () => {
+      await mkdir(join(root, "Stoicism"));
+      await writeFile(join(root, "Stoicism", "space.md"), "mine");
+      const shell = createShell(host({ pickFolder: async () => root }));
+      expect(await shell.exportNotes("Stoicism", files)).toBe(join("~", "Stoicism 2"));
+      expect(await readFile(join(root, "Stoicism", "space.md"), "utf8")).toBe("mine");
+      expect(await readFile(join(root, "Stoicism 2", "space.md"), "utf8")).toBe("# Stoicism\n");
+    },
+  );
+  it(
+    "never replaces a folder that appears after any look at the disk: what is " + "published cannot overwrite",
+    async () => {
+      await mkdir(join(root, "Stoicism"));
+      const before = (await stat(join(root, "Stoicism"))).ino;
+      const shell = createShell(host({ pickFolder: async () => root }));
+      looks.stale = true;
+      const where = await shell.exportNotes("Stoicism", files).finally(() => (looks.stale = false));
+      expect(where).toBe(join("~", "Stoicism 2"));
+      expect((await stat(join(root, "Stoicism"))).ino).toBe(before);
+      expect(await readdir(join(root, "Stoicism"))).toEqual([]);
+    },
+  );
   it("every Space's notes go in a folder each, one level under the export's", async () => {
     const shell = createShell(host({ pickFolder: async () => root }));
     expect(
@@ -266,18 +279,21 @@ describe("exporting notes", () => {
       expect((await readdir(target)).length).toBe(0);
     },
   );
-  it("a failure half-way removes only what this export wrote, never a file another writer put there meanwhile", async () => {
-    const shell = createShell(host({ pickFolder: async () => root }));
-    const theirs = join(root, "Stoicism", "Dichotomy.md");
-    looks.beforeWrite = async () => {
-      looks.beforeWrite = async (path) => {
-        if (path === theirs) await writeFile(theirs, "theirs");
+  it(
+    "a failure half-way removes only what this export wrote, never a file " + "another writer put there meanwhile",
+    async () => {
+      const shell = createShell(host({ pickFolder: async () => root }));
+      const theirs = join(root, "Stoicism", "Dichotomy.md");
+      looks.beforeWrite = async () => {
+        looks.beforeWrite = async (path) => {
+          if (path === theirs) await writeFile(theirs, "theirs");
+        };
       };
-    };
-    await expect(shell.exportNotes("Stoicism", files)).rejects.toThrow(/^EEXIST: Stoicism\/Dichotomy\.md$/);
-    expect(await readdir(join(root, "Stoicism"))).toEqual(["Dichotomy.md"]);
-    expect(await readFile(theirs, "utf8")).toBe("theirs");
-  });
+      await expect(shell.exportNotes("Stoicism", files)).rejects.toThrow(/^EEXIST: Stoicism\/Dichotomy\.md$/);
+      expect(await readdir(join(root, "Stoicism"))).toEqual(["Dichotomy.md"]);
+      expect(await readFile(theirs, "utf8")).toBe("theirs");
+    },
+  );
   it("a folder that cannot be made is a code and the folder's name, not its place", async () => {
     await writeFile(join(root, "blocker"), "");
     const message = await createShell(host({ pickFolder: async () => join(root, "blocker") }))

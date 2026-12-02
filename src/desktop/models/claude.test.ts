@@ -10,7 +10,8 @@ import type { Job } from "./provider";
 
 let root: string;
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-claude-"))); // the real place: a temp folder may be reached through a link or a short name
+  // the real place: a temp folder may be reached through a link or a short name
+  root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-claude-")));
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -43,7 +44,8 @@ describe("Claude's status", () => {
   it("is signed-out when it says nobody is logged in, or says nothing readable", async () => {
     let { claude } = await setup({ auth: { loggedIn: false } });
     expect((await claude.status(live())).state).toBe("signed-out");
-    root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-claude-"))); // the real place: a temp folder may be reached through a link or a short name
+    // the real place: a temp folder may be reached through a link or a short name
+    root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-claude-")));
     ({ claude } = await setup({ auth: null }));
     expect((await claude.status(live())).state).toBe("signed-out");
   });
@@ -72,39 +74,44 @@ describe("Claude's status", () => {
 });
 
 describe("a Claude reply", () => {
-  it("runs claude -p with no tools, servers, settings or saved session, in Jukpo's own folder, the system prompt in a file and the conversation on stdin", async () => {
-    const { claude, fake } = await setup({ ...signedIn, reply: ["Hel", "lo"] });
-    const pieces: string[] = [];
-    await claude.stream(
-      job({
-        json: true,
-        messages: [
-          { role: "user", content: "a" },
-          { role: "assistant", content: "b" },
-          { role: "user", content: "c" },
-        ],
-      }),
-      (t) => pieces.push(t),
-      live(),
-    );
-    expect(pieces).toEqual(["Hel", "lo"]);
-    const [call] = await fake!.calls();
-    const after = (flag: string) => call!.args[call!.args.indexOf(flag) + 1];
-    expect(after("--tools")).toBe("");
-    expect(after("--setting-sources")).toBe("");
-    expect(after("--model")).toBe("haiku");
-    expect(call!.args).toEqual(
-      expect.arrayContaining(["-p", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]),
-    );
-    expect(call!.cwd).toBe(join(root, "work"));
-    expect(call!.input).toBe("User:\na\n\nAssistant:\nb\n\nUser:\nc");
-    expect(call!.system).toBe(
-      "You teach.\n\nReply with one JSON value and nothing else: no prose before or after it and no code fence.",
-    );
-    // The prompt file is gone afterwards.
-    for (const folder of await readdir(root))
-      if (folder.startsWith("scratch-")) expect(await readdir(join(root, folder))).toEqual([]);
-  });
+  it(
+    "runs claude -p with no tools, servers, settings or saved session, in " +
+      "Jukpo's own folder, the system prompt in a file and the conversation on " +
+      "stdin",
+    async () => {
+      const { claude, fake } = await setup({ ...signedIn, reply: ["Hel", "lo"] });
+      const pieces: string[] = [];
+      await claude.stream(
+        job({
+          json: true,
+          messages: [
+            { role: "user", content: "a" },
+            { role: "assistant", content: "b" },
+            { role: "user", content: "c" },
+          ],
+        }),
+        (t) => pieces.push(t),
+        live(),
+      );
+      expect(pieces).toEqual(["Hel", "lo"]);
+      const [call] = await fake!.calls();
+      const after = (flag: string) => call!.args[call!.args.indexOf(flag) + 1];
+      expect(after("--tools")).toBe("");
+      expect(after("--setting-sources")).toBe("");
+      expect(after("--model")).toBe("haiku");
+      expect(call!.args).toEqual(
+        expect.arrayContaining(["-p", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]),
+      );
+      expect(call!.cwd).toBe(join(root, "work"));
+      expect(call!.input).toBe("User:\na\n\nAssistant:\nb\n\nUser:\nc");
+      expect(call!.system).toBe(
+        "You teach.\n\nReply with one JSON value and nothing else: no prose before or after it and no code fence.",
+      );
+      // The prompt file is gone afterwards.
+      for (const folder of await readdir(root))
+        if (folder.startsWith("scratch-")) expect(await readdir(join(root, folder))).toEqual([]);
+    },
+  );
 
   it("an error result is FAILED with Claude Code's words", async () => {
     const { claude } = await setup({ ...signedIn, error: "Claude usage limit reached" });
@@ -123,7 +130,8 @@ describe("a Claude reply", () => {
   it("without claude it is NOT_INSTALLED, pointing at the install guide Settings shows", async () => {
     const { claude } = await setup(null);
     await expect(claude.stream(job(), () => undefined, live())).rejects.toThrow(
-      "NOT_INSTALLED: Claude Code is not installed. Install it from https://code.claude.com/docs/en/setup, then check again.",
+      "NOT_INSTALLED: Claude Code is not installed. Install it from " +
+        "https://code.claude.com/docs/en/setup, then check again.",
     );
   });
 
@@ -154,7 +162,8 @@ describe("a Claude reply", () => {
     // Its usage, for the call log: the prompt is what was sent fresh, written to the cache and read from it.
     expect(
       parseLine(
-        '{"type":"result","is_error":false,"result":"Hi","usage":{"input_tokens":3,"cache_creation_input_tokens":100,"cache_read_input_tokens":1400,"output_tokens":250}}',
+        '{"type":"result","is_error":false,"result":"Hi","usage":{"input_tokens":3,' +
+          '"cache_creation_input_tokens":100,"cache_read_input_tokens":1400,"output_tokens":250}}',
       ),
     ).toEqual({ end: true, tokens: { prompt: 1503, cached: 1400, output: 250 } });
     expect(parseLine('{"type":"result","is_error":true,"result":""}')).toEqual({ error: "it gave no reason" });
@@ -173,7 +182,8 @@ describe("signing in to Claude", () => {
   it("fails with the sign-in address when login ends without signing in", async () => {
     const { claude } = await setup({ auth: { loggedIn: false }, login: "fail" });
     await expect(claude.signIn(live())).rejects.toThrow(
-      "Signing in with Claude did not finish. If the browser did not open, sign in at https://claude.ai/oauth/authorize?code=1&x=2",
+      "Signing in with Claude did not finish. If the browser did not open, sign " +
+        "in at https://claude.ai/oauth/authorize?code=1&x=2",
     );
   });
 
@@ -252,21 +262,25 @@ const answer = (response: unknown, subtype = "success", id = "jukpo-usage") =>
   JSON.stringify({ type: "control_response", response: { subtype, request_id: id, response } });
 
 describe("Claude's plan usage", () => {
-  it("reads each window it reports: the five-hour one, the weekly ones, a model family's and a model's; a window with no utilization is left out", () => {
-    const out = usageOf(
-      [
-        "not json",
-        JSON.stringify({ type: "system" }),
-        answer({ rate_limits_available: true, rate_limits: MAX_LIMITS }),
-      ].join("\n"),
-    );
-    expect(out).toEqual([
-      { minutes: 300, scope: null, usedPercent: 42, resetsAt: Date.parse("2026-11-23T18:00:00.000Z") },
-      { minutes: 10_080, scope: null, usedPercent: 10.5, resetsAt: Date.parse("2026-11-27T09:00:00.000Z") },
-      { minutes: 10_080, scope: "Sonnet", usedPercent: 3, resetsAt: null },
-      { minutes: 10_080, scope: "Fable", usedPercent: 7, resetsAt: Date.parse("2026-11-27T09:00:00.000Z") },
-    ]);
-  });
+  it(
+    "reads each window it reports: the five-hour one, the weekly ones, a model " +
+      "family's and a model's; a window with no utilization is left out",
+    () => {
+      const out = usageOf(
+        [
+          "not json",
+          JSON.stringify({ type: "system" }),
+          answer({ rate_limits_available: true, rate_limits: MAX_LIMITS }),
+        ].join("\n"),
+      );
+      expect(out).toEqual([
+        { minutes: 300, scope: null, usedPercent: 42, resetsAt: Date.parse("2026-11-23T18:00:00.000Z") },
+        { minutes: 10_080, scope: null, usedPercent: 10.5, resetsAt: Date.parse("2026-11-27T09:00:00.000Z") },
+        { minutes: 10_080, scope: "Sonnet", usedPercent: 3, resetsAt: null },
+        { minutes: 10_080, scope: "Fable", usedPercent: 7, resetsAt: Date.parse("2026-11-27T09:00:00.000Z") },
+      ]);
+    },
+  );
 
   it("says the plan and whether extra usage is on, but not what was spent (its unit is not said)", () => {
     expect(
@@ -308,45 +322,56 @@ describe("Claude's plan usage", () => {
     expect(read?.windows?.[1]?.scope?.length).toBe(40);
   });
 
-  it("is nothing when the limits do not apply (an API key, signed out), the request failed, or the answer is someone else's", () => {
-    expect(usageOf(answer({ rate_limits_available: false, rate_limits: null }))).toBeNull();
-    expect(usageOf(answer({ error: "no" }, "error"))).toBeNull();
-    expect(usageOf(answer({ rate_limits_available: true, rate_limits: MAX_LIMITS }, "success", "other"))).toBeNull();
-    expect(usageOf(answer({ rate_limits_available: true, rate_limits: { five_hour: null } }))).toBeNull();
-    expect(usageOf("")).toBeNull();
-  });
+  it(
+    "is nothing when the limits do not apply (an API key, signed out), the " +
+      "request failed, or the answer is someone else's",
+    () => {
+      expect(usageOf(answer({ rate_limits_available: false, rate_limits: null }))).toBeNull();
+      expect(usageOf(answer({ error: "no" }, "error"))).toBeNull();
+      expect(usageOf(answer({ rate_limits_available: true, rate_limits: MAX_LIMITS }, "success", "other"))).toBeNull();
+      expect(usageOf(answer({ rate_limits_available: true, rate_limits: { five_hour: null } }))).toBeNull();
+      expect(usageOf("")).toBeNull();
+    },
+  );
 
-  it("asks Claude Code with one control request and nothing loaded, sends no prompt, and reads its answer", async () => {
-    const { fake, claude } = await setup({
-      ...signedIn,
-      usage: { five_hour: { utilization: 61, resets_at: "2026-11-23T18:00:00Z" } },
-    });
-    expect(await claude.usage!(live())).toEqual({
-      plan: "max",
-      windows: [{ minutes: 300, scope: null, usedPercent: 61, resetsAt: Date.parse("2026-11-23T18:00:00Z") }],
-      facts: [],
-    });
-    const [call] = await fake!.calls();
-    expect(call?.args).toEqual([...USAGE_ARGUMENTS]);
-    expect(call?.args).not.toContain("--model");
-    expect(call?.input).toBeUndefined();
-    expect(JSON.parse(call?.control ?? "")).toEqual({
-      type: "control_request",
-      request_id: "jukpo-usage",
-      request: { subtype: "get_usage", skip_behaviors: true },
-    });
-  });
+  it(
+    "asks Claude Code with one control request and nothing loaded, sends no " + "prompt, and reads its answer",
+    async () => {
+      const { fake, claude } = await setup({
+        ...signedIn,
+        usage: { five_hour: { utilization: 61, resets_at: "2026-11-23T18:00:00Z" } },
+      });
+      expect(await claude.usage!(live())).toEqual({
+        plan: "max",
+        windows: [{ minutes: 300, scope: null, usedPercent: 61, resetsAt: Date.parse("2026-11-23T18:00:00Z") }],
+        facts: [],
+      });
+      const [call] = await fake!.calls();
+      expect(call?.args).toEqual([...USAGE_ARGUMENTS]);
+      expect(call?.args).not.toContain("--model");
+      expect(call?.input).toBeUndefined();
+      expect(JSON.parse(call?.control ?? "")).toEqual({
+        type: "control_request",
+        request_id: "jukpo-usage",
+        request: { subtype: "get_usage", skip_behaviors: true },
+      });
+    },
+  );
 
-  it("keeps its input open until the answer comes; an older CLI's error answer is nothing; one that never answers is ended at the deadline", async () => {
-    const { fake, claude } = await setup({ ...signedIn, usageError: true });
-    expect(await claude.usage!(live())).toBeNull();
-    // The request was answered before its input was closed: the fake answers each line as it comes.
-    expect((await fake!.calls())[0]?.control).toContain("get_usage");
-    await fake!.configure({ ...signedIn, usageHang: true });
-    const deadline = new AbortController();
-    setTimeout(() => deadline.abort(new Fault("TIMEOUT", "late")), 300);
-    await expect(claude.usage!(deadline.signal)).rejects.toThrow("late");
-  });
+  it(
+    "keeps its input open until the answer comes; an older CLI's error answer " +
+      "is nothing; one that never answers is ended at the deadline",
+    async () => {
+      const { fake, claude } = await setup({ ...signedIn, usageError: true });
+      expect(await claude.usage!(live())).toBeNull();
+      // The request was answered before its input was closed: the fake answers each line as it comes.
+      expect((await fake!.calls())[0]?.control).toContain("get_usage");
+      await fake!.configure({ ...signedIn, usageHang: true });
+      const deadline = new AbortController();
+      setTimeout(() => deadline.abort(new Fault("TIMEOUT", "late")), 300);
+      await expect(claude.usage!(deadline.signal)).rejects.toThrow("late");
+    },
+  );
 
   it("is nothing for a sign-in without plan limits, and when there is no claude", async () => {
     expect(await (await setup(signedIn)).claude.usage!(live())).toBeNull();

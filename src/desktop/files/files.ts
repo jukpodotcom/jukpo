@@ -36,7 +36,8 @@
  *   with a hard link, which fails if the name is taken, so it cannot replace
  *   a file that arrived in between; where links are not possible (some sync
  *   or removable file systems) it checks and renames, leaving a window of
- *   milliseconds. A write that expects a `FileVersion` checks the size, the modified time and the content hash just before the rename.
+ *   milliseconds. A write that expects a `FileVersion` checks the size, the modified time and the content hash just
+ * before the rename.
  * - `.tmp` is reserved: the port cannot name it, and `clearTemp` empties it at
  *   start-up (a crash can leave files there).
  * - The record's one removal is `eraseSpace`, by the rule in the core's
@@ -137,7 +138,10 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
     }
   }
 
-  /** Writes `text` to a temporary file in `.tmp/` (never a link), flushed, and hands its path to `place`; the temporary file is gone afterwards. */
+  /**
+   * Writes `text` to a temporary file in `.tmp/` (never a link), flushed, and hands its path to `place`; the temporary
+   * file is gone afterwards.
+   */
   async function viaTemp<T>(
     op: string,
     path: string,
@@ -259,7 +263,10 @@ export function createRecordFiles(root: string): RecordFiles {
     <T>(op: string, read: (path: string) => Promise<T>) =>
     (path: string): Promise<T> =>
       isRecordPath(path) ? read(path) : Promise.reject(new FilesError("UNSAFE", op, path));
-  /** Refuses a write the erasure rule forbids: one not spelt as a record path, any under `erased/`, and any into the folder of a Space with a marker. */
+  /**
+   * Refuses a write the erasure rule forbids: one not spelt as a record path, any under `erased/`, and any into the
+   * folder of a Space with a marker.
+   */
   const allowWrite = async (op: string, path: string) => {
     const g = writeGuard(path);
     if (g?.kind === "marker") throw new FilesError("DENIED", op, path);

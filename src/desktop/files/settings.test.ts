@@ -74,23 +74,28 @@ describe("settings.json, written by the models' settings and by the record's pla
     [turnClaudeOff, chooseFolder],
     [chooseFolder, turnClaudeOff],
   ] as const) {
-    it(`keeps both changes when the second starts while the first is being written (${first === turnClaudeOff ? "models first" : "place first"})`, async () => {
-      const reached = new Promise<void>((resolve) => (gate.reached = resolve));
-      gate.armed = true;
-      const a = first();
-      await reached; // the first has read the file and waits to put its copy in place
-      const b = second();
-      // Every pending callback runs before this: a second writer that does not wait for the first has read the file by now.
-      await new Promise((resolve) => setImmediate(resolve));
-      gate.release();
-      await Promise.all([a, b]);
-      const saved = JSON.parse(await readFile(join(device, "settings.json"), "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      expect(saved["appearance"]).toEqual({ theme: "dark" });
-      expect(saved["record"]?.["next"]).toBe(join(device, "elsewhere"));
-      expect(saved["models"]?.["providers"]).toMatchObject({ claude: { enabled: false } });
-    });
+    it(
+      `keeps both changes when the second starts while the first is being written ` +
+        `(${first === turnClaudeOff ? "models first" : "place first"})`,
+      async () => {
+        const reached = new Promise<void>((resolve) => (gate.reached = resolve));
+        gate.armed = true;
+        const a = first();
+        await reached; // the first has read the file and waits to put its copy in place
+        const b = second();
+        // Every pending callback runs before this: a second writer that does not wait for the first has read the file
+        // by now.
+        await new Promise((resolve) => setImmediate(resolve));
+        gate.release();
+        await Promise.all([a, b]);
+        const saved = JSON.parse(await readFile(join(device, "settings.json"), "utf8")) as Record<
+          string,
+          Record<string, unknown>
+        >;
+        expect(saved["appearance"]).toEqual({ theme: "dark" });
+        expect(saved["record"]?.["next"]).toBe(join(device, "elsewhere"));
+        expect(saved["models"]?.["providers"]).toMatchObject({ claude: { enabled: false } });
+      },
+    );
   }
 });

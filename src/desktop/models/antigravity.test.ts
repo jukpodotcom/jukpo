@@ -67,29 +67,32 @@ describe("Antigravity's status", () => {
     expect((await agy(() => undefined, false).provider.status(live())).state).toBe("not-installed");
   });
 
-  it("says hello with no client capability, opens a session in Jukpo's folder to read the models, and closes it", async () => {
-    const { provider, spawned, received } = agy((m, io) => io.reply(m.id, models));
-    expect(await provider.status(live())).toEqual({
-      state: "available",
-      account: null,
-      detail: null,
-      models: [
-        { id: "gemini-fast", name: "Gemini Fast" },
-        { id: "claude-opus-5-5", name: "claude-opus-5-5" },
-      ],
-    });
-    expect(spawned[0]?.args).toEqual(["acp", "--disable-telemetry"]);
-    expect(spawned[0]?.cwd).toBe(join(root, "work"));
-    expect(received[0]).toMatchObject({
-      method: "initialize",
-      params: {
-        protocolVersion: 1,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: "jukpo" },
-      },
-    });
-    expect(received.map((m) => m.method)).toEqual(["initialize", "session/new", "session/close"]);
-  });
+  it(
+    "says hello with no client capability, opens a session in Jukpo's folder to " + "read the models, and closes it",
+    async () => {
+      const { provider, spawned, received } = agy((m, io) => io.reply(m.id, models));
+      expect(await provider.status(live())).toEqual({
+        state: "available",
+        account: null,
+        detail: null,
+        models: [
+          { id: "gemini-fast", name: "Gemini Fast" },
+          { id: "claude-opus-5-5", name: "claude-opus-5-5" },
+        ],
+      });
+      expect(spawned[0]?.args).toEqual(["acp", "--disable-telemetry"]);
+      expect(spawned[0]?.cwd).toBe(join(root, "work"));
+      expect(received[0]).toMatchObject({
+        method: "initialize",
+        params: {
+          protocolVersion: 1,
+          clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+          clientInfo: { name: "jukpo" },
+        },
+      });
+      expect(received.map((m) => m.method)).toEqual(["initialize", "session/new", "session/close"]);
+    },
+  );
 
   it("is signed-out on AUTH_REQUIRED (-32000)", async () => {
     const { provider } = agy((m, io) => io.fail(m.id, -32000, "Authentication required"));

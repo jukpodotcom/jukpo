@@ -1,12 +1,12 @@
 /**
  * What a reply's thoughts are while the call lasts, and when they may leave the main process at all.
  *
- * Hides: the rule (one place) that a thought is kept only when the learner allows it and the request does (`thoughts`, which the
- * core sets from the task's row: never for the question tasks), and
- * the cap: only the last `THOUGHTS_CAP` characters are held, so a model that thinks for minutes costs a fixed amount of memory
- * and of bridge traffic. A caller may rely on: `add` and `text` do nothing and give nothing when thoughts are not allowed (so
- * nothing downstream needs to check again); the text is plain, as the provider sent it, never parsed or rendered; nothing is
- * written anywhere, and `clear()` forgets it, which the adapter does when the call ends.
+ * Hides: the rule (one place) that a thought is kept only when the learner allows it and the request does (`thoughts`,
+ * which the core sets from the task's row: never for the question tasks), and
+ * the cap: only the last `THOUGHTS_CAP` characters are held, so a model that thinks for minutes costs a fixed amount of
+ * memory and of bridge traffic. A caller may rely on: `add` and `text` do nothing and give nothing when thoughts are
+ * not allowed (so nothing downstream needs to check again); the text is plain, as the provider sent it, never parsed or
+ * rendered; nothing is written anywhere, and `clear()` forgets it, which the adapter does when the call ends.
  */
 import { THOUGHTS_CAP } from "../../core/port";
 

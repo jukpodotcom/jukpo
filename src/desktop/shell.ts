@@ -43,7 +43,9 @@ export interface ShellHost {
   clipboardWrite(text: string): void;
   openExternal(url: string): Promise<void>;
   openPath(path: string): Promise<void>;
-  /** The system's folder picker, with a title saying what the folder is for: the folder chosen, or null if cancelled. */
+  /**
+   * The system's folder picker, with a title saying what the folder is for: the folder chosen, or null if cancelled.
+   */
   pickFolder(title: string): Promise<string | null>;
 }
 
@@ -97,11 +99,13 @@ export function createShell(host: ShellHost): ShellPort {
         throw new Error(`EFIXED: the record's folder is set by ${host.fixedBy}, so it cannot be changed here`);
       const chosen = await host.pickFolder("Choose a folder for the record");
       if (chosen === null) return null;
-      // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its place.
+      // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its
+      // place.
       const plan = await planRecordMove(host.device, host.record, chosen);
       if (host.problem && plan.kind !== "use")
         throw new Error(
-          "ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing",
+          "ENORECORD: that folder holds no record (jukpo-record.json). Choose a " +
+            "folder that does, once it has finished syncing",
         );
       if (plan.kind === "refuse") throw new Error(`${plan.code}: ${plan.message}`);
       await requestRecordFolder(host.device, chosen);
@@ -120,10 +124,10 @@ export function createShell(host: ShellHost): ShellPort {
       if (problem !== null) throw new Error(`EINVAL: ${problem}`);
       const chosen = await host.pickFolder("Choose where to put the exported notes");
       if (chosen === null) return null;
-      // The folder is made by an exclusive mkdir, which fails on a name that is taken (the next is numbered), and every file
-      // by an exclusive write: no look first that could be stale, so what was already there is never touched or replaced.
-      // A failure half-way removes what this export wrote, file by file, and then the folders it made if they are
-      // empty: another writer (a sync client) may have put a file there meanwhile, and that is never removed.
+      // The folder is made by an exclusive mkdir, which fails on a name that is taken (the next is numbered), and every
+      // file by an exclusive write: no look first that could be stale, so what was already there is never touched or
+      // replaced. A failure half-way removes what this export wrote, file by file, and then the folders it made if they
+      // are empty: another writer (a sync client) may have put a file there meanwhile, and that is never removed.
       let made: string | null = null;
       const written: string[] = [];
       const folders: string[] = [];
@@ -144,10 +148,11 @@ export function createShell(host: ShellHost): ShellPort {
           at = `${folder}/${f.name}`;
           const parts = f.name.split("/");
           // One folder of the export at most (checked above), made once.
-          if (parts.length === 2 && !inner.has(parts[0]!)) {
-            await mkdir(join(made, parts[0]!));
-            folders.push(join(made, parts[0]!));
-            inner.add(parts[0]!);
+          const [top] = parts;
+          if (parts.length === 2 && top !== undefined && !inner.has(top)) {
+            await mkdir(join(made, top));
+            folders.push(join(made, top));
+            inner.add(top);
           }
           const file = join(made, ...parts);
           // Only EEXIST means the file is another's; any other failure is of a write this export began, and is its own.
@@ -162,8 +167,9 @@ export function createShell(host: ShellHost): ShellPort {
         for (const file of written) await unlink(file).catch(() => undefined);
         for (const dir of folders.reverse()) await rmdir(dir).catch(() => undefined);
         // Only a code and a name relative to the export reach the screen, never a place on this computer.
-        const code = (e as NodeJS.ErrnoException).code;
-        // eslint-disable-next-line preserve-caught-error -- the cause names a place on this computer, which must not cross
+        const code = typeof e === "object" && e !== null && "code" in e ? e.code : undefined;
+        // The cause names a place on this computer, which must not cross.
+        // eslint-disable-next-line preserve-caught-error
         throw new Error(`${typeof code === "string" && /^E[A-Z]+$/.test(code) ? code : "EIO"}: ${at}`);
       }
     },

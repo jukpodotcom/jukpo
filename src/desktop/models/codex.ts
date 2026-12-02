@@ -24,11 +24,12 @@
  *
  * Hides: the app-server's calls and their order, how the sign-in, the plan,
  * the plan's limits (`account/rateLimits/read`: each limit's used percent,
- * window length and reset time, as the server reports them) and the models are read, and that Codex has a thinking effort apart from
- * the model: a model offered at several efforts is several entries here,
+ * window length and reset time, as the server reports them) and the models are read, and that Codex has a thinking
+ * effort apart from the model: a model offered at several efforts is several entries here,
  * `<model>@<effort>` named "<Name> (<Level>)" with the level in `thinking`, and
  * which efforts it offers as which levels; `stream` splits the id again.
  */
+import { isObject } from "../../core/record/schema";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
@@ -52,7 +53,10 @@ import { NO_TOKENS, type Tokens } from "./timing";
 const NOT_INSTALLED = notInstalled("codex");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
 
-/** The server's own arguments, minus what a text-only reply must not reach. `--disable <feature>` is `-c features.<name>=false`. */
+/**
+ * The server's own arguments, minus what a text-only reply must not reach. `--disable <feature>` is `-c
+ * features.<name>=false`.
+ */
 export const SERVER_ARGS: readonly string[] = [
   "app-server",
   "-c",
@@ -72,13 +76,19 @@ export const SERVER_ARGS: readonly string[] = [
   ].flatMap((feature) => ["--disable", feature]),
 ];
 
-/** The `-c` that turns one configured MCP server off (`mcp_servers={}` would not: tables are merged, so it removes nothing). */
+/**
+ * The `-c` that turns one configured MCP server off (`mcp_servers={}` would not: tables are merged, so it removes
+ * nothing).
+ */
 export const disableMcp = (name: string): string[] => [
   "-c",
   `mcp_servers.${/^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`,
 ];
 
-/** The thinking levels offered, by the effort Codex calls each. An effort not here ("ultra", "minimal", "none") is not offered. */
+/**
+ * The thinking levels offered, by the effort Codex calls each. An effort not here ("ultra", "minimal", "none") is not
+ * offered.
+ */
 const LEVELS: readonly (readonly [string, string])[] = [
   ["low", "Low"],
   ["medium", "Medium"],
@@ -88,13 +98,14 @@ const LEVELS: readonly (readonly [string, string])[] = [
 ];
 
 type Json = Record<string, unknown>;
-const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
+const obj = (x: unknown): Json => (isObject(x) ? x : {});
 const text = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
 
 /**
- * What a server notification that is not the answer says the model is doing: reasoning (its items, summaries and deltas) is
- * thinking; any other item starting, finishing or reporting progress, or a plan or token count, is working; null otherwise.
- * An agent message's own deltas are the answer (or its commentary, which `stream` keeps out of it), not activity.
+ * What a server notification that is not the answer says the model is doing: reasoning (its items, summaries and
+ * deltas) is thinking; any other item starting, finishing or reporting progress, or a plan or token count, is working;
+ * null otherwise. An agent message's own deltas are the answer (or its commentary, which `stream` keeps out of it), not
+ * activity.
  */
 export function activityOf(method: string, params: unknown): Activity | null {
   if (method.startsWith("item/reasoning/")) return "thinking";
@@ -142,15 +153,16 @@ export function splitModel(id: string): { model: string; effort: string | null }
 }
 
 /**
- * The limits an `account/rateLimits/read` answer reports: each bucket's primary and secondary window (the used percent, the
- * window's length in minutes, the reset time in Unix seconds). The buckets by limit id are read when the server gives them,
- * else the single one; a bucket other than Codex's own is named by its `limitName`. Null when it reports no window.
+ * The limits an `account/rateLimits/read` answer reports: each bucket's primary and secondary window (the used percent,
+ * the window's length in minutes, the reset time in Unix seconds). The buckets by limit id are read when the server
+ * gives them, else the single one; a bucket other than Codex's own is named by its `limitName`. Null when it reports no
+ * window.
  */
 export function usageOf(answer: unknown): UsageWindow[] | null {
   const byId = obj(answer)["rateLimitsByLimitId"];
   const buckets: [string | null, Json][] =
-    typeof byId === "object" && byId !== null && !Array.isArray(byId) && Object.keys(byId).length > 0
-      ? Object.entries(byId as Json).map(([id, snapshot]) => [id, obj(snapshot)])
+    isObject(byId) && Object.keys(byId).length > 0
+      ? Object.entries(byId).map(([id, snapshot]) => [id, obj(snapshot)])
       : [[null, obj(obj(answer)["rateLimits"])]];
   const out: UsageWindow[] = [];
   for (const [id, snapshot] of buckets) {
@@ -175,8 +187,8 @@ export function usageOf(answer: unknown): UsageWindow[] | null {
 }
 
 /**
- * The whole of an `account/rateLimits/read` answer as a reading: its plan type, its windows (`usageOf`), and the facts it
- * reports beside them: the credits (unlimited, a balance, or none) and how many limit resets are available.
+ * The whole of an `account/rateLimits/read` answer as a reading: its plan type, its windows (`usageOf`), and the facts
+ * it reports beside them: the credits (unlimited, a balance, or none) and how many limit resets are available.
  */
 export function readingOf(answer: unknown): PlanReading {
   const a = obj(answer);
@@ -199,7 +211,9 @@ export function readingOf(answer: unknown): PlanReading {
   return { plan: cleanWord(snapshot["planType"], 24), windows: usageOf(answer), facts };
 }
 
-/** Whether a turn's error says nobody is signed in (or the sign-in has gone stale), by the server's own classification. */
+/**
+ * Whether a turn's error says nobody is signed in (or the sign-in has gone stale), by the server's own classification.
+ */
 const isUnauthorized = (error: unknown): boolean => obj(error)["codexErrorInfo"] === "unauthorized";
 
 /** The account line of what `account/read` said, or null for a sign-in that is not an account. */
@@ -233,7 +247,10 @@ export function tokensOf(usage: unknown): Tokens {
 }
 
 export function createCodex(env: Environment): Provider {
-  /** The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read, it throws: nothing runs with servers on. */
+  /**
+   * The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read, it
+   * throws: nothing runs with servers on.
+   */
   async function serverArgs(codex: string, folder: string, signal: AbortSignal): Promise<string[]> {
     // Fail closed: if the servers cannot be listed they cannot be turned off, so nothing runs.
     const unchecked = new Fault("FAILED", "Could not check Codex's MCP servers, so Codex was not started.");
@@ -258,7 +275,8 @@ export function createCodex(env: Environment): Provider {
     const proc = await env.launcher.start(codex, await serverArgs(codex, folder, signal), folder);
     const stop = killOnAbort(proc, signal);
     const rpc = new RpcPeer(proc, "Codex");
-    // An approval is cancelled, as the person dismissing the prompt would (which ends the turn); anything else was never offered.
+    // An approval is cancelled, as the person dismissing the prompt would (which ends the turn); anything else was
+    // never offered.
     rpc.onRequest = (method) => {
       if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval")
         return { decision: "cancel" };
@@ -321,7 +339,8 @@ export function createCodex(env: Environment): Provider {
       return withServer(signal, async (rpc) => {
         let finish: (outcome: Fault | null) => void = () => undefined;
         const finished = new Promise<Fault | null>((resolve) => (finish = resolve));
-        // This server is Jukpo's own and runs one login, so any completion is this one's (it can arrive before the start's answer is read).
+        // This server is Jukpo's own and runs one login, so any completion is this one's (it can arrive before the
+        // start's answer is read).
         rpc.onNotification = (method, params) => {
           const p = obj(params);
           if (method !== "account/login/completed") return;
@@ -370,7 +389,8 @@ export function createCodex(env: Environment): Provider {
         let finish: (outcome: Fault | null) => void = () => undefined;
         const ended = new Promise<Fault | null>((resolve) => (finish = resolve));
         let turn: unknown;
-        // Items that are not the answer: an agent message's commentary ("let me look at...") and anything that is not an agent message.
+        // Items that are not the answer: an agent message's commentary ("let me look at...") and anything that is not
+        // an agent message.
         const notAnswer = new Set<unknown>();
         let tokens: Tokens = NO_TOKENS;
         rpc.onNotification = (method, params) => {

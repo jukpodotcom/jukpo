@@ -35,7 +35,9 @@ export interface ModelSettings {
   readonly enabled: Readonly<Record<ProviderId, boolean>>;
   readonly baseUrl: string;
   readonly tiers: Tiers;
-  /** Whether a reply's thoughts may leave the main process for the window to show. On unless the learner turned it off. */
+  /**
+   * Whether a reply's thoughts may leave the main process for the window to show. On unless the learner turned it off.
+   */
   readonly showThinking: boolean;
 }
 
@@ -77,7 +79,10 @@ export function readModelSettings(stored: unknown): ModelSettings {
   };
 }
 
-/** The settings as written under `models`: only what differs from nothing being said. An address `checkedBaseUrl` refuses is never written. */
+/**
+ * The settings as written under `models`: only what differs from nothing being said. An address `checkedBaseUrl`
+ * refuses is never written.
+ */
 export function writeModelSettings(settings: ModelSettings): unknown {
   const baseUrl = checkedBaseUrl(settings.baseUrl);
   if (baseUrl === null)
@@ -118,7 +123,9 @@ export function originOf(address: string): string {
 
 const OPENAI_ORIGIN = "https://api.openai.com";
 
-/** `address` as the API's base address (no trailing slash), or null if it is not an http(s) address without credentials. */
+/**
+ * `address` as the API's base address (no trailing slash), or null if it is not an http(s) address without credentials.
+ */
 export function checkedBaseUrl(address: string): string | null {
   let url: URL;
   try {

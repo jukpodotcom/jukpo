@@ -3,8 +3,9 @@
  * real adapter and the CLIs installed on this machine. Skipped unless
  * JUKPO_LIVE is set, because it spends a little of the learner's own plan:
  *
- *   JUKPO_LIVE=status npx vitest run src/desktop/models/live.test.ts   (states and models only; sends no prompt to any provider)
- *   JUKPO_LIVE=ask    npx vitest run src/desktop/models/live.test.ts   (one tiny prompt per signed-in provider)
+ *   JUKPO_LIVE=status npx vitest run src/desktop/models/live.test.ts   (states and models only; sends no prompt to any
+ * provider)   JUKPO_LIVE=ask    npx vitest run src/desktop/models/live.test.ts   (one tiny prompt per signed-in
+ * provider)
  *
  * It signs nothing in or out and writes only in a temporary device folder.
  */
@@ -40,7 +41,9 @@ describe.skipIf(!mode)("live", () => {
       const list: ProviderStatus[] = await models.providers(true);
       for (const p of list)
         console.log(
-          `LIVE ${p.id}: ${p.state}${p.account ? ` (${p.account})` : ""}${p.detail ? ` — ${p.detail}` : ""}; ${p.models.length} models: ${p.models.map((m) => m.id).join(", ")}`,
+          `LIVE ${p.id}: ${p.state}${p.account ? ` (${p.account})` : ""}` +
+            `${p.detail ? ` — ${p.detail}` : ""}; ${p.models.length} models: ` +
+            `${p.models.map((m) => m.id).join(", ")}`,
         );
       if (mode !== "ask") return;
       for (const p of list.filter((x) => x.state === "available" && x.id !== "openai")) {
@@ -59,7 +62,8 @@ describe.skipIf(!mode)("live", () => {
           (t) => pieces.push(t),
         ).result;
         console.log(
-          `LIVE ${p.id} on ${model!.id}: ${JSON.stringify(text)} in ${Date.now() - started} ms, ${pieces.length} pieces`,
+          `LIVE ${p.id} on ${model!.id}: ${JSON.stringify(text)} in ` +
+            `${Date.now() - started} ms, ${pieces.length} pieces`,
         );
         expect(text.length).toBeGreaterThan(0);
       }

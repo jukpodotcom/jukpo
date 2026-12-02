@@ -42,17 +42,17 @@ import {
 } from "../core/port";
 
 /**
- * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "recordPath": a string spelt as a
- * path into the record (record-path.ts: "/" between names, no "\", ".", ".." or empty name); "spaceId": a Space's id and
- * nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
- * time and a content hash); the models port's: "boolean?" (may be left out), "boolean", "provider", "provider?" (a
- * provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change),
- * "choice" (null or a provider and a model), "requestId" (the caller's name for a reply under way), "completion" (a
- * reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call
- * log only, never used to choose the model); "guided" (a provider with a CLI of its own: an install guide and command,
- * and a sign-in); the shell's: "folder" (the name of a folder an export makes: one safe name, no separators) and
- * "files" (an export's files: names ending in .md, flat or in one folder of the export, and their text). A "?" one is
- * the type of a parameter that may be left out.
+ * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "recordPath": a string spelt
+ * as a path into the record (record-path.ts: "/" between names, no "\", ".", ".." or empty name); "spaceId": a Space's
+ * id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a
+ * modified time and a content hash); the models port's: "boolean?" (may be left out), "boolean", "provider",
+ * "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what
+ * `setProvider` may change), "choice" (null or a provider and a model), "requestId" (the caller's name for a reply
+ * under way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its
+ * tier, a label for the call log only, never used to choose the model); "guided" (a provider with a CLI of its own: an
+ * install guide and command, and a sign-in); the shell's: "folder" (the name of a folder an export makes: one safe
+ * name, no separators) and "files" (an export's files: names ending in .md, flat or in one folder of the export, and
+ * their text). A "?" one is the type of a parameter that may be left out.
  */
 interface ArgTypes {
   string: string;
@@ -76,7 +76,10 @@ interface ArgTypes {
 type ArgType = keyof ArgTypes;
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-/** The argument types that prove exactly `T`: "?" ones for a parameter that may be left out, the others for one that may not. */
+/**
+ * The argument types that prove exactly `T`: "?" ones for a parameter that may be left out, the others for one that may
+ * not.
+ */
 type ArgFor<T, Optional extends boolean> = {
   [K in ArgType]: K extends `${string}?`
     ? Optional extends true
@@ -90,11 +93,17 @@ type ArgFor<T, Optional extends boolean> = {
         ? K
         : never;
 }[ArgType];
-/** The argument types of a parameter list, one per parameter (one that may be left out reads as its type or undefined: the "?" says so instead). */
+/**
+ * The argument types of a parameter list, one per parameter (one that may be left out reads as its type or undefined:
+ * the "?" says so instead).
+ */
 type ArgsFor<P extends readonly unknown[]> = {
   readonly [K in keyof P]-?: object extends Pick<P, K> ? ArgFor<Exclude<P[K], undefined>, true> : ArgFor<P[K], false>;
 };
-/** A section's table for the interface `I`: every method of `I`, with argument types that match its parameters, and no other. */
+/**
+ * A section's table for the interface `I`: every method of `I`, with argument types that match its parameters, and no
+ * other.
+ */
 type TableFor<I> = { readonly [M in keyof I]: I[M] extends (...args: infer P) => unknown ? ArgsFor<P> : never };
 
 /** What each section's calls are, as the port types them: the port's own interfaces, less what does not cross. */
@@ -130,7 +139,10 @@ type SectionTables = {
     : unknown);
 };
 
-/** Every section that crosses, with its methods' argument types. The section's name and the method's make the channel: "record:readText". */
+/**
+ * Every section that crosses, with its methods' argument types. The section's name and the method's make the channel:
+ * "record:readText".
+ */
 export const SECTIONS = {
   record: {
     calls: {
@@ -169,7 +181,8 @@ export const SECTIONS = {
   },
   /**
    * The shell port: fixed operations only. Nothing here takes a path, a command or an address: a link is a provider's
-   * name, a folder is chosen in the main process's own picker, and the clipboard is given a provider's name, never text.
+   * name, a folder is chosen in the main process's own picker, and the clipboard is given a provider's name, never
+   * text.
    */
   shell: {
     calls: {
@@ -191,8 +204,9 @@ export const SECTIONS = {
    */
   window: { calls: { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } },
   /**
-   * The right-click menu: one boolean, whether it offers its two fixed entries for asking about the selection. No label,
-   * no command and no text crosses; which entry was chosen comes back as an event. Only the window's own top frame may call it.
+   * The right-click menu: one boolean, whether it offers its two fixed entries for asking about the selection. No
+   * label, no command and no text crosses; which entry was chosen comes back as an event. Only the window's own top
+   * frame may call it.
    */
   menu: { calls: { askable: ["boolean"] } },
 } as const satisfies SectionTables;
@@ -213,8 +227,13 @@ export interface Method {
 
 /** A section's methods, calls first. The one place a channel's name is made. */
 export function methodsOf(section: Section): readonly Method[] {
-  const spec: { calls: Record<string, readonly ArgType[]>; streams?: Record<string, readonly ArgType[]> } =
-    SECTIONS[section];
+  return methodsIn(section, SECTIONS[section]);
+}
+
+function methodsIn(
+  section: string,
+  spec: { calls: Record<string, readonly ArgType[]>; streams?: Record<string, readonly ArgType[]> },
+): readonly Method[] {
   const of = (table: Record<string, readonly ArgType[]>, streamed: boolean) =>
     Object.entries(table).map(([name, types]) => ({ name, channel: `${section}:${name}`, types, streamed }));
   return [...of(spec.calls, false), ...of(spec.streams ?? {}, true)];
@@ -222,18 +241,28 @@ export function methodsOf(section: Section): readonly Method[] {
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
 export const CHANNELS: Readonly<Record<string, readonly ArgType[]>> = Object.fromEntries(
-  (Object.keys(SECTIONS) as Section[]).flatMap(methodsOf).map((m) => [m.channel, m.types]),
+  Object.entries(SECTIONS)
+    .flatMap(([section, spec]) => methodsIn(section, spec))
+    .map((m) => [m.channel, m.types]),
 );
 
-/** The window's close protocol, the one thing that crosses the bridge that is not a call from the renderer: main asks, the renderer answers once it has saved. */
+/**
+ * The window's close protocol, the one thing that crosses the bridge that is not a call from the renderer: main asks,
+ * the renderer answers once it has saved.
+ */
 export const CLOSE_ASK = "window:before-close";
 export const CLOSE_DONE = "window:close-ready";
 /** Main tells the renderer, with a boolean, that the window was maximised or restored. */
 export const MAXIMIZED = "window:maximized";
-/** Main tells the renderer which of the right-click menu's two entries for the selection was chosen: "ask" or "explain". */
+/**
+ * Main tells the renderer which of the right-click menu's two entries for the selection was chosen: "ask" or "explain".
+ */
 export const ABOUT_SELECTION_CHOSEN = "menu:about-selection";
 
-/** The events main sends the renderer in reply, by channel name, with the arguments each carries: the preload listens through this, so what it expects is the table's. */
+/**
+ * The events main sends the renderer in reply, by channel name, with the arguments each carries: the preload listens
+ * through this, so what it expects is the table's.
+ */
 export interface ReplyEvents {
   "models:text": [id: string, text: string];
   "models:status": [id: string, status: ModelStatus];
@@ -255,8 +284,8 @@ const isStat = (o: unknown): boolean =>
 const onlyKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isText = (x: unknown, min: number, max: number): x is string =>
   typeof x === "string" && x.length >= min && x.length <= max;
-const isProvider = (x: unknown): x is ProviderId => (PROVIDER_IDS as readonly unknown[]).includes(x);
-const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
+const isProvider = (x: unknown): x is ProviderId => PROVIDER_IDS.some((id) => id === x);
+const isTier = (x: unknown) => TIERS.some((tier) => tier === x);
 
 const MAX_KEY = 4096;
 const MAX_SYSTEM = 1024 * 1024;
@@ -281,12 +310,11 @@ const isCompletion = (x: unknown): boolean => {
     (x["thoughts"] !== undefined && typeof x["thoughts"] !== "boolean")
   )
     return false;
-  if (x["tier"] !== undefined && x["tier"] !== "own" && !(TIERS as readonly unknown[]).includes(x["tier"]))
-    return false;
+  if (x["tier"] !== undefined && x["tier"] !== "own" && !isTier(x["tier"])) return false;
   const messages = x["messages"];
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > MAX_MESSAGES) return false;
   let total = 0;
-  for (const m of messages as unknown[]) {
+  for (const m of messages) {
     if (
       !isObject(m) ||
       !onlyKeys(m, ["role", "content"]) ||
@@ -365,8 +393,8 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
     }
   });
-  // The core's one rule for what an export may be (export-names.ts): two names that are one on a Mac or Windows folder are
-  // refused here, not found out half-way through.
+  // The core's one rule for what an export may be (export-names.ts): two names that are one on a Mac or Windows folder
+  // are refused here, not found out half-way through.
   if (types.includes("files")) {
     const problem = exportProblem(args[types.indexOf("folder")], args[types.indexOf("files")]);
     if (problem !== null) throw new TypeError(`${channel}: ${problem}`);

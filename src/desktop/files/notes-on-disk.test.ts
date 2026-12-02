@@ -1,6 +1,7 @@
 /**
- * The notes' cache on the real adapter: what a note reads as when a sync tool replaces its file on a real disk, where size is
- * bytes and a modified time can be put back. The in-memory port cannot show this, so it is proved here on files in a temp folder.
+ * The notes' cache on the real adapter: what a note reads as when a sync tool replaces its file on a real disk, where
+ * size is bytes and a modified time can be put back. The in-memory port cannot show this, so it is proved here on files
+ * in a temp folder.
  */
 import { mkdtemp, readFile, rm, stat, utimes, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,20 +29,24 @@ const port = (): Port => ({
 });
 
 describe("notes on a real disk", () => {
-  it("reads the new text, within a minute, when a sync tool replaces a note with other text of the same size and puts its modified time back", async () => {
-    await mkdir(join(root, home, "notes"), { recursive: true });
-    const when = new Date(1_700_000_000_000);
-    await writeFile(file(), "# Title\n\nalpha\n");
-    await utimes(file(), when, when);
-    const p = port();
-    expect((await readNote(p, home, "space", null)).text).toBe("# Title\n\nalpha\n");
-    const before = await stat(file());
-    await writeFile(file(), "# Title\n\nomega\n");
-    await utimes(file(), when, when);
-    const after = await stat(file());
-    expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
-    expect(await readFile(file(), "utf8")).toBe("# Title\n\nomega\n");
-    clock.now += 60_000;
-    expect((await readNote(p, home, "space", null)).text).toBe("# Title\n\nomega\n");
-  });
+  it(
+    "reads the new text, within a minute, when a sync tool replaces a note with " +
+      "other text of the same size and puts its modified time back",
+    async () => {
+      await mkdir(join(root, home, "notes"), { recursive: true });
+      const when = new Date(1_700_000_000_000);
+      await writeFile(file(), "# Title\n\nalpha\n");
+      await utimes(file(), when, when);
+      const p = port();
+      expect((await readNote(p, home, "space", null)).text).toBe("# Title\n\nalpha\n");
+      const before = await stat(file());
+      await writeFile(file(), "# Title\n\nomega\n");
+      await utimes(file(), when, when);
+      const after = await stat(file());
+      expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
+      expect(await readFile(file(), "utf8")).toBe("# Title\n\nomega\n");
+      clock.now += 60_000;
+      expect((await readNote(p, home, "space", null)).text).toBe("# Title\n\nomega\n");
+    },
+  );
 });

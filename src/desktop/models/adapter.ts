@@ -48,11 +48,12 @@
  * receives the refreshed values. A provider found signed out, not installed,
  * or off is not asked.
  *
- * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the learner
- * allows it (Settings › Model, per device) and the request does (`thoughts`, from the task's row; thoughts.ts). It is read once, as the
- * call begins, never stored or logged, and forgotten when the call ends.
+ * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the
+ * learner allows it (Settings › Model, per device) and the request does (`thoughts`, from the task's row; thoughts.ts).
+ * It is read once, as the call begins, never stored or logged, and forgotten when the call ends.
  *
- * The bridge's side of a reply (which window asked for which, and ending a window's replies when it goes) is replies.ts.
+ * The bridge's side of a reply (which window asked for which, and ending a window's replies when it goes) is
+ * replies.ts.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -126,7 +127,9 @@ export interface AdapterOptions {
 }
 
 export interface ModelsAdapter extends ModelsPort {
-  /** Ends every reply and process still running; resolves when they have gone (or after a short cap, having insisted). */
+  /**
+   * Ends every reply and process still running; resolves when they have gone (or after a short cap, having insisted).
+   */
   shutdown(): Promise<void>;
 }
 
@@ -149,7 +152,9 @@ const DEFAULT_LIMITS: Limits = {
   idle: 90_000,
 };
 
-/** A reading's windows with those a reply reported put in place of the same window (length and scope), the rest kept. */
+/**
+ * A reading's windows with those a reply reported put in place of the same window (length and scope), the rest kept.
+ */
 export function mergeWindows(kept: readonly UsageWindow[] | null, said: readonly UsageWindow[]): UsageWindow[] {
   const key = (w: UsageWindow) => `${w.minutes}|${w.scope}`;
   const fresh = new Map(said.map((w) => [key(w), w]));
@@ -179,7 +184,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     options.launcher ??
     createLauncher(undefined, {
       platform: options.platform,
-      env: options.env as NodeJS.ProcessEnv,
+      env: options.env,
       home: options.home,
     });
   const store = createStore(options.device, options.env);
@@ -211,7 +216,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
   /** What each provider last said about how it stands; absent means not asked yet. */
   const found = new Map<ProviderId, Standing | "checking">();
-  /** Each provider's settings generation: a check that began under an earlier one is not kept, as what it found no longer holds. */
+  /**
+   * Each provider's settings generation: a check that began under an earlier one is not kept, as what it found no
+   * longer holds.
+   */
   const generation = new Map<ProviderId, number>();
   const forget = (id: ProviderId) => {
     generation.set(id, (generation.get(id) ?? 0) + 1);
@@ -224,7 +232,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
   /**
    * A deadline of `ms` for one piece of provider work, kept in `active` until `done`. Once shutdown has begun it is
-   * aborted from the start, so a caller that checks its signal before asking a provider is refused, having asked nothing.
+   * aborted from the start, so a caller that checks its signal before asking a provider is refused, having asked
+   * nothing.
    */
   function admit(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
     const { controller, done } = deadline(ms, timeout);
@@ -333,7 +342,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   return {
     async providers(check) {
       if (check === true) {
-        // A check already under way is joined, not repeated; but it asked only the providers that were on when it began, so one switched on since is asked by another round.
+        // A check already under way is joined, not repeated; but it asked only the providers that were on when it
+        // began, so one switched on since is asked by another round.
         for (;;) {
           checking ??= (async () => {
             const settings = await store.settings();
@@ -468,7 +478,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       wait();
       const clock = options.now ?? (() => performance.now());
       const began = clock();
-      // What the model is doing, said about once a second until the text begins, so the seconds count on while it thinks.
+      // What the model is doing, said about once a second until the text begins, so the seconds count on while it
+      // thinks.
       let phase: ModelStatus["phase"] | null = null;
       let ticker: ReturnType<typeof setInterval> | undefined;
       /** Set once the settings are read; until then (and when not allowed) a thought is nothing. */
@@ -485,7 +496,9 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           ...(thought !== "" ? { thoughts: thought } : {}),
         });
       };
-      /** A thought is said soon, not at once: a model streams them in dozens a second and the window need not hear each. */
+      /**
+       * A thought is said soon, not at once: a model streams them in dozens a second and the window need not hear each.
+       */
       const reportSoon = () => {
         soon ??= setTimeout(report, THOUGHT_DELAY);
       };
@@ -545,14 +558,16 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
                 },
                 controller.signal,
                 (kind, thought) => {
-                  // A thought restarts the idle wait and is counted; the total limit is not touched. Its text is held only if allowed.
+                  // A thought restarts the idle wait and is counted; the total limit is not touched. Its text is held
+                  // only if allowed.
                   wait();
                   timer.activity();
                   show(kind);
                   if (thought !== undefined && phase !== "writing" && thoughts.add(thought)) reportSoon();
                 },
                 (windows) => {
-                  // The limits the reply itself reported: a reading as good as one asked for, so none is needed after it.
+                  // The limits the reply itself reported: a reading as good as one asked for, so none is needed after
+                  // it.
                   const kept = readings.get(choice.provider)?.reading;
                   readings.set(choice.provider, {
                     reading: {

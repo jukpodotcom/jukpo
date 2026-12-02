@@ -19,7 +19,10 @@ export function notInstalled(plan: PlanId): Fault {
   return new Fault("NOT_INSTALLED", `${cli.name} is not installed. Install it from ${cli.guide}, then check again.`);
 }
 
-/** A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max` characters; null if nothing is left. */
+/**
+ * A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max`
+ * characters; null if nothing is left.
+ */
 export function cleanWord(x: unknown, max = 40): string | null {
   if (typeof x !== "string") return null;
   const kept = x
@@ -34,7 +37,10 @@ export function cleanWord(x: unknown, max = 40): string | null {
 /** The longest a reset may lie ahead and be believed (a month); a later one is not shown. */
 const RESET_HORIZON = 31 * 86_400_000;
 
-/** A window as a provider gave it, made safe: whole minutes, a percent within 0–100, a reset within a month of `now`, a short scope. */
+/**
+ * A window as a provider gave it, made safe: whole minutes, a percent within 0–100, a reset within a month of `now`, a
+ * short scope.
+ */
 export function cleanWindow(
   w: { minutes: unknown; scope: unknown; usedPercent: number; resetsAt: number | null },
   now = Date.now(),
@@ -79,8 +85,8 @@ export interface Job {
 /**
  * Proof that a reply is still coming though no text has: the model is "thinking" (reasoning, in whatever words the
  * provider reports it) or "working" (anything else it does before and between pieces of the reply). It carries no
- * content: thought text is never the reply and is never kept. A thinking chunk may come with its own text (`onActivity`'s second
- * argument) for the adapter to show if the learner allows it; no provider decides that.
+ * content: thought text is never the reply and is never kept. A thinking chunk may come with its own text
+ * (`onActivity`'s second argument) for the adapter to show if the learner allows it; no provider decides that.
  */
 export type Activity = "thinking" | "working";
 
@@ -90,9 +96,10 @@ export interface Provider {
   /** Runs the provider's own sign-in; resolves when signed in. */
   signIn(signal: AbortSignal): Promise<void>;
   /**
-   * One reply, each piece to `onText`. Rejects with a `Fault`. `onActivity` is called for each sign of progress that is not
-   * reply text (a thinking chunk, with its text if it has any; a tool call, a plan), so a model that thinks for minutes before it writes is not taken for dead.
-   * Resolves with the tokens the provider counted for the reply where it says them (for the call log; never shown to the learner).
+   * One reply, each piece to `onText`. Rejects with a `Fault`. `onActivity` is called for each sign of progress that is
+   * not reply text (a thinking chunk, with its text if it has any; a tool call, a plan), so a model that thinks for
+   * minutes before it writes is not taken for dead. Resolves with the tokens the provider counted for the reply where
+   * it says them (for the call log; never shown to the learner).
    */
   stream(
     job: Job,
@@ -102,9 +109,9 @@ export interface Provider {
     onPlan?: (windows: readonly UsageWindow[]) => void,
   ): Promise<Tokens | void>;
   /**
-   * The plan's limits as the provider reports them, read without sending a prompt; null when it says there are none (signed
-   * out, an API key, no such plan, a CLI that does not know the request). Absent for a provider that has no way to say.
-   * Rejects when it could not be read (no answer, a process that died, the signal): that is not "none".
+   * The plan's limits as the provider reports them, read without sending a prompt; null when it says there are none
+   * (signed out, an API key, no such plan, a CLI that does not know the request). Absent for a provider that has no way
+   * to say. Rejects when it could not be read (no answer, a process that died, the signal): that is not "none".
    *
    * (`stream`'s `onPlan` hears the limits a provider reports during a reply, where it does: a reading for free.)
    */
@@ -126,7 +133,10 @@ export interface Environment {
   readonly version: string;
 }
 
-/** The conversation as one prompt: a single message as it is, an exchange as a transcript ending with the latest message. */
+/**
+ * The conversation as one prompt: a single message as it is, an exchange as a transcript ending with the latest
+ * message.
+ */
 export function transcript(messages: readonly ChatMessage[]): string {
   const [only] = messages;
   if (messages.length === 1 && only) return only.content;
@@ -135,11 +145,17 @@ export function transcript(messages: readonly ChatMessage[]): string {
 
 /** Said before Jukpo's own system prompt to a coding agent that must here only write. */
 const TEXT_ONLY =
-  "You are answering inside Jukpo, a learning app, as its language model. Reply with text only: never call a tool, never write a file, a plan or an artifact, never run a command, never ask for review. Follow the instructions below exactly.";
+  "You are answering inside Jukpo, a learning app, as its language model. " +
+  "Reply with text only: never call a tool, never write a file, a plan or an " +
+  "artifact, never run a command, never ask for review. Follow the " +
+  "instructions below exactly.";
 
 const JSON_ONLY = "Reply with one JSON value and nothing else: no prose before or after it and no code fence.";
 
-/** The system prompt a provider is given: `system`, with the JSON rule when asked, and for a coding agent the text-only rule before it. */
+/**
+ * The system prompt a provider is given: `system`, with the JSON rule when asked, and for a coding agent the text-only
+ * rule before it.
+ */
 export function systemPrompt(system: string, options: { json: boolean; textOnly: boolean }): string {
   return [options.textOnly ? TEXT_ONLY : "", system.trim(), options.json ? JSON_ONLY : ""]
     .filter((part) => part !== "")

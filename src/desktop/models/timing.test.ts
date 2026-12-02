@@ -22,22 +22,30 @@ describe("a call's timing entry", () => {
     timer.text(5);
     t = 6000;
     expect(formatCall(timer.stop("ok", { prompt: 300, cached: 200, output: 4 }))).toBe(
-      "model call task=idea.lesson tier=standard provider=antigravity model=gemini-flash prompt=1234 prompt-tokens=300 cached-tokens=200 output-tokens=4 first-activity-ms=200 first-text-ms=4200 total-ms=5000 output=15 outcome=ok",
+      "model call task=idea.lesson tier=standard provider=antigravity " +
+        "model=gemini-flash prompt=1234 prompt-tokens=300 cached-tokens=200 " +
+        "output-tokens=4 first-activity-ms=200 first-text-ms=4200 total-ms=5000 " +
+        "output=15 outcome=ok",
     );
   });
 
-  it("says - for what never happened or was not counted, and text counts as the first activity when nothing else came", () => {
-    let t = 0;
-    const silent = startTiming(facts, () => t);
-    t = 90_000;
-    expect(formatCall(silent.stop("timeout"))).toContain(
-      "prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=- first-text-ms=- total-ms=90000 output=0 outcome=timeout",
-    );
-    const plain = startTiming(facts, () => t);
-    t += 300;
-    plain.text(1);
-    expect(formatCall(plain.stop("ok"))).toContain("first-activity-ms=300 first-text-ms=300");
-  });
+  it(
+    "says - for what never happened or was not counted, and text counts as the " +
+      "first activity when nothing else came",
+    () => {
+      let t = 0;
+      const silent = startTiming(facts, () => t);
+      t = 90_000;
+      expect(formatCall(silent.stop("timeout"))).toContain(
+        "prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=- " +
+          "first-text-ms=- total-ms=90000 output=0 outcome=timeout",
+      );
+      const plain = startTiming(facts, () => t);
+      t += 300;
+      plain.text(1);
+      expect(formatCall(plain.stop("ok"))).toContain("first-activity-ms=300 first-text-ms=300");
+    },
+  );
 });
 
 it("a name with a space or a line break cannot forge a second line", () => {

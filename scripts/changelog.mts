@@ -22,13 +22,19 @@ export function parseVersion(input: string): string {
   return version;
 }
 
-/** The newest release tag (v1.2.3) among `tags`; pre-releases (v1.2.3-beta.1) are not releases, so they never start a changelog section. Null if none. */
+/**
+ * The newest release tag (v1.2.3) among `tags`; pre-releases (v1.2.3-beta.1) are not releases, so they never start a
+ * changelog section. Null if none.
+ */
 export function lastRelease(tags: readonly string[]): string | null {
-  const key = (t: string) => t.slice(1).split(".").map(Number);
+  const key = (t: string): [number, number, number] => {
+    const [major = 0, minor = 0, patch = 0] = t.slice(1).split(".").map(Number);
+    return [major, minor, patch];
+  };
   const releases = tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
   releases.sort((a, b) => {
     const [x, y] = [key(a), key(b)];
-    return y[0]! - x[0]! || y[1]! - x[1]! || y[2]! - x[2]!;
+    return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
   });
   return releases[0] ?? null;
 }
@@ -51,7 +57,10 @@ export function section(version: string, date: string, prs: readonly MergedPr[])
 
 const HEADER = "# Changelog\n\nWhat changed in each release, from the titles of the merged pull requests.\n";
 
-/** The file with `next` first among the sections. A section for the same version is replaced, so running it twice is the same as once. */
+/**
+ * The file with `next` first among the sections. A section for the same version is replaced, so running it twice is the
+ * same as once.
+ */
 export function insertSection(file: string | null, version: string, next: string): string {
   const body = file && file.trim() !== "" ? file : HEADER;
   const at = body.search(/^## /m);

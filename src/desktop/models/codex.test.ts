@@ -106,96 +106,110 @@ describe("Codex's status", () => {
     expect((await codex(() => undefined, false).provider.status(live())).state).toBe("not-installed");
   });
 
-  it("starts the server with its features off, in Jukpo's folder, says hello as jukpo, and says initialized", async () => {
-    const { provider, spawned, received } = codex((m, io) => io.reply(m.id, { account: null }));
-    await provider.status(live());
-    expect(spawned[0]?.args).toEqual(SERVER_ARGS);
-    expect(SERVER_ARGS).toEqual(
-      expect.arrayContaining([
-        "web_search=disabled",
-        "shell_tool",
-        "apps",
-        "plugins",
-        "hooks",
-        "memories",
-        "image_generation",
-        "view_image",
-      ]),
-    );
-    expect(spawned[0]?.cwd).toBe(join(root, "work"));
-    expect(received[0]).toMatchObject({
-      method: "initialize",
-      params: { clientInfo: { name: "jukpo", version: "0.0.0-test" } },
-    });
-    expect(received[1]?.method).toBe("initialized");
-    expect(received[1]).not.toHaveProperty("id");
-    expect(spawned[0]?.child.signals).toEqual(["SIGTERM"]); // the server is ended afterwards
-  });
-
-  it("turns every MCP server in the person's config off by name, and the server's tools that could act on the machine", async () => {
-    const { provider, spawned } = codex((m, io) => io.reply(m.id, { account: null }), true, ["demo", "my.server"]);
-    await provider.status(live());
-    expect(spawned[0]?.args).toEqual([
-      ...SERVER_ARGS,
-      "-c",
-      "mcp_servers.demo.enabled=false",
-      "-c",
-      'mcp_servers."my.server".enabled=false',
-    ]);
-    expect(SERVER_ARGS).toEqual(expect.arrayContaining(["unified_exec", "multi_agent", "skill_search"]));
-    expect(disableMcp("a-b_c")).toEqual(["-c", "mcp_servers.a-b_c.enabled=false"]);
-  });
-
-  it("fails closed when the MCP servers cannot be listed: no server is started, and a reply fails with a clear error", async () => {
-    for (const broken of ["broken", "fails"] as const) {
-      const { provider, spawned } = codex((m, io) => io.reply(m.id, { account: null }), true, broken);
-      expect(await provider.status(live())).toMatchObject({
-        state: "error",
-        detail: "Could not check Codex's MCP servers, so Codex was not started.",
-      });
-      await expect(provider.stream(job(), () => undefined, live())).rejects.toThrow(
-        "FAILED: Could not check Codex's MCP servers",
+  it(
+    "starts the server with its features off, in Jukpo's folder, says hello as " + "jukpo, and says initialized",
+    async () => {
+      const { provider, spawned, received } = codex((m, io) => io.reply(m.id, { account: null }));
+      await provider.status(live());
+      expect(spawned[0]?.args).toEqual(SERVER_ARGS);
+      expect(SERVER_ARGS).toEqual(
+        expect.arrayContaining([
+          "web_search=disabled",
+          "shell_tool",
+          "apps",
+          "plugins",
+          "hooks",
+          "memories",
+          "image_generation",
+          "view_image",
+        ]),
       );
-      expect(spawned).toEqual([]);
-    }
-  });
+      expect(spawned[0]?.cwd).toBe(join(root, "work"));
+      expect(received[0]).toMatchObject({
+        method: "initialize",
+        params: { clientInfo: { name: "jukpo", version: "0.0.0-test" } },
+      });
+      expect(received[1]?.method).toBe("initialized");
+      expect(received[1]).not.toHaveProperty("id");
+      expect(spawned[0]?.child.signals).toEqual(["SIGTERM"]); // the server is ended afterwards
+    },
+  );
+
+  it(
+    "turns every MCP server in the person's config off by name, and the " +
+      "server's tools that could act on the machine",
+    async () => {
+      const { provider, spawned } = codex((m, io) => io.reply(m.id, { account: null }), true, ["demo", "my.server"]);
+      await provider.status(live());
+      expect(spawned[0]?.args).toEqual([
+        ...SERVER_ARGS,
+        "-c",
+        "mcp_servers.demo.enabled=false",
+        "-c",
+        'mcp_servers."my.server".enabled=false',
+      ]);
+      expect(SERVER_ARGS).toEqual(expect.arrayContaining(["unified_exec", "multi_agent", "skill_search"]));
+      expect(disableMcp("a-b_c")).toEqual(["-c", "mcp_servers.a-b_c.enabled=false"]);
+    },
+  );
+
+  it(
+    "fails closed when the MCP servers cannot be listed: no server is started, " +
+      "and a reply fails with a clear error",
+    async () => {
+      for (const broken of ["broken", "fails"] as const) {
+        const { provider, spawned } = codex((m, io) => io.reply(m.id, { account: null }), true, broken);
+        expect(await provider.status(live())).toMatchObject({
+          state: "error",
+          detail: "Could not check Codex's MCP servers, so Codex was not started.",
+        });
+        await expect(provider.stream(job(), () => undefined, live())).rejects.toThrow(
+          "FAILED: Could not check Codex's MCP servers",
+        );
+        expect(spawned).toEqual([]);
+      }
+    },
+  );
 
   it("is signed-out when the server has no account", async () => {
     const { provider } = codex((m, io) => io.reply(m.id, { account: null }));
     expect(await provider.status(live())).toEqual({ state: "signed-out", models: [], account: null, detail: null });
   });
 
-  it("is available with the account line and every model at each effort that has a level, paging through the list", async () => {
-    const { provider } = codex((m, io) => {
-      if (m.method === "account/read")
-        io.reply(m.id, { account: { type: "chatgpt", email: "a@b.c", planType: "plus" } });
-      else if (m.params?.["cursor"] === null) io.reply(m.id, { ...modelPage, nextCursor: "p2" });
-      else
-        io.reply(m.id, {
-          data: [
-            {
-              id: "mini",
-              model: "mini",
-              displayName: "Mini",
-              supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "max" }],
-            },
-          ],
-          nextCursor: null,
-        });
-    });
-    expect(await provider.status(live())).toEqual({
-      state: "available",
-      account: "a@b.c · plus",
-      detail: null,
-      models: [
-        { id: "gpt-5.5@low", name: "GPT-5.5 (Low)", thinking: { model: "GPT-5.5", level: "Low" } },
-        { id: "gpt-5.5@high", name: "GPT-5.5 (High)", thinking: { model: "GPT-5.5", level: "High" } },
-        { id: "gpt-5.5@xhigh", name: "GPT-5.5 (XHigh)", thinking: { model: "GPT-5.5", level: "XHigh" } },
-        { id: "mini@medium", name: "Mini (Medium)", thinking: { model: "Mini", level: "Medium" } },
-        { id: "mini@max", name: "Mini (Max)", thinking: { model: "Mini", level: "Max" } },
-      ],
-    });
-  });
+  it(
+    "is available with the account line and every model at each effort that has " + "a level, paging through the list",
+    async () => {
+      const { provider } = codex((m, io) => {
+        if (m.method === "account/read")
+          io.reply(m.id, { account: { type: "chatgpt", email: "a@b.c", planType: "plus" } });
+        else if (m.params?.["cursor"] === null) io.reply(m.id, { ...modelPage, nextCursor: "p2" });
+        else
+          io.reply(m.id, {
+            data: [
+              {
+                id: "mini",
+                model: "mini",
+                displayName: "Mini",
+                supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "max" }],
+              },
+            ],
+            nextCursor: null,
+          });
+      });
+      expect(await provider.status(live())).toEqual({
+        state: "available",
+        account: "a@b.c · plus",
+        detail: null,
+        models: [
+          { id: "gpt-5.5@low", name: "GPT-5.5 (Low)", thinking: { model: "GPT-5.5", level: "Low" } },
+          { id: "gpt-5.5@high", name: "GPT-5.5 (High)", thinking: { model: "GPT-5.5", level: "High" } },
+          { id: "gpt-5.5@xhigh", name: "GPT-5.5 (XHigh)", thinking: { model: "GPT-5.5", level: "XHigh" } },
+          { id: "mini@medium", name: "Mini (Medium)", thinking: { model: "Mini", level: "Medium" } },
+          { id: "mini@max", name: "Mini (Max)", thinking: { model: "Mini", level: "Max" } },
+        ],
+      });
+    },
+  );
 
   it("names a sign-in that is not a ChatGPT plan by what it is", async () => {
     for (const [type, line] of [
@@ -247,50 +261,58 @@ describe("a Codex reply", () => {
       }
     };
 
-  it("passes on the account's limits the server reports during the turn (a sparse snapshot: only the windows it names)", async () => {
-    const { provider } = codex((m, io) => {
-      if (m.method === "turn/start")
-        io.say({
-          method: "account/rateLimits/updated",
-          params: { rateLimits: { primary: { usedPercent: 51, windowDurationMins: 300, resetsAt: null } } },
-        });
-      turn(["ok"])(m, io);
-    });
-    const said: unknown[] = [];
-    await provider.stream(
-      job(),
-      () => undefined,
-      live(),
-      undefined,
-      (w) => said.push(w),
-    );
-    expect(said).toEqual([[{ minutes: 300, scope: null, usedPercent: 51, resetsAt: null }]]);
-  });
+  it(
+    "passes on the account's limits the server reports during the turn (a " +
+      "sparse snapshot: only the windows it names)",
+    async () => {
+      const { provider } = codex((m, io) => {
+        if (m.method === "turn/start")
+          io.say({
+            method: "account/rateLimits/updated",
+            params: { rateLimits: { primary: { usedPercent: 51, windowDurationMins: 300, resetsAt: null } } },
+          });
+        turn(["ok"])(m, io);
+      });
+      const said: unknown[] = [];
+      await provider.stream(
+        job(),
+        () => undefined,
+        live(),
+        undefined,
+        (w) => said.push(w),
+      );
+      expect(said).toEqual([[{ minutes: 300, scope: null, usedPercent: 51, resetsAt: null }]]);
+    },
+  );
 
-  it("opens a read-only, never-asking, unsaved thread in the empty folder with the text-only rule before Jukpo's prompt, and takes the effort from the id", async () => {
-    const { provider, received } = codex(turn(["Two ", "plus two"]));
-    const pieces: string[] = [];
-    await provider.stream(job({ json: true }), (t) => pieces.push(t), live());
-    expect(pieces).toEqual(["Two ", "plus two"]);
-    const thread = received.find((m) => m.method === "thread/start")!.params!;
-    expect(thread).toMatchObject({
-      cwd: join(root, "work"),
-      sandbox: "read-only",
-      approvalPolicy: "never",
-      ephemeral: true,
-      model: "gpt-5.5",
-    });
-    expect(thread["baseInstructions"]).toMatch(
-      /^You are answering inside Jukpo, a learning app, as its language model\. Reply with text only/,
-    );
-    expect(thread["baseInstructions"]).toContain("You teach.");
-    expect(thread["baseInstructions"]).toMatch(/one JSON value/);
-    expect(received.find((m) => m.method === "turn/start")!.params).toEqual({
-      threadId: "t",
-      input: [{ type: "text", text: "hi" }],
-      effort: "low",
-    });
-  });
+  it(
+    "opens a read-only, never-asking, unsaved thread in the empty folder with " +
+      "the text-only rule before Jukpo's prompt, and takes the effort from the id",
+    async () => {
+      const { provider, received } = codex(turn(["Two ", "plus two"]));
+      const pieces: string[] = [];
+      await provider.stream(job({ json: true }), (t) => pieces.push(t), live());
+      expect(pieces).toEqual(["Two ", "plus two"]);
+      const thread = received.find((m) => m.method === "thread/start")!.params!;
+      expect(thread).toMatchObject({
+        cwd: join(root, "work"),
+        sandbox: "read-only",
+        approvalPolicy: "never",
+        ephemeral: true,
+        model: "gpt-5.5",
+      });
+      expect(thread["baseInstructions"]).toMatch(
+        /^You are answering inside Jukpo, a learning app, as its language model\. Reply with text only/,
+      );
+      expect(thread["baseInstructions"]).toContain("You teach.");
+      expect(thread["baseInstructions"]).toMatch(/one JSON value/);
+      expect(received.find((m) => m.method === "turn/start")!.params).toEqual({
+        threadId: "t",
+        input: [{ type: "text", text: "hi" }],
+        effort: "low",
+      });
+    },
+  );
 
   it("keeps only agent messages that are not commentary (an item's phase comes with item/started)", async () => {
     const { provider } = codex((m, io) => {
@@ -419,11 +441,14 @@ describe("signing in to Codex", () => {
     }
   };
 
-  it("starts the ChatGPT login, opens the address it is given, and resolves when the server says it finished", async () => {
-    const { provider, env } = codex(login({ success: true }));
-    await provider.signIn(live());
-    expect(env.opened).toEqual(["https://auth.openai.com/oauth?a=1&b=2"]);
-  });
+  it(
+    "starts the ChatGPT login, opens the address it is given, and resolves when " + "the server says it finished",
+    async () => {
+      const { provider, env } = codex(login({ success: true }));
+      await provider.signIn(live());
+      expect(env.opened).toEqual(["https://auth.openai.com/oauth?a=1&b=2"]);
+    },
+  );
 
   it("fails with the server's reason", async () => {
     const { provider } = codex(login({ success: false, error: "access denied" }));
@@ -447,45 +472,48 @@ describe("signing in to Codex", () => {
 });
 
 describe("a Codex reply that reasons first", () => {
-  it("reports reasoning items and their deltas as thinking, other items as working, and keeps them out of the text", async () => {
-    const { provider } = codex((m, io) => {
-      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
-      else {
-        io.reply(m.id, {});
-        io.say({
-          method: "item/started",
-          params: { threadId: "t", turnId: "u", item: { id: "r1", type: "reasoning" } },
-        });
-        io.say({
-          method: "item/reasoning/summaryTextDelta",
-          params: { threadId: "t", turnId: "u", itemId: "r1", delta: "secret thought" },
-        });
-        io.say({
-          method: "item/started",
-          params: { threadId: "t", turnId: "u", item: { id: "x1", type: "commandExecution" } },
-        });
-        io.say({
-          method: "item/started",
-          params: { threadId: "t", turnId: "u", item: { id: "f1", type: "agentMessage", phase: "final_answer" } },
-        });
-        io.say({
-          method: "item/agentMessage/delta",
-          params: { threadId: "t", turnId: "u", itemId: "f1", delta: "Answer." },
-        });
-        io.say({ method: "turn/completed", params: { threadId: "t", turn: { status: "completed" } } });
-      }
-    });
-    const pieces: string[] = [];
-    const kinds: string[] = [];
-    await provider.stream(
-      job(),
-      (t) => pieces.push(t),
-      live(),
-      (k) => kinds.push(k),
-    );
-    expect(pieces).toEqual(["Answer."]);
-    expect(kinds).toEqual(["thinking", "thinking", "working"]);
-  });
+  it(
+    "reports reasoning items and their deltas as thinking, other items as " + "working, and keeps them out of the text",
+    async () => {
+      const { provider } = codex((m, io) => {
+        if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+        else {
+          io.reply(m.id, {});
+          io.say({
+            method: "item/started",
+            params: { threadId: "t", turnId: "u", item: { id: "r1", type: "reasoning" } },
+          });
+          io.say({
+            method: "item/reasoning/summaryTextDelta",
+            params: { threadId: "t", turnId: "u", itemId: "r1", delta: "secret thought" },
+          });
+          io.say({
+            method: "item/started",
+            params: { threadId: "t", turnId: "u", item: { id: "x1", type: "commandExecution" } },
+          });
+          io.say({
+            method: "item/started",
+            params: { threadId: "t", turnId: "u", item: { id: "f1", type: "agentMessage", phase: "final_answer" } },
+          });
+          io.say({
+            method: "item/agentMessage/delta",
+            params: { threadId: "t", turnId: "u", itemId: "f1", delta: "Answer." },
+          });
+          io.say({ method: "turn/completed", params: { threadId: "t", turn: { status: "completed" } } });
+        }
+      });
+      const pieces: string[] = [];
+      const kinds: string[] = [];
+      await provider.stream(
+        job(),
+        (t) => pieces.push(t),
+        live(),
+        (k) => kinds.push(k),
+      );
+      expect(pieces).toEqual(["Answer."]);
+      expect(kinds).toEqual(["thinking", "thinking", "working"]);
+    },
+  );
 
   it("names which notifications are activity", () => {
     expect(activityOf("item/reasoning/textDelta", {})).toBe("thinking");
@@ -515,32 +543,40 @@ const RATE_LIMITS = {
 };
 
 describe("Codex's plan usage", () => {
-  it("reads the primary and secondary windows: the used percent, the window's minutes, and the reset time in milliseconds", () => {
-    expect(usageOf(RATE_LIMITS)).toEqual([
-      { minutes: 300, scope: null, usedPercent: 37, resetsAt: 1_795_000_000_000 },
-      { minutes: 10_080, scope: null, usedPercent: 12, resetsAt: 1_795_400_000_000 },
-    ]);
-  });
+  it(
+    "reads the primary and secondary windows: the used percent, the window's " +
+      "minutes, and the reset time in milliseconds",
+    () => {
+      expect(usageOf(RATE_LIMITS)).toEqual([
+        { minutes: 300, scope: null, usedPercent: 37, resetsAt: 1_795_000_000_000 },
+        { minutes: 10_080, scope: null, usedPercent: 12, resetsAt: 1_795_400_000_000 },
+      ]);
+    },
+  );
 
-  it("reads every bucket when the server lists them by limit id, naming one that is not Codex's own; a missing field is null, never a guess", () => {
-    const byId = {
-      ...RATE_LIMITS,
-      rateLimitsByLimitId: {
-        codex: RATE_LIMITS.rateLimits,
-        "gpt-5.5-mini": {
-          limitId: "gpt-5.5-mini",
-          limitName: "GPT-5.5 Mini",
-          primary: { usedPercent: 140, windowDurationMins: null, resetsAt: null },
-          secondary: null,
+  it(
+    "reads every bucket when the server lists them by limit id, naming one that " +
+      "is not Codex's own; a missing field is null, never a guess",
+    () => {
+      const byId = {
+        ...RATE_LIMITS,
+        rateLimitsByLimitId: {
+          codex: RATE_LIMITS.rateLimits,
+          "gpt-5.5-mini": {
+            limitId: "gpt-5.5-mini",
+            limitName: "GPT-5.5 Mini",
+            primary: { usedPercent: 140, windowDurationMins: null, resetsAt: null },
+            secondary: null,
+          },
         },
-      },
-    };
-    expect(usageOf(byId)).toEqual([
-      { minutes: 300, scope: null, usedPercent: 37, resetsAt: 1_795_000_000_000 },
-      { minutes: 10_080, scope: null, usedPercent: 12, resetsAt: 1_795_400_000_000 },
-      { minutes: null, scope: "GPT-5.5 Mini", usedPercent: 100, resetsAt: null },
-    ]);
-  });
+      };
+      expect(usageOf(byId)).toEqual([
+        { minutes: 300, scope: null, usedPercent: 37, resetsAt: 1_795_000_000_000 },
+        { minutes: 10_080, scope: null, usedPercent: 12, resetsAt: 1_795_400_000_000 },
+        { minutes: null, scope: "GPT-5.5 Mini", usedPercent: 100, resetsAt: null },
+      ]);
+    },
+  );
 
   it("says the credits and the limit resets it reports, and its plan", () => {
     const unlimited = {

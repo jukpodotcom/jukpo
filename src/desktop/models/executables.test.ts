@@ -126,16 +126,20 @@ describe("finding a CLI", () => {
     ).toBeNull();
   });
 
-  it("skips a file that is not executable (off Windows, which has no executable bit) and a folder with the program's name", async () => {
-    if (!windows) await put(join(root, "a"), "claude", 0o644);
-    await mkdir(join(root, "b", windows ? "claude.exe" : "claude"), { recursive: true });
-    const good = await put(join(root, "c"), "claude");
-    expect(
-      findExecutable("claude", {
-        path: ["a", "b", "c"].map((d) => join(root, d)).join(delimiter),
-        home: root,
-        platform: process.platform,
-      }),
-    ).toBe(good);
-  });
+  it(
+    "skips a file that is not executable (off Windows, which has no executable " +
+      "bit) and a folder with the program's name",
+    async () => {
+      if (!windows) await put(join(root, "a"), "claude", 0o644);
+      await mkdir(join(root, "b", windows ? "claude.exe" : "claude"), { recursive: true });
+      const good = await put(join(root, "c"), "claude");
+      expect(
+        findExecutable("claude", {
+          path: ["a", "b", "c"].map((d) => join(root, d)).join(delimiter),
+          home: root,
+          platform: process.platform,
+        }),
+      ).toBe(good);
+    },
+  );
 });

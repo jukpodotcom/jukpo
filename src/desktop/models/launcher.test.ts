@@ -36,25 +36,29 @@ it("killAll insists with SIGKILL on a process that ignores SIGTERM, and waits fo
   expect(Date.now() - started).toBeLessThan(1000);
 });
 
-it("killAll waits for a spawn still under way and ends that process too; a start asked after it is refused and spawns nothing", async () => {
-  let started!: () => void;
-  const gate = new Promise<void>((resolve) => (started = resolve));
-  const children: FakeChild[] = [];
-  const launcher = createLauncher(() => {
-    const child = new FakeChild(children.length === 0 ? gate : undefined);
-    children.push(child);
-    return child as never;
-  });
-  const starting = launcher.start("slow", [], "/w").catch((e: unknown) => e);
-  const killing = launcher.killAll();
-  started();
-  await killing;
-  expect(children[0]?.signals).toEqual(["SIGTERM"]);
-  expect(children[0]?.closed).toBe(true);
-  expect(String(await starting)).toMatch(/^Fault: STOPPED/);
-  await expect(launcher.start("late", [], "/w")).rejects.toThrow(/^STOPPED: /);
-  expect(children).toHaveLength(1);
-});
+it(
+  "killAll waits for a spawn still under way and ends that process too; a " +
+    "start asked after it is refused and spawns nothing",
+  async () => {
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (started = resolve));
+    const children: FakeChild[] = [];
+    const launcher = createLauncher(() => {
+      const child = new FakeChild(children.length === 0 ? gate : undefined);
+      children.push(child);
+      return child as never;
+    });
+    const starting = launcher.start("slow", [], "/w").catch((e: unknown) => e);
+    const killing = launcher.killAll();
+    started();
+    await killing;
+    expect(children[0]?.signals).toEqual(["SIGTERM"]);
+    expect(children[0]?.closed).toBe(true);
+    expect(String(await starting)).toMatch(/^Fault: STOPPED/);
+    await expect(launcher.start("late", [], "/w")).rejects.toThrow(/^STOPPED: /);
+    expect(children).toHaveLength(1);
+  },
+);
 
 it("a process whose start is still under way when killAll gives up waiting is ended as soon as it starts", async () => {
   let started!: () => void;
@@ -98,7 +102,12 @@ it("excerpts are one line, short, and hide absolute paths but not addresses", ()
   expect(excerpt("x".repeat(500))).toHaveLength(301);
 });
 
-const SHIM = `@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n`;
+const SHIM =
+  `@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\nIF EXIST ` +
+  `"%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET ` +
+  `"_prog=node"\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title ` +
+  `%COMSPEC% & "%_prog%"  ` +
+  `"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n`;
 
 it("an npm shim is run as node plus its script, never through cmd.exe", async () => {
   expect(resolveShim(SHIM, "C:\\npm", () => false)).toEqual({

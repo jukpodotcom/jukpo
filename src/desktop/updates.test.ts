@@ -93,20 +93,23 @@ describe("the updates port", () => {
     expect([prepared, u.installs]).toEqual([0, 0]);
   });
 
-  it("a failed look is 'failed' with no cause, whether the updater throws or emits, and the next look can succeed", async () => {
-    let fail: "throw" | "emit" | "no" = "throw";
-    const u = fakeUpdater((emit) => {
-      if (fail === "throw") throw new Error("ENOTFOUND /home/someone/secret");
-      if (fail === "emit") emit("error");
-      else emit("update-not-available");
-    });
-    const updates = createUpdates(u, async () => undefined);
-    expect(await updates.check()).toEqual({ state: "failed" });
-    fail = "emit";
-    expect(await updates.check()).toEqual({ state: "failed" });
-    fail = "no";
-    expect(await updates.check()).toEqual({ state: "current" });
-  });
+  it(
+    "a failed look is 'failed' with no cause, whether the updater throws or " + "emits, and the next look can succeed",
+    async () => {
+      let fail: "throw" | "emit" | "no" = "throw";
+      const u = fakeUpdater((emit) => {
+        if (fail === "throw") throw new Error("ENOTFOUND /home/someone/secret");
+        if (fail === "emit") emit("error");
+        else emit("update-not-available");
+      });
+      const updates = createUpdates(u, async () => undefined);
+      expect(await updates.check()).toEqual({ state: "failed" });
+      fail = "emit";
+      expect(await updates.check()).toEqual({ state: "failed" });
+      fail = "no";
+      expect(await updates.check()).toEqual({ state: "current" });
+    },
+  );
 
   it("two looks at once make one", async () => {
     let release: () => void = () => undefined;

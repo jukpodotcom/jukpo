@@ -23,7 +23,7 @@
  * rather than returning a process that never started; `kill()` is safe at any
  * time; `exited` resolves once, with the exit code.
  */
-import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn as nodeSpawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, win32 } from "node:path";
 import { childPath } from "./executables";
@@ -44,7 +44,10 @@ export interface Proc {
 
 export interface Launcher {
   start(program: string, args: readonly string[], cwd: string): Promise<Proc>;
-  /** Refuses every later start, and ends every process running or still starting, insisting after `capMs`; resolves when they have gone. */
+  /**
+   * Refuses every later start, and ends every process running or still starting, insisting after `capMs`; resolves when
+   * they have gone.
+   */
   killAll(capMs?: number): Promise<void>;
 }
 
@@ -60,11 +63,24 @@ const taskkill: KillTree = (pid) => {
   child.on("error", () => undefined);
 };
 
+/** The part of a Node child process the launcher uses, so a test's fake child needs no cast. */
+export interface ChildProcess {
+  readonly stdin: Writable;
+  readonly stdout: Readable;
+  readonly stderr: Readable;
+  readonly pid?: number | undefined;
+  once(event: "error", listener: (error: Error) => void): unknown;
+  once(event: "spawn", listener: () => void): unknown;
+  once(event: "close", listener: (code: number | null) => void): unknown;
+  on(event: "error", listener: () => void): unknown;
+  kill(signal: "SIGTERM" | "SIGKILL"): boolean;
+}
+
 export type SpawnFn = (
   program: string,
   args: readonly string[],
   options: { cwd: string; stdio: "pipe"; windowsHide: true; shell: false; env: NodeJS.ProcessEnv },
-) => ChildProcessWithoutNullStreams;
+) => ChildProcess;
 
 /**
  * npm's Windows shim (`codex.cmd`) as the program and script it runs: the
@@ -88,7 +104,7 @@ export function resolveShim(
 const INSIST_AFTER_MS = 2000;
 
 export function createLauncher(
-  spawn: SpawnFn = nodeSpawn as SpawnFn,
+  spawn: SpawnFn = (program, args, options) => nodeSpawn(program, args, options),
   options: {
     platform?: string;
     killTree?: KillTree;
@@ -197,7 +213,8 @@ export function createLauncher(
           new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs))),
         ]);
       };
-      // Waiting for spawns under way and then for the processes to end each get the cap, so the polite kill has its grace.
+      // Waiting for spawns under way and then for the processes to end each get the cap, so the polite kill has its
+      // grace.
       await capped(Promise.allSettled([...starting]));
       const all = [...running];
       for (const proc of all) proc.kill();

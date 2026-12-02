@@ -92,14 +92,6 @@ export const corePurityRules = {
  * shrinks; a file outside it is held to every rule now.
  */
 const STILL_TO_FIX = [
-  "electron.vite.config.ts",
-  "playwright.config.ts",
-  "scripts/*",
-  "src/desktop/*.ts",
-  "src/desktop/files/**",
-  "src/desktop/models/**",
-  "src/desktop/window/**",
-  "src/preload/**",
   "src/ui/*.{ts,tsx}",
   "src/ui/app/**",
   "src/ui/components/**",

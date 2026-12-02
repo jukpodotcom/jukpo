@@ -1,12 +1,12 @@
 /**
  * The live check for grading: three typed answers (one good, one half right, one wrong) graded as one batch with Haiku
- * through the real adapter and the real `claude` on this machine, by the core's grader. Skipped unless JUKPO_LIVE=grading,
- * because it spends a little of the learner's own plan:
+ * through the real adapter and the real `claude` on this machine, by the core's grader. Skipped unless
+ * JUKPO_LIVE=grading, because it spends a little of the learner's own plan:
  *
  *   JUKPO_LIVE=grading npx vitest run src/desktop/models/live-grading.test.ts
  *
- * It writes only in a temporary device folder and a record inside it, and prints each point's mark and quote, whether the
- * quote holds, and how long the batch took.
+ * It writes only in a temporary device folder and a record inside it, and prints each point's mark and quote, whether
+ * the quote holds, and how long the batch took.
  */
 import { randomFillSync } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -77,7 +77,8 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
       );
       const answers: [string, string, string][] = [
         [
-          "Only the keys between the new node and the one before it move, and they go to the new node. Nothing else is touched.",
+          "Only the keys between the new node and the one before it move, and they go " +
+            "to the new node. Nothing else is touched.",
           "gotIt",
           "gotIt",
         ],
@@ -118,7 +119,10 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
           total++;
           if (same) agree++;
           console.log(
-            `LIVE answer ${i + 1} ${name}: ${p.mark} (expected ${want}) ${same ? "agrees" : "DIFFERS"}${p.quote ? ` quote ${quoted(text, p.quote) ? "holds" : "FAILS"}: "${p.quote}"` : ""}${p.error ? ` error: ${p.error}` : ""}`,
+            `LIVE answer ${i + 1} ${name}: ${p.mark} (expected ${want}) ` +
+              `${same ? "agrees" : "DIFFERS"}` +
+              `${p.quote ? ` quote ${quoted(text, p.quote) ? "holds" : "FAILS"}: "${p.quote}"` : ""}` +
+              `${p.error ? ` error: ${p.error}` : ""}`,
           );
         }
       }
