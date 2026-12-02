@@ -197,8 +197,6 @@ export interface LearningRecord {
 
   /** Reads the record once: see `Reading`. */
   read(): Promise<Reading>;
-  /** `(await read()).spaces`. */
-  spaces(): Promise<SpaceEntry[]>;
   space(id: SpaceId): SpaceHandle;
   createSpace(space: NewSpace): Promise<SpaceId>;
   /**
@@ -243,7 +241,6 @@ export interface LearningRecord {
 
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
-  deleteBridge(bridge: BridgeId): Promise<void>;
 }
 
 /** The learner's `rules.json` over the app's rules, key by key (see `parseRules`). */
@@ -636,7 +633,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     deviceNotice: () => identity.changed,
 
     read,
-    spaces: async () => [...(await read()).spaces],
     space,
 
     async createSpace({ title, kind, icon, colour, contexts, areas = [] }) {
@@ -770,7 +766,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return bridgeChange(() => [{ kind: "bridge.add", bridge, ends: sorted, sentence, by }], bridge);
     },
     setBridge: (bridge, set) => bridgeChange(() => [{ kind: "bridge.set", bridge, set }], undefined),
-    deleteBridge: (bridge) => bridgeChange(() => [{ kind: "bridge.delete", bridge }], undefined),
   };
 }
 

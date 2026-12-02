@@ -100,7 +100,7 @@ test(
       await seed(
         home,
         async (s) => {
-          const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
+          const plants = (await s.record.read()).spaces.find((e) => e.title === "Plants")!;
           const space = s.record.space(plants.id);
           await space.outline.addIdea((await space.state()).areas[0]!.id as never, {
             title: "Photolysis",
@@ -154,7 +154,7 @@ test("Home's graph keeps its zoom when the record is read again and its picture 
     await seed(
       home,
       async (s) => {
-        const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
+        const plants = (await s.record.read()).spaces.find((e) => e.title === "Plants")!;
         const space = s.record.space(plants.id);
         const idea = (await space.state()).areas[0]!.ideas[0]!;
         await space.outline.set(idea.id, { title: "Proton gradient, renamed" });

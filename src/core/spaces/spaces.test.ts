@@ -99,7 +99,7 @@ describe("making a Space from a line", () => {
       const made = w.work.startNewSpace();
       expect(w.work.state().newSpace).toMatchObject({ stage: "sketch", phase: "drafting" });
       // Nothing is in the record while it is being drafted.
-      expect(await w.record.spaces()).toEqual([]);
+      expect((await w.record.read()).spaces).toEqual([]);
       const result = await made;
       expect(result).toMatchObject({ here: true });
       expect(w.work.state().newSpace.open).toBe(false);
@@ -196,7 +196,7 @@ describe("making a Space from a line", () => {
     expect(work.state().newSpace).toMatchObject({ stage: "failed", error: { code: "NO_MODEL" } });
     work.changeWords();
     expect(work.state().newSpace).toMatchObject({ stage: "write", goal: "anything", error: null });
-    expect(await record.spaces()).toEqual([]);
+    expect((await record.read()).spaces).toEqual([]);
   });
 
   it("stops: back to the words as they were, no error, nothing written", async () => {
@@ -209,7 +209,7 @@ describe("making a Space from a line", () => {
     w.work.stopDrafting();
     expect(await made).toBeNull();
     expect(w.work.state().newSpace).toMatchObject({ stage: "write", goal: "x", error: null, title: "", areas: [] });
-    expect(await w.record.spaces()).toEqual([]);
+    expect((await w.record.read()).spaces).toEqual([]);
   });
 
   it("stopping at once, before the draft has even been asked for, is honoured: the draft never starts", async () => {
@@ -220,7 +220,7 @@ describe("making a Space from a line", () => {
     w.work.stopDrafting(); // synchronously: the icon names are still being loaded
     expect(await made).toBeNull();
     expect(w.work.state().newSpace).toMatchObject({ stage: "write", goal: "x", error: null });
-    expect(await w.record.spaces()).toEqual([]);
+    expect((await w.record.read()).spaces).toEqual([]);
   });
 
   it("a bad reply is a failure with the reason; Try again (start again) works once the model answers", async () => {
@@ -232,7 +232,7 @@ describe("making a Space from a line", () => {
     expect(w.work.state().newSpace).toMatchObject({ stage: "failed", error: { code: "INVALID" } });
     answers = [SPACE];
     expect(await w.work.startNewSpace()).not.toBeNull();
-    expect(await w.record.spaces()).toHaveLength(1);
+    expect((await w.record.read()).spaces).toHaveLength(1);
   });
 
   it("leaving the page while it is sketched does not stop it; a page not yet started is thrown away", async () => {
@@ -243,7 +243,7 @@ describe("making a Space from a line", () => {
     w.work.closeNewSpace();
     expect(w.work.state().newSpace).toMatchObject({ open: false, stage: "sketch" });
     expect(await made).toMatchObject({ here: false });
-    expect(await w.record.spaces()).toHaveLength(1);
+    expect((await w.record.read()).spaces).toHaveLength(1);
     expect(w.work.state().newSpace.open).toBe(false);
 
     w.work.openNewSpace();
@@ -263,7 +263,7 @@ describe("making a Space from a line", () => {
     expect(w.work.state().newSpace).toMatchObject({ open: true, stage: "sketch", goal: "x" });
     expect(await w.work.startNewSpace()).toBeNull(); // one at a time
     expect(await first).toMatchObject({ here: true });
-    expect(await w.record.spaces()).toHaveLength(1);
+    expect((await w.record.read()).spaces).toHaveLength(1);
   });
 });
 
@@ -539,9 +539,9 @@ describe("writes are all or nothing", () => {
       expect(form.stage).toBe("failed");
       expect(form.error?.message).toBe("Something went wrong while saving, so nothing was changed. Try again.");
       expect(JSON.stringify(form.error)).not.toContain("/home");
-      expect(await w.record.spaces()).toEqual([]);
+      expect((await w.record.read()).spaces).toEqual([]);
       const made = await w.work.startNewSpace();
-      const entries = await w.record.spaces();
+      const entries = (await w.record.read()).spaces;
       expect(entries).toHaveLength(1);
       expect((await w.record.space(made!.id).state()).areas.map((a) => a.title)).toEqual([
         "Light reactions",
@@ -1321,7 +1321,7 @@ describe("narrowing a whole discipline at entry", () => {
       goal: "Chemistry",
       question: { choices: ["General chemistry", "Organic chemistry"] },
     });
-    expect(await w.record.spaces()).toEqual([]);
+    expect((await w.record.read()).spaces).toEqual([]);
     const made = await w.work.answerQuestion({ choice: 1 });
     expect(made).toMatchObject({ here: true });
     expect(seen).toHaveLength(2);

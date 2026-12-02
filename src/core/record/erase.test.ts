@@ -118,7 +118,7 @@ describe("the record's Archive", () => {
       port.time.now = 20_000;
       await record.archiveSpace(id);
       await record.archiveSpace(id);
-      expect((await record.spaces()).find((e) => e.id === id)).toMatchObject({
+      expect((await record.read()).spaces.find((e) => e.id === id)).toMatchObject({
         status: "archived",
         archivedAt: 20_000,
       });
@@ -190,7 +190,7 @@ describe("the record's Archive", () => {
       await record.forgetKeptAside(new Set([id]));
       expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
       expect(port.device.text(`drafts/${other.idea}.json`)).toContain("mine");
-      expect((await record.spaces()).map((e) => e.id)).toEqual([other.id]);
+      expect((await record.read()).spaces.map((e) => e.id)).toEqual([other.id]);
       expect((await record.sweep()).erased).toEqual(new Set([id]));
       // Gone means gone: no write can make the folder again, and nothing can be erased a second time to any effect.
       await expect(space.outline.addArea({ title: "x" })).rejects.toThrow();
@@ -204,10 +204,10 @@ describe("the record's Archive", () => {
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
     putLegacyDelete(port.record, id, 60_000);
-    expect((await record.spaces())[0]).toMatchObject({ status: "deleted", archivedAt: 60_000 });
+    expect((await record.read()).spaces[0]).toMatchObject({ status: "deleted", archivedAt: 60_000 });
     await expect(record.unarchiveSpace(id)).rejects.toBeInstanceOf(RecordError);
     expect(await record.eraseSpace(id)).toEqual([id]);
-    expect(await record.spaces()).toEqual([]);
+    expect((await record.read()).spaces).toEqual([]);
   });
 });
 
@@ -236,8 +236,8 @@ describe("erasure across devices", () => {
       sim.syncAll();
       expect(folderOf(a.record, id).length).toBeGreaterThan(0);
       // Neither lists it, even before it is swept.
-      expect((await ra.spaces()).map((e) => e.id)).toEqual([]);
-      expect((await rb.spaces()).map((e) => e.id)).toEqual([]);
+      expect((await ra.read()).spaces.map((e) => e.id)).toEqual([]);
+      expect((await rb.read()).spaces.map((e) => e.id)).toEqual([]);
       // b's next write is refused; its sweep erases its copy, and a's sweep erases what sync brought back.
       await expect(rb.space(id).outline.addArea({ title: "again" })).rejects.toThrow();
       expect((await rb.sweep()).forgettable).toEqual(new Set([id]));
@@ -263,7 +263,7 @@ describe("erasure across devices", () => {
     await ra.archiveSpace(id);
     await ra.eraseSpace(id);
     sim.deliver(a, b, markerPath(id));
-    expect((await rb.spaces()).map((e) => e.id)).toEqual([]);
+    expect((await rb.read()).spaces.map((e) => e.id)).toEqual([]);
     expect((await rb.sweep()).forgettable).toEqual(new Set([id]));
     expect(folderOf(b.record, id)).toEqual([]);
   });
@@ -310,7 +310,7 @@ describe("erasure across devices", () => {
     expect(folderOf(files, id).length).toBeGreaterThan(0);
     files.crash = false;
     const again = await openRecord(fakePort({}, { record: files, device: port.device }));
-    expect((await again.spaces()).map((e) => e.id)).toEqual([]);
+    expect((await again.read()).spaces.map((e) => e.id)).toEqual([]);
     expect((await again.sweep()).forgettable).toEqual(new Set([id]));
     expect(folderOf(files, id)).toEqual([]);
   });
@@ -348,7 +348,7 @@ describe("erasure and a Space's lineage", () => {
     await record.archiveSpace(q);
     expect((await record.eraseSpace(q)).sort()).toEqual([id, q].sort());
     expect(port.record.paths().filter((x) => x.startsWith("spaces/"))).toEqual([]);
-    expect(await record.spaces()).toEqual([]);
+    expect((await record.read()).spaces).toEqual([]);
     void (two as AreaId);
   });
 
@@ -583,7 +583,7 @@ describe("erasure and a Space's lineage", () => {
       await ra.space(q).outline.addIdea(two, { title: "Q's own", kind: "fact" });
       sim.syncAll();
       const rb = await b.open();
-      await rb.spaces();
+      await rb.read();
       sim.advance(1000);
       const m = await rb.createSpace({ title: "M" });
       await rb.mergeSpaces([p], m);
@@ -803,7 +803,7 @@ describe("when in doubt, nothing is erased", () => {
       map: true,
     });
     port.record.put(`spaces/${id}/log/${tid("d", "b")}/2026-11.jsonl`, `${newer}\n`);
-    expect((await record.spaces())[0]).toMatchObject({ status: "archived", readOnly: true });
+    expect((await record.read()).spaces[0]).toMatchObject({ status: "archived", readOnly: true });
     await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
     await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NEWER/);
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
@@ -841,7 +841,7 @@ describe("when in doubt, nothing is erased", () => {
       const lines = port.record.text(log!)!.split("\n");
       port.record.put(log!, lines.filter((l) => !l.includes('"space.archive"')).join("\n"));
       port.record.put(`spaces/${id}/log/backup/old.jsonl`, `${lines.find((l) => l.includes('"space.archive"'))!}\n`);
-      expect((await openRecord(port).then((r) => r.spaces())).find((e) => e.id === id)).toMatchObject({
+      expect((await (await openRecord(port)).read()).spaces.find((e) => e.id === id)).toMatchObject({
         status: "live",
       });
       await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NOT_ARCHIVED/);
@@ -860,11 +860,11 @@ describe("when in doubt, nothing is erased", () => {
       const t = await ra.createSpace({ title: "T" });
       sim.syncAll();
       const rb = await b.open();
-      await rb.spaces();
+      await rb.read();
       await ra.mergeSpaces([id], t);
       putLegacyDelete(b.record, id, sim.time + 1);
       sim.syncAll();
-      const entry = (await ra.spaces()).find((e) => e.id === id)!;
+      const entry = (await ra.read()).spaces.find((e) => e.id === id)!;
       expect(entry).toMatchObject({ stillRead: true });
       await expect(ra.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
       await expect(a.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);

@@ -57,7 +57,7 @@ export async function notesScene(home: string): Promise<Scene> {
   const out = {} as Scene;
   await seed(home, async (s) => {
     await ring(s, { readCardsAt: Date.now() - 2 * DAY });
-    const hashing = (await s.record.spaces())[0]!.id;
+    const hashing = (await s.record.read()).spaces[0]!.id;
     const h = s.record.space(hashing as never);
     const part = (await h.state()).areas[0]!;
     const ringId = part.ideas[0]!.id;

@@ -266,7 +266,7 @@ async function withNotes(home: string): Promise<{ space: string; idea: string }>
   await seeded(home);
   const ids = { space: "", idea: "" };
   await seed(home, async (s) => {
-    const entry = (await s.record.spaces()).find((e) => e.title === A)!;
+    const entry = (await s.record.read()).spaces.find((e) => e.title === A)!;
     const handle = s.record.space(entry.id);
     ids.space = entry.id;
     const idea = (await handle.state()).areas.flatMap((a) => a.ideas).find((i) => i.title === "Leader election")!;
@@ -974,7 +974,7 @@ for (const [scheme, theme] of THEMES) {
 // The lesson and bank are in the record already except where a shot says the lesson is being written.
 const learnedBack = async (s: Parameters<typeof ring>[0], at: number[], typed: boolean) => {
   await ring(s, { readCardsAt: Date.now() - (at[0]! + 1) * DAY, ageDays: at[0]! + 5 });
-  const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+  const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
   const idea = (await handle.state()).areas[0]!.ideas[0]!;
   const kp = idea.keyPoints[0]!.id;
   const bank = idea.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
@@ -1270,7 +1270,7 @@ for (const [scheme, theme] of THEMES) {
         await model.choose(home);
         await seed(home, async (s) => {
           await ring(s, { readCardsAt: Date.now() - 3 * DAY });
-          const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+          const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
           await handle.notes.write(
             { idea: idea.id },
@@ -1342,7 +1342,7 @@ for (const [scheme, theme] of THEMES) {
       before: async (h) => {
         await withNotes(h);
         await seed(h, async (s) => {
-          const entry = (await s.record.spaces()).find((e) => e.title === A)!;
+          const entry = (await s.record.read()).spaces.find((e) => e.title === A)!;
           const handle = s.record.space(entry.id);
           const text =
             `${NOTEBOOK}\nHow a vote travels:\n\n\`\`\`mermaid\n` +

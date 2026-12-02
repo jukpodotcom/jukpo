@@ -133,7 +133,7 @@ export function createNewSpace(
         done.hue !== null
           ? colourOfHue(done.hue)
           : newSpaceColour(
-              (await record.spaces()).filter((e) => e.status === "live").map((e) => e.colour),
+              (await record.read()).spaces.filter((e) => e.status === "live").map((e) => e.colour),
               deps.random,
             );
       // Once saved the Space is the learner's, even if the listing after fails; that is said, and the Space is still

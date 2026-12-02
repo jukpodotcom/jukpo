@@ -42,7 +42,7 @@ for (const [scheme, theme] of THEMES) {
               more: ["Card two says few move.", "Card three says the rest stay."],
             },
           });
-          const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+          const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
           await handle.notes.write(
             { idea: idea.id },

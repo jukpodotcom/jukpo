@@ -138,7 +138,7 @@ function invariants(state: SpaceState) {
 }
 
 async function liveSpaces(record: LearningRecord) {
-  return (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
+  return (await record.read()).spaces.filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
 }
 
 /**
@@ -399,15 +399,16 @@ async function held(
 ): Promise<{ states: Map<SpaceId, SpaceState>; unread: SpaceId[] }> {
   const record = await openRecord(fakePort(Object.fromEntries(files), { now }));
   const unread: SpaceId[] = [];
-  for (const e of await record.spaces()) {
+  for (const e of (await record.read()).spaces) {
     if (e.status !== "archived") continue;
     if (e.readOnly) unread.push(e.id);
     else await record.unarchiveSpace(e.id);
   }
-  for (const e of await record.spaces())
+  for (const e of (await record.read()).spaces)
     if (!unread.includes(e.id)) expect(e.status, `${e.id} unarchived`).not.toBe("archived");
   const states = new Map<SpaceId, SpaceState>();
-  for (const e of await record.spaces()) if (!unread.includes(e.id)) states.set(e.id, await record.space(e.id).state());
+  for (const e of (await record.read()).spaces)
+    if (!unread.includes(e.id)) states.set(e.id, await record.space(e.id).state());
   return { states, unread };
 }
 
@@ -468,7 +469,7 @@ function erasedRegardless(
  */
 async function world(d: SimDevice) {
   const record = await d.open();
-  const list = (await record.spaces()).map((e) => ({
+  const list = (await record.read()).spaces.map((e) => ({
     ...e,
     clockAhead: undefined,
     keptAside: e.keptAside ? { ...e.keptAside, firstTime: undefined } : null,
@@ -725,7 +726,7 @@ describe("properties of the record under random edits and delivery", () => {
         sim.syncAll();
         const d = sim.devices[which % 2]!;
         const record = await d.restart();
-        const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
+        const candidates = (await record.read()).spaces.filter((e) => e.status === "live" || e.status === "archived");
         // With the split made on purpose, both parts are archived and one is erased: the other must come back whole.
         if (parts) for (const id of parts) await record.archiveSpace(id).catch(() => undefined);
         const target = parts ? candidates.find((e) => e.id === parts[plan!.erase]) : choose(candidates, which);

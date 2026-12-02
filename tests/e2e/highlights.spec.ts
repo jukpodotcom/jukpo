@@ -30,7 +30,7 @@ async function seeded(home: string, options: { card?: string } = {}) {
       readCardsAt: Date.now() - 2 * DAY,
       ...(options.card ? { text: { opener: "Suppose a node joins. What moves?", card: options.card } } : {}),
     });
-    const spaces = await s.record.spaces();
+    const spaces = (await s.record.read()).spaces;
     const handle = s.record.space(spaces[0]!.id as never);
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
     const note = await handle.notes.start({ idea: idea.id });
@@ -448,7 +448,7 @@ test(
       before: (h) =>
         seed(h, async (s) => {
           await ring(s, { readCardsAt: Date.now() - 2 * DAY });
-          const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+          const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
           await handle.notes.write(
             { idea: idea.id },
