@@ -60,7 +60,10 @@ export interface NotesPageRead {
 /** History as its page reads it: the lines (oldest first) and how each line's Space looks, by id. */
 export interface HistoryRead {
   readonly entries: readonly HistoryEntry[];
-  readonly spaces: ReadonlyMap<SpaceId, { readonly title: string; readonly icon: string | null; readonly colour: string | null }>;
+  readonly spaces: ReadonlyMap<
+    SpaceId,
+    { readonly title: string; readonly icon: string | null; readonly colour: string | null }
+  >;
   /** Today, for the person using it: "2026-11-22". */
   readonly today: string;
 }
@@ -141,7 +144,12 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
         const pass = (await listing.reading())!;
         const state = await pass.state(id);
         // One reading of the Space: its bridges are those of the ideas this state shows.
-        return { state, learning: learningOf(state, record.rules, clock.now()), bridges: await pass.bridgesOf(state), offers: offers(state) };
+        return {
+          state,
+          learning: learningOf(state, record.rules, clock.now()),
+          bridges: await pass.bridgesOf(state),
+          offers: offers(state),
+        };
       },
       async home() {
         const now = clock.now();
@@ -159,11 +167,21 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
       },
       async history(id) {
         const today = dayAt(clock.now());
-        const shown = [...listing.entries().filter((s) => s.status === "live"), ...state.snapshot().archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
+        const shown = [
+          ...listing.entries().filter((s) => s.status === "live"),
+          ...state.snapshot().archive.map((t) => t.entry),
+        ].filter((e) => id === null || e.id === id);
         const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
         const r = listing.record();
         if (!r) return { entries: [], spaces, today };
-        const lists = await Promise.all((id === null ? [...spaces.keys()] : [id]).map((s) => r.space(s).history().catch(() => [])));
+        const lists = await Promise.all(
+          (id === null ? [...spaces.keys()] : [id]).map((s) =>
+            r
+              .space(s)
+              .history()
+              .catch(() => []),
+          ),
+        );
         return { entries: lists.flat(), spaces, today };
       },
       async activity(id) {
@@ -171,7 +189,13 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
       },
       async overview(id) {
         // An overview that cannot be read is no overview: the page offers to write it.
-        return listing.record()?.space(id).overview().catch(() => null) ?? null;
+        return (
+          listing
+            .record()
+            ?.space(id)
+            .overview()
+            .catch(() => null) ?? null
+        );
       },
       async notes() {
         // The page lists the Spaces in the sidebar's order, which is known only once the window has read them.
@@ -184,14 +208,19 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
       async search() {
         const pass = await listing.reading();
         if (!pass) return [];
-        return searchItems(await Promise.all(searchOrder().map((s) => pass.state(s.id))), state.snapshot().sidebar.folders);
+        return searchItems(
+          await Promise.all(searchOrder().map((s) => pass.state(s.id))),
+          state.snapshot().sidebar.folders,
+        );
       },
       async searchNotes() {
         const pass = await listing.reading();
         if (!pass) return [];
         const inOrder = searchOrder();
         const states = await Promise.all(inOrder.map((s) => pass.state(s.id)));
-        const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await pass.notes(s.id).catch(() => [])] as const)));
+        const notes = new Map(
+          await Promise.all(inOrder.map(async (s) => [s.id, await pass.notes(s.id).catch(() => [])] as const)),
+        );
         return searchItems(states, state.snapshot().sidebar.folders, notes, recent).filter((i) => i.group === "Notes");
       },
     },

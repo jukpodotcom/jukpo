@@ -84,7 +84,12 @@ const MAX_KEY_POINTS = 4;
 const MAX_BACKLINKS = 8;
 const KINDS = IDEA_KINDS;
 /** What each kind of idea asks of the learner, as a prompt tells the model: the statement's verb. */
-const KIND_VERBS: Record<IdeaKind, string> = { fact: "name or recall something", concept: "explain something", procedure: "do something", viewpoint: "argue a position" };
+const KIND_VERBS: Record<IdeaKind, string> = {
+  fact: "name or recall something",
+  concept: "explain something",
+  procedure: "do something",
+  viewpoint: "argue a position",
+};
 /** `"a", "b" or "c"`: words a prompt offers as choices. */
 const orList = (words: readonly string[]): string => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 /** The idea kinds as a prompt names them, each quoted, joined with commas and a last "or", from the one list of them. */
@@ -111,16 +116,55 @@ export const REDRAFT_MARKER = "This is a redraft.";
 /** The verbs that name a skill. One after "and" that takes an object of its own (see below) means the idea is two. */
 const SKILL_VERBS = [
   // fact
-  "name", "list", "state", "recall", "identify", "label", "define", "give",
+  "name",
+  "list",
+  "state",
+  "recall",
+  "identify",
+  "label",
+  "define",
+  "give",
   // concept
-  "explain", "describe", "distinguish", "compare", "contrast", "predict", "relate", "justify", "interpret", "summarise", "summarize",
+  "explain",
+  "describe",
+  "distinguish",
+  "compare",
+  "contrast",
+  "predict",
+  "relate",
+  "justify",
+  "interpret",
+  "summarise",
+  "summarize",
   // procedure
-  "do", "perform", "solve", "apply", "calculate", "follow", "use", "build", "write", "run", "draw", "trace", "convert", "derive", "carry",
+  "do",
+  "perform",
+  "solve",
+  "apply",
+  "calculate",
+  "follow",
+  "use",
+  "build",
+  "write",
+  "run",
+  "draw",
+  "trace",
+  "convert",
+  "derive",
+  "carry",
   // viewpoint
-  "argue", "defend", "weigh", "evaluate", "assess", "critique", "criticise", "criticize",
+  "argue",
+  "defend",
+  "weigh",
+  "evaluate",
+  "assess",
+  "critique",
+  "criticise",
+  "criticize",
 ];
 /** What follows a second skill's verb when it takes an object of its own. A pronoun ("apply it") points back at the first skill's object, so it is not here. */
-const NEW_OBJECT = "the|a|an|how|why|what|when|where|which|whether|who|whom|its|their|his|her|your|each|every|both|all|any|some|two|three|several";
+const NEW_OBJECT =
+  "the|a|an|how|why|what|when|where|which|whether|who|whom|its|their|his|her|your|each|every|both|all|any|some|two|three|several";
 const JOINED_SKILLS = new RegExp(`\\band\\s+(?:then\\s+)?(?:${SKILL_VERBS.join("|")})\\s+(?:${NEW_OBJECT})\\b`, "i");
 
 /** What the request needs of the Space and the area being opened. */
@@ -183,16 +227,41 @@ const REDRAFT_PROMPT: SystemPrompt = {
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const IDEAS_ROWS: readonly TaskInfo[] = [
-  { id: IDEAS_TASK, group: "planning", tier: "standard", thoughts: true, prompt: IDEAS_PROMPT, name: "Draft an area's ideas", line: "Writes the ideas of an area, with their key points, when you open it.", activity: { doing: (about) => `Drafting the ideas for ${nameOr(about, "an area")}`, done: "Ideas drafted" } },
-  { id: REDRAFT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: REDRAFT_PROMPT, follows: IDEAS_TASK, name: "Replace refused ideas", line: "Rewrites the ideas of a new area that were too big or too small.", activity: { doing: (about) => `Redrafting ideas for ${nameOr(about, "an area")}`, done: "Redraft received" } },
+  {
+    id: IDEAS_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    prompt: IDEAS_PROMPT,
+    name: "Draft an area's ideas",
+    line: "Writes the ideas of an area, with their key points, when you open it.",
+    activity: { doing: (about) => `Drafting the ideas for ${nameOr(about, "an area")}`, done: "Ideas drafted" },
+  },
+  {
+    id: REDRAFT_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    prompt: REDRAFT_PROMPT,
+    follows: IDEAS_TASK,
+    name: "Replace refused ideas",
+    line: "Rewrites the ideas of a new area that were too big or too small.",
+    activity: { doing: (about) => `Redrafting ideas for ${nameOr(about, "an area")}`, done: "Redraft received" },
+  },
 ];
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };
 
 function ideasContent(input: IdeasInput): string {
   const j = (text: string) => JSON.stringify(text);
-  const others = input.otherAreas.length > 0 ? `\nThe Space's other areas (drafted on their own, so leave what belongs to them): ${input.otherAreas.map(j).join("; ")}` : "";
-  const known = input.known.length > 0 ? `\nIdeas the Space already has (an idea may build on one only if it cannot be learned without it):\n${input.known.map((t) => `- ${j(t)}`).join("\n")}` : "";
+  const others =
+    input.otherAreas.length > 0
+      ? `\nThe Space's other areas (drafted on their own, so leave what belongs to them): ${input.otherAreas.map(j).join("; ")}`
+      : "";
+  const known =
+    input.known.length > 0
+      ? `\nIdeas the Space already has (an idea may build on one only if it cannot be learned without it):\n${input.known.map((t) => `- ${j(t)}`).join("\n")}`
+      : "";
   const named = input.named ? `\n${AREA_NAMED}` : "";
   return `Space: ${j(input.space)}\nArea to open: ${j(input.area.title)}${named}\nWhat it covers: ${j(input.area.afterThis || "not said")}${others}${known}`;
 }
@@ -210,7 +279,10 @@ interface Refused {
 
 /** The one redraft: the same prompt, the ideas that stay, and each refused idea with its reasons. The reply is `{"ideas": [...]}`, replacements only. */
 export function redraftRequest(input: IdeasInput, kept: readonly string[], refused: readonly Refused[]): Request {
-  const stays = kept.length > 0 ? `\nIdeas already settled for this area, which stay (do not repeat them; a replacement may build on them): ${JSON.stringify(kept)}` : "";
+  const stays =
+    kept.length > 0
+      ? `\nIdeas already settled for this area, which stay (do not repeat them; a replacement may build on them): ${JSON.stringify(kept)}`
+      : "";
   const content = `${ideasContent(input)}${stays}\nRefused ideas and why, as JSON: ${JSON.stringify(refused)}`;
   return { system: REDRAFT_PROMPT, messages: [{ role: "user", content }] };
 }
@@ -256,10 +328,15 @@ export function reasonsFor(item: Item): string[] {
   if (item.kind === null) out.push(`its kind is not ${KIND_NAMES}`);
   const n = item.keyPoints.length;
   if (n > MAX_KEY_POINTS) out.push(`it has ${n} key points and an idea has 2 to 4: it is more than one idea`);
-  else if (n < MIN_KEY_POINTS) out.push(`it has ${n === 0 ? "no" : "only one"} key point and an idea has 2 to 4: it is too narrow, so make it a key point of a neighbour or give it what a second question would test`);
-  if (item.kind === "viewpoint" && n >= MIN_KEY_POINTS && n <= MAX_KEY_POINTS && n !== 3) out.push("a viewpoint has exactly three key points: the position, an objection, what follows");
+  else if (n < MIN_KEY_POINTS)
+    out.push(
+      `it has ${n === 0 ? "no" : "only one"} key point and an idea has 2 to 4: it is too narrow, so make it a key point of a neighbour or give it what a second question would test`,
+    );
+  if (item.kind === "viewpoint" && n >= MIN_KEY_POINTS && n <= MAX_KEY_POINTS && n !== 3)
+    out.push("a viewpoint has exactly three key points: the position, an objection, what follows");
   if (item.sampleQuestion === "") out.push("it has no sampleQuestion");
-  if (JOINED_SKILLS.test(item.afterThis)) out.push('its statement joins two skills with "and": it is two ideas, or keep one skill');
+  if (JOINED_SKILLS.test(item.afterThis))
+    out.push('its statement joins two skills with "and": it is two ideas, or keep one skill');
   return out;
 }
 
@@ -281,7 +358,10 @@ function screenList(raw: unknown, known: readonly string[]): ScreenedItem[] {
     taken.add(sameKey(item.title));
     const same = had.get(sameKey(item.title));
     const reasons = reasonsFor(item);
-    if (same !== undefined) reasons.push(`the Space already has an idea called ${JSON.stringify(same)}: name this one for what it adds, or leave it out if it is the same idea`);
+    if (same !== undefined)
+      reasons.push(
+        `the Space already has an idea called ${JSON.stringify(same)}: name this one for what it adds, or leave it out if it is the same idea`,
+      );
     out.push({ given, item, reasons });
   }
   return out;
@@ -291,13 +371,21 @@ function screenList(raw: unknown, known: readonly string[]): ScreenedItem[] {
 export function screenIdeas(text: string, known: readonly string[] = []): Screened | Refusal {
   const value = asObject(findJson(text));
   if (!value) return new Refusal("The model did not answer with the ideas that were asked for.");
-  return { items: screenList(value["ideas"], known).map(({ item, reasons }) => ({ item, reasons })), backlinks: value["backlinks"], name: value["name"] };
+  return {
+    items: screenList(value["ideas"], known).map(({ item, reasons }) => ({ item, reasons })),
+    backlinks: value["backlinks"],
+    name: value["name"],
+  };
 }
 
 /** The ideas to redraft, with the reasons. Each one's title is the label a replacement names it by (`replaces`). */
-export const refusedOf = (screened: Screened): Refused[] => screened.items.filter((i) => i.reasons.length > 0).map((i) => ({ title: i.item.title, afterThis: i.item.afterThis, reasons: i.reasons }));
+export const refusedOf = (screened: Screened): Refused[] =>
+  screened.items
+    .filter((i) => i.reasons.length > 0)
+    .map((i) => ({ title: i.item.title, afterThis: i.item.afterThis, reasons: i.reasons }));
 /** The titles that stay as they are. */
-export const keptOf = (screened: Screened): string[] => screened.items.filter((i) => i.reasons.length === 0).map((i) => i.item.title);
+export const keptOf = (screened: Screened): string[] =>
+  screened.items.filter((i) => i.reasons.length === 0).map((i) => i.item.title);
 
 /** An idea of a redraft's reply, and the refused idea it replaces, by its title as the redraft was given it. */
 interface Replacement {
@@ -309,7 +397,9 @@ export type Replacements = readonly Replacement[];
 export function screenReplacements(text: string, known: readonly string[] = []): Replacements | Refusal {
   const value = asObject(findJson(text));
   if (!value) return new Refusal("The model did not answer with the ideas that were asked for.");
-  return screenList(value["ideas"], known).filter((i) => i.reasons.length === 0).map(({ given, item }) => ({ item, replaces: line(given["replaces"], 100) }));
+  return screenList(value["ideas"], known)
+    .filter((i) => i.reasons.length === 0)
+    .map(({ given, item }) => ({ item, replaces: line(given["replaces"], 100) }));
 }
 
 /**
@@ -317,9 +407,16 @@ export function screenReplacements(text: string, known: readonly string[] = []):
  * case and spacing), at most two; one that names no refused idea is not used, and a refused idea with none is dropped. Then the area
  * must have at least one idea; what passes the sanity cap is cut, and `cut` says so.
  */
-export function finishIdeas(screened: Screened, replacements: Replacements, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | Refusal {
+export function finishIdeas(
+  screened: Screened,
+  replacements: Replacements,
+  known: readonly string[] = [],
+  links: readonly (readonly [string, string])[] = [],
+): IdeasDraft | Refusal {
   const taken = new Set(screened.items.filter((i) => i.reasons.length === 0).map((i) => sameKey(i.item.title)));
-  const shares = new Map(screened.items.filter((i) => i.reasons.length > 0).map((i) => [sameKey(i.item.title), [] as Item[]]));
+  const shares = new Map(
+    screened.items.filter((i) => i.reasons.length > 0).map((i) => [sameKey(i.item.title), [] as Item[]]),
+  );
   for (const { item, replaces } of replacements) {
     const share = shares.get(sameKey(replaces));
     // A refused idea has at most MAX_REPLACEMENTS_EACH replacements, as the redraft's contract says; a replacement whose title is already in the reply is not a second idea.
@@ -327,7 +424,9 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
     taken.add(sameKey(item.title));
     share.push(item);
   }
-  const items = screened.items.flatMap(({ item, reasons }) => (reasons.length === 0 ? [item] : shares.get(sameKey(item.title))!));
+  const items = screened.items.flatMap(({ item, reasons }) =>
+    reasons.length === 0 ? [item] : shares.get(sameKey(item.title))!,
+  );
   const ideas = cleanIdeas(items.slice(0, SANE_IDEAS), known, true);
   const cut = items.length > SANE_IDEAS;
   if (ideas.length < MIN_IDEAS) return new Refusal("The model gave no usable ideas.");
@@ -335,16 +434,26 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
 }
 
 /** The area's name tidied by the first reply, for an area the learner named; null: it keeps theirs. */
-export const tidiedArea = (input: IdeasInput, screened: Screened): string | null => (input.named ? tidied(input.area.title, screened.name, MAX_TITLE) : null);
+export const tidiedArea = (input: IdeasInput, screened: Screened): string | null =>
+  input.named ? tidied(input.area.title, screened.name, MAX_TITLE) : null;
 
 /** The finished reply as a draft, or why it is not one, with no redraft: a refused idea is dropped. `known` are the titles the Space already has, which `buildsOn` may name. */
-export function readIdeasDraft(text: string, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | Refusal {
+export function readIdeasDraft(
+  text: string,
+  known: readonly string[] = [],
+  links: readonly (readonly [string, string])[] = [],
+): IdeasDraft | Refusal {
   const screened = screenIdeas(text, known);
   return screened instanceof Refusal ? screened : finishIdeas(screened, [], known, links);
 }
 
 /** The backlinks of a reply that can be kept, in the reply's order (see the header for the rules). */
-function readBacklinks(raw: unknown, ideas: readonly IdeaDraft[], known: readonly string[], links: readonly (readonly [string, string])[]): Backlink[] {
+function readBacklinks(
+  raw: unknown,
+  ideas: readonly IdeaDraft[],
+  known: readonly string[],
+  links: readonly (readonly [string, string])[],
+): Backlink[] {
   if (known.length === 0) return [];
   const existing = new Map(known.map((t) => [sameKey(t), t]));
   const fresh = new Map(ideas.map((i) => [sameKey(i.title), i.title]));
@@ -397,7 +506,14 @@ function cleanIdeas(items: readonly Item[], known: readonly string[], whole: boo
       if (hit !== undefined && !buildsOn.includes(hit)) buildsOn.push(hit);
     }
     earlier.set(sameKey(item.title), item.title);
-    ideas.push({ title: item.title, kind: item.kind ?? "concept", afterThis: item.afterThis, sampleQuestion: item.sampleQuestion, keyPoints: item.keyPoints.slice(0, MAX_KEY_POINTS), buildsOn });
+    ideas.push({
+      title: item.title,
+      kind: item.kind ?? "concept",
+      afterThis: item.afterThis,
+      sampleQuestion: item.sampleQuestion,
+      keyPoints: item.keyPoints.slice(0, MAX_KEY_POINTS),
+      buildsOn,
+    });
   }
   return ideas;
 }

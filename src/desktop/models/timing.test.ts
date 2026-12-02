@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { formatCall } from "../../core/models/call-log";
 import { startTiming } from "./timing";
 
-const facts = { task: "idea.lesson", tier: "standard", provider: "antigravity", model: "gemini-flash", promptChars: 1234 } as const;
+const facts = {
+  task: "idea.lesson",
+  tier: "standard",
+  provider: "antigravity",
+  model: "gemini-flash",
+  promptChars: 1234,
+} as const;
 
 describe("a call's timing entry", () => {
   it("has the task, tier, provider, model, sizes, tokens and the three times, and nothing else", () => {
@@ -24,7 +30,9 @@ describe("a call's timing entry", () => {
     let t = 0;
     const silent = startTiming(facts, () => t);
     t = 90_000;
-    expect(formatCall(silent.stop("timeout"))).toContain("prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=- first-text-ms=- total-ms=90000 output=0 outcome=timeout");
+    expect(formatCall(silent.stop("timeout"))).toContain(
+      "prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=- first-text-ms=- total-ms=90000 output=0 outcome=timeout",
+    );
     const plain = startTiming(facts, () => t);
     t += 300;
     plain.text(1);
@@ -33,7 +41,9 @@ describe("a call's timing entry", () => {
 });
 
 it("a name with a space or a line break cannot forge a second line", () => {
-  const line = formatCall(startTiming({ ...facts, provider: "claude", model: "m\nmodel call task=x" }, () => 0).stop("ok"));
+  const line = formatCall(
+    startTiming({ ...facts, provider: "claude", model: "m\nmodel call task=x" }, () => 0).stop("ok"),
+  );
   expect(line.split("\n")).toHaveLength(1);
   expect(line).toContain("model=m?model?call?task=x ");
 });

@@ -5,7 +5,9 @@ import { seed } from "../support/seed";
 import { space } from "../support/ui";
 
 test("a hue is chosen on the ring with the keyboard and seen in the sidebar dot, the tile and the graph", async () => {
-  const { app, close } = await launch({ before: (h) => seed(h, async (s) => void (await s.space("Optics", { Light: ["Lenses", "Mirrors"] }))) });
+  const { app, close } = await launch({
+    before: (h) => seed(h, async (s) => void (await s.space("Optics", { Light: ["Lenses", "Mirrors"] }))),
+  });
   try {
     const win = await app.firstWindow();
     await expect(space(win, "Optics")).toBeVisible();
@@ -14,7 +16,11 @@ test("a hue is chosen on the ring with the keyboard and seen in the sidebar dot,
     const ring = win.getByRole("radiogroup", { name: "Hue" });
     await expect(ring.getByRole("radio")).toHaveCount(36);
     // The ring is one tab stop (the chosen hue; a Space nobody coloured has one fixed by its id); the arrows move round it and Space chooses.
-    const stops = await ring.getByRole("radio").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").map((e) => e.getAttribute("aria-label")));
+    const stops = await ring
+      .getByRole("radio")
+      .evaluateAll((els) =>
+        els.filter((e) => e.getAttribute("tabindex") === "0").map((e) => e.getAttribute("aria-label")),
+      );
     expect(stops).toHaveLength(1);
     await ring.getByRole("radio", { name: stops[0]! }).focus();
     await win.keyboard.press("Home");

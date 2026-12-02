@@ -1,7 +1,17 @@
 /** A name edited in place: Enter or leaving the field keeps it, Escape does not. It opens with the caret after the name, so typing adds to it. */
 import { useEffect, useRef } from "react";
 
-export function InlineRename({ initial, label, onCommit, onCancel }: { initial: string; label: string; onCommit(name: string): void; onCancel(): void }) {
+export function InlineRename({
+  initial,
+  label,
+  onCommit,
+  onCancel,
+}: {
+  initial: string;
+  label: string;
+  onCommit(name: string): void;
+  onCancel(): void;
+}) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   // Focus waits a turn: a menu that was just used to start this holds focus until it has closed.

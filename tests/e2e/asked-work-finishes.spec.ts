@@ -33,7 +33,10 @@ test("Start the lesson, then another Space, with Prepare ahead off: the lesson a
   const model = await fakeSpacesModel(scratch);
   // Every lesson streams its pieces and then waits for the test to let it end.
   const config = await model.claude.config();
-  await model.claude.configure({ ...config, replies: (config.replies ?? []).map((r) => (r.when.startsWith("Kind: ") ? { ...r, holdUntil: "lessons" } : r)) });
+  await model.claude.configure({
+    ...config,
+    replies: (config.replies ?? []).map((r) => (r.when.startsWith("Kind: ") ? { ...r, holdUntil: "lessons" } : r)),
+  });
   const launched = await launch({
     env: model.env,
     before: async (h) => {
@@ -45,7 +48,10 @@ test("Start the lesson, then another Space, with Prepare ahead off: the lesson a
       });
     },
   });
-  const calls = async (marker: string) => (await model.claude.calls()).filter((c) => (c.system ?? "").includes(marker) && (c.input ?? "").includes('Idea: "Vnodes"')).length;
+  const calls = async (marker: string) =>
+    (await model.claude.calls()).filter(
+      (c) => (c.system ?? "").includes(marker) && (c.input ?? "").includes('Idea: "Vnodes"'),
+    ).length;
   try {
     const win = await launched.app.firstWindow();
     await open(win, "Vnodes");
@@ -75,8 +81,12 @@ test("Start the lesson, then another Space, with Prepare ahead off: the lesson a
     await expect(list.locator('[data-testid="activity-call"][data-outcome="failed"]')).toHaveCount(0);
     // Each ended once, as done. (The list leaves out a stopped call, so a stop would show as a missing "done" here, and a
     // restart as a second call above.)
-    await expect(list.locator('[data-testid="activity-call"][data-outcome="done"]', { hasText: "Writing the lesson for Vnodes" })).toHaveCount(1);
-    await expect(list.locator('[data-testid="activity-call"][data-outcome="done"]', { hasText: "Writing questions for Vnodes" })).toHaveCount(1);
+    await expect(
+      list.locator('[data-testid="activity-call"][data-outcome="done"]', { hasText: "Writing the lesson for Vnodes" }),
+    ).toHaveCount(1);
+    await expect(
+      list.locator('[data-testid="activity-call"][data-outcome="done"]', { hasText: "Writing questions for Vnodes" }),
+    ).toHaveCount(1);
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });

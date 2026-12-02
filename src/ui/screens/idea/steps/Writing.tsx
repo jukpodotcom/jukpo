@@ -22,14 +22,26 @@ function ReadSoFar({ read }: { read: readonly string[] }) {
     <Part>
       <details data-testid="read-so-far" className="text-small">
         <summary className="cursor-pointer select-none text-soft">{WAITING.writing.readSoFar}</summary>
-        <div className="mt-3 flex flex-col gap-4 text-body">{read.map((t, i) => <Prose key={i} text={t} />)}</div>
+        <div className="mt-3 flex flex-col gap-4 text-body">
+          {read.map((t, i) => (
+            <Prose key={i} text={t} />
+          ))}
+        </div>
       </details>
     </Part>
   );
 }
 
 /** `of`: about how many cards the lesson will have, once known. */
-export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; lesson: IdeaSession["lesson"]; of: number | undefined }) {
+export function Writing({
+  step,
+  lesson: l,
+  of,
+}: {
+  step: StepOf<"writing">;
+  lesson: IdeaSession["lesson"];
+  of: number | undefined;
+}) {
   const { study } = useWorkspace();
   const onBack = useWaysOut().toSpace;
   if (l?.phase === "failed")
@@ -40,7 +52,12 @@ export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; less
           <p className="text-body text-danger">{l.error?.message}</p>
         </Part>
         <ReadSoFar read={step.read} />
-        <Foot><Button onClick={() => void study.continueLesson()}>Try again</Button><Button variant="quiet" onClick={onBack}>Back to Space</Button></Foot>
+        <Foot>
+          <Button onClick={() => void study.continueLesson()}>Try again</Button>
+          <Button variant="quiet" onClick={onBack}>
+            Back to Space
+          </Button>
+        </Foot>
       </StepCard>
     );
   const w = step.waiting;
@@ -48,14 +65,24 @@ export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; less
     return (
       <StepCard label={WAITING.writing.nextCard(w.index + 1)} testId="lesson-next" state="draft">
         <Part>
-          <ActivityHeader kind="lessonCard" detail={of ? `card ${w.index + 1} of about ${of}` : `card ${w.index + 1}`} />
+          <ActivityHeader
+            kind="lessonCard"
+            detail={of ? `card ${w.index + 1} of about ${of}` : `card ${w.index + 1}`}
+          />
           {/* The thinking status joins the wait here, where the learner is looking. */}
-          <Waiting key={w.index} what={WAITING.writing.nextCard(w.index + 1, WAITING.writing.modelDoing(l?.status ?? null))} hint={WAITING.writing.nextCardHint} clock />
+          <Waiting
+            key={w.index}
+            what={WAITING.writing.nextCard(w.index + 1, WAITING.writing.modelDoing(l?.status ?? null))}
+            hint={WAITING.writing.nextCardHint}
+            clock
+          />
           <ThinkingNotes thoughts={l?.status?.thoughts} />
         </Part>
         <ReadSoFar read={step.read} />
         <Foot>
-          <Button variant="secondary" onClick={onBack}>Back to Space</Button>
+          <Button variant="secondary" onClick={onBack}>
+            Back to Space
+          </Button>
           <Leave />
         </Foot>
       </StepCard>
@@ -66,11 +93,19 @@ export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; less
       <StepCard label={WAITING.writing.questionsWait} testId="questions-waiting">
         <Part>
           <ActivityHeader kind="explain" />
-          <Waiting what={[WAITING.writing.questionsWait, WAITING.writing.modelDoing(l?.status ?? null)].filter(Boolean).join(" · ")} hint={WAITING.writing.questionsHint} clock />
+          <Waiting
+            what={[WAITING.writing.questionsWait, WAITING.writing.modelDoing(l?.status ?? null)]
+              .filter(Boolean)
+              .join(" · ")}
+            hint={WAITING.writing.questionsHint}
+            clock
+          />
         </Part>
         <ReadSoFar read={step.read} />
         <Foot>
-          <Button variant="secondary" onClick={onBack}>Back to Space</Button>
+          <Button variant="secondary" onClick={onBack}>
+            Back to Space
+          </Button>
           <Leave />
         </Foot>
       </StepCard>
@@ -78,12 +113,17 @@ export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; less
   // Before the opening: what the model is doing, then how many cards have come.
   const stage = !l || l.step === "lesson" ? 0 : 1;
   const doing = WAITING.writing.modelDoing(l?.status ?? null);
-  const noteText = stage === 0 ? doing ?? WAITING.writing.cardsSoFar(0, 0) : doing;
+  const noteText = stage === 0 ? (doing ?? WAITING.writing.cardsSoFar(0, 0)) : doing;
   return (
     <StepCard label={WAITING.writing.title} testId="lesson-writing">
       <Part>
         <h2 className="text-heading font-semibold text-ink">{WAITING.writing.title}</h2>
-        <Marks.Steps labels={WAITING.writing.steps} step={stage} note={noteText === null ? undefined : { at: stage, text: noteText }} className="text-body" />
+        <Marks.Steps
+          labels={WAITING.writing.steps}
+          step={stage}
+          note={noteText === null ? undefined : { at: stage, text: noteText }}
+          className="text-body"
+        />
         <div role="status" className="flex flex-col gap-1 text-small text-soft">
           <p>{stage === 0 ? WAITING.writing.lesson : WAITING.writing.questions}</p>
           <p className="text-faint">{WAITING.writing.meanwhile}</p>
@@ -91,7 +131,9 @@ export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; less
         <ThinkingNotes thoughts={l?.status?.thoughts} />
       </Part>
       <Foot>
-        <Button variant="secondary" onClick={onBack}>Back to Space</Button>
+        <Button variant="secondary" onClick={onBack}>
+          Back to Space
+        </Button>
       </Foot>
     </StepCard>
   );

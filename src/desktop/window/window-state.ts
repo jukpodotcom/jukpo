@@ -12,7 +12,14 @@
  * Pure of Electron: everything it does to the window is a `WatchedWindow` call, so it is tested
  * without one.
  */
-import { parseWindow, serializeWindow, windowToStart, type Rect, type WindowStart, type WindowState } from "../../core/workspace/reopen";
+import {
+  parseWindow,
+  serializeWindow,
+  windowToStart,
+  type Rect,
+  type WindowStart,
+  type WindowState,
+} from "../../core/workspace/reopen";
 
 export const WINDOW_FILE = "window.json";
 
@@ -23,14 +30,19 @@ export const SETTLE_MS = 400;
  * Whether an app may choose where its window goes. Wayland does not let it (the compositor places
  * windows), and Electron uses Wayland itself when the session is one, unless X11 is asked for.
  */
-export function canPlaceWindows(platform: string, env: Readonly<Record<string, string | undefined>>, ozone: string): boolean {
+export function canPlaceWindows(
+  platform: string,
+  env: Readonly<Record<string, string | undefined>>,
+  ozone: string,
+): boolean {
   if (platform !== "linux") return true;
   const wayland = env["XDG_SESSION_TYPE"] === "wayland" || Boolean(env["WAYLAND_DISPLAY"]);
   return !wayland || ozone === "x11";
 }
 
 /** The window to make, from the file's text and the screens there are (work areas, the primary first). */
-export const startFrom = (text: string | null, screens: readonly Rect[], canPlace: boolean): WindowStart => windowToStart(parseWindow(text), screens, canPlace);
+export const startFrom = (text: string | null, screens: readonly Rect[], canPlace: boolean): WindowStart =>
+  windowToStart(parseWindow(text), screens, canPlace);
 
 /** What the window must offer to be watched; Electron's BrowserWindow does. */
 export interface WatchedWindow {
@@ -48,7 +60,11 @@ export interface Watch {
   closing(): void;
 }
 
-export function watchWindow(win: WatchedWindow, host: { write(text: string): void; later(run: () => void, ms: number): void }, start: Rect | null): Watch {
+export function watchWindow(
+  win: WatchedWindow,
+  host: { write(text: string): void; later(run: () => void, ms: number): void },
+  start: Rect | null,
+): Watch {
   // The window as it is when it is neither maximised nor full screen: what a state change must not overwrite.
   let normal: Rect | null = start;
   let pending = 0;
@@ -56,7 +72,8 @@ export function watchWindow(win: WatchedWindow, host: { write(text: string): voi
   const save = () => {
     if (win.isDestroyed()) return;
     const bounds = win.getBounds();
-    if (!win.isMaximized() && !win.isFullScreen() && !win.isMinimized()) normal = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+    if (!win.isMaximized() && !win.isFullScreen() && !win.isMinimized())
+      normal = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
     if (!normal) return;
     const state: WindowState = { ...normal, maximized: win.isMaximized(), fullscreen: win.isFullScreen() };
     host.write(serializeWindow(state));
@@ -64,7 +81,8 @@ export function watchWindow(win: WatchedWindow, host: { write(text: string): voi
   return {
     changed() {
       // Kept as it happens, written when it settles.
-      if (!win.isDestroyed() && !win.isMaximized() && !win.isFullScreen() && !win.isMinimized()) normal = win.getBounds();
+      if (!win.isDestroyed() && !win.isMaximized() && !win.isFullScreen() && !win.isMinimized())
+        normal = win.getBounds();
       const mine = ++pending;
       host.later(() => {
         if (mine === pending) save();

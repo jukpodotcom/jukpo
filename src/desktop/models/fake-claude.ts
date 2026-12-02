@@ -27,7 +27,17 @@ export interface FakeClaudeConfig {
    * reply under way chooses when it ends, however slow the machine. `holdAt` holds it before that piece instead of before the end:
    * a test that looks at a reply half written (a lesson's card 2 still to come) chooses when the rest comes.
    */
-  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; thought?: string; error?: string; hang?: boolean; holdUntil?: string; holdAt?: number }[];
+  replies?: {
+    when: string;
+    reply: string[];
+    pieceDelayMs?: number;
+    thinkMs?: number;
+    thought?: string;
+    error?: string;
+    hang?: boolean;
+    holdUntil?: string;
+    holdAt?: number;
+  }[];
   /** Thinks for this many milliseconds (thinking events, no text) before the first piece, as a reasoning model does; also per reply in `replies`. */
   thinkMs?: number;
   /** The text of each thinking event (also per reply in `replies`); "(private thought)" if absent. */
@@ -149,6 +159,20 @@ export async function installFakeClaude(folder: string, config: FakeClaudeConfig
     /** Lets every reply held with this `holdUntil` name end (and any later one with it end at once). */
     release: (name: string) => writeFile(join(folder, `release-${name}`), ""),
     /** Every call it has had, oldest first. */
-    calls: async () => (await readFile(join(folder, "claude.log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cwd: string; args: string[]; input?: string; control?: string; system?: string }),
+    calls: async () =>
+      (await readFile(join(folder, "claude.log"), "utf8").catch(() => ""))
+        .split("\n")
+        .filter(Boolean)
+        .map(
+          (l) =>
+            JSON.parse(l) as {
+              pid: number;
+              cwd: string;
+              args: string[];
+              input?: string;
+              control?: string;
+              system?: string;
+            },
+        ),
   };
 }

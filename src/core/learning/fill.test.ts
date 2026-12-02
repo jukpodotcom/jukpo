@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { FillGap } from "../types";
-import { checkFill, fillAnswer, normalise, parseNumber, promptParts, unreadableGaps, validateFillQuestion } from "./fill";
+import {
+  checkFill,
+  fillAnswer,
+  normalise,
+  parseNumber,
+  promptParts,
+  unreadableGaps,
+  validateFillQuestion,
+} from "./fill";
 import { tapGrade } from "./taps";
 import { tid } from "../testing/testkit";
 
 const text = (...accepted: string[]): FillGap => ({ kind: "text", accepted });
-const number = (value: number, tolerance = 0, unit?: string): FillGap => ({ kind: "number", value, tolerance, ...(unit ? { unit } : {}) });
+const number = (value: number, tolerance = 0, unit?: string): FillGap => ({
+  kind: "number",
+  value,
+  tolerance,
+  ...(unit ? { unit } : {}),
+});
 const q = (prompt: string, ...gaps: FillGap[]) => ({ prompt, gaps });
 
 describe("normalising a text answer", () => {
@@ -55,11 +68,44 @@ describe("reading a number", () => {
 
   it("reads plain, grouped, decimal, fraction, signed and unit-carrying answers", () => {
     const cases: [string, number | null][] = [
-      ["42", 42], ["-3", -3], ["−3", -3], ["0.5", 0.5], [".5", 0.5], ["1,000", 1000], ["1 000", 1000], ["1_000_000", 1e6], ["1,5", 1.5], ["0,25", 0.25], ["1,000.5", 1000.5],
-      ["1/4", 0.25], ["50%", 50], ["1e3", 1000], ["  7  ", 7], ["about nine", null], ["", null], ["1/0", null], ["abc 4", null],
-      ["~40", 40], ["\u224840", 40], ["about 40", 40], ["around 40", 40], ["$40", 40], ["\u00bd", 0.5], ["2 1/2", 2.5], ["-1/2", -0.5],
-      ["3 x 10^8", 3e8], ["3\u00d710^8", 3e8], ["10^6", 1e6], ["1.5k", 1500], ["2M", null], ["3 million", 3e6], ["40-50", null], ["40 to 50", null], ["40\u201350", null],
-      ["2.5 m", null], ["3 apples", null],
+      ["42", 42],
+      ["-3", -3],
+      ["−3", -3],
+      ["0.5", 0.5],
+      [".5", 0.5],
+      ["1,000", 1000],
+      ["1 000", 1000],
+      ["1_000_000", 1e6],
+      ["1,5", 1.5],
+      ["0,25", 0.25],
+      ["1,000.5", 1000.5],
+      ["1/4", 0.25],
+      ["50%", 50],
+      ["1e3", 1000],
+      ["  7  ", 7],
+      ["about nine", null],
+      ["", null],
+      ["1/0", null],
+      ["abc 4", null],
+      ["~40", 40],
+      ["\u224840", 40],
+      ["about 40", 40],
+      ["around 40", 40],
+      ["$40", 40],
+      ["\u00bd", 0.5],
+      ["2 1/2", 2.5],
+      ["-1/2", -0.5],
+      ["3 x 10^8", 3e8],
+      ["3\u00d710^8", 3e8],
+      ["10^6", 1e6],
+      ["1.5k", 1500],
+      ["2M", null],
+      ["3 million", 3e6],
+      ["40-50", null],
+      ["40 to 50", null],
+      ["40\u201350", null],
+      ["2.5 m", null],
+      ["3 apples", null],
     ];
     for (const [given, want] of cases) expect(parseNumber(given), given).toBe(want);
   });
@@ -73,12 +119,26 @@ describe("checking a fill question", () => {
     expect(checkFill(k, ["nxt"]).right).toBe(false);
     expect(checkFill(k, [""]).right).toBe(false);
     expect(checkFill(k, []).right).toBe(false);
-    expect(checkFill(k, ["previous"])).toMatchObject({ right: false, answer: ["next"], gaps: [{ right: false, given: "previous", expected: "next" }] });
+    expect(checkFill(k, ["previous"])).toMatchObject({
+      right: false,
+      answer: ["next"],
+      gaps: [{ right: false, given: "previous", expected: "next" }],
+    });
   });
 
   it("a number gap is right within its tolerance, edges included, and shows its range", () => {
     const k = q("How many?", number(4, 1, "keys"));
-    for (const [given, right] of [["4", true], ["3", true], ["5", true], ["5.0001", false], ["2.9", false], ["4 keys", true], ["four", false], ["4 miles", false]] as const) expect(checkFill(k, [given]).right, given).toBe(right);
+    for (const [given, right] of [
+      ["4", true],
+      ["3", true],
+      ["5", true],
+      ["5.0001", false],
+      ["2.9", false],
+      ["4 keys", true],
+      ["four", false],
+      ["4 miles", false],
+    ] as const)
+      expect(checkFill(k, [given]).right, given).toBe(right);
     // Words and another unit are not answers: they are flagged, so the screen can ask again without counting a miss.
     expect(checkFill(k, ["four"])).toMatchObject({ right: false, unreadable: true });
     expect(checkFill(k, ["4 miles"]).unreadable).toBe(true);
@@ -99,8 +159,13 @@ describe("checking a fill question", () => {
 
   it("grades whole, by code, on every key point, and records its entries", () => {
     const keyPoints = [tid("k", 1), tid("k", 2)];
-    expect(tapGrade({ keyPoints }, checkFill(q("[[1]]", text("a")), ["a"]))).toEqual({ by: { kind: "code" }, points: { [keyPoints[0]!]: { mark: "gotIt" }, [keyPoints[1]!]: { mark: "gotIt" } } });
-    expect(tapGrade({ keyPoints }, checkFill(q("[[1]]", text("a")), ["b"])).points[keyPoints[0]!]).toEqual({ mark: "notYet" });
+    expect(tapGrade({ keyPoints }, checkFill(q("[[1]]", text("a")), ["a"]))).toEqual({
+      by: { kind: "code" },
+      points: { [keyPoints[0]!]: { mark: "gotIt" }, [keyPoints[1]!]: { mark: "gotIt" } },
+    });
+    expect(tapGrade({ keyPoints }, checkFill(q("[[1]]", text("a")), ["b"])).points[keyPoints[0]!]).toEqual({
+      mark: "notYet",
+    });
     expect(fillAnswer(["a", "b"])).toEqual({ gaps: ["a", "b"] });
   });
 });

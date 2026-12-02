@@ -33,7 +33,6 @@ export function onAsked(listener: () => void): () => void {
   return () => void askedListeners.delete(listener);
 }
 
-
 /**
  * Said once a changed task's replies keep failing the app's checks: what may be why, and the way back (reset the task, or open
  * it in the list). Several such tasks are one notice. Shown over any page, as the workspace's own notices are.
@@ -41,7 +40,11 @@ export function onAsked(listener: () => void): () => void {
 export function CustomFailingNotice() {
   const [tasks, setTasks] = useState<readonly TaskId[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => core.models.settings.onCustomFailing((task) => setTasks((all) => (all.includes(task) ? all : [...all, task]))), []);
+  useEffect(
+    () =>
+      core.models.settings.onCustomFailing((task) => setTasks((all) => (all.includes(task) ? all : [...all, task]))),
+    [],
+  );
   const task = tasks[0];
   if (!task) return null;
   const { name } = TASKS.info(task);
@@ -50,23 +53,42 @@ export function CustomFailingNotice() {
     setProblem(null);
   };
   return (
-    <div role="alert" data-testid="custom-failing" className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-md flex-col gap-2 rounded-panel border border-line bg-card p-3 text-body shadow-float">
+    <div
+      role="alert"
+      data-testid="custom-failing"
+      className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-md flex-col gap-2 rounded-panel border border-line bg-card p-3 text-body shadow-float"
+    >
       <p>
-        <span className="font-medium">“{name}” keeps failing.</span> <span className="text-soft">Its replies keep failing the app’s checks since it was changed in Customize by task; your changes may be why.</span>
-        {tasks.length > 1 && <span className="text-soft"> {tasks.length - 1 === 1 ? "One more task is" : `${tasks.length - 1} more tasks are`} failing too.</span>}
+        <span className="font-medium">“{name}” keeps failing.</span>{" "}
+        <span className="text-soft">
+          Its replies keep failing the app’s checks since it was changed in Customize by task; your changes may be why.
+        </span>
+        {tasks.length > 1 && (
+          <span className="text-soft">
+            {" "}
+            {tasks.length - 1 === 1 ? "One more task is" : `${tasks.length - 1} more tasks are`} failing too.
+          </span>
+        )}
       </p>
       {problem && <p className="text-danger">{problem}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="quiet" onClick={done}>
           Dismiss
         </Button>
-        <Button variant="quiet" onClick={() => {
+        <Button
+          variant="quiet"
+          onClick={() => {
             showTask(task);
             done();
-          }}>
+          }}
+        >
           Open it
         </Button>
-        <Button onClick={() => void core.models.settings.resetTask(task).then(done, (e: unknown) => setProblem(learnerMessage(e)))}>
+        <Button
+          onClick={() =>
+            void core.models.settings.resetTask(task).then(done, (e: unknown) => setProblem(learnerMessage(e)))
+          }
+        >
           Reset this task
         </Button>
       </div>

@@ -18,7 +18,20 @@ const DAY = 24 * HOUR;
 /** "Session" (five hours), "Weekly", "Weekly · Opus"; a length the provider did not give is the scope alone, or "Limit". */
 export function windowName(w: UsageWindow): string {
   const m = w.minutes;
-  const length = m === null ? null : m === 5 * HOUR ? "Session" : m === 7 * DAY ? "Weekly" : m === DAY ? "Daily" : m % DAY === 0 ? `${m / DAY}-day` : m % HOUR === 0 ? `${m / HOUR}-hour` : `${m}-minute`;
+  const length =
+    m === null
+      ? null
+      : m === 5 * HOUR
+        ? "Session"
+        : m === 7 * DAY
+          ? "Weekly"
+          : m === DAY
+            ? "Daily"
+            : m % DAY === 0
+              ? `${m / DAY}-day`
+              : m % HOUR === 0
+                ? `${m / HOUR}-hour`
+                : `${m}-minute`;
   return [length, w.scope].filter((x): x is string => x !== null).join(" · ") || "Limit";
 }
 
@@ -28,7 +41,8 @@ export function resetsIn(resetsAt: number | null, now: number): string | null {
   const minutes = Math.ceil((resetsAt - now) / 60_000);
   if (minutes <= 0) return "resets now";
   if (minutes < HOUR) return `resets in ${minutes}m`;
-  if (minutes < DAY) return `resets in ${Math.floor(minutes / HOUR)}h${minutes % HOUR > 0 ? ` ${minutes % HOUR}m` : ""}`;
+  if (minutes < DAY)
+    return `resets in ${Math.floor(minutes / HOUR)}h${minutes % HOUR > 0 ? ` ${minutes % HOUR}m` : ""}`;
   const days = Math.floor(minutes / DAY);
   const hours = Math.floor((minutes % DAY) / HOUR);
   return `resets in ${days}d${hours > 0 ? ` ${hours}h` : ""}`;
@@ -44,4 +58,5 @@ export function windowUse(w: UsageWindow, now: number): string {
 }
 
 /** How full a window is: "calm" below 80%, "near" from 80%, "full" at 100%. */
-export const tone = (w: UsageWindow): "calm" | "near" | "full" => (w.usedPercent >= 100 ? "full" : w.usedPercent >= 80 ? "near" : "calm");
+export const tone = (w: UsageWindow): "calm" | "near" | "full" =>
+  w.usedPercent >= 100 ? "full" : w.usedPercent >= 80 ? "near" : "calm";

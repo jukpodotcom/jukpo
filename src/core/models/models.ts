@@ -48,7 +48,19 @@
  * callers each use one part, so each part is its own object.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelErrorCode, ModelStatus, ModelsPort, ProviderId, ProviderStatus, Tier, Tiers } from "../port";
+import type {
+  ChatMessage,
+  Completion,
+  DeviceFiles,
+  ModelChoice,
+  ModelErrorCode,
+  ModelStatus,
+  ModelsPort,
+  ProviderId,
+  ProviderStatus,
+  Tier,
+  Tiers,
+} from "../port";
 import { PROVIDER_IDS, TIERS } from "../port";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
 import { ModelError, Refusal, guard, toModelError } from "./model-error";
@@ -114,12 +126,23 @@ export interface Asking {
    * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them).
    * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
    */
-  ask<T = string>(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): Reply<T>;
+  ask<T = string>(
+    task: TaskId,
+    system: SystemPrompt,
+    messages: readonly ChatMessage[],
+    options?: AskOptions<T>,
+  ): Reply<T>;
   /**
    * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote,
    * chosen by `resolveElsewhere` with the providers as they are now; `independent` is false when none on another provider is on.
    */
-  askElsewhere<T = string>(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): ElsewhereReply<T>;
+  askElsewhere<T = string>(
+    task: TaskId,
+    notProvider: ProviderId,
+    system: SystemPrompt,
+    messages: readonly ChatMessage[],
+    options?: AskOptions<T>,
+  ): ElsewhereReply<T>;
 }
 
 /** What the diagnostics page reads and tries: never the learner's. */
@@ -141,10 +164,14 @@ export interface Models {
 }
 
 /** A model as the record names it (the port's `claude` is the record's `claude-code`): for a value written to the record. */
-export const refOf = (choice: ModelChoice): ModelRef => ({ provider: RECORD_PROVIDER[choice.provider], model: choice.model });
+export const refOf = (choice: ModelChoice): ModelRef => ({
+  provider: RECORD_PROVIDER[choice.provider],
+  model: choice.model,
+});
 
 /** The provider a model the record names is on, as the port names it: for a value read from the record. */
-export const providerOf = (ref: ModelRef): ProviderId => PROVIDER_IDS.find((id) => RECORD_PROVIDER[id] === ref.provider)!;
+export const providerOf = (ref: ModelRef): ProviderId =>
+  PROVIDER_IDS.find((id) => RECORD_PROVIDER[id] === ref.provider)!;
 
 /** Who answers a call: the model, and the label the call log and the feed get (the tier whose model it is, "own" for a task's own model, null for another tier's model checking elsewhere). */
 interface Answerer {
@@ -162,7 +189,9 @@ function tierAnswerer(tiers: Tiers, tier: Tier): Answerer | null {
 /** Who answers `task`: the learner's choice for it if any (a tier, or a model of its own), else its own tier (`tierAnswerer`). Null if no model is chosen. */
 export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Answerer | null {
   const chosen = settings[task]?.model;
-  return typeof chosen === "object" ? { model: chosen, label: "own" } : tierAnswerer(tiers, chosen ?? tasks.info(task).tier);
+  return typeof chosen === "object"
+    ? { model: chosen, label: "own" }
+    : tierAnswerer(tiers, chosen ?? tasks.info(task).tier);
 }
 
 /**
@@ -172,10 +201,19 @@ export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettin
  * is off) and `independent` is false. The task's own answerer keeps its label; another tier's model checking elsewhere has none.
  * The one rule for both the check and Settings' warning about it (customize.ts). Null if no model is chosen.
  */
-export function resolveElsewhere(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, statuses: readonly ProviderStatus[] | null, task: TaskId, notProvider: ProviderId): (Answerer & { readonly independent: boolean }) | null {
+export function resolveElsewhere(
+  tasks: TaskTable,
+  tiers: Tiers,
+  settings: TaskSettings,
+  statuses: readonly ProviderStatus[] | null,
+  task: TaskId,
+  notProvider: ProviderId,
+): (Answerer & { readonly independent: boolean }) | null {
   const own = resolveTask(tasks, tiers, settings, task);
   const off = new Set((statuses ?? []).filter((p) => !p.enabled).map((p) => p.id));
-  const on = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null && !off.has(c.provider));
+  const on = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].filter(
+    (c): c is ModelChoice => c !== null && !off.has(c.provider),
+  );
   const elsewhere = on.find((c) => c.provider !== notProvider);
   const use = elsewhere ?? on[0] ?? own?.model;
   if (!use) return null;
@@ -189,18 +227,28 @@ const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";
 const UNREACHABLE: readonly ModelErrorCode[] = ["OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "INVALID"];
 
 /** A reply that waits for `start` and can be stopped before it has begun; `call` hears how it ended. */
-function deferred<T>(call: Pick<WorkCall, "end">, start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
+function deferred<T>(
+  call: Pick<WorkCall, "end">,
+  start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>,
+): { result: Promise<T>; stop(): void } {
   let stopped = false;
   let inner: { stop(): void } | null = null;
-  const result = guard(() => start(() => stopped, (i) => {
-    inner = i;
-    if (stopped) i.stop();
-  }));
+  const result = guard(() =>
+    start(
+      () => stopped,
+      (i) => {
+        inner = i;
+        if (stopped) i.stop();
+      },
+    ),
+  );
   result.then(
     () => call.end({ kind: "done" }),
     (e: unknown) => {
       const error = toModelError(e);
-      call.end(error.code === "STOPPED" ? { kind: "stopped" } : { kind: "failed", code: error.code, reason: error.message });
+      call.end(
+        error.code === "STOPPED" ? { kind: "stopped" } : { kind: "failed", code: error.code, reason: error.message },
+      );
     },
   );
   // A reply nobody awaits (stopped, then forgotten) must not be an unhandled rejection.
@@ -222,28 +270,57 @@ const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered"
  * `tasks.json` and the work settings are kept; without it (tests), the settings live only as long as this object. `clock` times
  * the calls in the model work feed (one that stands still if none is given).
  */
-export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFiles | null = null, clock: { now(): number } = { now: () => 0 }): Models {
+export function createModels(
+  port: ModelsPort,
+  tasks: TaskTable,
+  files: DeviceFiles | null = null,
+  clock: { now(): number } = { now: () => 0 },
+): Models {
   const settings = createModelSettings(port, tasks, files);
   const work = createModelWork(files, clock);
   /** What a call for `task` is for, as the feed words it. */
-  const purposeOf = (task: TaskId | "diagnostics", about: About = {}): Purpose => ({ task, words: task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity, about });
+  const purposeOf = (task: TaskId | "diagnostics", about: About = {}): Purpose => ({
+    task,
+    words: task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity,
+    about,
+  });
 
   /**
    * One reply from `answerer`'s model. The task's row says whether one JSON value is asked for (unless its reply is text) and
    * whether its thoughts may be shown; the diagnostics page's calls are no task's: text, and no thoughts. A model chosen for the
    * task itself that cannot be reached says so, so the learner knows where to look.
    */
-  const send = async (call: WorkCall, answerer: Answerer, task: TaskId | "diagnostics", system: string, messages: readonly ChatMessage[], options: Omit<AskOptions, "read">, began: (inner: Completion) => void): Promise<string> => {
+  const send = async (
+    call: WorkCall,
+    answerer: Answerer,
+    task: TaskId | "diagnostics",
+    system: string,
+    messages: readonly ChatMessage[],
+    options: Omit<AskOptions, "read">,
+    began: (inner: Completion) => void,
+  ): Promise<string> => {
     const { model: choice, label } = answerer;
     const row = task === "diagnostics" ? null : tasks.info(task);
     const inner = await call.run(choice, label === "own" ? null : label, (heard) =>
-      port.complete({ model: choice, system, messages, task, ...(label !== null ? { tier: label } : {}), ...(row && row.json !== false ? { json: true } : {}), ...(row?.thoughts ? { thoughts: true } : {}) }, (text) => {
-        options.onText?.(text);
-        if (options.progress) heard.progress(options.progress());
-      }, (status: ModelStatus) => {
-        heard.status(status);
-        options.onStatus?.(status);
-      }),
+      port.complete(
+        {
+          model: choice,
+          system,
+          messages,
+          task,
+          ...(label !== null ? { tier: label } : {}),
+          ...(row && row.json !== false ? { json: true } : {}),
+          ...(row?.thoughts ? { thoughts: true } : {}),
+        },
+        (text) => {
+          options.onText?.(text);
+          if (options.progress) heard.progress(options.progress());
+        },
+        (status: ModelStatus) => {
+          heard.status(status);
+          options.onStatus?.(status);
+        },
+      ),
     );
     began(inner);
     try {
@@ -251,14 +328,25 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     } catch (e) {
       const error = toModelError(e);
       if (label !== "own" || !UNREACHABLE.includes(error.code)) throw error;
-      throw new ModelError(error.code, `${error.message} This task is set to run on its own model in ${CUSTOMIZE_BY_TASK}.`);
+      throw new ModelError(
+        error.code,
+        `${error.message} This task is set to run on its own model in ${CUSTOMIZE_BY_TASK}.`,
+      );
     }
   };
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
-  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
+  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) =>
+    assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
   /** `call`'s reply with its value: read by `read` once the call has ended (so the feed counts it answered), else the text. */
-  const reading = <T, R extends { readonly text: string; readonly by: ModelRef; readonly sent: TaskSettings }>(task: TaskId, read: AskOptions<T>["read"], call: { result: Promise<R>; stop(): void }) => {
-    const result = call.result.then(({ text, sent, ...rest }) => ({ ...rest, value: read ? settings.judge(task, sent, read(text, rest.by)) : (text as T) }));
+  const reading = <T, R extends { readonly text: string; readonly by: ModelRef; readonly sent: TaskSettings }>(
+    task: TaskId,
+    read: AskOptions<T>["read"],
+    call: { result: Promise<R>; stop(): void },
+  ) => {
+    const result = call.result.then(({ text, sent, ...rest }) => ({
+      ...rest,
+      value: read ? settings.judge(task, sent, read(text, rest.by)) : (text as T),
+    }));
     // A reply nobody awaits (stopped, then forgotten) must not be an unhandled rejection.
     result.catch(() => undefined);
     return { result, stop: call.stop };
@@ -268,25 +356,33 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     asking: {
       ask(task, system, messages, options = {}) {
         const call = work.call(purposeOf(task, options.about), options.work);
-        return reading(task, options.read, deferred(call, async (stopped, began) => {
-          const [tiers, s] = await Promise.all([port.tiers(), settings.taskSettings()]);
-          const answerer = resolveTask(tasks, tiers, s, task);
-          if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
-          if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-          const text = await send(call, answerer, task, promptOf(s, task, system), messages, options, began);
-          return { text, by: refOf(answerer.model), sent: s };
-        }));
+        return reading(
+          task,
+          options.read,
+          deferred(call, async (stopped, began) => {
+            const [tiers, s] = await Promise.all([port.tiers(), settings.taskSettings()]);
+            const answerer = resolveTask(tasks, tiers, s, task);
+            if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
+            if (stopped()) throw new ModelError("STOPPED", "Stopped.");
+            const text = await send(call, answerer, task, promptOf(s, task, system), messages, options, began);
+            return { text, by: refOf(answerer.model), sent: s };
+          }),
+        );
       },
       askElsewhere(task, notProvider, system, messages, options = {}) {
         const call = work.call(purposeOf(task, options.about), options.work);
-        return reading(task, options.read, deferred(call, async (stopped, began) => {
-          const [tiers, s, statuses] = await Promise.all([port.tiers(), settings.taskSettings(), port.providers()]);
-          const checker = resolveElsewhere(tasks, tiers, s, statuses, task, notProvider);
-          if (!checker) throw new ModelError("NO_MODEL", NO_MODEL);
-          if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-          const text = await send(call, checker, task, promptOf(s, task, system), messages, options, began);
-          return { text, independent: checker.independent, by: refOf(checker.model), sent: s };
-        }));
+        return reading(
+          task,
+          options.read,
+          deferred(call, async (stopped, began) => {
+            const [tiers, s, statuses] = await Promise.all([port.tiers(), settings.taskSettings(), port.providers()]);
+            const checker = resolveElsewhere(tasks, tiers, s, statuses, task, notProvider);
+            if (!checker) throw new ModelError("NO_MODEL", NO_MODEL);
+            if (stopped()) throw new ModelError("STOPPED", "Stopped.");
+            const text = await send(call, checker, task, promptOf(s, task, system), messages, options, began);
+            return { text, independent: checker.independent, by: refOf(checker.model), sent: s };
+          }),
+        );
       },
     },
     settings,

@@ -41,13 +41,18 @@ export type Offer =
   | { readonly kind: "mergeIdea"; readonly idea: IdeaId; readonly into: IdeaId };
 
 /** What a plan can be asked for: an offer, or a split the learner asked for from the menu of an area or a Space (never offered). */
-export type Proposable = Offer | { readonly kind: "splitArea"; readonly area: AreaId } | { readonly kind: "splitSpace"; readonly space: SpaceId };
+export type Proposable =
+  | Offer
+  | { readonly kind: "splitArea"; readonly area: AreaId }
+  | { readonly kind: "splitSpace"; readonly space: SpaceId };
 
 /** What a dismissal is remembered by: the same offer has the same key. */
 export function offerKey(o: Offer): string {
   switch (o.kind) {
-    case "splitIdea": return `splitIdea:${o.idea}`;
-    case "mergeIdea": return `mergeIdea:${o.idea}`;
+    case "splitIdea":
+      return `splitIdea:${o.idea}`;
+    case "mergeIdea":
+      return `mergeIdea:${o.idea}`;
   }
 }
 
@@ -64,7 +69,9 @@ export function parseDismissed(text: string | null): Dismissed {
     return {};
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === "number" && Number.isFinite(v))) as Dismissed;
+  return Object.fromEntries(
+    Object.entries(raw).filter(([, v]) => typeof v === "number" && Number.isFinite(v)),
+  ) as Dismissed;
 }
 export const serializeDismissed = (d: Dismissed): string => `${JSON.stringify(d, null, 2)}\n`;
 
@@ -77,7 +84,11 @@ const snoozed = (at: number, now: number, rules: Rules) => now - at < rules.offe
 
 // ---- the thresholds
 
-const words = (text: string): number => text.trim().split(/\s+/).filter((w) => w !== "").length;
+const words = (text: string): number =>
+  text
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w !== "").length;
 
 /** Partly on `splitPartlyPoints` or more key points on each of the idea's last `splitPartlyDays` days of confirmed cold answers. */
 function keepsBeingPartly(idea: IdeaView, rules: Rules, utcOffset: number): boolean {
@@ -95,7 +106,9 @@ function keepsBeingPartly(idea: IdeaView, rules: Rules, utcOffset: number): bool
   }
   const last = [...days.keys()].sort().slice(-rules.splitPartlyDays);
   if (last.length < rules.splitPartlyDays) return false;
-  return last.every((day) => [...days.get(day)!.values()].filter((m) => m === "partly").length >= rules.splitPartlyPoints);
+  return last.every(
+    (day) => [...days.get(day)!.values()].filter((m) => m === "partly").length >= rules.splitPartlyPoints,
+  );
 }
 
 /**
@@ -122,14 +135,21 @@ function neighbour(state: SpaceState, idea: IdeaView): IdeaId | null {
 }
 
 /** The offers a Space stands at, minus those dismissed within `offerSnoozeDays`. `utcOffset` (minutes) says where a day ends. */
-export function offers(state: SpaceState, rules: Rules, now: number, dismissed: Dismissed = {}, utcOffset = 0): Offer[] {
+export function offers(
+  state: SpaceState,
+  rules: Rules,
+  now: number,
+  dismissed: Dismissed = {},
+  utcOffset = 0,
+): Offer[] {
   if (state.status !== "live" || state.readOnly) return [];
   const out: Offer[] = [];
   for (const area of state.areas) {
     for (const idea of area.ideas) {
       if (idea.frozen || idea.mastered) continue;
       if (idea.keyPoints.length >= rules.splitPoints) out.push({ kind: "splitIdea", idea: idea.id, why: "points" });
-      else if (idea.keyPoints.length >= 2 && keepsBeingPartly(idea, rules, utcOffset)) out.push({ kind: "splitIdea", idea: idea.id, why: "partly" });
+      else if (idea.keyPoints.length >= 2 && keepsBeingPartly(idea, rules, utcOffset))
+        out.push({ kind: "splitIdea", idea: idea.id, why: "partly" });
       else if (oneWordNeverMissed(idea, rules)) {
         const into = neighbour(state, idea);
         if (into) out.push({ kind: "mergeIdea", idea: idea.id, into });
@@ -149,18 +169,32 @@ type Says = "tooBig" | "tooSmall";
 type Asked = { readonly offer: Offer } | { readonly cannot: string };
 
 export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
-  if (state.status !== "live" || state.readOnly) return { cannot: "This Space can't be changed on this device right now, so “" + idea.title + "” can't be divided or joined." };
-  if (idea.frozen) return { cannot: `“${idea.title}” is waiting for its lesson to be written again, so it can't be divided or joined yet. Try again when that is done.` };
+  if (state.status !== "live" || state.readOnly)
+    return {
+      cannot:
+        "This Space can't be changed on this device right now, so “" + idea.title + "” can't be divided or joined.",
+    };
+  if (idea.frozen)
+    return {
+      cannot: `“${idea.title}” is waiting for its lesson to be written again, so it can't be divided or joined yet. Try again when that is done.`,
+    };
   if (says === "tooBig") {
     return idea.keyPoints.length >= 2
       ? { offer: { kind: "splitIdea", idea: idea.id, why: "asked" } }
-      : { cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.` };
+      : {
+          cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.`,
+        };
   }
-  if (placeOf(state, idea.id)?.area.id === UNSORTED) return { cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.` };
+  if (placeOf(state, idea.id)?.area.id === UNSORTED)
+    return {
+      cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.`,
+    };
   const into = neighbour(state, idea);
   return into
     ? { offer: { kind: "mergeIdea", idea: idea.id, into } }
-    : { cannot: `“${idea.title}” is the only idea in its area, so there is nothing next to it to join. Add another idea to the area, or move this one next to another, and it can join it.` };
+    : {
+        cannot: `“${idea.title}” is the only idea in its area, so there is nothing next to it to join. Add another idea to the area, or move this one next to another, and it can join it.`,
+      };
 }
 
 // ---- what a change would do to the levels
@@ -168,15 +202,33 @@ export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
 const RANK: Record<Level, number> = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 };
 
 /** An idea as it would be with these key points (its own facts kept). */
-const withPoints = (idea: IdeaView, keyPoints: readonly KeyPointView[]): IdeaView => ({ ...idea, keyPoints: [...keyPoints] });
+const withPoints = (idea: IdeaView, keyPoints: readonly KeyPointView[]): IdeaView => ({
+  ...idea,
+  keyPoints: [...keyPoints],
+});
 
 /** The level each part of a split would have, in the order of `parts` (each a list of the idea's key points). */
 export function splitLevels(idea: IdeaView, parts: readonly (readonly string[])[], rules: Rules, now: number): Level[] {
-  return parts.map((ids) => levelsOf(withPoints(idea, idea.keyPoints.filter((k) => ids.includes(k.id))), rules, now).level);
+  return parts.map(
+    (ids) =>
+      levelsOf(
+        withPoints(
+          idea,
+          idea.keyPoints.filter((k) => ids.includes(k.id)),
+        ),
+        rules,
+        now,
+      ).level,
+  );
 }
 
 /** A merge of `from` into `into`: the level `into` has now, the level it would have, and whether that is lower (the learner is told before they accept). */
-export function mergeLevels(from: IdeaView, into: IdeaView, rules: Rules, now: number): { before: Level; after: Level; lowers: boolean } {
+export function mergeLevels(
+  from: IdeaView,
+  into: IdeaView,
+  rules: Rules,
+  now: number,
+): { before: Level; after: Level; lowers: boolean } {
   const before = levelsOf(into, rules, now).level;
   const after = levelsOf(withPoints(into, [...into.keyPoints, ...from.keyPoints]), rules, now).level;
   return { before, after, lowers: RANK[after] < RANK[before] };

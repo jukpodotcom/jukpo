@@ -21,7 +21,13 @@ import type { Completion, DeviceFiles, ModelChoice, Tier } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, guard } from "./model-error";
 import { createActivity, type Activity, type ActivityFeed, type CallTrack, type Waiting } from "./activity";
-import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
+import {
+  DEFAULT_WORK_SETTINGS,
+  isWorkSettings,
+  mergeWorkSettings,
+  parseWorkSettings,
+  type WorkSettings,
+} from "./model-work-settings";
 import { createScheduler, type CallRequest, type Work } from "./scheduler";
 
 export interface ModelWork {
@@ -48,7 +54,11 @@ export interface WorkCall {
    * Waits for the call's turn on `model`'s provider (once the work settings are read, or found unreadable), then starts it with
    * `start`, which tells `heard` the call's status and progress. `tier` is the feed's: null for a model of the task's own.
    */
-  run(model: ModelChoice, tier: Tier | null, start: (heard: Pick<CallTrack, "status" | "progress">) => Completion): Promise<Completion>;
+  run(
+    model: ModelChoice,
+    tier: Tier | null,
+    start: (heard: Pick<CallTrack, "status" | "progress">) => Completion,
+  ): Promise<Completion>;
   /** How the call ended: a failure before it ran is told too. */
   end: CallTrack["end"];
 }
@@ -91,10 +101,11 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
   /** What each call at the scheduler is for, by the request it was scheduled with: the feed words the ones that wait. */
   const purposes = new WeakMap<CallRequest, Purpose>();
   activity.watchQueue(
-    () => scheduler.waiting().flatMap((w) => {
-      const purpose = purposes.get(w.request);
-      return purpose ? [{ ...purpose, asked: w.asked }] : [];
-    }),
+    () =>
+      scheduler.waiting().flatMap((w) => {
+        const purpose = purposes.get(w.request);
+        return purpose ? [{ ...purpose, asked: w.asked }] : [];
+      }),
     scheduler.onQueue,
   );
   /** Calls running that were prepared ahead: the feed hears when the learner asks for their work (every turn is a chance to). */
@@ -109,24 +120,30 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
 
   return {
     activity,
-    settings: () => guard(async () => {
-      await load();
-      await writing;
-      return { ...current };
-    }),
-    setSettings: (value) => guard(async () => {
-      if (!isWorkSettings(value)) throw new ModelError("INVALID", "Model work settings are invalid.");
-      const next = { ...value };
-      const run = writing.then(async () => {
-        if (files) await files.writeText(DEVICE_FILES.rules, mergeWorkSettings(await files.readText(DEVICE_FILES.rules), next));
-        current = next;
-        known = true;
-        scheduler.refresh();
-        for (const listener of [...listeners]) listener({ ...next });
-      });
-      writing = run.catch(() => undefined);
-      await run;
-    }),
+    settings: () =>
+      guard(async () => {
+        await load();
+        await writing;
+        return { ...current };
+      }),
+    setSettings: (value) =>
+      guard(async () => {
+        if (!isWorkSettings(value)) throw new ModelError("INVALID", "Model work settings are invalid.");
+        const next = { ...value };
+        const run = writing.then(async () => {
+          if (files)
+            await files.writeText(
+              DEVICE_FILES.rules,
+              mergeWorkSettings(await files.readText(DEVICE_FILES.rules), next),
+            );
+          current = next;
+          known = true;
+          scheduler.refresh();
+          for (const listener of [...listeners]) listener({ ...next });
+        });
+        writing = run.catch(() => undefined);
+        await run;
+      }),
     onSettings(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -153,7 +170,8 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
           return inner;
         },
         end(outcome) {
-          if (!track && outcome.kind === "failed") track = activity.begin(purpose.task, purpose.words, purpose.about, !work || work.asked());
+          if (!track && outcome.kind === "failed")
+            track = activity.begin(purpose.task, purpose.words, purpose.about, !work || work.asked());
           track?.end(outcome);
           track = null;
         },

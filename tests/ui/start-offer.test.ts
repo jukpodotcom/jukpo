@@ -3,7 +3,8 @@ import type { Chosen, IdeaId } from "../../src/core";
 import { startOffer } from "../../src/ui/screens/sitting/startOffer";
 
 const idea = (continued: boolean) => ({ idea: "i1" as IdeaId, title: "Complement lookup with a hash map", continued });
-const offer = (c: Partial<Pick<Chosen, "learn" | "review" | "practice" | "both">>) => startOffer({ learn: null, review: false, practice: false, both: false, ...c });
+const offer = (c: Partial<Pick<Chosen, "learn" | "review" | "practice" | "both">>) =>
+  startOffer({ learn: null, review: false, practice: false, both: false, ...c });
 const labels = (o: ReturnType<typeof startOffer>) => [o.primary.label, ...o.others.map((x) => x.label)];
 
 describe("what Start says and offers, for every combination of what the core offers (Chosen)", () => {
@@ -12,7 +13,10 @@ describe("what Start says and offers, for every combination of what the core off
     expect(o.eyebrow).toBe("Up next");
     expect(o.sentence).toBe("Review what’s ready, then learn Complement lookup with a hash map.");
     expect(o.primary).toEqual({ intent: "both", label: "Start" });
-    expect(o.others).toEqual([{ intent: "learn", label: "Only the lesson" }, { intent: "review", label: "Only review" }]);
+    expect(o.others).toEqual([
+      { intent: "learn", label: "Only the lesson" },
+      { intent: "review", label: "Only review" },
+    ]);
   });
 
   it("a half-read lesson and review picks up where it was left", () => {

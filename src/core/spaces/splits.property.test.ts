@@ -20,7 +20,15 @@ const marks: Mark[] = ["gotIt", "mostly", "partly", "notYet"];
 const scenario = fc.record({
   points: fc.integer({ min: 2, max: 6 }),
   split: fc.array(fc.boolean(), { minLength: 6, maxLength: 6 }),
-  answers: fc.array(fc.record({ point: fc.nat(5), mark: fc.constantFrom(...marks), days: fc.integer({ min: 0, max: 20 }), typed: fc.boolean() }), { maxLength: 14 }),
+  answers: fc.array(
+    fc.record({
+      point: fc.nat(5),
+      mark: fc.constantFrom(...marks),
+      days: fc.integer({ min: 0, max: 20 }),
+      typed: fc.boolean(),
+    }),
+    { maxLength: 14 },
+  ),
 });
 
 describe("a split then a merge", () => {
@@ -36,19 +44,41 @@ describe("a split then a merge", () => {
         const idea = await space.addIdea(area!, { title: "I", kind: "concept" });
         const kps: KeyPointId[] = [];
         for (let n = 0; n < s.points; n++) kps.push(await space.addKeyPoint(idea, `P${n}`));
-        const file = await space.setLesson(idea, { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: kps }], by: { provider: "claude-code", model: "y" } });
-        await space.set(idea, { opened: true, progress: { lesson: file, card: (await space.lesson(idea))!.cards[0]!.card } } as never);
+        const file = await space.setLesson(idea, {
+          opener: { kind: "hook", text: "h" },
+          cards: [{ text: "c", keyPoints: kps }],
+          by: { provider: "claude-code", model: "y" },
+        });
+        await space.set(idea, {
+          opened: true,
+          progress: { lesson: file, card: (await space.lesson(idea))!.cards[0]!.card },
+        } as never);
         for (const a of s.answers) {
           port.time.now += a.days * DAY;
           const kp = kps[a.point % s.points]!;
           const text = "some typed words here";
           await space.recordAttempt({
-            idea, keyPoints: [kp], question: `q_00000000${String(++q).padStart(4, "0")}` as never, prompt: "p", form: a.typed ? "typed" : "tap", answer: a.typed ? { text } : { options: [] },
-            counts: "cold", via: "sitting",
-            grades: a.typed ? [{ by: { kind: "learner" as const }, points: { [kp]: { mark: a.mark } } }, { by: { kind: "model" as const, provider: "claude-code" as const, model: "y" }, points: { [kp]: { mark: a.mark, quote: text } } }] : [{ by: { kind: "code" }, points: { [kp]: { mark: a.mark } } }],
+            idea,
+            keyPoints: [kp],
+            question: `q_00000000${String(++q).padStart(4, "0")}` as never,
+            prompt: "p",
+            form: a.typed ? "typed" : "tap",
+            answer: a.typed ? { text } : { options: [] },
+            counts: "cold",
+            via: "sitting",
+            grades: a.typed
+              ? [
+                  { by: { kind: "learner" as const }, points: { [kp]: { mark: a.mark } } },
+                  {
+                    by: { kind: "model" as const, provider: "claude-code" as const, model: "y" },
+                    points: { [kp]: { mark: a.mark, quote: text } },
+                  },
+                ]
+              : [{ by: { kind: "code" }, points: { [kp]: { mark: a.mark } } }],
           });
         }
-        const evidenceOf = (ideas: IdeaView[]) => new Map(ideas.flatMap((i) => i.keyPoints).map((k) => [k.id, k.evidence.map((e) => e.id)] as const));
+        const evidenceOf = (ideas: IdeaView[]) =>
+          new Map(ideas.flatMap((i) => i.keyPoints).map((k) => [k.id, k.evidence.map((e) => e.id)] as const));
         const ideasOf = async () => (await space.state()).areas.flatMap((a) => a.ideas);
         const before = await ideasOf();
         const want = evidenceOf(before);
@@ -58,7 +88,10 @@ describe("a split then a merge", () => {
         const right = kps.filter((_, n) => !s.split[n]);
         fc.pre(left.length > 0 && right.length > 0);
         const promised = splitLevels(before[0]!, [left, right], record.rules, port.time.now);
-        const [a, b] = await space.splitIdea(idea, [{ title: "L", keyPoints: left }, { title: "R", keyPoints: right }]);
+        const [a, b] = await space.splitIdea(idea, [
+          { title: "L", keyPoints: left },
+          { title: "R", keyPoints: right },
+        ]);
         const split = await ideasOf();
         expect(evidenceOf(split)).toEqual(want);
         const lv = learningOf(await space.state(), record.rules, port.time.now);

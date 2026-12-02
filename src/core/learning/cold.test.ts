@@ -5,7 +5,16 @@ import { DEFAULT_RULES } from "./rules";
 const DAY = 86_400_000;
 
 const answer = (days: number, over: Partial<PointAnswer> = {}): PointAnswer => ({
-  at: days * DAY, form: "typed", claimed: "cold", cancelled: false, frozen: false, guessing: false, seenAt: null, outcome: null, leftOut: false, ...over,
+  at: days * DAY,
+  form: "typed",
+  claimed: "cold",
+  cancelled: false,
+  frozen: false,
+  guessing: false,
+  seenAt: null,
+  outcome: null,
+  leftOut: false,
+  ...over,
 });
 
 describe("a key point's answers, folded", () => {

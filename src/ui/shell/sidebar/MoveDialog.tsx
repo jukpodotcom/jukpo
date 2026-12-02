@@ -13,7 +13,15 @@ import { cx } from "../../components/cx";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 
 /** `returnFocus` finds what takes the focus once the dialog has closed and the move is drawn (the moved Space's row, wherever the move put it), or null to leave it where it is. */
-export function MoveDialog({ space, returnFocus, onClose }: { space: SpaceId | null; returnFocus(): HTMLElement | null; onClose(): void }) {
+export function MoveDialog({
+  space,
+  returnFocus,
+  onClose,
+}: {
+  space: SpaceId | null;
+  returnFocus(): HTMLElement | null;
+  onClose(): void;
+}) {
   const snap = useSnapshot();
   const title = snap.spaces.find((s) => s.id === space)?.title ?? "";
   return (
@@ -50,53 +58,67 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
 
   return (
     <div className="flex min-h-0 flex-col">
-        <TextInput
-          autoFocus
-          aria-label="Search folders"
-          placeholder="Find or create a folder"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setAt(-1);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              setAt(stepRow(rows, selected, e.key === "ArrowDown" ? 1 : -1));
-            } else if (e.key === "Enter" && rows[selected]) {
-              e.preventDefault();
-              choose(rows[selected]!);
-            }
-          }}
-        />
-        {snap.sidebar.folders.folders.length === 0 && query.trim() === "" && <p className="mt-2 px-1 text-small text-faint">No folders yet. Type a name to make one.</p>}
-        <ul role="listbox" aria-label="Folders" className="mt-2.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {rows.map((row, i) => (
-            <li
-              key={row.kind === "folder" ? row.id : row.kind}
-              role="option"
-              aria-selected={i === selected}
-              aria-disabled={!choosable(row)}
-              onMouseDown={(e) => e.preventDefault() /* keep the keyboard in the search field */}
-              onMouseMove={() => choosable(row) && setAt(i)}
-              onClick={() => choose(row)}
-              className={cx("flex h-8.5 shrink-0 items-center gap-2.5 rounded-menu px-2.5 text-body", choosable(row) ? "cursor-default" : "text-faint", i === selected && "bg-selected")}
-            >
-              {row.kind === "none" && <FolderOutput className="size-3.5 text-faint" />}
-              {row.kind === "folder" && <Folder className="size-3.5 text-faint" />}
-              {row.kind === "new" && <FolderPlus className="size-3.5 text-faint" />}
-              <span className="flex-1 truncate">{row.kind === "none" ? "No folder" : row.kind === "folder" ? row.title : row.title ? `New folder “${row.title}”` : "New folder"}</span>
-              {row.kind === "folder" && row.current && (
-                <>
-                  {" "}
-                  <span aria-label="Current folder" className="text-tiny text-faint">
-                    Current folder
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+      <TextInput
+        autoFocus
+        aria-label="Search folders"
+        placeholder="Find or create a folder"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setAt(-1);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setAt(stepRow(rows, selected, e.key === "ArrowDown" ? 1 : -1));
+          } else if (e.key === "Enter" && rows[selected]) {
+            e.preventDefault();
+            choose(rows[selected]!);
+          }
+        }}
+      />
+      {snap.sidebar.folders.folders.length === 0 && query.trim() === "" && (
+        <p className="mt-2 px-1 text-small text-faint">No folders yet. Type a name to make one.</p>
+      )}
+      <ul role="listbox" aria-label="Folders" className="mt-2.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        {rows.map((row, i) => (
+          <li
+            key={row.kind === "folder" ? row.id : row.kind}
+            role="option"
+            aria-selected={i === selected}
+            aria-disabled={!choosable(row)}
+            onMouseDown={(e) => e.preventDefault() /* keep the keyboard in the search field */}
+            onMouseMove={() => choosable(row) && setAt(i)}
+            onClick={() => choose(row)}
+            className={cx(
+              "flex h-8.5 shrink-0 items-center gap-2.5 rounded-menu px-2.5 text-body",
+              choosable(row) ? "cursor-default" : "text-faint",
+              i === selected && "bg-selected",
+            )}
+          >
+            {row.kind === "none" && <FolderOutput className="size-3.5 text-faint" />}
+            {row.kind === "folder" && <Folder className="size-3.5 text-faint" />}
+            {row.kind === "new" && <FolderPlus className="size-3.5 text-faint" />}
+            <span className="flex-1 truncate">
+              {row.kind === "none"
+                ? "No folder"
+                : row.kind === "folder"
+                  ? row.title
+                  : row.title
+                    ? `New folder “${row.title}”`
+                    : "New folder"}
+            </span>
+            {row.kind === "folder" && row.current && (
+              <>
+                {" "}
+                <span aria-label="Current folder" className="text-tiny text-faint">
+                  Current folder
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

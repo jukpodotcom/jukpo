@@ -25,12 +25,17 @@ describe("the order ideas are met in", () => {
     const w = await world();
     const second = await w.space.addArea({ title: "Dark" });
     const a = [await w.idea("A1"), await w.idea("A2"), await w.idea("A3")];
-    const b = [await w.idea("B1", undefined, second as never), await w.idea("B2", undefined, second as never), await w.idea("B3", undefined, second as never)];
+    const b = [
+      await w.idea("B1", undefined, second as never),
+      await w.idea("B2", undefined, second as never),
+      await w.idea("B3", undefined, second as never),
+    ];
     const titled = async (ids: string[]) => {
       const ideas = (await w.space.state()).areas.flatMap((x) => x.ideas);
       return ids.map((id) => ideas.find((i) => i.id === id)!.title);
     };
-    const from = async (place: Parameters<typeof ideasFrom>[1]) => titled(ideasFrom(await w.space.state(), place, DEFAULT_RULES, w.port.clock.now()));
+    const from = async (place: Parameters<typeof ideasFrom>[1]) =>
+      titled(ideasFrom(await w.space.state(), place, DEFAULT_RULES, w.port.clock.now()));
     expect(await from({ area: second as never })).toEqual(["B1", "B2", "B3"]);
     expect(await from({ idea: a[1] as never })).toEqual(["A3", "B1", "B2", "B3"]);
     expect(await from(null)).toEqual(["A1", "A2", "A3", "B1", "B2", "B3"]);

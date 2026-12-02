@@ -26,10 +26,28 @@ async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, s
   const handle = s.record.space(spaceId as never);
   const kp = (await handle.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.keyPoints[0]!.id;
   await handle.setTeaching(idea, {
-    lesson: { opener: { kind: "problem", text: "Think first." }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
+    lesson: {
+      opener: { kind: "problem", text: "Think first." },
+      cards: cards.map((text) => ({ text, keyPoints: [kp] })),
+      by: MODEL,
+    },
     criteria: [{ keyPoint: kp, mustHaves: ["it"], wrongs: [] }],
     checklist: [],
-    questions: [{ questions: [{ keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Say it.", reference: "It." }], by: MODEL }],
+    questions: [
+      {
+        questions: [
+          {
+            keyPoints: [kp],
+            type: "apply",
+            form: "typed",
+            taughtBy: { sentence: "Taught." },
+            prompt: "Say it.",
+            reference: "It.",
+          },
+        ],
+        by: MODEL,
+      },
+    ],
   });
   return handle.lesson(idea);
 }
@@ -48,9 +66,23 @@ export async function notesScene(home: string): Promise<Scene> {
     await h.addIdea(part.id as never, { title: "Spread", kind: "concept" });
     const ringLesson = (await h.lesson(ringId))!;
     await h.highlight({ idea: ringId, lesson: ringLesson.id, card: ringLesson.cards[1]!.card, quote: "few move" });
-    const vLesson = (await teach(s, hashing, vnodes, ["Each node owns many small arcs.", "A quorum of vnodes spreads the load evenly.", "Weights follow capacity."]))!;
-    await h.highlight({ idea: vnodes, lesson: vLesson.id, card: vLesson.cards[1]!.card, quote: "A quorum of vnodes spreads the load" });
-    await h.highlight({ idea: vnodes, lesson: vLesson.id, card: vLesson.cards[2]!.card, quote: "Weights follow capacity" });
+    const vLesson = (await teach(s, hashing, vnodes, [
+      "Each node owns many small arcs.",
+      "A quorum of vnodes spreads the load evenly.",
+      "Weights follow capacity.",
+    ]))!;
+    await h.highlight({
+      idea: vnodes,
+      lesson: vLesson.id,
+      card: vLesson.cards[1]!.card,
+      quote: "A quorum of vnodes spreads the load",
+    });
+    await h.highlight({
+      idea: vnodes,
+      lesson: vLesson.id,
+      card: vLesson.cards[2]!.card,
+      quote: "Weights follow capacity",
+    });
     await h.writeNote({ idea: ringId }, "# Ring\n\nMy words about the ring.", await h.readNote({ idea: ringId }));
     await h.writeNote({ idea: vnodes }, "# Vnodes\n\nSmall arcs smooth the load.", await h.readNote({ idea: vnodes }));
     await h.writeNote("space", "# Hashing\n\nIs a quorum the same as a majority?", await h.readNote("space"));
@@ -58,7 +90,11 @@ export async function notesScene(home: string): Promise<Scene> {
     const stoicism = await s.space("Stoicism", { Control: ["Dichotomy", "Premeditation"] }, Date.now() - 20 * DAY);
     const st = s.record.space(stoicism as never);
     const dichotomy = (await st.state()).areas[0]!.ideas[0]!.id;
-    await st.writeNote({ idea: dichotomy }, "# Dichotomy\n\nSome things are up to us.", await st.readNote({ idea: dichotomy }));
+    await st.writeNote(
+      { idea: dichotomy },
+      "# Dichotomy\n\nSome things are up to us.",
+      await st.readNote({ idea: dichotomy }),
+    );
     // Written three days ago: Recent has it under Last 7 days.
     const when = new Date(Date.now() - 3 * DAY);
     await utimes(join(home, "record", "spaces", stoicism, "notes", "ideas", `${dichotomy}.md`), when, when);
@@ -75,7 +111,8 @@ export async function openAllNotes(win: Page) {
   await expect(win.getByTestId("note-row").first()).toBeVisible();
 }
 
-export const row = (win: Page, title: string) => win.getByTestId("note-list").getByTestId("note-row").filter({ hasText: title });
+export const row = (win: Page, title: string) =>
+  win.getByTestId("note-list").getByTestId("note-row").filter({ hasText: title });
 export const pane = (win: Page) => win.getByTestId("note-pane");
 export const noteEditor = (win: Page) => pane(win).getByTestId("note-text");
 /** The Space's row in the sidebar, for a test that goes there. */

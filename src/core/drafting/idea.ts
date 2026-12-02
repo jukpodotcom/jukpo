@@ -72,7 +72,15 @@ Reply with one JSON object and nothing else, no code fence:
 const IDEA_PROMPT: SystemPrompt = { instructions: IDEA_INSTRUCTIONS, contract: IDEA_CONTRACT };
 
 export const IDEA_ROWS: readonly TaskInfo[] = [
-  { id: IDEA_TASK, group: "planning", tier: "standard", prompt: IDEA_PROMPT, name: "Draft an idea you add", line: "Writes the key points of an idea you add to an area.", activity: { doing: (about) => `Drafting the key points of ${nameOr(about, "an idea")}`, done: "Draft received" } },
+  {
+    id: IDEA_TASK,
+    group: "planning",
+    tier: "standard",
+    prompt: IDEA_PROMPT,
+    name: "Draft an idea you add",
+    line: "Writes the key points of an idea you add to an area.",
+    activity: { doing: (about) => `Drafting the key points of ${nameOr(about, "an idea")}`, done: "Draft received" },
+  },
 ];
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };
@@ -80,9 +88,16 @@ type Request = { system: SystemPrompt; messages: { role: "user"; content: string
 /** The request; `refused` are the reasons code gave for the first draft, when this is the one second ask. */
 export function ideaRequest(input: IdeaInput, refused: readonly string[] = []): Request {
   const j = (text: string) => JSON.stringify(text);
-  const siblings = input.siblings.length > 0 ? `\nThe area's ideas already there: ${input.siblings.map(j).join("; ")}` : "";
-  const known = input.known.length > 0 ? `\nIdeas the Space already has (the idea may build on one only if it cannot be learned without it):\n${input.known.map((t) => `- ${j(t)}`).join("\n")}` : "";
-  const again = refused.length > 0 ? `\nCode refused an earlier draft of this idea, for these reasons, as JSON: ${JSON.stringify(refused)}` : "";
+  const siblings =
+    input.siblings.length > 0 ? `\nThe area's ideas already there: ${input.siblings.map(j).join("; ")}` : "";
+  const known =
+    input.known.length > 0
+      ? `\nIdeas the Space already has (the idea may build on one only if it cannot be learned without it):\n${input.known.map((t) => `- ${j(t)}`).join("\n")}`
+      : "";
+  const again =
+    refused.length > 0
+      ? `\nCode refused an earlier draft of this idea, for these reasons, as JSON: ${JSON.stringify(refused)}`
+      : "";
   const content = `Space: ${j(input.space)}\nArea: ${j(input.area.title)}\nWhat the area covers: ${j(input.area.afterThis || "not said")}${siblings}${known}\nThe learner's name for the idea: ${j(input.title)}\nThe learner's line on what it is: ${j(input.about || "not said")}${again}`;
   return { system: IDEA_PROMPT, messages: [{ role: "user", content }] };
 }
@@ -90,11 +105,21 @@ export function ideaRequest(input: IdeaInput, refused: readonly string[] = []): 
 /** The idea as far as the reply has come, for showing while it streams. Never saved. */
 export function previewIdea(text: string, title: string): IdeaDraft {
   const item = readItem(asObject(asObject(partialJson(text))?.["idea"]) ?? {});
-  return { title: cleanName(title), kind: item.kind ?? "concept", afterThis: item.afterThis, sampleQuestion: item.sampleQuestion, keyPoints: item.keyPoints, buildsOn: [] };
+  return {
+    title: cleanName(title),
+    kind: item.kind ?? "concept",
+    afterThis: item.afterThis,
+    sampleQuestion: item.sampleQuestion,
+    keyPoints: item.keyPoints,
+    buildsOn: [],
+  };
 }
 
 /** The finished reply read and judged: the draft, or the reasons the size test refuses it, or (a `Refusal`) why it is not a reply at all. */
-export function screenIdea(text: string, input: Pick<IdeaInput, "title" | "known">): { draft: IdeaDraft } | { refused: string[] } | Refusal {
+export function screenIdea(
+  text: string,
+  input: Pick<IdeaInput, "title" | "known">,
+): { draft: IdeaDraft } | { refused: string[] } | Refusal {
   const value = asObject(asObject(findJson(text))?.["idea"]);
   if (!value) return new Refusal("The model did not answer with the idea that was asked for.");
   const title = tidied(input.title, value["name"], MAX_IDEA_NAME) ?? cleanName(input.title);
@@ -108,11 +133,21 @@ export function screenIdea(text: string, input: Pick<IdeaInput, "title" | "known
     const hit = existing.get(sameKey(name));
     if (hit !== undefined && sameKey(hit) !== sameKey(title) && !buildsOn.includes(hit)) buildsOn.push(hit);
   }
-  return { draft: { title, kind: item.kind, afterThis: item.afterThis, sampleQuestion: item.sampleQuestion, keyPoints: item.keyPoints, buildsOn } };
+  return {
+    draft: {
+      title,
+      kind: item.kind,
+      afterThis: item.afterThis,
+      sampleQuestion: item.sampleQuestion,
+      keyPoints: item.keyPoints,
+      buildsOn,
+    },
+  };
 }
 
 /** The learner's name as kept: one line, trimmed, at most the limit. */
 const cleanName = (title: string): string => line(title, MAX_IDEA_NAME);
 
 /** What the learner reads when the second draft is refused too. */
-export const tooBig = (title: string): string => `The model could not draft “${cleanName(title)}” as one small idea. A narrower name may help.`;
+export const tooBig = (title: string): string =>
+  `The model could not draft “${cleanName(title)}” as one small idea. A narrower name may help.`;

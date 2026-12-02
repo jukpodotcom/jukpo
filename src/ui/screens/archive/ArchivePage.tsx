@@ -24,9 +24,11 @@ import { useSnapshot, useWorkspace } from "../../app/workspace";
 
 /** The reach of erasing, the same words on the page and in the dialog. */
 export const ERASES_ACTIVITY = "This also removes its activity from your history.";
-export const ERASE_REACH = "Copies a sync service or a backup already holds (its version history, for example) are outside Jukpo's reach.";
+export const ERASE_REACH =
+  "Copies a sync service or a backup already holds (its version history, for example) are outside Jukpo's reach.";
 
-const when = (days: number) => (days <= 0 ? "Archived today" : days === 1 ? "Archived yesterday" : `Archived ${days} days ago`);
+const when = (days: number) =>
+  days <= 0 ? "Archived today" : days === 1 ? "Archived yesterday" : `Archived ${days} days ago`;
 
 export function ArchivePage() {
   const { archive, readOnly } = useSnapshot();
@@ -34,7 +36,11 @@ export function ArchivePage() {
   const [erasing, setErasing] = useState<ArchivedSpace | null>(null);
   return (
     <Page title={WORDS.archive} testId="archive-page">
-      <p className="text-body text-soft">Archived Spaces are kept whole, out of your sidebar, Home and sittings; their activity still shows in your history. Unarchive one to bring it back as it was. Delete forever erases it, from this device and, when they next sync, from your other devices. {ERASE_REACH}</p>
+      <p className="text-body text-soft">
+        Archived Spaces are kept whole, out of your sidebar, Home and sittings; their activity still shows in your
+        history. Unarchive one to bring it back as it was. Delete forever erases it, from this device and, when they
+        next sync, from your other devices. {ERASE_REACH}
+      </p>
       {archive.length === 0 ? (
         <div className="flex flex-col items-center gap-2 pt-10 text-center">
           <Archive className="size-6 text-faint" />
@@ -71,10 +77,28 @@ export function ArchivePage() {
           ))}
         </Panel>
       )}
-      <Dialog open={erasing !== null} onOpenChange={(open) => !open && setErasing(null)} title="Delete this Space forever?" subtitle={erasing?.entry.title ?? ""} done={null} className="w-[460px] max-w-[calc(100vw-2rem)]">
-        <p className="text-body text-soft">Its ideas, lessons, notes, highlights and answers are erased from this device now, and from your other devices when they next sync. This cannot be undone. {ERASES_ACTIVITY}</p>
-        {erasing?.entry.sharesHistory && <p className="mt-2 text-body text-soft">Part of it came from or went to another Space by a split or merge: that part stays in the other Space&apos;s folder until it is deleted too.</p>}
-        <p className="mt-2 text-body text-soft">A device that is still working in it before it syncs loses that work too. A bridge&apos;s sentence to another Space stays in the record&apos;s own log, unshown.</p>
+      <Dialog
+        open={erasing !== null}
+        onOpenChange={(open) => !open && setErasing(null)}
+        title="Delete this Space forever?"
+        subtitle={erasing?.entry.title ?? ""}
+        done={null}
+        className="w-[460px] max-w-[calc(100vw-2rem)]"
+      >
+        <p className="text-body text-soft">
+          Its ideas, lessons, notes, highlights and answers are erased from this device now, and from your other devices
+          when they next sync. This cannot be undone. {ERASES_ACTIVITY}
+        </p>
+        {erasing?.entry.sharesHistory && (
+          <p className="mt-2 text-body text-soft">
+            Part of it came from or went to another Space by a split or merge: that part stays in the other Space&apos;s
+            folder until it is deleted too.
+          </p>
+        )}
+        <p className="mt-2 text-body text-soft">
+          A device that is still working in it before it syncs loses that work too. A bridge&apos;s sentence to another
+          Space stays in the record&apos;s own log, unshown.
+        </p>
         <p className="mt-2 text-body text-soft">{ERASE_REACH}</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button autoFocus onClick={() => setErasing(null)}>

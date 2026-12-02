@@ -28,10 +28,20 @@ export function cheapest(id: ProviderId, models: readonly ModelInfo[]): ModelInf
 describe.skipIf(!mode)("live", () => {
   it("each signed-in provider answers once on its cheapest model", async () => {
     const device = await mkdtemp(join(tmpdir(), "jukpo-live-"));
-    const models = createModelsAdapter({ device, home: homedir(), platform: process.platform, version: "live", env: process.env, limits: { check: 90_000, reply: 120_000 } });
+    const models = createModelsAdapter({
+      device,
+      home: homedir(),
+      platform: process.platform,
+      version: "live",
+      env: process.env,
+      limits: { check: 90_000, reply: 120_000 },
+    });
     try {
       const list: ProviderStatus[] = await models.providers(true);
-      for (const p of list) console.log(`LIVE ${p.id}: ${p.state}${p.account ? ` (${p.account})` : ""}${p.detail ? ` — ${p.detail}` : ""}; ${p.models.length} models: ${p.models.map((m) => m.id).join(", ")}`);
+      for (const p of list)
+        console.log(
+          `LIVE ${p.id}: ${p.state}${p.account ? ` (${p.account})` : ""}${p.detail ? ` — ${p.detail}` : ""}; ${p.models.length} models: ${p.models.map((m) => m.id).join(", ")}`,
+        );
       if (mode !== "ask") return;
       for (const p of list.filter((x) => x.state === "available" && x.id !== "openai")) {
         const model = cheapest(p.id, p.models);
@@ -39,8 +49,18 @@ describe.skipIf(!mode)("live", () => {
         await models.setTier("fast", { provider: p.id, model: model!.id });
         const started = Date.now();
         const pieces: string[] = [];
-        const text = await models.complete({ model: { provider: p.id, model: model!.id }, system: "You answer in one short word.", messages: [{ role: "user", content: "Reply with the single word: pong" }], task: "live-check" }, (t) => pieces.push(t)).result;
-        console.log(`LIVE ${p.id} on ${model!.id}: ${JSON.stringify(text)} in ${Date.now() - started} ms, ${pieces.length} pieces`);
+        const text = await models.complete(
+          {
+            model: { provider: p.id, model: model!.id },
+            system: "You answer in one short word.",
+            messages: [{ role: "user", content: "Reply with the single word: pong" }],
+            task: "live-check",
+          },
+          (t) => pieces.push(t),
+        ).result;
+        console.log(
+          `LIVE ${p.id} on ${model!.id}: ${JSON.stringify(text)} in ${Date.now() - started} ms, ${pieces.length} pieces`,
+        );
         expect(text.length).toBeGreaterThan(0);
       }
     } finally {

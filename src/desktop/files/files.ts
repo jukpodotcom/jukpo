@@ -58,7 +58,11 @@ const TEMP = ".tmp";
 
 /** A failure safe to show the renderer: a code and a relative path only. */
 export class FilesError extends Error {
-  constructor(readonly code: string, op: string, path: string) {
+  constructor(
+    readonly code: string,
+    op: string,
+    path: string,
+  ) {
     super(`${code}: ${op} ${path}`);
     this.name = "FilesError";
   }
@@ -79,7 +83,11 @@ export async function clearTemp(root: string): Promise<void> {
   await rm(join(resolve(root), TEMP), { recursive: true, force: true });
 }
 
-const statOf = (s: Stats): Stat => ({ kind: s.isDirectory() ? "dir" : "file", size: s.isDirectory() ? 0 : s.size, modified: Math.floor(s.mtimeMs) });
+const statOf = (s: Stats): Stat => ({
+  kind: s.isDirectory() ? "dir" : "file",
+  size: s.isDirectory() ? 0 : s.size,
+  modified: Math.floor(s.mtimeMs),
+});
 
 const sameStat = (a: Stat, b: Stat) => a.kind === b.kind && a.size === b.size && a.modified === b.modified;
 /** The core's hash of a text: the first 128 bits of the SHA-256 of its UTF-8. */
@@ -130,7 +138,13 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
   }
 
   /** Writes `text` to a temporary file in `.tmp/` (never a link), flushed, and hands its path to `place`; the temporary file is gone afterwards. */
-  async function viaTemp<T>(op: string, path: string, target: string, text: string, place: (temp: string) => Promise<T>): Promise<T> {
+  async function viaTemp<T>(
+    op: string,
+    path: string,
+    target: string,
+    text: string,
+    place: (temp: string) => Promise<T>,
+  ): Promise<T> {
     await mkdir(dirname(target), { recursive: true });
     const tempDir = join(base, TEMP);
     await refuseLinks(op, path, TEMP);
@@ -158,7 +172,13 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
     } catch (e) {
       if (codeOf(e) === "EEXIST") return false;
       // No hard links here: check, then rename.
-      if (await lstat(target).then(() => true, () => false)) return false;
+      if (
+        await lstat(target).then(
+          () => true,
+          () => false,
+        )
+      )
+        return false;
       await rename(temp, target);
       return true;
     }
@@ -210,10 +230,14 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
       guard("list", path, async () => {
         try {
           const dir = await resolveInside("list", path);
-          const names = (await readdir(dir)).filter((name) => !(dir === base && (isReserved(name) || (visible && !visible.has(name)))));
+          const names = (await readdir(dir)).filter(
+            (name) => !(dir === base && (isReserved(name) || (visible && !visible.has(name)))),
+          );
           // What a link is, by lstat, the test the other operations refuse by (readdir's type would also call a
           // Windows placeholder, such as OneDrive's, a link). A link is not shown, nor an entry gone since readdir.
-          const entries = await Promise.all(names.map(async (name) => ({ name, s: await lstat(join(dir, name)).catch(() => null) })));
+          const entries = await Promise.all(
+            names.map(async (name) => ({ name, s: await lstat(join(dir, name)).catch(() => null) })),
+          );
           return entries
             .flatMap(({ name, s }): DirEntry[] => (s && !s.isSymbolicLink() ? [{ name, ...statOf(s) }] : []))
             .sort(byName);
@@ -231,14 +255,17 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
 export function createRecordFiles(root: string): RecordFiles {
   const { files, resolveInside, guard, viaTemp, placeIfAbsent } = createRoot(root, null);
   /** A read of a path spelt as a record path; any other is refused (a write is refused by `writeGuard` alike). */
-  const spelt = <T>(op: string, read: (path: string) => Promise<T>) => (path: string): Promise<T> =>
-    isRecordPath(path) ? read(path) : Promise.reject(new FilesError("UNSAFE", op, path));
+  const spelt =
+    <T>(op: string, read: (path: string) => Promise<T>) =>
+    (path: string): Promise<T> =>
+      isRecordPath(path) ? read(path) : Promise.reject(new FilesError("UNSAFE", op, path));
   /** Refuses a write the erasure rule forbids: one not spelt as a record path, any under `erased/`, and any into the folder of a Space with a marker. */
   const allowWrite = async (op: string, path: string) => {
     const g = writeGuard(path);
     if (g?.kind === "marker") throw new FilesError("DENIED", op, path);
     if (g?.kind === "unsafe") throw new FilesError("UNSAFE", op, path);
-    if (g?.kind === "space" && (await files.stat(markerPath(g.space))) !== null) throw new FilesError("ERASED", op, path);
+    if (g?.kind === "space" && (await files.stat(markerPath(g.space))) !== null)
+      throw new FilesError("ERASED", op, path);
   };
   return {
     readText: spelt("readText", files.readText),
@@ -267,7 +294,9 @@ export function createRecordFiles(root: string): RecordFiles {
             space,
           );
         } catch (e) {
-          throw e instanceof EraseRefused ? new FilesError(e.code, "eraseSpace", e.code === "INVALID" ? "(not a Space id)" : space) : e;
+          throw e instanceof EraseRefused
+            ? new FilesError(e.code, "eraseSpace", e.code === "INVALID" ? "(not a Space id)" : space)
+            : e;
         }
       }),
     writeText: (path: string, text: string, expect: Expect) =>
@@ -294,7 +323,10 @@ export function createRecordFiles(root: string): RecordFiles {
  * not reach); anything else is refused as DENIED.
  */
 export function createDeviceFiles(root: string, options: { visible?: readonly string[] } = {}): DeviceFiles {
-  const { base, files, resolveInside, guard, viaTemp } = createRoot(root, options.visible ? new Set(options.visible) : null);
+  const { base, files, resolveInside, guard, viaTemp } = createRoot(
+    root,
+    options.visible ? new Set(options.visible) : null,
+  );
   return {
     ...files,
     writeText: (path, text) =>

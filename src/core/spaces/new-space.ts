@@ -32,7 +32,8 @@ const COMPOSER = { ...BLANK, phase: "idle" } as const;
 export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, ...WRITE, open: false, goal: "", hasModel: null };
 
 /** A page's stage as it is now, apart from what else it shows. */
-const stageOf = (page: NewSpaceState): NewSpaceStage => (page.stage === "ask" ? { stage: "ask", question: page.question } : { stage: page.stage, question: null });
+const stageOf = (page: NewSpaceState): NewSpaceStage =>
+  page.stage === "ask" ? { stage: "ask", question: page.question } : { stage: page.stage, question: null };
 
 /** Areas as a draft shows them: `draft` keeps their keys apart from another draft's, so a streamed list keeps its places on screen. */
 const shownAreas = (draft: string, list: readonly { title: string; afterThis: string }[]): DraftArea[] =>
@@ -51,7 +52,9 @@ export interface NewSpaceWork {
    * Answers the question the page is asking, with one new request that keeps the learner's line as context: a choice (by its place in
    * the list), "keep" (the broad line mapped as it is), or other words. Like `startNewSpace` in what it returns; none of the three asks again.
    */
-  answerQuestion(answer: { choice: number } | { keep: true } | { words: string }): Promise<{ id: SpaceId; here: boolean } | null>;
+  answerQuestion(
+    answer: { choice: number } | { keep: true } | { words: string },
+  ): Promise<{ id: SpaceId; here: boolean } | null>;
   /** Ends the model's work and goes back to the composer with the words as they were; nothing is written. */
   stopDrafting(): void;
   /** From the failure page, back to the composer. */
@@ -71,7 +74,11 @@ interface NewSpaceDeps {
 }
 
 /** `ensureOverview` starts a Space's big picture once the Space, or its first areas, are written. */
-export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverview: (space: SpaceId) => Promise<void>): NewSpaceWork {
+export function createNewSpace(
+  store: WorkStore,
+  deps: NewSpaceDeps,
+  ensureOverview: (space: SpaceId) => Promise<void>,
+): NewSpaceWork {
   const { set, show } = store;
   let drafting: { stop(): void } | null = null;
   /** The lines that have been asked about: a line is asked about once, so a second go at it is mapped. */
@@ -88,23 +95,35 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
 
   async function checkModel(): Promise<void> {
     const mine = epoch;
-    const has = await deps.modelSettings.tiers().then((t) => t.standard !== null, () => false);
+    const has = await deps.modelSettings.tiers().then(
+      (t) => t.standard !== null,
+      () => false,
+    );
     if (mine === epoch && store.state().newSpace.open) form({ hasModel: has });
   }
 
   /** One request for a Space, and what the page shows meanwhile; the page asks a question, or the Space is saved. */
-  async function make(req: { goal: string; from: string | undefined; mayAsk: boolean }): Promise<{ id: SpaceId; here: boolean } | null> {
+  async function make(req: {
+    goal: string;
+    from: string | undefined;
+    mayAsk: boolean;
+  }): Promise<{ id: SpaceId; here: boolean } | null> {
     const { goal } = req;
     const record = deps.record();
     if (goal === "" || store.state().newSpace.stage === "sketch" || !record) return null;
     last = req;
     const mine = ++epoch;
     form({ ...BLANK, phase: "drafting", thoughts: "" }, SKETCH);
-    const draft = deps.drafting.spaceOrAsk(goal, { ...(req.from !== undefined ? { from: req.from } : {}), mayAsk: req.mayAsk }, (partial) => {
-      if (mine === epoch) form({ title: partial.title, areas: shownAreas(`d${mine}`, partial.areas) });
-    }, (thoughts) => {
-      if (mine === epoch) form({ thoughts });
-    });
+    const draft = deps.drafting.spaceOrAsk(
+      goal,
+      { ...(req.from !== undefined ? { from: req.from } : {}), mayAsk: req.mayAsk },
+      (partial) => {
+        if (mine === epoch) form({ title: partial.title, areas: shownAreas(`d${mine}`, partial.areas) });
+      },
+      (thoughts) => {
+        if (mine === epoch) form({ thoughts });
+      },
+    );
     drafting = draft;
     try {
       const reply = await draft.result;
@@ -117,23 +136,46 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
         return null;
       }
       const done = reply.draft;
-      form({ phase: "saving", title: done.title, icon: done.icon, areas: shownAreas(`d${mine}`, done.areas), hasModel: true });
+      form({
+        phase: "saving",
+        title: done.title,
+        icon: done.icon,
+        areas: shownAreas(`d${mine}`, done.areas),
+        hasModel: true,
+      });
       // One change writes the Space, its icon and its areas.
       // The model's hue, or else one of the least used by the learner's live Spaces: the colour is written with the Space.
-      const colour = done.hue !== null ? colourOfHue(done.hue) : newSpaceColour((await record.spaces()).filter((e) => e.status === "live").map((e) => e.colour), deps.random);
+      const colour =
+        done.hue !== null
+          ? colourOfHue(done.hue)
+          : newSpaceColour(
+              (await record.spaces()).filter((e) => e.status === "live").map((e) => e.colour),
+              deps.random,
+            );
       // Saved: the Space is the learner's whatever the listing after does. One that fails is said, and the Space is still landed on
       // and its big picture started (the sidebar lists it at the next read).
       const page = { ours: false, here: false };
-      const saved = await commit(() => record.createSpace({ title: done.title, colour, ...(done.icon ? { icon: done.icon } : {}), contexts: done.contexts, areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) }), deps.changed, {
-        follow: () => {
-          if (mine !== epoch) return null;
-          page.ours = true;
-          page.here = store.state().newSpace.open;
-          epoch++;
-          set({ newSpace: NO_NEW_SPACE });
-          return null;
+      const saved = await commit(
+        () =>
+          record.createSpace({
+            title: done.title,
+            colour,
+            ...(done.icon ? { icon: done.icon } : {}),
+            contexts: done.contexts,
+            areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })),
+          }),
+        deps.changed,
+        {
+          follow: () => {
+            if (mine !== epoch) return null;
+            page.ours = true;
+            page.here = store.state().newSpace.open;
+            epoch++;
+            set({ newSpace: NO_NEW_SPACE });
+            return null;
+          },
         },
-      });
+      );
       if ("refused" in saved) {
         if (mine === epoch) form({ phase: "idle", error: saved.refused }, FAILED);
         return null;
@@ -187,7 +229,9 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       if (f.stage !== "ask") return Promise.resolve(null);
       if ("choice" in answer) {
         const picked = f.question.choices[answer.choice];
-        return picked === undefined ? Promise.resolve(null) : make({ goal: picked, from: f.goal.trim(), mayAsk: false });
+        return picked === undefined
+          ? Promise.resolve(null)
+          : make({ goal: picked, from: f.goal.trim(), mayAsk: false });
       }
       if ("keep" in answer) return make({ goal: f.goal.trim(), from: undefined, mayAsk: false });
       const words = answer.words.trim();
@@ -207,26 +251,38 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       const space = record.space(spaceId);
       let areas: readonly DraftArea[] = [];
       let thoughts = "";
-      const drafted = () => show(job, { phase: "drafting", areas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
+      const drafted = () =>
+        show(job, { phase: "drafting", areas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
       drafted();
       try {
         const title = (await space.state()).title;
         // Asked only if not stopped while the Space was read.
         const draft = store.ask(job, () =>
-          deps.drafting.space(title, (partial) => {
-            areas = shownAreas(`r${spaceId}`, partial.areas);
-            drafted();
-          }, (said) => {
-            thoughts = said;
-            drafted();
-          }),
+          deps.drafting.space(
+            title,
+            (partial) => {
+              areas = shownAreas(`r${spaceId}`, partial.areas);
+              drafted();
+            },
+            (said) => {
+              thoughts = said;
+              drafted();
+            },
+          ),
         );
         if (!draft) return;
         const done = await draft.result;
         if (!store.live(job)) return; // ended by the learner or by the Space going
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });
         // One change, written only if the Space still has no areas (another window may have given it some while this drafted).
-        const saved = await commit(() => space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true, contexts: done.contexts }), deps.changed);
+        const saved = await commit(
+          () =>
+            space.addAreas(
+              done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })),
+              { ifEmpty: true, contexts: done.contexts },
+            ),
+          deps.changed,
+        );
         if ("refused" in saved) return show(job, { phase: "failed", areas: [], error: saved.refused });
         show(job, null);
         if (saved.warning !== null) set({ notice: saved.warning });

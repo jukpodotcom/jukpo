@@ -36,10 +36,12 @@ import type { KeyPointId } from "../ids";
 import type { AttemptAnswer, Grade, Mark } from "../types";
 
 /** The words a grader reads in an answer: what was typed, or the reason given with a pick; "" if there are none. */
-export const wordsOf = (answer: AttemptAnswer): string => ("text" in answer ? answer.text : "reason" in answer ? (answer.reason ?? "") : "");
+export const wordsOf = (answer: AttemptAnswer): string =>
+  "text" in answer ? answer.text : "reason" in answer ? (answer.reason ?? "") : "";
 
 /** Whether an answer has words a model is still to read: typed (or a pick's reason) and no model grade yet. Its outcome is pending, or none yet. */
-export const waitsForModel = (a: { readonly answer: AttemptAnswer; readonly grades: readonly Grade[] }): boolean => wordsOf(a.answer).trim() !== "" && !a.grades.some((g) => g.by.kind === "model");
+export const waitsForModel = (a: { readonly answer: AttemptAnswer; readonly grades: readonly Grade[] }): boolean =>
+  wordsOf(a.answer).trim() !== "" && !a.grades.some((g) => g.by.kind === "model");
 
 /** What `readAnswer` needs of an answer. */
 interface Answered {
@@ -76,7 +78,11 @@ const MIN_WORDS = 3;
 const MAX_QUOTE = 400;
 const MAX_TEXT = 20_000;
 
-const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const squash = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
 /** The least edits (insert, delete, substitute, swap two neighbours) turning `q` into some part of `w`. */
 function within(q: string, w: string, allowed: number): boolean {
@@ -151,7 +157,9 @@ export interface ModelReading {
  * what feedback shows.
  */
 export function modelReading(a: Pick<Answered, "answer" | "grades">, point: KeyPointId): ModelReading | null {
-  const grade = a.grades.findLast((g) => g.by.kind === "model" && g.points[point] !== undefined && g.points[point].mark !== "untested");
+  const grade = a.grades.findLast(
+    (g) => g.by.kind === "model" && g.points[point] !== undefined && g.points[point].mark !== "untested",
+  );
   const p = grade?.points[point];
   if (!grade || !p || p.mark === "untested") return null;
   const quoteOk = p.quote !== undefined && p.quote !== "" && quotedIn(grade, point, wordsOf(a.answer), p.quote);
@@ -166,8 +174,12 @@ export function modelReading(a: Pick<Answered, "answer" | "grades">, point: KeyP
 export function disputable(a: Answered, point: KeyPointId): boolean {
   const reading = modelReading(a, point);
   if (a.disputed || !reading) return false;
-  const learner = a.grades.findLast((g) => g.by.kind === "learner" && g.points[point] !== undefined && g.points[point].mark !== "untested")?.points[point]?.mark;
-  return learner === undefined || learner === "untested" ? !succeeded(reading.mark) : classOf(learner) !== classOf(reading.mark);
+  const learner = a.grades.findLast(
+    (g) => g.by.kind === "learner" && g.points[point] !== undefined && g.points[point].mark !== "untested",
+  )?.points[point]?.mark;
+  return learner === undefined || learner === "untested"
+    ? !succeeded(reading.mark)
+    : classOf(learner) !== classOf(reading.mark);
 }
 
 /** What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out. */
@@ -197,17 +209,27 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
       // A choice that also gave a reason: the pick is checked by code, but a right pick with no reason for it was a guess, so it is not settled until
       // the grader has read the reason (which can only lower it). Till then it is pending: its timing is the pick's, so the point is scheduled, but it
       // counts toward no level. With no grader ever, the pick stands for timing and is never confirmed.
-      if (reasoned && model === null && !modelSilent) return { mark: code, confirmed: false, pending: true, timing: code, error };
+      if (reasoned && model === null && !modelSilent)
+        return { mark: code, confirmed: false, pending: true, timing: code, error };
       const mark = reasoned && model !== null ? lower(code, model) : code;
       return { mark, confirmed: true, pending: false, timing: mark, error };
     }
     if (learner !== null && model !== null) {
       const low = lower(learner, model);
-      return { mark: low, confirmed: classOf(learner) === classOf(model), pending: false, timing: a.disputed ? learner : low, error };
+      return {
+        mark: low,
+        confirmed: classOf(learner) === classOf(model),
+        pending: false,
+        timing: a.disputed ? learner : low,
+        error,
+      };
     }
     // Graded by the model first, with no mark of the learner's: the model's stands, unless the learner disputed it, which
     // settles nothing and times the point by their claim that they said it.
-    if (model !== null && learner === null) return a.disputed ? { mark: model, confirmed: false, pending: false, timing: "gotIt", error } : { mark: model, confirmed: true, pending: false, timing: model, error };
+    if (model !== null && learner === null)
+      return a.disputed
+        ? { mark: model, confirmed: false, pending: false, timing: "gotIt", error }
+        : { mark: model, confirmed: true, pending: false, timing: model, error };
     const only = learner ?? model;
     if (only === null) return null;
     return { mark: only, confirmed: false, pending: model === null && !modelSilent, timing: only, error };

@@ -83,7 +83,11 @@ export interface Tutor {
  * `contextOf` reads what the idea has for the tutor (see context.ts); null if the idea is gone. `now` is the clock, in
  * milliseconds; the thinking is timed by it and by nothing of the window's.
  */
-export function createTutor(models: Asking, contextOf: (space: SpaceId, idea: IdeaId) => Promise<TutorContext | null>, now: () => number): Tutor {
+export function createTutor(
+  models: Asking,
+  contextOf: (space: SpaceId, idea: IdeaId) => Promise<TutorContext | null>,
+  now: () => number,
+): Tutor {
   let current: TutorState | null = null;
   let stopCurrent: (() => void) | null = null;
   let turn = 0;
@@ -93,7 +97,13 @@ export function createTutor(models: Asking, contextOf: (space: SpaceId, idea: Id
     for (const l of listeners) l();
   };
 
-  async function run(space: SpaceId, idea: IdeaId, kind: TutorState["kind"], question: string | null, passage: string | null = null): Promise<void> {
+  async function run(
+    space: SpaceId,
+    idea: IdeaId,
+    kind: TutorState["kind"],
+    question: string | null,
+    passage: string | null = null,
+  ): Promise<void> {
     stopCurrent?.();
     const mine = ++turn;
     const alive = () => turn === mine;
@@ -106,7 +116,8 @@ export function createTutor(models: Asking, contextOf: (space: SpaceId, idea: Id
     let began = 0;
     /** The thinking is over: time it once, if there was any. */
     const thinkingOver = (): void => {
-      if (thoughts !== undefined && thought === undefined) thought = { seconds: Math.max(1, Math.round((now() - began) / 1000)) };
+      if (thoughts !== undefined && thought === undefined)
+        thought = { seconds: Math.max(1, Math.round((now() - began) / 1000)) };
     };
     const mind = () => ({ ...(thoughts !== undefined && { thoughts }), ...(thought && { thought }) });
     const done = (written: string): void => {

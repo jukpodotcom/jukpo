@@ -38,7 +38,9 @@ function hex(css: string): string {
 /** The colours of a chart's series, slices and sections: the app's accents, then hues of the Space ring at the theme's lightness and chroma, so they read on Graphite and Paper alike. */
 function series(): string[] {
   const accents = ["sage", "peach", "amber"].map((n) => hex(token(n)));
-  const ring = [215, 275, 335, 175, 25, 120, 245, 305].map((deg) => hex(`oklch(${token("hue-l")} ${token("hue-c")} ${deg})`));
+  const ring = [215, 275, 335, 175, 25, 120, 245, 305].map((deg) =>
+    hex(`oklch(${token("hue-l")} ${token("hue-c")} ${deg})`),
+  );
   return [...accents, ...ring];
 }
 
@@ -178,12 +180,52 @@ async function draw(source: string): Promise<string> {
     pie: { useMaxWidth: true },
     timeline: { useMaxWidth: true, leftMargin: 10, padding: 10 },
     mindmap: { useMaxWidth: true },
-    quadrantChart: { useMaxWidth: true, chartWidth: 460, chartHeight: 340, titleFontSize: 14, quadrantLabelFontSize: 12, pointLabelFontSize: 12, xAxisLabelFontSize: 12, yAxisLabelFontSize: 12 },
-    xyChart: { useMaxWidth: true, width: 560, height: 300, titleFontSize: 14, xAxis: { labelFontSize: 12, titleFontSize: 12 }, yAxis: { labelFontSize: 12, titleFontSize: 12 } },
+    quadrantChart: {
+      useMaxWidth: true,
+      chartWidth: 460,
+      chartHeight: 340,
+      titleFontSize: 14,
+      quadrantLabelFontSize: 12,
+      pointLabelFontSize: 12,
+      xAxisLabelFontSize: 12,
+      yAxisLabelFontSize: 12,
+    },
+    xyChart: {
+      useMaxWidth: true,
+      width: 560,
+      height: 300,
+      titleFontSize: 14,
+      xAxis: { labelFontSize: 12, titleFontSize: 12 },
+      yAxis: { labelFontSize: 12, titleFontSize: 12 },
+    },
     maxTextSize: 5000,
     maxEdges: 100,
     // What a diagram's own directives may not change.
-    secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels", "flowchart", "class", "sequence", "state", "pie", "timeline", "mindmap", "quadrantChart", "xyChart", "themeCSS", "themeVariables", "fontFamily", "look", "layout", "theme", "dompurifyConfig"],
+    secure: [
+      "secure",
+      "securityLevel",
+      "startOnLoad",
+      "maxTextSize",
+      "suppressErrorRendering",
+      "maxEdges",
+      "htmlLabels",
+      "flowchart",
+      "class",
+      "sequence",
+      "state",
+      "pie",
+      "timeline",
+      "mindmap",
+      "quadrantChart",
+      "xyChart",
+      "themeCSS",
+      "themeVariables",
+      "fontFamily",
+      "look",
+      "layout",
+      "theme",
+      "dompurifyConfig",
+    ],
   });
   const clean = cleanDiagram(source);
   await m.parse(clean);
@@ -206,7 +248,9 @@ export function drawDiagram(source: string): Promise<string> {
           stuck = true;
           no(new Error("too slow"));
         }, TIME_LIMIT_MS);
-        draw(source).then(done, no).finally(() => clearTimeout(timer));
+        draw(source)
+          .then(done, no)
+          .finally(() => clearTimeout(timer));
       }),
   );
   turn = run.catch(() => undefined);

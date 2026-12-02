@@ -20,27 +20,39 @@ export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
   const text = useWorkspace().notes.readsHint();
   if (!mode) return null;
   return mode === "line" ? (
-    <p data-testid="reads-hint" className="text-small text-faint">{text}</p>
+    <p data-testid="reads-hint" className="text-small text-faint">
+      {text}
+    </p>
   ) : (
-    <span data-testid="reads-hint" title={text} className="inline-flex w-fit items-center gap-1 text-small text-faint"><Clock className="size-3.5" aria-label={text} /></span>
+    <span data-testid="reads-hint" title={text} className="inline-flex w-fit items-center gap-1 text-small text-faint">
+      <Clock className="size-3.5" aria-label={text} />
+    </span>
   );
 }
 
 /** The highlights made on one card of one lesson. */
-export const marksOn = (all: IdeaView["highlights"], lesson: string, card: string) => all.filter((h) => h.lesson === lesson && h.card === card);
+export const marksOn = (all: IdeaView["highlights"], lesson: string, card: string) =>
+  all.filter((h) => h.lesson === lesson && h.card === card);
 
 /** The first guess, pinned above the cards and Explain it; folded once feedback takes over so it remains context, not a competing answer. */
 export function PinnedGuess({ guess, folded = false }: { guess: string; folded?: boolean }) {
   if (!guess.trim()) return null;
   if (folded)
     return (
-      <details data-testid="guess-pin" className="rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft">
+      <details
+        data-testid="guess-pin"
+        className="rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft"
+      >
         <summary className="cursor-pointer select-none text-faint">{GUESS.folded}</summary>
         <p className="pt-2">{guess}</p>
       </details>
     );
   return (
-    <p data-testid="guess-pin" title={guess} className="flex items-baseline gap-2 truncate rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft">
+    <p
+      data-testid="guess-pin"
+      title={guess}
+      className="flex items-baseline gap-2 truncate rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft"
+    >
       <span className="shrink-0 text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.label}</span>
       <span className="truncate">{guess}</span>
     </p>
@@ -51,7 +63,13 @@ export function PinnedGuess({ guess, folded = false }: { guess: string; folded?:
 export function Waiting({ what, hint, clock }: { what: string; hint?: string; clock?: boolean }) {
   return (
     <div role="status" className="flex flex-col gap-0.5">
-      <p className="flex items-center gap-2 text-body font-medium text-ink"><WorkMark /> <span data-testid="wait-what"><Shimmer>{what}</Shimmer>{clock && <Elapsed />}</span></p>
+      <p className="flex items-center gap-2 text-body font-medium text-ink">
+        <WorkMark />{" "}
+        <span data-testid="wait-what">
+          <Shimmer>{what}</Shimmer>
+          {clock && <Elapsed />}
+        </span>
+      </p>
       {hint && <p className="pl-5.5 text-small text-faint">{hint}</p>}
     </div>
   );
@@ -80,5 +98,9 @@ export function useWaysOut(): { readonly inSitting: boolean; toHead(): void; toS
 /** The way out at a step's foot: back to the idea's head, or, in a sitting, stopping it for now. */
 export function Leave() {
   const out = useWaysOut();
-  return <Button variant="quiet" onClick={out.toHead}>{out.inSitting ? "Stop for now" : "Back to this idea"}</Button>;
+  return (
+    <Button variant="quiet" onClick={out.toHead}>
+      {out.inSitting ? "Stop for now" : "Back to this idea"}
+    </Button>
+  );
 }

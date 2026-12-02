@@ -9,7 +9,9 @@ test("a typed answer is sent, self-marked and shown with the model's late grade,
     await win.getByRole("button", { name: "Typed harness" }).click();
     const submit = win.getByRole("button", { name: "Submit answer" });
     await expect(submit).toBeDisabled();
-    await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
+    await win
+      .getByRole("textbox", { name: "Your answer" })
+      .fill("Only the keys between the new node and the one before it move, and they go to the new node.");
     await win.keyboard.press("ControlOrMeta+Enter");
 
     // Their own answer and a good one are side by side; nothing is ticked, so every point reads Not yet.
@@ -59,7 +61,9 @@ test("a typed answer is sent, self-marked and shown with the model's late grade,
     await win.getByRole("button", { name: "Model disagrees" }).click();
     await expect(feedback.getByTestId("point-missing").first()).toContainText("Missing:");
     await expect(feedback.getByTestId("point-tip")).toHaveCount(0);
-    await expect(feedback.getByTestId("differs").first()).toContainText(/You said .+; the grader read Not yet \u2014 the lower counts\./);
+    await expect(feedback.getByTestId("differs").first()).toContainText(
+      /You said .+; the grader read Not yet \u2014 the lower counts\./,
+    );
     await expect(feedback.getByText(/look at this again soon/).first()).toBeVisible();
     await expect(feedback.getByTestId("reteach")).toHaveCount(1);
     await expect(feedback.getByTestId("reteach").locator("details")).not.toHaveAttribute("open");

@@ -12,7 +12,11 @@ test("a second launch for the same user does not start: it exits, and the first 
     const win = await app.firstWindow();
     await windowUp(win);
     // The process is started here, so it is this test's to wait for and, if it hangs, to stop.
-    const second = spawn(electronPath, [".", `--user-data-dir=${userData}`, ...(process.env["CI"] ? ["--no-sandbox"] : [])], { env: { ...process.env, JUKPO_HOME: home }, stdio: "ignore" });
+    const second = spawn(
+      electronPath,
+      [".", `--user-data-dir=${userData}`, ...(process.env["CI"] ? ["--no-sandbox"] : [])],
+      { env: { ...process.env, JUKPO_HOME: home }, stdio: "ignore" },
+    );
     const exited = await new Promise<number | null>((resolve) => {
       const timer = setTimeout(() => {
         second.kill();

@@ -14,10 +14,12 @@ import { parseAppearance, windowFrame } from "../../core/device/appearance";
 import type { Platform } from "../../core/port";
 
 /** The operating system as the core names it. */
-export const platformOf = (nodePlatform: string): Platform => (nodePlatform === "darwin" ? "macos" : nodePlatform === "win32" ? "windows" : "linux");
+export const platformOf = (nodePlatform: string): Platform =>
+  nodePlatform === "darwin" ? "macos" : nodePlatform === "win32" ? "windows" : "linux";
 
 /** The frame to make the window with, from the device's appearance file's text (null if there is none). */
-export const frameFor = (nodePlatform: string, appearanceText: string | null): "system" | "own" => windowFrame(platformOf(nodePlatform), parseAppearance(appearanceText).windowButtons);
+export const frameFor = (nodePlatform: string, appearanceText: string | null): "system" | "own" =>
+  windowFrame(platformOf(nodePlatform), parseAppearance(appearanceText).windowButtons);
 
 /** What a window must be able to do for the buttons; Electron's BrowserWindow does. */
 export interface ControlledWindow {

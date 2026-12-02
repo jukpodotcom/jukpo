@@ -29,7 +29,15 @@ function card(text: string, marks: { id: string; quote: string; place?: Highligh
   document.body.append(host);
   const root = createRoot(host);
   mounted.push(root);
-  act(() => root.render(createElement("div", highlightable("c1", 1), createElement(Prose, { text, marks: marks.map((m) => ({ ...m, noted: false })) }))));
+  act(() =>
+    root.render(
+      createElement(
+        "div",
+        highlightable("c1", 1),
+        createElement(Prose, { text, marks: marks.map((m) => ({ ...m, noted: false })) }),
+      ),
+    ),
+  );
   return host;
 }
 
@@ -93,7 +101,8 @@ function drawnAt(host: Element): number {
 
 describe("a highlight's place", () => {
   it("a kept one is drawn at the appearance it was made on", () => {
-    for (const { nth, place } of KEPT) expect(drawnAt(card(TEXT, [{ id: "h", quote: "the ring", place }])), `appearance ${nth}`).toBe(nth);
+    for (const { nth, place } of KEPT)
+      expect(drawnAt(card(TEXT, [{ id: "h", quote: "the ring", place }])), `appearance ${nth}`).toBe(nth);
   });
 
   it("is taken from the leaves Prose draws in: each appearance selected is the one drawn, and counted as before", () => {

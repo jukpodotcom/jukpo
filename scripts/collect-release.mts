@@ -13,15 +13,28 @@ import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 
 const WANTED = /\.(AppImage|deb|dmg|zip|exe|blockmap)$|^latest(-[a-z]+)?\.yml$/;
-const REQUIRED = [/^latest\.yml$/, /^latest-mac\.yml$/, /^latest-linux\.yml$/, /\.AppImage$/, /\.deb$/, /\.dmg$/, /\.zip$/, /\.exe$/];
+const REQUIRED = [
+  /^latest\.yml$/,
+  /^latest-mac\.yml$/,
+  /^latest-linux\.yml$/,
+  /\.AppImage$/,
+  /\.deb$/,
+  /\.dmg$/,
+  /\.zip$/,
+  /\.exe$/,
+];
 
 function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+  );
 }
 
 /** The files to attach (paths under `dir`); throws naming what is missing or named twice. */
 export function releaseFiles(dir: string): string[] {
-  const files = walk(dir).filter((f) => WANTED.test(basename(f))).sort();
+  const files = walk(dir)
+    .filter((f) => WANTED.test(basename(f)))
+    .sort();
   const names = files.map((f) => basename(f));
   const missing = REQUIRED.filter((r) => !names.some((n) => r.test(n))).map(String);
   if (missing.length > 0) throw new Error(`the release would be missing files matching: ${missing.join(", ")}`);

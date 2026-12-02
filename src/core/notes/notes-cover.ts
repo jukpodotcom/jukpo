@@ -27,7 +27,8 @@ export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: Sit
   if (page === "sitting") {
     if (!sitting) return null;
     // The sitting's own question is the study session's practice step; before it arrives the question is already on its way.
-    if (sitting.step.kind === "question" || sitting.step.kind === "reask" || sitting.step.kind === "practice") return fromStep(study) ?? "sitting";
+    if (sitting.step.kind === "question" || sitting.step.kind === "reask" || sitting.step.kind === "practice")
+      return fromStep(study) ?? "sitting";
     // Its lesson is the idea page's steps (an Explain it in it, and the quick questions after it, are questions); everything else about a sitting is not a question.
     return sitting.step.kind === "lesson" ? fromStep(study) : null;
   }
@@ -37,7 +38,10 @@ export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: Sit
 function fromStep(study: IdeaSession | null): string | null {
   const step = study?.step;
   if (!study || !step) return null;
-  const of = (ask: { readonly question: { readonly id: string }; readonly stage: string } | null, name: string): string | null => (ask ? (ask.stage === "answered" ? null : `${name}:${ask.question.id}`) : name);
+  const of = (
+    ask: { readonly question: { readonly id: string }; readonly stage: string } | null,
+    name: string,
+  ): string | null => (ask ? (ask.stage === "answered" ? null : `${name}:${ask.question.id}`) : name);
   switch (step.kind) {
     case "explain":
       return of(step.ask, "explain");
@@ -61,4 +65,5 @@ function fromStep(study: IdeaSession | null): string | null {
  * Show notes makes (the notebook's `touch`), so it is uncovered by the reading itself and covers again only when the window
  * has passed and the idea is still due. Everything that shows a note's words (its row, a search match, a highlight) asks this.
  */
-export const dueCover = (card: Pick<NoteCard, "kind" | "ready">, readLately: boolean): boolean => card.kind === "idea" && card.ready && !readLately;
+export const dueCover = (card: Pick<NoteCard, "kind" | "ready">, readLately: boolean): boolean =>
+  card.kind === "idea" && card.ready && !readLately;

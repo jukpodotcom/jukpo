@@ -34,7 +34,9 @@ export function optionClass(state: OptionState, interactive = true): string {
     state === "wrong" && "border-danger bg-[color-mix(in_srgb,var(--danger)_7%,transparent)] text-ink",
     state === "missed" && "border-dashed border-sage-ink text-ink",
     state === "none" && "border-line text-faint",
-    interactive && !answered(state) ? "cursor-pointer hover:bg-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]" : "cursor-default",
+    interactive && !answered(state)
+      ? "cursor-pointer hover:bg-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]"
+      : "cursor-default",
   );
 }
 
@@ -44,7 +46,19 @@ const TONE: Partial<Record<OptionState, Tone>> = { right: "right", wrong: "wrong
  * The inside of a row: the indicator (or, once answered, the verdict's icon), the text with the misconception
  * under it, and the word at the right. `tag` is that word; `said` is what a screen reader hears after it.
  */
-export function OptionContent({ state, indicator, children, feedback, tag }: { state: OptionState; indicator: ReactNode; children: ReactNode; feedback?: string | null; tag?: string | null }) {
+export function OptionContent({
+  state,
+  indicator,
+  children,
+  feedback,
+  tag,
+}: {
+  state: OptionState;
+  indicator: ReactNode;
+  children: ReactNode;
+  feedback?: string | null;
+  tag?: string | null;
+}) {
   const tone = TONE[state];
   return (
     <>
@@ -53,10 +67,17 @@ export function OptionContent({ state, indicator, children, feedback, tag }: { s
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span>{children}</span>
-        {feedback && <span data-testid="option-feedback" className="text-small text-soft">{feedback}</span>}
+        {feedback && (
+          <span data-testid="option-feedback" className="text-small text-soft">
+            {feedback}
+          </span>
+        )}
       </span>
       {tag && (
-        <span className="shrink-0 pt-px text-tiny font-medium leading-5" style={{ color: tone ? TONE_COLOUR[tone] : undefined }}>
+        <span
+          className="shrink-0 pt-px text-tiny font-medium leading-5"
+          style={{ color: tone ? TONE_COLOUR[tone] : undefined }}
+        >
           {tag}
           {tone && <span className="sr-only">{tone === "right" ? ANSWERED.saidRight : ANSWERED.saidWrong}</span>}
         </span>
@@ -67,14 +88,29 @@ export function OptionContent({ state, indicator, children, feedback, tag }: { s
 
 /** The radio of a choice: a ring, with a dot once picked. */
 export function Radio({ on }: { on: boolean }) {
-  return <span className={cx("flex size-3.5 items-center justify-center rounded-full border", on ? "border-ink" : "border-edge")}>{on && <span className="size-1.5 rounded-full bg-ink" />}</span>;
+  return (
+    <span
+      className={cx("flex size-3.5 items-center justify-center rounded-full border", on ? "border-ink" : "border-edge")}
+    >
+      {on && <span className="size-1.5 rounded-full bg-ink" />}
+    </span>
+  );
 }
 
 /** The tick box of a spot: a rounded square, with a tick once picked. */
 export function TickBox({ on }: { on: boolean }) {
   return (
-    <span className={cx("flex size-3.5 items-center justify-center rounded-[3px] border", on ? "border-ink bg-ink text-card" : "border-edge")}>
-      {on && <svg viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M2 5.2 4.1 7.2 8 3" /></svg>}
+    <span
+      className={cx(
+        "flex size-3.5 items-center justify-center rounded-[3px] border",
+        on ? "border-ink bg-ink text-card" : "border-edge",
+      )}
+    >
+      {on && (
+        <svg viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth={1.8}>
+          <path d="M2 5.2 4.1 7.2 8 3" />
+        </svg>
+      )}
     </span>
   );
 }

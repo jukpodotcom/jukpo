@@ -42,7 +42,11 @@ const PER_IDEA = 3;
 const MIN_SCORE = 1.5;
 const MIN_SHARED = 2;
 
-const STOP = new Set("the and for with that this from into are was were not but can how why what when who which their there than then them they have has had its you your our out use used using one two all any may more most each also about over under between within without such only just like very many much some other these those been being does did done will would should could able make makes made want need needs per via vs".split(" "));
+const STOP = new Set(
+  "the and for with that this from into are was were not but can how why what when who which their there than then them they have has had its you your our out use used using one two all any may more most each also about over under between within without such only just like very many much some other these those been being does did done will would should could able make makes made want need needs per via vs".split(
+    " ",
+  ),
+);
 
 /** The words of a text: lower case, at least 3 letters, without the commonest words, a plural as its singular. */
 export function wordsOf(text: string): Set<string> {
@@ -54,20 +58,39 @@ export function wordsOf(text: string): Set<string> {
   return out;
 }
 
-export function shortlist(state: SpaceState, opened: AreaId, others: readonly SpaceState[], bridges: readonly BridgeView[]): Candidate[] {
+export function shortlist(
+  state: SpaceState,
+  opened: AreaId,
+  others: readonly SpaceState[],
+  bridges: readonly BridgeView[],
+): Candidate[] {
   const refsOf = (s: SpaceState): IdeaRef[] =>
-    s.areas.flatMap((area) => area.ideas.map((idea) => ({ id: idea.id, title: idea.title, area: area.title, areaId: area.id, space: s.id, spaceTitle: s.title, afterThis: idea.afterThis, keyPoints: idea.keyPoints.map((k) => k.text) })));
+    s.areas.flatMap((area) =>
+      area.ideas.map((idea) => ({
+        id: idea.id,
+        title: idea.title,
+        area: area.title,
+        areaId: area.id,
+        space: s.id,
+        spaceTitle: s.title,
+        afterThis: idea.afterThis,
+        keyPoints: idea.keyPoints.map((k) => k.text),
+      })),
+    );
   const fresh = refsOf(state).filter((r) => r.areaId === opened);
   const elsewhere = others.filter((s) => s.id !== state.id && s.status === "live").flatMap(refsOf);
   const refs = [...fresh, ...elsewhere];
-  const words = new Map<IdeaId, Set<string>>(refs.map((r) => [r.id, wordsOf([r.title, r.title, r.afterThis, ...r.keyPoints].join(" "))]));
+  const words = new Map<IdeaId, Set<string>>(
+    refs.map((r) => [r.id, wordsOf([r.title, r.title, r.afterThis, ...r.keyPoints].join(" "))]),
+  );
   // A word every idea has says nothing; a rare one says a lot.
   const spread = new Map<string, number>();
   for (const set of words.values()) for (const w of set) spread.set(w, (spread.get(w) ?? 0) + 1);
   const weight = (w: string) => Math.log(1 + refs.length / (spread.get(w) ?? 1));
 
   const buildsOn = new Set<string>();
-  for (const area of state.areas) for (const idea of area.ideas) for (const on of idea.buildsOnElsewhere) buildsOn.add(pairKey(idea.id, on));
+  for (const area of state.areas)
+    for (const idea of area.ideas) for (const on of idea.buildsOnElsewhere) buildsOn.add(pairKey(idea.id, on));
   const taken = new Set(bridges.map((b) => pairKey(b.ends[0], b.ends[1])));
 
   const found: Candidate[] = [];

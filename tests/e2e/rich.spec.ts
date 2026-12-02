@@ -54,16 +54,21 @@ test("every kind of diagram the prompts offer is drawn", async () => {
     "stateDiagram\n  [*] --> A\n  A --> B",
   ];
   await run(kinds[0]!, async (win) => {
-    await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: patiently(15_000) });
+    await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({
+      timeout: patiently(15_000),
+    });
   });
   for (const kind of kinds.slice(1)) {
     await run(kind, async (win) => {
-      await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: patiently(15_000) });
+      await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({
+        timeout: patiently(15_000),
+      });
     });
   }
 });
 
-const SVG = (win: import("@playwright/test").Page) => win.getByTestId("card-text").getByTestId("diagram").locator("svg");
+const SVG = (win: import("@playwright/test").Page) =>
+  win.getByTestId("card-text").getByTestId("diagram").locator("svg");
 
 test("a lesson's \\ce equations and \\pu quantities are drawn as chemistry, in both themes", async () => {
   await run(FLOW, async (win) => {
@@ -75,7 +80,13 @@ test("a lesson's \\ce equations and \\pu quantities are drawn as chemistry, in b
 });
 
 test("each added kind of diagram is drawn, with text and in the card's width", async () => {
-  const text = { xychart: "Rate by temperature", pie: "Nitrogen", timeline: "Rutherford", mindmap: "Mitochondria", quadrant: "Do now" } as const;
+  const text = {
+    xychart: "Rate by temperature",
+    pie: "Nitrogen",
+    timeline: "Rutherford",
+    mindmap: "Mitochondria",
+    quadrant: "Do now",
+  } as const;
   for (const [kind, source] of Object.entries(NEW_KINDS) as [keyof typeof NEW_KINDS, string][]) {
     await run(source, async (win) => {
       await expect(SVG(win)).toBeVisible({ timeout: patiently(15_000) });
@@ -90,10 +101,18 @@ test("each added kind of diagram is drawn, with text and in the card's width", a
 
 test("an added kind that does not parse shows its source, quietly, and the card goes on", async () => {
   test.slow(); // several diagrams are drawn in a row, which a shared CI machine takes longer over
-  const broken = ["xychart-beta\n  x-axis [a, b\n  bar [1,", "pie\n  \"a\" : words", "timeline\n  : :", "quadrantChart\n  x-axis", "mindmap\n"];
+  const broken = [
+    "xychart-beta\n  x-axis [a, b\n  bar [1,",
+    'pie\n  "a" : words',
+    "timeline\n  : :",
+    "quadrantChart\n  x-axis",
+    "mindmap\n",
+  ];
   for (const source of broken) {
     await run(source, async (win) => {
-      await expect(win.getByTestId("card-text").getByTestId("diagram-failed")).toBeVisible({ timeout: patiently(15_000) });
+      await expect(win.getByTestId("card-text").getByTestId("diagram-failed")).toBeVisible({
+        timeout: patiently(15_000),
+      });
       await expect(win.getByTestId("card-text").locator("table")).toBeVisible();
     });
   }
@@ -111,10 +130,19 @@ test("injection in the added kinds draws nothing that acts: handlers, links, con
     await run(source, async (win) => {
       const text = win.getByTestId("card-text");
       // Drawn or shown as source: either way nothing runs, loads or links.
-      await expect(text.getByTestId("diagram").or(text.getByTestId("diagram-failed"))).toBeVisible({ timeout: patiently(15_000) });
+      await expect(text.getByTestId("diagram").or(text.getByTestId("diagram-failed"))).toBeVisible({
+        timeout: patiently(15_000),
+      });
       expect(await win.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
       const drawn = text.getByTestId("diagram");
-      if (await drawn.count()) expect(await drawn.locator("a, img, script, foreignObject, image, [onerror], [onclick], [onmouseover], [href]:not([href^='#'])").count()).toBe(0);
+      if (await drawn.count())
+        expect(
+          await drawn
+            .locator(
+              "a, img, script, foreignObject, image, [onerror], [onclick], [onmouseover], [href]:not([href^='#'])",
+            )
+            .count(),
+        ).toBe(0);
       expect(await text.locator("script, img, a, iframe, [onerror]").count()).toBe(0);
     });
   }

@@ -70,7 +70,12 @@ describe("the rules", () => {
   });
 
   it("the check and bank sizes apply as whole pairs, or fall back", () => {
-    expect(parseRules('{"checkWeight": 2, "checksPerPoint": [1, 2], "bankRange": [4, 6]}')).toEqual({ ...DEFAULT_RULES, checkWeight: 2, checksPerPoint: [1, 2], bankRange: [4, 6] });
+    expect(parseRules('{"checkWeight": 2, "checksPerPoint": [1, 2], "bankRange": [4, 6]}')).toEqual({
+      ...DEFAULT_RULES,
+      checkWeight: 2,
+      checksPerPoint: [1, 2],
+      bankRange: [4, 6],
+    });
     for (const bad of ['"x"', "[1]", "[1, 2, 3]", "[0, 2]", "[3, 2]", "[1.5, 2]", '[1, "2"]']) {
       expect(parseRules(`{"checksPerPoint": ${bad}, "bankRange": ${bad}}`)).toEqual(DEFAULT_RULES);
     }
@@ -96,7 +101,11 @@ describe("the rules", () => {
   });
 
   it("the later keys apply one by one and fall back on their own", () => {
-    expect(parseRules('{"learnedSuccesses": 4, "dropMisses": 0, "holdingGapIndex": 4, "reviewBlock": 8, "partlyRevisit": 0}')).toEqual({
+    expect(
+      parseRules(
+        '{"learnedSuccesses": 4, "dropMisses": 0, "holdingGapIndex": 4, "reviewBlock": 8, "partlyRevisit": 0}',
+      ),
+    ).toEqual({
       ...DEFAULT_RULES,
       learnedSuccesses: 4,
       holdingGapIndex: 4,
@@ -106,14 +115,24 @@ describe("the rules", () => {
     // The lesson offer after misses in a row reads its old name ("stopAfterMisses") too; the new name wins.
     expect(parseRules('{"stopAfterMisses": 3}').lessonOfferMisses).toBe(3);
     expect(parseRules('{"stopAfterMisses": 3, "lessonOfferMisses": 4}').lessonOfferMisses).toBe(4);
-    expect(parseRules('{"holdingDays": 0, "holdingSpanDays": 30}')).toMatchObject({ holdingDays: 5, holdingSpanDays: 30 });
+    expect(parseRules('{"holdingDays": 0, "holdingSpanDays": 30}')).toMatchObject({
+      holdingDays: 5,
+      holdingSpanDays: 30,
+    });
     expect(parseRules('{"answerMaxChars": 500}').answerMaxChars).toBe(500);
     expect(parseRules('{"answerMaxChars": 0}').answerMaxChars).toBe(4000);
-    expect(parseRules('{"gradeBatch": 2.5, "retireDisputes": "2", "notesHintShows": 0}')).toEqual({ ...DEFAULT_RULES, notesHintShows: 0 });
+    expect(parseRules('{"gradeBatch": 2.5, "retireDisputes": "2", "notesHintShows": 0}')).toEqual({
+      ...DEFAULT_RULES,
+      notesHintShows: 0,
+    });
   });
 
   it("a cold window or a retry of no length is not usable: the defaults stay", () => {
     expect(parseRules('{"coldWindowHours": 0, "retryDays": 0}')).toEqual(DEFAULT_RULES);
-    expect(parseRules('{"coldWindowHours": 8, "retryDays": 0.5}')).toEqual({ ...DEFAULT_RULES, coldWindowHours: 8, retryDays: 0.5 });
+    expect(parseRules('{"coldWindowHours": 8, "retryDays": 0.5}')).toEqual({
+      ...DEFAULT_RULES,
+      coldWindowHours: 8,
+      retryDays: 0.5,
+    });
   });
 });

@@ -16,13 +16,24 @@ export function Start({ space }: { space: SpaceId }) {
   const ws = useWorkspace();
   const revision = useSnapshot().revision;
   // What Start offers in this Space (undefined until read), asked again when the record is read again.
-  const [read] = useAsync(() => ws.sittings.chosen(space).then((chosen) => ({ chosen })), [ws, revision], { key: space });
+  const [read] = useAsync(() => ws.sittings.chosen(space).then((chosen) => ({ chosen })), [ws, revision], {
+    key: space,
+  });
   const chosen: Chosen | null | undefined = read?.chosen;
 
   // The row keeps its place while what it offers is read, so the page under it (and a scroll being
   // restored) does not jump when it arrives; it goes only once the Space is known to have nothing to do.
   // It is the same three lines (eyebrow, sentence, buttons) as the real row, so it is the same height.
-  if (chosen === undefined) return <div aria-hidden data-testid="start-placeholder" className={`invisible ${ROW}`}><p className="text-eyebrow">&nbsp;</p><p className="text-body">&nbsp;</p><div className="mt-3"><Button>&nbsp;</Button></div></div>;
+  if (chosen === undefined)
+    return (
+      <div aria-hidden data-testid="start-placeholder" className={`invisible ${ROW}`}>
+        <p className="text-eyebrow">&nbsp;</p>
+        <p className="text-body">&nbsp;</p>
+        <div className="mt-3">
+          <Button>&nbsp;</Button>
+        </div>
+      </div>
+    );
   if (!chosen) return null;
   const start = (intent: Intent) => void ws.navigation.startSitting({ space: chosen.space, intent });
   const offer = startOffer(chosen);
@@ -32,9 +43,17 @@ export function Start({ space }: { space: SpaceId }) {
       <p className="text-body text-ink">{offer.sentence}</p>
       {/* The recommended action first, its single-part alternatives beside it: left to right is the order of preference. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2">
-        <Button variant="primary" data-testid={TESTID[offer.primary.intent]} onClick={() => start(offer.primary.intent)}>{offer.primary.label}</Button>
+        <Button
+          variant="primary"
+          data-testid={TESTID[offer.primary.intent]}
+          onClick={() => start(offer.primary.intent)}
+        >
+          {offer.primary.label}
+        </Button>
         {offer.others.map((o) => (
-          <Button key={o.intent} variant="quiet" data-testid={TESTID[o.intent]} onClick={() => start(o.intent)}>{o.label}</Button>
+          <Button key={o.intent} variant="quiet" data-testid={TESTID[o.intent]} onClick={() => start(o.intent)}>
+            {o.label}
+          </Button>
         ))}
       </div>
     </section>
@@ -43,4 +62,9 @@ export function Start({ space }: { space: SpaceId }) {
 
 /** The row, and the placeholder that holds its place. */
 const ROW = "rounded-panel border border-line bg-card px-4 py-3 shadow-card";
-const TESTID: Record<Intent, string> = { both: "start-sitting", learn: "start-learn", review: "start-review", practice: "start-practise" };
+const TESTID: Record<Intent, string> = {
+  both: "start-sitting",
+  learn: "start-learn",
+  review: "start-review",
+  practice: "start-practise",
+};

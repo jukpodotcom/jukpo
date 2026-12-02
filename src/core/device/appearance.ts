@@ -8,11 +8,26 @@
  * not one of the choices (or a file that does not parse) is the default, so
  * reading never fails and an older or newer file cannot break the window.
  */
-export const THEMES = [{ id: "system", label: "System" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }] as const;
-export const TEXT_SIZES = [{ id: "small", label: "Small" }, { id: "default", label: "Default" }, { id: "large", label: "Large" }] as const;
-export const WIDTHS = [{ id: "narrow", label: "Narrow" }, { id: "default", label: "Default" }, { id: "wide", label: "Wide" }] as const;
+export const THEMES = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+] as const;
+export const TEXT_SIZES = [
+  { id: "small", label: "Small" },
+  { id: "default", label: "Default" },
+  { id: "large", label: "Large" },
+] as const;
+export const WIDTHS = [
+  { id: "narrow", label: "Narrow" },
+  { id: "default", label: "Default" },
+  { id: "wide", label: "Wide" },
+] as const;
 
-export const WINDOW_BUTTONS = [{ id: "system", label: "System" }, { id: "own", label: "Jukpo’s own" }] as const;
+export const WINDOW_BUTTONS = [
+  { id: "system", label: "System" },
+  { id: "own", label: "Jukpo’s own" },
+] as const;
 
 type Theme = (typeof THEMES)[number]["id"];
 type TextSize = (typeof TEXT_SIZES)[number]["id"];
@@ -38,9 +53,19 @@ export interface Appearance {
   readonly leaves: boolean;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system", thinkingOpen: false, activityPill: true, leaves: true };
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: "system",
+  textSize: "default",
+  width: "default",
+  reduceMotion: null,
+  windowButtons: "system",
+  thinkingOpen: false,
+  activityPill: true,
+  leaves: true,
+};
 
-const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T => choices.find((c) => c.id === value)?.id ?? fallback;
+const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T =>
+  choices.find((c) => c.id === value)?.id ?? fallback;
 
 export function parseAppearance(text: string | null): Appearance {
   let raw: unknown = null;
@@ -65,13 +90,16 @@ export function parseAppearance(text: string | null): Appearance {
 export const serializeAppearance = (a: Appearance): string => `${JSON.stringify({ format: 1, ...a }, null, 2)}\n`;
 
 /** Whether motion is reduced: the learner's choice if they made one, else what the operating system asks for. */
-export const resolveMotion = (reduceMotion: boolean | null, systemReduces: boolean): boolean => reduceMotion ?? systemReduces;
+export const resolveMotion = (reduceMotion: boolean | null, systemReduces: boolean): boolean =>
+  reduceMotion ?? systemReduces;
 
 /** The theme as drawn: "system" follows the operating system's, which only the window knows. */
-export const resolveTheme = (theme: Theme, systemIsDark: boolean): "light" | "dark" => (theme === "system" ? (systemIsDark ? "dark" : "light") : theme);
+export const resolveTheme = (theme: Theme, systemIsDark: boolean): "light" | "dark" =>
+  theme === "system" ? (systemIsDark ? "dark" : "light") : theme;
 
 /**
  * The frame the window is made with: "own" (no system frame; the app draws a top bar with its buttons) only on Linux
  * and only when chosen. macOS and Windows always have their native frame, whatever a file says.
  */
-export const windowFrame = (platform: "macos" | "windows" | "linux", buttons: WindowButtons): "system" | "own" => (platform === "linux" && buttons === "own" ? "own" : "system");
+export const windowFrame = (platform: "macos" | "windows" | "linux", buttons: WindowButtons): "system" | "own" =>
+  platform === "linux" && buttons === "own" ? "own" : "system";

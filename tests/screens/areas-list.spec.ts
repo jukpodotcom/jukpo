@@ -18,66 +18,98 @@ const SPACE = "Distributed systems";
 
 /** Each area: what it covers, then its ideas with their lines (none: not opened). */
 const AREAS: [string, string, [string, string][]][] = [
-  ["Replication", "Keep copies of the data in step across machines.", [
-    ["Leader and followers", "Explain how one leader orders every write."],
-    ["Replication lag", "Say what a reader sees while followers catch up."],
-    ["Read your own writes", "Make sure a user sees what they just wrote."],
-    ["Multi-leader replication", "Weigh writes in two places against conflicts."],
-    ["Quorum reads and writes", "Choose r and w so reads see the latest write."],
-    ["Anti-entropy", "Repair replicas that drifted apart in the background."],
-  ]],
-  ["Partitioning", "Split a large dataset so no machine holds it all.", [
-    ["Partitioning by key range", "Keep keys sorted so range scans stay cheap."],
-    ["Partitioning by hash", "Spread keys evenly at the cost of range scans."],
-    ["Consistent hashing", "Move few keys when a node joins or leaves."],
-    ["Hot spots", "Spot and spread a key that takes most of the load."],
-    ["Rebalancing", "Move partitions without stopping the cluster."],
-  ]],
-  ["Consensus", "Get machines to agree on one value despite failures.", [
-    ["Leader election", "Pick one leader so writes have one order."],
-    ["Split brain", "Explain how two leaders can corrupt data."],
-    ["The Raft log", "Follow how Raft commits an entry to a majority."],
-    ["Terms and votes", "Say why a stale leader steps down."],
-    ["Membership changes", "Add a node without losing a majority."],
-    ["Linearizable reads", "Read from a leader that is still the leader."],
-  ]],
-  ["Transactions", "Group writes so they all happen or none do.", [
-    ["Atomic commit", "Say what all-or-nothing means across machines."],
-    ["Two-phase commit", "Walk the prepare and commit rounds."],
-    ["Isolation levels", "Name the anomalies each level allows."],
-    ["Snapshot isolation", "Read a consistent snapshot while others write."],
-    ["Write skew", "Spot two valid writes that break a rule together."],
-  ]],
-  ["Consistency models", "Know what a reader may see, and when.", [
-    ["Linearizability", "Behave as if there were one copy of the data."],
-    ["Causal consistency", "Keep cause before effect for every reader."],
-    ["Eventual consistency", "Say what converges, and what it does not promise."],
-    ["The CAP theorem", "State what a partition forces you to give up."],
-    ["Session guarantees", "Give one user a consistent view of their own work."],
-  ]],
-  ["Clocks and ordering", "Order events when clocks cannot be trusted.", [
-    ["Clock skew", "Explain why two machines disagree on the time."],
-    ["Lamport clocks", "Order events with counters instead of time."],
-    ["Vector clocks", "Tell concurrent writes from ordered ones."],
-    ["Hybrid logical clocks", "Combine wall time with a counter."],
-    ["Fencing tokens", "Stop a paused process from writing late."],
-    ["Total order broadcast", "Deliver messages to everyone in one order."],
-  ]],
-  ["Storage engines", "Know how a database lays data out on disk.", [
-    ["Write-ahead log", "Survive a crash by writing intent first."],
-    ["LSM trees", "Turn random writes into sequential ones."],
-    ["B-trees", "Update pages in place with a balanced tree."],
-    ["Compaction", "Merge segments and drop overwritten values."],
-    ["Bloom filters", "Skip a segment that cannot hold a key."],
-    ["Column storage", "Read only the columns a query needs."],
-  ]],
-  ["Messaging", "Move work between services without losing it.", [
-    ["Message queues", "Hand work to a consumer that may be slow."],
-    ["Log-based brokers", "Replay a stream from any offset."],
-    ["Exactly-once processing", "Say what it really means, and what it costs."],
-    ["Idempotent consumers", "Make a repeated message harmless."],
-    ["Backpressure", "Slow producers down before queues overflow."],
-  ]],
+  [
+    "Replication",
+    "Keep copies of the data in step across machines.",
+    [
+      ["Leader and followers", "Explain how one leader orders every write."],
+      ["Replication lag", "Say what a reader sees while followers catch up."],
+      ["Read your own writes", "Make sure a user sees what they just wrote."],
+      ["Multi-leader replication", "Weigh writes in two places against conflicts."],
+      ["Quorum reads and writes", "Choose r and w so reads see the latest write."],
+      ["Anti-entropy", "Repair replicas that drifted apart in the background."],
+    ],
+  ],
+  [
+    "Partitioning",
+    "Split a large dataset so no machine holds it all.",
+    [
+      ["Partitioning by key range", "Keep keys sorted so range scans stay cheap."],
+      ["Partitioning by hash", "Spread keys evenly at the cost of range scans."],
+      ["Consistent hashing", "Move few keys when a node joins or leaves."],
+      ["Hot spots", "Spot and spread a key that takes most of the load."],
+      ["Rebalancing", "Move partitions without stopping the cluster."],
+    ],
+  ],
+  [
+    "Consensus",
+    "Get machines to agree on one value despite failures.",
+    [
+      ["Leader election", "Pick one leader so writes have one order."],
+      ["Split brain", "Explain how two leaders can corrupt data."],
+      ["The Raft log", "Follow how Raft commits an entry to a majority."],
+      ["Terms and votes", "Say why a stale leader steps down."],
+      ["Membership changes", "Add a node without losing a majority."],
+      ["Linearizable reads", "Read from a leader that is still the leader."],
+    ],
+  ],
+  [
+    "Transactions",
+    "Group writes so they all happen or none do.",
+    [
+      ["Atomic commit", "Say what all-or-nothing means across machines."],
+      ["Two-phase commit", "Walk the prepare and commit rounds."],
+      ["Isolation levels", "Name the anomalies each level allows."],
+      ["Snapshot isolation", "Read a consistent snapshot while others write."],
+      ["Write skew", "Spot two valid writes that break a rule together."],
+    ],
+  ],
+  [
+    "Consistency models",
+    "Know what a reader may see, and when.",
+    [
+      ["Linearizability", "Behave as if there were one copy of the data."],
+      ["Causal consistency", "Keep cause before effect for every reader."],
+      ["Eventual consistency", "Say what converges, and what it does not promise."],
+      ["The CAP theorem", "State what a partition forces you to give up."],
+      ["Session guarantees", "Give one user a consistent view of their own work."],
+    ],
+  ],
+  [
+    "Clocks and ordering",
+    "Order events when clocks cannot be trusted.",
+    [
+      ["Clock skew", "Explain why two machines disagree on the time."],
+      ["Lamport clocks", "Order events with counters instead of time."],
+      ["Vector clocks", "Tell concurrent writes from ordered ones."],
+      ["Hybrid logical clocks", "Combine wall time with a counter."],
+      ["Fencing tokens", "Stop a paused process from writing late."],
+      ["Total order broadcast", "Deliver messages to everyone in one order."],
+    ],
+  ],
+  [
+    "Storage engines",
+    "Know how a database lays data out on disk.",
+    [
+      ["Write-ahead log", "Survive a crash by writing intent first."],
+      ["LSM trees", "Turn random writes into sequential ones."],
+      ["B-trees", "Update pages in place with a balanced tree."],
+      ["Compaction", "Merge segments and drop overwritten values."],
+      ["Bloom filters", "Skip a segment that cannot hold a key."],
+      ["Column storage", "Read only the columns a query needs."],
+    ],
+  ],
+  [
+    "Messaging",
+    "Move work between services without losing it.",
+    [
+      ["Message queues", "Hand work to a consumer that may be slow."],
+      ["Log-based brokers", "Replay a stream from any offset."],
+      ["Exactly-once processing", "Say what it really means, and what it costs."],
+      ["Idempotent consumers", "Make a repeated message harmless."],
+      ["Backpressure", "Slow producers down before queues overflow."],
+    ],
+  ],
   ["Caching", "Serve hot reads fast without serving stale data.", []],
   ["Rate limiting", "Protect a service from more requests than it can take.", []],
   ["Observability", "See what a running system is doing, and why.", []],
@@ -99,7 +131,11 @@ async function both(win: Page, name: string, keepFocus = false) {
 }
 
 /** Scrolls the page's body: the first element in the page that scrolls up and down. */
-const scroll = (win: Page, to: number) => win.evaluate((y) => { const el = [...document.querySelectorAll("main *")].find((e) => getComputedStyle(e).overflowY === "auto"); if (el) el.scrollTop = y; }, to);
+const scroll = (win: Page, to: number) =>
+  win.evaluate((y) => {
+    const el = [...document.querySelectorAll("main *")].find((e) => getComputedStyle(e).overflowY === "auto");
+    if (el) el.scrollTop = y;
+  }, to);
 const area = (win: Page, title: string) => win.locator(`[data-area]:has(h3:text-is("${title}"))`);
 
 test("a big Space's areas list", async () => {
@@ -124,8 +160,16 @@ test("a big Space's areas list", async () => {
         const state = await space.state();
         const ideaOf = (t: string) => state.areas.flatMap((x) => x.ideas).find((i) => i.title === t)!.id as IdeaId;
         // How the learner stands: Replication well under way, a start on three others.
-        for (const t of ["Leader and followers", "Replication lag", "Partitioning by key range", "Leader election"]) await space.set(ideaOf(t), { opened: true, mastered: true });
-        for (const t of ["Read your own writes", "Quorum reads and writes", "Partitioning by hash", "Split brain", "Write-ahead log"]) await space.set(ideaOf(t), { opened: true });
+        for (const t of ["Leader and followers", "Replication lag", "Partitioning by key range", "Leader election"])
+          await space.set(ideaOf(t), { opened: true, mastered: true });
+        for (const t of [
+          "Read your own writes",
+          "Quorum reads and writes",
+          "Partitioning by hash",
+          "Split brain",
+          "Write-ahead log",
+        ])
+          await space.set(ideaOf(t), { opened: true });
         for (const t of ["Leader and followers", "Replication lag"]) {
           const note = await space.startNote({ idea: ideaOf(t) });
           await space.writeNote({ idea: ideaOf(t) }, `# ${t}\n\nMy words.`, note);
@@ -145,7 +189,10 @@ test("a big Space's areas list", async () => {
     await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await scroll(win, 0);
     await both(win, "01-as-opened");
-    await win.locator("[data-area]").first().evaluate((el) => el.closest("ol")!.scrollIntoView({ block: "start" }));
+    await win
+      .locator("[data-area]")
+      .first()
+      .evaluate((el) => el.closest("ol")!.scrollIntoView({ block: "start" }));
     await both(win, "02-list-top");
     await scroll(win, 100_000);
     await both(win, "03-list-end");
@@ -157,13 +204,37 @@ test("a big Space's areas list", async () => {
       if (await fold.count()) await fold.click();
       await expect(win.getByRole("button", { name: `Hide the ideas of ${title}` })).toBeVisible();
     }
-    await win.locator("[data-area]").first().evaluate((el) => el.closest("ol")!.scrollIntoView({ block: "start" }));
+    await win
+      .locator("[data-area]")
+      .first()
+      .evaluate((el) => el.closest("ol")!.scrollIntoView({ block: "start" }));
     await both(win, "04-all-unfolded");
 
     // An area being drafted, with the others around it (its folded neighbours above).
-    for (const t of ["Consensus", "Transactions", "Consistency models", "Clocks and ordering", "Storage engines", "Messaging"]) await win.getByRole("button", { name: `Hide the ideas of ${t}` }).click();
+    for (const t of [
+      "Consensus",
+      "Transactions",
+      "Consistency models",
+      "Clocks and ordering",
+      "Storage engines",
+      "Messaging",
+    ])
+      await win.getByRole("button", { name: `Hide the ideas of ${t}` }).click();
     const config = await model.claude.config();
-    await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "Rate limiting"', reply: ['{"ideas":[{"title":"Token bucket","kind":"concept","afterThis":"Allow bursts up to a limit.","keyPoints":["Tokens refill"]},{"title":"Sliding window","kind":"concept","afterThis":"Count requests in the last minute.","keyPoints":['], pieceDelayMs: 20, hang: true }, ...(config.replies ?? [])] });
+    await model.claude.configure({
+      ...config,
+      replies: [
+        {
+          when: 'Area to open: "Rate limiting"',
+          reply: [
+            '{"ideas":[{"title":"Token bucket","kind":"concept","afterThis":"Allow bursts up to a limit.","keyPoints":["Tokens refill"]},{"title":"Sliding window","kind":"concept","afterThis":"Count requests in the last minute.","keyPoints":[',
+          ],
+          pieceDelayMs: 20,
+          hang: true,
+        },
+        ...(config.replies ?? []),
+      ],
+    });
     await win.getByRole("button", { name: "Open area Rate limiting" }).click();
     await expect(area(win, "Rate limiting").locator("[data-arriving-idea]")).toHaveCount(2);
     await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

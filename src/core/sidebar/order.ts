@@ -72,13 +72,20 @@ export function orderSpaces<T extends Sortable>(items: readonly T[], sort: SortI
   const created = (s: Sortable) => s.created ?? 0;
   const key = by === "modified" ? (s: Sortable) => s.lastActivity ?? created(s) : by === "created" ? created : null;
   const entries = items.map((item, place) => ({ item, place }));
-  const byName = (a: (typeof entries)[number], b: (typeof entries)[number]) => compareNames(a.item.title, b.item.title) || a.place - b.place;
-  const order = key ? (a: (typeof entries)[number], b: (typeof entries)[number]) => sign * (key(a.item) - key(b.item)) || byName(a, b) : (a: (typeof entries)[number], b: (typeof entries)[number]) => sign * compareNames(a.item.title, b.item.title) || a.place - b.place;
+  const byName = (a: (typeof entries)[number], b: (typeof entries)[number]) =>
+    compareNames(a.item.title, b.item.title) || a.place - b.place;
+  const order = key
+    ? (a: (typeof entries)[number], b: (typeof entries)[number]) => sign * (key(a.item) - key(b.item)) || byName(a, b)
+    : (a: (typeof entries)[number], b: (typeof entries)[number]) =>
+        sign * compareNames(a.item.title, b.item.title) || a.place - b.place;
   return entries.sort(order).map((e) => e.item);
 }
 
 /** `folders` ordered among themselves: by name, Z to A under Name (Z to A), else A to Z. */
-export function orderFolders<T extends { readonly title: string }>(folders: readonly T[], sort: SortId = DEFAULT_SORT): T[] {
+export function orderFolders<T extends { readonly title: string }>(
+  folders: readonly T[],
+  sort: SortId = DEFAULT_SORT,
+): T[] {
   const sign = validSort(sort) === "name-desc" ? -1 : 1;
   return folders
     .map((item, place) => ({ item, place }))

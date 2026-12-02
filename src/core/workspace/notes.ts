@@ -93,7 +93,10 @@ export function createNotes({ port, state, listing, device, rules, readsChanged,
         await rescueNotes(port.record, listing.title(id) ?? "", drafts, dayOf(at, clock.utcOffset(at)));
       },
       kept: (id) => state.set({ notice: `Your unsaved note for “${named(id)}” was saved to ${RESCUED_FOLDER}.` }),
-      notKept: (id) => state.set({ notice: `Your unsaved note for “${named(id)}” could not be saved to ${RESCUED_FOLDER} yet. It is kept on this device and tried again at the next start.` }),
+      notKept: (id) =>
+        state.set({
+          notice: `Your unsaved note for “${named(id)}” could not be saved to ${RESCUED_FOLDER} yet. It is kept on this device and tried again at the next start.`,
+        }),
     },
   });
 
@@ -135,12 +138,17 @@ export function createNotes({ port, state, listing, device, rules, readsChanged,
         const spaces = scope === "everything" ? await allNotes() : [scope.space];
         // What was typed is written first, so the files are what the learner sees; the notes are read from the record after. Text
         // that could not be written (changed elsewhere, a failed save) in a note this export takes stops it: the files would not hold it.
-        const unsaved = (await notebooks.saveAll(spaces)).filter((u) => scope === "everything" || scope.note === undefined || u.key === scope.note);
+        const unsaved = (await notebooks.saveAll(spaces)).filter(
+          (u) => scope === "everything" || scope.note === undefined || u.key === scope.note,
+        );
         if (unsaved.length > 0) {
           state.set({ notice: unsavedNotice(unsaved.map((u) => u.title)) });
           return null;
         }
-        const out = scope === "everything" ? exportEverything(await Promise.all(spaces.map((s) => readExported(r.space(s))))) : exportSpace(await readExported(r.space(scope.space)), scope.note);
+        const out =
+          scope === "everything"
+            ? exportEverything(await Promise.all(spaces.map((s) => readExported(r.space(s)))))
+            : exportSpace(await readExported(r.space(scope.space)), scope.note);
         if (!out) {
           state.set({ notice: NOTE_GONE });
           return null;
@@ -151,7 +159,8 @@ export function createNotes({ port, state, listing, device, rules, readsChanged,
         return null;
       }
     },
-    recentRead: (space, idea) => readLately(device.get().reads, space, idea, clock.now(), rules().notesMinutes * 60_000),
+    recentRead: (space, idea) =>
+      readLately(device.get().reads, space, idea, clock.now(), rules().notesMinutes * 60_000),
     readsHint: () => hintText(rules().notesMinutes),
     dismissPageHint() {
       if (!state.snapshot().notesPageHint) return;

@@ -6,7 +6,19 @@ import type { SpaceState } from "../record/replay";
 import type { Grade } from "../types";
 import { learningOf, type SpaceLearning } from "./index";
 import { DEFAULT_RULES } from "./rules";
-import { awayFor, canSit, chooseSpace, closeOf, createVisit, lessonNext, practisable, type Context, type Intent, type Item, type Visit } from "./sitting";
+import {
+  awayFor,
+  canSit,
+  chooseSpace,
+  closeOf,
+  createVisit,
+  lessonNext,
+  practisable,
+  type Context,
+  type Intent,
+  type Item,
+  type Visit,
+} from "./sitting";
 
 const DAY = 86_400_000;
 const NOW = 1_000 * DAY;
@@ -43,15 +55,50 @@ async function world(specs: Spec[]) {
     byTitle.set(spec.title, idea);
     for (const on of spec.buildsOn ?? []) await space.setBuildsOn(idea, byTitle.get(on)!);
     const points: KeyPointId[] = [];
-    for (let i = 0; i < (spec.points ?? 1); i++) points.push(await space.addKeyPoint(idea, `${spec.title} point ${i + 1}`));
+    for (let i = 0; i < (spec.points ?? 1); i++)
+      points.push(await space.addKeyPoint(idea, `${spec.title} point ${i + 1}`));
     const tap = (kp: KeyPointId, n: number) => ({
-      keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[n % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" },
-      prompt: `${spec.title} ${kp} q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0],
+      keyPoints: [kp],
+      type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
+      form: "tap" as const,
+      shape: "choose" as const,
+      taughtBy: { sentence: "t" },
+      prompt: `${spec.title} ${kp} q${n}`,
+      options: [{ text: "right" }, { text: "wrong" }],
+      key: [0],
     });
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: points }, { text: "c2", keyPoints: points }, { text: "c3", keyPoints: points }], by: MODEL },
-      criteria: points.map((keyPoint) => ({ keyPoint, mustHaves: ["m"], wrongs: [] })), checklist: [],
-      questions: [{ questions: [...points.flatMap((kp) => [0, 1, 2, 3, 4, 5].map((n) => tap(kp, n))), ...(points.length > 1 ? [{ keyPoints: points, type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: `${spec.title} whole`, reference: "r" }] : [])], by: MODEL }],
+      lesson: {
+        opener: { kind: "problem", text: "o" },
+        cards: [
+          { text: "c1", keyPoints: points },
+          { text: "c2", keyPoints: points },
+          { text: "c3", keyPoints: points },
+        ],
+        by: MODEL,
+      },
+      criteria: points.map((keyPoint) => ({ keyPoint, mustHaves: ["m"], wrongs: [] })),
+      checklist: [],
+      questions: [
+        {
+          questions: [
+            ...points.flatMap((kp) => [0, 1, 2, 3, 4, 5].map((n) => tap(kp, n))),
+            ...(points.length > 1
+              ? [
+                  {
+                    keyPoints: points,
+                    type: "apply" as const,
+                    form: "typed" as const,
+                    taughtBy: { sentence: "t" },
+                    prompt: `${spec.title} whole`,
+                    reference: "r",
+                  },
+                ]
+              : []),
+          ],
+          by: MODEL,
+        },
+      ],
     });
     if (spec.readDaysAgo !== null) {
       port.time.now = NOW - spec.readDaysAgo * DAY;
@@ -66,7 +113,17 @@ async function world(specs: Spec[]) {
       port.time.now = NOW - ago * DAY;
       for (const kp of points) {
         const id = view.keyPoints.find((k) => k.id === kp)!.bank.filter((b) => b.form === "tap")[n % 6]!.id;
-        await space.recordAttempt({ idea, keyPoints: [kp], question: id, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] });
+        await space.recordAttempt({
+          idea,
+          keyPoints: [kp],
+          question: id,
+          prompt: "p",
+          form: "tap",
+          answer: { options: [] },
+          counts: "cold",
+          via: "free",
+          grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }],
+        });
       }
     }
     ideas.push({ id: idea, points });
@@ -76,8 +133,19 @@ async function world(specs: Spec[]) {
   return { port, space, spaceId, state, ideas, learning: learningOf(state, R, NOW) };
 }
 
-const ctx = (w: { state: SpaceState; learning: SpaceLearning }, intent: Intent = "review", extra: Partial<Context> = {}): Context => ({
-  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { intent }, overviewToShow: false, ...extra,
+const ctx = (
+  w: { state: SpaceState; learning: SpaceLearning },
+  intent: Intent = "review",
+  extra: Partial<Context> = {},
+): Context => ({
+  state: w.state,
+  learning: w.learning,
+  rules: R,
+  now: NOW,
+  dayStart: NOW - DAY / 2,
+  request: { intent },
+  overviewToShow: false,
+  ...extra,
 });
 
 /** Runs a visit the way the service does, without answering anything: each item is given and done, up to "everything". */
@@ -98,7 +166,12 @@ const ideaOf = (item: Item): IdeaId | null => ("idea" in item ? item.idea : null
  * Runs a visit on the record, answering each question as `mark` says (a miss is Not yet), the record read again after each:
  * what the service does with a learner who answers. Returns the items, as `kind:title`.
  */
-async function visit(w: Awaited<ReturnType<typeof world>>, intent: Intent, mark: (item: Item, n: number) => "gotIt" | "notYet", plan: Visit = createVisit()): Promise<string[]> {
+async function visit(
+  w: Awaited<ReturnType<typeof world>>,
+  intent: Intent,
+  mark: (item: Item, n: number) => "gotIt" | "notYet",
+  plan: Visit = createVisit(),
+): Promise<string[]> {
   const seen: string[] = [];
   for (let n = 0; n < 40; n++) {
     const state = await w.space.state();
@@ -108,11 +181,25 @@ async function visit(w: Awaited<ReturnType<typeof world>>, intent: Intent, mark:
     if (item.kind === "everything") break;
     const point = item.kind === "question" ? item.points[0]! : "point" in item ? item.point : null;
     if (point && item.kind !== "reteach") {
-      const k = state.areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints).find((x) => x.id === point)!;
+      const k = state.areas
+        .flatMap((a) => a.ideas)
+        .flatMap((i) => i.keyPoints)
+        .find((x) => x.id === point)!;
       // A re-ask is practice; a review question and practice count as any answer does.
       const reask = item.kind === "reask";
       const why = reask ? { why: "reAsk" as const } : {};
-      await w.space.recordAttempt({ idea: ideaOf(item)!, keyPoints: [point], question: k.bank[n % k.bank.length]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: reask ? "practice" : "cold", ...why, via: "sitting", grades: [{ by: { kind: "code" }, points: { [point]: { mark: mark(item, n) } } }] });
+      await w.space.recordAttempt({
+        idea: ideaOf(item)!,
+        keyPoints: [point],
+        question: k.bank[n % k.bank.length]!.id,
+        prompt: "p",
+        form: "tap",
+        answer: { options: [] },
+        counts: reask ? "practice" : "cold",
+        ...why,
+        via: "sitting",
+        grades: [{ by: { kind: "code" }, points: { [point]: { mark: mark(item, n) } } }],
+      });
       plan.done(item, [point]);
     } else plan.done(item);
   }
@@ -125,12 +212,52 @@ describe("choosing the Space", () => {
     const risky = await world([{ title: "B", readDaysAgo: 30 }]);
     const fresh = await world([{ title: "C", readDaysAgo: null }]);
     const empty = await world([]);
-    expect(chooseSpace([{ id: "calm", ...calm }, { id: "risky", ...risky }], "both")).toBe("risky");
-    expect(chooseSpace([{ id: "calm", ...calm }, { id: "risky", ...risky }], "review")).toBe("risky");
-    expect(chooseSpace([{ id: "calm", ...calm }, { id: "fresh", ...fresh }], "both")).toBe("calm");
-    expect(chooseSpace([{ id: "calm", ...calm }, { id: "fresh", ...fresh }], "learn")).toBe("fresh");
+    expect(
+      chooseSpace(
+        [
+          { id: "calm", ...calm },
+          { id: "risky", ...risky },
+        ],
+        "both",
+      ),
+    ).toBe("risky");
+    expect(
+      chooseSpace(
+        [
+          { id: "calm", ...calm },
+          { id: "risky", ...risky },
+        ],
+        "review",
+      ),
+    ).toBe("risky");
+    expect(
+      chooseSpace(
+        [
+          { id: "calm", ...calm },
+          { id: "fresh", ...fresh },
+        ],
+        "both",
+      ),
+    ).toBe("calm");
+    expect(
+      chooseSpace(
+        [
+          { id: "calm", ...calm },
+          { id: "fresh", ...fresh },
+        ],
+        "learn",
+      ),
+    ).toBe("fresh");
     expect(chooseSpace([{ id: "fresh", ...fresh }], "review")).toBeNull();
-    expect(chooseSpace([{ id: "empty", ...empty }, { id: "fresh", ...fresh }], "both")).toBe("fresh");
+    expect(
+      chooseSpace(
+        [
+          { id: "empty", ...empty },
+          { id: "fresh", ...fresh },
+        ],
+        "both",
+      ),
+    ).toBe("fresh");
     expect(chooseSpace([{ id: "empty", ...empty }], "both")).toBeNull();
   });
 
@@ -139,12 +266,14 @@ describe("choosing the Space", () => {
     const fresh = await world([{ title: "C", readDaysAgo: null }]);
     const today = await world([{ title: "T", readDaysAgo: 0.1 }]);
     const empty = await world([]);
-    const can = (w: Awaited<ReturnType<typeof world>>) => (["review", "learn", "both", "practice"] as const).map((i) => canSit(w.learning, i, w.state));
+    const can = (w: Awaited<ReturnType<typeof world>>) =>
+      (["review", "learn", "both", "practice"] as const).map((i) => canSit(w.learning, i, w.state));
     expect(can(calm)).toEqual([true, false, true, true]);
     expect(can(fresh)).toEqual([false, true, true, false]);
     // Read today: nothing ready, no lesson left, but it can be practised.
     expect(can(today)).toEqual([false, false, false, true]);
-    for (const intent of ["review", "learn", "both", "practice"] as const) expect(canSit(empty.learning, intent, empty.state)).toBe(false);
+    for (const intent of ["review", "learn", "both", "practice"] as const)
+      expect(canSit(empty.learning, intent, empty.state)).toBe(false);
   });
 
   it("review needs a ready point with a question to ask: a due point whose every question was withdrawn starts no review", async () => {
@@ -159,7 +288,10 @@ describe("choosing the Space", () => {
   });
 
   it("the lesson Learn gives is the half-finished idea, else the next new one", async () => {
-    const w = await world([{ title: "Unread", readDaysAgo: null }, { title: "Half", readDaysAgo: 0.1, half: true }]);
+    const w = await world([
+      { title: "Unread", readDaysAgo: null },
+      { title: "Half", readDaysAgo: 0.1, half: true },
+    ]);
     expect(lessonNext(w.state, w.learning)).toEqual({ kind: "continue", idea: w.ideas[1]!.id });
     expect(lessonNext(w.state, w.learning, new Set([w.ideas[1]!.id]))).toEqual({ kind: "new", idea: w.ideas[0]!.id });
   });
@@ -167,7 +299,11 @@ describe("choosing the Space", () => {
 
 describe("a visit to review", () => {
   it("asks every ready point, riskiest first, however many, and gives no lesson", async () => {
-    const w = await world([...Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, readDaysAgo: 3 + i * 0.5 })), { title: "Half", readDaysAgo: 0.1, half: true }, { title: "Unread", readDaysAgo: null }]);
+    const w = await world([
+      ...Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, readDaysAgo: 3 + i * 0.5 })),
+      { title: "Half", readDaysAgo: 0.1, half: true },
+      { title: "Unread", readDaysAgo: null },
+    ]);
     const items = run(ctx(w, "review"));
     expect(kinds(items)).toEqual([...Array(12).fill("question"), "everything"]);
     expect(ideaOf(items[0]!)).toBe(w.ideas[11]!.id);
@@ -176,7 +312,9 @@ describe("a visit to review", () => {
 
   it("nothing ready and nothing new: everything, at once", async () => {
     const w = await world([{ title: "Done", readDaysAgo: 0.1 }]);
-    expect(run(ctx(w, "review"))).toEqual([{ kind: "everything", more: { review: false, newIdea: false, manyNewToday: false, practice: true } }]);
+    expect(run(ctx(w, "review"))).toEqual([
+      { kind: "everything", more: { review: false, newIdea: false, manyNewToday: false, practice: true } },
+    ]);
   });
 });
 
@@ -216,7 +354,10 @@ describe("a visit for both", () => {
   });
 
   it("with nothing ready, goes straight to the half-finished idea", async () => {
-    const w = await world([{ title: "Half", readDaysAgo: 0.1, half: true }, { title: "Unread", readDaysAgo: null }]);
+    const w = await world([
+      { title: "Half", readDaysAgo: 0.1, half: true },
+      { title: "Unread", readDaysAgo: null },
+    ]);
     const items = run(ctx(w, "both"));
     expect(kinds(items)).toEqual(["continue", "everything"]);
     expect(items[0]).toMatchObject({ idea: w.ideas[0]!.id });
@@ -225,7 +366,11 @@ describe("a visit for both", () => {
 
 describe("a visit to learn", () => {
   it("warms up only on what the lesson builds on, then gives the lesson", async () => {
-    const w = await world([{ title: "Pre", readDaysAgo: 3 }, { title: "Other", readDaysAgo: 9 }, { title: "Next", readDaysAgo: null, buildsOn: ["Pre"] }]);
+    const w = await world([
+      { title: "Pre", readDaysAgo: 3 },
+      { title: "Other", readDaysAgo: 9 },
+      { title: "Next", readDaysAgo: null, buildsOn: ["Pre"] },
+    ]);
     const items = run(ctx(w, "learn"));
     expect(kinds(items)).toEqual(["question", "new", "everything"]);
     expect(ideaOf(items[0]!)).toBe(w.ideas[0]!.id);
@@ -233,14 +378,22 @@ describe("a visit to learn", () => {
   });
 
   it("is not held back by a long time away: the intent decides", async () => {
-    const w = await world([{ title: "Due", readDaysAgo: 30 }, { title: "Unread", readDaysAgo: null }]);
+    const w = await world([
+      { title: "Due", readDaysAgo: 30 },
+      { title: "Unread", readDaysAgo: null },
+    ]);
     expect(kinds(run(ctx(w, "learn")))).toEqual(["new", "everything"]);
   });
 });
 
 describe("a miss", () => {
   it("is taught again next, then asked again once `relearnSpacing` other questions came between, until right once", async () => {
-    const w = await world([{ title: "A", readDaysAgo: 6 }, { title: "B", readDaysAgo: 5 }, { title: "C", readDaysAgo: 4 }, { title: "D", readDaysAgo: 3 }]);
+    const w = await world([
+      { title: "A", readDaysAgo: 6 },
+      { title: "B", readDaysAgo: 5 },
+      { title: "C", readDaysAgo: 4 },
+      { title: "D", readDaysAgo: 3 },
+    ]);
     // A is missed the first time it is asked, and right when asked again.
     const firstAsk = new Set<string>();
     const seen = await visit(w, "review", (item) => {
@@ -249,20 +402,58 @@ describe("a miss", () => {
       return item.kind === "question" && ideaOf(item) === w.ideas[0]!.id && first ? "notYet" : "gotIt";
     });
     expect(R.relearnSpacing).toBe(2);
-    expect(seen).toEqual(["question:A", "reteach:A", "question:B", "question:C", "reask:A", "question:D", "everything"]);
+    expect(seen).toEqual([
+      "question:A",
+      "reteach:A",
+      "question:B",
+      "question:C",
+      "reask:A",
+      "question:D",
+      "everything",
+    ]);
   });
 
   it("missed again on its re-ask is asked again (not taught again) up to `relearnTries` times, the last ones when nothing else is left", async () => {
-    const w = await world([{ title: "A", readDaysAgo: 6 }, { title: "B", readDaysAgo: 5 }, { title: "C", readDaysAgo: 4 }, { title: "D", readDaysAgo: 3 }]);
+    const w = await world([
+      { title: "A", readDaysAgo: 6 },
+      { title: "B", readDaysAgo: 5 },
+      { title: "C", readDaysAgo: 4 },
+      { title: "D", readDaysAgo: 3 },
+    ]);
     const seen = await visit(w, "review", (item) => (ideaOf(item) === w.ideas[0]!.id ? "notYet" : "gotIt"));
     expect(R.relearnTries).toBe(3);
-    expect(seen).toEqual(["question:A", "reteach:A", "question:B", "question:C", "reask:A", "question:D", "reask:A", "reask:A", "everything"]);
+    expect(seen).toEqual([
+      "question:A",
+      "reteach:A",
+      "question:B",
+      "question:C",
+      "reask:A",
+      "question:D",
+      "reask:A",
+      "reask:A",
+      "everything",
+    ]);
   });
 
   it("left by an earlier visit today is asked again without a lesson first, unless it was itself a re-ask", async () => {
-    const w = await world([{ title: "A", readDaysAgo: 3 }, { title: "B", readDaysAgo: 0.1 }]);
+    const w = await world([
+      { title: "A", readDaysAgo: 3 },
+      { title: "B", readDaysAgo: 0.1 },
+    ]);
     const [a, b] = w.state.areas[0]!.ideas;
-    const miss = (idea: typeof a, why?: "reAsk") => w.space.recordAttempt({ idea: idea!.id, keyPoints: [idea!.keyPoints[0]!.id], question: idea!.keyPoints[0]!.bank[0]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: why ? "practice" : "cold", ...(why ? { why } : {}), via: "sitting", grades: [{ by: { kind: "code" }, points: { [idea!.keyPoints[0]!.id]: { mark: "notYet" } } }] });
+    const miss = (idea: typeof a, why?: "reAsk") =>
+      w.space.recordAttempt({
+        idea: idea!.id,
+        keyPoints: [idea!.keyPoints[0]!.id],
+        question: idea!.keyPoints[0]!.bank[0]!.id,
+        prompt: "p",
+        form: "tap",
+        answer: { options: [] },
+        counts: why ? "practice" : "cold",
+        ...(why ? { why } : {}),
+        via: "sitting",
+        grades: [{ by: { kind: "code" }, points: { [idea!.keyPoints[0]!.id]: { mark: "notYet" } } }],
+      });
     await miss(a);
     await miss(b, "reAsk");
     // Answered right: the visit goes on.
@@ -272,7 +463,11 @@ describe("a miss", () => {
 
 describe("everything, and Keep going", () => {
   it("Keep going with a new idea gives one (the half-finished first), then says everything again", async () => {
-    const w = await world([{ title: "Half", readDaysAgo: 0.1, half: true }, { title: "Unread", readDaysAgo: null }, { title: "Later", readDaysAgo: null }]);
+    const w = await world([
+      { title: "Half", readDaysAgo: 0.1, half: true },
+      { title: "Unread", readDaysAgo: null },
+      { title: "Later", readDaysAgo: null },
+    ]);
     const c = ctx(w, "both");
     const plan = createVisit();
     expect(kinds(run(c, plan))).toEqual(["continue", "everything"]);
@@ -282,15 +477,30 @@ describe("everything, and Keep going", () => {
   });
 
   it("the offer says whether more review, a new idea, practice, or a quiet note about several new ideas today is there", async () => {
-    const w = await world([{ title: "One", readDaysAgo: 0.2 }, { title: "Two", readDaysAgo: 0.1 }, { title: "Unread", readDaysAgo: null }]);
+    const w = await world([
+      { title: "One", readDaysAgo: 0.2 },
+      { title: "Two", readDaysAgo: 0.1 },
+      { title: "Unread", readDaysAgo: null },
+    ]);
     const end = run(ctx(w, "review")).at(-1)!;
-    expect(end).toEqual({ kind: "everything", more: { review: false, newIdea: true, manyNewToday: true, practice: true } });
-    const one = await world([{ title: "One", readDaysAgo: 0.2 }, { title: "Unread", readDaysAgo: null }]);
-    expect(run(ctx(one, "review")).at(-1)).toMatchObject({ more: { newIdea: true, manyNewToday: false, practice: true } });
+    expect(end).toEqual({
+      kind: "everything",
+      more: { review: false, newIdea: true, manyNewToday: true, practice: true },
+    });
+    const one = await world([
+      { title: "One", readDaysAgo: 0.2 },
+      { title: "Unread", readDaysAgo: null },
+    ]);
+    expect(run(ctx(one, "review")).at(-1)).toMatchObject({
+      more: { newIdea: true, manyNewToday: false, practice: true },
+    });
   });
 
   it("Keep going with practice practises what is begun, round and round, as a practice visit does", async () => {
-    const w = await world([{ title: "One", points: 2, readDaysAgo: 0.2 }, { title: "Old", readDaysAgo: 9 }]);
+    const w = await world([
+      { title: "One", points: 2, readDaysAgo: 0.2 },
+      { title: "Old", readDaysAgo: 9 },
+    ]);
     const c = ctx(w, "review");
     const plan = createVisit();
     expect(kinds(run(c, plan))).toEqual(["question", "everything"]);
@@ -303,7 +513,12 @@ describe("everything, and Keep going", () => {
 describe("a practice visit", () => {
   it("asks the begun ideas' points, the weakest first, mixed across ideas, round and round; an idea not begun is not asked", async () => {
     // Old: read 9 days ago, at step 0. Strong: two successes, a step up. One: read today, two points. New: never read.
-    const w = await world([{ title: "One", points: 2, readDaysAgo: 0.2 }, { title: "Old", readDaysAgo: 9 }, { title: "Strong", readDaysAgo: 12, successesDaysAgo: [11, 8] }, { title: "New", readDaysAgo: null }]);
+    const w = await world([
+      { title: "One", points: 2, readDaysAgo: 0.2 },
+      { title: "Old", readDaysAgo: 9 },
+      { title: "Strong", readDaysAgo: 12, successesDaysAgo: [11, 8] },
+      { title: "New", readDaysAgo: null },
+    ]);
     const items = run(ctx(w, "practice"), createVisit(), 8);
     expect(kinds(items)).toEqual(Array(8).fill("practice"));
     const title = (i: Item) => ["One", "Old", "Strong", "New"][w.ideas.findIndex((x) => x.id === ideaOf(i))];
@@ -315,7 +530,10 @@ describe("a practice visit", () => {
   });
 
   it("a miss in a practice visit is re-taught and asked again, as in any visit", async () => {
-    const w = await world([{ title: "A", readDaysAgo: 0.2 }, { title: "B", readDaysAgo: 0.2 }]);
+    const w = await world([
+      { title: "A", readDaysAgo: 0.2 },
+      { title: "B", readDaysAgo: 0.2 },
+    ]);
     const seen = await visit(w, "practice", (item, n) => (n === 0 ? "notYet" : "gotIt"));
     expect(seen.slice(0, 3)).toEqual(["practice:A", "reteach:A", "practice:B"]);
     // Asked again once others came between (the round reaches it first here), and the visit goes round and round.
@@ -356,13 +574,39 @@ describe("the big picture", () => {
 
 describe("the close", () => {
   it("leads with what stuck from confirmed grades, names what is pending, and counts practice by reason", async () => {
-    const w = await world([{ title: "A", readDaysAgo: 3 }, { title: "B", readDaysAgo: 3 }]);
+    const w = await world([
+      { title: "A", readDaysAgo: 3 },
+      { title: "B", readDaysAgo: 3 },
+    ]);
     const before = w.learning;
     const [a, b] = w.state.areas[0]!.ideas;
     const sitting = "t_000000000001" as never;
     const k = (i: typeof a) => i!.keyPoints[0]!;
-    await w.space.recordAttempt({ idea: a!.id, keyPoints: [k(a).id], question: k(a).bank[0]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "sitting", sitting, grades: [{ by: { kind: "code" }, points: { [k(a).id]: { mark: "gotIt" } } }] });
-    await w.space.recordAttempt({ idea: b!.id, keyPoints: [k(b).id], question: k(b).bank[1]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "practice", why: "notesOpen", via: "sitting", sitting, grades: [{ by: { kind: "code" }, points: { [k(b).id]: { mark: "gotIt" } } }] });
+    await w.space.recordAttempt({
+      idea: a!.id,
+      keyPoints: [k(a).id],
+      question: k(a).bank[0]!.id,
+      prompt: "p",
+      form: "tap",
+      answer: { options: [] },
+      counts: "cold",
+      via: "sitting",
+      sitting,
+      grades: [{ by: { kind: "code" }, points: { [k(a).id]: { mark: "gotIt" } } }],
+    });
+    await w.space.recordAttempt({
+      idea: b!.id,
+      keyPoints: [k(b).id],
+      question: k(b).bank[1]!.id,
+      prompt: "p",
+      form: "tap",
+      answer: { options: [] },
+      counts: "practice",
+      why: "notesOpen",
+      via: "sitting",
+      sitting,
+      grades: [{ by: { kind: "code" }, points: { [k(b).id]: { mark: "gotIt" } } }],
+    });
     const state = await w.space.state();
     const close = closeOf({ id: sitting, state, before, after: learningOf(state, R, NOW), now: NOW, away: 21 });
     expect(close.stuck).toBe("Back after 3 weeks: you still had 1 of 1 point.");
@@ -373,7 +617,14 @@ describe("the close", () => {
 
   it("says nothing of a count of what waits", async () => {
     const w = await world([{ title: "A", readDaysAgo: 3 }]);
-    const close = closeOf({ id: "t_000000000009" as never, state: w.state, before: w.learning, after: w.learning, now: NOW, away: null });
+    const close = closeOf({
+      id: "t_000000000009" as never,
+      state: w.state,
+      before: w.learning,
+      after: w.learning,
+      now: NOW,
+      away: null,
+    });
     expect(close).toMatchObject({ stuck: null, answered: 0 });
     expect(JSON.stringify(close)).not.toMatch(/waiting|overdue|streak|remind/);
   });
@@ -386,12 +637,26 @@ describe("the close, on answers not yet settled", () => {
     const sitting = "t_000000000002" as never;
     const whole = idea.keyPoints[0]!.bank.find((q) => q.form === "typed")!;
     for (const k of idea.keyPoints) {
-      await w.space.recordAttempt({ idea: idea.id, keyPoints: [k.id], question: whole.id, prompt: "p", form: "typed", answer: { text: "my words here" }, counts: "cold", via: "sitting", sitting, grades: grades(k.id) });
+      await w.space.recordAttempt({
+        idea: idea.id,
+        keyPoints: [k.id],
+        question: whole.id,
+        prompt: "p",
+        form: "typed",
+        answer: { text: "my words here" },
+        counts: "cold",
+        via: "sitting",
+        sitting,
+        grades: grades(k.id),
+      });
     }
     const state = await w.space.state();
     return closeOf({ id: sitting, state, before: w.learning, after: learningOf(state, R, NOW), now: NOW, away: null });
   }
-  const learner = (kp: KeyPointId, mark: "gotIt" | "notYet"): Grade => ({ by: { kind: "learner" }, points: { [kp]: { mark, ticked: [] } } });
+  const learner = (kp: KeyPointId, mark: "gotIt" | "notYet"): Grade => ({
+    by: { kind: "learner" },
+    points: { [kp]: { mark, ticked: [] } },
+  });
 
   it("names an answer the model has not read yet as still being read, and does not count it", async () => {
     const close = await typed((kp) => [learner(kp, "gotIt")]);
@@ -400,7 +665,10 @@ describe("the close, on answers not yet settled", () => {
   });
 
   it("names an answer the learner and the grader read differently as being looked at again", async () => {
-    const close = await typed((kp) => [learner(kp, "gotIt"), { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "notYet", error: "wrong" } } }]);
+    const close = await typed((kp) => [
+      learner(kp, "gotIt"),
+      { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "notYet", error: "wrong" } } },
+    ]);
     expect(close.stuck).toBeNull();
     expect(close.pending).toBe("2 answers are being looked at again: you and the grader read them differently.");
   });
@@ -411,10 +679,30 @@ describe("the close, on answers not yet settled", () => {
     const sitting = "t_000000000003" as never;
     const both = idea.keyPoints.map((k) => k.id);
     const whole = idea.keyPoints[0]!.bank.find((q) => q.keyPoints.length > 1)!;
-    const marks: Grade[] = [{ by: { kind: "learner" }, points: Object.fromEntries(both.map((k) => [k, { mark: "gotIt", ticked: [] }])) }];
-    await w.space.recordAttempt({ idea: idea.id, keyPoints: both, question: whole.id, prompt: "p", form: "typed", answer: { text: "my words here" }, counts: "cold", via: "sitting", sitting, grades: marks });
+    const marks: Grade[] = [
+      { by: { kind: "learner" }, points: Object.fromEntries(both.map((k) => [k, { mark: "gotIt", ticked: [] }])) },
+    ];
+    await w.space.recordAttempt({
+      idea: idea.id,
+      keyPoints: both,
+      question: whole.id,
+      prompt: "p",
+      form: "typed",
+      answer: { text: "my words here" },
+      counts: "cold",
+      via: "sitting",
+      sitting,
+      grades: marks,
+    });
     const state = await w.space.state();
-    const close = closeOf({ id: sitting, state, before: w.learning, after: learningOf(state, R, NOW), now: NOW, away: null });
+    const close = closeOf({
+      id: sitting,
+      state,
+      before: w.learning,
+      after: learningOf(state, R, NOW),
+      now: NOW,
+      away: null,
+    });
     expect(close.pending).toBe("1 answer is still being read; your levels move once it is.");
     expect(close.answered).toBe(1);
   });
@@ -423,17 +711,24 @@ describe("the close, on answers not yet settled", () => {
 describe("mixing", () => {
   it("takes points from different areas by risk, not area by area", async () => {
     const w = await world([
-      { title: "A1", area: "One", readDaysAgo: 9 }, { title: "A2", area: "One", readDaysAgo: 4 },
-      { title: "B1", area: "Two", readDaysAgo: 7 }, { title: "B2", area: "Two", readDaysAgo: 3 },
+      { title: "A1", area: "One", readDaysAgo: 9 },
+      { title: "A2", area: "One", readDaysAgo: 4 },
+      { title: "B1", area: "Two", readDaysAgo: 7 },
+      { title: "B2", area: "Two", readDaysAgo: 3 },
     ]);
-    const first = run(ctx(w)).filter((i): i is Extract<Item, { kind: "question" }> => i.kind === "question").map((q) => w.state.areas.find((a) => a.ideas.some((i) => i.id === q.idea))!.title);
+    const first = run(ctx(w))
+      .filter((i): i is Extract<Item, { kind: "question" }> => i.kind === "question")
+      .map((q) => w.state.areas.find((a) => a.ideas.some((i) => i.id === q.idea))!.title);
     expect(first.join()).toBe("One,Two,One,Two");
   });
 });
 
 describe("the next new idea", () => {
   it("skips an idea this visit has given even if it is still New, and goes on to the next", async () => {
-    const w = await world([{ title: "U1", readDaysAgo: null }, { title: "U2", readDaysAgo: null }]);
+    const w = await world([
+      { title: "U1", readDaysAgo: null },
+      { title: "U2", readDaysAgo: null },
+    ]);
     const plan = createVisit();
     const first = plan.next(ctx(w, "learn"));
     expect(first).toMatchObject({ kind: "new", idea: w.ideas[0]!.id });
@@ -459,7 +754,17 @@ describe("a step passed over (no question to give)", () => {
     expect(plan.next(c)).not.toEqual(question);
 
     // A point missed today is owed a re-ask; with no question to ask it with, it is owed nothing more.
-    await w.space.recordAttempt({ idea: w.ideas[0]!.id, keyPoints: [w.ideas[0]!.points[0]!], question: w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "sitting", grades: [{ by: { kind: "code" }, points: { [w.ideas[0]!.points[0]!]: { mark: "notYet" } } }] });
+    await w.space.recordAttempt({
+      idea: w.ideas[0]!.id,
+      keyPoints: [w.ideas[0]!.points[0]!],
+      question: w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id,
+      prompt: "p",
+      form: "tap",
+      answer: { options: [] },
+      counts: "cold",
+      via: "sitting",
+      grades: [{ by: { kind: "code" }, points: { [w.ideas[0]!.points[0]!]: { mark: "notYet" } } }],
+    });
     const state = await w.space.state();
     const later = ctx({ state, learning: learningOf(state, R, NOW) }, "review");
     const again = createVisit();
@@ -479,12 +784,20 @@ describe("a practice step with no question to give", () => {
     const idea = await space.addIdea(await space.addArea({ title: "A" }), { title: "Idea", kind: "concept" });
     const kp = await space.addKeyPoint(idea, "Point");
     const tap = (n: number, what: "check" | "practice" | "transfer") => ({
-      keyPoints: [kp], type: what === "transfer" ? ("transfer" as const) : (["recall", "apply", "tellApart"] as const)[n % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" },
-      ...(what === "check" ? { card: 0 } : {}), prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0],
+      keyPoints: [kp],
+      type: what === "transfer" ? ("transfer" as const) : (["recall", "apply", "tellApart"] as const)[n % 3]!,
+      form: "tap" as const,
+      shape: "choose" as const,
+      taughtBy: { sentence: "t" },
+      ...(what === "check" ? { card: 0 } : {}),
+      prompt: `q${n}`,
+      options: [{ text: "right" }, { text: "wrong" }],
+      key: [0],
     });
     await space.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+      checklist: [],
       questions: [{ questions: questions.map((q, n) => tap(n, q)), by: MODEL }],
     });
     port.time.now = NOW - 3 * DAY;

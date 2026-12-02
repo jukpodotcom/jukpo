@@ -76,7 +76,10 @@ describe("the shell", () => {
     await createShell(host({ ...h, platform: "win32" })).copyInstallCommand("claude");
     await expect(createShell(h).copyInstallCommand("openai" as "claude")).rejects.toThrow(/EINVAL/);
     await createShell(h).openRecordFolder();
-    expect([h.copied, h.paths]).toEqual([["curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"], [join(root, "record")]]);
+    expect([h.copied, h.paths]).toEqual([
+      ["curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"],
+      [join(root, "record")],
+    ]);
   });
   it("shows the home folder as ~", () => {
     expect(display(join(root, "a", "b"), root)).toBe(join("~", "a", "b"));
@@ -95,7 +98,13 @@ describe("choosing where the record is kept", () => {
     const target = join(root, "empty");
     await mkdir(target);
     const shell = createShell(host({ pickFolder: async () => target }));
-    expect(await shell.chooseRecordFolder()).toEqual({ inUse: join("~", "record"), next: { where: join("~", "empty"), how: "copies" }, problem: null, notice: null, fixedBy: null });
+    expect(await shell.chooseRecordFolder()).toEqual({
+      inUse: join("~", "record"),
+      next: { where: join("~", "empty"), how: "copies" },
+      problem: null,
+      notice: null,
+      fixedBy: null,
+    });
     expect(JSON.parse(await readFile(join(root, "device", "settings.json"), "utf8")).record.next).toBe(target);
     expect((await shell.storage()).next?.how).toBe("copies");
   });
@@ -103,13 +112,19 @@ describe("choosing where the record is kept", () => {
     const target = join(root, "synced");
     await mkdir(target);
     await writeFile(join(target, "jukpo-record.json"), MARKER);
-    expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({ where: join("~", "synced"), how: "uses-existing" });
+    expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({
+      where: join("~", "synced"),
+      how: "uses-existing",
+    });
   });
   it("any other folder gets Jukpo/ inside it", async () => {
     const target = join(root, "docs");
     await mkdir(target);
     await writeFile(join(target, "notes.txt"), "x");
-    expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({ where: join("~", "docs", "Jukpo"), how: "copies-into-jukpo" });
+    expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({
+      where: join("~", "docs", "Jukpo"),
+      how: "copies-into-jukpo",
+    });
   });
   it("a folder whose Jukpo/ holds other files is refused, as the start would refuse it, and is not saved", async () => {
     const target = join(root, "docs");
@@ -152,7 +167,9 @@ describe("choosing where the record is kept", () => {
   });
   it("when the record's place is fixed from outside, nothing can be chosen, and the picker is not opened", async () => {
     let opened = false;
-    const shell = createShell(host({ fixedBy: "JUKPO_HOME", pickFolder: async () => ((opened = true), join(root, "x")) }));
+    const shell = createShell(
+      host({ fixedBy: "JUKPO_HOME", pickFolder: async () => ((opened = true), join(root, "x")) }),
+    );
     expect((await shell.storage()).fixedBy).toBe("JUKPO_HOME");
     await expect(shell.chooseRecordFolder()).rejects.toThrow(/EFIXED.*JUKPO_HOME/);
     expect(opened).toBe(false);
@@ -161,15 +178,21 @@ describe("choosing where the record is kept", () => {
     const problem = { code: "RECORD_MISSING", message: "the folder is missing" } as const;
     const empty = join(root, "empty");
     await mkdir(empty);
-    await expect(createShell(host({ problem, pickFolder: async () => empty })).chooseRecordFolder()).rejects.toThrow(/ENORECORD/);
+    await expect(createShell(host({ problem, pickFolder: async () => empty })).chooseRecordFolder()).rejects.toThrow(
+      /ENORECORD/,
+    );
     expect((await createShell(host({ problem })).storage()).next).toBeNull();
     const synced = join(root, "synced");
     await mkdir(synced);
     await writeFile(join(synced, "jukpo-record.json"), MARKER);
-    expect((await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how).toBe("uses-existing");
+    expect((await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how).toBe(
+      "uses-existing",
+    );
   });
   it("tells of a move that failed at the start", async () => {
-    expect((await createShell(host({ notice: "The record was not moved" })).storage()).notice).toBe("The record was not moved");
+    expect((await createShell(host({ notice: "The record was not moved" })).storage()).notice).toBe(
+      "The record was not moved",
+    );
   });
   it("says why the record cannot be opened, if it cannot", async () => {
     const shell = createShell(host({ problem: { code: "RECORD_MISSING", message: "the folder is missing" } }));
@@ -178,7 +201,10 @@ describe("choosing where the record is kept", () => {
 });
 
 describe("exporting notes", () => {
-  const files = [{ name: "space.md", text: "# Stoicism\n" }, { name: "Dichotomy.md", text: "# Dichotomy\n\nx" }];
+  const files = [
+    { name: "space.md", text: "# Stoicism\n" },
+    { name: "Dichotomy.md", text: "# Dichotomy\n\nx" },
+  ];
   it("writes the files into a new folder inside the one the learner picked, and says where, with ~", async () => {
     const picked: string[] = [];
     const shell = createShell(host({ pickFolder: async (title) => (picked.push(title), root) }));
@@ -206,7 +232,13 @@ describe("exporting notes", () => {
   });
   it("every Space's notes go in a folder each, one level under the export's", async () => {
     const shell = createShell(host({ pickFolder: async () => root }));
-    expect(await shell.exportNotes("Jukpo notes", [{ name: "A/space.md", text: "a" }, { name: "B/space.md", text: "b" }, { name: "index.md", text: "i" }])).toBe(join("~", "Jukpo notes"));
+    expect(
+      await shell.exportNotes("Jukpo notes", [
+        { name: "A/space.md", text: "a" },
+        { name: "B/space.md", text: "b" },
+        { name: "index.md", text: "i" },
+      ]),
+    ).toBe(join("~", "Jukpo notes"));
     expect(await readFile(join(root, "Jukpo notes", "B", "space.md"), "utf8")).toBe("b");
     await expect(shell.exportNotes("F", [{ name: "A/B/c.md", text: "" }])).rejects.toThrow(/EINVAL/);
   });
@@ -214,20 +246,26 @@ describe("exporting notes", () => {
     expect(await createShell(host()).exportNotes("Stoicism", files)).toBeNull();
   });
   // A read-only folder is a POSIX mode: Windows ignores it, so there the export cannot fail this way.
-  it.skipIf(process.platform === "win32")("a failure carries a code and a relative name, never a place on this computer, and leaves nothing behind", async () => {
-    const target = join(root, "readonly");
-    await mkdir(target);
-    await chmod(target, 0o500);
-    const shell = createShell(host({ pickFolder: async () => target }));
-    const error = await shell.exportNotes("Stoicism", files).then(() => null, (e: Error) => e.message);
-    await chmod(target, 0o700);
-    // (a user that may write anywhere, as root, cannot fail this way)
-    if (error !== null) {
-      expect(error).toMatch(/^E[A-Z]+: Stoicism$/);
-      expect(error).not.toContain(root);
-    }
-    expect((await readdir(target)).length).toBe(0);
-  });
+  it.skipIf(process.platform === "win32")(
+    "a failure carries a code and a relative name, never a place on this computer, and leaves nothing behind",
+    async () => {
+      const target = join(root, "readonly");
+      await mkdir(target);
+      await chmod(target, 0o500);
+      const shell = createShell(host({ pickFolder: async () => target }));
+      const error = await shell.exportNotes("Stoicism", files).then(
+        () => null,
+        (e: Error) => e.message,
+      );
+      await chmod(target, 0o700);
+      // (a user that may write anywhere, as root, cannot fail this way)
+      if (error !== null) {
+        expect(error).toMatch(/^E[A-Z]+: Stoicism$/);
+        expect(error).not.toContain(root);
+      }
+      expect((await readdir(target)).length).toBe(0);
+    },
+  );
   it("a failure half-way removes only what this export wrote, never a file another writer put there meanwhile", async () => {
     const shell = createShell(host({ pickFolder: async () => root }));
     const theirs = join(root, "Stoicism", "Dichotomy.md");
@@ -242,7 +280,12 @@ describe("exporting notes", () => {
   });
   it("a folder that cannot be made is a code and the folder's name, not its place", async () => {
     await writeFile(join(root, "blocker"), "");
-    const message = await createShell(host({ pickFolder: async () => join(root, "blocker") })).exportNotes("Half", files).then(() => "", (e: Error) => e.message);
+    const message = await createShell(host({ pickFolder: async () => join(root, "blocker") }))
+      .exportNotes("Half", files)
+      .then(
+        () => "",
+        (e: Error) => e.message,
+      );
     expect(message).toMatch(/^E[A-Z]+: Half$/);
     expect(message).not.toContain(root);
   });
@@ -251,7 +294,12 @@ describe("exporting notes", () => {
     const shell = createShell(host({ pickFolder: async () => ((opened = true), root) }));
     await expect(shell.exportNotes("../x", files)).rejects.toThrow(/EINVAL/);
     await expect(shell.exportNotes("F", [{ name: "../a.md", text: "" }])).rejects.toThrow(/EINVAL/);
-    await expect(shell.exportNotes("F", [{ name: "A.md", text: "" }, { name: "a.MD", text: "" }])).rejects.toThrow(/EINVAL/);
+    await expect(
+      shell.exportNotes("F", [
+        { name: "A.md", text: "" },
+        { name: "a.MD", text: "" },
+      ]),
+    ).rejects.toThrow(/EINVAL/);
     expect(opened).toBe(false);
   });
 });

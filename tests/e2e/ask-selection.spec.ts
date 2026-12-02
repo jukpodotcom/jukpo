@@ -36,8 +36,21 @@ async function catchMenus(app: ElectronApplication) {
     };
   });
   return {
-    entries: () => app.evaluate(() => (globalThis as unknown as { menus: Electron.Menu[] }).menus.map((m) => m.items.map((i) => i.role || (i.type === "separator" ? "-" : i.label)))),
-    choose: (label: string) => app.evaluate((_e, l) => (globalThis as unknown as { menus: Electron.Menu[] }).menus.at(-1)!.items.find((i) => i.label === l)!.click(), label),
+    entries: () =>
+      app.evaluate(() =>
+        (globalThis as unknown as { menus: Electron.Menu[] }).menus.map((m) =>
+          m.items.map((i) => i.role || (i.type === "separator" ? "-" : i.label)),
+        ),
+      ),
+    choose: (label: string) =>
+      app.evaluate(
+        (_e, l) =>
+          (globalThis as unknown as { menus: Electron.Menu[] }).menus
+            .at(-1)!
+            .items.find((i) => i.label === l)!
+            .click(),
+        label,
+      ),
   };
 }
 
@@ -52,7 +65,10 @@ const selectAll = (el: ReturnType<Page["locator"]>) =>
 test("words selected in a card: the floating action asks about them, and the request carries them as data", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);
@@ -79,13 +95,17 @@ test("words selected in a card: the floating action asks about them, and the req
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
     await expect(win.getByTestId("tutor-reply-about")).toContainText("Card one says keys move.");
     await expect(win.getByTestId("tutor-quote")).toHaveCount(0);
-    await expect.poll(async () => (await sent(scratch, ASK_MARKER)).at(-1)).toMatchObject({ question: "Why only some?", passage: "Card one says keys move." });
+    await expect
+      .poll(async () => (await sent(scratch, ASK_MARKER)).at(-1))
+      .toMatchObject({ question: "Why only some?", passage: "Card one says keys move." });
 
     // Explain this simpler asks at once.
     await card.click({ clickCount: 3 });
     await win.getByTestId("selection-toolbar").getByRole("button", { name: "Explain this simpler" }).click();
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_EXPLAIN);
-    await expect.poll(async () => (await sent(scratch, EXPLAIN_MARKER)).at(-1)).toMatchObject({ task: "explain this passage simpler", passage: "Card one says keys move." });
+    await expect
+      .poll(async () => (await sent(scratch, EXPLAIN_MARKER)).at(-1))
+      .toMatchObject({ task: "explain this passage simpler", passage: "Card one says keys move." });
     // The idea asked about without a selection is today's request: no passage.
     await win.getByRole("button", { name: "Explain it simpler" }).click();
     await expect.poll(async () => (await sent(scratch, EXPLAIN_MARKER)).length).toBe(2);
@@ -98,7 +118,10 @@ test("words selected in a card: the floating action asks about them, and the req
 test("a question being answered is not offered, by the action, the right-click menu or the shortcut; once answered it is", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))),
+  });
   try {
     const win = await app.firstWindow();
     const menus = await catchMenus(app);
@@ -132,7 +155,9 @@ test("a question being answered is not offered, by the action, the right-click m
     }).toPass();
     await menus.choose("Explain this simpler");
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_EXPLAIN);
-    await expect.poll(async () => (await sent(scratch, EXPLAIN_MARKER)).at(-1)?.["passage"]).toMatch(/^Which moves when a node joins \(\d\)\?/);
+    await expect
+      .poll(async () => (await sent(scratch, EXPLAIN_MARKER)).at(-1)?.["passage"])
+      .toMatch(/^Which moves when a node joins \(\d\)\?/);
 
     // And the shortcut.
     await selectAll(prompt);
@@ -158,7 +183,11 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
         await ring(s, { readCardsAt: Date.now() - 2 * DAY });
         const handle = s.record.space((await s.record.spaces())[0]!.id as never);
         const idea = (await handle.state()).areas[0]!.ideas[0]!;
-        await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", await handle.startNote({ idea: idea.id }));
+        await handle.writeNote(
+          { idea: idea.id },
+          "# Ring\n\nMy words about the ring.",
+          await handle.startNote({ idea: idea.id }),
+        );
       });
     },
   });
@@ -176,7 +205,12 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
     // In the note's editor the menu keeps its editing entries, ours above them.
     await expect(async () => {
       await editor.locator(".cm-line").last().click({ button: "right" });
-      expect((await menus.entries()).at(-1)?.slice(0, 4)).toEqual(["Ask about this", "Explain this simpler", "-", "cut"]);
+      expect((await menus.entries()).at(-1)?.slice(0, 4)).toEqual([
+        "Ask about this",
+        "Explain this simpler",
+        "-",
+        "cut",
+      ]);
     }).toPass();
     await win.keyboard.press("Escape");
     // The menu gone, the editor has the keys again before the selection is made.
@@ -195,7 +229,9 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
     await win.keyboard.type("Is this right?");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
-    await expect.poll(async () => (await sent(scratch, ASK_MARKER)).at(-1)).toMatchObject({ question: "Is this right?", passage: "My words about the ring." });
+    await expect
+      .poll(async () => (await sent(scratch, ASK_MARKER)).at(-1))
+      .toMatchObject({ question: "Is this right?", passage: "My words about the ring." });
   } finally {
     await close();
   }
@@ -205,9 +241,22 @@ test("words asked about from card 2 say so under the quote and the reply, and th
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
   const model = await fakeSpacesModel(scratch);
   // A long third card, so the second is out of view once the tutor is.
-  const long = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of card three says the rest stay where they are.`).join("\n\n");
-  const text = { opener: "Suppose a node joins. What moves?", card: "Card one says keys move.", more: ["Card two says few move.", long] as const };
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, text }))) });
+  const long = Array.from(
+    { length: 40 },
+    (_, i) => `Line ${i + 1} of card three says the rest stay where they are.`,
+  ).join("\n\n");
+  const text = {
+    opener: "Suppose a node joins. What moves?",
+    card: "Card one says keys move.",
+    more: ["Card two says few move.", long] as const,
+  };
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (
+      await model.choose(h),
+      await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, text }))
+    ),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);

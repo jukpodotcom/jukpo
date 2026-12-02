@@ -13,7 +13,11 @@ import { scratchDir } from "../support/scratch";
 import { openPlus, space, windowUp } from "../support/ui";
 
 /** The device's notes file; nothing written yet reads as nothing read. */
-const notesJson = async (home: string) => JSON.parse(await readFile(join(home, "notes.json"), "utf8").catch(() => '{"reads":{}}')) as { reads: Record<string, unknown>; pageHintDismissed?: boolean };
+const notesJson = async (home: string) =>
+  JSON.parse(await readFile(join(home, "notes.json"), "utf8").catch(() => '{"reads":{}}')) as {
+    reads: Record<string, unknown>;
+    pageHintDismissed?: boolean;
+  };
 
 test("the list: by Space with the notebook first and ideas under their areas, Recent, the Space filter, and the first visit's line, dismissed for good", async () => {
   let scene!: Scene;
@@ -21,12 +25,17 @@ test("the list: by Space with the notebook first and ideas under their areas, Re
   try {
     const win = await launched.app.firstWindow();
     await openAllNotes(win);
-    await expect(win.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: "All notes" })).toHaveAttribute("aria-current", "page");
+    await expect(
+      win.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: "All notes" }),
+    ).toHaveAttribute("aria-current", "page");
     // The first visit says what the page is, beside the panel.
     await expect(win.getByTestId("notes-page-hint")).toContainText("This page holds every note");
     const hashing = win.getByRole("group", { name: "Hashing", exact: true });
     await expect(hashing.getByTestId("note-row").first()).toContainText("Space notebook");
-    await expect(hashing.getByRole("group", { name: "Partitioning" }).getByTestId("note-row")).toHaveText([/Ring/, /Vnodes/]);
+    await expect(hashing.getByRole("group", { name: "Partitioning" }).getByTestId("note-row")).toHaveText([
+      /Ring/,
+      /Vnodes/,
+    ]);
     await expect(hashing.getByTestId("without-notes")).toContainText("Ideas without notes (1)");
     // Ring's recall is due: its row says so and covers its first line.
     await expect(row(win, "Ring").getByTestId("due-chip")).toHaveText("Due");
@@ -65,7 +74,9 @@ test("a note opens with the panel's editor, counts as read, saves what is typed;
     await expect(pane(win).getByTestId("note-crumbs")).toHaveText("Partitioning›Vnodes");
     await expect(noteEditor(win)).toBeFocused();
     // Opened by the learner: read now, as the panel's rule says.
-    await expect.poll(async () => Object.keys((await notesJson(launched.home)).reads)).toContain(`idea:${scene.vnodes}`);
+    await expect
+      .poll(async () => Object.keys((await notesJson(launched.home)).reads))
+      .toContain(`idea:${scene.vnodes}`);
     await expect(pane(win).getByTestId("note-highlights")).toContainText("Highlights from the lesson (2)");
     await expect(pane(win).getByTestId("kept").first()).toContainText("Lesson · card 2");
 
@@ -77,7 +88,11 @@ test("a note opens with the panel's editor, counts as read, saves what is typed;
     await pane(win).getByRole("button", { name: "Quote into note: Weights follow capacity" }).click();
     await expect(pane(win).getByTestId("note-status")).toHaveText("Saved");
     const file = join(launched.home, "record", "spaces", scene.hashing, "notes", "ideas", `${scene.vnodes}.md`);
-    await expect.poll(() => readFile(file, "utf8")).toBe("# Vnodes\n\nSmall arcs smooth the load. Weighted too.\n\n> Weights follow capacity\n>\n> — Lesson · card 3\n\n");
+    await expect
+      .poll(() => readFile(file, "utf8"))
+      .toBe(
+        "# Vnodes\n\nSmall arcs smooth the load. Weighted too.\n\n> Weights follow capacity\n>\n> — Lesson · card 3\n\n",
+      );
 
     // An idea without a note: started in place, and shown, ready to type in.
     await win.getByTestId("without-notes").first().getByRole("button", { name: "Ideas without notes (1)" }).click();
@@ -106,7 +121,9 @@ test("a due note is covered: Start the recall opens the idea at its question; Sh
     await expect(pane(win).getByTestId("note-crumbs")).toContainText("Space notebook");
     await expect(pane(win).getByRole("group", { name: "Ring" }).locator("[data-covered]")).toContainText("few move");
     await expect(pane(win).getByRole("button", { name: /few move/ })).toHaveCount(0);
-    await expect(pane(win).getByRole("group", { name: "Ring" }).getByRole("button", { name: "Quote into note", exact: true })).toBeDisabled();
+    await expect(
+      pane(win).getByRole("group", { name: "Ring" }).getByRole("button", { name: "Quote into note", exact: true }),
+    ).toBeDisabled();
     await row(win, "Ring").click();
     await expect(pane(win).getByTestId("due-cover")).toContainText("Recall due — answer first");
     await expect(pane(win).getByTestId("level-chip")).toHaveText("Recall due");
@@ -148,7 +165,12 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
     const results = win.getByRole("list", { name: "Search results" }).getByTestId("note-row");
     await expect(results).toHaveText([/Space notebook.*quorum/, /Vnodes.*A quorum of vnodes/]);
     // A list of items, each a button holding only phrasing content, in the region named for the list.
-    await expect(win.getByRole("region", { name: "Note list" }).getByRole("list", { name: "Search results" }).getByRole("listitem")).toHaveCount(2);
+    await expect(
+      win
+        .getByRole("region", { name: "Note list" })
+        .getByRole("list", { name: "Search results" })
+        .getByRole("listitem"),
+    ).toHaveCount(2);
     await expect(win.getByTestId("note-row").locator("div, p, ul, li")).toHaveCount(0);
     await expect(results.nth(1).getByTestId("notes-match").locator("mark")).toHaveText("quorum");
     // A due note's matches are covered.
@@ -179,7 +201,9 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
     await expect(ringHit.getByTestId("note-snippet")).toHaveAttribute("aria-hidden", "true");
     await expect(ringHit).not.toHaveAccessibleName(/words about/);
     await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("up to us");
-    await expect(win.getByRole("group", { name: "Notes" }).getByRole("option").getByTestId("note-snippet")).not.toHaveAttribute("data-covered");
+    await expect(
+      win.getByRole("group", { name: "Notes" }).getByRole("option").getByTestId("note-snippet"),
+    ).not.toHaveAttribute("data-covered");
     await expect(win.getByRole("group", { name: "Notes" }).getByRole("option")).toContainText("Stoicism › Dichotomy");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
@@ -230,7 +254,9 @@ test("Ctrl+Shift+F over the New space page opened from All notes shows All notes
 });
 
 test("Ctrl+Shift+F on All notes with nothing written is spent there: a later visit, once there are notes, leaves the focus alone", async () => {
-  const launched = await launch({ before: (home) => seed(home, async (s) => void (await s.space("Stoicism", { Control: ["Dichotomy"] }))) });
+  const launched = await launch({
+    before: (home) => seed(home, async (s) => void (await s.space("Stoicism", { Control: ["Dichotomy"] }))),
+  });
   try {
     const win = await launched.app.firstWindow();
     await windowUp(win);
@@ -260,7 +286,10 @@ test("export: this note, this Space's notes, or everything, with the highlights 
   try {
     const win = await launched.app.firstWindow();
     await launched.app.evaluate(({ dialog }, p) => {
-      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: false, filePaths: [p] });
+      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [p],
+      });
     }, target);
     await openAllNotes(win);
     await row(win, "Vnodes").click();
@@ -275,13 +304,22 @@ test("export: this note, this Space's notes, or everything, with the highlights 
     await win.keyboard.press("Escape");
     await exportAs("This note");
     await expect(pane(win).getByTestId("exported")).toContainText("Vnodes");
-    expect(await readFile(join(target, "Vnodes", "Vnodes.md"), "utf8")).toContain("## Highlights from the lesson\n\n> A quorum of vnodes spreads the load\n>\n> — Lesson · card 2");
+    expect(await readFile(join(target, "Vnodes", "Vnodes.md"), "utf8")).toContain(
+      "## Highlights from the lesson\n\n> A quorum of vnodes spreads the load\n>\n> — Lesson · card 2",
+    );
     // A due note is exported whole.
     await exportAs("Everything");
     await expect(pane(win).getByTestId("exported")).toContainText("Jukpo notes");
     expect((await readdir(join(target, "Jukpo notes"))).sort()).toEqual(["Hashing", "Stoicism", "index.md"]);
-    expect((await readdir(join(target, "Jukpo notes", "Hashing"))).sort()).toEqual(["Ring.md", "Vnodes.md", "index.md", "space.md"]);
-    expect(await readFile(join(target, "Jukpo notes", "Hashing", "Ring.md"), "utf8")).toContain("My words about the ring.");
+    expect((await readdir(join(target, "Jukpo notes", "Hashing"))).sort()).toEqual([
+      "Ring.md",
+      "Vnodes.md",
+      "index.md",
+      "space.md",
+    ]);
+    expect(await readFile(join(target, "Jukpo notes", "Hashing", "Ring.md"), "utf8")).toContain(
+      "My words about the ring.",
+    );
     await exportAs("This Space’s notes");
     await expect(pane(win).getByTestId("exported")).toContainText("Hashing");
     void scene;

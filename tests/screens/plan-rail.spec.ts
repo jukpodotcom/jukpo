@@ -23,7 +23,10 @@ const rail = (win: Page) => win.getByRole("navigation", { name: "Steps" });
 const text = {
   opener: "Suppose a node joins a ring of four. Which keys have to move?",
   card: "### Each key has one owner\n\nOn a ring, each key belongs to the **first node clockwise** from it.",
-  more: ["### Why so few keys move\n\nA new node takes over only the keys between it and the node before it.", "### The rest stay put\n\nEvery other key stays where it was, which is why the ring scales."],
+  more: [
+    "### Why so few keys move\n\nA new node takes over only the keys between it and the node before it.",
+    "### The rest stay put\n\nEvery other key stays where it was, which is why the ring scales.",
+  ],
 } as const;
 
 async function toIdea(win: Page) {
@@ -51,9 +54,13 @@ for (const [scheme, theme] of THEMES) {
       await win.mouse.move(1400, 880);
       await snap(win, "139-plan-rail-folded", theme);
       await win.getByTestId("plan-rail-panel").hover();
-      await expect.poll(async () => (await win.getByTestId("plan-rail-panel").boundingBox())!.width).toBeGreaterThan(200);
+      await expect
+        .poll(async () => (await win.getByTestId("plan-rail-panel").boundingBox())!.width)
+        .toBeGreaterThan(200);
       await snap(win, "139-plan-rail-unfolded", theme);
-      await rail(win).getByRole("link", { name: /Card 1 ·/ }).click();
+      await rail(win)
+        .getByRole("link", { name: /Card 1 ·/ })
+        .click();
       await expect(win.getByTestId("looked-card")).toBeVisible();
       await win.mouse.move(1400, 880);
       await snap(win, "139-plan-rail-card-again", theme);
@@ -67,7 +74,9 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`an answered question looked at again, and Try again, in ${theme}`, async () => {
-    const { app, close } = await launch({ before: (h) => seed(h, (s) => ring(s, { text, readCardsAt: Date.now() - 2 * DAY })) });
+    const { app, close } = await launch({
+      before: (h) => seed(h, (s) => ring(s, { text, readCardsAt: Date.now() - 2 * DAY })),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -76,13 +85,19 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Practice" }).first().click();
       await win.getByText(/^Wrong \d$/).click();
       await win.getByRole("button", { name: "Next question" }).click();
-      await rail(win).getByRole("link", { name: /Question 1 ·/ }).click();
+      await rail(win)
+        .getByRole("link", { name: /Question 1 ·/ })
+        .click();
       await expect(win.getByTestId("looked-question")).toBeVisible();
       await win.mouse.move(1400, 880);
       await expect(rail(win).getByRole("link", { name: /Question 1 ·/ })).toBeVisible();
       await snap(win, "139-plan-rail-question-again", theme);
       await win.getByTestId("looked-question").getByRole("button", { name: "Try again" }).click();
-      await win.getByTestId("looked-question").getByText(/^Right \d$/).last().click();
+      await win
+        .getByTestId("looked-question")
+        .getByText(/^Right \d$/)
+        .last()
+        .click();
       await win.getByTestId("looked-question").getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByTestId("again-note")).toBeVisible();
       await win.mouse.move(1400, 880);
@@ -94,7 +109,13 @@ for (const [scheme, theme] of THEMES) {
 
   test(`a sitting's rail, one level up, in ${theme}`, async () => {
     const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+      before: (home) =>
+        seed(home, (s) =>
+          sittingSpace(s, [
+            { title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] },
+            { title: "Half", readDaysAgo: 0.1, half: true },
+          ]).then(() => undefined),
+        ),
     });
     try {
       const win = await app.firstWindow();
@@ -108,7 +129,9 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("sitting-kind")).toContainText("Half");
       await expect(win.getByTestId("lesson-card")).toBeVisible();
       await win.getByTestId("plan-rail-panel").hover();
-      await expect.poll(async () => (await win.getByTestId("plan-rail-panel").boundingBox())!.width).toBeGreaterThan(200);
+      await expect
+        .poll(async () => (await win.getByTestId("plan-rail-panel").boundingBox())!.width)
+        .toBeGreaterThan(200);
       await snap(win, "139-plan-rail-sitting", theme);
     } finally {
       await close();

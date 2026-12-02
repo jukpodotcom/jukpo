@@ -27,7 +27,12 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
   const [selected, setSelected] = useState<IdeaId | null>(null);
   const space = (model.nodes.find((n) => n.id === selected)?.group ?? null) as SpaceId | null;
   const view = useSpaceView(space);
-  const toolbar = useGraphToolbar({ model, plural: "Spaces", singular: "Space", onPick: (id) => setSelected(id as IdeaId) });
+  const toolbar = useGraphToolbar({
+    model,
+    plural: "Spaces",
+    singular: "Space",
+    onPick: (id) => setSelected(id as IdeaId),
+  });
 
   return (
     <Frame
@@ -35,7 +40,9 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
       onTitle={onBack}
       after={
         <>
-          <span aria-hidden className="text-faint">›</span>
+          <span aria-hidden className="text-faint">
+            ›
+          </span>
           <span className="text-title font-semibold">Graph</span>
         </>
       }
@@ -43,11 +50,22 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
     >
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1 bg-canvas">
-          <GraphCanvas graph={model} aspect={1.5} mode={{ kind: "ideas", selected, choose: (id) => setSelected(id as IdeaId | null), tools: toolbar.tools }} />
+          <GraphCanvas
+            graph={model}
+            aspect={1.5}
+            mode={{ kind: "ideas", selected, choose: (id) => setSelected(id as IdeaId | null), tools: toolbar.tools }}
+          />
         </div>
-        {view && space && selected && <Inspector view={view} idea={selected} onSelect={setSelected} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.navigation.go({ page: "space", space, area, idea })} />}
+        {view && space && selected && (
+          <Inspector
+            view={view}
+            idea={selected}
+            onSelect={setSelected}
+            onClose={() => setSelected(null)}
+            onOpenArea={(area, idea) => ws.navigation.go({ page: "space", space, area, idea })}
+          />
+        )}
       </div>
     </Frame>
   );
 }
-

@@ -35,7 +35,10 @@ export type Place =
 /** What the idea session shows: only what decides a step. */
 export interface Showing {
   readonly idea: IdeaId;
-  readonly step: { readonly kind: string; readonly ask?: { readonly stage: string; readonly question: { readonly id: QuestionId } } | null };
+  readonly step: {
+    readonly kind: string;
+    readonly ask?: { readonly stage: string; readonly question: { readonly id: QuestionId } } | null;
+  };
 }
 
 /** What the sitting shows: what it was started for (Learn, Review or Both), and whether it has come to its close. */

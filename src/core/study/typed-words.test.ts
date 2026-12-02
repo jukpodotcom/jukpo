@@ -23,17 +23,65 @@ async function world() {
   const space = record.space(spaceId);
   const idea = await space.addIdea(await space.addArea({ title: "A" }), { title: "Ring", kind: "concept" });
   const kp = await space.addKeyPoint(idea, "Only nearby keys move");
-  const tap = (card: number) => ({ keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, card, prompt: `q${card}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] });
-  await space.setTeaching(idea, {
-    lesson: { opener: { kind: "problem", text: "o" }, cards: [0, 1, 2].map((n) => ({ text: `c${n + 1}`, keyPoints: [kp] })), by: MODEL },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [{ questions: [{ keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain the ring.", reference: "r" }, tap(0), tap(1), tap(2)], by: MODEL }],
+  const tap = (card: number) => ({
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "tap" as const,
+    shape: "choose" as const,
+    taughtBy: { sentence: "t" },
+    card,
+    prompt: `q${card}`,
+    options: [{ text: "right" }, { text: "wrong" }],
+    key: [0],
   });
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "rewrite", maintain: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  await space.setTeaching(idea, {
+    lesson: {
+      opener: { kind: "problem", text: "o" },
+      cards: [0, 1, 2].map((n) => ({ text: `c${n + 1}`, keyPoints: [kp] })),
+      by: MODEL,
+    },
+    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+    checklist: [],
+    questions: [
+      {
+        questions: [
+          {
+            keyPoints: [kp],
+            type: "apply",
+            form: "typed",
+            taughtBy: { sentence: "t" },
+            prompt: "Explain the ring.",
+            reference: "r",
+          },
+          tap(0),
+          tap(1),
+          tap(2),
+        ],
+        by: MODEL,
+      },
+    ],
+  });
+  const lessons = {
+    lessonState: () => null,
+    ensure: async () => undefined,
+    answerReport: () => "rewrite",
+    maintain: async () => undefined,
+    prepare: async () => undefined,
+    focus: () => undefined,
+    subscribe: () => () => undefined,
+  } as unknown as Lessons;
   const deps = {
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: { propose: async () => undefined, busy: () => false },
     grading: { answered: async () => undefined, flush: async () => undefined, subscribe: () => () => undefined },
-    reads: { show: () => null, hide: () => undefined, recent: () => null }, noteStarted: () => undefined, changed: async () => undefined,
+    reads: { show: () => null, hide: () => undefined, recent: () => null },
+    noteStarted: () => undefined,
+    changed: async () => undefined,
   };
   /** A study as a window makes it: a second one on the same port is the app started again. */
   const start = () => createStudy(deps as never);
@@ -86,6 +134,8 @@ describe("an Explain it's words", () => {
     expect(w.study.state()!.step.kind).toBe("explain");
     await w.study.sendTyped("Only the keys next to the new node move.", false);
     expect(askOf(w.study)!.stage).not.toBe("marking");
-    expect((await w.space.readNote({ idea: w.idea })).text).toBe("# Ring\n\nOnly the keys next to the new node move.\n");
+    expect((await w.space.readNote({ idea: w.idea })).text).toBe(
+      "# Ring\n\nOnly the keys next to the new node move.\n",
+    );
   });
 });

@@ -12,17 +12,31 @@ afterEach(() => rm(dir, { recursive: true, force: true }));
 
 describe("settings", () => {
   it("start as the plans on, the API off at OpenAI's address, no tier chosen", async () => {
-    expect(await createStore(dir).settings()).toEqual({ enabled: { antigravity: true, claude: true, codex: true, openai: false }, baseUrl: "https://api.openai.com/v1", tiers: { fast: null, standard: null, deep: null }, showThinking: true });
+    expect(await createStore(dir).settings()).toEqual({
+      enabled: { antigravity: true, claude: true, codex: true, openai: false },
+      baseUrl: "https://api.openai.com/v1",
+      tiers: { fast: null, standard: null, deep: null },
+      showThinking: true,
+    });
   });
 
   it("are saved under `models` and every other key of settings.json is kept", async () => {
     await writeFile(join(dir, "settings.json"), JSON.stringify({ format: 1, record: { path: "/somewhere" } }));
     const store = createStore(dir);
-    await store.change((s) => ({ ...s, enabled: { ...s.enabled, claude: false }, tiers: { ...s.tiers, fast: { provider: "claude", model: "haiku" } } }));
+    await store.change((s) => ({
+      ...s,
+      enabled: { ...s.enabled, claude: false },
+      tiers: { ...s.tiers, fast: { provider: "claude", model: "haiku" } },
+    }));
     const saved = JSON.parse(await readFile(join(dir, "settings.json"), "utf8")) as Record<string, unknown>;
     expect(saved["record"]).toEqual({ path: "/somewhere" });
     expect(saved["models"]).toEqual({
-      providers: { antigravity: { enabled: true }, claude: { enabled: false }, codex: { enabled: true }, openai: { enabled: false, baseUrl: "https://api.openai.com/v1" } },
+      providers: {
+        antigravity: { enabled: true },
+        claude: { enabled: false },
+        codex: { enabled: true },
+        openai: { enabled: false, baseUrl: "https://api.openai.com/v1" },
+      },
       tiers: { fast: { provider: "claude", model: "haiku" } },
       showThinking: true,
     });
@@ -31,14 +45,23 @@ describe("settings", () => {
 
   it("keep whether the thinking may be shown: on unless a boolean says off", async () => {
     expect(readModelSettings({ showThinking: false }).showThinking).toBe(false);
-    for (const odd of ["no", 0, null, undefined]) expect(readModelSettings({ showThinking: odd }).showThinking).toBe(true);
+    for (const odd of ["no", 0, null, undefined])
+      expect(readModelSettings({ showThinking: odd }).showThinking).toBe(true);
     const store = createStore(dir);
     await store.change((s) => ({ ...s, showThinking: false }));
     expect((await createStore(dir).settings()).showThinking).toBe(false);
   });
 
   it("are repaired field by field when hand-edited or old", () => {
-    const read = readModelSettings({ providers: { claude: { enabled: "yes" }, codex: { enabled: false }, openai: { enabled: true, baseUrl: 5 }, other: {} }, tiers: { fast: { provider: "nope", model: "x" }, standard: { provider: "codex", model: " gpt@low " }, deep: "x" } });
+    const read = readModelSettings({
+      providers: {
+        claude: { enabled: "yes" },
+        codex: { enabled: false },
+        openai: { enabled: true, baseUrl: 5 },
+        other: {},
+      },
+      tiers: { fast: { provider: "nope", model: "x" }, standard: { provider: "codex", model: " gpt@low " }, deep: "x" },
+    });
     expect(read.enabled).toEqual({ antigravity: true, claude: true, codex: false, openai: true });
     expect(read.baseUrl).toBe(defaults().baseUrl);
     expect(read.tiers).toEqual({ fast: null, standard: { provider: "codex", model: "gpt@low" }, deep: null });
@@ -99,7 +122,12 @@ describe("the key", () => {
 
   it("that cannot be saved fails by a code, naming secrets.json and no place on this computer", async () => {
     await mkdir(join(dir, "secrets.json"));
-    const failure = await createStore(dir).setKey("sk-secret", OPENAI).then(() => null, (e: Error) => e.message);
+    const failure = await createStore(dir)
+      .setKey("sk-secret", OPENAI)
+      .then(
+        () => null,
+        (e: Error) => e.message,
+      );
     expect(failure).toMatch(/^FAILED: secrets\.json could not be saved \(E[A-Z]+\)/);
     expect(failure).not.toContain(dir);
   });
@@ -109,17 +137,43 @@ describe("the API's address", () => {
   it("is an http(s) address without credentials, kept without a trailing slash, query or fragment", () => {
     expect(checkedBaseUrl(" https://api.openai.com/v1/ ")).toBe("https://api.openai.com/v1");
     expect(checkedBaseUrl("http://localhost:11434/v1?x=1#y")).toBe("http://localhost:11434/v1");
-    for (const bad of ["", "api.openai.com", "file:///etc", "ftp://x/y", "javascript:alert(1)", "https://user:pw@host/v1", "http://"]) expect(checkedBaseUrl(bad)).toBeNull();
+    for (const bad of [
+      "",
+      "api.openai.com",
+      "file:///etc",
+      "ftp://x/y",
+      "javascript:alert(1)",
+      "https://user:pw@host/v1",
+      "http://",
+    ])
+      expect(checkedBaseUrl(bad)).toBeNull();
   });
 
   it("must be https unless it is this computer (localhost, 127.0.0.0/8, ::1)", () => {
-    for (const ok of ["http://localhost:1234/v1", "http://127.0.0.1/v1", "http://127.9.8.7:80/v1", "http://[::1]:8080/v1", "https://example.com/v1"]) expect(checkedBaseUrl(ok), ok).not.toBeNull();
-    for (const bad of ["http://example.com/v1", "http://192.168.1.5/v1", "http://127.0.0.1.evil.com/v1", "http://localhost.evil.com/v1", "http://0.0.0.0/v1"]) expect(checkedBaseUrl(bad), bad).toBeNull();
+    for (const ok of [
+      "http://localhost:1234/v1",
+      "http://127.0.0.1/v1",
+      "http://127.9.8.7:80/v1",
+      "http://[::1]:8080/v1",
+      "https://example.com/v1",
+    ])
+      expect(checkedBaseUrl(ok), ok).not.toBeNull();
+    for (const bad of [
+      "http://example.com/v1",
+      "http://192.168.1.5/v1",
+      "http://127.0.0.1.evil.com/v1",
+      "http://localhost.evil.com/v1",
+      "http://0.0.0.0/v1",
+    ])
+      expect(checkedBaseUrl(bad), bad).toBeNull();
   });
 
   it("is checked when read: a tampered settings.json's address reads as the default, never used", async () => {
     for (const bad of ["http://example.com/v1", "file:///etc/passwd", "https://user:pw@host/v1"]) {
-      await writeFile(join(dir, "settings.json"), JSON.stringify({ models: { providers: { openai: { enabled: true, baseUrl: bad } } } }));
+      await writeFile(
+        join(dir, "settings.json"),
+        JSON.stringify({ models: { providers: { openai: { enabled: true, baseUrl: bad } } } }),
+      );
       expect((await createStore(dir).settings()).baseUrl, bad).toBe(defaults().baseUrl);
     }
   });

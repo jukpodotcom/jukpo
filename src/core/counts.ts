@@ -10,5 +10,9 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 /** A Space's areas (Unsorted included, while it has ideas), those opened (with ideas), and its ideas. */
 export function spaceCounts(state: SpaceState): { areas: number; opened: number; ideas: number } {
-  return { areas: state.areas.length, opened: state.areas.filter((a) => a.ideas.length > 0).length, ideas: state.areas.reduce((n, a) => n + a.ideas.length, 0) };
+  return {
+    areas: state.areas.length,
+    opened: state.areas.filter((a) => a.ideas.length > 0).length,
+    ideas: state.areas.reduce((n, a) => n + a.ideas.length, 0),
+  };
 }

@@ -50,13 +50,18 @@ export interface SpaceLearning {
 const hasLesson = (s: IdeaStanding): boolean => s.level === "learning" && !s.frozen && s.lesson !== null;
 
 /** Of those, one whose lesson is begun and not read to its end: where `here` stops (a lesson not begun, or read through, is not a place to go on from). */
-const partlyRead = (s: IdeaStanding): boolean => hasLesson(s) && s.lesson!.cardsRead > 0 && s.lesson!.cardsRead < s.lesson!.cards;
+const partlyRead = (s: IdeaStanding): boolean =>
+  hasLesson(s) && s.lesson!.cardsRead > 0 && s.lesson!.cardsRead < s.lesson!.cards;
 
 /**
  * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
  * Builds-on counts within the Space only.
  */
-export function nextNewIdea(state: SpaceState, levelOf: (idea: IdeaId) => Level, skip: ReadonlySet<IdeaId> = new Set()): IdeaId | null {
+export function nextNewIdea(
+  state: SpaceState,
+  levelOf: (idea: IdeaId) => Level,
+  skip: ReadonlySet<IdeaId> = new Set(),
+): IdeaId | null {
   let first: IdeaId | null = null;
   for (const area of state.areas) {
     for (const idea of area.ideas) {
@@ -93,9 +98,17 @@ export type Place = { readonly area: AreaId } | { readonly idea: IdeaId };
 export function ideasFrom(state: SpaceState, from: Place | null, rules: Rules, now: number): IdeaId[] {
   const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
   const next = from === null ? nextNewIdeas(state, 1, rules, now)[0] : undefined;
-  const at = from === null ? all.findIndex((x) => x.idea.id === next) : "area" in from ? all.findIndex((x) => x.area === from.area) : all.findIndex((x) => x.idea.id === from.idea) + 1;
+  const at =
+    from === null
+      ? all.findIndex((x) => x.idea.id === next)
+      : "area" in from
+        ? all.findIndex((x) => x.area === from.area)
+        : all.findIndex((x) => x.idea.id === from.idea) + 1;
   if (at < 0 || (from !== null && "idea" in from && at === 0)) return [];
-  return all.slice(at).filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0).map((x) => x.idea.id);
+  return all
+    .slice(at)
+    .filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0)
+    .map((x) => x.idea.id);
 }
 
 const memo = new WeakMap<SpaceState, { rules: Rules; minute: number; result: SpaceLearning }>();

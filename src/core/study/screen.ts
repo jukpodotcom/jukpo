@@ -50,8 +50,9 @@ import type { IdeaSession, Look, Sit, Step } from "./session";
 
 /** Whether the tutor is offered beside what is on screen (`IdeaSession.tutor`). */
 const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
-  step.kind === "head" ? (head?.lessonKept ?? false) && lesson?.phase !== "writing"
-  : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
+  step.kind === "head"
+    ? (head?.lessonKept ?? false) && lesson?.phase !== "writing"
+    : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
 
 /**
  * What a session holds that the page does not draw, as the modules it is made of read it. The lesson kept, the sitting's ask and
@@ -170,7 +171,11 @@ export interface Screen {
    * A run of "I already know this" (`id`, its `questions`) begins, in the session of generation `g`, with its first step put on
    * screen (as `setStep`); it lasts while its steps are on screen.
    */
-  startRun(g: number, run: { readonly id: SittingId; readonly questions: readonly Question[] }, first: Extract<Step, { kind: "know" }>): void;
+  startRun(
+    g: number,
+    run: { readonly id: SittingId; readonly questions: readonly Question[] },
+    first: Extract<Step, { kind: "know" }>,
+  ): void;
   /** A sitting's lesson, in the session of generation `g`: practice no longer asks on the sitting's points. */
   sitLesson(g: number): void;
 }
@@ -185,7 +190,10 @@ export interface ScreenDeps {
  * `shapeOf`: the lesson as far as it can be read now, for the plan (the walk's: the one kept in the session, or what is written of
  * the one being read as it is written). It is given the session being drawn, and the lesson kept in the session's work.
  */
-export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: LessonRead | null) => LessonShape | null): Screen {
+export function createScreen(
+  deps: ScreenDeps,
+  shapeOf: (s: IdeaSession, kept: LessonRead | null) => LessonShape | null,
+): Screen {
   let session: IdeaSession | null = null;
   let work: Kept | null = null;
   let gen = 0;
@@ -214,7 +222,12 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       if (trail.walk !== work.trail.walk) next = { ...next, look: null };
       if (next.look === null && session.look !== null) lookTurns.moved();
       work.trail = trail;
-      next = { ...next, plan: planOf(trail, next.step, shapeOf(next, work.lesson), next.look?.key ?? null), where: placeOf(next.step), tutor: tutorOf(next) };
+      next = {
+        ...next,
+        plan: planOf(trail, next.step, shapeOf(next, work.lesson), next.look?.key ?? null),
+        where: placeOf(next.step),
+        tutor: tutorOf(next),
+      };
     }
     session = next;
     for (const l of listeners) l();
@@ -270,8 +283,38 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     },
     start(space, idea, sitting) {
       const g = ++gen;
-      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, trail: NO_TRAIL };
-      session = { space, idea, sitting, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
+      work = {
+        gen: g,
+        lesson: null,
+        round: createRound(deps.rules),
+        run: null,
+        sit: null,
+        busy: false,
+        starting: false,
+        trail: NO_TRAIL,
+      };
+      session = {
+        space,
+        idea,
+        sitting,
+        step: { kind: "head" },
+        lesson: null,
+        writing: null,
+        head: null,
+        moreComing: false,
+        next: null,
+        notice: null,
+        error: null,
+        take: null,
+        guess: "",
+        problem: null,
+        hint: null,
+        rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars },
+        plan: null,
+        where: null,
+        look: null,
+        tutor: false,
+      };
       for (const l of listeners) l();
       return g;
     },
@@ -302,7 +345,10 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       const set = landing.get(idea) ?? new Set<Promise<unknown>>();
       landing.set(idea, set);
       set.add(p);
-      p.then(() => undefined, () => undefined).then(() => {
+      p.then(
+        () => undefined,
+        () => undefined,
+      ).then(() => {
         set.delete(p);
         if (set.size === 0 && landing.get(idea) === set) landing.delete(idea);
       });

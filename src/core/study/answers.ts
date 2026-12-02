@@ -55,7 +55,6 @@ export interface Answered {
 /** How the record classes an answer: a grader reads a typed answer; a code checks every other (a fill too), so it counts as a tap does. */
 const evidenceForm = (question: Question): "tap" | "typed" => (question.form === "typed" ? "typed" : "tap");
 
-
 /** What a question would count for if answered now, and when it would count again: the tag before an answer, and the claim in it. */
 interface Claim extends Answered {
   /** For practice: when the rule would take a cold answer again (ms), when it can say. */
@@ -77,11 +76,20 @@ export function claim(
   let again: number | null = null;
   for (const k of view?.keyPoints ?? []) {
     if (!points.has(k.id)) continue;
-    const seen = k.evidence.filter((a) => isAnswerTo(a, question.id)).reduce<number | null>((at, a) => (at === null ? a.at : Math.max(at, a.at)), null);
+    const seen = k.evidence
+      .filter((a) => isAnswerTo(a, question.id))
+      .reduce<number | null>((at, a) => (at === null ? a.at : Math.max(at, a.at)), null);
     const verdict = judge(
       {
-        at: now, form: evidenceForm(question), claimed: options.practice ? "practice" : "cold", ...(options.practice ? { claimedWhy: options.practice } : {}),
-        cancelled: false, frozen: view!.frozen, guessing: options.guessing === true, seenAt: seen, speaksTo: true,
+        at: now,
+        form: evidenceForm(question),
+        claimed: options.practice ? "practice" : "cold",
+        ...(options.practice ? { claimedWhy: options.practice } : {}),
+        cancelled: false,
+        frozen: view!.frozen,
+        guessing: options.guessing === true,
+        seenAt: seen,
+        speaksTo: true,
       },
       k.track,
       rules,
@@ -95,9 +103,11 @@ export function claim(
     if (why === null) {
       why = verdict.why ?? null;
       again =
-        why === "notFirstToday" && k.track.lastColdAt !== null ? k.track.lastColdAt + rules.coldWindowHours * 3_600_000
-        : why === "seenRecently" && seen !== null ? seenUntil(seen, rules)
-        : null;
+        why === "notFirstToday" && k.track.lastColdAt !== null
+          ? k.track.lastColdAt + rules.coldWindowHours * 3_600_000
+          : why === "seenRecently" && seen !== null
+            ? seenUntil(seen, rules)
+            : null;
     }
   }
   return { counts, why: counts === "practice" ? why : null, again: counts === "practice" ? again : null };
@@ -115,9 +125,18 @@ export async function answer(
 ): Promise<Answered> {
   const { counts, why } = claim(state, rules, now, idea, question, options);
   const attempt = await space.recordAttempt({
-    idea, keyPoints: question.keyPoints, question: question.id, prompt: question.prompt, form: evidenceForm(question), answer: given,
-    ...(options.guessing ? { guessing: true } : {}), counts, ...(counts === "practice" && why ? { why } : {}),
-    via: options.via, ...(options.sitting ? { sitting: options.sitting } : {}), grades: options.grades,
+    idea,
+    keyPoints: question.keyPoints,
+    question: question.id,
+    prompt: question.prompt,
+    form: evidenceForm(question),
+    answer: given,
+    ...(options.guessing ? { guessing: true } : {}),
+    counts,
+    ...(counts === "practice" && why ? { why } : {}),
+    via: options.via,
+    ...(options.sitting ? { sitting: options.sitting } : {}),
+    grades: options.grades,
   });
   return { attempt, counts, why };
 }
@@ -128,7 +147,13 @@ export interface PointResult {
   readonly text: string;
   readonly learner: Mark | null;
   /** The model's reading: its mark, the learner's words that earned it, what was missing and what to look at (`missing` reads an older `error` too). */
-  readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string; readonly missing?: string; readonly tip?: string } | null;
+  readonly model: {
+    readonly mark: Mark | "untested";
+    readonly quote?: string;
+    readonly error?: string;
+    readonly missing?: string;
+    readonly tip?: string;
+  } | null;
   /** What the grader's reading counts as, the quote check applied (a Mostly with words not the learner's is Partly); null until a model has marked the point. */
   readonly grader: Mark | null;
   readonly quoteOk: boolean;
@@ -154,7 +179,12 @@ export interface MarkPoint {
  * one reading of the word as a verdict, for what the answer counts as and the tone it is drawn in.
  */
 type Verdict = "right" | "partly" | "wrong";
-export const VERDICT: Readonly<Record<OverallWord, Verdict>> = { Right: "right", "Mostly correct": "right", "Somewhat correct": "partly", Incorrect: "wrong" };
+export const VERDICT: Readonly<Record<OverallWord, Verdict>> = {
+  Right: "right",
+  "Mostly correct": "right",
+  "Somewhat correct": "partly",
+  Incorrect: "wrong",
+};
 
 /** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word and its verdict. */
 interface Feedback {
@@ -171,7 +201,10 @@ const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
 };
 
 /** The key points of a typed question, as self-marking draws them. */
-export const markPointsOf = (view: IdeaView, question: Question): MarkPoint[] => view.keyPoints.filter((k) => question.keyPoints.includes(k.id)).map((k) => ({ id: k.id, text: k.text, mustHaves: k.mustHaves }));
+export const markPointsOf = (view: IdeaView, question: Question): MarkPoint[] =>
+  view.keyPoints
+    .filter((k) => question.keyPoints.includes(k.id))
+    .map((k) => ({ id: k.id, text: k.text, mustHaves: k.mustHaves }));
 
 /** The answer `attempt` to `question`, as the record has it now; `cards`: the lesson's, for what to read again. */
 export function feedback(view: IdeaView, question: Question, attempt: EventId, cards: LessonRead["cards"]): Feedback {
@@ -188,12 +221,23 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, c
     const shown = reading?.grade ?? e.grades.findLast((x) => x.by.kind === "model" && x.points[k.id] !== undefined);
     const m = shown?.points[k.id];
     summary ??= shown?.summary ?? null;
-    const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
+    const model = m
+      ? {
+          mark: m.mark,
+          ...(m.quote ? { quote: m.quote } : {}),
+          ...(m.error ? { error: m.error } : {}),
+          ...(m.missing ? { missing: m.missing } : {}),
+          ...(m.tip ? { tip: m.tip } : {}),
+        }
+      : null;
     // Typed words (or a reason given with a pick, though code has settled the pick) wait for the model until it has read them.
     if (waitsForModel(e)) pending = true;
     const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
     typed.push({
-      id: k.id, text: k.text, learner, model,
+      id: k.id,
+      text: k.text,
+      learner,
+      model,
       grader: reading?.mark ?? null,
       quoteOk: reading?.quoteOk ?? false,
       confirmed: e.outcome?.confirmed ?? false,
@@ -213,10 +257,28 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, c
  * before the grader gave up, so the marks were never offered), with what it was claimed to count for; null if none. Key points are
  * looked at in order, and within the first that has one, its newest such answer is taken.
  */
-export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: AttemptCounts; readonly why: ColdWhy | null } | null {
+export function unmarked(
+  view: IdeaView,
+  device: string,
+): {
+  readonly question: TypedQuestion;
+  readonly attempt: EventId;
+  readonly sent: string;
+  readonly counts: AttemptCounts;
+  readonly why: ColdWhy | null;
+} | null {
   for (const k of view.keyPoints)
     for (const e of [...k.evidence].reverse()) {
-      if (e.form !== "typed" || e.via !== "free" || e.dev !== device || e.cancelled || !("text" in e.answer) || !waitsForModel(e) || e.grades.some((g) => g.by.kind === "learner")) continue;
+      if (
+        e.form !== "typed" ||
+        e.via !== "free" ||
+        e.dev !== device ||
+        e.cancelled ||
+        !("text" in e.answer) ||
+        !waitsForModel(e) ||
+        e.grades.some((g) => g.by.kind === "learner")
+      )
+        continue;
       const q = k.bank.find((b) => b.id === e.question);
       if (!q || q.form !== "typed") continue;
       return { question: q, attempt: e.id, sent: e.answer.text, counts: e.counts, why: e.why };

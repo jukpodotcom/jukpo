@@ -101,7 +101,11 @@ interface Waiting {
  * The criteria an answer is graded against for one key point: the must-haves of the lesson its question was written with (and those that belong to
  * every lesson), even when the idea's lesson has been written again since. A question that names no lesson is graded against the must-haves in force now.
  */
-function criteriaFor(state: SpaceState, point: { readonly id: KeyPointId; readonly mustHaves: readonly { readonly text: string }[] }, lesson: Hash | null): string[] {
+function criteriaFor(
+  state: SpaceState,
+  point: { readonly id: KeyPointId; readonly mustHaves: readonly { readonly text: string }[] },
+  lesson: Hash | null,
+): string[] {
   if (lesson === null) return point.mustHaves.map((m) => m.text);
   const asked = Object.values(state.criteria)
     .filter((c) => c.kind === "mustHave" && c.keyPoint === point.id && (c.lesson === null || c.lesson === lesson))
@@ -128,10 +132,27 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
           // An Explain it asks every key point of the idea, though its question is in the banks of only some.
           const question = idea.keyPoints.flatMap((p) => p.bank).find((q) => q.id === e.question);
           const options = "options" in e.answer ? e.answer.options : [];
-          const picked = question?.form === "tap" ? question.options.find((o) => options.includes(o.id))?.text : undefined;
+          const picked =
+            question?.form === "tap" ? question.options.find((o) => options.includes(o.id))?.text : undefined;
           found.set(e.id, {
-            attempt: e.id, idea: idea.id, at: e.at,
-            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : question?.form === "tap" ? (question.reason ?? null) : null, ...(picked ? { picked } : {}), ...(question?.form === "typed" && question.language ? { language: question.language } : {}), ...(question?.frame === "teach" ? { audience: "beginner" as const } : {}), answer: words.slice(0, maxChars), points: [point] },
+            attempt: e.id,
+            idea: idea.id,
+            at: e.at,
+            ask: {
+              attempt: e.id,
+              question: e.prompt,
+              reference:
+                question?.form === "typed"
+                  ? question.reference
+                  : question?.form === "tap"
+                    ? (question.reason ?? null)
+                    : null,
+              ...(picked ? { picked } : {}),
+              ...(question?.form === "typed" && question.language ? { language: question.language } : {}),
+              ...(question?.frame === "teach" ? { audience: "beginner" as const } : {}),
+              answer: words.slice(0, maxChars),
+              points: [point],
+            },
           });
         }
   return [...found.values()].sort((a, b) => a.at - b.at || (a.attempt < b.attempt ? -1 : 1));
@@ -163,7 +184,13 @@ export function createGrader(deps: GraderDeps): Grader {
   }
 
   /** Grades one batch of `space`'s waiting answers and says how it went. */
-  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[], automatic: boolean, run: Run): Promise<Outcome> {
+  async function gradeBatch(
+    record: LearningRecord,
+    space: SpaceId,
+    batch: readonly Waiting[],
+    automatic: boolean,
+    run: Run,
+  ): Promise<Outcome> {
     const handle = record.space(space);
     const mine = generation;
     let call: { stop(): void } | null = null;
@@ -173,7 +200,11 @@ export function createGrader(deps: GraderDeps): Grader {
       try {
         if (mine !== generation) return "stopped";
         // A flush's batch is asked for too, but behind an answer just given (which has no work: on screen, first).
-        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => true, distance: nearSpace(space, deps) } : undefined);
+        const asked = gradeAnswers(
+          deps.models,
+          batch.map((w) => w.ask),
+          automatic ? { asked: () => true, distance: nearSpace(space, deps) } : undefined,
+        );
         call = asked;
         calls.set(asked, automatic);
         set({ ...state, grading: true });
@@ -196,7 +227,10 @@ export function createGrader(deps: GraderDeps): Grader {
           graded.add(w.attempt);
         }
       } catch {
-        run.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
+        run.failure = {
+          code: "RECORD",
+          message: "Your answers could not be saved just now. They will be graded again.",
+        };
         return "save";
       }
       return "graded";
@@ -207,7 +241,14 @@ export function createGrader(deps: GraderDeps): Grader {
   }
 
   /** Grades `waiting` of one Space in batches of `size`; false if nothing more should be tried in this flush. */
-  async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], size: number, automatic: boolean, run: Run): Promise<boolean> {
+  async function work(
+    record: LearningRecord,
+    id: SpaceId,
+    waiting: Waiting[],
+    size: number,
+    automatic: boolean,
+    run: Run,
+  ): Promise<boolean> {
     for (;;) {
       // Each batch is taken from what no other work has claimed or graded meanwhile, and claimed for as long as it is with the model.
       const free = waiting.filter((w) => !claimed.has(w.attempt) && !graded.has(w.attempt));
@@ -247,9 +288,16 @@ export function createGrader(deps: GraderDeps): Grader {
   }
 
   /** The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one, with `guess` sent beside it. */
-  async function waitingOf(record: LearningRecord, id: SpaceId, only: EventId | undefined, guess?: string): Promise<Waiting[] | null> {
+  async function waitingOf(
+    record: LearningRecord,
+    id: SpaceId,
+    only: EventId | undefined,
+    guess?: string,
+  ): Promise<Waiting[] | null> {
     try {
-      const all = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
+      const all = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter(
+        (w) => !only || w.attempt === only,
+      );
       return guess?.trim() ? all.map((w) => ({ ...w, ask: { ...w.ask, guess } })) : all;
     } catch {
       return null;
@@ -263,7 +311,9 @@ export function createGrader(deps: GraderDeps): Grader {
     if (only && held) return;
     if (!only) held = false;
     const run: Run = { failure: null };
-    const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
+    const spaces = space
+      ? [space]
+      : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
     for (const id of spaces) {
       let waiting = await waitingOf(record, id, only, guess);
       // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, or
@@ -276,7 +326,8 @@ export function createGrader(deps: GraderDeps): Grader {
       if (waiting === null) continue;
       if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch, !only, run))) break;
     }
-    if (state.failed?.code !== run.failure?.code || state.failed?.message !== run.failure?.message) set({ ...state, failed: run.failure });
+    if (state.failed?.code !== run.failure?.code || state.failed?.message !== run.failure?.message)
+      set({ ...state, failed: run.failure });
   }
 
   /** Starts a run: an answer graded at once starts now; a flush starts after the flushes before it. Never rejects. */

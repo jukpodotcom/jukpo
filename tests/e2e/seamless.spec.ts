@@ -26,9 +26,16 @@ test("card 1 is read while card 2 is written, waited for in place; nothing jumps
   const config = await fake.claude.config();
   await fake.claude.configure({
     ...config,
-    replies: [{ when: LESSON_MARKER, reply: [lesson.slice(0, cut), lesson.slice(cut)], holdUntil: "card2", holdAt: 1 }, { when: BANK_MARKER, reply: [bankReply()], holdUntil: "bank" }, ...(config.replies ?? [])],
+    replies: [
+      { when: LESSON_MARKER, reply: [lesson.slice(0, cut), lesson.slice(cut)], holdUntil: "card2", holdAt: 1 },
+      { when: BANK_MARKER, reply: [bankReply()], holdUntil: "bank" },
+      ...(config.replies ?? []),
+    ],
   });
-  const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
+  const { app, close } = await launch({
+    env: fake.env,
+    before: async (h) => (await fake.choose(h), await seed(h, bare)),
+  });
   try {
     const win = await app.firstWindow();
     await startWritten(win);

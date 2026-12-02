@@ -93,7 +93,9 @@ export async function markerFiles(files: LogReads): Promise<{ space: SpaceId; te
  *   could reach a folder the checks below would not recognise;
  * - "space": the Space whose folder it is in (the caller refuses it if that Space has a marker file).
  */
-export function writeGuard(path: string): { kind: "marker" } | { kind: "unsafe" } | { kind: "space"; space: SpaceId } | null {
+export function writeGuard(
+  path: string,
+): { kind: "marker" } | { kind: "unsafe" } | { kind: "space"; space: SpaceId } | null {
   if (!isRecordPath(path)) return { kind: "unsafe" };
   if (path === "") return null;
   const parts = path.split("/");
@@ -161,27 +163,36 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
     if (e.kind === "dir" && e.name.endsWith(".json") && isId("s", named)) damaged.add(named);
   }
   const lines = new Map<SpaceId, Parsed[]>();
-  for (const dir of await files.list(SPACES_FOLDER)) if (dir.kind === "dir" && isId("s", dir.name)) lines.set(dir.name, await readLines(files, dir.name));
+  for (const dir of await files.list(SPACES_FOLDER))
+    if (dir.kind === "dir" && isId("s", dir.name)) lines.set(dir.name, await readLines(files, dir.name));
   const foldOf = (members: readonly SpaceId[]) => {
     const fold = new Fold();
     for (const m of members) for (const line of lines.get(m) ?? []) fold.add(line);
     return fold;
   };
   // Its lineage is linked by a split or a merge in some Space's log, its own or (for a split's part) its source's.
-  const lineage = foldOf([...lines.keys()]).lineageOf(space).filter((m) => !gone.has(m));
+  const lineage = foldOf([...lines.keys()])
+    .lineageOf(space)
+    .filter((m) => !gone.has(m));
   const members = foldOf([space, ...lineage]);
   const successors = members.successorsOf(space).filter((m) => !gone.has(m));
   if (successors.length > 0) return { ids: [space], readers: successors };
   const ids: SpaceId[] = [space];
   // Marked by the time the port reaches a Space the plan takes: gone already, or erased before it.
   const markedFirst = async (s: SpaceId) => gone.has(s) || ids.includes(s);
-  for (let more = true; more; ) {
+  for (let more = true; more;) {
     more = false;
     for (const m of lineage) {
       if (ids.includes(m) || !lines.has(m) || damaged.has(m)) continue;
       const theirs = view(members, m, DEFAULT_RULES);
       const into = members.successorsOf(m);
-      if ((theirs.status === "retired" || theirs.status === "deleted") && !theirs.readOnly && into.length > 0 && into.every((x) => gone.has(x) || ids.includes(x)) && (await markRefusal(files, m, markedFirst)) === null) {
+      if (
+        (theirs.status === "retired" || theirs.status === "deleted") &&
+        !theirs.readOnly &&
+        into.length > 0 &&
+        into.every((x) => gone.has(x) || ids.includes(x)) &&
+        (await markRefusal(files, m, markedFirst)) === null
+      ) {
         ids.push(m);
         more = true;
       }
@@ -216,7 +227,11 @@ type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKE
  * `logFiles`; a newer Jukpo's line in any file under them, `everyFileOfLogs`) and whether `marked` says each Space it was split or merged into has its marker; null if it would, once no Space that stays
  * reads it (`erasePlan`). Asked by the port of the Space it is to erase, and by the plan of each Space it takes along.
  */
-async function markRefusal(files: LogReads, space: SpaceId, marked: (s: SpaceId) => Promise<boolean>): Promise<EraseRefusal | null> {
+async function markRefusal(
+  files: LogReads,
+  space: SpaceId,
+  marked: (s: SpaceId) => Promise<boolean>,
+): Promise<EraseRefusal | null> {
   // Gone, and into what, is what the Space's readers see (`logFiles`); every other file under its logs may only stop it.
   const read: string[] = [];
   for await (const { path } of logFiles(files, spaceHome(space))) read.push((await files.readText(path)) ?? "");
@@ -231,7 +246,10 @@ async function markRefusal(files: LogReads, space: SpaceId, marked: (s: SpaceId)
 
 /** Why `eraseSpace` refused, touching nothing. */
 export class EraseRefused extends Error {
-  constructor(readonly code: EraseRefusal, space: string) {
+  constructor(
+    readonly code: EraseRefusal,
+    space: string,
+  ) {
     super(`${code}: eraseSpace ${code === "INVALID" ? "(not a Space id)" : space}`);
     this.name = "EraseRefused";
   }
@@ -249,7 +267,11 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
     if (refused) throw new EraseRefused(refused, space);
     if ((await erasePlan(ops, space)).readers.length > 0) throw new EraseRefused("STILL_READ", space);
     // A write that lost found a file that came in between (another device's marker, or something torn): only a marker erases.
-    if (!(await ops.writeAbsent(markerPath(space), markerText(space))) && !isMarker(space, await ops.readText(markerPath(space)))) throw new EraseRefused("MARKER_DAMAGED", space);
+    if (
+      !(await ops.writeAbsent(markerPath(space), markerText(space))) &&
+      !isMarker(space, await ops.readText(markerPath(space)))
+    )
+      throw new EraseRefused("MARKER_DAMAGED", space);
   }
   await ops.removeFolder(spaceHome(space));
 }

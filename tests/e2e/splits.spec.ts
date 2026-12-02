@@ -15,7 +15,10 @@ import { scratchDir } from "../support/scratch";
 async function withModel(before: (home: string) => Promise<void>, run: (win: Page) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-splits-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await before(h)) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await before(h)),
+  });
   try {
     const win = await app.firstWindow();
     await windowUp(win);
@@ -30,12 +33,18 @@ test("an area split from its menu, an idea split from its offer, and a Space spl
   await withModel(
     (home) =>
       seed(home, async (s) => {
-        const id = await s.space("Chemistry", { Bonds: ["Bonding", ...Array.from({ length: 9 }, (_, n) => `Idea ${n + 2}`)] });
+        const id = await s.space("Chemistry", {
+          Bonds: ["Bonding", ...Array.from({ length: 9 }, (_, n) => `Idea ${n + 2}`)],
+        });
         const handle = s.record.space(id as never);
         const idea = (await handle.state()).areas[0]!.ideas[0]!;
-        for (const text of ["Point two", "Point three", "Point four", "Point five"]) await handle.addKeyPoint(idea.id, text);
+        for (const text of ["Point two", "Point three", "Point four", "Point five"])
+          await handle.addKeyPoint(idea.id, text);
         await handle.set(idea.id, { opened: true });
-        await s.space("Physics", Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`Area ${n + 1}`, [`Idea ${n + 1}`]])));
+        await s.space(
+          "Physics",
+          Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`Area ${n + 1}`, [`Idea ${n + 1}`]])),
+        );
       }),
     async (win) => {
       await win.locator('[data-recent="Chemistry"]').click();

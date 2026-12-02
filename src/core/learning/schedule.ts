@@ -63,19 +63,29 @@ export interface Track {
 }
 
 /** How long until a gap of `days` has passed: the days, less what the cold window's "day" is short of 24 hours. */
-export const waitFor = (days: number, rules: Rules): number => Math.max(0, days * DAY_MS - (DAY_MS - rules.coldWindowHours * 3_600_000));
+export const waitFor = (days: number, rules: Rules): number =>
+  Math.max(0, days * DAY_MS - (DAY_MS - rules.coldWindowHours * 3_600_000));
 
-const gapDays = (step: number, rules: Rules): number => rules.gapsDays[Math.min(Math.max(step, 0), rules.gapsDays.length - 1)]!;
+const gapDays = (step: number, rules: Rules): number =>
+  rules.gapsDays[Math.min(Math.max(step, 0), rules.gapsDays.length - 1)]!;
 /** The nominal wait after `step`, in ms. */
 const gapMsOf = (step: number, rules: Rules): number => gapDays(step, rules) * DAY_MS;
 
 /** A point whose lesson was first read at `firstRead` (null: never read), before any exposure is folded in. */
 export function start(firstRead: number | null, rules: Rules): Track {
-  return { step: 0, successes: 0, lastColdAt: null, exposedAt: null, readyAt: firstRead === null ? null : firstRead + waitFor(gapDays(0, rules), rules), gapMs: gapMsOf(0, rules) };
+  return {
+    step: 0,
+    successes: 0,
+    lastColdAt: null,
+    exposedAt: null,
+    readyAt: firstRead === null ? null : firstRead + waitFor(gapDays(0, rules), rules),
+    gapMs: gapMsOf(0, rules),
+  };
 }
 
 /** The point was exposed at `at` (a card that teaches it read, or an answer on it). */
-export const expose = (t: Track, at: number): Track => (t.exposedAt !== null && t.exposedAt >= at ? t : { ...t, exposedAt: at });
+export const expose = (t: Track, at: number): Track =>
+  t.exposedAt !== null && t.exposedAt >= at ? t : { ...t, exposedAt: at };
 
 /** The gap a recall at `at` survived: the time since the point's last exposure, or null if it had none. */
 export const survivedAt = (t: Track, at: number): number | null => (t.exposedAt === null ? null : at - t.exposedAt);
@@ -89,13 +99,18 @@ interface Answer {
   readonly error: boolean;
 }
 
-const retry = (t: Track, at: number, rules: Rules): Track => ({ ...t, readyAt: at + waitFor(rules.retryDays, rules), gapMs: rules.retryDays * DAY_MS });
+const retry = (t: Track, at: number, rules: Rules): Track => ({
+  ...t,
+  readyAt: at + waitFor(rules.retryDays, rules),
+  gapMs: rules.retryDays * DAY_MS,
+});
 
 /** The step after a success that survived `survived` ms, the point's `successes`-th. */
 function stepAfter(t: Track, survived: number | null, successes: number, rules: Rules): number {
   const proved = survived === null ? 0 : rules.gapsDays.filter((d) => waitFor(d, rules) <= survived).length;
   let step = t.step;
-  if (proved > t.step) step = t.step >= rules.holdingGapIndex ? t.step + 1 : Math.max(t.step + 1, Math.min(proved, rules.holdingGapIndex));
+  if (proved > t.step)
+    step = t.step >= rules.holdingGapIndex ? t.step + 1 : Math.max(t.step + 1, Math.min(proved, rules.holdingGapIndex));
   return successes < rules.learnedSuccesses ? Math.min(step, successes) : step;
 }
 
@@ -116,7 +131,14 @@ function move(t: Track, a: Answer, rules: Rules): Track {
     const step = stepAfter(t, survivedAt(t, a.at), successes, rules);
     // The step kept and its return still ahead: the return stays where it was (an early success never postpones it).
     if (step === t.step && t.readyAt !== null && t.readyAt > a.at) return { ...t, successes, lastColdAt: a.at };
-    return { ...t, step, successes, lastColdAt: a.at, readyAt: a.at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
+    return {
+      ...t,
+      step,
+      successes,
+      lastColdAt: a.at,
+      readyAt: a.at + waitFor(gapDays(step, rules), rules),
+      gapMs: gapMsOf(step, rules),
+    };
   }
   return retry({ ...t, step: a.timing === "notYet" ? Math.max(0, t.step - 1) : t.step, lastColdAt: a.at }, a.at, rules);
 }
@@ -125,17 +147,26 @@ function move(t: Track, a: Answer, rules: Rules): Track {
 export function knownAt(t: Track, at: number, rules: Rules): Track {
   if (t.successes >= rules.learnedSuccesses) return t;
   const step = Math.max(t.step, rules.holdingGapIndex);
-  return { ...t, step, successes: rules.learnedSuccesses, lastColdAt: at, readyAt: at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
+  return {
+    ...t,
+    step,
+    successes: rules.learnedSuccesses,
+    lastColdAt: at,
+    readyAt: at + waitFor(gapDays(step, rules), rules),
+    gapMs: gapMsOf(step, rules),
+  };
 }
 
 /** Ready now: the gap has passed. A point not on the schedule is not ready. */
 export const isReady = (t: Track, now: number): boolean => t.readyAt !== null && now >= t.readyAt;
 
 /** How far past ready the point is, in its own gaps (0 until ready). */
-export const overdueBy = (t: Track, now: number): number => (t.readyAt === null || now <= t.readyAt ? 0 : (now - t.readyAt) / t.gapMs);
+export const overdueBy = (t: Track, now: number): number =>
+  t.readyAt === null || now <= t.readyAt ? 0 : (now - t.readyAt) / t.gapMs;
 
 /** Its next question must be typed: `typedAfterUntyped` confirmed successes and none typed, nor one waiting for its grade. */
-export const needsTyped = (successes: number, typed: boolean, awaiting: boolean, rules: Rules): boolean => successes >= rules.typedAfterUntyped && !typed && !awaiting;
+export const needsTyped = (successes: number, typed: boolean, awaiting: boolean, rules: Rules): boolean =>
+  successes >= rules.typedAfterUntyped && !typed && !awaiting;
 
 /** A ready point's rank: (time since ready ÷ its gap) × (1 + the ideas that build on its idea). */
 export const rankOf = (overdue: number, builtOnBy: number): number => overdue * (1 + builtOnBy);

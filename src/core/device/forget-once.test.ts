@@ -7,11 +7,14 @@ describe("forgetting an erased Space's leftovers once", () => {
     const said: unknown[] = [];
     let open!: () => void;
     let fail = 1;
-    const forget = forgetOnce(async (spaces) => {
-      asked.push([...spaces]);
-      if (asked.length === 1) await new Promise<void>((r) => (open = r));
-      if (asked.length === 2 && fail-- > 0) throw new Error("busy");
-    }, (e) => said.push(e));
+    const forget = forgetOnce(
+      async (spaces) => {
+        asked.push([...spaces]);
+        if (asked.length === 1) await new Promise<void>((r) => (open = r));
+        if (asked.length === 2 && fail-- > 0) throw new Error("busy");
+      },
+      (e) => said.push(e),
+    );
     let firstDone = false;
     const first = forget(new Set(["a"])).then(() => void (firstDone = true));
     let bothDone = false;
@@ -28,11 +31,14 @@ describe("forgetting an erased Space's leftovers once", () => {
   it("never rejects; a removal that keeps failing, or throws before it starts, is said once per Space and tried again silently", async () => {
     const said: unknown[] = [];
     let calls = 0;
-    const forget = forgetOnce((spaces) => {
-      calls++;
-      if (spaces.has("x")) throw new Error("no");
-      return Promise.reject(new Error("EPERM"));
-    }, (e) => said.push(e));
+    const forget = forgetOnce(
+      (spaces) => {
+        calls++;
+        if (spaces.has("x")) throw new Error("no");
+        return Promise.reject(new Error("EPERM"));
+      },
+      (e) => said.push(e),
+    );
     await forget(new Set(["a"]));
     await forget(new Set(["a"]));
     await forget(new Set(["a", "b"]));

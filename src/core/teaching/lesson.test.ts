@@ -9,7 +9,11 @@ import { lessonRedo, lessonRequest, readLesson, type LessonInput } from "./lesso
 import { lessonReply, sentenceOf } from "./fixtures";
 
 const K = [tid("k", 1), tid("k", 2), tid("k", 3)];
-const input: LessonInput = { space: { title: "S", kind: "knowledge" }, idea: { title: "Idea", kind: "concept", afterThis: "Do it." }, points: K.map((id, i) => ({ id, text: `Key point ${i + 1}` })) };
+const input: LessonInput = {
+  space: { title: "S", kind: "knowledge" },
+  idea: { title: "Idea", kind: "concept", afterThis: "Do it." },
+  points: K.map((id, i) => ({ id, text: `Key point ${i + 1}` })),
+};
 const withFirst = (text: string) => {
   const cards = JSON.parse(lessonReply()).cards;
   cards[0].text = text;
@@ -38,12 +42,17 @@ describe("the lesson prompt", () => {
 
 describe("a lesson card's form", () => {
   it("must open with a heading", () => {
-    expect(readLesson(withFirst(`Card 1 begins. ${sentenceOf(1)} It ends.`), input)).toEqual(new Refusal("The model wrote a lesson card without a heading.", "heading"));
+    expect(readLesson(withFirst(`Card 1 begins. ${sentenceOf(1)} It ends.`), input)).toEqual(
+      new Refusal("The model wrote a lesson card without a heading.", "heading"),
+    );
     expect(readLesson(withFirst(`## A heading\n${sentenceOf(1)}`), input)).toHaveProperty("kind", "lesson");
   });
   it("is refused when it is mostly one-sentence paragraphs, and kept when they are few", () => {
     const chopped = `### Key point 1\n\nA leader is chosen.\n\n${sentenceOf(1)}\n\nFollowers wait.\n\nThey reply to the leader.`;
-    expect(readLesson(withFirst(chopped), input)).toMatchObject({ why: expect.stringMatching(/group sentences into paragraphs/), reason: "chopped" });
+    expect(readLesson(withFirst(chopped), input)).toMatchObject({
+      why: expect.stringMatching(/group sentences into paragraphs/),
+      reason: "chopped",
+    });
     const fine = `### Key point 1\n\nA leader is chosen. ${sentenceOf(1)}\n\nFollowers wait. They reply to the leader.\n\nOnly one leads.`;
     expect(readLesson(withFirst(fine), input)).toHaveProperty("kind", "lesson");
     // Lists, quotes and captions are not prose paragraphs.
@@ -53,7 +62,9 @@ describe("a lesson card's form", () => {
   it("is checked after everything else, so only an otherwise good lesson is asked again", () => {
     const cards = JSON.parse(lessonReply()).cards;
     cards[0].text = "No heading here.";
-    expect(readLesson(lessonReply({ cards }), input)).toMatchObject({ why: expect.stringMatching(/card's check on something the card does not say/) });
+    expect(readLesson(lessonReply({ cards }), input)).toMatchObject({
+      why: expect.stringMatching(/card's check on something the card does not say/),
+    });
   });
 });
 
@@ -78,7 +89,16 @@ describe("a second try at a lesson's form", () => {
     const teaching = createTeaching(createModels(port.models, TASKS).asking);
     const redo = async (reply: string) => ((second = reply), teaching.lesson(input, () => undefined).result);
 
-    await expect(redo(JSON.stringify({ several: [{ title: "A", kind: "concept", afterThis: "A.", points: ["P1"] }, { title: "B", kind: "concept", afterThis: "B.", points: ["P2", "P3"] }] }))).rejects.toThrow();
+    await expect(
+      redo(
+        JSON.stringify({
+          several: [
+            { title: "A", kind: "concept", afterThis: "A.", points: ["P1"] },
+            { title: "B", kind: "concept", afterThis: "B.", points: ["P2", "P3"] },
+          ],
+        }),
+      ),
+    ).rejects.toThrow();
     await expect(redo(lessonReply())).rejects.toThrow();
     const reworded = JSON.parse(first);
     reworded.points.P2.mustHaves = ["something else"];
@@ -86,13 +106,18 @@ describe("a second try at a lesson's form", () => {
     await expect(redo(JSON.stringify(reworded))).rejects.toThrow();
 
     const got = await redo(withFirst(`### Key point 1\n\nCard 1 begins.\n${sentenceOf(1)}`));
-    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(`### Key point 1\n\nCard 1 begins.\n${sentenceOf(1)}`);
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(
+      `### Key point 1\n\nCard 1 begins.\n${sentenceOf(1)}`,
+    );
   });
   it("is made once by the lesson call, and a second refusal is final", async () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const asked: number[] = [];
-    let replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)];
+    let replies = [
+      withFirst(`Card 1 begins. ${sentenceOf(1)}`),
+      withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`),
+    ];
     port.models.script = (request) => {
       expect(request.task).toBe(LESSON_TASK);
       asked.push(request.messages.length);
@@ -101,7 +126,9 @@ describe("a second try at a lesson's form", () => {
     const teaching = createTeaching(createModels(port.models, TASKS).asking);
     const got = await teaching.lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
-    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`);
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(
+      `### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`,
+    );
 
     asked.length = 0;
     replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`)];
@@ -112,7 +139,10 @@ describe("a second try at a lesson's form", () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const asked: number[] = [];
-    const replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)];
+    const replies = [
+      withFirst(`Card 1 begins. ${sentenceOf(1)}`),
+      withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`),
+    ];
     port.models.script = (request) => {
       asked.push(request.messages.length);
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
@@ -121,16 +151,24 @@ describe("a second try at a lesson's form", () => {
     await models.settings.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
     const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
-    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`);
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(
+      `### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`,
+    );
   });
   it("streams the first reply only: a second, which re-sets the same lesson out, is stood for by the first, marked done", async () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const first = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
-    const replies = [[first.slice(0, 200), first.slice(200)], [withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)]];
+    const replies = [
+      [first.slice(0, 200), first.slice(200)],
+      [withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)],
+    ];
     port.models.script = () => replies.shift() ?? [];
     const seen: { cards: number; done: boolean; opener: string }[] = [];
-    await createTeaching(createModels(port.models, TASKS).asking).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
+    await createTeaching(createModels(port.models, TASKS).asking).lesson(
+      input,
+      (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener }),
+    ).result;
     const last = seen.at(-1)!;
     expect(last.done).toBe(true);
     expect(last.cards).toBe(JSON.parse(first).cards.length);
@@ -163,10 +201,16 @@ describe("who wrote it", () => {
 
 describe("how many checks a card and a key point get", () => {
   type Card = { text: string; points: string[]; check?: Record<string, unknown>; checks?: Record<string, unknown>[] };
-  const parts = () => JSON.parse(lessonReply()) as { cards: Card[]; points: Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[] }> };
+  const parts = () =>
+    JSON.parse(lessonReply()) as {
+      cards: Card[];
+      points: Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[] }>;
+    };
   const read = (cards: Card[], points?: unknown) => {
     const got = readLesson(lessonReply({ cards, ...(points !== undefined ? { points } : {}) }), input);
-    return got instanceof Refusal ? got.why : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
+    return got instanceof Refusal
+      ? got.why
+      : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
   };
 
   it("still takes today's lesson: one choose check on every card", () => {
@@ -210,9 +254,31 @@ describe("how many checks a card and a key point get", () => {
   });
   it("takes a fill, or a sort, as a card's check, each taught by a sentence of its card", () => {
     const { cards } = parts();
-    cards[0]!.check = { form: "fill", type: "recall", prompt: "Which pigment absorbs red and blue light best? [[1]]", gaps: [{ accepted: ["chlorophyll"] }], taughtBy: sentenceOf(1) };
-    cards[1]!.check = { form: "tap", shape: "sort", type: "tellApart", prompt: "Sort these.", groups: ["Fast", "Slow"], items: [{ text: "a", group: "Fast" }, { text: "b", group: "Slow" }, { text: "c", group: "Fast" }], taughtBy: sentenceOf(2) };
-    expect(read(cards)).toMatchObject([{ card: 0, form: "fill" }, { card: 1, form: "tap", shape: "sort" }, { card: 2, form: "tap", shape: "choose" }]);
+    cards[0]!.check = {
+      form: "fill",
+      type: "recall",
+      prompt: "Which pigment absorbs red and blue light best? [[1]]",
+      gaps: [{ accepted: ["chlorophyll"] }],
+      taughtBy: sentenceOf(1),
+    };
+    cards[1]!.check = {
+      form: "tap",
+      shape: "sort",
+      type: "tellApart",
+      prompt: "Sort these.",
+      groups: ["Fast", "Slow"],
+      items: [
+        { text: "a", group: "Fast" },
+        { text: "b", group: "Slow" },
+        { text: "c", group: "Fast" },
+      ],
+      taughtBy: sentenceOf(2),
+    };
+    expect(read(cards)).toMatchObject([
+      { card: 0, form: "fill" },
+      { card: 1, form: "tap", shape: "sort" },
+      { card: 2, form: "tap", shape: "choose" },
+    ]);
     cards[0]!.check!["taughtBy"] = sentenceOf(2);
     expect(read(cards)).toMatch(/does not say/);
     expect(read(cards)).not.toMatch(/tap check/);

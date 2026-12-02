@@ -63,7 +63,13 @@ interface UpkeepDeps {
   aheadOn(): Promise<boolean>;
   handleOf(space: SpaceId): SpaceHandle | null;
   /** Upkeep's calls in the waiting line: whether they are asked for, whether they were stopped, and each call's stop. */
-  workOf(space: SpaceId, idea: IdeaId, asked: () => boolean, stopped: () => boolean, onCall: (stop: () => void) => void): Work;
+  workOf(
+    space: SpaceId,
+    idea: IdeaId,
+    asked: () => boolean,
+    stopped: () => boolean,
+    onCall: (stop: () => void) => void,
+  ): Work;
   /** Whether the idea is on screen. */
   onScreen(idea: IdeaId): boolean;
   /** Whether a first lesson's job is still at work on the idea (being kept, or writing its first bank): upkeep follows it. */
@@ -99,11 +105,13 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
   /** The withdrawn questions whose replacement may be asked for now. */
   const dueReplacements = (idea: IdeaId) => (replacing.get(idea) ?? []).filter((w) => replaceRetry.ready(w));
   /** Why an idea's bank is short, as upkeep would ask for it: the same reason after a run means the run did not help. */
-  const reasonOf = (idea: IdeaView): string => JSON.stringify([needsWhole(idea), idea.keyPoints.map((k) => refillNeed(k, deps.now(), deps.rules()))]);
+  const reasonOf = (idea: IdeaView): string =>
+    JSON.stringify([needsWhole(idea), idea.keyPoints.map((k) => refillNeed(k, deps.now(), deps.rules()))]);
   /** Whether upkeep may ask a model to top the idea's bank up now: not while the same shortfall waits out its pause. */
   const mayTopUp = (idea: IdeaView): boolean => upkeepRetry.ready(idea.id) || pausedFor.get(idea.id) !== reasonOf(idea);
   /** Whether the idea's bank is topped up ahead now: the learner is on it and it lacks its whole-idea question, or practice on a key point is about to run out. */
-  const dueTopUp = (idea: IdeaView): boolean => deps.onScreen(idea.id) && (needsWhole(idea) || idea.keyPoints.some((k) => runningOut(k, deps.now(), deps.rules())));
+  const dueTopUp = (idea: IdeaView): boolean =>
+    deps.onScreen(idea.id) && (needsWhole(idea) || idea.keyPoints.some((k) => runningOut(k, deps.now(), deps.rules())));
 
   function run(space: SpaceId, ideaId: IdeaId, urgent = false): Promise<void> {
     const running = upkeep.get(ideaId);
@@ -112,11 +120,26 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         running.urgent = true;
         deps.modelWork.refresh();
       }
-      if (running.toppingUp === false && !running.stopped) running.again = { urgent: urgent || (running.again?.urgent ?? false) };
+      if (running.toppingUp === false && !running.stopped)
+        running.again = { urgent: urgent || (running.again?.urgent ?? false) };
       return running.done;
     }
-    const entry: Entry = { done: Promise.resolve(), urgent, space, stopped: false, stop: () => {}, toppingUp: null, again: null };
-    const calls = deps.workOf(space, ideaId, () => entry.urgent, () => entry.stopped, (stop) => (entry.stop = stop));
+    const entry: Entry = {
+      done: Promise.resolve(),
+      urgent,
+      space,
+      stopped: false,
+      stop: () => {},
+      toppingUp: null,
+      again: null,
+    };
+    const calls = deps.workOf(
+      space,
+      ideaId,
+      () => entry.urgent,
+      () => entry.stopped,
+      (stop) => (entry.stop = stop),
+    );
     const release = deps.modelWork.reserve(calls);
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
@@ -147,7 +170,10 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         const points = pointsOf(idea);
         // Taken now, handed back below if the replacement is not saved: a withdrawn question is only forgotten once its replacement is written.
         const withdrawn = dueReplacements(ideaId);
-        replacing.set(ideaId, (replacing.get(ideaId) ?? []).filter((w) => !withdrawn.includes(w)));
+        replacing.set(
+          ideaId,
+          (replacing.get(ideaId) ?? []).filter((w) => !withdrawn.includes(w)),
+        );
         const handBack = (mine: readonly Withdrawn[]): void => {
           for (const w of mine) {
             replaceRetry.failed(w);
@@ -160,24 +186,37 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         entry.toppingUp = topUp;
         const views = new Map(idea.keyPoints.map((k) => [k.id, k]));
         const mineOf = (id: KeyPointId): Withdrawn[] => withdrawn.filter((w) => w.keyPoint === id);
-        const refill = refillAsk(points, (p) => views.get(p.id)!.bank, (p) => {
-          const mine = mineOf(p.id);
-          const short = topUp ? refillNeed(views.get(p.id)!, now, rules) : null;
-          // A withdrawn question is replaced by one, whatever the bank still holds: the bank keeps its size for the key point.
-          return mine.length > 0 ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false } : short;
-        });
+        const refill = refillAsk(
+          points,
+          (p) => views.get(p.id)!.bank,
+          (p) => {
+            const mine = mineOf(p.id);
+            const short = topUp ? refillNeed(views.get(p.id)!, now, rules) : null;
+            // A withdrawn question is replaced by one, whatever the bank still holds: the bank keeps its size for the key point.
+            return mine.length > 0
+              ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false }
+              : short;
+          },
+        );
         const replaced = refill.points.map((a) => mineOf(a.point.id));
-        const asks: RefillPoint[] = refill.points.map((a, i) => (replaced[i]!.length > 0 ? { ...a, replaces: replaced[i]!.map((w) => ({ prompt: w.prompt, note: w.note })) } : a));
+        const asks: RefillPoint[] = refill.points.map((a, i) =>
+          replaced[i]!.length > 0
+            ? { ...a, replaces: replaced[i]!.map((w) => ({ prompt: w.prompt, note: w.note })) }
+            : a,
+        );
         if (asks.length > 0) {
           // Every key point that needs questions, in one call: a call costs about the same however few it asks for.
           const ask: RefillInput = { ...facts, points: asks, others: refill.others, contexts };
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
-            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
+            if (got.value.questions.length > 0)
+              await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
             // Each practice question the reply wrote for a key point replaces one of its withdrawn questions (a transfer case or a
             // whole-idea question replaces none); those it did not replace are kept for the next upkeep.
             asks.forEach((a, i) => {
-              const wrote = got.value.questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === a.point.id && q.type !== "transfer").length;
+              const wrote = got.value.questions.filter(
+                (q) => q.keyPoints.length === 1 && q.keyPoints[0] === a.point.id && q.type !== "transfer",
+              ).length;
               const mine = replaced[i]!;
               for (const w of mine.slice(0, wrote)) replaceRetry.clear(w);
               handBack(mine.slice(wrote));
@@ -189,8 +228,11 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         }
         if (topUp && needsWhole(idea)) {
           try {
-            const got = await turn(calls, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }, calls));
-            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
+            const got = await turn(calls, () =>
+              deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }, calls),
+            );
+            if (got.value.questions.length > 0)
+              await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
           } catch {
             // Asked for again at the next upkeep.
           }
@@ -234,7 +276,10 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
       await upkeep.get(idea)?.done.catch(() => undefined);
       if (dueReplacements(idea).length > 0) await run(space, idea).catch(() => undefined);
     },
-    owed: (idea) => (dueTopUp(idea) && mayTopUp(idea)) || idea.keyPoints.some((k) => spentTransfers(k).length > 0) || dueReplacements(idea.id).length > 0,
+    owed: (idea) =>
+      (dueTopUp(idea) && mayTopUp(idea)) ||
+      idea.keyPoints.some((k) => spentTransfers(k).length > 0) ||
+      dueReplacements(idea.id).length > 0,
     forgetSpace(space) {
       for (const entry of upkeep.values()) {
         if (entry.space !== space) continue;

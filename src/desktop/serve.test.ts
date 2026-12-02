@@ -22,25 +22,56 @@ const { createServer } = await import("./serve");
 const ownFrame = { url: "app://own" };
 const page = () => ({ mainFrame: ownFrame });
 const from = (sender: object, frame: object | null = ownFrame) => ({ sender, senderFrame: frame });
-const isOwnPage = (event: { sender: unknown; senderFrame: unknown }) => event.senderFrame === ownFrame && (event.sender as { mainFrame: unknown }).mainFrame === ownFrame;
+const isOwnPage = (event: { sender: unknown; senderFrame: unknown }) =>
+  event.senderFrame === ownFrame && (event.sender as { mainFrame: unknown }).mainFrame === ownFrame;
 
 // Every method answers with its own name and the arguments it was given, so a call shows what reached it.
-const answering = (table: object) => Object.fromEntries(Object.keys(table).map((m) => [m, async (...args: unknown[]) => [m, ...args]]));
+const answering = (table: object) =>
+  Object.fromEntries(Object.keys(table).map((m) => [m, async (...args: unknown[]) => [m, ...args]]));
 const serveAll = (server: ReturnType<typeof createServer>, win: object) => {
   for (const section of Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]) {
     const spec: { calls: object; streams?: object } = SECTIONS[section];
     // Built from the table itself, so no section's real implementation is needed here.
-    server.serve(section, { calls: answering(spec.calls), ...(spec.streams ? { streams: answering(spec.streams) } : {}) } as never, section === "window" || section === "menu" ? (win as never) : undefined);
+    server.serve(
+      section,
+      { calls: answering(spec.calls), ...(spec.streams ? { streams: answering(spec.streams) } : {}) } as never,
+      section === "window" || section === "menu" ? (win as never) : undefined,
+    );
   }
 };
 
 // The fewest arguments each channel accepts, for calls that are let through.
 const good: Record<string, unknown[]> = {
-  "record:readText": ["a"], "record:list": ["a"], "record:stat": ["a"], "record:appendText": ["a", "b"], "record:writeText": ["a", "b", "absent"], "record:eraseSpace": ["s_abcdefghjkmn"],
-  "device:readText": ["a"], "device:list": ["a"], "device:stat": ["a"], "device:appendText": ["a", "b"], "device:writeText": ["a", "b"], "device:remove": ["a"],
-  "models:setProvider": ["claude", {}], "models:signIn": ["claude"], "models:setTier": ["fast", null], "models:setShowThinking": [true], "models:usage": [[]],
-  "models:complete": ["abcdefgh12345678", { model: { provider: "claude", model: "haiku" }, system: "S", messages: [{ role: "user", content: "hi" }], task: "quiz" }], "models:stop": ["abcdefgh12345678"],
-  "shell:copyInstallCommand": ["codex"], "shell:openGuide": ["codex"], "shell:exportNotes": ["F", []],
+  "record:readText": ["a"],
+  "record:list": ["a"],
+  "record:stat": ["a"],
+  "record:appendText": ["a", "b"],
+  "record:writeText": ["a", "b", "absent"],
+  "record:eraseSpace": ["s_abcdefghjkmn"],
+  "device:readText": ["a"],
+  "device:list": ["a"],
+  "device:stat": ["a"],
+  "device:appendText": ["a", "b"],
+  "device:writeText": ["a", "b"],
+  "device:remove": ["a"],
+  "models:setProvider": ["claude", {}],
+  "models:signIn": ["claude"],
+  "models:setTier": ["fast", null],
+  "models:setShowThinking": [true],
+  "models:usage": [[]],
+  "models:complete": [
+    "abcdefgh12345678",
+    {
+      model: { provider: "claude", model: "haiku" },
+      system: "S",
+      messages: [{ role: "user", content: "hi" }],
+      task: "quiz",
+    },
+  ],
+  "models:stop": ["abcdefgh12345678"],
+  "shell:copyInstallCommand": ["codex"],
+  "shell:openGuide": ["codex"],
+  "shell:exportNotes": ["F", []],
   "menu:askable": [true],
 };
 
@@ -71,7 +102,9 @@ describe("the main process answers the bridge", () => {
     serveAll(createServer(isOwnPage), win);
     for (const [channel, listener] of handled) {
       const args = good[channel] ?? [];
-      expect(() => listener(from({ mainFrame: { url: "https://evil.example" } }, { url: "https://evil.example" }), ...args)).toThrow(/EDENIED/);
+      expect(() =>
+        listener(from({ mainFrame: { url: "https://evil.example" } }, { url: "https://evil.example" }), ...args),
+      ).toThrow(/EDENIED/);
       expect(() => listener(from(win, { url: "app://own/iframe" }), ...args)).toThrow(/EDENIED/);
       expect(() => listener(from(win, null), ...args)).toThrow(/EDENIED/);
     }
@@ -90,7 +123,8 @@ describe("the main process answers the bridge", () => {
   it("refuses arguments the table does not declare, on every channel, before the implementation is called", () => {
     const win = page();
     serveAll(createServer(isOwnPage), win);
-    for (const [channel, listener] of handled) expect(() => listener(from(win), ...(good[channel] ?? []), "/etc/passwd")).toThrow(TypeError);
+    for (const [channel, listener] of handled)
+      expect(() => listener(from(win), ...(good[channel] ?? []), "/etc/passwd")).toThrow(TypeError);
   });
 
   it("stops answering a window's sections when it is gone", () => {

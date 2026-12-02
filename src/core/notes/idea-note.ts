@@ -16,7 +16,12 @@ import type { SpaceHandle } from "../record/space";
 import type { IdeaId } from "../ids";
 
 /** Writes `# <title>` and the explanation as the idea's note if the idea has none; true if it did. */
-export async function startNoteFrom(space: Pick<SpaceHandle, "readNote" | "writeNote">, idea: IdeaId, title: string, explanation: string): Promise<boolean> {
+export async function startNoteFrom(
+  space: Pick<SpaceHandle, "readNote" | "writeNote">,
+  idea: IdeaId,
+  title: string,
+  explanation: string,
+): Promise<boolean> {
   const words = explanation.trim();
   if (words === "") return false;
   try {

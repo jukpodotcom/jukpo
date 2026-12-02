@@ -37,14 +37,25 @@ import type { Ask, Tag } from "./session";
 import type { StudyReads } from "./study";
 
 /** What a question starts with, whatever its form: nothing answered yet. */
-const UNANSWERED = { sent: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, reading: false, summary: null, word: null } as const;
+const UNANSWERED = {
+  sent: null,
+  typed: null,
+  attempt: null,
+  counted: null,
+  thatsToday: false,
+  pending: false,
+  reading: false,
+  summary: null,
+  word: null,
+} as const;
 
 export const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 export const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
 export const isFill = (q: Question): q is FillQuestion => q.form === "fill";
 
 /** The questions of an idea's bank, once each. */
-export const bankOf = (idea: IdeaView): Question[] => idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
+export const bankOf = (idea: IdeaView): Question[] =>
+  idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
 
 /** Which question an answer or a change is about: the step's own, or a past one asked again (`look`), whose answer is practice and leaves the round alone. */
 export type Where = "step" | "look";
@@ -65,7 +76,12 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   const later = (job: () => Promise<void>): Promise<void> => (drafts = drafts.then(job));
 
   /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim written. */
-  const deviceReason = (space: SpaceId, idea: IdeaId, inLesson: boolean, again = false): { practice: AnswerOptions["practice"]; until: number | null; minutes: number | null } => {
+  const deviceReason = (
+    space: SpaceId,
+    idea: IdeaId,
+    inLesson: boolean,
+    again = false,
+  ): { practice: AnswerOptions["practice"]; until: number | null; minutes: number | null } => {
     // Try again on a question already answered: a re-ask, practice whatever else holds.
     if (again) return { practice: "reAsk", until: null, minutes: null };
     if (inLesson) return { practice: "inLesson", until: null, minutes: null };
@@ -80,14 +96,38 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   const tagOf = (state: SpaceState, idea: IdeaId, question: Question, inLesson: boolean, again = false): Tag => {
     const d = deviceReason(screen.session!.space, idea, inLesson, again);
     const c = claim(state, deps.rules(), deps.now(), idea, question, d.practice ? { practice: d.practice } : {});
-    return { counts: c.counts === "cold", why: c.why, again: c.why === "notesOpen" ? d.until : c.again, minutes: c.why === "notesOpen" ? d.minutes : null, inMinutes: c.why === "notesOpen" && d.until !== null ? Math.max(1, Math.ceil((d.until - deps.now()) / 60_000)) : null };
+    return {
+      counts: c.counts === "cold",
+      why: c.why,
+      again: c.why === "notesOpen" ? d.until : c.again,
+      minutes: c.why === "notesOpen" ? d.minutes : null,
+      inMinutes:
+        c.why === "notesOpen" && d.until !== null ? Math.max(1, Math.ceil((d.until - deps.now()) / 60_000)) : null,
+    };
   };
 
   /** A question put to the learner: laid out once, with its tag and, for a typed one, the draft kept for it. */
-  const asking = async (state: SpaceState, idea: IdeaId, question: Question, inLesson: boolean, again = false): Promise<Ask> => {
+  const asking = async (
+    state: SpaceState,
+    idea: IdeaId,
+    question: Question,
+    inLesson: boolean,
+    again = false,
+  ): Promise<Ask> => {
     const tag = tagOf(state, idea, question, inLesson, again);
-    if (isTap(question)) return { ...UNANSWERED, shown: ++showings, form: "tap", question, tag, layout: layoutTap(question, deps.random), stage: "asking", tap: null };
-    if (isFill(question)) return { ...UNANSWERED, shown: ++showings, form: "fill", question, tag, stage: "asking", fill: null };
+    if (isTap(question))
+      return {
+        ...UNANSWERED,
+        shown: ++showings,
+        form: "tap",
+        question,
+        tag,
+        layout: layoutTap(question, deps.random),
+        stage: "asking",
+        tap: null,
+      };
+    if (isFill(question))
+      return { ...UNANSWERED, shown: ++showings, form: "fill", question, tag, stage: "asking", fill: null };
     // Asked again: the unsent words of the step's own question are not these. Otherwise, after the drafts still being written: a
     // learner who leaves as they type and comes straight back finds every word.
     const draft = again ? "" : await drafts.then(() => readDraft(deps.device, idea, question.id));
@@ -99,7 +139,19 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     const u = unmarked(view, device);
     if (!u) return null;
     const counted = { counts: u.counts === "cold", why: u.why };
-    return { ...UNANSWERED, shown: ++showings, form: "typed", question: u.question, tag: { ...counted, again: null, minutes: null, inMinutes: null }, draft: "", markPoints: markPointsOf(view, u.question), stage: "marking", sent: u.sent, attempt: u.attempt, counted };
+    return {
+      ...UNANSWERED,
+      shown: ++showings,
+      form: "typed",
+      question: u.question,
+      tag: { ...counted, again: null, minutes: null, inMinutes: null },
+      draft: "",
+      markPoints: markPointsOf(view, u.question),
+      stage: "marking",
+      sent: u.sent,
+      attempt: u.attempt,
+      counted,
+    };
   };
 
   /** Puts an Ask back into the step that holds it. */
@@ -107,12 +159,18 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     const step = screen.session?.step;
     if (!step) return null;
     switch (step.kind) {
-      case "card": return { ...step, ask };
-      case "explain": return { ...step, ask };
-      case "recall": return { ...step, ask };
-      case "practice": return { ...step, ask };
-      case "know": return { ...step, ask };
-      default: return null;
+      case "card":
+        return { ...step, ask };
+      case "explain":
+        return { ...step, ask };
+      case "recall":
+        return { ...step, ask };
+      case "practice":
+        return { ...step, ask };
+      case "know":
+        return { ...step, ask };
+      default:
+        return null;
     }
   };
   const stepAsk = (): Ask | null => {
@@ -127,11 +185,20 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   /** Every question the page draws: the step's, the checks answered above it, and a past one looked at. */
   const screenAsks = (): Ask[] => {
     const step = screen.session?.step;
-    return [...(step && "ask" in step && step.ask ? [step.ask] : []), ...(step?.kind === "card" ? step.answered : []), ...(screen.session?.look?.kind === "question" ? [screen.session.look.again, screen.session.look.answered].flatMap((a) => a ?? []) : [])];
+    return [
+      ...(step && "ask" in step && step.ask ? [step.ask] : []),
+      ...(step?.kind === "card" ? step.answered : []),
+      ...(screen.session?.look?.kind === "question"
+        ? [screen.session.look.again, screen.session.look.answered].flatMap((a) => a ?? [])
+        : []),
+    ];
   };
   /** The question on screen: the one looked at, while a past step is. */
   const askOf = (): Ask | null => (screen.session?.look ? lookAsk() : stepAsk());
-  const inLessonStep = (): boolean => screen.session?.step.kind === "card" || screen.session?.step.kind === "explain" || screen.session?.step.kind === "recall";
+  const inLessonStep = (): boolean =>
+    screen.session?.step.kind === "card" ||
+    screen.session?.step.kind === "explain" ||
+    screen.session?.step.kind === "recall";
 
   /** Changes the question on screen, if `t` is still its turn: `change` is given the Ask as it is now and returns it unchanged to change nothing. */
   const setAsk = (t: Ticket, change: (now: Ask) => Ask, where: Where = "step"): void => {
@@ -141,7 +208,8 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     if (next === now) return;
     const look = screen.session?.look;
     if (where === "look") {
-      if (look?.kind === "question") screen.emit({ look: look.again ? { ...look, again: next } : { ...look, answered: next } });
+      if (look?.kind === "question")
+        screen.emit({ look: look.again ? { ...look, again: next } : { ...look, answered: next } });
       return;
     }
     const step = withAsk(next);
@@ -149,7 +217,18 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   };
 
   return {
-    later, clearDraft: (idea: IdeaId): Promise<void> => later(() => clearDraft(deps.device, idea)), deviceReason, tagOf, asking, unmarkedAsk, stepAsk, lookAsk, askOf, screenAsks, inLessonStep, setAsk,
+    later,
+    clearDraft: (idea: IdeaId): Promise<void> => later(() => clearDraft(deps.device, idea)),
+    deviceReason,
+    tagOf,
+    asking,
+    unmarkedAsk,
+    stepAsk,
+    lookAsk,
+    askOf,
+    screenAsks,
+    inLessonStep,
+    setAsk,
 
     /** The typed draft changed. */
     draft(text: string): void {
@@ -157,7 +236,8 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
       const ask = askOf();
       if (!session || !ask || ask.form !== "typed" || ask.stage !== "asking") return;
       // A question asked again keeps its words on screen only: the device's draft is the step's own question's.
-      if (session.look) return setAsk(screen.lookTurns.here(), (now) => (now.form === "typed" ? { ...now, draft: text } : now), "look");
+      if (session.look)
+        return setAsk(screen.lookTurns.here(), (now) => (now.form === "typed" ? { ...now, draft: text } : now), "look");
       const { idea, space } = session;
       later(() => writeDraft(deps.device, idea, ask.question.id, text, space));
       setAsk(screen.turns.here(), (now) => (now.form === "typed" ? { ...now, draft: text } : now));
@@ -174,7 +254,9 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
         if (!r || !t.live()) return;
         const tag = tagOf(r.state, c.s.idea, ask.question, inLessonStep());
         // Answered while the tag was worked out: the tag it was answered with stays.
-        setAsk(t, (now) => (now.stage !== "asking" || JSON.stringify(tag) === JSON.stringify(now.tag) ? now : { ...now, tag }));
+        setAsk(t, (now) =>
+          now.stage !== "asking" || JSON.stringify(tag) === JSON.stringify(now.tag) ? now : { ...now, tag },
+        );
       } catch {
         // A tag that cannot be worked out stays as it was; answering works it out again.
       }

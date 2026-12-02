@@ -19,7 +19,8 @@ import { cx } from "./cx";
 type Kit = typeof Dropdown;
 
 const PANEL = "z-50 min-w-47 rounded-menu border border-line bg-page p-[3px] text-small text-ink shadow-float";
-const ITEM = "flex h-7 cursor-default select-none items-center gap-2 rounded-chip px-2 outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
+const ITEM =
+  "flex h-7 cursor-default select-none items-center gap-2 rounded-chip px-2 outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
 const ICON = "flex size-3.5 shrink-0 items-center justify-center text-faint";
 
 /** Radix asks this once the menu is gone: the focus is on the page (nothing took it) or on what an item gave it to. */
@@ -36,7 +37,14 @@ function menuKit(P: Kit) {
       </P.Portal>
     );
   }
-  function Item({ icon, hint, danger, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.Item> & { icon?: ReactNode; hint?: string; danger?: boolean }) {
+  function Item({
+    icon,
+    hint,
+    danger,
+    className,
+    children,
+    ...rest
+  }: ComponentPropsWithoutRef<typeof P.Item> & { icon?: ReactNode; hint?: string; danger?: boolean }) {
     return (
       <P.Item className={cx(ITEM, danger && "text-danger", className)} {...rest}>
         {icon && <span className={cx(ICON, danger && "text-danger")}>{icon}</span>}
@@ -55,7 +63,18 @@ function menuKit(P: Kit) {
       </P.RadioItem>
     );
   }
-  function SubTrigger({ icon, hint, back, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.SubTrigger> & { icon?: ReactNode; /** A few muted words after the label, as on an item. */ hint?: string | null; /** The submenu opens leftwards: the chevron points that way. */ back?: boolean }) {
+  function SubTrigger({
+    icon,
+    hint,
+    back,
+    className,
+    children,
+    ...rest
+  }: ComponentPropsWithoutRef<typeof P.SubTrigger> & {
+    icon?: ReactNode;
+    /** A few muted words after the label, as on an item. */ hint?: string | null;
+    /** The submenu opens leftwards: the chevron points that way. */ back?: boolean;
+  }) {
     return (
       <P.SubTrigger className={cx(ITEM, "data-[state=open]:bg-hover", className)} {...rest}>
         {icon && <span className={ICON}>{icon}</span>}
@@ -72,10 +91,26 @@ function menuKit(P: Kit) {
       </P.Portal>
     );
   }
-  const Separator = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Separator>) => <P.Separator className={cx("-mx-[3px] my-[3px] h-px bg-line", className)} {...rest} />;
+  const Separator = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Separator>) => (
+    <P.Separator className={cx("-mx-[3px] my-[3px] h-px bg-line", className)} {...rest} />
+  );
   /** A group's label ("Colour"): 11 px muted. */
-  const Label = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Label>) => <P.Label className={cx("px-2 pb-1 pt-1.5 text-tiny text-faint", className)} {...rest} />;
-  return { Root: P.Root, Trigger: P.Trigger, Sub: P.Sub, RadioGroup: P.RadioGroup, Content, Item, RadioItem, SubTrigger, SubContent, Separator, Label };
+  const Label = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Label>) => (
+    <P.Label className={cx("px-2 pb-1 pt-1.5 text-tiny text-faint", className)} {...rest} />
+  );
+  return {
+    Root: P.Root,
+    Trigger: P.Trigger,
+    Sub: P.Sub,
+    RadioGroup: P.RadioGroup,
+    Content,
+    Item,
+    RadioItem,
+    SubTrigger,
+    SubContent,
+    Separator,
+    Label,
+  };
 }
 
 /** The menu a button opens. */

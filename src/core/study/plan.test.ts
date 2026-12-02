@@ -12,21 +12,59 @@ const kept: LessonShape = {
   done: true,
 };
 
-const card = (index: number, of = 3): Step => ({ kind: "card", index, of, about: false, text: "", id: null, lesson: null, ask: null, answered: [], more: 0, opener: null, coming: false, draft: false, owed: null, then: "card" });
+const card = (index: number, of = 3): Step => ({
+  kind: "card",
+  index,
+  of,
+  about: false,
+  text: "",
+  id: null,
+  lesson: null,
+  ask: null,
+  answered: [],
+  more: 0,
+  opener: null,
+  coming: false,
+  draft: false,
+  owed: null,
+  then: "card",
+});
 const ask = (id: string, stage: Ask["stage"], counts = true, type: "recall" | "transfer" = "recall"): Ask =>
-  ({ question: { id, type, form: "tap" }, stage, tag: { counts }, counted: stage === "answered" ? { counts, why: null } : null }) as unknown as Ask;
+  ({
+    question: { id, type, form: "tap" },
+    stage,
+    tag: { counts },
+    counted: stage === "answered" ? { counts, why: null } : null,
+  }) as unknown as Ask;
 const practice = (a: Ask | null): Step => ({ kind: "practice", ask: a });
 
 const walk = (steps: Step[]): Trail => steps.reduce(note, NO_TRAIL);
-const dots = (p: Plan | null) => p!.groups.flatMap((g) => g.dots.map((d) => `${g.kind}:${d.n}:${d.state}${d.visitable ? "+" : ""}${d.shown ? "*" : ""}`));
+const dots = (p: Plan | null) =>
+  p!.groups.flatMap((g) =>
+    g.dots.map((d) => `${g.kind}:${d.n}:${d.state}${d.visitable ? "+" : ""}${d.shown ? "*" : ""}`),
+  );
 
 describe("the plan of a walk", () => {
   it("a lesson: warm-up, one step per card, then the wrap-up; done steps and cards written ahead can be shown", () => {
-    const steps = [{ kind: "opener", opener: kept.opener!, cards: 3, draft: false, whole: true } as Step, card(0), card(1)];
+    const steps = [
+      { kind: "opener", opener: kept.opener!, cards: 3, draft: false, whole: true } as Step,
+      card(0),
+      card(1),
+    ];
     const plan = planOf(walk(steps), card(1), kept, null);
     expect(plan!.groups.map((g) => g.kind)).toEqual(["warmUp", "lesson", "wrapUp"]);
-    expect(dots(plan)).toEqual(["warmUp:1:done+", "lesson:1:done+", "lesson:2:here*", "lesson:3:ahead+", "wrapUp:1:ahead"]);
-    expect(plan!.groups[1]!.dots.map((d) => d.what)).toEqual([{ kind: "card", heading: "Why the pivot is excluded" }, { kind: "card", heading: "The second card" }, { kind: "card", heading: "Three" }]);
+    expect(dots(plan)).toEqual([
+      "warmUp:1:done+",
+      "lesson:1:done+",
+      "lesson:2:here*",
+      "lesson:3:ahead+",
+      "wrapUp:1:ahead",
+    ]);
+    expect(plan!.groups[1]!.dots.map((d) => d.what)).toEqual([
+      { kind: "card", heading: "Why the pivot is excluded" },
+      { kind: "card", heading: "The second card" },
+      { kind: "card", heading: "Three" },
+    ]);
     expect(plan!.groups[1]!.more).toBe(false);
   });
 
@@ -35,18 +73,37 @@ describe("the plan of a walk", () => {
     const look = lookAt(trail, "card:0", kept);
     expect(look).toMatchObject({ kind: "card", index: 0, of: 3, text: kept.cards[0]!.text, id: "c1" });
     const plan = planOf(trail, card(2), kept, "card:0");
-    expect(dots(plan)).toEqual(["warmUp:1:done+", "lesson:1:done*", "lesson:2:done+", "lesson:3:here+", "wrapUp:1:ahead"]);
+    expect(dots(plan)).toEqual([
+      "warmUp:1:done+",
+      "lesson:1:done*",
+      "lesson:2:done+",
+      "lesson:3:here+",
+      "wrapUp:1:ahead",
+    ]);
     expect(plan!.looking).toBe(true);
   });
 
   it("a lesson still being written: only cards written can be shown, and more are to come", () => {
-    const sofar: LessonShape = { opener: kept.opener, cards: [{ text: "one", id: null, lesson: null }, { text: "two", id: null, lesson: null }], done: false };
+    const sofar: LessonShape = {
+      opener: kept.opener,
+      cards: [
+        { text: "one", id: null, lesson: null },
+        { text: "two", id: null, lesson: null },
+      ],
+      done: false,
+    };
     const draft: Step = { ...card(0, 4), draft: true } as Step;
     const plan = planOf(walk([draft]), draft, sofar, null);
     expect(dots(plan)).toEqual(["warmUp:1:done+", "lesson:1:here*", "lesson:2:ahead+", "wrapUp:1:ahead"]);
     expect(plan!.groups[1]!.more).toBe(true);
     const waiting: Step = { kind: "writing", waiting: { for: "card", index: 2 }, read: [] };
-    expect(dots(planOf(walk([draft, card(1), waiting]), waiting, sofar, null))).toEqual(["warmUp:1:done+", "lesson:1:done+", "lesson:2:done+", "lesson:3:here*", "wrapUp:1:ahead"]);
+    expect(dots(planOf(walk([draft, card(1), waiting]), waiting, sofar, null))).toEqual([
+      "warmUp:1:done+",
+      "lesson:1:done+",
+      "lesson:2:done+",
+      "lesson:3:here*",
+      "wrapUp:1:ahead",
+    ]);
     expect(lookAt(walk([draft]), "card:2", sofar)).toBeNull();
   });
 
@@ -59,8 +116,17 @@ describe("the plan of a walk", () => {
     expect(plan!.groups.map((g) => g.kind)).toEqual(["questions"]);
     expect(dots(plan)).toEqual(["questions:1:done+", "questions:2:done+", "questions:3:here*"]);
     expect(plan!.groups[0]!.more).toBe(true);
-    expect(plan!.groups[0]!.dots.map((d) => d.what)).toEqual([{ kind: "question", asked: "Recall" }, { kind: "question", asked: "Transfer" }, { kind: "question", asked: "Recall" }]);
-    expect(lookAt(trail, "q:q2", null)).toMatchObject({ kind: "question", n: 2, answered: { ...a2, thatsToday: false }, again: null });
+    expect(plan!.groups[0]!.dots.map((d) => d.what)).toEqual([
+      { kind: "question", asked: "Recall" },
+      { kind: "question", asked: "Transfer" },
+      { kind: "question", asked: "Recall" },
+    ]);
+    expect(lookAt(trail, "q:q2", null)).toMatchObject({
+      kind: "question",
+      n: 2,
+      answered: { ...a2, thatsToday: false },
+      again: null,
+    });
     // A question not yet answered has nothing to show back.
     expect(lookAt(trail, "q:q3", null)).toBeNull();
     // The lesson offered after misses in a row: the round's walk, no dot here, more to come.
@@ -73,7 +139,12 @@ describe("the plan of a walk", () => {
   it("I already know this: its questions are known in number; those ahead cannot be shown", () => {
     const a1 = ask("k1", "answered");
     const s1: Step = { kind: "know", index: 1, of: 3, ask: ask("k2", "asking"), result: null, missed: null };
-    const plan = planOf(walk([{ kind: "know", index: 0, of: 3, ask: a1, result: null, missed: null }, s1]), s1, null, null);
+    const plan = planOf(
+      walk([{ kind: "know", index: 0, of: 3, ask: a1, result: null, missed: null }, s1]),
+      s1,
+      null,
+      null,
+    );
     expect(dots(plan)).toEqual(["questions:1:done+", "questions:2:here*", "questions:3:ahead"]);
     expect(plan!.groups[0]!.dots.every((d) => d.what.kind === "question" && d.what.asked === "Prove it")).toBe(true);
   });
@@ -105,14 +176,21 @@ describe("the plan of a walk", () => {
 });
 
 describe("where the learner is", () => {
-  const typed = (stage: Ask["stage"]): Ask => ({ ...ask("e", stage), question: { id: "e", type: "recall", form: "typed" } }) as unknown as Ask;
-  const at = (step: Step) => { const p = placeOf(step)!; return `${p.group}:${p.n}/${p.of}${p.about ? "~" : ""}${p.answered ? "!" : ""}`; };
+  const typed = (stage: Ask["stage"]): Ask =>
+    ({ ...ask("e", stage), question: { id: "e", type: "recall", form: "typed" } }) as unknown as Ask;
+  const at = (step: Step) => {
+    const p = placeOf(step)!;
+    return `${p.group}:${p.n}/${p.of}${p.about ? "~" : ""}${p.answered ? "!" : ""}`;
+  };
 
   it("a lesson goes before you read, card n of N, wrap-up, answered, the end", () => {
     const opener = { kind: "opener", opener: kept.opener!, cards: 3, draft: false, whole: true } as Step;
     expect([
-      at(opener), at(card(0)), at(card(2)),
-      at({ kind: "explain", ask: typed("asking") }), at({ kind: "explain", ask: typed("answered") }),
+      at(opener),
+      at(card(0)),
+      at(card(2)),
+      at({ kind: "explain", ask: typed("asking") }),
+      at({ kind: "explain", ask: typed("answered") }),
       at({ kind: "end" } as Step),
     ]).toEqual(["warmUp:0/0", "lesson:1/3", "lesson:3/3", "wrapUp:0/0", "wrapUp:0/0!", "end:0/0"]);
   });
@@ -128,7 +206,9 @@ describe("where the learner is", () => {
     expect(at(practice(ask("q", "asking")))).toBe("questions:0/0");
     expect(at(practice(ask("q", "answered")))).toBe("questions:0/0");
     expect(at(practice(typed("answered")))).toBe("questions:0/0!");
-    expect(at({ kind: "know", index: 1, of: 4, ask: ask("k", "asking"), result: null } as unknown as Step)).toBe("know:2/4");
+    expect(at({ kind: "know", index: 1, of: 4, ask: ask("k", "asking"), result: null } as unknown as Step)).toBe(
+      "know:2/4",
+    );
     expect(placeOf({ kind: "head" })).toBeNull();
   });
 });

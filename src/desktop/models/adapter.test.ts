@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
-import { createModelsAdapter, mergeWindows, USAGE_AFTER_REPLY, USAGE_BACKOFF, USAGE_FLOOR, USAGE_FRESH, type AdapterOptions } from "./adapter";
+import {
+  createModelsAdapter,
+  mergeWindows,
+  USAGE_AFTER_REPLY,
+  USAGE_BACKOFF,
+  USAGE_FLOOR,
+  USAGE_FRESH,
+  type AdapterOptions,
+} from "./adapter";
 import { installFakeClaude } from "./fake-claude";
 import { Fault } from "./fault";
 import { formatCall, type CallLine } from "../../core/models/call-log";
@@ -16,7 +24,12 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-const available = (names: string[], account: string | null = null): Standing => ({ state: "available", models: names.map((n) => ({ id: n, name: n.toUpperCase() })), account, detail: null });
+const available = (names: string[], account: string | null = null): Standing => ({
+  state: "available",
+  models: names.map((n) => ({ id: n, name: n.toUpperCase() })),
+  account,
+  detail: null,
+});
 
 /** A provider whose status and replies a test scripts. */
 function scripted(over: Partial<Provider> = {}): Provider & { jobs: Job[]; signals: AbortSignal[]; statuses: number } {
@@ -24,16 +37,32 @@ function scripted(over: Partial<Provider> = {}): Provider & { jobs: Job[]; signa
     jobs: [] as Job[],
     signals: [] as AbortSignal[],
     statuses: 0,
-    status: async () => { p.statuses++; return available(["m1", "m2"]); },
+    status: async () => {
+      p.statuses++;
+      return available(["m1", "m2"]);
+    },
     signIn: async () => undefined,
-    stream: async (job: Job, onText: (t: string) => void, signal: AbortSignal) => { p.jobs.push(job); p.signals.push(signal); onText("Hel"); onText("lo"); },
+    stream: async (job: Job, onText: (t: string) => void, signal: AbortSignal) => {
+      p.jobs.push(job);
+      p.signals.push(signal);
+      onText("Hel");
+      onText("lo");
+    },
     ...over,
   };
   return p;
 }
 
 function adapter(providers: Partial<Record<ProviderId, Provider>>, extra: Partial<AdapterOptions> = {}) {
-  return createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: "linux", version: "1.2.3", env: { PATH: "" }, providers, ...extra });
+  return createModelsAdapter({
+    device: join(root, "device"),
+    home: join(root, "home"),
+    platform: "linux",
+    version: "1.2.3",
+    env: { PATH: "" },
+    providers,
+    ...extra,
+  });
 }
 const all = (p: Provider): Record<ProviderId, Provider> => ({ antigravity: p, claude: p, codex: p, openai: p });
 
@@ -44,9 +73,13 @@ const all = (p: Provider): Record<ProviderId, Provider> => ({ antigravity: p, cl
  */
 let begun: Promise<void> = Promise.resolve();
 let begin: () => void = () => undefined;
-const arm = () => { begun = new Promise<void>((r) => (begin = r)); };
+const arm = () => {
+  begun = new Promise<void>((r) => (begin = r));
+};
 beforeEach(arm);
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+  vi.useRealTimers();
+});
 async function onFakeClock<T>(result: Promise<T>, ms = 60_000): Promise<T> {
   result.catch(() => undefined);
   await begun;
@@ -60,10 +93,19 @@ describe("the providers", () => {
     const models = adapter(all(scripted()));
     const list = await models.providers();
     expect(list.map((p) => [p.id, p.name, p.enabled, p.state])).toEqual([
-      ["antigravity", "Antigravity", true, "checking"], ["claude", "Claude", true, "checking"], ["codex", "Codex", true, "checking"], ["openai", "OpenAI-compatible", false, "off"],
+      ["antigravity", "Antigravity", true, "checking"],
+      ["claude", "Claude", true, "checking"],
+      ["codex", "Codex", true, "checking"],
+      ["openai", "OpenAI-compatible", false, "off"],
     ]);
     expect(list.find((p) => p.id === "openai")).toMatchObject({ baseUrl: "https://api.openai.com/v1", hasKey: false });
-    expect(list.find((p) => p.id === "claude")).toMatchObject({ baseUrl: null, hasKey: null, models: [], detail: null, account: null });
+    expect(list.find((p) => p.id === "claude")).toMatchObject({
+      baseUrl: null,
+      hasKey: null,
+      models: [],
+      detail: null,
+      account: null,
+    });
   });
 
   it("with a check each enabled provider is asked, all at once, and what they say is kept", async () => {
@@ -71,7 +113,13 @@ describe("the providers", () => {
     let checking = 0;
     let letGo: () => void = () => undefined;
     const gate = new Promise<void>((r) => (letGo = r));
-    const slow = scripted({ status: async () => { checking++; await gate; return available(["a"]); } });
+    const slow = scripted({
+      status: async () => {
+        checking++;
+        await gate;
+        return available(["a"]);
+      },
+    });
     const states: Standing[] = [
       { state: "not-installed", models: [], account: null, detail: null },
       available(["sonnet", "haiku"], "a@b.c · pro"),
@@ -83,10 +131,21 @@ describe("the providers", () => {
     await models.setProvider("openai", { enabled: true });
     const list = await models.providers(true);
     expect(list.map((p) => p.state)).toEqual(["not-installed", "available", "signed-out", "error"]);
-    expect(list[1]).toMatchObject({ models: [{ id: "sonnet", name: "SONNET" }, { id: "haiku", name: "HAIKU" }], account: "a@b.c · pro" });
+    expect(list[1]).toMatchObject({
+      models: [
+        { id: "sonnet", name: "SONNET" },
+        { id: "haiku", name: "HAIKU" },
+      ],
+      account: "a@b.c · pro",
+    });
     expect(list[3]?.detail).toBe("boom");
     expect(list[0]?.models).toEqual([]);
-    expect((await models.providers()).map((p) => p.state)).toEqual(["not-installed", "available", "signed-out", "error"]); // kept
+    expect((await models.providers()).map((p) => p.state)).toEqual([
+      "not-installed",
+      "available",
+      "signed-out",
+      "error",
+    ]); // kept
     // all at once: every enabled provider is asked before any has answered.
     const pending = adapter(all(slow)).providers(true);
     await vi.waitFor(() => expect(checking).toBe(4));
@@ -114,7 +173,12 @@ describe("the providers", () => {
     // Every check waits at a gate the test opens: what is under way when Codex is switched on is the test's to say, not the clock's.
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));
-    const slow = scripted({ status: async () => { await gate; return available(["m"]); } });
+    const slow = scripted({
+      status: async () => {
+        await gate;
+        return available(["m"]);
+      },
+    });
     const models = adapter(all(slow));
     await models.setProvider("codex", { enabled: false });
     const first = models.providers(true); // began with Codex off, and is held at the gate
@@ -130,7 +194,9 @@ describe("the providers", () => {
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));
     let asked = 0;
-    const openai = scripted({ status: async () => (++asked === 1 ? (await gate, available(["old"])) : available(["new"])) });
+    const openai = scripted({
+      status: async () => (++asked === 1 ? (await gate, available(["old"])) : available(["new"])),
+    });
     const models = adapter({ ...all(scripted()), openai });
     await models.setProvider("openai", { enabled: true });
     const first = models.providers(true); // asks the old address, held at the gate
@@ -143,26 +209,41 @@ describe("the providers", () => {
   });
 
   it("a check that takes too long ends that provider's call and reads as an error with the reason", async () => {
-    const hangs = scripted({ status: (signal: AbortSignal) => new Promise<Standing>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    const hangs = scripted({
+      status: (signal: AbortSignal) =>
+        new Promise<Standing>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    });
     const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { check: 50 } });
     const list = await models.providers(true);
-    expect(list.find((p) => p.id === "claude")).toMatchObject({ state: "error", detail: "Claude did not answer within 50 ms." });
+    expect(list.find((p) => p.id === "claude")).toMatchObject({
+      state: "error",
+      detail: "Claude did not answer within 50 ms.",
+    });
     expect(list.find((p) => p.id === "codex")?.state).toBe("available");
   });
 
   it("a reply silent for the idle time is stopped, and each piece of text starts the wait again; the total still ends a slow one", async () => {
-    const hangAfter = (pieces: number, every: number) => scripted({
-      stream: (_job, onText, signal) => new Promise<void>((_, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason));
-        begin();
-        for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
-      }),
-    });
+    const hangAfter = (pieces: number, every: number) =>
+      scripted({
+        stream: (_job, onText, signal) =>
+          new Promise<void>((_, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason));
+            begin();
+            for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
+          }),
+      });
     vi.useFakeTimers();
-    const request = { model: { provider: "claude" as const, model: "m1" }, system: "s", messages: [{ role: "user" as const, content: "u" }], task: "t" };
+    const request = {
+      model: { provider: "claude" as const, model: "m1" },
+      system: "s",
+      messages: [{ role: "user" as const, content: "u" }],
+      task: "t",
+    };
     const silent = adapter(all(hangAfter(0, 1)), { limits: { idle: 60 } });
     await silent.setTier("standard", { provider: "claude", model: "m1" });
-    await expect(onFakeClock(silent.complete(request, () => undefined).result)).rejects.toThrow("TIMEOUT: The model said nothing for 60 ms.");
+    await expect(onFakeClock(silent.complete(request, () => undefined).result)).rejects.toThrow(
+      "TIMEOUT: The model said nothing for 60 ms.",
+    );
     // Pieces every 40 ms keep a 60 ms idle limit alive past it; only the 150 ms total ends it.
     const steady = adapter(all(hangAfter(20, 40)), { limits: { idle: 60, reply: 150 } });
     await steady.setTier("standard", { provider: "claude", model: "m1" });
@@ -171,8 +252,18 @@ describe("the providers", () => {
   });
 
   it("an unexpected throw is an error without its message (which could hold a path)", async () => {
-    const models = adapter({ ...all(scripted()), codex: scripted({ status: async () => { throw new Error("EACCES /home/kay/secret"); } }) });
-    expect((await models.providers(true)).find((p) => p.id === "codex")).toMatchObject({ state: "error", detail: "Codex did not answer." });
+    const models = adapter({
+      ...all(scripted()),
+      codex: scripted({
+        status: async () => {
+          throw new Error("EACCES /home/kay/secret");
+        },
+      }),
+    });
+    expect((await models.providers(true)).find((p) => p.id === "codex")).toMatchObject({
+      state: "error",
+      detail: "Codex did not answer.",
+    });
   });
 });
 
@@ -184,9 +275,17 @@ describe("setProvider", () => {
 
   it("keeps the API's address and key; the key never comes back, only that there is one", async () => {
     const models = adapter(all(scripted()));
-    await models.setProvider("openai", { enabled: true, baseUrl: "http://localhost:11434/v1/", apiKey: "sk-very-secret" });
+    await models.setProvider("openai", {
+      enabled: true,
+      baseUrl: "http://localhost:11434/v1/",
+      apiKey: "sk-very-secret",
+    });
     const list = await models.providers(true);
-    expect(list.find((p) => p.id === "openai")).toMatchObject({ enabled: true, baseUrl: "http://localhost:11434/v1", hasKey: true });
+    expect(list.find((p) => p.id === "openai")).toMatchObject({
+      enabled: true,
+      baseUrl: "http://localhost:11434/v1",
+      hasKey: true,
+    });
     expect(JSON.stringify(list)).not.toContain("sk-very-secret");
     expect(await readFile(join(root, "device", "settings.json"), "utf8")).not.toContain("sk-very-secret");
     expect(await readFile(join(root, "device", "secrets.json"), "utf8")).toContain("sk-very-secret");
@@ -208,13 +307,18 @@ describe("setProvider", () => {
   });
 
   it("refuses plain http except to this computer", async () => {
-    await expect(adapter(all(scripted())).setProvider("openai", { baseUrl: "http://example.com/v1" })).rejects.toThrow(/^INVALID/);
+    await expect(adapter(all(scripted())).setProvider("openai", { baseUrl: "http://example.com/v1" })).rejects.toThrow(
+      /^INVALID/,
+    );
   });
 
   it("refuses an address that is not http(s), and a field the provider does not have", async () => {
     const models = adapter(all(scripted()));
-    for (const baseUrl of ["file:///etc/passwd", "javascript:alert(1)", "not a url", "https://u:p@host/v1"]) await expect(models.setProvider("openai", { baseUrl })).rejects.toThrow(/^INVALID/);
-    await expect(models.setProvider("claude", { baseUrl: "https://x/v1" })).rejects.toThrow(/^INVALID: Claude has no address or key/);
+    for (const baseUrl of ["file:///etc/passwd", "javascript:alert(1)", "not a url", "https://u:p@host/v1"])
+      await expect(models.setProvider("openai", { baseUrl })).rejects.toThrow(/^INVALID/);
+    await expect(models.setProvider("claude", { baseUrl: "https://x/v1" })).rejects.toThrow(
+      /^INVALID: Claude has no address or key/,
+    );
     await expect(models.setProvider("codex", { apiKey: "k" })).rejects.toThrow(/^INVALID/);
     await expect(models.setProvider("nope" as ProviderId, { enabled: true })).rejects.toThrow(/^INVALID/);
     expect((await models.providers()).find((p) => p.id === "openai")?.baseUrl).toBe("https://api.openai.com/v1");
@@ -232,7 +336,15 @@ describe("setProvider", () => {
 describe("signIn", () => {
   it("runs the provider's sign-in; an API has none", async () => {
     let signedIn = 0;
-    const models = adapter(all(scripted({ signIn: async () => { signedIn++; } })));
+    const models = adapter(
+      all(
+        scripted({
+          signIn: async () => {
+            signedIn++;
+          },
+        }),
+      ),
+    );
     await models.signIn("claude");
     expect(signedIn).toBe(1);
     await expect(models.signIn("openai" as "claude")).rejects.toThrow(/^INVALID/);
@@ -241,7 +353,12 @@ describe("signIn", () => {
   it("is one at a time per provider: a second call gets the one running", async () => {
     let claudeStarts = 0;
     let finish: () => void = () => undefined;
-    const claude = scripted({ signIn: () => { claudeStarts++; return new Promise<void>((r) => (finish = r)); } });
+    const claude = scripted({
+      signIn: () => {
+        claudeStarts++;
+        return new Promise<void>((r) => (finish = r));
+      },
+    });
     const models = adapter({ ...all(scripted()), claude });
     const first = models.signIn("claude");
     const second = models.signIn("claude");
@@ -255,10 +372,23 @@ describe("signIn", () => {
   });
 
   it("fails with the provider's words, or TIMEOUT when the person does not finish", async () => {
-    const failing = adapter(all(scripted({ signIn: async () => { throw new Fault("FAILED", "Signing in with Claude did not finish."); } })));
+    const failing = adapter(
+      all(
+        scripted({
+          signIn: async () => {
+            throw new Fault("FAILED", "Signing in with Claude did not finish.");
+          },
+        }),
+      ),
+    );
     await expect(failing.signIn("claude")).rejects.toThrow("FAILED: Signing in with Claude did not finish.");
-    const hangs = scripted({ signIn: (signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
-    await expect(adapter(all(hangs), { limits: { signIn: 50 } }).signIn("codex")).rejects.toThrow("TIMEOUT: Signing in with Codex was not finished in time. Try again.");
+    const hangs = scripted({
+      signIn: (signal: AbortSignal) =>
+        new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    });
+    await expect(adapter(all(hangs), { limits: { signIn: 50 } }).signIn("codex")).rejects.toThrow(
+      "TIMEOUT: Signing in with Codex was not finished in time. Try again.",
+    );
   });
 });
 
@@ -268,7 +398,11 @@ describe("tiers", () => {
     expect(await models.tiers()).toEqual({ fast: null, standard: null, deep: null });
     await models.setTier("fast", { provider: "claude", model: " haiku " });
     await models.setTier("deep", { provider: "codex", model: "gpt@max" });
-    expect(await adapter(all(scripted())).tiers()).toEqual({ fast: { provider: "claude", model: "haiku" }, standard: null, deep: { provider: "codex", model: "gpt@max" } });
+    expect(await adapter(all(scripted())).tiers()).toEqual({
+      fast: { provider: "claude", model: "haiku" },
+      standard: null,
+      deep: { provider: "codex", model: "gpt@max" },
+    });
     await models.setTier("fast", null);
     expect((await models.tiers()).fast).toBeNull();
   });
@@ -282,27 +416,47 @@ describe("tiers", () => {
 });
 
 describe("a reply", () => {
-  const request = (provider: ProviderId, model: string) => ({ model: { provider, model }, system: "S", messages: [{ role: "user" as const, content: "hi" }], task: "t" });
+  const request = (provider: ProviderId, model: string) => ({
+    model: { provider, model },
+    system: "S",
+    messages: [{ role: "user" as const, content: "hi" }],
+    task: "t",
+  });
 
   it("goes to the provider and model it names, piece by piece, and ends with the whole text", async () => {
     const p = scripted();
     const models = adapter({ ...all(scripted()), codex: p });
     const pieces: string[] = [];
-    expect(await models.complete({ ...request("codex", "gpt@low"), json: true }, (t) => pieces.push(t)).result).toBe("Hello");
+    expect(await models.complete({ ...request("codex", "gpt@low"), json: true }, (t) => pieces.push(t)).result).toBe(
+      "Hello",
+    );
     expect(pieces).toEqual(["Hel", "lo"]);
-    expect(p.jobs).toEqual([{ model: "gpt@low", system: "S", messages: request("codex", "gpt@low").messages, json: true }]);
+    expect(p.jobs).toEqual([
+      { model: "gpt@low", system: "S", messages: request("codex", "gpt@low").messages, json: true },
+    ]);
   });
 
   it("goes to the model it names, whatever the tiers say; with its provider off it is OFF, and an unknown provider is INVALID", async () => {
     const models = adapter(all(scripted()));
     expect(await models.complete(request("claude", "haiku"), () => undefined).result).toBe("Hello");
     await models.setProvider("claude", { enabled: false });
-    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow("OFF: Claude is turned off.");
-    await expect(models.complete(request("nobody" as ProviderId, "m"), () => undefined).result).rejects.toThrow(/^INVALID/);
+    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow(
+      "OFF: Claude is turned off.",
+    );
+    await expect(models.complete(request("nobody" as ProviderId, "m"), () => undefined).result).rejects.toThrow(
+      /^INVALID/,
+    );
   });
 
   it("stop ends the provider's call (its signal aborts) and the reply rejects with STOPPED; after the end it does nothing", async () => {
-    const p = scripted({ stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { onText("A"); signal.addEventListener("abort", () => reject(signal.reason)); begin(); }) });
+    const p = scripted({
+      stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) =>
+        new Promise<void>((_, reject) => {
+          onText("A");
+          signal.addEventListener("abort", () => reject(signal.reason));
+          begin();
+        }),
+    });
     const models = adapter({ ...all(scripted()), claude: p });
     const reply = models.complete(request("claude", "haiku"), () => undefined);
     await begun;
@@ -316,23 +470,34 @@ describe("a reply", () => {
   });
 
   it("has one deadline: past it the provider is stopped and the reply is TIMEOUT", async () => {
-    const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    const hangs = scripted({
+      stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) =>
+        new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    });
     const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { reply: 50 } });
-    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow("TIMEOUT: The model took longer than 50 ms to answer.");
+    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow(
+      "TIMEOUT: The model took longer than 50 ms to answer.",
+    );
   });
 
   describe("while the model thinks", () => {
-    beforeEach(() => { vi.useFakeTimers(); });
-    afterEach(() => { vi.useRealTimers(); });
-    const thinker = (every: number, count: number, then: string[] = []) => scripted({
-      stream: (_job, onText, signal, onActivity) => new Promise<void>((resolve, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason));
-        begin();
-        for (let i = 1; i <= count; i++) setTimeout(() => onActivity?.("thinking"), i * every);
-        then.forEach((piece, i) => setTimeout(() => onText(piece), (count + 1 + i) * every));
-        if (then.length > 0) setTimeout(resolve, (count + 1 + then.length) * every);
-      }),
+    beforeEach(() => {
+      vi.useFakeTimers();
     });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const thinker = (every: number, count: number, then: string[] = []) =>
+      scripted({
+        stream: (_job, onText, signal, onActivity) =>
+          new Promise<void>((resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason));
+            begin();
+            for (let i = 1; i <= count; i++) setTimeout(() => onActivity?.("thinking"), i * every);
+            then.forEach((piece, i) => setTimeout(() => onText(piece), (count + 1 + i) * every));
+            if (then.length > 0) setTimeout(resolve, (count + 1 + then.length) * every);
+          }),
+      });
 
     it("activity restarts the idle wait, so thinking longer than the idle time is not silence", async () => {
       const models = adapter(all(thinker(40, 8, ["Hi"])), { limits: { idle: 70 } });
@@ -341,12 +506,16 @@ describe("a reply", () => {
 
     it("thinking that stops is still silence", async () => {
       const models = adapter(all(thinker(40, 2)), { limits: { idle: 70 } });
-      await expect(onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).rejects.toThrow("TIMEOUT: The model said nothing for 70 ms.");
+      await expect(onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).rejects.toThrow(
+        "TIMEOUT: The model said nothing for 70 ms.",
+      );
     });
 
     it("thinking with no text, for ever, is still ended by the total limit", async () => {
       const models = adapter(all(thinker(20, 100)), { limits: { idle: 70, reply: 150 } });
-      await expect(onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).rejects.toThrow(/took longer than/);
+      await expect(onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).rejects.toThrow(
+        /took longer than/,
+      );
     });
 
     it("never turns a thought into the reply: only text reaches onText and the result", async () => {
@@ -362,7 +531,13 @@ describe("a reply", () => {
       const seen: string[] = [];
       const clockTimer = setInterval(() => (now += 1000), 1000);
       try {
-        await onFakeClock(models.complete(request("claude", "m"), () => undefined, (s) => seen.push(`${s.phase} ${s.seconds}`)).result);
+        await onFakeClock(
+          models.complete(
+            request("claude", "m"),
+            () => undefined,
+            (s) => seen.push(`${s.phase} ${s.seconds}`),
+          ).result,
+        );
       } finally {
         clearInterval(clockTimer);
       }
@@ -373,19 +548,30 @@ describe("a reply", () => {
 
     describe("what it thought", () => {
       /** A provider that thinks the given pieces aloud, then writes "ok". */
-      const aloud = (...pieces: string[]) => scripted({
-        stream: async (_job, onText, _signal, onActivity) => {
-          for (const piece of pieces) onActivity?.("thinking", piece);
-          begin();
-          await new Promise((r) => setTimeout(r, 400)); // longer than the delay a thought waits to be sent (on the fake clock)
-          onText("ok");
-        },
-      });
+      const aloud = (...pieces: string[]) =>
+        scripted({
+          stream: async (_job, onText, _signal, onActivity) => {
+            for (const piece of pieces) onActivity?.("thinking", piece);
+            begin();
+            await new Promise((r) => setTimeout(r, 400)); // longer than the delay a thought waits to be sent (on the fake clock)
+            onText("ok");
+          },
+        });
       /** A request for the lesson task; `thoughts` is what the core says of its row (true for the lesson), absent in `{}`. */
-      const asking = (said: { thoughts?: boolean } = { thoughts: true }) => ({ ...request("claude", "m"), task: "idea.lesson", ...said });
+      const asking = (said: { thoughts?: boolean } = { thoughts: true }) => ({
+        ...request("claude", "m"),
+        task: "idea.lesson",
+        ...said,
+      });
       const thoughtsOf = async (models: ReturnType<typeof adapter>, said?: { thoughts?: boolean }) => {
         const seen: (string | undefined)[] = [];
-        await onFakeClock(models.complete(asking(said), () => undefined, (s) => seen.push(s.thoughts)).result);
+        await onFakeClock(
+          models.complete(
+            asking(said),
+            () => undefined,
+            (s) => seen.push(s.thoughts),
+          ).result,
+        );
         return seen;
       };
 
@@ -399,7 +585,10 @@ describe("a reply", () => {
       it("is never passed on for a request that does not allow it (the question tasks' never do), whatever task it names", async () => {
         for (const said of [{ thoughts: false }, {}]) {
           const seen = await thoughtsOf(adapter(all(aloud("the answer is B"))), said);
-          expect(seen.filter((t) => t !== undefined), JSON.stringify(said)).toEqual([]);
+          expect(
+            seen.filter((t) => t !== undefined),
+            JSON.stringify(said),
+          ).toEqual([]);
         }
       });
 
@@ -414,7 +603,9 @@ describe("a reply", () => {
       });
 
       it("is only the last 4000 characters, however long the model thinks", async () => {
-        const seen = (await thoughtsOf(adapter(all(aloud(...Array.from({ length: 30 }, () => "y".repeat(500)), "THE END"))))).filter((t): t is string => t !== undefined);
+        const seen = (
+          await thoughtsOf(adapter(all(aloud(...Array.from({ length: 30 }, () => "y".repeat(500)), "THE END"))))
+        ).filter((t): t is string => t !== undefined);
         expect(seen.length).toBeGreaterThan(0);
         expect(Math.max(...seen.map((t) => t.length))).toBe(THOUGHTS_CAP);
         expect(seen.at(-1)!.endsWith("THE END")).toBe(true);
@@ -431,8 +622,20 @@ describe("a reply", () => {
 
       it("is not sent after the call ends", async () => {
         const seen: string[] = [];
-        const p = scripted({ stream: async (_job, onText, _signal, onActivity) => { onActivity?.("thinking", "late"); onText("ok"); begin(); } });
-        await onFakeClock(adapter(all(p)).complete(asking(), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result);
+        const p = scripted({
+          stream: async (_job, onText, _signal, onActivity) => {
+            onActivity?.("thinking", "late");
+            onText("ok");
+            begin();
+          },
+        });
+        await onFakeClock(
+          adapter(all(p)).complete(
+            asking(),
+            () => undefined,
+            (s) => s.thoughts !== undefined && seen.push(s.thoughts),
+          ).result,
+        );
         const before = seen.length;
         await vi.advanceTimersByTimeAsync(300); // longer than the delay a thought waits to be sent
         expect(seen.length).toBe(before);
@@ -442,22 +645,60 @@ describe("a reply", () => {
     it("logs one timing line per call, with sizes and times and never the prompt or the reply", async () => {
       const lines: string[] = [];
       const models = adapter(all(thinker(10, 2, ["secret reply"])), { log: (l) => lines.push(formatCall(l)) });
-      await onFakeClock(models.complete({ ...request("claude", "m1"), system: "SECRET system", messages: [{ role: "user", content: "SECRET prompt" }] }, () => undefined).result);
+      await onFakeClock(
+        models.complete(
+          {
+            ...request("claude", "m1"),
+            system: "SECRET system",
+            messages: [{ role: "user", content: "SECRET prompt" }],
+          },
+          () => undefined,
+        ).result,
+      );
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^model call task=t tier=- provider=claude model=m1 prompt=26 prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/);
+      expect(lines[0]).toMatch(
+        /^model call task=t tier=- provider=claude model=m1 prompt=26 prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/,
+      );
       expect(lines[0]).not.toMatch(/secret/i);
     });
 
     it("logs the tier the request names and the tokens the provider counted", async () => {
       const calls: CallLine[] = [];
-      const counting = scripted({ stream: async (_job, onText) => { onText("ok"); return { prompt: 1500, cached: 1200, output: 40 }; } });
-      await adapter(all(counting), { log: (c) => calls.push(c) }).complete({ ...request("claude", "m1"), tier: "deep" }, () => undefined).result;
-      expect(calls).toEqual([expect.objectContaining({ tier: "deep", promptTokens: 1500, cachedTokens: 1200, outputTokens: 40, outcome: "ok" })]);
+      const counting = scripted({
+        stream: async (_job, onText) => {
+          onText("ok");
+          return { prompt: 1500, cached: 1200, output: 40 };
+        },
+      });
+      await adapter(all(counting), { log: (c) => calls.push(c) }).complete(
+        { ...request("claude", "m1"), tier: "deep" },
+        () => undefined,
+      ).result;
+      expect(calls).toEqual([
+        expect.objectContaining({
+          tier: "deep",
+          promptTokens: 1500,
+          cachedTokens: 1200,
+          outputTokens: 40,
+          outcome: "ok",
+        }),
+      ]);
     });
 
     it("logs the outcome of a call that timed out, was stopped or failed", async () => {
       const lines: string[] = [];
-      const models = adapter({ ...all(scripted()), claude: thinker(10, 100), codex: scripted({ stream: async () => { throw new Error("boom /home/x"); } }) }, { log: (l) => lines.push(formatCall(l)), limits: { reply: 60 } });
+      const models = adapter(
+        {
+          ...all(scripted()),
+          claude: thinker(10, 100),
+          codex: scripted({
+            stream: async () => {
+              throw new Error("boom /home/x");
+            },
+          }),
+        },
+        { log: (l) => lines.push(formatCall(l)), limits: { reply: 60 } },
+      );
       await onFakeClock(models.complete(request("claude", "m"), () => undefined).result).catch(() => undefined);
       const stopping = models.complete(request("claude", "m"), () => undefined);
       await begun; // the provider is under way
@@ -471,7 +712,11 @@ describe("a reply", () => {
   });
 
   it("a provider that says it is signed out is signed-out from then on", async () => {
-    const out = scripted({ stream: async () => { throw new Fault("SIGNED_OUT", "Codex is not signed in."); } });
+    const out = scripted({
+      stream: async () => {
+        throw new Fault("SIGNED_OUT", "Codex is not signed in.");
+      },
+    });
     const models = adapter({ ...all(scripted()), codex: out });
     await models.providers(true);
     await expect(models.complete(request("codex", "m"), () => undefined).result).rejects.toThrow(/^SIGNED_OUT/);
@@ -479,17 +724,34 @@ describe("a reply", () => {
   });
 
   it("an unexpected throw is FAILED without its message, and a reply with no text is FAILED", async () => {
-    const odd = scripted({ stream: async () => { throw new Error("ENOENT /home/kay/x"); } });
+    const odd = scripted({
+      stream: async () => {
+        throw new Error("ENOENT /home/kay/x");
+      },
+    });
     const models = adapter({ ...all(scripted()), claude: odd, codex: scripted({ stream: async () => undefined }) });
-    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow("FAILED: Claude did not answer.");
-    await expect(models.complete(request("codex", "m"), () => undefined).result).rejects.toThrow("FAILED: Codex sent no text.");
+    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(
+      "FAILED: Claude did not answer.",
+    );
+    await expect(models.complete(request("codex", "m"), () => undefined).result).rejects.toThrow(
+      "FAILED: Codex sent no text.",
+    );
   });
 
   it("a reply past the size cap is stopped and fails cleanly", async () => {
     let signal: AbortSignal | undefined;
-    const big = scripted({ stream: (_j: Job, onText: (t: string) => void, s: AbortSignal) => new Promise<void>((_, reject) => { signal = s; s.addEventListener("abort", () => reject(s.reason)); for (let i = 0; i < 100; i++) onText("x".repeat(100)); }) });
+    const big = scripted({
+      stream: (_j: Job, onText: (t: string) => void, s: AbortSignal) =>
+        new Promise<void>((_, reject) => {
+          signal = s;
+          s.addEventListener("abort", () => reject(s.reason));
+          for (let i = 0; i < 100; i++) onText("x".repeat(100));
+        }),
+    });
     const models = adapter({ ...all(scripted()), claude: big }, { limits: { maxReply: 1000 } });
-    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/^FAILED: The reply was longer than/);
+    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(
+      /^FAILED: The reply was longer than/,
+    );
     expect(signal?.aborted).toBe(true);
   });
 
@@ -502,7 +764,9 @@ describe("a reply", () => {
       status: (signal) =>
         new Promise<Standing>((resolve) => {
           signals.push(signal);
-          signal.addEventListener("abort", () => resolve({ state: "error", models: [], account: null, detail: (signal.reason as Fault).detail }));
+          signal.addEventListener("abort", () =>
+            resolve({ state: "error", models: [], account: null, detail: (signal.reason as Fault).detail }),
+          );
           answer = () => resolve(available(["m"]));
           reached();
         }),
@@ -514,21 +778,41 @@ describe("a reply", () => {
     const aborted = signals[0]?.aborted;
     answer(); // lets the check end even where shutdown did not
     expect(aborted).toBe(true);
-    expect((await checking).find((p) => p.id === "claude")).toMatchObject({ state: "error", detail: "Jukpo is closing." });
+    expect((await checking).find((p) => p.id === "claude")).toMatchObject({
+      state: "error",
+      detail: "Jukpo is closing.",
+    });
   });
 
   it("after shutdown has begun, a reply, a check, a sign-in and a usage reading are refused, and no provider is asked or process started", async () => {
     const { launcher, spawned } = fakeLauncher();
     const asked: string[] = [];
     const spawning = scripted({
-      status: async () => { asked.push("status"); await launcher.start("cli", ["status"], "/w"); return available(["m"]); },
-      signIn: async () => { asked.push("signIn"); await launcher.start("cli", ["login"], "/w"); },
-      stream: async (_j, onText) => { asked.push("stream"); await launcher.start("cli", ["-p"], "/w"); onText("x"); },
-      usage: async () => { asked.push("usage"); await launcher.start("cli", ["usage"], "/w"); return null; },
+      status: async () => {
+        asked.push("status");
+        await launcher.start("cli", ["status"], "/w");
+        return available(["m"]);
+      },
+      signIn: async () => {
+        asked.push("signIn");
+        await launcher.start("cli", ["login"], "/w");
+      },
+      stream: async (_j, onText) => {
+        asked.push("stream");
+        await launcher.start("cli", ["-p"], "/w");
+        onText("x");
+      },
+      usage: async () => {
+        asked.push("usage");
+        await launcher.start("cli", ["usage"], "/w");
+        return null;
+      },
     });
     const models = adapter(all(spawning), { launcher });
     await models.shutdown();
-    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(
+      /^STOPPED: Jukpo is closing\.$/,
+    );
     await expect(models.providers(true)).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
     await expect(models.signIn("claude")).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
     await models.usage(["claude"], "claude").catch(() => undefined);
@@ -537,7 +821,13 @@ describe("a reply", () => {
   });
 
   it("shutdown stops every reply under way and kills every process", async () => {
-    const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); begin(); }) });
+    const hangs = scripted({
+      stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) =>
+        new Promise<void>((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason));
+          begin();
+        }),
+    });
     const models = adapter({ ...all(scripted()), claude: hangs });
     const reply = models.complete(request("claude", "m"), () => undefined);
     await begun;
@@ -549,15 +839,35 @@ describe("a reply", () => {
 describe("with the real providers' wiring", () => {
   it("a Claude reply runs the CLI found on PATH in an empty folder inside the device folder", async () => {
     const bin = join(root, "bin");
-    const fake = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, models: { haiku: "claude-haiku-4-5" }, reply: ["Hi ", "there"] });
-    const models = createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: process.platform, version: "1", env: { PATH: `${bin}${delimiter}${dirname(process.execPath)}` } });
+    const fake = await installFakeClaude(bin, {
+      auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" },
+      models: { haiku: "claude-haiku-4-5" },
+      reply: ["Hi ", "there"],
+    });
+    const models = createModelsAdapter({
+      device: join(root, "device"),
+      home: join(root, "home"),
+      platform: process.platform,
+      version: "1",
+      env: { PATH: `${bin}${delimiter}${dirname(process.execPath)}` },
+    });
     const list = await models.providers(true);
     expect(list.find((p) => p.id === "claude")).toMatchObject({ state: "available", account: "a@b.c · pro" });
     expect(list.find((p) => p.id === "codex")?.state).toBe("not-installed");
     expect(list.find((p) => p.id === "antigravity")?.state).toBe("not-installed");
     await models.setTier("fast", { provider: "claude", model: "haiku" });
     const pieces: string[] = [];
-    expect(await models.complete({ model: { provider: "claude", model: "haiku" }, system: "S", messages: [{ role: "user", content: "q" }], task: "t" }, (t) => pieces.push(t)).result).toBe("Hi there");
+    expect(
+      await models.complete(
+        {
+          model: { provider: "claude", model: "haiku" },
+          system: "S",
+          messages: [{ role: "user", content: "q" }],
+          task: "t",
+        },
+        (t) => pieces.push(t),
+      ).result,
+    ).toBe("Hi there");
     const calls = await fake.calls();
     expect(calls.at(-1)?.cwd).toBe(join(root, "device", "models-work"));
     expect(await readdir(join(root, "device", "models-work"))).toEqual([]);
@@ -568,16 +878,27 @@ describe("plan usage", () => {
   const window = { minutes: 300, scope: null, usedPercent: 40, resetsAt: 1_000 };
   /** A provider that counts its usage readings and says `window`. */
   const counting = (over: Partial<Provider> = {}) => {
-    const p = scripted({ usage: async () => (p.reads++, { plan: "pro", windows: [window], facts: [] }), ...over }) as ReturnType<typeof scripted> & { reads: number };
+    const p = scripted({
+      usage: async () => (p.reads++, { plan: "pro", windows: [window], facts: [] }),
+      ...over,
+    }) as ReturnType<typeof scripted> & { reads: number };
     p.reads = 0;
     return p;
   };
-  const ask = { model: { provider: "claude", model: "m1" }, system: "s", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
+  const ask = {
+    model: { provider: "claude", model: "m1" },
+    system: "s",
+    messages: [{ role: "user", content: "hi" }],
+    task: "t",
+  } as const;
 
   it("is what each provider in use reports, in the providers' order; one with no way to say, off, or not in use is not read", async () => {
     const claude = counting();
     const unused = counting();
-    const models = adapter({ antigravity: scripted(), claude, codex: counting({ usage: async () => null }), openai: unused }, { epoch: () => 50_000 });
+    const models = adapter(
+      { antigravity: scripted(), claude, codex: counting({ usage: async () => null }), openai: unused },
+      { epoch: () => 50_000 },
+    );
     await models.setProvider("openai", { enabled: true });
     expect(await models.usage(["antigravity", "claude", "codex"])).toEqual([
       { id: "antigravity", plan: null, windows: null, facts: [], at: null },
@@ -631,7 +952,8 @@ describe("plan usage", () => {
       usage: async (signal) => {
         claude.reads++;
         if (mode === "fail") throw new Fault("FAILED", "no");
-        if (mode === "hang") return new Promise((_r, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+        if (mode === "hang")
+          return new Promise((_r, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
         return { plan: "pro", windows: [window], facts: [] };
       },
     });
@@ -655,7 +977,9 @@ describe("plan usage", () => {
   });
 
   it("does not ask a provider found signed out", async () => {
-    const signedOut = counting({ status: async () => ({ state: "signed-out", models: [], account: null, detail: null }) });
+    const signedOut = counting({
+      status: async () => ({ state: "signed-out", models: [], account: null, detail: null }),
+    });
     const models = adapter({ claude: signedOut }, { epoch: () => 7 });
     await models.providers(true);
     expect((await models.usage(["claude"])).find((u) => u.id === "claude")).toMatchObject({ windows: null, at: null });
@@ -664,7 +988,13 @@ describe("plan usage", () => {
 
   it("two asks at once read once", async () => {
     let release = () => undefined as void;
-    const slow = counting({ usage: async () => (slow.reads++, await new Promise<void>((r) => (release = r)), { plan: null, windows: [window], facts: [] }) });
+    const slow = counting({
+      usage: async () => (
+        slow.reads++,
+        await new Promise<void>((r) => (release = r)),
+        { plan: null, windows: [window], facts: [] }
+      ),
+    });
     const models = adapter({ claude: slow }, { epoch: () => 0 });
     const both = Promise.all([models.usage(["claude"]), models.usage(["claude"])]);
     await vi.waitFor(() => expect(slow.reads).toBe(1));
@@ -676,7 +1006,9 @@ describe("plan usage", () => {
   it("limits a reply reports are a reading: they replace the same windows, and no read follows the reply", async () => {
     let now = 0;
     const said = { minutes: 300, scope: null, usedPercent: 77, resetsAt: 2_000 };
-    const claude = counting({ stream: async (_job, onText, _signal, _activity, onPlan) => (onPlan?.([said]), onText("ok")) });
+    const claude = counting({
+      stream: async (_job, onText, _signal, _activity, onPlan) => (onPlan?.([said]), onText("ok")),
+    });
     const models = adapter({ claude }, { epoch: () => now });
     await models.usage(["claude"]);
     now = 10;
@@ -684,6 +1016,8 @@ describe("plan usage", () => {
     now = USAGE_AFTER_REPLY + 20;
     expect((await models.usage(["claude"]))[1]).toMatchObject({ windows: [said], at: 10 });
     expect(claude.reads).toBe(1);
-    expect(mergeWindows([window, { ...window, minutes: 10_080 }], [{ ...said, scope: "Opus" }]).map((w) => w.scope)).toEqual([null, null, "Opus"]);
+    expect(
+      mergeWindows([window, { ...window, minutes: 10_080 }], [{ ...said, scope: "Opus" }]).map((w) => w.scope),
+    ).toEqual([null, null, "Opus"]);
   });
 });

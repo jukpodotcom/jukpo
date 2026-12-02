@@ -17,7 +17,13 @@
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab } from "@codemirror/commands";
-import { bracketMatching, indentOnInput, indentUnit, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
+import {
+  bracketMatching,
+  indentOnInput,
+  indentUnit,
+  LanguageDescription,
+  syntaxHighlighting,
+} from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Annotation, Compartment, EditorState, Transaction } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder, type Command } from "@codemirror/view";
@@ -29,9 +35,21 @@ import { keepWithin } from "./limit";
 const external = Annotation.define<boolean>();
 
 const theme = EditorView.theme({
-  "&": { color: "var(--ink)", backgroundColor: "var(--input)", fontSize: "var(--text-body)", border: "1px solid var(--edge)", borderRadius: "var(--radius-control, 8px)" },
+  "&": {
+    color: "var(--ink)",
+    backgroundColor: "var(--input)",
+    fontSize: "var(--text-body)",
+    border: "1px solid var(--edge)",
+    borderRadius: "var(--radius-control, 8px)",
+  },
   "&.cm-focused": { outline: "none", borderColor: "var(--ring)" },
-  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.55", minHeight: "9.5rem", maxHeight: "24rem", overflow: "auto" },
+  ".cm-scroller": {
+    fontFamily: "var(--font-mono)",
+    lineHeight: "1.55",
+    minHeight: "9.5rem",
+    maxHeight: "24rem",
+    overflow: "auto",
+  },
   ".cm-content": { padding: "8px 0", caretColor: "var(--ink)" },
   ".cm-line": { padding: "0 10px" },
   ".cm-cursor": { borderLeftColor: "var(--ink)" },
@@ -57,11 +75,27 @@ export interface CodeEditorProps {
 
 /** The box's accessible name and description, and whether it takes input: one compartment, so they can change. */
 const propsOf = (label: string, describedBy: string | undefined, disabled: boolean | undefined) => [
-  EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true", ...(describedBy ? { "aria-describedby": describedBy } : {}), spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
+  EditorView.contentAttributes.of({
+    "aria-label": label,
+    "aria-multiline": "true",
+    ...(describedBy ? { "aria-describedby": describedBy } : {}),
+    spellcheck: "false",
+    autocapitalize: "off",
+    autocorrect: "off",
+  }),
   EditorView.editable.of(!disabled),
 ];
 
-export default function CodeEditor({ value, language, label, onChange, onSubmit, maxLength, describedBy, disabled }: CodeEditorProps) {
+export default function CodeEditor({
+  value,
+  language,
+  label,
+  onChange,
+  onSubmit,
+  maxLength,
+  describedBy,
+  disabled,
+}: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
@@ -74,13 +108,15 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
   useEffect(() => {
     // Esc says "the next Tab is the learner's, not the editor's"; any other key, or leaving, takes it back.
     let escaped = false;
-    const leaving = (indent: Command): Command => (v) => {
-      if (escaped) {
-        escaped = false;
-        return false;
-      }
-      return indent(v);
-    };
+    const leaving =
+      (indent: Command): Command =>
+      (v) => {
+        if (escaped) {
+          escaped = false;
+          return false;
+        }
+        return indent(v);
+      };
     const tab: Command = (v) => (v.state.selection.ranges.some((r) => !r.empty) ? indentMore(v) : insertTab(v));
     const v = new EditorView({
       parent: host.current!,
@@ -109,7 +145,8 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
             ...defaultKeymap,
           ]),
           EditorView.updateListener.of((u) => {
-            if (u.docChanged && !u.transactions.some((t) => t.annotation(external))) handlers.current.onChange(u.state.sliceDoc());
+            if (u.docChanged && !u.transactions.some((t) => t.annotation(external)))
+              handlers.current.onChange(u.state.sliceDoc());
           }),
           EditorView.domEventObservers({
             blur: () => {
@@ -137,14 +174,22 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
   }, [label, describedBy, disabled]);
 
   // The language is loaded as its own chunk; until it is, the code is plain (never the last language's), and a language that is not known stays plain.
-  const [support] = useAsync(() => LanguageDescription.matchLanguageName(languages, language, true)?.load() ?? Promise.resolve(null), [], { key: language });
+  const [support] = useAsync(
+    () => LanguageDescription.matchLanguageName(languages, language, true)?.load() ?? Promise.resolve(null),
+    [],
+    { key: language },
+  );
   useEffect(() => {
     view.current?.dispatch({ effects: lang.current.reconfigure(support ?? []) });
   }, [support]);
 
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.sliceDoc() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: [external.of(true), Transaction.addToHistory.of(false)] });
+    if (v && v.state.sliceDoc() !== value)
+      v.dispatch({
+        changes: { from: 0, to: v.state.doc.length, insert: value },
+        annotations: [external.of(true), Transaction.addToHistory.of(false)],
+      });
   }, [value]);
 
   return <div ref={host} data-testid="code-editor" />;

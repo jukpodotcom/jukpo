@@ -62,7 +62,11 @@ export interface SpaceViews {
 
 export function createSpaceViews(notes: NotesDevice): SpaceViews {
   const session = new Map<string, SessionView>();
-  const get = (space: string): SpaceViewState => ({ ...FRESH, ...(notes.get().spaces[space] ?? {}), ...(session.get(space) ?? {}) });
+  const get = (space: string): SpaceViewState => ({
+    ...FRESH,
+    ...(notes.get().spaces[space] ?? {}),
+    ...(session.get(space) ?? {}),
+  });
   const kept = (state: SpaceViewState): KeptView => ({ areas: state.areas, graph: state.graph, idea: state.idea });
   const keep = (space: string, kept: KeptView) =>
     notes.update((d) => {
@@ -90,7 +94,11 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
       const alive = new Set(live);
       for (const space of [...session.keys()]) if (!alive.has(space)) session.delete(space);
       const kept = notes.get().spaces;
-      if (Object.keys(kept).some((s) => !alive.has(s))) notes.update((d) => ({ ...d, spaces: Object.fromEntries(Object.entries(d.spaces).filter(([s]) => alive.has(s))) }));
+      if (Object.keys(kept).some((s) => !alive.has(s)))
+        notes.update((d) => ({
+          ...d,
+          spaces: Object.fromEntries(Object.entries(d.spaces).filter(([s]) => alive.has(s))),
+        }));
     },
     keepAreas(space, live) {
       const alive = new Set(live);

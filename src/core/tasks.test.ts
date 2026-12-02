@@ -16,10 +16,21 @@ import { CONTRACT_HEAD, TASK_GROUPS, assemble, fixedPart, type SystemPrompt, typ
 import { TASKS } from "./tasks";
 import type { BankInput, RefillInput, WholeInput } from "./teaching/bank";
 
-const facts = { space: { title: "S", contexts: [], kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, lesson: { opener: { kind: "hook", text: "x" }, cards: [] } };
+const facts = {
+  space: { title: "S", contexts: [], kind: "knowledge" },
+  idea: { title: "I", kind: "concept", afterThis: "" },
+  lesson: { opener: { kind: "hook", text: "x" }, cards: [] },
+};
 const point = { id: "k1", text: "P", mustHaves: [], wrongs: [] };
 const ideas = { space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: [] };
-const context: TutorContext = { space: { title: "S", kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, points: [], lesson: null, note: null, highlights: [] };
+const context: TutorContext = {
+  space: { title: "S", kind: "knowledge" },
+  idea: { title: "I", kind: "concept", afterThis: "" },
+  points: [],
+  lesson: null,
+  note: null,
+  highlights: [],
+};
 
 /** What each request builder sends as its system prompt, by task. */
 const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
@@ -29,14 +40,27 @@ const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
   "idea.draft": () => ideaRequest({ ...ideas, siblings: [], title: "T", about: "" }, ["a reason"]).system,
   "space.overview": () => overviewRequest({ space: "S", areas: [] }).system,
   "bridge.suggest": () => bridgesRequest([]).system,
-  "idea.splitPlan": () => ideaSplitRequest({ title: "T", kind: "concept", afterThis: "", points: [], why: "asked" }).system,
+  "idea.splitPlan": () =>
+    ideaSplitRequest({ title: "T", kind: "concept", afterThis: "", points: [], why: "asked" }).system,
   "area.splitPlan": () => areaSplitRequest({ space: "S", title: "T", ideas: [] }).system,
   "space.splitPlan": () => spaceSplitRequest({ title: "T", areas: [] }).system,
-  "idea.lesson": () => lessonRequest({ space: { title: "S", kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, points: [] }).system,
+  "idea.lesson": () =>
+    lessonRequest({
+      space: { title: "S", kind: "knowledge" },
+      idea: { title: "I", kind: "concept", afterThis: "" },
+      points: [],
+    }).system,
   "idea.check": () => checkRequest({ idea: { title: "I", kind: "concept" }, points: [], lesson: "L" }).system,
   "idea.bank": () => bankRequest({ ...facts, points: [{ ...point, practice: 2 }] } as unknown as BankInput).system,
-  "bank.refill": () => refillRequest({ ...facts, points: [{ point, need: { practice: 1, transfer: false }, have: { types: [], prompts: [] } }], others: [], contexts: [] } as unknown as RefillInput).system,
-  "bank.whole": () => wholeRequest({ ...facts, points: [point], have: { prompts: [], contexts: [] } } as unknown as WholeInput).system,
+  "bank.refill": () =>
+    refillRequest({
+      ...facts,
+      points: [{ point, need: { practice: 1, transfer: false }, have: { types: [], prompts: [] } }],
+      others: [],
+      contexts: [],
+    } as unknown as RefillInput).system,
+  "bank.whole": () =>
+    wholeRequest({ ...facts, points: [point], have: { prompts: [], contexts: [] } } as unknown as WholeInput).system,
   "idea.explain": () => tutor.explain(context).system,
   "idea.ask": () => tutor.ask(context, "q").system,
 };
@@ -63,7 +87,25 @@ describe("the task table", () => {
   });
 
   it("lists them in Settings' order: by group, then as a learner meets them", () => {
-    expect(TASKS.rows.map((t) => t.id)).toEqual(["space.create", "area.open", "area.redraft", "idea.draft", "space.overview", "bridge.suggest", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "idea.lesson", "idea.check", "idea.bank", "bank.refill", "bank.whole", "answer.grade", "idea.explain", "idea.ask"]);
+    expect(TASKS.rows.map((t) => t.id)).toEqual([
+      "space.create",
+      "area.open",
+      "area.redraft",
+      "idea.draft",
+      "space.overview",
+      "bridge.suggest",
+      "idea.splitPlan",
+      "area.splitPlan",
+      "space.splitPlan",
+      "idea.lesson",
+      "idea.check",
+      "idea.bank",
+      "bank.refill",
+      "bank.whole",
+      "answer.grade",
+      "idea.explain",
+      "idea.ask",
+    ]);
   });
 
   it("the grading task sends its table prompt too", async () => {
@@ -88,28 +130,137 @@ describe("the task table", () => {
  * the instructions are, even "x") must name every field and rule, so a learner's own instructions cannot make every reply fail.
  */
 const REQUIRED: Record<TaskId, readonly string[]> = {
-  "space.create": ['"title"', '"areas"', '"afterThis"', "at least one", '"contexts"', "6 to 10", '"icon"', '"hue"', "0 to 350"],
-  "area.open": ['"ideas"', '"title"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', '"backlinks"', "size test", '"name"', "never reworded", "different from every idea the Space already has"],
-  "area.redraft": ['"ideas"', '"title"', '"kind"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", '"buildsOn"', "only the replacements", '"replaces"', 'no "backlinks"', 'no "name"'],
-  "idea.draft": ['"idea"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', "size test", '"name"', "never reworded"],
+  "space.create": [
+    '"title"',
+    '"areas"',
+    '"afterThis"',
+    "at least one",
+    '"contexts"',
+    "6 to 10",
+    '"icon"',
+    '"hue"',
+    "0 to 350",
+  ],
+  "area.open": [
+    '"ideas"',
+    '"title"',
+    '"kind"',
+    '"fact"',
+    '"concept"',
+    '"procedure"',
+    '"viewpoint"',
+    '"afterThis"',
+    '"sampleQuestion"',
+    '"keyPoints"',
+    "2 to 4",
+    "exactly three",
+    '"buildsOn"',
+    '"backlinks"',
+    "size test",
+    '"name"',
+    "never reworded",
+    "different from every idea the Space already has",
+  ],
+  "area.redraft": [
+    '"ideas"',
+    '"title"',
+    '"kind"',
+    '"afterThis"',
+    '"sampleQuestion"',
+    '"keyPoints"',
+    "2 to 4",
+    '"buildsOn"',
+    "only the replacements",
+    '"replaces"',
+    'no "backlinks"',
+    'no "name"',
+  ],
+  "idea.draft": [
+    '"idea"',
+    '"kind"',
+    '"fact"',
+    '"concept"',
+    '"procedure"',
+    '"viewpoint"',
+    '"afterThis"',
+    '"sampleQuestion"',
+    '"keyPoints"',
+    "2 to 4",
+    "exactly three",
+    '"buildsOn"',
+    "size test",
+    '"name"',
+    "never reworded",
+  ],
   "space.overview": ["250 to 400 words", "Markdown", "No title line"],
   "bridge.suggest": ['"bridges"', '"pair"', '"sentence"', "not offered"],
-  "idea.splitPlan": ["2 or 3 ideas", '"title"', '"kind"', '"afterThis"', '"points"', "exactly one idea", "(P1, P2, ...)"],
+  "idea.splitPlan": [
+    "2 or 3 ideas",
+    '"title"',
+    '"kind"',
+    '"afterThis"',
+    '"points"',
+    "exactly one idea",
+    "(P1, P2, ...)",
+  ],
   "area.splitPlan": ["at least 2 areas", '"title"', '"afterThis"', '"ideas"', "exactly one area", "(I1, I2, ...)"],
   "space.splitPlan": ["at least 2 Spaces", '"title"', '"areas"', "exactly one Space", "(A1, A2, ...)"],
-  "idea.lesson": ['a fact opens with "hook"', 'a concept opens with "problem"', 'a procedure opens with "worked"', 'a viewpoint opens with "take"', "no question mark", '"### "', "short paragraphs of 2 to 4", "2 to 6 cards", "40 to 120 words", "0, 1 or 2 checks", '"taughtBy"', '"mustHaves"', '"wrongs"', '"checklist"', '"several"', "every key point in exactly one"],
+  "idea.lesson": [
+    'a fact opens with "hook"',
+    'a concept opens with "problem"',
+    'a procedure opens with "worked"',
+    'a viewpoint opens with "take"',
+    "no question mark",
+    '"### "',
+    "short paragraphs of 2 to 4",
+    "2 to 6 cards",
+    "40 to 120 words",
+    "0, 1 or 2 checks",
+    '"taughtBy"',
+    '"mustHaves"',
+    '"wrongs"',
+    '"checklist"',
+    '"several"',
+    "every key point in exactly one",
+  ],
   "idea.check": ['{"ok": true}', '"points"', '"why"'],
-  "idea.bank": ['"questions"', '"points"', '"type"', '"context"', '"form"', '"taughtBy"', '"reference"', "Write no transfer question", '"whole-idea"', "exactly the number", "each of a different type", "Never more than two of one kind", "explicitly ask for every part"],
+  "idea.bank": [
+    '"questions"',
+    '"points"',
+    '"type"',
+    '"context"',
+    '"form"',
+    '"taughtBy"',
+    '"reference"',
+    "Write no transfer question",
+    '"whole-idea"',
+    "exactly the number",
+    "each of a different type",
+    "Never more than two of one kind",
+    "explicitly ask for every part",
+  ],
   "bank.refill": ['"questions"', '"points": ["P1"]', '"taughtBy"', '"reference"', "Never more than two of one kind"],
   "bank.whole": ['"questions"', "EVERY key point", "apply or tellApart", '"taughtBy"', "explicitly ask for every part"],
-  "answer.grade": ['"gotIt"', '"mostly"', '"partly"', '"notYet"', '"untested"', '"quote"', '"missing"', '"tip"', '"summary"', "every answer and every key point"],
+  "answer.grade": [
+    '"gotIt"',
+    '"mostly"',
+    '"partly"',
+    '"notYet"',
+    '"untested"',
+    '"quote"',
+    '"missing"',
+    '"tip"',
+    '"summary"',
+    "every answer and every key point",
+  ],
   "idea.explain": ["no JSON", "never grade"],
   "idea.ask": ["no JSON", "never grade"],
 };
 
 describe("the contract", () => {
   it("names, by itself, every field and rule the task's reader enforces", () => {
-    for (const task of TASKS.rows) for (const words of REQUIRED[task.id]) expect(task.prompt.contract, `${task.id}: ${words}`).toContain(words);
+    for (const task of TASKS.rows)
+      for (const words of REQUIRED[task.id]) expect(task.prompt.contract, `${task.id}: ${words}`).toContain(words);
   });
 
   it("is sent after one fixed line that says it holds over the instructions, the same line Settings shows", () => {

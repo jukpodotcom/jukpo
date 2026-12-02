@@ -62,7 +62,11 @@ export const MAX_PASSAGE_CHARS = 1_500;
  * left. The one place a passage is shaped, so what the panel quotes is what is sent.
  */
 export function passageOf(text: string | null | undefined): string | null {
-  const tidy = (text ?? "").replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const tidy = (text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t\u00a0]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   const out = cut(tidy, MAX_PASSAGE_CHARS).trimEnd();
   return out === "" ? null : out;
 }
@@ -103,8 +107,28 @@ const ASK_PROMPT: SystemPrompt = { instructions: ASK_INSTRUCTIONS, contract: RUL
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const TUTOR_ROWS: readonly TaskInfo[] = [
-  { id: EXPLAIN_TASK, group: "tutor", tier: "standard", thoughts: true, json: false, prompt: EXPLAIN_PROMPT, name: "Explain it simpler", line: "Says an idea again, more plainly, with an everyday example.", activity: { doing: (about) => `Explaining ${nameOr(about, "an idea")} more simply`, done: "Answered" } },
-  { id: ASK_TASK, group: "tutor", tier: "standard", thoughts: true, json: false, prompt: ASK_PROMPT, name: "Answer your question", line: "Answers a question you ask about an idea.", activity: { doing: (about) => `Answering your question on ${nameOr(about, "an idea")}`, done: "Answered" } },
+  {
+    id: EXPLAIN_TASK,
+    group: "tutor",
+    tier: "standard",
+    thoughts: true,
+    json: false,
+    prompt: EXPLAIN_PROMPT,
+    name: "Explain it simpler",
+    line: "Says an idea again, more plainly, with an everyday example.",
+    activity: { doing: (about) => `Explaining ${nameOr(about, "an idea")} more simply`, done: "Answered" },
+  },
+  {
+    id: ASK_TASK,
+    group: "tutor",
+    tier: "standard",
+    thoughts: true,
+    json: false,
+    prompt: ASK_PROMPT,
+    name: "Answer your question",
+    line: "Answers a question you ask about an idea.",
+    activity: { doing: (about) => `Answering your question on ${nameOr(about, "an idea")}`, done: "Answered" },
+  },
 ];
 
 /** The lesson's pieces, whole ones first, until the limit: the last piece that fits is cut. */
@@ -141,9 +165,24 @@ const about = (passage: string | null): { passage?: string } => (passage === nul
 /** `passage` is the selection already shaped by `passageOf` (the tutor shapes it once, for what it shows and sends), or null. */
 export const request = {
   explain(context: TutorContext, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } {
-    return { system: EXPLAIN_PROMPT, messages: data(context, passage === null ? { task: "explain this idea simpler" } : { task: "explain this passage simpler", ...about(passage) }) };
+    return {
+      system: EXPLAIN_PROMPT,
+      messages: data(
+        context,
+        passage === null
+          ? { task: "explain this idea simpler" }
+          : { task: "explain this passage simpler", ...about(passage) },
+      ),
+    };
   },
-  ask: (context: TutorContext, question: string, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passage) }) }),
+  ask: (
+    context: TutorContext,
+    question: string,
+    passage: string | null = null,
+  ): { system: SystemPrompt; messages: ChatMessage[] } => ({
+    system: ASK_PROMPT,
+    messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passage) }),
+  }),
 };
 
 /** A finished reply as the learner reads it, or a `Refusal` saying why not. */

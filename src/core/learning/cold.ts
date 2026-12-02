@@ -75,16 +75,31 @@ const PRACTICE = (why?: ColdWhy): Verdict => (why ? { counts: "practice", why } 
 /** Whether an answer with these facts is cold, given the point's track so far. */
 export function judge(f: ColdFacts, track: Track, rules: Rules): Verdict {
   if (f.cancelled || f.frozen || !f.speaksTo) return PRACTICE();
-  if (f.claimed === "practice" && (f.claimedWhy === undefined || DEVICE_ONLY.has(f.claimedWhy))) return PRACTICE(f.claimedWhy);
+  if (f.claimed === "practice" && (f.claimedWhy === undefined || DEVICE_ONLY.has(f.claimedWhy)))
+    return PRACTICE(f.claimedWhy);
   if (f.guessing) return PRACTICE("guessing");
   if (f.form === "tap" && stillSeen(f.seenAt, f.at, rules)) return PRACTICE("seenRecently");
-  if (track.lastColdAt !== null && Math.abs(f.at - track.lastColdAt) <= rules.coldWindowHours * 3_600_000) return PRACTICE("notFirstToday");
+  if (track.lastColdAt !== null && Math.abs(f.at - track.lastColdAt) <= rules.coldWindowHours * 3_600_000)
+    return PRACTICE("notFirstToday");
   return { counts: "cold" };
 }
 
 /** Whether the point would take a cold answer at `now` (an unseen tap or a typed answer, not guessed): it has not had one today. */
 export const wouldCount = (track: Track, now: number, rules: Rules): boolean =>
-  judge({ at: now, form: "typed", claimed: "cold", cancelled: false, frozen: false, guessing: false, seenAt: null, speaksTo: true }, track, rules).counts === "cold";
+  judge(
+    {
+      at: now,
+      form: "typed",
+      claimed: "cold",
+      cancelled: false,
+      frozen: false,
+      guessing: false,
+      seenAt: null,
+      speaksTo: true,
+    },
+    track,
+    rules,
+  ).counts === "cold";
 
 /** One answer on a key point: its facts and what it says about the point. */
 export interface PointAnswer extends Omit<ColdFacts, "speaksTo"> {
@@ -125,7 +140,12 @@ export function foldPoint(
     verdicts.push(v);
     // A cancelled answer never happened; a frozen one is on hold and moves nothing, but the learner did see the point.
     if (a.frozen && !a.cancelled) track = expose(track, a.at);
-    else if (!a.cancelled) track = advance(track, { at: a.at, counts: v.counts, timing: a.outcome?.timing ?? null, error: a.outcome?.error ?? false }, rules);
+    else if (!a.cancelled)
+      track = advance(
+        track,
+        { at: a.at, counts: v.counts, timing: a.outcome?.timing ?? null, error: a.outcome?.error ?? false },
+        rules,
+      );
   }
   for (; r < reads.length; r++) track = expose(track, reads[r]!);
   return { verdicts, survived, track };

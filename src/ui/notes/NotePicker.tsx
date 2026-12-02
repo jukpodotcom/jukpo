@@ -18,7 +18,27 @@ import type { CardView } from "../../core";
 import { cx } from "../components/cx";
 import { pickerGroups, type PickerArea, type PickerRow } from "./picker";
 
-export function NotePicker({ cards, areas, idea, current, title, area, covered, onChoose, onOpenAll }: { cards: readonly CardView[]; areas: readonly PickerArea[] | null; /** The idea the page is about, listed first as "This idea". */ idea: string | null; current: string; title: string; area: string | null; /** The notes are covered (core/notes/notes-cover.ts): rows keep their names but not their words, so opening the list is not reading. */ covered: boolean; onChoose(key: string): void; /** Opens the shown note on All notes. */ onOpenAll(): void }) {
+export function NotePicker({
+  cards,
+  areas,
+  idea,
+  current,
+  title,
+  area,
+  covered,
+  onChoose,
+  onOpenAll,
+}: {
+  cards: readonly CardView[];
+  areas: readonly PickerArea[] | null;
+  /** The idea the page is about, listed first as "This idea". */ idea: string | null;
+  current: string;
+  title: string;
+  area: string | null;
+  /** The notes are covered (core/notes/notes-cover.ts): rows keep their names but not their words, so opening the list is not reading. */ covered: boolean;
+  onChoose(key: string): void;
+  /** Opens the shown note on All notes. */ onOpenAll(): void;
+}) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(0);
@@ -63,7 +83,14 @@ export function NotePicker({ cards, areas, idea, current, title, area, covered, 
         // Opening starts with no search, on the note shown.
         if (next) {
           setSearch("");
-          setActive(Math.max(0, pickerGroups(cards, areas, idea, "").flatMap((g) => g.rows).findIndex((r) => r.key === current)));
+          setActive(
+            Math.max(
+              0,
+              pickerGroups(cards, areas, idea, "")
+                .flatMap((g) => g.rows)
+                .findIndex((r) => r.key === current),
+            ),
+          );
         }
         setOpen(next);
       }}
@@ -83,7 +110,10 @@ export function NotePicker({ cards, areas, idea, current, title, area, covered, 
         >
           <span className="min-w-0 truncate text-body font-semibold">{title}</span>
           {area && <span className="min-w-0 shrink-[100] truncate text-small text-faint">{area}</span>}
-          <ChevronDown className="size-3.5 shrink-0 text-faint transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+          <ChevronDown
+            className="size-3.5 shrink-0 text-faint transition-transform group-data-[state=open]:rotate-180"
+            aria-hidden
+          />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -118,11 +148,20 @@ export function NotePicker({ cards, areas, idea, current, title, area, covered, 
               className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-faint"
             />
           </label>
-          <div ref={list} id={`${id}-list`} role="listbox" aria-label="Notes" className="min-h-0 flex-1 overflow-y-auto p-[3px]">
+          <div
+            ref={list}
+            id={`${id}-list`}
+            role="listbox"
+            aria-label="Notes"
+            className="min-h-0 flex-1 overflow-y-auto p-[3px]"
+          >
             {rows.length === 0 && <p className="px-2.5 py-3 text-small text-faint">No note or idea is called that.</p>}
             {groups.map((g) => (
               <div key={g.label} role="group" aria-label={g.label} className="pb-1">
-                <p aria-hidden className="truncate px-2 pb-0.5 pt-2 text-eyebrow font-semibold uppercase tracking-wide text-faint">
+                <p
+                  aria-hidden
+                  className="truncate px-2 pb-0.5 pt-2 text-eyebrow font-semibold uppercase tracking-wide text-faint"
+                >
                   {g.label}
                 </p>
                 {g.rows.map((r) => {
@@ -139,13 +178,28 @@ export function NotePicker({ cards, areas, idea, current, title, area, covered, 
                       aria-current={on || undefined}
                       onMouseMove={() => i !== active && setActive(i)}
                       onClick={() => choose(r)}
-                      className={cx("flex cursor-default select-none items-start gap-2 rounded-chip px-2 py-1.5", i === active && "bg-hover")}
+                      className={cx(
+                        "flex cursor-default select-none items-start gap-2 rounded-chip px-2 py-1.5",
+                        i === active && "bg-hover",
+                      )}
                     >
                       {/* Filled: something is written in it. Hollow: nothing yet. */}
-                      <span aria-hidden className={cx("mt-[5px] size-1.5 shrink-0 rounded-full", r.preview ? "bg-soft" : "border border-faint")} />
+                      <span
+                        aria-hidden
+                        className={cx(
+                          "mt-[5px] size-1.5 shrink-0 rounded-full",
+                          r.preview ? "bg-soft" : "border border-faint",
+                        )}
+                      />
                       <span className="min-w-0 flex-1">
-                        <span className={cx("block truncate", on && "font-semibold", !r.preview && "text-soft")}>{r.title}</span>
-                        {r.preview ? !covered && <span className="block truncate text-tiny text-faint">{r.preview}</span> : <span className="sr-only">{r.exists ? "Nothing written yet" : "No note yet"}</span>}
+                        <span className={cx("block truncate", on && "font-semibold", !r.preview && "text-soft")}>
+                          {r.title}
+                        </span>
+                        {r.preview ? (
+                          !covered && <span className="block truncate text-tiny text-faint">{r.preview}</span>
+                        ) : (
+                          <span className="sr-only">{r.exists ? "Nothing written yet" : "No note yet"}</span>
+                        )}
                       </span>
                       {!r.preview && (
                         <span aria-hidden className="shrink-0 pt-px text-tiny text-faint">
@@ -189,4 +243,6 @@ export function NotePicker({ cards, areas, idea, current, title, area, covered, 
   );
 }
 
-const Kbd = ({ children }: { children: string }) => <kbd className="mr-0.5 rounded-[3px] bg-recessed px-1 font-mono text-[10px] text-soft">{children}</kbd>;
+const Kbd = ({ children }: { children: string }) => (
+  <kbd className="mr-0.5 rounded-[3px] bg-recessed px-1 font-mono text-[10px] text-soft">{children}</kbd>
+);

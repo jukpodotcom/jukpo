@@ -21,7 +21,10 @@ import { commit } from "./commit";
 import type { WorkStore } from "./jobs";
 
 /** The most a learner's name and line for an added area or idea keep: the same as a drafted one's. */
-export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
+export const ADD_LIMITS = {
+  area: { name: MAX_TITLE, line: MAX_AREA_LINE },
+  idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE },
+} as const;
 
 /** Why a name cannot be an added area's (none: it can), besides the area `self` itself. */
 export function newAreaProblem(state: SpaceState, title: string, self?: AreaId): string | null {
@@ -43,7 +46,10 @@ export interface Names {
   dismissTidied(id: AreaId | IdeaId): void;
 }
 
-export function createNames(store: WorkStore, deps: { record(): LearningRecord | null; changed(): Promise<void> }): Names {
+export function createNames(
+  store: WorkStore,
+  deps: { record(): LearningRecord | null; changed(): Promise<void> },
+): Names {
   return {
     async keepName(id) {
       const had = store.state().tidied[id];
@@ -51,9 +57,16 @@ export function createNames(store: WorkStore, deps: { record(): LearningRecord |
       if (!had || !record) return;
       const space = record.space(had.space);
       // The record checks, as it writes, that no other area or idea has the learner's name now: if one has, it says which.
-      const saved = await commit(() => (isId("a", id) ? space.set(id, { title: had.learner }, { unique: true }) : space.set(id as IdeaId, { title: had.learner }, { unique: true })), deps.changed, {
-        follow: () => (store.put("tidied", id, null), null),
-      });
+      const saved = await commit(
+        () =>
+          isId("a", id)
+            ? space.set(id, { title: had.learner }, { unique: true })
+            : space.set(id as IdeaId, { title: had.learner }, { unique: true }),
+        deps.changed,
+        {
+          follow: () => (store.put("tidied", id, null), null),
+        },
+      );
       if ("refused" in saved) store.put("tidied", id, { ...had, problem: saved.refused.message });
       else if (saved.warning !== null) store.set({ notice: saved.warning });
     },

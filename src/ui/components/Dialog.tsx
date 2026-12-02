@@ -44,7 +44,17 @@ export interface DialogProps extends Common {
   returnFocus?(): HTMLElement | null;
 }
 
-export function Dialog({ open, onOpenChange, title, subtitle, done = "Done", top, returnFocus, className, children }: DialogProps) {
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  subtitle,
+  done = "Done",
+  top,
+  returnFocus,
+  className,
+  children,
+}: DialogProps) {
   return (
     <Shell
       open={open}
@@ -86,7 +96,13 @@ export interface PaletteDialogProps extends Common {
 
 export function PaletteDialog({ open, onOpenChange, title, description, className, children }: PaletteDialogProps) {
   return (
-    <Shell open={open} onOpenChange={onOpenChange} head={<D.Title className="sr-only">{title}</D.Title>} description={description} className={cx("top-[88px] rounded-palette", className)}>
+    <Shell
+      open={open}
+      onOpenChange={onOpenChange}
+      head={<D.Title className="sr-only">{title}</D.Title>}
+      description={description}
+      className={cx("top-[88px] rounded-palette", className)}
+    >
       {children}
     </Shell>
   );
@@ -109,12 +125,18 @@ function Shell({ open, onOpenChange, head, description, style, onCloseAutoFocus,
           style={style}
           onCloseAutoFocus={onCloseAutoFocus}
           onOpenAutoFocus={(e) => {
-            const field = e.currentTarget instanceof HTMLElement ? e.currentTarget.querySelector<HTMLElement>("[data-autofocus]") : null;
+            const field =
+              e.currentTarget instanceof HTMLElement
+                ? e.currentTarget.querySelector<HTMLElement>("[data-autofocus]")
+                : null;
             if (!field) return;
             e.preventDefault();
             field.focus();
           }}
-          className={cx("fixed left-1/2 z-50 flex -translate-x-1/2 flex-col border border-line bg-page text-ink shadow-float outline-none", className)}
+          className={cx(
+            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col border border-line bg-page text-ink shadow-float outline-none",
+            className,
+          )}
         >
           {head}
           <D.Description className="sr-only">{description}</D.Description>

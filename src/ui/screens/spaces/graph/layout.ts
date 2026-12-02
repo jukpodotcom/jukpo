@@ -15,7 +15,16 @@
  * out (an area not opened yet, a Space with no ideas): nothing is drawn for it.
  * Used for a Space (groups are its areas) and for Home (groups are Spaces).
  */
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
+import {
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type SimulationLinkDatum,
+  type SimulationNodeDatum,
+} from "d3-force";
 
 export interface LayoutGroup {
   readonly id: string;
@@ -83,17 +92,31 @@ interface Body extends SimulationNodeDatum {
 }
 
 /** `aspect` is how much wider than tall the picture will be shown (1: square): the groups are spread across that width, so a wide picture is filled and not a small cluster in its middle. */
-export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly LayoutNode[], links: readonly LayoutLink[], seed: string, aspect = 1): Layout {
+export function layoutGraph(
+  groups: readonly LayoutGroup[],
+  nodes: readonly LayoutNode[],
+  links: readonly LayoutLink[],
+  seed: string,
+  aspect = 1,
+): Layout {
   const random = generator(hash(seed));
   const sortedGroups = [...groups].filter((g) => nodes.some((n) => n.group === g.id)).sort(byId);
   const bodies: Body[] = [...nodes].sort(byId).map((n) => ({ id: n.id, group: n.group }));
 
   // Each group's centre starts on a ring, in id order, far enough apart that clusters do not begin on top of each other.
   const ring = Math.max(110, 58 * Math.sqrt(bodies.length));
-  const centre = new Map(sortedGroups.map((g, i) => {
-    const angle = (2 * Math.PI * i) / Math.max(1, sortedGroups.length);
-    return [g.id, { x: sortedGroups.length === 1 ? 0 : Math.cos(angle) * ring * aspect, y: sortedGroups.length === 1 ? 0 : Math.sin(angle) * ring }] as const;
-  }));
+  const centre = new Map(
+    sortedGroups.map((g, i) => {
+      const angle = (2 * Math.PI * i) / Math.max(1, sortedGroups.length);
+      return [
+        g.id,
+        {
+          x: sortedGroups.length === 1 ? 0 : Math.cos(angle) * ring * aspect,
+          y: sortedGroups.length === 1 ? 0 : Math.sin(angle) * ring,
+        },
+      ] as const;
+    }),
+  );
   const placed = new Map<string, number>();
   for (const b of bodies) {
     const c = centre.get(b.group) ?? { x: 0, y: 0 };
@@ -107,14 +130,23 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
   }
 
   const known = new Set(bodies.map((b) => b.id));
-  const kept = [...links].filter((l) => known.has(l.source) && known.has(l.target) && l.source !== l.target).sort((a, b) => (a.source + a.target + a.kind < b.source + b.target + b.kind ? -1 : 1));
-  const simLinks: (SimulationLinkDatum<Body> & { kind: LayoutLink["kind"] })[] = kept.map((l) => ({ source: l.source, target: l.target, kind: l.kind }));
+  const kept = [...links]
+    .filter((l) => known.has(l.source) && known.has(l.target) && l.source !== l.target)
+    .sort((a, b) => (a.source + a.target + a.kind < b.source + b.target + b.kind ? -1 : 1));
+  const simLinks: (SimulationLinkDatum<Body> & { kind: LayoutLink["kind"] })[] = kept.map((l) => ({
+    source: l.source,
+    target: l.target,
+    kind: l.kind,
+  }));
 
   const sim = forceSimulation<Body>(bodies)
     .randomSource(random)
     .stop()
     .force("charge", forceManyBody<Body>().strength(-260))
-    .force("collide", forceCollide<Body>(() => NODE_RADIUS + 30))
+    .force(
+      "collide",
+      forceCollide<Body>(() => NODE_RADIUS + 30),
+    )
     .force("x", forceX<Body>((b) => centre.get(b.group)?.x ?? 0).strength(0.07))
     .force("y", forceY<Body>((b) => centre.get(b.group)?.y ?? 0).strength(0.07))
     .force(
@@ -137,6 +169,14 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
 
   const xs = placedGroups.flatMap((g) => [g.x - g.r, g.x + g.r]);
   const ys = placedGroups.flatMap((g) => [g.y - g.r, g.y + g.r]);
-  const [x0, x1, y0, y1] = placedGroups.length === 0 ? [-50, 50, -50, 50] : [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  return { nodes: out, groups: placedGroups, links: kept, bounds: { x: round(x0), y: round(y0), width: round(x1 - x0), height: round(y1 - y0) } };
+  const [x0, x1, y0, y1] =
+    placedGroups.length === 0
+      ? [-50, 50, -50, 50]
+      : [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return {
+    nodes: out,
+    groups: placedGroups,
+    links: kept,
+    bounds: { x: round(x0), y: round(y0), width: round(x1 - x0), height: round(y1 - y0) },
+  };
 }

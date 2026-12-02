@@ -22,7 +22,6 @@ import type { Rules } from "../learning/rules";
 import type { IdeaView } from "../record/replay";
 import type { Mark, Question } from "../types";
 
-
 /** One key point of the explanation as its feedback has it now: the mark that counts, the model's (or null), the learner's own (or null). */
 interface Explained {
   readonly id: KeyPointId;
@@ -46,9 +45,18 @@ export function recallPoints(points: readonly Explained[]): KeyPointId[] {
 }
 
 /** The quick question on `point`: not a card's check, the explanation's question or one in `exclude`; a tap or a fill if there is one. */
-export function recallQuestion(view: Pick<IdeaView, "keyPoints">, point: KeyPointId, now: number, rules: Rules, exclude: readonly QuestionId[]): Question | null {
+export function recallQuestion(
+  view: Pick<IdeaView, "keyPoints">,
+  point: KeyPointId,
+  now: number,
+  rules: Rules,
+  exclude: readonly QuestionId[],
+): Question | null {
   const checks = view.keyPoints.flatMap((k) => k.bank.filter((q) => q.card !== undefined).map((q) => q.id));
   const skip = [...exclude, ...checks];
   const typed = view.keyPoints.flatMap((k) => k.bank.filter((q) => q.form === "typed").map((q) => q.id));
-  return nextQuestion(view, [point], now, rules, { exclude: [...skip, ...typed] }) ?? nextQuestion(view, [point], now, rules, { exclude: skip });
+  return (
+    nextQuestion(view, [point], now, rules, { exclude: [...skip, ...typed] }) ??
+    nextQuestion(view, [point], now, rules, { exclude: skip })
+  );
 }

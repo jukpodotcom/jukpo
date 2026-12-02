@@ -41,19 +41,53 @@ async function world() {
   };
   /** The model has written this much (cards begun), or ended its reply. */
   const stream = (opener: string, cards: string[], done = false) => {
-    state = { phase: "writing", step: "lesson", preview: { openerKind: "problem", opener, cards, done }, status: null, checking: false, error: null };
+    state = {
+      phase: "writing",
+      step: "lesson",
+      preview: { openerKind: "problem", opener, cards, done },
+      status: null,
+      checking: false,
+      error: null,
+    };
     tell();
   };
-  const tap = (n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, card: n, prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] });
-  const typed = { keyPoints: [kp], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: "Explain", reference: "r" };
+  const tap = (n: number) => ({
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "tap" as const,
+    shape: "choose" as const,
+    taughtBy: { sentence: "t" },
+    card: n,
+    prompt: `q${n}`,
+    options: [{ text: "right" }, { text: "wrong" }],
+    key: [0],
+  });
+  const typed = {
+    keyPoints: [kp],
+    type: "apply" as const,
+    form: "typed" as const,
+    taughtBy: { sentence: "t" },
+    prompt: "Explain",
+    reference: "r",
+  };
   /** The lesson is kept (with these card texts) and the job says so. */
   /** `quiet`: return as soon as the job says so, before the study has settled the reading. */
-  const keep = async (cards = CARDS, opener = "A leaf uses some light.", checks: number[] = cards.map((_, i) => i), quiet = false) => {
+  const keep = async (
+    cards = CARDS,
+    opener = "A leaf uses some light.",
+    checks: number[] = cards.map((_, i) => i),
+    quiet = false,
+  ) => {
     state = { ...state!, step: "questions" };
     tell();
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
+      lesson: {
+        opener: { kind: "problem", text: opener },
+        cards: cards.map((text) => ({ text, keyPoints: [kp] })),
+        by: MODEL,
+      },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+      checklist: [],
       questions: [{ questions: [...checks.map((i) => tap(i)), tap(7), tap(8), tap(9), typed], by: MODEL }],
     });
     state = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
@@ -63,8 +97,14 @@ async function world() {
   /** A first lesson is kept with its cards' quick checks alone, and the job says its first bank is being written. */
   const keepFirst = async (cards = CARDS, opener = "A leaf uses some light.") => {
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [], questions: [{ questions: cards.map((_, i) => tap(i)), by: MODEL }],
+      lesson: {
+        opener: { kind: "problem", text: opener },
+        cards: cards.map((text) => ({ text, keyPoints: [kp] })),
+        by: MODEL,
+      },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+      checklist: [],
+      questions: [{ questions: cards.map((_, i) => tap(i)), by: MODEL }],
     });
     state = { phase: "ready", step: "questions", preview: null, status: null, checking: false, error: null };
     tell();
@@ -73,7 +113,11 @@ async function world() {
   /** The first bank is added, and the job is over. */
   const bankIn = async () => {
     const kept = (await space.lesson(idea))!;
-    await space.addQuestions([tap(7), tap(8), tap(9), typed], { lesson: kept.id, cards: kept.cards.map((c) => c.card) }, MODEL);
+    await space.addQuestions(
+      [tap(7), tap(8), tap(9), typed],
+      { lesson: kept.id, cards: kept.cards.map((c) => c.card) },
+      MODEL,
+    );
     state = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
     tell();
     await settled();
@@ -84,14 +128,29 @@ async function world() {
     tell();
   };
   const fail = () => {
-    state = { phase: "failed", step: null, preview: null, status: null, checking: false, error: { code: "INVALID", message: "The model wrote an empty card." } };
+    state = {
+      phase: "failed",
+      step: null,
+      preview: null,
+      status: null,
+      checking: false,
+      error: { code: "INVALID", message: "The model wrote an empty card." },
+    };
     tell();
   };
   const reads = { show: () => null, hide: () => undefined, recent: () => null };
   const deps = {
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: { propose: async () => undefined, busy: () => false },
     grading: { answered: async () => undefined, flush: async () => undefined, subscribe: () => () => undefined },
-    reads, noteStarted: () => undefined, changed: async () => undefined,
+    reads,
+    noteStarted: () => undefined,
+    changed: async () => undefined,
   };
   const study = createStudy(deps as never);
   const step = (): Step => study.state()!.step;
@@ -99,7 +158,8 @@ async function world() {
   /** Next, as the learner presses it: a check on screen is answered first (Next is for once it is). */
   const next = async () => {
     const st = study.state()!.step;
-    if ("ask" in st && st.ask && st.ask.form === "tap" && st.ask.stage === "asking" && "options" in st.ask.layout) await study.answerTap([st.ask.layout.options[0]!.id], false);
+    if ("ask" in st && st.ask && st.ask.form === "tap" && st.ask.stage === "asking" && "options" in st.ask.layout)
+      await study.answerTap([st.ask.layout.options[0]!.id], false);
     await study.next();
   };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);
@@ -120,7 +180,25 @@ async function world() {
     };
     return { reached: at, release };
   };
-  return { hold, holdOpened, study, next, step, stream, keep, keepFirst, bankIn, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
+  return {
+    hold,
+    holdOpened,
+    study,
+    next,
+    step,
+    stream,
+    keep,
+    keepFirst,
+    bankIn,
+    fail,
+    gone,
+    settled,
+    cardReads,
+    lesson,
+    spaceId,
+    idea,
+    space,
+  };
 }
 
 describe("reading the lesson as it is written", () => {
@@ -137,7 +215,15 @@ describe("reading the lesson as it is written", () => {
     // Card one has begun but is not whole: the learner waits for it, in place.
     expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "card", index: 0 } });
     w.stream("A leaf uses some light.", [CARDS[0]!, "### Tw"]);
-    expect(w.step()).toMatchObject({ kind: "card", draft: true, index: 0, text: CARDS[0], about: true, ask: null, id: null });
+    expect(w.step()).toMatchObject({
+      kind: "card",
+      draft: true,
+      index: 0,
+      text: CARDS[0],
+      about: true,
+      ask: null,
+      id: null,
+    });
     expect(w.study.state()!.writing).toMatchObject({ cards: 1, done: false });
     // Card two arriving does not move the learner.
     w.stream("A leaf uses some light.", [CARDS[0]!, CARDS[1]!, "###"]);
@@ -174,7 +260,14 @@ describe("reading the lesson as it is written", () => {
     await w.keep();
     const lesson = await w.lesson();
     // No jump: the same card, now the kept one, with no check pulled in under the learner.
-    expect(w.step()).toMatchObject({ kind: "card", index: 1, draft: false, id: lesson.cards[1]!.card, ask: null, owed: null });
+    expect(w.step()).toMatchObject({
+      kind: "card",
+      index: 1,
+      draft: false,
+      id: lesson.cards[1]!.card,
+      ask: null,
+      owed: null,
+    });
     expect(w.study.state()!.notice).toBeNull();
     expect(w.study.state()!.writing).toBeNull();
     expect(await w.cardReads()).toEqual([lesson.cards[0]!.card, lesson.cards[1]!.card]);
@@ -417,7 +510,10 @@ describe("reading the lesson as it is written", () => {
     await w.study.startCards();
     const kp = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.id;
     const kp2 = await w.space.addKeyPoint(w.idea, "Another point");
-    await w.space.splitIdea(w.idea, [{ title: "A", kind: "fact", afterThis: "a", keyPoints: [kp] }, { title: "B", kind: "fact", afterThis: "b", keyPoints: [kp2] }]);
+    await w.space.splitIdea(w.idea, [
+      { title: "A", kind: "fact", afterThis: "a", keyPoints: [kp] },
+      { title: "B", kind: "fact", afterThis: "b", keyPoints: [kp2] },
+    ]);
     w.gone();
     await w.settled();
     expect(w.step()).toMatchObject({ kind: "head" });

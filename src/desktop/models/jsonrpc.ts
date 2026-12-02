@@ -28,7 +28,11 @@ import { excerpt, Fault } from "./fault";
 const NOT_OFFERED = -32601;
 
 export class RpcError extends Error {
-  constructor(readonly code: number, message: string, readonly data?: unknown) {
+  constructor(
+    readonly code: number,
+    message: string,
+    readonly data?: unknown,
+  ) {
     super(message);
     this.name = "RpcError";
   }
@@ -47,7 +51,10 @@ export class RpcPeer {
   private nextId = 0;
   private readonly pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
 
-  constructor(private readonly pipes: { stdin: Writable; stdout: Readable; stderr: Readable }, name: string) {
+  constructor(
+    private readonly pipes: { stdin: Writable; stdout: Readable; stderr: Readable },
+    name: string,
+  ) {
     let said = "";
     pipes.stderr.on("data", (chunk: Buffer | string) => {
       said = (said + chunk.toString()).slice(-4000);
@@ -62,7 +69,10 @@ export class RpcPeer {
       lines.once("close", () => {
         void Promise.race([stderrEnded, new Promise((r) => setTimeout(r, 200).unref())]).then(() => {
           const why = excerpt(said);
-          const fault = new Fault("FAILED", why ? `${name} stopped without answering: ${why}` : `${name} stopped without answering.`);
+          const fault = new Fault(
+            "FAILED",
+            why ? `${name} stopped without answering: ${why}` : `${name} stopped without answering.`,
+          );
           for (const waiting of this.pending.values()) waiting.reject(fault);
           this.pending.clear();
           resolve(fault);
@@ -90,8 +100,14 @@ export class RpcPeer {
       };
       signal.addEventListener("abort", onAbort, { once: true });
       this.pending.set(id, {
-        resolve: (v) => { signal.removeEventListener("abort", onAbort); resolve(v); },
-        reject: (e) => { signal.removeEventListener("abort", onAbort); reject(e); },
+        resolve: (v) => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(v);
+        },
+        reject: (e) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(e);
+        },
       });
       this.send({ jsonrpc: "2.0", id, method, params });
     });
@@ -124,7 +140,14 @@ export class RpcPeer {
     if (!waiting) return;
     this.pending.delete(id);
     const error = message["error"];
-    if (isObject(error)) waiting.reject(new RpcError(typeof error["code"] === "number" ? error["code"] : -32603, typeof error["message"] === "string" && error["message"] ? error["message"] : "it gave no reason", error["data"]));
+    if (isObject(error))
+      waiting.reject(
+        new RpcError(
+          typeof error["code"] === "number" ? error["code"] : -32603,
+          typeof error["message"] === "string" && error["message"] ? error["message"] : "it gave no reason",
+          error["data"],
+        ),
+      );
     else waiting.resolve(message["result"] ?? null);
   }
 
@@ -133,7 +156,8 @@ export class RpcPeer {
       const result = await this.onRequest(method, params);
       this.send({ jsonrpc: "2.0", id, result: result ?? null });
     } catch (e) {
-      const error = e instanceof RpcError ? { code: e.code, message: e.message } : { code: -32603, message: "internal error" };
+      const error =
+        e instanceof RpcError ? { code: e.code, message: e.message } : { code: -32603, message: "internal error" };
       this.send({ jsonrpc: "2.0", id, error });
     }
   }

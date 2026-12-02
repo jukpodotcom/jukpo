@@ -23,8 +23,10 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const at = (env: Record<string, string>, platform = "linux", home = "/home/u") => preparePlaces({ env, platform, home, userData });
-const settings = (value: unknown) => writeFile(join(userData, "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
+const at = (env: Record<string, string>, platform = "linux", home = "/home/u") =>
+  preparePlaces({ env, platform, home, userData });
+const settings = (value: unknown) =>
+  writeFile(join(userData, "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
 const saved = async () => JSON.parse(await readFile(join(userData, "settings.json"), "utf8"));
 const defaultRecord = (home: string) => join(home, ".local", "share", "Jukpo", "record");
 /** A marker the record opens. */
@@ -33,7 +35,12 @@ const MARKER = `${JSON.stringify({ format: 1, id: "r_000000000001", created: 1 }
 describe("where the folders are", () => {
   it("JUKPO_HOME is the device folder and its record/ the record, ignoring a saved choice", async () => {
     await settings({ record: { path: "/elsewhere" } });
-    expect(await at({ JUKPO_HOME: "/x" })).toEqual({ device: "/x", record: join("/x", "record"), problem: null, notice: null });
+    expect(await at({ JUKPO_HOME: "/x" })).toEqual({
+      device: "/x",
+      record: join("/x", "record"),
+      problem: null,
+      notice: null,
+    });
   });
 
   it("an empty JUKPO_HOME counts as unset", async () => {
@@ -68,26 +75,37 @@ describe("where the folders are", () => {
   });
 
   // A folder that may not be written is a POSIX mode: Windows ignores it, and root may remove anything.
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("what a crash left in .tmp that cannot be removed does not stop the start: the record opens, and the notice says so by a code", async () => {
-    const home = join(root, "home");
-    const stuck = join(home, "record", ".tmp", "stuck");
-    await mkdir(stuck, { recursive: true });
-    await writeFile(join(stuck, "half.tmp"), "x");
-    await chmod(stuck, 0o500);
-    try {
-      const places = await at({ JUKPO_HOME: home });
-      expect(places).toMatchObject({ record: join(home, "record"), problem: null });
-      expect(places.notice).toMatch(/EACCES/);
-      expect(places.notice).not.toContain(root);
-    } finally {
-      await chmod(stuck, 0o755);
-    }
-  });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "what a crash left in .tmp that cannot be removed does not stop the start: the record opens, and the notice says so by a code",
+    async () => {
+      const home = join(root, "home");
+      const stuck = join(home, "record", ".tmp", "stuck");
+      await mkdir(stuck, { recursive: true });
+      await writeFile(join(stuck, "half.tmp"), "x");
+      await chmod(stuck, 0o500);
+      try {
+        const places = await at({ JUKPO_HOME: home });
+        expect(places).toMatchObject({ record: join(home, "record"), problem: null });
+        expect(places.notice).toMatch(/EACCES/);
+        expect(places.notice).not.toContain(root);
+      } finally {
+        await chmod(stuck, 0o755);
+      }
+    },
+  );
 });
 
 describe("a saved record path that is not an absolute path", () => {
   it("a relative path, a non-string or a record that is not an object is damaged settings, never a quiet fall back to the default", async () => {
-    for (const record of [{ path: "~/Dropbox/Jukpo" }, { path: "rel" }, { path: 5 }, { path: null }, "oops", [1], { next: "rel" }]) {
+    for (const record of [
+      { path: "~/Dropbox/Jukpo" },
+      { path: "rel" },
+      { path: 5 },
+      { path: null },
+      "oops",
+      [1],
+      { next: "rel" },
+    ]) {
       await settings({ format: 1, record });
       const places = await at({});
       expect(places.problem?.code, JSON.stringify(record)).toBe("SETTINGS_DAMAGED");
@@ -136,7 +154,12 @@ describe("a saved record folder is never replaced by an empty record", () => {
     // A folder where the file should be cannot be read on any system, whoever runs the test.
     await mkdir(join(userData, "settings.json"));
     const places = await at({});
-    expect(places).toMatchObject({ device: userData, record: defaultRecord("/home/u"), notice: null, problem: { code: "SETTINGS_UNREADABLE" } });
+    expect(places).toMatchObject({
+      device: userData,
+      record: defaultRecord("/home/u"),
+      notice: null,
+      problem: { code: "SETTINGS_UNREADABLE" },
+    });
     expect(places.problem?.message).toMatch(/^EISDIR: /);
     expect(places.problem?.message).not.toContain(root);
     expect(await pendingRecordFolder(userData)).toBeNull();
@@ -199,10 +222,17 @@ describe("moving the record happens at start, before anything opens", () => {
   it("refuses a folder that is or holds the device folder, by its real place, but takes one inside it", async () => {
     await writeFile(join(root, "jukpo-record.json"), MARKER);
     await symlink(root, join(current(), "link"));
-    for (const chosen of [root, join(current(), "link")]) expect(await planRecordMove(userData, current(), chosen), chosen).toMatchObject({ kind: "refuse", code: "EDEVICE" });
+    for (const chosen of [root, join(current(), "link")])
+      expect(await planRecordMove(userData, current(), chosen), chosen).toMatchObject({
+        kind: "refuse",
+        code: "EDEVICE",
+      });
     await writeFile(join(userData, "jukpo-record.json"), MARKER);
     expect(await planRecordMove(userData, current(), userData)).toMatchObject({ kind: "refuse", code: "EDEVICE" });
-    expect(await planRecordMove(userData, current(), join(userData, "record"))).toMatchObject({ kind: "copy", where: join(userData, "record") });
+    expect(await planRecordMove(userData, current(), join(userData, "record"))).toMatchObject({
+      kind: "copy",
+      where: join(userData, "record"),
+    });
     const places = await move(root);
     expect(places).toMatchObject({ record: current(), problem: null });
     expect(places.notice).toMatch(/EDEVICE/);
@@ -235,7 +265,12 @@ describe("moving the record happens at start, before anything opens", () => {
     expect((await move(empty)).record).toBe(empty);
     expect(await readFile(join(empty, "spaces", "s_x", "note.md"), "utf8")).toBe("mine");
     expect(await readdir(join(current(), "spaces"))).toEqual(["s_x"]);
-    expect(await saved()).toEqual({ format: 1, appearance: { theme: "dark" }, future: [1], record: { path: empty, other: true } });
+    expect(await saved()).toEqual({
+      format: 1,
+      appearance: { theme: "dark" },
+      future: [1],
+      record: { path: empty, other: true },
+    });
     expect((await readdir(root)).filter((n) => n.startsWith("."))).toEqual([]);
   });
 
@@ -348,7 +383,12 @@ describe("moving the record happens at start, before anything opens", () => {
     await writeFile(join(owned, ".jukpo-copy-owner"), "ffffffffffffffff");
     const elsewhere = join(root, "Documents", ".Jukpo.copy-0a1b2c3d");
     await mkdir(elsewhere, { recursive: true });
-    for (const staging of [precious, { path: precious, id: "0123456789abcdef" }, { path: owned, id: "0123456789abcdef" }, elsewhere]) {
+    for (const staging of [
+      precious,
+      { path: precious, id: "0123456789abcdef" },
+      { path: owned, id: "0123456789abcdef" },
+      elsewhere,
+    ]) {
       await settings({ format: 1, record: { path: current(), next: join(root, "Elsewhere"), staging } });
       expect((await at({})).problem, JSON.stringify(staging)).toBeNull();
       expect((await saved()).record).toEqual({ path: join(root, "Elsewhere") });
@@ -366,43 +406,49 @@ describe("moving the record happens at start, before anything opens", () => {
   });
 
   // A folder whose parent may not be written is a POSIX mode: Windows ignores it, and root may remove anything.
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a crashed copy that cannot be removed does not stop the start: it stays saved, and no move is made until it is gone", async () => {
-    const locked = join(root, "locked");
-    const crashed = join(locked, ".new.copy-0123456789abcdef");
-    await mkdir(crashed, { recursive: true });
-    await writeFile(join(crashed, ".jukpo-copy-owner"), "0123456789abcdef");
-    const staging = { path: crashed, id: "0123456789abcdef" };
-    const next = join(root, "new");
-    await settings({ format: 1, record: { path: current(), next, staging } });
-    await chmod(locked, 0o500);
-    try {
-      const places = await at({});
-      expect(places).toMatchObject({ record: current(), problem: null });
-      expect(places.notice).toMatch(/EACCES/);
-      expect(places.notice).not.toContain(root);
-      expect((await saved()).record).toEqual({ path: current(), next, staging });
-      await expect(readdir(next)).rejects.toThrow();
-    } finally {
-      await chmod(locked, 0o755);
-    }
-    expect((await at({})).record).toBe(next);
-    expect(await readdir(locked)).toEqual([]);
-    expect((await saved()).record).toEqual({ path: next });
-  });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a crashed copy that cannot be removed does not stop the start: it stays saved, and no move is made until it is gone",
+    async () => {
+      const locked = join(root, "locked");
+      const crashed = join(locked, ".new.copy-0123456789abcdef");
+      await mkdir(crashed, { recursive: true });
+      await writeFile(join(crashed, ".jukpo-copy-owner"), "0123456789abcdef");
+      const staging = { path: crashed, id: "0123456789abcdef" };
+      const next = join(root, "new");
+      await settings({ format: 1, record: { path: current(), next, staging } });
+      await chmod(locked, 0o500);
+      try {
+        const places = await at({});
+        expect(places).toMatchObject({ record: current(), problem: null });
+        expect(places.notice).toMatch(/EACCES/);
+        expect(places.notice).not.toContain(root);
+        expect((await saved()).record).toEqual({ path: current(), next, staging });
+        await expect(readdir(next)).rejects.toThrow();
+      } finally {
+        await chmod(locked, 0o755);
+      }
+      expect((await at({})).record).toBe(next);
+      expect(await readdir(locked)).toEqual([]);
+      expect((await saved()).record).toEqual({ path: next });
+    },
+  );
 
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a move whose settings.json cannot be written does not stop the start: the record stays, the request stays saved, and the next start tries again", async () => {
-    const next = join(root, "new");
-    await requestRecordFolder(userData, next);
-    await chmod(userData, 0o500);
-    try {
-      const places = await at({});
-      expect(places).toMatchObject({ record: current(), problem: null });
-      expect(places.notice).toMatch(/EACCES.*The next start tries again/);
-      expect(places.notice).not.toContain(root);
-      expect((await saved()).record).toEqual({ path: current(), other: true, next });
-    } finally {
-      await chmod(userData, 0o755);
-    }
-    expect((await at({})).record).toBe(next);
-  });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a move whose settings.json cannot be written does not stop the start: the record stays, the request stays saved, and the next start tries again",
+    async () => {
+      const next = join(root, "new");
+      await requestRecordFolder(userData, next);
+      await chmod(userData, 0o500);
+      try {
+        const places = await at({});
+        expect(places).toMatchObject({ record: current(), problem: null });
+        expect(places.notice).toMatch(/EACCES.*The next start tries again/);
+        expect(places.notice).not.toContain(root);
+        expect((await saved()).record).toEqual({ path: current(), other: true, next });
+      } finally {
+        await chmod(userData, 0o755);
+      }
+      expect((await at({})).record).toBe(next);
+    },
+  );
 });

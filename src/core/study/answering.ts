@@ -88,7 +88,11 @@ export interface AnsweringDeps {
 
 type Intents = Pick<Study, "answerTap" | "answerFill" | "sendTyped" | "marked" | "dispute">;
 
-export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDeps): Intents & { redraw(attempt: EventId, reading: boolean | null): Promise<void> } {
+export function createAnswering(
+  screen: Screen,
+  asks: Asking,
+  deps: AnsweringDeps,
+): Intents & { redraw(attempt: EventId, reading: boolean | null): Promise<void> } {
   const { setAsk, askOf } = asks;
 
   /** The answer about to be given to the question on screen: what it is given on, taken now (see `Given`). */
@@ -98,28 +102,73 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
     if (!session || !work || !handle) return null;
     if (session.look) {
       // A past question asked again: practice, outside any run, and of the sitting it is in.
-      const how: How = session.sitting ? { practice: "reAsk", via: "sitting", sitting: session.sitting } : { practice: "reAsk", via: "free" };
-      return { space: session.space, idea: session.idea, handle, sitting: session.sitting, w: work, inLesson: false, explain: false, how, where: "look" };
+      const how: How = session.sitting
+        ? { practice: "reAsk", via: "sitting", sitting: session.sitting }
+        : { practice: "reAsk", via: "free" };
+      return {
+        space: session.space,
+        idea: session.idea,
+        handle,
+        sitting: session.sitting,
+        w: work,
+        inLesson: false,
+        explain: false,
+        how,
+        where: "look",
+      };
     }
     const inLesson = asks.inLessonStep();
     const { practice } = asks.deviceReason(session.space, session.idea, inLesson);
     const reason = practice ? { practice } : {};
     const via = inLesson ? ("lesson" as const) : session.sitting ? ("sitting" as const) : ("free" as const);
-    const how = work.run ? { ...reason, via: "knowIt" as const, sitting: work.run.id } : session.sitting ? { ...reason, via, sitting: session.sitting } : { ...reason, via };
-    return { space: session.space, idea: session.idea, handle, sitting: session.sitting, w: work, inLesson, explain: session.step.kind === "explain", how, where: "step" };
+    const how = work.run
+      ? { ...reason, via: "knowIt" as const, sitting: work.run.id }
+      : session.sitting
+        ? { ...reason, via, sitting: session.sitting }
+        : { ...reason, via };
+    return {
+      space: session.space,
+      idea: session.idea,
+      handle,
+      sitting: session.sitting,
+      w: work,
+      inLesson,
+      explain: session.step.kind === "explain",
+      how,
+      where: "step",
+    };
   };
 
   /** Reads the idea an answer is given on and writes the answer, through `answers`, as one landing: null if the idea is gone. */
-  const give = (on: Given, question: Question, given: AttemptAnswer, grades: Grade[], guessing: boolean): Promise<{ r: Read; done: Answered } | null> =>
-    screen.land(on.idea, (async () => {
-      const r = await screen.read(on);
-      return r ? { r, done: await answer(on.handle, r.state, deps.rules(), deps.now(), on.idea, question, given, { ...on.how, guessing, grades }) } : null;
-    })());
+  const give = (
+    on: Given,
+    question: Question,
+    given: AttemptAnswer,
+    grades: Grade[],
+    guessing: boolean,
+  ): Promise<{ r: Read; done: Answered } | null> =>
+    screen.land(
+      on.idea,
+      (async () => {
+        const r = await screen.read(on);
+        return r
+          ? {
+              r,
+              done: await answer(on.handle, r.state, deps.rules(), deps.now(), on.idea, question, given, {
+                ...on.how,
+                guessing,
+                grades,
+              }),
+            }
+          : null;
+      })(),
+    );
 
   const turnsOf = (where: Where) => (where === "look" ? screen.lookTurns : screen.turns);
 
   /** The answer on screen's feedback, as the record has it now (the model's grade may have come since). */
-  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, screen.work?.lesson?.cards ?? []);
+  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) =>
+    feedback(view, ask.question, attempt, screen.work?.lesson?.cards ?? []);
 
   /**
    * Whether an answer counts in the practice round's tally (round.ts: the misses in a row that offer the lesson again): only an
@@ -133,7 +182,14 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
    * not known yet until the model has read them); shown only while its question is. `answered` puts what the answer came to on its
    * question, with `settled` (its stage, attempt and count).
    */
-  const settleAnswer = async (on: Given, t: Ticket, done: Answered, answered: (now: Ask, settled: Settled) => Ask, known: boolean | { readonly sent: string }, question: Question): Promise<void> => {
+  const settleAnswer = async (
+    on: Given,
+    t: Ticket,
+    done: Answered,
+    answered: (now: Ask, settled: Settled) => Ask,
+    known: boolean | { readonly sent: string },
+    question: Question,
+  ): Promise<void> => {
     // A read that fails after the answer is written still shows it answered, from what was written: the question is claimed for
     // good by then, and the learner must have a way on (Next). Only "that's everything due today" needs the read.
     const r = await screen.read(on).catch(() => null);
@@ -143,7 +199,17 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
     }
     const standing = r?.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.sitting;
-    setAsk(t, (now) => answered(now, { stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday }), on.where);
+    setAsk(
+      t,
+      (now) =>
+        answered(now, {
+          stage: "answered",
+          attempt: done.attempt,
+          counted: { counts: done.counts === "cold", why: done.why },
+          thatsToday,
+        }),
+      on.where,
+    );
     deps.settle();
   };
 
@@ -177,7 +243,14 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
     const again = (ask: Ask): Ask => {
       if (ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return ask;
       const fb = feedbackOf(r.view, ask, attempt);
-      return { ...ask, typed: fb.typed, pending: fb.pending, reading: (reading ?? ask.reading) && fb.pending, summary: fb.summary, word: fb.word };
+      return {
+        ...ask,
+        typed: fb.typed,
+        pending: fb.pending,
+        reading: (reading ?? ask.reading) && fb.pending,
+        summary: fb.summary,
+        word: fb.word,
+      };
     };
     // The step's question, and a past one on screen over it: either may be the answer the grade is for.
     setAsk(t, again, "step");
@@ -199,20 +272,41 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
       await turnsOf(on.where).answer("asking", async (t) => {
         try {
           const result = checkTap(question, options);
-          const given = await give(on, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
+          const given = await give(
+            on,
+            question,
+            tapAnswer(options, said === "" ? undefined : said),
+            [tapGrade(question, result)],
+            guessing,
+          );
           if (!given) return;
           const { done } = given;
           t.wrote();
           // A reason is read by the grader, who may lower the pick: the round counts the answer when it is read, from what the record settles on.
-          await settleAnswer(on, t, done, (now, settled) => (now.form !== "tap" ? now : said === "" ? { ...now, ...settled, tap: result } : { ...now, ...settled, tap: result, sent: said, typed: [], pending: true, reading: true }), said === "" ? result.right : { sent: said }, question);
+          await settleAnswer(
+            on,
+            t,
+            done,
+            (now, settled) =>
+              now.form !== "tap"
+                ? now
+                : said === ""
+                  ? { ...now, ...settled, tap: result }
+                  : { ...now, ...settled, tap: result, sent: said, typed: [], pending: true, reading: true },
+            said === "" ? result.right : { sent: said },
+            question,
+          );
           // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
           if (said !== "") {
-            void deps.grading.answered(on.space, done.attempt).then(async (graded) => {
-              await redraw(done.attempt, false);
-              // No model could read the reason: the pick stands, as the record has it for timing.
-              if (!graded) on.w.round.graded(done.attempt, result.right);
-              // The answer is written; a grade that cannot be drawn in leaves the pick as it is (the next read draws it).
-            }).catch(() => undefined);
+            void deps.grading
+              .answered(on.space, done.attempt)
+              .then(async (graded) => {
+                await redraw(done.attempt, false);
+                // No model could read the reason: the pick stands, as the record has it for timing.
+                if (!graded) on.w.round.graded(done.attempt, result.right);
+                // The answer is written; a grade that cannot be drawn in leaves the pick as it is (the next read draws it).
+              })
+              .catch(() => undefined);
           }
         } catch (e) {
           failOn(t, e);
@@ -235,7 +329,14 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           if (!given) return;
           const { done } = given;
           t.wrote();
-          await settleAnswer(on, t, done, (now, settled) => (now.form === "fill" ? { ...now, ...settled, fill: result } : now), result.right, question);
+          await settleAnswer(
+            on,
+            t,
+            done,
+            (now, settled) => (now.form === "fill" ? { ...now, ...settled, fill: result } : now),
+            result.right,
+            question,
+          );
         } catch (e) {
           failOn(t, e);
         }
@@ -261,18 +362,50 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           // The state read before the write stands in if the read after it fails: the answer is written, so it must show.
           const after = (await screen.read(on).catch(() => null)) ?? r;
           // An Explain it's words start the idea's note when it has none.
-          if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, text).catch(() => false))) deps.noteStarted(on.space);
+          if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, text).catch(() => false)))
+            deps.noteStarted(on.space);
           const fb = feedback(after.view, question, done.attempt, on.w.lesson?.cards ?? []);
           // Answered at once: the learner's words beside a good answer, Next live, the marks drawn in as the model's grade lands.
-          await settleAnswer(on, t, done, (now, settled) => (now.form === "typed" ? { ...now, ...settled, sent: text, markPoints: markPointsOf(after.view, question), typed: fb.typed, pending: true, reading: true, summary: null, word: null } : now), { sent: text }, question);
-          void deps.grading.answered(on.space, done.attempt, guess.trim() ? { guess } : undefined).then(async (graded) => {
-            const now = await screen.read(on).catch(() => null);
-            const still = now ? feedback(now.view, question, done.attempt, on.w.lesson?.cards ?? []) : null;
-            // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on screen.
-            if (!graded && still?.pending) setAsk(t, (a) => (a.form === "typed" && a.attempt === done.attempt && a.stage === "answered" ? { ...a, stage: "marking", sent: text, attempt: done.attempt, reading: false } : a), on.where);
-            else await redraw(done.attempt, false);
-            // The answer is written; a grade that cannot be drawn in is drawn at the next read, and a grader that failed is the learner's marks.
-          }).catch(() => undefined);
+          await settleAnswer(
+            on,
+            t,
+            done,
+            (now, settled) =>
+              now.form === "typed"
+                ? {
+                    ...now,
+                    ...settled,
+                    sent: text,
+                    markPoints: markPointsOf(after.view, question),
+                    typed: fb.typed,
+                    pending: true,
+                    reading: true,
+                    summary: null,
+                    word: null,
+                  }
+                : now,
+            { sent: text },
+            question,
+          );
+          void deps.grading
+            .answered(on.space, done.attempt, guess.trim() ? { guess } : undefined)
+            .then(async (graded) => {
+              const now = await screen.read(on).catch(() => null);
+              const still = now ? feedback(now.view, question, done.attempt, on.w.lesson?.cards ?? []) : null;
+              // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on screen.
+              if (!graded && still?.pending)
+                setAsk(
+                  t,
+                  (a) =>
+                    a.form === "typed" && a.attempt === done.attempt && a.stage === "answered"
+                      ? { ...a, stage: "marking", sent: text, attempt: done.attempt, reading: false }
+                      : a,
+                  on.where,
+                );
+              else await redraw(done.attempt, false);
+              // The answer is written; a grade that cannot be drawn in is drawn at the next read, and a grader that failed is the learner's marks.
+            })
+            .catch(() => undefined);
         } catch (e) {
           failOn(t, e);
         }
@@ -296,7 +429,11 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           try {
             after = await screen.read(on);
           } catch (e) {
-            setAsk(t, (now) => (now.form === "typed" ? { ...now, stage: "answered", pending: false, reading: false } : now), on.where);
+            setAsk(
+              t,
+              (now) => (now.form === "typed" ? { ...now, stage: "answered", pending: false, reading: false } : now),
+              on.where,
+            );
             failOn(t, e);
             deps.settle();
             return;
@@ -306,7 +443,22 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round
           // counts them now (it took the answer as not known yet when it was sent).
           on.w.round.graded(attempt, fb.verdict === "right");
-          setAsk(t, (now) => (now.form === "typed" ? { ...now, stage: "answered", typed: fb.typed, pending: fb.pending, reading: false, summary: fb.summary, word: fb.word } : now), on.where);
+          setAsk(
+            t,
+            (now) =>
+              now.form === "typed"
+                ? {
+                    ...now,
+                    stage: "answered",
+                    typed: fb.typed,
+                    pending: fb.pending,
+                    reading: false,
+                    summary: fb.summary,
+                    word: fb.word,
+                  }
+                : now,
+            on.where,
+          );
           deps.settle();
         } catch (e) {
           failOn(t, e);
@@ -314,14 +466,15 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
       });
     },
 
-    dispute: (point: KeyPointId, attempt?: EventId) => screen.intent(async (c) => {
-      const on = attempt ?? askOf()?.attempt;
-      if (!on) return;
-      await screen.spaceOf()!.dispute(on, point);
-      screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
-      // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
-      void redraw(on, null).catch(() => undefined);
-      deps.settle();
-    }),
+    dispute: (point: KeyPointId, attempt?: EventId) =>
+      screen.intent(async (c) => {
+        const on = attempt ?? askOf()?.attempt;
+        if (!on) return;
+        await screen.spaceOf()!.dispute(on, point);
+        screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
+        // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
+        void redraw(on, null).catch(() => undefined);
+        deps.settle();
+      }),
   };
 }

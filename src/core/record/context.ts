@@ -19,20 +19,24 @@ import type { SpaceState } from "./replay";
 import type { Port } from "../port";
 
 type ErrorCode =
-  | "read-only"   // the record or the Space was made by a newer Jukpo, or is retired or deleted: nothing may be written
-  | "damaged"     // the record's own marker does not parse: it is left alone and the record does not open
-  | "missing"     // the record has no marker and this is not a first run (this device wrote before, or the folder is not empty): nothing is made
-  | "not-found"   // a Space that has no create in its logs
-  | "stale"       // a change asked for what the Space no longer holds (another device changed it): nothing is written
-  | "taken"       // an area or idea added or renamed to a name the Space has now (names.ts): nothing is written
-  | "invalid";    // an argument the core cannot act on
+  | "read-only" // the record or the Space was made by a newer Jukpo, or is retired or deleted: nothing may be written
+  | "damaged" // the record's own marker does not parse: it is left alone and the record does not open
+  | "missing" // the record has no marker and this is not a first run (this device wrote before, or the folder is not empty): nothing is made
+  | "not-found" // a Space that has no create in its logs
+  | "stale" // a change asked for what the Space no longer holds (another device changed it): nothing is written
+  | "taken" // an area or idea added or renamed to a name the Space has now (names.ts): nothing is written
+  | "invalid"; // an argument the core cannot act on
 
 export class RecordError extends Error {
   /**
    * @param words what a learner may read: the message without its code.
    * @param readers the Spaces that still read the one Delete forever was asked for, which it would change; empty for every other refusal.
    */
-  constructor(readonly code: ErrorCode, readonly words: string, readonly readers: readonly SpaceId[] = []) {
+  constructor(
+    readonly code: ErrorCode,
+    readonly words: string,
+    readonly readers: readonly SpaceId[] = [],
+  ) {
     super(`${code}: ${words}`);
     this.name = "RecordError";
   }
@@ -51,12 +55,17 @@ const WRITES = {
  * no events yet ("not-found"), one whose status `write` does not allow (with the reason), then one made by a newer Jukpo. Every
  * check that a write may happen is this one, so each says the same.
  */
-export function writeRefusal(frozen: boolean, space?: Pick<SpaceState, "id" | "status" | "readOnly">, write: keyof typeof WRITES = "edit"): RecordError | null {
+export function writeRefusal(
+  frozen: boolean,
+  space?: Pick<SpaceState, "id" | "status" | "readOnly">,
+  write: keyof typeof WRITES = "edit",
+): RecordError | null {
   if (frozen) return new RecordError("read-only", "The record was made by a newer Jukpo: update to change it.");
   if (!space) return null;
   if (space.status === "waiting") return new RecordError("not-found", `${space.id} has no events yet`);
   const { may, why } = WRITES[write];
-  if (!(may as readonly string[]).includes(space.status)) return new RecordError("read-only", `${space.id} is ${space.status}: ${why}`);
+  if (!(may as readonly string[]).includes(space.status))
+    return new RecordError("read-only", `${space.id} is ${space.status}: ${why}`);
   if (space.readOnly) return new RecordError("read-only", "This Space was made by a newer Jukpo: update to change it.");
   return null;
 }
@@ -89,7 +98,13 @@ export function makeSerial(): Ctx["serial"] {
   };
 }
 
-export function makeScopes(port: Port, identity: Identity, discover: (space: SpaceId) => Promise<SpaceId[]>): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> & { /** Drops every Space's scope, to be read afresh: after an erasure, which a fold (it never forgets an event) cannot follow. */ forgetAll(): void } {
+export function makeScopes(
+  port: Port,
+  identity: Identity,
+  discover: (space: SpaceId) => Promise<SpaceId[]>,
+): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> & {
+  /** Drops every Space's scope, to be read afresh: after an erasure, which a fold (it never forgets an event) cannot follow. */ forgetAll(): void;
+} {
   const scopes = new Map<SpaceId, Scope>();
   const bridgeScope = new Scope(port, identity, {});
   return {

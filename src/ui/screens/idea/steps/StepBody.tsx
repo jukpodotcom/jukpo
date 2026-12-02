@@ -26,18 +26,38 @@ import { Reading } from "./Reading";
 import { Offer } from "./Offer";
 import { Writing } from "./Writing";
 
-export function StepBody({ step, session, title, kind = null, highlights = [] }: { step: IdeaSession["step"]; session: IdeaSession; /** The idea's title and kind (for the lesson's end and Explain it). */ title: string; kind?: IdeaKind | null; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"] }) {
+export function StepBody({
+  step,
+  session,
+  title,
+  kind = null,
+  highlights = [],
+}: {
+  step: IdeaSession["step"];
+  session: IdeaSession;
+  /** The idea's title and kind (for the lesson's end and Explain it). */ title: string;
+  kind?: IdeaKind | null;
+  /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"];
+}) {
   const ws = useWorkspace();
   const [typed, setTyped] = useState<{ space: string; idea: string; opener: string; text: string } | null>(null);
   const opener = step.kind === "opener" ? step.opener.text : "";
-  const take = typed && typed.space === session.space && typed.idea === session.idea && typed.opener === opener ? typed.text : "";
+  const take =
+    typed && typed.space === session.space && typed.idea === session.idea && typed.opener === opener ? typed.text : "";
   const setTake = (text: string) => setTyped({ space: session.space, idea: session.idea, opener, text });
   const saveTake = (text: string) => {
     setTyped(null);
     void ws.study.saveTake(text);
   };
   // The next idea is offered where a round ends (a practice round with nothing left), as the quiet way on.
-  const upNext = session.next ? <Button variant="quiet" onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: session.next!.idea })}>Next: {session.next.title}</Button> : null;
+  const upNext = session.next ? (
+    <Button
+      variant="quiet"
+      onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: session.next!.idea })}
+    >
+      Next: {session.next.title}
+    </Button>
+  ) : null;
   // A past step looked at from the plan rail is drawn in place of the step, which waits underneath as it was.
   if (session.look) return <Looked look={session.look} rules={session.rules} highlights={highlights} />;
   switch (step.kind) {
@@ -46,9 +66,26 @@ export function StepBody({ step, session, title, kind = null, highlights = [] }:
     case "writing":
       return <Writing step={step} lesson={session.lesson} of={session.writing?.of} />;
     case "opener":
-      return <Opener step={step} hint={session.hint} guess={session.guess} take={take} onTake={setTake} onSaveTake={saveTake} />;
+      return (
+        <Opener
+          step={step}
+          hint={session.hint}
+          guess={session.guess}
+          take={take}
+          onTake={setTake}
+          onSaveTake={saveTake}
+        />
+      );
     case "card":
-      return <LessonCard step={step} guess={session.guess} hint={session.hint} rules={session.rules} highlights={highlights} />;
+      return (
+        <LessonCard
+          step={step}
+          guess={session.guess}
+          hint={session.hint}
+          rules={session.rules}
+          highlights={highlights}
+        />
+      );
     case "explain":
       return <Explain step={step} kind={kind} guess={session.guess} rules={session.rules} />;
     case "recall":

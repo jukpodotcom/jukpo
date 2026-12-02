@@ -11,5 +11,9 @@
 
 /** Whether `path` is a record path, spelt the one way (see above). */
 export function isRecordPath(path: unknown): path is string {
-  return typeof path === "string" && (path === "" || path.split("/").every((name) => name !== "" && name !== "." && name !== ".." && !name.includes("\\")));
+  return (
+    typeof path === "string" &&
+    (path === "" ||
+      path.split("/").every((name) => name !== "" && name !== "." && name !== ".." && !name.includes("\\")))
+  );
 }

@@ -84,9 +84,13 @@ export default function Editor({ value, label, onChange, onBlur, onFocus, autoFo
       EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true", "data-testid": "note-text" }),
       keymap.of([...noteKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged && !u.transactions.some((t) => t.annotation(external))) handlers.current.onChange(u.state.sliceDoc());
+        if (u.docChanged && !u.transactions.some((t) => t.annotation(external)))
+          handlers.current.onChange(u.state.sliceDoc());
       }),
-      EditorView.domEventObservers({ blur: () => handlers.current.onBlur?.(), focus: () => handlers.current.onFocus?.() }),
+      EditorView.domEventObservers({
+        blur: () => handlers.current.onBlur?.(),
+        focus: () => handlers.current.onFocus?.(),
+      }),
     ];
     const v = new EditorView({ parent: host.current!, state: EditorState.create({ doc: value, extensions }) });
     view.current = v;
@@ -115,7 +119,11 @@ export default function Editor({ value, label, onChange, onBlur, onFocus, autoFo
 
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.sliceDoc() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: [external.of(true), Transaction.addToHistory.of(false)] });
+    if (v && v.state.sliceDoc() !== value)
+      v.dispatch({
+        changes: { from: 0, to: v.state.doc.length, insert: value },
+        annotations: [external.of(true), Transaction.addToHistory.of(false)],
+      });
   }, [value]);
 
   return <div ref={host} data-testid="note-editor" />;

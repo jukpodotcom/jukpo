@@ -15,21 +15,45 @@ const [K1, K2] = [tid("k", 1), tid("k", 2)];
 let n = 0;
 
 const q = (point: KeyPointId, over: Partial<Question> = {}): Question =>
-  ({ id: tid("q", ++n), keyPoints: [point], type: "recall", form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
-const attempt = (question: Question, over: { mark?: Mark; pending?: boolean; cancelled?: boolean; daysAgo?: number } = {}): AttemptView =>
   ({
-    id: tid("e", ++n), at: NOW - (over.daysAgo ?? 1) * DAY, question: question.id, cancelled: over.cancelled ?? false,
+    id: tid("q", ++n),
+    keyPoints: [point],
+    type: "recall",
+    form: "typed",
+    prompt: "p",
+    reference: "r",
+    taughtBy: { sentence: "s" },
+    ...over,
+  }) as Question;
+const attempt = (
+  question: Question,
+  over: { mark?: Mark; pending?: boolean; cancelled?: boolean; daysAgo?: number } = {},
+): AttemptView =>
+  ({
+    id: tid("e", ++n),
+    at: NOW - (over.daysAgo ?? 1) * DAY,
+    question: question.id,
+    cancelled: over.cancelled ?? false,
     outcome: over.mark ? ({ mark: over.mark, pending: over.pending ?? false } as Outcome) : null,
   }) as unknown as AttemptView;
 const point = (id: KeyPointId, bank: Question[], evidence: AttemptView[] = []): KeyPointView =>
   ({ id, text: "t", mustHaves: [], wrongs: [], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
 const standing = (level: Level, points: Partial<PointStanding>[] = []): IdeaStanding =>
-  ({ level, points: points.map((p) => ({ needsTyped: false, needsTransfer: false, ...p })) }) as unknown as IdeaStanding;
+  ({
+    level,
+    points: points.map((p) => ({ needsTyped: false, needsTransfer: false, ...p })),
+  }) as unknown as IdeaStanding;
 
 /** What practice is told, for one idea of these key points; `ready` points in order, most at risk first. */
-const at = (points: KeyPointView[], over: { ready?: KeyPointId[]; standing?: IdeaStanding; asked?: QuestionId[]; sit?: PracticeAt["sit"] } = {}): PracticeAt => ({
+const at = (
+  points: KeyPointView[],
+  over: { ready?: KeyPointId[]; standing?: IdeaStanding; asked?: QuestionId[]; sit?: PracticeAt["sit"] } = {},
+): PracticeAt => ({
   view: { id: I, keyPoints: points },
-  learning: { ideas: new Map<IdeaId, IdeaStanding>([[I, over.standing ?? standing("learning")]]), ready: (over.ready ?? []).map((p, i) => ({ point: p, idea: I, rank: 10 - i })) },
+  learning: {
+    ideas: new Map<IdeaId, IdeaStanding>([[I, over.standing ?? standing("learning")]]),
+    ready: (over.ready ?? []).map((p, i) => ({ point: p, idea: I, rank: 10 - i })),
+  },
   rules: DEFAULT_RULES,
   now: NOW,
   asked: new Set(over.asked ?? []),
@@ -63,11 +87,15 @@ describe("which points are asked", () => {
 
   it("the point owed a typed answer or its transfer case that is not written yet is asked an ordinary practice question, never nothing", () => {
     const tap = q(K1, { form: "tap" } as Partial<Question>);
-    expect(asks(at([point(K1, [tap])], { ready: [K1], standing: standing("learned", [{ id: K1, needsTyped: true }]) }))).toBe(tap.id);
+    expect(
+      asks(at([point(K1, [tap])], { ready: [K1], standing: standing("learned", [{ id: K1, needsTyped: true }]) })),
+    ).toBe(tap.id);
     const plain = q(K1);
     const used = q(K1, { type: "transfer" });
     const owed = standing("learned", [{ id: K1, needsTransfer: true }]);
-    expect(asks(at([point(K1, [plain, used], [attempt(used, { mark: "gotIt" })])], { ready: [K1], standing: owed }))).toBe(plain.id);
+    expect(
+      asks(at([point(K1, [plain, used], [attempt(used, { mark: "gotIt" })])], { ready: [K1], standing: owed })),
+    ).toBe(plain.id);
     expect(asks(at([point(K1, [plain])], { ready: [K1], standing: owed }))).toBe(plain.id);
   });
 });
@@ -85,26 +113,42 @@ describe("what is asked next, and when a round ends", () => {
     expect(ask(at(points, { asked: [a.id, b.id] }))).toEqual({ to: "question", question: a, again: true });
     expect(ask(at(points, { asked: [b.id, a.id] }))).toEqual({ to: "question", question: b, again: true });
     // A question the top-up brings comes before any asked again.
-    expect(ask(at([point(K1, [a, b, c])], { asked: [a.id, b.id] }))).toEqual({ to: "question", question: c, again: false });
+    expect(ask(at([point(K1, [a, b, c])], { asked: [a.id, b.id] }))).toEqual({
+      to: "question",
+      question: c,
+      again: false,
+    });
     // One question only: it is asked again.
     expect(ask(at([point(K1, [a])], { asked: [a.id] }))).toEqual({ to: "question", question: a, again: true });
     // No question at all: the bank is short of one, so more is to be written, asked or not.
     expect(ask(at([point(K1, [])]))).toEqual({ to: "write" });
     expect(ask(at([point(K1, [])], { asked: [a.id] }))).toEqual({ to: "write" });
     // None that may be asked, and a bank at its cap of every type: nothing, and nothing to write.
-    const checks = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) => q(K1, { card: tid("c", i), type: (["recall", "apply", "tellApart"] as const)[i % 3] } as Partial<Question>));
+    const checks = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
+      q(K1, { card: tid("c", i), type: (["recall", "apply", "tellApart"] as const)[i % 3] } as Partial<Question>),
+    );
     expect(ask(at([point(K1, checks)]))).toEqual({ to: "nothing" });
   });
 
   it("a sitting's re-ask is not the question the point was last answered with, though no other was asked", () => {
     const [a, b] = [q(K1), q(K1)];
-    const points = [point(K1, [a, b], [attempt(a, { daysAgo: 40 }), attempt(b, { daysAgo: 30 }), attempt(a, { daysAgo: 30, cancelled: true })])];
+    const points = [
+      point(
+        K1,
+        [a, b],
+        [attempt(a, { daysAgo: 40 }), attempt(b, { daysAgo: 30 }), attempt(a, { daysAgo: 30, cancelled: true })],
+      ),
+    ];
     const reAsk = ask(at(points, { sit: { points: [K1], practice: "reAsk" } }));
     expect(reAsk.to === "question" && reAsk.question.id).toBe(a.id);
     // Without the re-ask, both are unseen again and the bank's order decides.
     const plain = ask(at(points, { sit: { points: [K1] } }));
     expect(plain.to === "question" && plain.question.id).toBe(a.id);
-    const fresher = ask(at([point(K1, [a, b], [attempt(b, { daysAgo: 40 }), attempt(a, { daysAgo: 30 })])], { sit: { points: [K1], practice: "reAsk" } }));
+    const fresher = ask(
+      at([point(K1, [a, b], [attempt(b, { daysAgo: 40 }), attempt(a, { daysAgo: 30 })])], {
+        sit: { points: [K1], practice: "reAsk" },
+      }),
+    );
     expect(fresher.to === "question" && fresher.question.id).toBe(b.id);
   });
 
@@ -140,18 +184,29 @@ describe("I already know this", () => {
     const run = knowRun({ keyPoints: [point(K1, [a]), point(K2, [b, t])] }, DEFAULT_RULES, NOW);
     expect(run).toEqual({ to: "run", questions: [a, b, t] });
     // A transfer case already answered is not unseen.
-    expect(knowRun({ keyPoints: [point(K1, [a]), point(K2, [b, t], [attempt(t)])] }, DEFAULT_RULES, NOW)).toEqual({ to: "wait" });
+    expect(knowRun({ keyPoints: [point(K1, [a]), point(K2, [b, t], [attempt(t)])] }, DEFAULT_RULES, NOW)).toEqual({
+      to: "wait",
+    });
   });
 
   it("only a question its key point never answered, however long ago: a run's answer to one answered before could not pass it", () => {
     const [old, other, t] = [q(K1), q(K1), q(K1, { type: "transfer" })];
     const answeredLongAgo = [attempt(old, { daysAgo: 25 })];
     // Past `seenDays` the question is fresh to practice, but not to a run: the unanswered one is chosen.
-    expect(knowRun({ keyPoints: [point(K1, [old, other, t], answeredLongAgo)] }, DEFAULT_RULES, NOW)).toEqual({ to: "run", questions: [other, t] });
+    expect(knowRun({ keyPoints: [point(K1, [old, other, t], answeredLongAgo)] }, DEFAULT_RULES, NOW)).toEqual({
+      to: "run",
+      questions: [other, t],
+    });
     // With no other, the run waits for the rest of the bank rather than offering a run that cannot be passed.
     expect(knowRun({ keyPoints: [point(K1, [old, t], answeredLongAgo)] }, DEFAULT_RULES, NOW)).toEqual({ to: "wait" });
     // A cancelled answer never happened: its question is still unanswered.
-    expect(knowRun({ keyPoints: [point(K1, [old, t], [attempt(old, { daysAgo: 25, cancelled: true })])] }, DEFAULT_RULES, NOW)).toEqual({ to: "run", questions: [old, t] });
+    expect(
+      knowRun(
+        { keyPoints: [point(K1, [old, t], [attempt(old, { daysAgo: 25, cancelled: true })])] },
+        DEFAULT_RULES,
+        NOW,
+      ),
+    ).toEqual({ to: "run", questions: [old, t] });
   });
 
   it("goes through its questions in order, then ends", () => {
@@ -166,12 +221,29 @@ describe("I already know this", () => {
     const wrong = attempt(b, { mark: "notYet" });
     const waiting = attempt(b, { mark: "notYet", pending: true });
     const learning = (level: Level) => ({ ideas: new Map([[I, standing(level)]]) });
-    const view = (evidence: AttemptView[]) => ({ id: I, keyPoints: [point(K1, [a], evidence.filter((e) => e.question === a.id)), point(K2, [b], evidence.filter((e) => e.question === b.id))] });
+    const view = (evidence: AttemptView[]) => ({
+      id: I,
+      keyPoints: [
+        point(
+          K1,
+          [a],
+          evidence.filter((e) => e.question === a.id),
+        ),
+        point(
+          K2,
+          [b],
+          evidence.filter((e) => e.question === b.id),
+        ),
+      ],
+    });
     const ids = (...e: AttemptView[]): EventId[] => e.map((x) => x.id);
     expect(runResult(view([right, wrong]), learning("holding"), ids(right, wrong))).toEqual({ result: "passed" });
     expect(runResult(view([right, wrong]), learning("mastered"), ids(right, wrong))).toEqual({ result: "passed" });
     expect(runResult(view([right, waiting]), learning("learned"), ids(right, waiting))).toEqual({ result: "reading" });
-    expect(runResult(view([right, wrong]), learning("learned"), ids(right, wrong))).toEqual({ result: "missed", missed: K2 });
+    expect(runResult(view([right, wrong]), learning("learned"), ids(right, wrong))).toEqual({
+      result: "missed",
+      missed: K2,
+    });
     // Missed with nothing marked wrong (no outcome yet): the first key point.
     expect(runResult(view([]), learning("learning"), [])).toEqual({ result: "missed", missed: K1 });
   });

@@ -15,7 +15,9 @@ declare global {
 
 test("the diagnostics page lists the four providers' states and gets a reply through the port", async () => {
   const scratch = await scratchDir("jukpo-e2e-fake-");
-  const { app, close } = await launch({ env: { ...(await fakeEnvironment(scratch, "signed-in-claude")), JUKPO_DIAGNOSTICS: "1" } });
+  const { app, close } = await launch({
+    env: { ...(await fakeEnvironment(scratch, "signed-in-claude")), JUKPO_DIAGNOSTICS: "1" },
+  });
   try {
     const win = await app.firstWindow();
     const providers = win.getByTestId("providers").locator("li");
@@ -42,13 +44,19 @@ test("the diagnostics page lists the four providers' states and gets a reply thr
     const seen = await win.evaluate(async () => {
       await window.jukpo.models.setProvider("openai", { baseUrl: "http://127.0.0.1:9/v1", apiKey: "sk-e2e-secret" });
       const list = await window.jukpo.models.providers();
-      const files = await Promise.all(["secrets.json", "settings.json"].map((f) => window.jukpo.device.readText(f).catch((e: Error) => e.message)));
+      const files = await Promise.all(
+        ["secrets.json", "settings.json"].map((f) => window.jukpo.device.readText(f).catch((e: Error) => e.message)),
+      );
       return JSON.stringify({ list, files });
     });
     expect(seen).not.toContain("sk-e2e-secret");
     expect(seen).toContain('"hasKey":true');
     // Bad arguments never reach the adapter.
-    const bad = await win.evaluate(() => (window.jukpo.models.setProvider as (a: unknown, b: unknown) => Promise<unknown>)("claude", { command: "rm -rf" }).catch((e: Error) => e.message));
+    const bad = await win.evaluate(() =>
+      (window.jukpo.models.setProvider as (a: unknown, b: unknown) => Promise<unknown>)("claude", {
+        command: "rm -rf",
+      }).catch((e: Error) => e.message),
+    );
     expect(bad).toContain("must be an enabled flag");
   } finally {
     await close();

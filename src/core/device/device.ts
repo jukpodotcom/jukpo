@@ -53,8 +53,12 @@ function parse(text: string | null): DeviceFile | null {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
     const o = raw as Record<string, unknown>;
     const lw = o["lastWritten"];
-    const hlcOk = lw === undefined || (Array.isArray(lw) && lw.length === 2 && lw.every((n) => Number.isSafeInteger(n) && (n as number) >= 0));
-    return isId("d", o["id"]) && typeof o["created"] === "number" && typeof o["machine"] === "string" && hlcOk ? (o as DeviceFile) : null;
+    const hlcOk =
+      lw === undefined ||
+      (Array.isArray(lw) && lw.length === 2 && lw.every((n) => Number.isSafeInteger(n) && (n as number) >= 0));
+    return isId("d", o["id"]) && typeof o["created"] === "number" && typeof o["machine"] === "string" && hlcOk
+      ? (o as DeviceFile)
+      : null;
   } catch {
     return null;
   }
@@ -128,7 +132,12 @@ export class Identity {
    */
   async willWrite(h: Hlc, ids: readonly EventId[]): Promise<boolean> {
     const onDisk = parse(await this.port.device.readText(FILE));
-    if (onDisk && onDisk.id === this.file.id && onDisk.lastWritten && (this.lastWritten === null || compareHlc(onDisk.lastWritten, this.lastWritten) > 0)) {
+    if (
+      onDisk &&
+      onDisk.id === this.file.id &&
+      onDisk.lastWritten &&
+      (this.lastWritten === null || compareHlc(onDisk.lastWritten, this.lastWritten) > 0)
+    ) {
       this.cloned = true;
       await this.ensure();
       return false;

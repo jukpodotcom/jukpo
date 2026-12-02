@@ -10,10 +10,22 @@ import { createTeaching, type LessonPreview } from ".";
 import { lessonReply } from "./fixtures";
 
 const points = [1, 2, 3].map((n) => ({ id: tid("k", n), text: `Key point ${n}` }));
-const input = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "Idea", kind: "concept" as const, afterThis: "Do it." }, points };
+const input = {
+  space: { title: "S", kind: "knowledge" as const },
+  idea: { title: "Idea", kind: "concept" as const, afterThis: "Do it." },
+  points,
+};
 /** A reply in pieces of `size` characters, as a model streams it. */
-const pieces = (text: string, size: number): string[] => Array.from({ length: Math.ceil(text.length / size) }, (_, i) => text.slice(i * size, (i + 1) * size));
-const writing = (preview: LessonPreview): LessonState => ({ phase: "writing", step: "lesson", preview, status: null, checking: false, error: null });
+const pieces = (text: string, size: number): string[] =>
+  Array.from({ length: Math.ceil(text.length / size) }, (_, i) => text.slice(i * size, (i + 1) * size));
+const writing = (preview: LessonPreview): LessonState => ({
+  phase: "writing",
+  step: "lesson",
+  preview,
+  status: null,
+  checking: false,
+  error: null,
+});
 const key = (p: CallProgress | null) => (p === null ? "none" : `${p.done} of ${p.of}`);
 
 async function world() {
@@ -53,7 +65,14 @@ describe("a lesson call's progress in the model work feed", () => {
   it("is null for every other task", async () => {
     const w = await world();
     w.port.models.script = () => pieces('{"ok": true}', 3);
-    await w.teaching.check({ idea: { title: "Idea", kind: "concept" }, points: points.map((p) => ({ id: p.id, text: p.text })), lesson: "A lesson." }, { provider: "claude-code", model: "sonnet" }).result;
+    await w.teaching.check(
+      {
+        idea: { title: "Idea", kind: "concept" },
+        points: points.map((p) => ({ id: p.id, text: p.text })),
+        lesson: "A lesson.",
+      },
+      { provider: "claude-code", model: "sonnet" },
+    ).result;
     expect(w.seen.get("idea.check")).toEqual(["none"]);
   });
 });

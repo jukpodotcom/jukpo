@@ -8,7 +8,19 @@ import type { ReactNode } from "react";
 import { Button } from "../../../components/Button";
 import { Tooltip } from "../../../components/Tooltip";
 
-export function Banner({ height, expandLabel, onExpand, expanded, children }: { height: number; expandLabel: string; onExpand(): void; /** Showing the full view: the button moves to the bottom right, out of the way of the view's own controls. */ expanded?: boolean; children: ReactNode }) {
+export function Banner({
+  height,
+  expandLabel,
+  onExpand,
+  expanded,
+  children,
+}: {
+  height: number;
+  expandLabel: string;
+  onExpand(): void;
+  /** Showing the full view: the button moves to the bottom right, out of the way of the view's own controls. */ expanded?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="relative overflow-hidden rounded-panel border border-line bg-canvas" style={{ height }}>
       {children}

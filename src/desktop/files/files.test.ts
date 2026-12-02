@@ -99,7 +99,8 @@ describe("desktop files", () => {
     expect((await files.list("")).map((e) => e.name)).toEqual(["a.txt"]);
     await expect(files.readText(".tmp/x")).rejects.toThrow(/^RESERVED:/);
     // A file system that ignores case reads ".TMP" as ".tmp", so the port cannot name it in any case.
-    for (const odd of [".TMP/x", ".Tmp", "./.tmP/y"]) await expect(files.writeText(odd, "x"), odd).rejects.toThrow(/^RESERVED:/);
+    for (const odd of [".TMP/x", ".Tmp", "./.tmP/y"])
+      await expect(files.writeText(odd, "x"), odd).rejects.toThrow(/^RESERVED:/);
     await writeFile(join(dir, ".tmp", "stale.tmp"), "half");
     await clearTemp(dir);
     expect(await readdir(dir)).toEqual(["a.txt"]);
@@ -206,12 +207,28 @@ describe.skipIf(!canLink)("a symlink under the root, wherever it leads", () => {
     await writeFile(join(dir, `spaces/${S}/notes/space.md`), "# T\n");
     await symlink(join(dir, `spaces/${S}`), join(dir, "spaces/s_000000000002"));
     await symlink(join(dir, "erased"), join(dir, "inbox"));
-    const notes = (await record.stat(`spaces/${S}/notes/space.md`).catch(() => null)) ?? { kind: "file" as const, size: 4, modified: 0 };
+    const notes = (await record.stat(`spaces/${S}/notes/space.md`).catch(() => null)) ?? {
+      kind: "file" as const,
+      size: 4,
+      modified: 0,
+    };
     const calls: [string, () => Promise<unknown>][] = [
-      ["append into an erased Space", () => record.appendText("spaces/s_000000000002/log/d_000000000001/2026-11.jsonl", "x\n")],
-      ["write absent into an erased Space", () => record.writeText("spaces/s_000000000002/notes/other.md", "x", "absent")],
-      ["write over a version in an erased Space", () => record.writeText("spaces/s_000000000002/notes/space.md", "x", { ...notes, hash: hashText("# T\n") })],
-      ["write a marker", () => record.writeText("inbox/s_000000000003.json", '{"format":1,"space":"s_000000000003"}\n', "absent")],
+      [
+        "append into an erased Space",
+        () => record.appendText("spaces/s_000000000002/log/d_000000000001/2026-11.jsonl", "x\n"),
+      ],
+      [
+        "write absent into an erased Space",
+        () => record.writeText("spaces/s_000000000002/notes/other.md", "x", "absent"),
+      ],
+      [
+        "write over a version in an erased Space",
+        () => record.writeText("spaces/s_000000000002/notes/space.md", "x", { ...notes, hash: hashText("# T\n") }),
+      ],
+      [
+        "write a marker",
+        () => record.writeText("inbox/s_000000000003.json", '{"format":1,"space":"s_000000000003"}\n', "absent"),
+      ],
       ["read through a link", () => record.readText("spaces/s_000000000002/notes/space.md")],
       ["erase through a link", () => record.eraseSpace("s_000000000002")],
     ];
@@ -265,7 +282,9 @@ describe("the record's files", () => {
   });
 
   it("two writes of an absent file at once: one wins, the other is refused", async () => {
-    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => record.writeText("n.md", `text ${i}`, "absent")));
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => record.writeText("n.md", `text ${i}`, "absent")),
+    );
     expect(results.filter(Boolean)).toHaveLength(1);
     const won = results.findIndex(Boolean);
     expect(await record.readText("n.md")).toBe(`text ${won}`);
@@ -331,14 +350,22 @@ describe("the record's files", () => {
   });
 
   it("refuses paths that leave the root, as any path not spelt as a record path, and has no remove or exists to call (only the erasure of a Space, by id)", async () => {
-    for (const odd of ["../x", "/etc/x", "a/../../x"]) await expect(record.writeText(odd, "", "absent")).rejects.toThrow(/^UNSAFE:/);
+    for (const odd of ["../x", "/etc/x", "a/../../x"])
+      await expect(record.writeText(odd, "", "absent")).rejects.toThrow(/^UNSAFE:/);
     for (const odd of ["../x", "a\\..\\..\\x"]) await expect(record.readText(odd)).rejects.toThrow(/^UNSAFE:/);
     expect(Object.keys(record).sort()).toEqual(["appendText", "eraseSpace", "list", "readText", "stat", "writeText"]);
   });
 
   it("a record that must not open refuses every call with its code, and no path", async () => {
     const refused = refusingRecordFiles("RECORD_MISSING", "the folder chosen for the record is missing");
-    for (const call of [() => refused.readText("a"), () => refused.list(""), () => refused.stat("a"), () => refused.appendText("a", "x"), () => refused.writeText("a", "x", "absent"), () => refused.eraseSpace("s_000000000001")]) {
+    for (const call of [
+      () => refused.readText("a"),
+      () => refused.list(""),
+      () => refused.stat("a"),
+      () => refused.appendText("a", "x"),
+      () => refused.writeText("a", "x", "absent"),
+      () => refused.eraseSpace("s_000000000001"),
+    ]) {
       await expect(call()).rejects.toThrow(/^RECORD_MISSING:/);
     }
   });
@@ -346,11 +373,26 @@ describe("the record's files", () => {
 
 describe("erasing a Space from the record", () => {
   const S = "s_000000000001";
-  const line = (kind: string, h: number) => JSON.stringify({ id: `e_00000000000${h}`, kind, v: 1, h: [h, 0], dev: "d_000000000001", at: h, tz: 0, map: true, space: S, ...(kind === "space.create" ? { title: "T" } : {}) });
+  const line = (kind: string, h: number) =>
+    JSON.stringify({
+      id: `e_00000000000${h}`,
+      kind,
+      v: 1,
+      h: [h, 0],
+      dev: "d_000000000001",
+      at: h,
+      tz: 0,
+      map: true,
+      space: S,
+      ...(kind === "space.create" ? { title: "T" } : {}),
+    });
   const seed = async (kinds: string[]) => {
     await mkdir(join(dir, `spaces/${S}/log/d_000000000001`), { recursive: true });
     await mkdir(join(dir, `spaces/${S}/notes`), { recursive: true });
-    await writeFile(join(dir, `spaces/${S}/log/d_000000000001/2026-11.jsonl`), `${kinds.map((k, i) => line(k, i + 1)).join("\n")}\n`);
+    await writeFile(
+      join(dir, `spaces/${S}/log/d_000000000001/2026-11.jsonl`),
+      `${kinds.map((k, i) => line(k, i + 1)).join("\n")}\n`,
+    );
     await writeFile(join(dir, `spaces/${S}/notes/space.md`), "# T\n");
     await mkdir(join(dir, "spaces/s_000000000002"), { recursive: true });
     await writeFile(join(dir, "spaces/s_000000000002/keep.md"), "kept");
@@ -360,7 +402,8 @@ describe("erasing a Space from the record", () => {
     const record = createRecordFiles(dir);
     await seed(["space.create"]);
     await expect(record.eraseSpace(S)).rejects.toThrow(/^NOT_ARCHIVED: eraseSpace s_000000000001$/);
-    for (const bad of ["..", `../${S}`, `spaces/${S}`, "/etc"]) await expect(record.eraseSpace(bad)).rejects.toThrow(/^INVALID: eraseSpace \(not a Space id\)$/);
+    for (const bad of ["..", `../${S}`, `spaces/${S}`, "/etc"])
+      await expect(record.eraseSpace(bad)).rejects.toThrow(/^INVALID: eraseSpace \(not a Space id\)$/);
     expect(await readdir(join(dir, `spaces/${S}/notes`))).toEqual(["space.md"]);
     expect(await readdir(dir)).not.toContain("erased");
   });
@@ -372,7 +415,9 @@ describe("erasing a Space from the record", () => {
     expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
     expect(await readFile(join(dir, "spaces/s_000000000002/keep.md"), "utf8")).toBe("kept");
     expect(await readFile(join(dir, `erased/${S}.json`), "utf8")).toBe(`{"format":1,"space":"${S}"}\n`);
-    await expect(record.appendText(`spaces/${S}/log/d_000000000001/2026-11.jsonl`, "x\n")).rejects.toThrow(/^ERASED: appendText/);
+    await expect(record.appendText(`spaces/${S}/log/d_000000000001/2026-11.jsonl`, "x\n")).rejects.toThrow(
+      /^ERASED: appendText/,
+    );
     await expect(record.writeText(`spaces/${S}/notes/space.md`, "x", "absent")).rejects.toThrow(/^ERASED: writeText/);
     await expect(record.writeText(`erased/s_000000000002.json`, "x", "absent")).rejects.toThrow(/^DENIED: writeText/);
     expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
@@ -385,7 +430,10 @@ describe("erasing a Space from the record", () => {
   it("errors name no absolute path", async () => {
     const record = createRecordFiles(dir);
     await seed(["space.create"]);
-    const message = await record.eraseSpace(S).then(() => "", (e: Error) => e.message);
+    const message = await record.eraseSpace(S).then(
+      () => "",
+      (e: Error) => e.message,
+    );
     expect(message).not.toContain(dir);
   });
 
@@ -395,8 +443,14 @@ describe("erasing a Space from the record", () => {
     await record.eraseSpace(S);
     const live = "s_000000000002";
     // On POSIX a backslash is part of a name, not a separator, so the file system resolves the ".." after it differently.
-    for (const odd of [`erased/a\\..\\../../erased/${live}.json`, "erased/a\\..\\../b", `spaces/a\\..\\../../spaces/${S}/log/d_000000000001/2026-11.jsonl`]) {
-      await expect(record.writeText(odd, `{"format":1,"space":"${live}"}\n`, "absent"), odd).rejects.toThrow(/^UNSAFE: writeText/);
+    for (const odd of [
+      `erased/a\\..\\../../erased/${live}.json`,
+      "erased/a\\..\\../b",
+      `spaces/a\\..\\../../spaces/${S}/log/d_000000000001/2026-11.jsonl`,
+    ]) {
+      await expect(record.writeText(odd, `{"format":1,"space":"${live}"}\n`, "absent"), odd).rejects.toThrow(
+        /^UNSAFE: writeText/,
+      );
       await expect(record.appendText(odd, "x\n"), odd).rejects.toThrow(/^UNSAFE: appendText/);
     }
     expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);

@@ -34,8 +34,18 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
         const state = m?.verdict === "right" ? "right" : "wrong";
         return (
           <li key={l.id} className={optionClass(state)}>
-            <OptionContent state={state} indicator={null} tag={ANSWERED.yourPair} feedback={state === "wrong" && m?.partner ? ANSWERED.goesWith(text(m.partner)) : null}>
-              <Line text={leftText(question, l.text)} /> <span aria-hidden className="text-faint">{"\u2192"}</span><span className="sr-only">, paired with</span> {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "\u2014"}
+            <OptionContent
+              state={state}
+              indicator={null}
+              tag={ANSWERED.yourPair}
+              feedback={state === "wrong" && m?.partner ? ANSWERED.goesWith(text(m.partner)) : null}
+            >
+              <Line text={leftText(question, l.text)} />{" "}
+              <span aria-hidden className="text-faint">
+                {"\u2192"}
+              </span>
+              <span className="sr-only">, paired with</span>{" "}
+              {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "\u2014"}
             </OptionContent>
           </li>
         );
@@ -52,7 +62,13 @@ function Asking({ question, layout, value, onChange }: TapProps) {
   const leftOf = (rightId: OptionId) => left.find((l) => partnerOf(l.id) === rightId)?.id ?? null;
   const text = (id: OptionId | null) => [...left, ...right].find((o) => o.id === id)?.text ?? "";
   const set = (pairs: ReadonlyMap<OptionId, OptionId>) => onChange(left.map((l) => pairs.get(l.id) ?? null));
-  const pairs = () => new Map(left.flatMap((l) => { const r = partnerOf(l.id); return r ? [[l.id, r] as const] : []; }));
+  const pairs = () =>
+    new Map(
+      left.flatMap((l) => {
+        const r = partnerOf(l.id);
+        return r ? [[l.id, r] as const] : [];
+      }),
+    );
 
   const pickLeft = (id: OptionId) => {
     if (partnerOf(id)) {
@@ -78,7 +94,14 @@ function Asking({ question, layout, value, onChange }: TapProps) {
     setHeld(null);
   };
 
-  const item = (id: OptionId, label: string, n: number | null, partner: string, active: boolean, onClick: () => void) => (
+  const item = (
+    id: OptionId,
+    label: string,
+    n: number | null,
+    partner: string,
+    active: boolean,
+    onClick: () => void,
+  ) => (
     <li key={id}>
       <button
         type="button"
@@ -87,8 +110,18 @@ function Asking({ question, layout, value, onChange }: TapProps) {
         onClick={onClick}
         className={cx(optionClass(active || n !== null ? "picked" : "idle"), "items-center")}
       >
-        <span aria-hidden className={cx("inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border text-eyebrow tabular-nums", n !== null ? "border-ring text-ink" : "border-transparent")}>{n}</span>
-        <span className="min-w-0 flex-1"><Line text={label} /></span>
+        <span
+          aria-hidden
+          className={cx(
+            "inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border text-eyebrow tabular-nums",
+            n !== null ? "border-ring text-ink" : "border-transparent",
+          )}
+        >
+          {n}
+        </span>
+        <span className="min-w-0 flex-1">
+          <Line text={label} />
+        </span>
       </button>
     </li>
   );
@@ -96,12 +129,23 @@ function Asking({ question, layout, value, onChange }: TapProps) {
   return (
     <div role="group" aria-label={question.prompt} className="grid grid-cols-2 gap-x-6 gap-y-2">
       <ul aria-label={question.shape === "label" ? "Blanks" : "Left"} className="flex flex-col gap-2">
-        {left.map((l, i) => item(l.id, leftText(question, l.text), partnerOf(l.id) ? i + 1 : null, text(partnerOf(l.id)), held === l.id, () => pickLeft(l.id)))}
+        {left.map((l, i) =>
+          item(
+            l.id,
+            leftText(question, l.text),
+            partnerOf(l.id) ? i + 1 : null,
+            text(partnerOf(l.id)),
+            held === l.id,
+            () => pickLeft(l.id),
+          ),
+        )}
       </ul>
       <ul aria-label={question.shape === "label" ? "Word bank" : "Right"} className="flex flex-col gap-2">
         {right.map((r) => {
           const owner = leftOf(r.id);
-          return item(r.id, r.text, owner ? left.findIndex((l) => l.id === owner) + 1 : null, text(owner), false, () => pickRight(r.id));
+          return item(r.id, r.text, owner ? left.findIndex((l) => l.id === owner) + 1 : null, text(owner), false, () =>
+            pickRight(r.id),
+          );
         })}
       </ul>
     </div>

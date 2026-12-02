@@ -24,7 +24,11 @@ const DELAYS = Array.from({ length: 9 }, (_, i) => ((i % 3) + Math.abs(Math.floo
 /** The grid, 15 px square, centred in the 14 px box the old spinner took so lines keep their place. */
 export function WorkMark({ className }: { className?: string }) {
   return (
-    <span aria-hidden data-testid="work-mark" className={cx("inline-flex size-3.5 shrink-0 items-center justify-center", className)}>
+    <span
+      aria-hidden
+      data-testid="work-mark"
+      className={cx("inline-flex size-3.5 shrink-0 items-center justify-center", className)}
+    >
       <span className="work-mark">
         {DELAYS.map((d, i) => (
           <span key={i} style={{ animationDelay: `${d}ms` }} />

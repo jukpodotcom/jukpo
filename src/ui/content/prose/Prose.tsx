@@ -36,7 +36,12 @@ export interface ProseMark {
 }
 
 /** How the highlights fall in one text: its leaves, which leaf each text node is, and each leaf's marked pieces. Null for a line, which is never highlighted. */
-type Drawing = { readonly leaves: readonly string[]; readonly at: ReadonlyMap<Inline, number>; readonly pieces: readonly (readonly Piece[])[]; readonly noted: ReadonlySet<string> } | null;
+type Drawing = {
+  readonly leaves: readonly string[];
+  readonly at: ReadonlyMap<Inline, number>;
+  readonly pieces: readonly (readonly Piece[])[];
+  readonly noted: ReadonlySet<string>;
+} | null;
 
 /** The text's leaves in reading order (each text and inline code node), a space for each break between blocks, and a stand-in for each formula. */
 function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, number> } {
@@ -74,7 +79,10 @@ function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, n
   return { leaves, at };
 }
 
-function drawing(tree: readonly Block[], marks: readonly ProseMark[]): { drawing: NonNullable<Drawing>; missing: string[] } {
+function drawing(
+  tree: readonly Block[],
+  marks: readonly ProseMark[],
+): { drawing: NonNullable<Drawing>; missing: string[] } {
   const { leaves, at } = leavesOf(tree);
   const { pieces, missing } = placeQuotes(leaves, marks);
   return { drawing: { leaves, at, pieces, noted: new Set(marks.filter((m) => m.noted).map((m) => m.id)) }, missing };
@@ -97,12 +105,28 @@ function marked(node: Inline, text: string, d: Drawing, key: string): ReactNode 
     const noted = d!.noted.has(id);
     out.push(
       // One highlight in several pieces reads as one: only its ends are rounded.
-      <mark key={`${key}-${from}`} data-testid="highlight" {...highlightPiece(id, first, noted)} className={`cursor-pointer bg-amber/25 text-ink hover:bg-amber/40 focus-visible:outline-2 focus-visible:outline-ring data-[active]:bg-amber/45 ${first ? "rounded-l-chip" : ""} ${end ? "rounded-r-chip" : ""}`}>
+      <mark
+        key={`${key}-${from}`}
+        data-testid="highlight"
+        {...highlightPiece(id, first, noted)}
+        className={`cursor-pointer bg-amber/25 text-ink hover:bg-amber/40 focus-visible:outline-2 focus-visible:outline-ring data-[active]:bg-amber/45 ${first ? "rounded-l-chip" : ""} ${end ? "rounded-r-chip" : ""}`}
+      >
         {text.slice(from, to)}
       </mark>,
     );
     // Words beside it: a small sign after its last piece, which offers the highlight too.
-    if (end && noted) out.push(<span key={`${key}-${from}-n`} data-testid="note-sign" {...highlightPiece(id, false, false)} aria-hidden className="mx-0.5 inline-flex cursor-pointer align-super text-amber"><StickyNote className="size-3" /></span>);
+    if (end && noted)
+      out.push(
+        <span
+          key={`${key}-${from}-n`}
+          data-testid="note-sign"
+          {...highlightPiece(id, false, false)}
+          aria-hidden
+          className="mx-0.5 inline-flex cursor-pointer align-super text-amber"
+        >
+          <StickyNote className="size-3" />
+        </span>,
+      );
     last = to;
   }
   if (last < text.length) out.push(text.slice(last));
@@ -113,13 +137,38 @@ function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] 
   return nodes.map((n, i) => {
     const k = `${key}.${i}`;
     switch (n.t) {
-      case "text": return d ? <span key={k} {...leafAt(d.at.get(n)!)}>{marked(n, n.v, d, k)}</span> : <Fragment key={k}>{n.v}</Fragment>;
-      case "code": return <code key={k} {...(d ? leafAt(d.at.get(n)!) : {})} className="rounded-chip bg-hover px-1 font-mono text-small">{marked(n, n.v, d, k)}</code>;
-      case "math": return <Maths key={k} tex={n.tex} display={false} />;
-      case "br": return <br key={k} />;
-      case "strong": return <strong key={k}>{inline(n.c, d, k)}</strong>;
-      case "em": return <em key={k}>{inline(n.c, d, k)}</em>;
-      case "del": return <del key={k} className="text-soft">{inline(n.c, d, k)}</del>;
+      case "text":
+        return d ? (
+          <span key={k} {...leafAt(d.at.get(n)!)}>
+            {marked(n, n.v, d, k)}
+          </span>
+        ) : (
+          <Fragment key={k}>{n.v}</Fragment>
+        );
+      case "code":
+        return (
+          <code
+            key={k}
+            {...(d ? leafAt(d.at.get(n)!) : {})}
+            className="rounded-chip bg-hover px-1 font-mono text-small"
+          >
+            {marked(n, n.v, d, k)}
+          </code>
+        );
+      case "math":
+        return <Maths key={k} tex={n.tex} display={false} />;
+      case "br":
+        return <br key={k} />;
+      case "strong":
+        return <strong key={k}>{inline(n.c, d, k)}</strong>;
+      case "em":
+        return <em key={k}>{inline(n.c, d, k)}</em>;
+      case "del":
+        return (
+          <del key={k} className="text-soft">
+            {inline(n.c, d, k)}
+          </del>
+        );
     }
   });
 }
@@ -140,7 +189,12 @@ function Maths({ tex, display }: { tex: string; display: boolean }) {
   // KaTeX writes into `el`, which React never gives children, so what it draws and what React keeps do not meet. It is
   // made anew for each source, so an old drawing cannot outlive its formula.
   return (
-    <span data-testid={display ? "math-block" : "math"} data-drawn={drawn} data-tex={tex} className={display ? "block overflow-x-auto py-1 text-center" : "inline-block max-w-full align-middle"}>
+    <span
+      data-testid={display ? "math-block" : "math"}
+      data-drawn={drawn}
+      data-tex={tex}
+      className={display ? "block overflow-x-auto py-1 text-center" : "inline-block max-w-full align-middle"}
+    >
       {!drawn && <span className="font-mono text-small text-soft">{display ? tex : `$${tex}$`}</span>}
       <span key={tex} ref={el} className={drawn ? undefined : "hidden"} />
     </span>
@@ -149,17 +203,41 @@ function Maths({ tex, display }: { tex: string; display: boolean }) {
 
 /** A code block: plain at once, coloured when its language's highlighter arrives. */
 function Code({ lang, code }: { lang: string; code: string }) {
-  const runs = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)), [], { key: `${lang}\n${code}` })[0];
+  const runs = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)), [], {
+    key: `${lang}\n${code}`,
+  })[0];
   return (
-    <pre data-testid="code-block" data-lang={lang} tabIndex={0} aria-label={lang === "" ? "Code" : `Code, ${lang}`} className="overflow-x-auto rounded-row border border-line bg-recessed p-3 font-mono text-small leading-[1.5]">
-      <code>{runs ? runs.map((r, i) => (r.cls === "" ? r.text : <span key={i} className={r.cls}>{r.text}</span>)) : code}</code>
+    <pre
+      data-testid="code-block"
+      data-lang={lang}
+      tabIndex={0}
+      aria-label={lang === "" ? "Code" : `Code, ${lang}`}
+      className="overflow-x-auto rounded-row border border-line bg-recessed p-3 font-mono text-small leading-[1.5]"
+    >
+      <code>
+        {runs
+          ? runs.map((r, i) =>
+              r.cls === "" ? (
+                r.text
+              ) : (
+                <span key={i} className={r.cls}>
+                  {r.text}
+                </span>
+              ),
+            )
+          : code}
+      </code>
     </pre>
   );
 }
 
 /** A diagram: drawn when Mermaid arrives and the source is good; otherwise its source, with a quiet word. Its caption (what to notice) sits under it, small and muted, whichever is shown. */
 function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
-  const under = caption ? <figcaption data-testid="diagram-caption" className="text-small text-faint">{caption}</figcaption> : null;
+  const under = caption ? (
+    <figcaption data-testid="diagram-caption" className="text-small text-faint">
+      {caption}
+    </figcaption>
+  ) : null;
   return (
     <figure className="flex flex-col gap-1.5">
       <Drawn source={source} />
@@ -172,7 +250,13 @@ function Drawn({ source }: { source: string }) {
   // A picture is shown only for the source it was drawn for: a new source shows loading, never the last one's picture; a new theme redraws behind the one shown.
   const theme = useTheme();
   const [state] = useAsync<{ svg: string } | "failed">(
-    () => import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => ({ svg }), () => "failed"),
+    () =>
+      import("./diagram")
+        .then((d) => d.drawDiagram(source))
+        .then(
+          (svg) => ({ svg }),
+          () => "failed",
+        ),
     [theme],
     { key: source },
   );
@@ -184,9 +268,16 @@ function Drawn({ source }: { source: string }) {
       </div>
     );
   }
-  if (state === null) return <div data-testid="diagram-loading" aria-busy className="h-16 rounded-row border border-line bg-recessed" />;
+  if (state === null)
+    return <div data-testid="diagram-loading" aria-busy className="h-16 rounded-row border border-line bg-recessed" />;
   return (
-    <div data-testid="diagram" role="img" aria-label={`Diagram. ${source}`} className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: state.svg }} />
+    <div
+      data-testid="diagram"
+      role="img"
+      aria-label={`Diagram. ${source}`}
+      className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+      dangerouslySetInnerHTML={{ __html: state.svg }}
+    />
   );
 }
 
@@ -207,31 +298,90 @@ function blocks(list: readonly Block[], marks: Drawing, key: string, tight = fal
   return list.map((b, i) => {
     const k = `${key}.${i}`;
     switch (b.t) {
-      case "p": return tight ? <span key={k}>{inline(b.c, marks, k)}</span> : <p key={k}>{inline(b.c, marks, k)}</p>;
-      case "h": return <h3 key={k} className={b.level === 3 ? "text-heading font-semibold text-ink [&:not(:first-child)]:mt-2" : "mt-1 text-body font-semibold text-soft"}>{inline(b.c, marks, k)}</h3>;
-      case "ul": return <ul key={k} className="flex list-disc flex-col gap-1 pl-5">{b.items.map((it, n) => <li key={n}>{blocks(it, marks, `${k}.${n}`, it.length === 1)}</li>)}</ul>;
-      case "ol": return <ol key={k} start={b.start} className="flex list-decimal flex-col gap-1 pl-5">{b.items.map((it, n) => <li key={n}>{blocks(it, marks, `${k}.${n}`, it.length === 1)}</li>)}</ol>;
-      case "quote": return <blockquote key={k} className="flex flex-col gap-2 border-l-2 border-line pl-3 text-soft">{blocks(b.c, marks, k)}</blockquote>;
+      case "p":
+        return tight ? <span key={k}>{inline(b.c, marks, k)}</span> : <p key={k}>{inline(b.c, marks, k)}</p>;
+      case "h":
+        return (
+          <h3
+            key={k}
+            className={
+              b.level === 3
+                ? "text-heading font-semibold text-ink [&:not(:first-child)]:mt-2"
+                : "mt-1 text-body font-semibold text-soft"
+            }
+          >
+            {inline(b.c, marks, k)}
+          </h3>
+        );
+      case "ul":
+        return (
+          <ul key={k} className="flex list-disc flex-col gap-1 pl-5">
+            {b.items.map((it, n) => (
+              <li key={n}>{blocks(it, marks, `${k}.${n}`, it.length === 1)}</li>
+            ))}
+          </ul>
+        );
+      case "ol":
+        return (
+          <ol key={k} start={b.start} className="flex list-decimal flex-col gap-1 pl-5">
+            {b.items.map((it, n) => (
+              <li key={n}>{blocks(it, marks, `${k}.${n}`, it.length === 1)}</li>
+            ))}
+          </ol>
+        );
+      case "quote":
+        return (
+          <blockquote key={k} className="flex flex-col gap-2 border-l-2 border-line pl-3 text-soft">
+            {blocks(b.c, marks, k)}
+          </blockquote>
+        );
       case "table":
         return (
           <div key={k} className="max-w-full overflow-x-auto rounded-row border border-line">
             <table className="w-full border-collapse text-small">
-              <thead className="bg-recessed"><tr>{b.head.map((c, n) => <th key={n} scope="col" className="border-b border-line px-2.5 py-1.5 text-left font-semibold">{inline(c, marks, `${k}.h${n}`)}</th>)}</tr></thead>
-              <tbody>{b.rows.map((r, n) => <tr key={n} className="border-t border-line first:border-t-0">{r.map((c, m) => <td key={m} className="px-2.5 py-1.5 align-top">{inline(c, marks, `${k}.${n}.${m}`)}</td>)}</tr>)}</tbody>
+              <thead className="bg-recessed">
+                <tr>
+                  {b.head.map((c, n) => (
+                    <th key={n} scope="col" className="border-b border-line px-2.5 py-1.5 text-left font-semibold">
+                      {inline(c, marks, `${k}.h${n}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((r, n) => (
+                  <tr key={n} className="border-t border-line first:border-t-0">
+                    {r.map((c, m) => (
+                      <td key={m} className="px-2.5 py-1.5 align-top">
+                        {inline(c, marks, `${k}.${n}.${m}`)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         );
-      case "code": return <Code key={k} lang={b.lang} code={b.v} />;
-      case "diagram": return <Diagram key={k} source={b.v} caption={b.caption ? inline(b.caption, marks, `${k}.c`) : undefined} />;
+      case "code":
+        return <Code key={k} lang={b.lang} code={b.v} />;
+      case "diagram":
+        return <Diagram key={k} source={b.v} caption={b.caption ? inline(b.caption, marks, `${k}.c`) : undefined} />;
       case "key":
         return (
-          <aside key={k} data-testid="key-idea" aria-label="Key idea" className="flex flex-col gap-1 rounded-row border border-line bg-recessed px-3.5 py-2.5">
+          <aside
+            key={k}
+            data-testid="key-idea"
+            aria-label="Key idea"
+            className="flex flex-col gap-1 rounded-row border border-line bg-recessed px-3.5 py-2.5"
+          >
             <span className="text-eyebrow font-semibold uppercase text-faint">Key idea</span>
             <div className="flex flex-col gap-2 text-ink">{blocks(b.c, marks, k)}</div>
           </aside>
         );
-      case "mathblock": return <Maths key={k} tex={b.tex} display />;
-      case "hr": return <hr key={k} className="border-line" />;
+      case "mathblock":
+        return <Maths key={k} tex={b.tex} display />;
+      case "hr":
+        return <hr key={k} className="border-line" />;
     }
   });
 }
@@ -240,10 +390,29 @@ function blocks(list: readonly Block[], marks: Drawing, key: string, tight = fal
  * `marks` are passages the learner highlighted: shown marked where they sit in running text.
  * `lead` sets the text as an introduction: a size up and quieter (a lesson's opener read through).
  */
-export function Prose({ text, marks = NONE, lead = false }: { text: string; marks?: readonly ProseMark[]; lead?: boolean }) {
+export function Prose({
+  text,
+  marks = NONE,
+  lead = false,
+}: {
+  text: string;
+  marks?: readonly ProseMark[];
+  lead?: boolean;
+}) {
   const tree = parse(text);
   const d = drawing(tree, marks).drawing;
-  return <div {...readingOrder(d.leaves)} className={lead ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft" : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"}>{blocks(tree, d, "p")}</div>;
+  return (
+    <div
+      {...readingOrder(d.leaves)}
+      className={
+        lead
+          ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft"
+          : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"
+      }
+    >
+      {blocks(tree, d, "p")}
+    </div>
+  );
 }
 const NONE: readonly ProseMark[] = [];
 

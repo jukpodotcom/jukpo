@@ -11,7 +11,11 @@ describe("ids", () => {
   it("use all five bits of every byte and never the letters i, l, o, u", () => {
     const seen = new Set<string>();
     const walk = { bytes: (n: number) => Uint8Array.from({ length: n }, (_, i) => (seen.size + i) % 256) };
-    for (let i = 0; i < 40; i++) newId("k", walk).slice(2).split("").forEach((c) => seen.add(c));
+    for (let i = 0; i < 40; i++)
+      newId("k", walk)
+        .slice(2)
+        .split("")
+        .forEach((c) => seen.add(c));
     expect([...seen].some((c) => "ilou".includes(c))).toBe(false);
     expect(seen.size).toBe(32);
   });

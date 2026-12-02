@@ -32,7 +32,11 @@ function Updates() {
       <span data-testid="update-status" className="text-body text-soft">
         {line.text}
       </span>
-      {line.restartTo !== null && <Button variant="primary" onClick={() => void updates.restart()}>Restart to update</Button>}
+      {line.restartTo !== null && (
+        <Button variant="primary" onClick={() => void updates.restart()}>
+          Restart to update
+        </Button>
+      )}
       <Button disabled={line.checkDisabled !== null} title={line.checkDisabled ?? undefined} onClick={check}>
         Check for updates
       </Button>
@@ -54,7 +58,10 @@ export function About() {
       </SettingRow>
       <Updates />
       <SettingRow title="Licence" help="The code is open source under the MIT licence." />
-      <SettingRow title="The Jukpo name and logo" help="The Jukpo name, logo, wordmark and app icons are all rights reserved, and are not covered by the MIT licence." />
+      <SettingRow
+        title="The Jukpo name and logo"
+        help="The Jukpo name, logo, wordmark and app icons are all rights reserved, and are not covered by the MIT licence."
+      />
     </Card>
   );
 }

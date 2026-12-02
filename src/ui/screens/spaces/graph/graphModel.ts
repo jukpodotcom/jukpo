@@ -53,22 +53,56 @@ interface Group {
   readonly ideas: readonly { readonly idea: IdeaView; readonly words: string; readonly standing: Standing }[];
 }
 
-function graphOf(name: string, seed: string, groups: readonly Group[], stubs: (ids: ReadonlySet<string>) => Stub[], bridges: (ids: ReadonlySet<string>) => LayoutLink[]): GraphModel {
-  const nodes = groups.flatMap((g) => g.ideas.map(({ idea, words, standing }) => ({ id: idea.id as string, group: g.id, title: idea.title, text: `${idea.title} ${g.title} ${words}`, standing })));
+function graphOf(
+  name: string,
+  seed: string,
+  groups: readonly Group[],
+  stubs: (ids: ReadonlySet<string>) => Stub[],
+  bridges: (ids: ReadonlySet<string>) => LayoutLink[],
+): GraphModel {
+  const nodes = groups.flatMap((g) =>
+    g.ideas.map(({ idea, words, standing }) => ({
+      id: idea.id as string,
+      group: g.id,
+      title: idea.title,
+      text: `${idea.title} ${g.title} ${words}`,
+      standing,
+    })),
+  );
   const ids = new Set(nodes.map((n) => n.id));
   const links: LayoutLink[] = [];
-  for (const g of groups) for (const { idea } of g.ideas) for (const on of idea.buildsOn) if (ids.has(on)) links.push({ source: idea.id, target: on, kind: "builds" });
+  for (const g of groups)
+    for (const { idea } of g.ideas)
+      for (const on of idea.buildsOn) if (ids.has(on)) links.push({ source: idea.id, target: on, kind: "builds" });
   links.push(...bridges(ids));
-  return { name, seed, groups: groups.map((g) => ({ id: g.id, title: g.title, colour: g.colour })), nodes, links, stubs: stubs(ids) };
+  return {
+    name,
+    seed,
+    groups: groups.map((g) => ({ id: g.id, title: g.title, colour: g.colour })),
+    nodes,
+    links,
+    stubs: stubs(ids),
+  };
 }
 
 /** A Space's graph. `colour`: the CSS colour every mark is centred in (the Space's, on its banner); none by default, its areas not being told apart by colour. */
-export function spaceGraph({ state, learning, bridges }: Pick<SpaceView, "state" | "learning" | "bridges">, colour: string | null = null): GraphModel {
+export function spaceGraph(
+  { state, learning, bridges }: Pick<SpaceView, "state" | "learning" | "bridges">,
+  colour: string | null = null,
+): GraphModel {
   return graphOf(
     `Graph of ${state.title}`,
     state.id,
-    state.areas.map((a) => ({ id: a.id, title: a.title, colour, ideas: a.ideas.map((idea) => ({ idea, words: idea.afterThis, standing: standingFor(learning, idea.id) })) })),
-    (ids) => bridges.filter((b) => b.state !== "dismissed" && ids.has(b.mine)).map((b) => ({ id: b.id as string, idea: b.mine as string, label: b.other.spaceTitle, state: b.state })),
+    state.areas.map((a) => ({
+      id: a.id,
+      title: a.title,
+      colour,
+      ideas: a.ideas.map((idea) => ({ idea, words: idea.afterThis, standing: standingFor(learning, idea.id) })),
+    })),
+    (ids) =>
+      bridges
+        .filter((b) => b.state !== "dismissed" && ids.has(b.mine))
+        .map((b) => ({ id: b.id as string, idea: b.mine as string, label: b.other.spaceTitle, state: b.state })),
     () => [],
   );
 }
@@ -78,9 +112,19 @@ export function homeGraph(home: Pick<HomeView, "spaces" | "bridges">): GraphMode
   return graphOf(
     "All your Spaces",
     "home",
-    home.spaces.map((s) => ({ id: s.entry.id, title: s.entry.title, colour: colourVar(s.entry.colour), ideas: s.state.areas.flatMap((a) => a.ideas.map((idea) => ({ idea, words: a.title, standing: standingFor(s.learning, idea.id) }))) })),
+    home.spaces.map((s) => ({
+      id: s.entry.id,
+      title: s.entry.title,
+      colour: colourVar(s.entry.colour),
+      ideas: s.state.areas.flatMap((a) =>
+        a.ideas.map((idea) => ({ idea, words: a.title, standing: standingFor(s.learning, idea.id) })),
+      ),
+    })),
     () => [],
-    (ids) => home.bridges.filter((b) => b.state !== "dismissed" && ids.has(b.ends[0]) && ids.has(b.ends[1])).map((b) => ({ source: b.ends[0], target: b.ends[1], kind: "bridge" as const })),
+    (ids) =>
+      home.bridges
+        .filter((b) => b.state !== "dismissed" && ids.has(b.ends[0]) && ids.has(b.ends[1]))
+        .map((b) => ({ source: b.ends[0], target: b.ends[1], kind: "bridge" as const })),
   );
 }
 
@@ -89,10 +133,16 @@ export function homeGraph(home: Pick<HomeView, "spaces" | "bridges">): GraphMode
  * whatever objects carry it, so a screen that reads the Space again (a bridge kept, a rename elsewhere) does not lay it out
  * again, and the camera the learner set is not thrown away.
  */
-export const signatureOf = (model: GraphModel): string => JSON.stringify([model.groups.map((g) => g.id), model.nodes.map((n) => [n.id, n.group]), model.links.map((l) => [l.source, l.target, l.kind])]);
+export const signatureOf = (model: GraphModel): string =>
+  JSON.stringify([
+    model.groups.map((g) => g.id),
+    model.nodes.map((n) => [n.id, n.group]),
+    model.links.map((l) => [l.source, l.target, l.kind]),
+  ]);
 
 /** `aspect`: how much wider than tall it is shown. */
-export const layoutOf = (model: GraphModel, aspect?: number): Layout => layoutGraph(model.groups, model.nodes, model.links, model.seed, aspect);
+export const layoutOf = (model: GraphModel, aspect?: number): Layout =>
+  layoutGraph(model.groups, model.nodes, model.links, model.seed, aspect);
 
 /**
  * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes nothing
@@ -112,10 +162,23 @@ export function useLayout(model: GraphModel, aspect?: number): Layout {
  */
 export function searchIdeas(model: GraphModel, query: string, groups: ReadonlySet<string>): Set<string> {
   const typed = words(query);
-  return new Set(model.nodes.filter((n) => (groups.size === 0 || groups.has(n.group)) && startsWords(n.text, typed)).map((n) => n.id));
+  return new Set(
+    model.nodes
+      .filter((n) => (groups.size === 0 || groups.has(n.group)) && startsWords(n.text, typed))
+      .map((n) => n.id),
+  );
 }
 
 /** The ideas not shown: with some groups chosen, those in the others; with a search, those that do not match. An empty choice and an empty search hide nothing. */
-export function dimmedIdeas(model: GraphModel, groups: ReadonlySet<string>, matches: ReadonlySet<string>, searching: boolean): Set<string> {
-  return new Set(model.nodes.filter((n) => (groups.size > 0 && !groups.has(n.group)) || (searching && !matches.has(n.id))).map((n) => n.id));
+export function dimmedIdeas(
+  model: GraphModel,
+  groups: ReadonlySet<string>,
+  matches: ReadonlySet<string>,
+  searching: boolean,
+): Set<string> {
+  return new Set(
+    model.nodes
+      .filter((n) => (groups.size > 0 && !groups.has(n.group)) || (searching && !matches.has(n.id)))
+      .map((n) => n.id),
+  );
 }

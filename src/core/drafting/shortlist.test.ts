@@ -27,11 +27,21 @@ async function build(world: World) {
       }
     }
   }
-  const states = async (): Promise<Record<string, SpaceState>> => Object.fromEntries(await Promise.all(Object.entries(spaces).map(async ([t, s]) => [t, await s.handle.state()] as const)));
+  const states = async (): Promise<Record<string, SpaceState>> =>
+    Object.fromEntries(
+      await Promise.all(Object.entries(spaces).map(async ([t, s]) => [t, await s.handle.state()] as const)),
+    );
   /** The shortlist for the area just opened in `space`, against every other Space. */
   const list = async (space: string, area: string, bridges = [] as BridgeView[]) => {
     const all = await states();
-    return shortlist(all[space]!, areas[area]!, Object.entries(all).filter(([t]) => t !== space).map(([, s]) => s), bridges);
+    return shortlist(
+      all[space]!,
+      areas[area]!,
+      Object.entries(all)
+        .filter(([t]) => t !== space)
+        .map(([, s]) => s),
+      bridges,
+    );
   };
   return { record, spaces, ids, areas, list, states };
 }
@@ -118,15 +128,24 @@ describe("the bridge shortlist", () => {
   });
 
   it("is empty when nothing is alike", async () => {
-    const w = await build({ Music: { Basics: [["Rhythm", ["Beats in a bar"]]] }, Cooking: { Heat: [["Braising", ["Slow heat in liquid"]]] } });
+    const w = await build({
+      Music: { Basics: [["Rhythm", ["Beats in a bar"]]] },
+      Cooking: { Heat: [["Braising", ["Slow heat in liquid"]]] },
+    });
     expect(await w.list("Music", "Basics")).toEqual([]);
   });
 
   it("is at most twelve pairs, and at most three for one idea", async () => {
     const words = (n: number) => ["membrane gradient transport pump ion channel protein", `extra ${n}`];
-    const few = await build({ A: { New: [["Newcomer", words(0)]] }, B: { Old: Array.from({ length: 20 }, (_, i) => [`Old ${i}`, words(i)] as [string, string[]]) } });
+    const few = await build({
+      A: { New: [["Newcomer", words(0)]] },
+      B: { Old: Array.from({ length: 20 }, (_, i) => [`Old ${i}`, words(i)] as [string, string[]]) },
+    });
     expect(await few.list("A", "New")).toHaveLength(3);
-    const crowd = await build({ A: { New: Array.from({ length: 10 }, (_, i) => [`New ${i}`, words(i)] as [string, string[]]) }, B: { Old: Array.from({ length: 10 }, (_, i) => [`Old ${i}`, words(i)] as [string, string[]]) } });
+    const crowd = await build({
+      A: { New: Array.from({ length: 10 }, (_, i) => [`New ${i}`, words(i)] as [string, string[]]) },
+      B: { Old: Array.from({ length: 10 }, (_, i) => [`Old ${i}`, words(i)] as [string, string[]]) },
+    });
     expect((await crowd.list("A", "New")).length).toBeLessThanOrEqual(MAX_PAIRS);
   });
 });

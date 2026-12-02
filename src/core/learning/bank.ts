@@ -31,7 +31,8 @@ import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
 
-const clamp = (n: number, [least, most]: readonly [number, number] | readonly number[]): number => Math.min(Math.max(n, least!), most!);
+const clamp = (n: number, [least, most]: readonly [number, number] | readonly number[]): number =>
+  Math.min(Math.max(n, least!), most!);
 
 /** What of a key point its weight needs: both a `KeyPointView` and what a lesson or a bank request carries have these. */
 interface Weighed {
@@ -43,34 +44,42 @@ interface Weighed {
 export const weightOf = (point: Weighed): number => point.mustHaves.length + point.wrongs.length;
 
 /** How many lesson checks a key point of this weight gets: one per `checkWeight` of it, within `checksPerPoint`. */
-export const checksFor = (weight: number, rules: Pick<Rules, "checkWeight" | "checksPerPoint">): number => clamp(Math.ceil(weight / rules.checkWeight), rules.checksPerPoint);
+export const checksFor = (weight: number, rules: Pick<Rules, "checkWeight" | "checksPerPoint">): number =>
+  clamp(Math.ceil(weight / rules.checkWeight), rules.checksPerPoint);
 
 /** How many practice questions a key point of this weight is brought up to: its weight plus one, within `bankRange`. A refill does not grow a bank past the greatest of `bankRange` (see `needOf`). */
-export const bankSizeOf = (weight: number, rules: Pick<Rules, "bankRange">): number => clamp(weight + 1, rules.bankRange);
+export const bankSizeOf = (weight: number, rules: Pick<Rules, "bankRange">): number =>
+  clamp(weight + 1, rules.bankRange);
 
 /** How many practice questions the first bank asks for on a key point of this weight: the rules' `firstBank`, never more than its bank. */
-export const firstSizeOf = (weight: number, rules: Pick<Rules, "bankRange" | "firstBank">): number => Math.min(rules.firstBank, bankSizeOf(weight, rules));
+export const firstSizeOf = (weight: number, rules: Pick<Rules, "bankRange" | "firstBank">): number =>
+  Math.min(rules.firstBank, bankSizeOf(weight, rules));
 
 /** Whether the attempt is an answer to the question that stands (a cancelled one does not): the one reading of "this question has been answered". */
-export const isAnswerTo = (a: Pick<AttemptView, "question" | "cancelled">, question: QuestionId): boolean => a.question === question && !a.cancelled;
+export const isAnswerTo = (a: Pick<AttemptView, "question" | "cancelled">, question: QuestionId): boolean =>
+  a.question === question && !a.cancelled;
 
-const answers = (point: KeyPointView, question: QuestionId): AttemptView[] => point.evidence.filter((a) => isAnswerTo(a, question));
+const answers = (point: KeyPointView, question: QuestionId): AttemptView[] =>
+  point.evidence.filter((a) => isAnswerTo(a, question));
 
 /** When the question was last answered, or null if it never was. */
-const lastAnswered = (point: KeyPointView, question: QuestionId): number | null => answers(point, question).reduce<number | null>((m, a) => (m === null || a.at > m ? a.at : m), null);
+const lastAnswered = (point: KeyPointView, question: QuestionId): number | null =>
+  answers(point, question).reduce<number | null>((m, a) => (m === null || a.at > m ? a.at : m), null);
 
 /**
  * Whether a question last answered at `at` (null: never) is still seen at `now`: from the answer until the rules' `seenDays`
  * later (`seenUntil`), and unseen again from that moment. The one reading of "seen": for choosing here, for cold (a tap still
  * seen is practice, cold.ts) and for when such an answer would count again (study/answers.ts).
  */
-export const stillSeen = (at: number | null, now: number, rules: Pick<Rules, "seenDays">): boolean => at !== null && now < seenUntil(at, rules);
+export const stillSeen = (at: number | null, now: number, rules: Pick<Rules, "seenDays">): boolean =>
+  at !== null && now < seenUntil(at, rules);
 
 /** The moment a question answered at `at` is unseen again. */
 export const seenUntil = (at: number, rules: Pick<Rules, "seenDays">): number => at + rules.seenDays * DAY;
 
 /** Whether the question has not been answered in the rules' `seenDays` before `now`. */
-const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: Rules): boolean => !stillSeen(lastAnswered(point, question), now, rules);
+const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: Rules): boolean =>
+  !stillSeen(lastAnswered(point, question), now, rules);
 
 /**
  * Whether practice may ask `q` of the key point, the one rule for it: on it alone, not a transfer case, not a lesson card's check
@@ -79,11 +88,13 @@ const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: R
  * toward the bank's size (`haveOf`), so a bank holds its checks and its practice questions together; `firstNeed` is the one count
  * that leaves them out.
  */
-const asksAsPractice = (point: KeyPointView, q: Question): boolean => q.type !== "transfer" && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
+const asksAsPractice = (point: KeyPointView, q: Question): boolean =>
+  q.type !== "transfer" && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
 
 /** A key point's practice questions, the only ones practice may ask (`asksAsPractice`). */
 const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => asksAsPractice(point, q));
-const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type === "transfer" && !point.held.includes(q.id));
+const transfersOf = (point: KeyPointView): Question[] =>
+  point.bank.filter((q) => q.type === "transfer" && !point.held.includes(q.id));
 
 /** A key point's practice questions are asked over at least this many types. */
 export const MIN_TYPES = 3;
@@ -129,25 +140,51 @@ export function needOf(have: BankHave, weight: number, rules: Rules): { practice
  * while it is read, so it is not one of them) up to `firstSizeOf` the point's weight. Never a transfer case: that, and the rest up to
  * `bankSizeOf`, is `needOf`'s, written ahead by upkeep. Null if it is not short.
  */
-export function firstNeed<Q extends Counted & { readonly card?: number }>(id: KeyPointId, weight: number, questions: readonly Q[], rules: Rules): { practice: number; transfer: false } | null {
-  const unasked = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && q.type !== "transfer" && q.card === undefined).length;
+export function firstNeed<Q extends Counted & { readonly card?: number }>(
+  id: KeyPointId,
+  weight: number,
+  questions: readonly Q[],
+  rules: Rules,
+): { practice: number; transfer: false } | null {
+  const unasked = questions.filter(
+    (q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && q.type !== "transfer" && q.card === undefined,
+  ).length;
   const practice = Math.max(0, firstSizeOf(weight, rules) - unasked);
   return practice > 0 ? { practice, transfer: false } : null;
 }
 
 /** What `questions` give key point `id`; `fresh` and `unused` say which are unseen in the window and which transfer cases were never asked. */
-export function haveOf<Q extends Counted>(id: KeyPointId, questions: readonly Q[], fresh: (q: Q) => boolean, unused: (q: Q) => boolean): BankHave {
+export function haveOf<Q extends Counted>(
+  id: KeyPointId,
+  questions: readonly Q[],
+  fresh: (q: Q) => boolean,
+  unused: (q: Q) => boolean,
+): BankHave {
   const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id);
   const practice = mine.filter((q) => q.type !== "transfer");
-  return { practice: practice.length, fresh: practice.filter(fresh).length, types: new Set(practice.map((q) => q.type)).size, transfers: mine.filter((q) => q.type === "transfer" && unused(q)).length };
+  return {
+    practice: practice.length,
+    fresh: practice.filter(fresh).length,
+    types: new Set(practice.map((q) => q.type)).size,
+    transfers: mine.filter((q) => q.type === "transfer" && unused(q)).length,
+  };
 }
 
 /** What a key point's own bank holds now: fresh only what practice may ask and has not seen in the window. */
 const bankHave = (point: KeyPointView, now: number, rules: Rules): BankHave =>
-  haveOf(point.id, point.bank, (q) => asksAsPractice(point, q) && unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0);
+  haveOf(
+    point.id,
+    point.bank,
+    (q) => asksAsPractice(point, q) && unseen(point, q.id, now, rules),
+    (q) => answers(point, q.id).length === 0,
+  );
 
 /** How many more a key point of the idea's bank needs; null if it is not short. */
-export function refillNeed(point: KeyPointView, now: number, rules: Rules): { practice: number; transfer: boolean } | null {
+export function refillNeed(
+  point: KeyPointView,
+  now: number,
+  rules: Rules,
+): { practice: number; transfer: boolean } | null {
   return needOf(bankHave(point, now, rules), weightOf(point), rules);
 }
 
@@ -159,16 +196,32 @@ type Need = { readonly practice: number; readonly transfer: boolean };
  * says is short, in order, with what `bankOf` it already holds (the types used and the prompts, so none is repeated, and the
  * kinds, so the cap on one kind counts them), and the words of the rest (`others`, for telling apart).
  */
-export function refillAsk<P extends { readonly id: KeyPointId; readonly text: string }, Q extends KindFacts & { readonly prompt: string }>(
+export function refillAsk<
+  P extends { readonly id: KeyPointId; readonly text: string },
+  Q extends KindFacts & { readonly prompt: string },
+>(
   points: readonly P[],
   bankOf: (point: P) => readonly Q[],
   need: (point: P) => Need | null,
-): { points: { point: P; need: Need; have: { types: string[]; prompts: string[]; kinds: string[] } }[]; others: string[] } {
+): {
+  points: { point: P; need: Need; have: { types: string[]; prompts: string[]; kinds: string[] } }[];
+  others: string[];
+} {
   const short = points.flatMap((point) => {
     const needs = need(point);
     if (!needs) return [];
     const mine = bankOf(point);
-    return [{ point, need: needs, have: { types: [...new Set(mine.map((q) => q.type))], prompts: mine.map((q) => q.prompt), kinds: mine.flatMap((q) => kindOf(q) ?? []) } }];
+    return [
+      {
+        point,
+        need: needs,
+        have: {
+          types: [...new Set(mine.map((q) => q.type))],
+          prompts: mine.map((q) => q.prompt),
+          kinds: mine.flatMap((q) => kindOf(q) ?? []),
+        },
+      },
+    ];
   });
   return { points: short, others: points.filter((p) => !short.some((s) => s.point.id === p.id)).map((p) => p.text) };
 }
@@ -201,7 +254,10 @@ export function bankShort(idea: Pick<IdeaView, "keyPoints">, now: number, rules:
 
 /** Whether an idea of two or more key points has no whole-idea question to ask when they are revisited together. */
 export function needsWhole(idea: Pick<IdeaView, "keyPoints">): boolean {
-  return idea.keyPoints.length > 1 && !idea.keyPoints.some((k) => k.bank.some((q) => q.keyPoints.length > 1 && q.form === "typed"));
+  return (
+    idea.keyPoints.length > 1 &&
+    !idea.keyPoints.some((k) => k.bank.some((q) => q.keyPoints.length > 1 && q.form === "typed"))
+  );
 }
 
 const lowest: Record<string, number> = { gotIt: 3, mostly: 2, partly: 1, notYet: 0 };
@@ -239,7 +295,8 @@ export interface Choice {
 }
 
 /** The key point's transfer case never used, or null: what a run of "I already know this" ends on. */
-export const unusedTransfer = (point: KeyPointView): Question | null => transfersOf(point).find((q) => answers(point, q.id).length === 0) ?? null;
+export const unusedTransfer = (point: KeyPointView): Question | null =>
+  transfersOf(point).find((q) => answers(point, q.id).length === 0) ?? null;
 
 /**
  * Whether a key point can be asked now, the one reading of it (Start, a sitting's choice, practice and its top-up read it):
@@ -265,27 +322,51 @@ export const askable = (point: KeyPointView): boolean => point.bank.some((q) => 
  * asks for `unanswered` instead, never answered at all). With none unseen, the typed one answered longest ago (a tap seen within `seenDays` can only
  * be practice, a typed answer can still be cold); a tap only when there is no typed one.
  */
-export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: readonly KeyPointId[], now: number, rules: Rules, pick: Choice = {}): Question | null {
+export function nextQuestion(
+  idea: Pick<IdeaView, "keyPoints">,
+  keyPoints: readonly KeyPointId[],
+  now: number,
+  rules: Rules,
+  pick: Choice = {},
+): Question | null {
   const points = keyPoints.flatMap((id) => idea.keyPoints.find((k) => k.id === id) ?? []);
   const first = points[0];
   if (!first) return null;
   const skip = new Set(pick.exclude ?? []);
-  const transfer = pick.owed === "transfer" ? transfersOf(first).find((q) => !skip.has(q.id) && answers(first, q.id).length === 0) : undefined;
+  const transfer =
+    pick.owed === "transfer"
+      ? transfersOf(first).find((q) => !skip.has(q.id) && answers(first, q.id).length === 0)
+      : undefined;
   if (transfer) return transfer;
   if (points.length > 1) {
-    const wholes = idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => q.keyPoints.length > 1 && q.form === "typed" && !idea.keyPoints.some((k) => k.held.includes(q.id)) && all.findIndex((o) => o.id === q.id) === i && !skip.has(q.id));
+    const wholes = idea.keyPoints
+      .flatMap((k) => k.bank)
+      .filter(
+        (q, i, all) =>
+          q.keyPoints.length > 1 &&
+          q.form === "typed" &&
+          !idea.keyPoints.some((k) => k.held.includes(q.id)) &&
+          all.findIndex((o) => o.id === q.id) === i &&
+          !skip.has(q.id),
+      );
     const asked = (q: Question) => Math.max(-1, ...idea.keyPoints.flatMap((k) => answers(k, q.id).map((a) => a.at)));
     const fresh = wholes.filter((q) => !stillSeen(asked(q), now, rules)).sort((a, b) => asked(a) - asked(b));
     if (fresh[0]) return fresh[0];
   }
-  const ordinary = practiceOf(first).filter((q) => !skip.has(q.id) && (!pick.unanswered || answers(first, q.id).length === 0));
+  const ordinary = practiceOf(first).filter(
+    (q) => !skip.has(q.id) && (!pick.unanswered || answers(first, q.id).length === 0),
+  );
   // Owed a typed answer: a typed question when there is one, else any.
   const typedOnly = pick.owed === "typed" ? ordinary.filter((q) => q.form === "typed") : [];
   const all = typedOnly.length > 0 ? typedOnly : ordinary;
   const fresh = all.filter((q) => unseen(first, q.id, now, rules));
   if (fresh.length === 0) {
     const typed = all.filter((q) => q.form === "typed");
-    return [...(typed.length > 0 ? typed : all)].sort((a, b) => (lastAnswered(first, a.id) ?? -1) - (lastAnswered(first, b.id) ?? -1))[0] ?? null;
+    return (
+      [...(typed.length > 0 ? typed : all)].sort(
+        (a, b) => (lastAnswered(first, a.id) ?? -1) - (lastAnswered(first, b.id) ?? -1),
+      )[0] ?? null
+    );
   }
   // When each type and context was last used for this key point, by answers to questions still in its bank.
   const byId = new Map(first.bank.map((q) => [q.id, q]));
@@ -300,6 +381,12 @@ export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: reado
     if (q.context) contextLast.set(q.context, Math.max(contextLast.get(q.context) ?? -1, a.at));
   }
   // Then the way of asking (a sort, a cloze, a plain choice…), so a key point is not asked the same way again and again while another way waits.
-  const score = (q: Question): [number, number, number] => [typeLast.get(q.type) ?? -1, wayLast.get(varietyOf(q)) ?? -1, q.context ? (contextLast.get(q.context) ?? -1) : -1];
-  return fresh.map((q, i) => ({ q, i, s: score(q) })).sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.s[2] - b.s[2] || a.i - b.i)[0]!.q;
+  const score = (q: Question): [number, number, number] => [
+    typeLast.get(q.type) ?? -1,
+    wayLast.get(varietyOf(q)) ?? -1,
+    q.context ? (contextLast.get(q.context) ?? -1) : -1,
+  ];
+  return fresh
+    .map((q, i) => ({ q, i, s: score(q) }))
+    .sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.s[2] - b.s[2] || a.i - b.i)[0]!.q;
 }

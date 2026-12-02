@@ -11,7 +11,11 @@ import { OptionContent, optionClass, TickBox, type OptionState } from "./Option"
 import { pickState, type TapProps } from "./TapChoose";
 import { Line } from "../content/prose/Prose";
 
-const TAG: Partial<Record<OptionState, string>> = { right: ANSWERED.spotted, wrong: ANSWERED.fine, missed: ANSWERED.missedStep };
+const TAG: Partial<Record<OptionState, string>> = {
+  right: ANSWERED.spotted,
+  wrong: ANSWERED.fine,
+  missed: ANSWERED.missedStep,
+};
 
 export function TapSpot({ question, layout, value, onChange, result }: TapProps) {
   if (!("options" in layout)) return null;
@@ -23,9 +27,22 @@ export function TapSpot({ question, layout, value, onChange, result }: TapProps)
         return (
           <li key={o.id}>
             <label className={optionClass(state)}>
-              <input type="checkbox" className="sr-only" checked={value.includes(o.id)} disabled={!!result} onChange={() => toggle(o.id)} />
-              <OptionContent state={state} indicator={<TickBox on={state === "picked"} />} feedback={result?.marks.get(o.id)?.feedback} tag={TAG[state]}>
-                <span aria-hidden className="mr-2 text-faint tabular-nums">{i + 1}.</span>
+              <input
+                type="checkbox"
+                className="sr-only"
+                checked={value.includes(o.id)}
+                disabled={!!result}
+                onChange={() => toggle(o.id)}
+              />
+              <OptionContent
+                state={state}
+                indicator={<TickBox on={state === "picked"} />}
+                feedback={result?.marks.get(o.id)?.feedback}
+                tag={TAG[state]}
+              >
+                <span aria-hidden className="mr-2 text-faint tabular-nums">
+                  {i + 1}.
+                </span>
                 <Line text={o.text} />
               </OptionContent>
             </label>

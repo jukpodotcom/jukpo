@@ -32,7 +32,10 @@ for (const [scheme, theme] of THEMES) {
   test(`reading a lesson as it is written, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-seamless-");
     const fake = await slowModel(scratch, { pieceMs: 450, bankMs: 12_000 });
-    const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
+    const { app, close } = await launch({
+      env: fake.env,
+      before: async (h) => (await fake.choose(h), await seed(h, bare)),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -65,7 +68,10 @@ for (const [scheme, theme] of THEMES) {
   test(`a lesson set out again since it was read, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-seamless-");
     const fake = await slowModel(scratch, { pieceMs: 150, bankMs: 6000, redo: true });
-    const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
+    const { app, close } = await launch({
+      env: fake.env,
+      before: async (h) => (await fake.choose(h), await seed(h, bare)),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);

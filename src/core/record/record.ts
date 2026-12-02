@@ -122,7 +122,16 @@
 import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";
 import { compareEvents, type Draft } from "./events";
-import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
+import {
+  newId,
+  type AreaId,
+  type BridgeId,
+  type DeviceId,
+  type IdeaId,
+  type RecordId,
+  type SpaceId,
+  isId,
+} from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
 import { linesAfter, readEvents, SPACES_FOLDER, type Scope } from "./log";
 import type { Port } from "../port";
@@ -193,7 +202,12 @@ export interface SpaceBridge {
   /** The end in this Space. */
   readonly mine: IdeaId;
   /** The end in the other Space. */
-  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
+  readonly other: {
+    readonly idea: IdeaId;
+    readonly title: string;
+    readonly space: SpaceId;
+    readonly spaceTitle: string;
+  };
 }
 
 /**
@@ -251,7 +265,11 @@ export interface LearningRecord {
   space(id: SpaceId): SpaceHandle;
   createSpace(space: NewSpace): Promise<SpaceId>;
   /** Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its descendants read it; the notes of the ideas that move, and the notebook, are copied to the Space that takes them. */
-  splitSpace(source: SpaceId, parts: { title: string; areas: AreaId[] }[], opts?: { expect?: readonly AreaId[] }): Promise<SpaceId[]>;
+  splitSpace(
+    source: SpaceId,
+    parts: { title: string; areas: AreaId[] }[],
+    opts?: { expect?: readonly AreaId[] },
+  ): Promise<SpaceId[]>;
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
   /** Archives a live Space: hidden and read-only on every device as the event arrives, kept whole until it is unarchived or deleted forever. */
@@ -302,10 +320,19 @@ async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordI
     const text = await port.record.readText(RECORD_MARKER);
     if (text === null) {
       if (identity.hasWritten || (await port.record.list("")).length > 0) {
-        throw new RecordError("missing", `the record has no ${RECORD_MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`);
+        throw new RecordError(
+          "missing",
+          `the record has no ${RECORD_MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`,
+        );
       }
       const id = newId("r", port.random);
-      if (await port.record.writeText(RECORD_MARKER, `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`, "absent")) {
+      if (
+        await port.record.writeText(
+          RECORD_MARKER,
+          `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`,
+          "absent",
+        )
+      ) {
         // Syncthing reads this; other tools need `.tmp` excluded by hand (CONTRIBUTING).
         await port.record.writeText(".stignore", ".tmp\n", "absent");
         return { id, frozen: false };
@@ -335,7 +362,16 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     return found;
   };
   const scopes = makeScopes(port, identity, discover);
-  const ctx: Ctx = { port, identity, frozen, rules, serial: makeSerial(), scope: scopes.scope, bridgeScope: scopes.bridgeScope, refreshAll: scopes.refreshAll };
+  const ctx: Ctx = {
+    port,
+    identity,
+    frozen,
+    rules,
+    serial: makeSerial(),
+    scope: scopes.scope,
+    bridgeScope: scopes.bridgeScope,
+    refreshAll: scopes.refreshAll,
+  };
   const handles = new Map<SpaceId, OpenSpace>();
   const activityKept = new Map<SpaceId, { version: number; days: ActivityDay[] }>();
   const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
@@ -379,7 +415,11 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
           if ((await port.device.stat(path)) === null) firstTime = true;
           await port.device.writeText(path, `${lines.join("\n")}\n`);
         }
-        aside = { devices: [...new Set(late.map((l) => l.dev))], events: late.reduce((n, l) => n + l.lines.length, 0), firstTime };
+        aside = {
+          devices: [...new Set(late.map((l) => l.dev))],
+          events: late.reduce((n, l) => n + l.lines.length, 0),
+          firstTime,
+        };
       }
     }
     // Said once: asked again with nothing new, the same finding is not "first time" any more.
@@ -398,7 +438,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   async function read(): Promise<Reading> {
     const dirs = await port.record.list(SPACES_FOLDER);
     const gone = await erased();
-    const all = new Set(dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId));
+    const all = new Set(
+      dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId),
+    );
     // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a Space's
     // fold teaches is read again (a successor found, or told its source after it was read), never every Space once more.
     const waiting = [...all];
@@ -423,7 +465,10 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       await ctx.bridgeScope.refresh();
       const ids = [...all].sort();
       const scopesRead = new Map(ids.map((sid) => [sid, ctx.scope(sid)] as const));
-      const token = [...ids.map((sid) => `${sid}:${scopesRead.get(sid)!.fold.version}`), `bridges:${ctx.bridgeScope.fold.version}`].join(",");
+      const token = [
+        ...ids.map((sid) => `${sid}:${scopesRead.get(sid)!.fold.version}`),
+        `bridges:${ctx.bridgeScope.fold.version}`,
+      ].join(",");
       const entries: SpaceEntry[] = [];
       for (const sid of ids) entries.push(await entry(sid, gone));
       return reading(token, entries, scopesRead);
@@ -436,7 +481,23 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const scope = ctx.scope(sid);
     const clockAhead = scope.devicesAhead(port.clock.now());
     const keptAside = await setAside(sid);
-    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, archivedAt: state.archivedAt, stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)), sharesHistory: scope.fold.lineageOf(sid).length > 0, clockAhead, keptAside };
+    return {
+      id: sid,
+      status: state.status,
+      successor: state.successor,
+      readOnly: state.readOnly,
+      title: state.title,
+      kind: state.kind,
+      icon: state.icon,
+      colour: state.colour,
+      created: state.created,
+      lastActivity: state.lastActivity,
+      archivedAt: state.archivedAt,
+      stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)),
+      sharesHistory: scope.fold.lineageOf(sid).length > 0,
+      clockAhead,
+      keptAside,
+    };
   }
 
   /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
@@ -499,7 +560,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     /** In the queue: every live Space but `except`, with its state, in the order of `spaces`: what a bridge's ends are looked for in. */
     const liveStates = async (except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> => {
       const out: { entry: SpaceEntry; state: SpaceState }[] = [];
-      for (const entry of spaces.filter((x) => x.status === "live" && x.id !== except)) out.push({ entry, state: await stateOf(entry.id) });
+      for (const entry of spaces.filter((x) => x.status === "live" && x.id !== except))
+        out.push({ entry, state: await stateOf(entry.id) });
       return out;
     };
     return {
@@ -510,7 +572,11 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       async activity(only) {
         // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
         const lists: ActivityDay[][] = [];
-        for (const e of spaces.filter((s) => (only === undefined || s.id === only) && (s.status === "live" || s.status === "archived" || s.status === "deleted"))) {
+        for (const e of spaces.filter(
+          (s) =>
+            (only === undefined || s.id === only) &&
+            (s.status === "live" || s.status === "archived" || s.status === "deleted"),
+        )) {
           const mine = await ctx.serial(async () => {
             const scope = await scopeOf(e.id);
             const had = activityKept.get(e.id);
@@ -523,13 +589,23 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         }
         return addActivity(lists);
       },
-      bridges: () => ctx.serial(async () => bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string))))),
+      bridges: () =>
+        ctx.serial(async () =>
+          bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string)))),
+        ),
       bridgesOf: (state) =>
         ctx.serial(async () => {
           const mine = new Set(ideasOf(state).map((i) => i.id as string));
           const others = await liveStates(state.id);
           // The other end, in another live Space (one shown by two is the later's in the list).
-          const elsewhere = new Map(others.flatMap(({ entry, state: theirs }) => ideasOf(theirs).map((i) => [i.id as string, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const)));
+          const elsewhere = new Map(
+            others.flatMap(({ entry, state: theirs }) =>
+              ideasOf(theirs).map(
+                (i) =>
+                  [i.id as string, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const,
+              ),
+            ),
+          );
           // Both ends live: this Space's only if it is.
           const live = new Set([...(state.status === "live" ? mine : []), ...elsewhere.keys()]);
           const crossing = bridgesAmong(live).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
@@ -558,13 +634,23 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       const pair = `${ends[0]}|${ends[1]}`;
       if (seen.has(pair)) continue;
       seen.add(pair);
-      out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
+      out.push({
+        id: bid as BridgeId,
+        ends,
+        sentence: e.get<string>("sentence") ?? "",
+        state: e.get<BridgeView["state"]>("state") ?? "suggested",
+        by: e.by,
+      });
     }
     return out;
   };
 
   /** Writes `kind` if the Space is `from` now; a Space already where it was asked to go is left as it is. */
-  const toggleArchive = (sid: SpaceId, from: "live" | "archived", kind: "space.archive" | "space.unarchive"): Promise<void> =>
+  const toggleArchive = (
+    sid: SpaceId,
+    from: "live" | "archived",
+    kind: "space.archive" | "space.unarchive",
+  ): Promise<void> =>
     ctx.serial(async () => {
       guard();
       await ctx.refreshAll();
@@ -581,7 +667,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       guard();
       await ctx.refreshAll();
       await ctx.bridgeScope.append(() => {
-        if (ctx.bridgeScope.fold.unknownStructural) throw new RecordError("read-only", "the bridges were made by a newer Jukpo: update to change them");
+        if (ctx.bridgeScope.fold.unknownStructural)
+          throw new RecordError("read-only", "the bridges were made by a newer Jukpo: update to change them");
         return draft();
       });
       return result;
@@ -609,9 +696,27 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         return ctx.scope(sid).append(() => [
           { kind: "space.create", space: sid, title, ...(kind ? { spaceKind: kind } : {}) },
           ...(icon !== undefined || colour !== undefined || (contexts && contexts.length > 0)
-            ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}), ...(contexts && contexts.length > 0 ? { contexts: [...contexts] } : {}) } }]
+            ? [
+                {
+                  kind: "space.set" as const,
+                  space: sid,
+                  set: {
+                    ...(icon !== undefined ? { icon } : {}),
+                    ...(colour !== undefined ? { colour } : {}),
+                    ...(contexts && contexts.length > 0 ? { contexts: [...contexts] } : {}),
+                  },
+                },
+              ]
             : []),
-          ...areas.map((a, i) => ({ kind: "area.create" as const, area: mk("a"), space: sid, pos: places[i]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? ("learner" as const) })),
+          ...areas.map((a, i) => ({
+            kind: "area.create" as const,
+            area: mk("a"),
+            space: sid,
+            pos: places[i]!,
+            title: a.title,
+            afterThis: a.afterThis ?? "",
+            by: a.by ?? ("learner" as const),
+          })),
         ]);
       });
       return sid;
@@ -628,14 +733,24 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
           // Only the areas the plan placed: if another device added, removed or deleted one since, nothing is written.
           if (opts?.expect) {
             const now = areas.filter((a) => a.id !== UNSORTED).map((a) => a.id as string);
-            if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a))) throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
+            if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a)))
+              throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
           }
-          return [{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }];
+          return [
+            {
+              kind: "space.split",
+              from: source,
+              into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })),
+            },
+          ];
         });
         for (const id of into) ctx.scope(id).seed(source);
       });
       // The notes follow (each new Space copies what it was given, see space.ts); a copy cut short is made again at the next read of that Space's notes.
-      for (const id of into) await space(id).readNote(SPACE_NOTEBOOK).catch(() => undefined);
+      for (const id of into)
+        await space(id)
+          .readNote(SPACE_NOTEBOOK)
+          .catch(() => undefined);
       return into;
     },
 
@@ -647,10 +762,13 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       // a source still live (and read by the target too), never a source retired with nothing reading it.
       await ctx.serial(async () => {
         await ctx.refreshAll();
-        await ctx.scope(target).append(() => {
-          for (const sid of [target, ...from]) writable(sid);
-          return [{ kind: "space.merge", from, into: target }];
-        }, from.map((s) => ctx.scope(s)));
+        await ctx.scope(target).append(
+          () => {
+            for (const sid of [target, ...from]) writable(sid);
+            return [{ kind: "space.merge", from, into: target }];
+          },
+          from.map((s) => ctx.scope(s)),
+        );
       });
     },
 
@@ -667,7 +785,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         guard(view(scope.fold, sid, rules), "erase");
         // The port's own rule (erase.ts), asked first so a refusal names the Spaces that still read it and erases nothing.
         const { ids, readers } = await erasePlan(port.record, sid);
-        if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`, readers);
+        if (readers.length > 0)
+          throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`, readers);
         await eraseFolders(ids);
         return [...ids];
       });
@@ -678,7 +797,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return ctx.serial(async () => {
         const gone = await erased();
         if (gone.size > 0) {
-          const here = (await port.record.list(SPACES_FOLDER)).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
+          const here = (await port.record.list(SPACES_FOLDER))
+            .filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId))
+            .map((d) => d.name as SpaceId);
           if (here.length > 0) await eraseFolders(here);
         }
         return { erased: gone, forgettable: gone };

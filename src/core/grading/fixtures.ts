@@ -25,14 +25,52 @@ export async function gradingWorld(rules?: string) {
   await handle.addMustHave(k1, "no other key moves");
   await handle.addMustHave(k2, "to the new node");
   const asked = async (): Promise<QuestionId> =>
-    handle.addQuestion({ form: "typed", keyPoints: [k1, k2], type: "recall", prompt: "Which keys move when a node joins?", reference: "Only the keys between the new node and the one before it, to the new node.", taughtBy: { sentence: "Taught." } }, REF);
+    handle.addQuestion(
+      {
+        form: "typed",
+        keyPoints: [k1, k2],
+        type: "recall",
+        prompt: "Which keys move when a node joins?",
+        reference: "Only the keys between the new node and the one before it, to the new node.",
+        taughtBy: { sentence: "Taught." },
+      },
+      REF,
+    );
   const question = await asked();
   /** Records a typed answer from this device, as the answers service would. */
   const answer = (text: string, q: QuestionId = question, at?: number): Promise<EventId> => {
     if (at !== undefined) port.time.now = at;
-    return handle.recordAttempt({ idea, keyPoints: [k1, k2], question: q, prompt: "Which keys move when a node joins?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [{ by: { kind: "learner" }, points: {} }] });
+    return handle.recordAttempt({
+      idea,
+      keyPoints: [k1, k2],
+      question: q,
+      prompt: "Which keys move when a node joins?",
+      form: "typed",
+      answer: { text },
+      counts: "cold",
+      via: "free",
+      grades: [{ by: { kind: "learner" }, points: {} }],
+    });
   };
-  return { port, record, handle, space, idea, k1, k2, question, answer, asked, models: createModels(port.models, TASKS), script: (f: (task: string, user: string) => string | Error) => { port.models.script = (r) => { const out = f(r.task, r.messages[0]?.content ?? ""); return out instanceof Error ? out : [out]; }; } };
+  return {
+    port,
+    record,
+    handle,
+    space,
+    idea,
+    k1,
+    k2,
+    question,
+    answer,
+    asked,
+    models: createModels(port.models, TASKS),
+    script: (f: (task: string, user: string) => string | Error) => {
+      port.models.script = (r) => {
+        const out = f(r.task, r.messages[0]?.content ?? "");
+        return out instanceof Error ? out : [out];
+      };
+    },
+  };
 }
 
 /** A grading reply naming labels P1 and P2 for answer A1 (and A2, A3…). */

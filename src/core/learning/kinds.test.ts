@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { kindOf, varietyOf, type KindFacts } from "./kinds";
 
-const tap = (shape: NonNullable<KindFacts["shape"]>, over: Partial<KindFacts> = {}): KindFacts => ({ form: "tap", type: "recall", shape, ...over });
+const tap = (shape: NonNullable<KindFacts["shape"]>, over: Partial<KindFacts> = {}): KindFacts => ({
+  form: "tap",
+  type: "recall",
+  shape,
+  ...over,
+});
 const typed = (over: Partial<KindFacts> = {}): KindFacts => ({ form: "typed", type: "recall", ...over });
-const fill = (gaps: KindFacts["gaps"], over: Partial<KindFacts> = {}): KindFacts => ({ form: "fill", type: "recall", gaps, ...over });
+const fill = (gaps: KindFacts["gaps"], over: Partial<KindFacts> = {}): KindFacts => ({
+  form: "fill",
+  type: "recall",
+  gaps,
+  ...over,
+});
 
 describe("the kind of a question", () => {
   it("is none for a plain question: a choice, an order, a match, a spot, a typed answer", () => {
@@ -16,7 +26,14 @@ describe("the kind of a question", () => {
     expect(kindOf(tap("choose", { reason: "why" }))).toBe("reason");
     expect(kindOf(typed({ language: "python" }))).toBe("code");
     expect(kindOf(fill([{ kind: "text", accepted: ["a"] }]))).toBe("cloze");
-    expect(kindOf(fill([{ kind: "text", accepted: ["a"] }, { kind: "text", accepted: ["b"] }]))).toBe("cloze");
+    expect(
+      kindOf(
+        fill([
+          { kind: "text", accepted: ["a"] },
+          { kind: "text", accepted: ["b"] },
+        ]),
+      ),
+    ).toBe("cloze");
     expect(kindOf(fill([{ kind: "number", value: 1, tolerance: 0 }]))).toBe("number");
   });
 

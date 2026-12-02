@@ -15,7 +15,15 @@
  */
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { lessonParked, placeOf, type HistoryRoute, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../../core";
+import {
+  lessonParked,
+  placeOf,
+  type HistoryRoute,
+  type IdeaSession,
+  type IdeaView,
+  type SpaceView,
+  type Study,
+} from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
@@ -39,7 +47,15 @@ export function IdeaPage() {
   return <Body key={route.idea} space={route.space} idea={route.idea} back={route.back ?? null} />;
 }
 
-function Body({ space, idea, back: history }: { space: IdeaSession["space"]; idea: IdeaSession["idea"]; back: HistoryRoute | null }) {
+function Body({
+  space,
+  idea,
+  back: history,
+}: {
+  space: IdeaSession["space"];
+  idea: IdeaSession["idea"];
+  back: HistoryRoute | null;
+}) {
   const ws = useWorkspace();
   const view = useSpaceView(space);
   const session = useStudy();
@@ -61,21 +77,43 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
             <nav aria-label="Where this is" className="flex flex-wrap items-center gap-2 text-small text-faint">
               {history && (
                 <>
-                  <button type="button" className="inline-flex items-center gap-1 font-medium text-soft hover:text-ink" onClick={() => ws.navigation.go(history)}>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 font-medium text-soft hover:text-ink"
+                    onClick={() => ws.navigation.go(history)}
+                  >
                     <ArrowLeft className="size-3.5" aria-hidden="true" />
                     {HISTORY.back}
                   </button>
-                  <span aria-hidden className="px-1 text-line">|</span>
+                  <span aria-hidden className="px-1 text-line">
+                    |
+                  </span>
                 </>
               )}
-              <button type="button" className="hover:text-ink" onClick={back}>{view.state.title}</button>
+              <button type="button" className="hover:text-ink" onClick={back}>
+                {view.state.title}
+              </button>
               <span aria-hidden>›</span>
-              <button type="button" className="hover:text-ink" onClick={() => ws.navigation.go({ page: "space", space, area: found.area.id })}>{found.area.title}</button>
+              <button
+                type="button"
+                className="hover:text-ink"
+                onClick={() => ws.navigation.go({ page: "space", space, area: found.area.id })}
+              >
+                {found.area.title}
+              </button>
               <span aria-hidden>›</span>
               <span className="font-medium text-ink">{found.idea.title}</span>
             </nav>
           )}
-          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.idea.highlights}><Steps view={view} idea={found.idea} session={mine} study={ws.study} /></SelectionTools>}
+          {!view || !found ? (
+            <p className="text-body text-soft">Reading this idea…</p>
+          ) : !mine ? null : mine.error ? (
+            <ErrorPanel session={mine} study={ws.study} onBack={back} />
+          ) : (
+            <SelectionTools space={mine.space} study={ws.study} highlights={found.idea.highlights}>
+              <Steps view={view} idea={found.idea} session={mine} study={ws.study} />
+            </SelectionTools>
+          )}
         </div>
       </div>
     </Frame>
@@ -84,12 +122,18 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
 
 function ErrorPanel({ session, study, onBack }: { session: IdeaSession; study: Study; onBack(): void }) {
   return (
-    <section role="alert" data-testid="idea-error" className="flex flex-col gap-2.5 rounded-panel border border-danger bg-card p-5 shadow-card">
+    <section
+      role="alert"
+      data-testid="idea-error"
+      className="flex flex-col gap-2.5 rounded-panel border border-danger bg-card p-5 shadow-card"
+    >
       <p className="text-eyebrow font-semibold uppercase tracking-wide text-soft">Something went wrong</p>
       <p className="text-body text-danger">{session.error}</p>
       <div className="flex gap-2">
         <Button onClick={() => void study.retry()}>Try again</Button>
-        <Button variant="quiet" onClick={onBack}>Back to Space</Button>
+        <Button variant="quiet" onClick={onBack}>
+          Back to Space
+        </Button>
       </div>
     </section>
   );
@@ -103,9 +147,12 @@ function ErrorPanel({ session, study, onBack }: { session: IdeaSession; study: S
 function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
   const before = useRef<Element | null>(null);
   // The cleanup runs as the next step is committed, before its buttons mount and take the focus: what was focused then.
-  useLayoutEffect(() => () => {
-    before.current = document.activeElement;
-  }, [key]);
+  useLayoutEffect(
+    () => () => {
+      before.current = document.activeElement;
+    },
+    [key],
+  );
   useEffect(() => {
     const el = before.current;
     before.current = null;
@@ -118,24 +165,50 @@ function whereOf(where: IdeaSession["where"], looking: boolean): string {
   if (looking) return PLAN.looking;
   if (!where) return "";
   switch (where.group) {
-    case "warmUp": return WHERE.before;
-    case "lesson": return where.of === 0 ? WHERE.cardAt(where.n) : WHERE.card(where.n, where.of, where.about);
-    case "wrapUp": return where.answered ? WHERE.howYouDid : WHERE.wrapUp;
-    case "end": return WHERE.done;
-    case "questions": return where.answered ? WHERE.howYouDid : WHERE.question;
-    case "know": return WHERE.prove(where.n, where.of);
-    case "reading": return WHERE.reading;
+    case "warmUp":
+      return WHERE.before;
+    case "lesson":
+      return where.of === 0 ? WHERE.cardAt(where.n) : WHERE.card(where.n, where.of, where.about);
+    case "wrapUp":
+      return where.answered ? WHERE.howYouDid : WHERE.wrapUp;
+    case "end":
+      return WHERE.done;
+    case "questions":
+      return where.answered ? WHERE.howYouDid : WHERE.question;
+    case "know":
+      return WHERE.prove(where.n, where.of);
+    case "reading":
+      return WHERE.reading;
   }
 }
 
-const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
+const stepKey = (step: IdeaSession["step"]): string =>
+  `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
 
-function Steps({ view, idea, session, study }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study }) {
+function Steps({
+  view,
+  idea,
+  session,
+  study,
+}: {
+  view: SpaceView;
+  idea: IdeaView;
+  session: IdeaSession;
+  study: Study;
+}) {
   const step = session.step;
   const box = useRef<HTMLDivElement>(null);
   useFocusStays(box, stepKey(step));
   const head = session.head;
-  const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice.text}</p>;
+  const notice = session.notice && (
+    <p
+      role="status"
+      data-testid="idea-notice"
+      className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card"
+    >
+      {session.notice.text}
+    </p>
+  );
   const lessonBusy = session.lesson?.phase === "writing";
   const parked = lessonParked(session.lesson, useWorkSettings().settings?.prepareAhead ?? null);
 
@@ -147,7 +220,11 @@ function Steps({ view, idea, session, study }: { view: SpaceView; idea: IdeaView
         <Offers space={session.space} view={view} only={idea.id} />
         {notice}
         {failed && (
-          <section role="alert" data-testid="lesson-error" className="flex flex-col gap-2 rounded-panel border border-danger bg-card p-5 shadow-card">
+          <section
+            role="alert"
+            data-testid="lesson-error"
+            className="flex flex-col gap-2 rounded-panel border border-danger bg-card p-5 shadow-card"
+          >
             <p className="text-eyebrow font-semibold uppercase tracking-wide text-soft">Something went wrong</p>
             <p className="text-body text-danger">{failed.message}</p>
           </section>
@@ -161,7 +238,9 @@ function Steps({ view, idea, session, study }: { view: SpaceView; idea: IdeaView
           ) : (
             <Waiting what="Writing a lesson…" hint={WAITING.writing.ahead} />
           ))}
-        {session.lesson?.step === "questions" && <Waiting what={WAITING.writing.questionsWait} hint={WAITING.writing.questionsHead} />}
+        {session.lesson?.step === "questions" && (
+          <Waiting what={WAITING.writing.questionsWait} hint={WAITING.writing.questionsHead} />
+        )}
         {head && <HeadActions head={head} study={study} hasLesson={!!idea.lesson} />}
         {/* Under the way on, so it never competes with it. */}
         {session.tutor && <Tutor space={session.space} idea={idea.id} />}
@@ -178,7 +257,13 @@ function Steps({ view, idea, session, study }: { view: SpaceView; idea: IdeaView
       {notice}
       <PlanRail plan={session.plan} study={study}>
         <div ref={box} className="contents">
-        <StepBody step={step} session={session} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} />
+          <StepBody
+            step={step}
+            session={session}
+            title={idea.title}
+            kind={idea.kind ?? null}
+            highlights={idea.highlights}
+          />
         </div>
       </PlanRail>
       {session.tutor && <Tutor space={session.space} idea={idea.id} />}

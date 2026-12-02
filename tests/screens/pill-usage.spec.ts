@@ -19,7 +19,12 @@ import { THEMES, scaled } from "../support/screens";
 import { scratchDir } from "../support/scratch";
 
 const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
-const USAGE = { five_hour: { utilization: 100, resets_at: iso(2.55) }, seven_day: { utilization: 63, resets_at: iso(100) }, seven_day_opus: { utilization: 31, resets_at: iso(100) }, extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null } };
+const USAGE = {
+  five_hour: { utilization: 100, resets_at: iso(2.55) },
+  seven_day: { utilization: 63, resets_at: iso(100) },
+  seven_day_opus: { utilization: 31, resets_at: iso(100) },
+  extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null },
+};
 
 async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => {
@@ -45,12 +50,24 @@ const partWritten = (): string[] => {
  * part-way through its third card, if `partWritten`), in `scheme`; `seeded` in place of the one bare Space, and `rules` in the
  * device folder, if given.
  */
-async function withModel(scheme: "dark" | "light", options: { think: number; fail?: string; partWritten?: boolean; seeded?: Parameters<typeof seed>[1]; rules?: object }, use: (win: Page) => Promise<void>) {
+async function withModel(
+  scheme: "dark" | "light",
+  options: { think: number; fail?: string; partWritten?: boolean; seeded?: Parameters<typeof seed>[1]; rules?: object },
+  use: (win: Page) => Promise<void>,
+) {
   const scratch = await scratchDir("jukpo-screens-status-");
   const model = await fakeSpacesModel(scratch, 10, options.think);
   const config = await model.claude.config();
-  const first = options.fail ? [{ when: LESSON_MARKER, reply: [], error: options.fail }] : options.partWritten ? [{ when: LESSON_MARKER, reply: partWritten(), pieceDelayMs: 50, thinkMs: 0, hang: true }] : [];
-  await model.claude.configure({ ...config, usage: USAGE, ...(first.length > 0 ? { replies: [...first, ...(config.replies ?? [])] } : {}) });
+  const first = options.fail
+    ? [{ when: LESSON_MARKER, reply: [], error: options.fail }]
+    : options.partWritten
+      ? [{ when: LESSON_MARKER, reply: partWritten(), pieceDelayMs: 50, thinkMs: 0, hang: true }]
+      : [];
+  await model.claude.configure({
+    ...config,
+    usage: USAGE,
+    ...(first.length > 0 ? { replies: [...first, ...(config.replies ?? [])] } : {}),
+  });
   await fakePlans(join(scratch, "fakebin"));
   const before = async (h: string) => {
     await model.choose(h);
@@ -58,7 +75,13 @@ async function withModel(scheme: "dark" | "light", options: { think: number; fai
     const settings = JSON.parse(await readFile(file, "utf8"));
     settings.models.tiers.deep = { provider: "codex", model: "gpt-5.5@low" };
     await writeFile(file, JSON.stringify(settings));
-    await writeFile(join(h, "tasks.json"), JSON.stringify({ format: 1, tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } } }));
+    await writeFile(
+      join(h, "tasks.json"),
+      JSON.stringify({
+        format: 1,
+        tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } },
+      }),
+    );
     if (options.rules) await writeFile(join(h, "rules.json"), JSON.stringify(options.rules));
     await seed(h, options.seeded ?? bare);
   };
@@ -91,7 +114,10 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Start the lesson" }).click();
       await expect(win.getByTestId("pill-leaves").locator(".pill-leaf")).toHaveCount(3, { timeout: 30_000 });
       // A still frame of the burst: the leaves held part-way down at their faintest.
-      await win.addStyleTag({ content: ".pill-leaf { animation: none !important; opacity: 0.3 !important; transform: translate(0, 12px) rotate(30deg) !important; }" });
+      await win.addStyleTag({
+        content:
+          ".pill-leaf { animation: none !important; opacity: 0.3 !important; transform: translate(0, 12px) rotate(30deg) !important; }",
+      });
       await rest(win);
       await snap(win, "138-pill-leaves-falling", theme);
     });
@@ -131,27 +157,38 @@ for (const [scheme, theme] of THEMES) {
       await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, days);
       await s.space("Optics", { Light: ["Refraction", "Reflection", "Lenses"] }, days);
     };
-    await withModel(scheme, { think: 60_000, partWritten: true, seeded, rules: { callsAtOnce: 2, background: true } }, async (win) => {
-      const pill = win.getByTestId("activity-pill");
-      await win.locator('aside [data-space="Hashing"]').click();
-      await expect(pill).toBeVisible({ timeout: 20_000 });
-      await win.locator('aside [data-space="Optics"]').click();
-      await pill.click();
-      const list = win.getByTestId("activity-list");
-      await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
-      // Hashing's lesson runs, prepared ahead, in its one slot; Optics's work, the Space on screen's, waits.
-      const refraction = list.getByTestId("activity-queued").filter({ hasText: "Writing the lesson for Refraction" });
-      await expect(refraction).toContainText("prepared ahead", { timeout: 20_000 });
-      const arcs = list.getByTestId("activity-call").filter({ hasText: "Arcs" });
-      await expect(arcs).toContainText("prepared ahead");
-      // Two cards of Arcs's lesson are whole: the ring is two thirds round, and the row says so in words.
-      await expect(arcs).toContainText("card 2 of about 3", { timeout: 20_000 });
-      await expect(arcs.getByTestId("activity-ring")).toHaveAttribute("data-done", "2");
-      // The arc's ease to where it is, over.
-      await win.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
-      await win.mouse.move(1400, 300);
-      await snap(win, "136-pill-list-waiting-unfolded", theme);
-    });
+    await withModel(
+      scheme,
+      { think: 60_000, partWritten: true, seeded, rules: { callsAtOnce: 2, background: true } },
+      async (win) => {
+        const pill = win.getByTestId("activity-pill");
+        await win.locator('aside [data-space="Hashing"]').click();
+        await expect(pill).toBeVisible({ timeout: 20_000 });
+        await win.locator('aside [data-space="Optics"]').click();
+        await pill.click();
+        const list = win.getByTestId("activity-list");
+        await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
+        // Hashing's lesson runs, prepared ahead, in its one slot; Optics's work, the Space on screen's, waits.
+        const refraction = list.getByTestId("activity-queued").filter({ hasText: "Writing the lesson for Refraction" });
+        await expect(refraction).toContainText("prepared ahead", { timeout: 20_000 });
+        const arcs = list.getByTestId("activity-call").filter({ hasText: "Arcs" });
+        await expect(arcs).toContainText("prepared ahead");
+        // Two cards of Arcs's lesson are whole: the ring is two thirds round, and the row says so in words.
+        await expect(arcs).toContainText("card 2 of about 3", { timeout: 20_000 });
+        await expect(arcs.getByTestId("activity-ring")).toHaveAttribute("data-done", "2");
+        // The arc's ease to where it is, over.
+        await win.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => a instanceof CSSTransition)
+              .map((a) => a.finished),
+          ),
+        );
+        await win.mouse.move(1400, 300);
+        await snap(win, "136-pill-list-waiting-unfolded", theme);
+      },
+    );
   });
 
   test(`“Lesson ready”, then a failed call with its reason and Try again, in ${theme}`, async () => {

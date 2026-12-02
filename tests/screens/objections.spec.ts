@@ -17,7 +17,9 @@ async function both(win: Page, name: string, of?: (win: Page) => ReturnType<Page
       await document.fonts.ready;
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
-    await (of ? of(win).screenshot({ path: `test-results/screens/obj-${name}-${theme}.png` }) : win.screenshot({ path: `test-results/screens/obj-${name}-${theme}.png` }));
+    await (of
+      ? of(win).screenshot({ path: `test-results/screens/obj-${name}-${theme}.png` })
+      : win.screenshot({ path: `test-results/screens/obj-${name}-${theme}.png` }));
   }
 }
 
@@ -28,37 +30,49 @@ const answered = async (win: Page) => {
 };
 
 test("the report form and the not-taught form, on an answered question", async () => {
-  await withModel((s) => ring3(s), async (win) => {
-    await answered(win);
-    await win.getByRole("button", { name: "Report an error" }).click();
-    await win.getByTestId("objection-note").fill("The key is wrong: two of the options are right.");
-    await both(win, "01-report", (w) => w.getByTestId("ask"));
-    await win.getByTestId("objection-cancel").click();
-    await win.getByRole("button", { name: "This wasn't taught" }).click();
-    await both(win, "02-not-taught", (w) => w.getByTestId("ask"));
-  });
+  await withModel(
+    (s) => ring3(s),
+    async (win) => {
+      await answered(win);
+      await win.getByRole("button", { name: "Report an error" }).click();
+      await win.getByTestId("objection-note").fill("The key is wrong: two of the options are right.");
+      await both(win, "01-report", (w) => w.getByTestId("ask"));
+      await win.getByTestId("objection-cancel").click();
+      await win.getByRole("button", { name: "This wasn't taught" }).click();
+      await both(win, "02-not-taught", (w) => w.getByTestId("ask"));
+    },
+  );
 });
 
 test("Too big: the split preview", async () => {
-  await withModel((s) => ring3(s, { five: true }), async (win) => {
-    await win.getByRole("button", { name: "More for this idea" }).click();
-    await win.getByRole("menuitem", { name: "Too big…" }).click();
-    await expect(win.getByTestId("proposal-part")).toHaveCount(2);
-    await both(win, "03-too-big", (w) => w.getByRole("dialog"));
-  });
+  await withModel(
+    (s) => ring3(s, { five: true }),
+    async (win) => {
+      await win.getByRole("button", { name: "More for this idea" }).click();
+      await win.getByRole("menuitem", { name: "Too big…" }).click();
+      await expect(win.getByTestId("proposal-part")).toHaveCount(2);
+      await both(win, "03-too-big", (w) => w.getByRole("dialog"));
+    },
+  );
 });
 
 test("Too small: the join preview, and the reason when there is no neighbour", async () => {
-  await withModel((s) => ring3(s, { neighbour: true }), async (win) => {
-    await win.getByRole("button", { name: "More for this idea" }).click();
-    await win.getByRole("menuitem", { name: "Too small…" }).click();
-    await expect(win.getByTestId("proposal-part")).toHaveCount(1);
-    await both(win, "04-too-small", (w) => w.getByRole("dialog"));
-  });
-  await withModel((s) => ring3(s), async (win) => {
-    await win.getByRole("button", { name: "More for this idea" }).click();
-    await win.getByRole("menuitem", { name: "Too small…" }).click();
-    await expect(win.getByTestId("idea-notice")).toBeVisible();
-    await both(win, "05-no-neighbour");
-  });
+  await withModel(
+    (s) => ring3(s, { neighbour: true }),
+    async (win) => {
+      await win.getByRole("button", { name: "More for this idea" }).click();
+      await win.getByRole("menuitem", { name: "Too small…" }).click();
+      await expect(win.getByTestId("proposal-part")).toHaveCount(1);
+      await both(win, "04-too-small", (w) => w.getByRole("dialog"));
+    },
+  );
+  await withModel(
+    (s) => ring3(s),
+    async (win) => {
+      await win.getByRole("button", { name: "More for this idea" }).click();
+      await win.getByRole("menuitem", { name: "Too small…" }).click();
+      await expect(win.getByTestId("idea-notice")).toBeVisible();
+      await both(win, "05-no-neighbour");
+    },
+  );
 });

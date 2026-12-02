@@ -19,12 +19,42 @@
  */
 import { byteLength, hashText } from "../record/sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, MenuPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "../port";
+import type {
+  AppInfo,
+  CompleteRequest,
+  Completion,
+  DeviceFiles,
+  DirEntry,
+  Expect,
+  ModelChoice,
+  ModelsPort,
+  ModelStatus,
+  Platform,
+  Port,
+  ProviderPatch,
+  ProviderStatus,
+  RecordFiles,
+  ShellPort,
+  StorageInfo,
+  WindowPort,
+  MenuPort,
+  Stat,
+  Tier,
+  Tiers,
+  UpdateStatus,
+  UpdatesPort,
+  ProviderUsage,
+} from "../port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 type Change = "appendText" | "writeText" | "remove";
-interface Held { readonly op: Change; readonly match: (path: string) => boolean; readonly open: Promise<void>; readonly arrived: () => void }
+interface Held {
+  readonly op: Change;
+  readonly match: (path: string) => boolean;
+  readonly open: Promise<void>;
+  readonly arrived: () => void;
+}
 
 class FakeFiles {
   readonly store = new Map<string, { text: string; modified: number }>();
@@ -96,7 +126,12 @@ class FakeFiles {
       const name = slash === -1 ? rest : rest.slice(0, slash);
       const old = seen.get(name);
       const modified = Math.max(old?.modified ?? 0, file.modified);
-      seen.set(name, slash === -1 ? { name, kind: "file", size: byteLength(file.text), modified } : { name, kind: "dir", size: 0, modified });
+      seen.set(
+        name,
+        slash === -1
+          ? { name, kind: "file", size: byteLength(file.text), modified }
+          : { name, kind: "dir", size: 0, modified },
+      );
     }
     return [...seen.values()].sort(byName);
   }
@@ -164,7 +199,14 @@ export class FakeRecordFiles extends FakeFiles implements RecordFiles {
     if (this.held.length > 0) await this.gate("writeText", path);
     await this.allowWrite("writeText", path);
     const have = await this.stat(path);
-    const ok = expect === "absent" ? have === null : have !== null && have.kind === "file" && have.size === expect.size && have.modified === expect.modified && hashText(this.store.get(path)?.text ?? "") === expect.hash;
+    const ok =
+      expect === "absent"
+        ? have === null
+        : have !== null &&
+          have.kind === "file" &&
+          have.size === expect.size &&
+          have.modified === expect.modified &&
+          hashText(this.store.get(path)?.text ?? "") === expect.hash;
     this.calls.push({ op: "write", path, expect, written: ok });
     if (ok) this.store.set(path, { text, modified: this.touch() });
     return ok;
@@ -235,7 +277,11 @@ export class FakeModels implements ModelsPort {
     if (refresh !== undefined) this.refreshed.push(refresh);
     return this.usages;
   }
-  complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion {
+  complete(
+    request: CompleteRequest,
+    onText: (text: string) => void,
+    onStatus?: (status: ModelStatus) => void,
+  ): Completion {
     this.requests.push(request);
     let stopped = false;
     const pieces = this.script(request);
@@ -252,7 +298,12 @@ export class FakeModels implements ModelsPort {
       return text;
     })();
     result.catch(() => undefined);
-    return { result, stop: () => { stopped = true; } };
+    return {
+      result,
+      stop: () => {
+        stopped = true;
+      },
+    };
   }
 }
 
@@ -414,5 +465,17 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), window: opts.window ?? new FakeWindow(), menu: new FakeMenu(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return {
+    record,
+    device,
+    models: opts.models ?? new FakeModels(),
+    shell: opts.shell ?? new FakeShell(),
+    updates: opts.updates ?? new FakeUpdates(),
+    window: opts.window ?? new FakeWindow(),
+    menu: new FakeMenu(),
+    time,
+    clock: { now, utcOffset: () => offset },
+    random: { bytes },
+    machine: async () => machine,
+  };
 }

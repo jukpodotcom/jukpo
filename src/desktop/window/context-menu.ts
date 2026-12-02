@@ -24,7 +24,12 @@ export interface ClickParams {
   readonly selectionText: string;
   readonly misspelledWord: string;
   readonly dictionarySuggestions: readonly string[];
-  readonly editFlags: { readonly canCut: boolean; readonly canCopy: boolean; readonly canPaste: boolean; readonly canSelectAll: boolean };
+  readonly editFlags: {
+    readonly canCut: boolean;
+    readonly canCopy: boolean;
+    readonly canPaste: boolean;
+    readonly canSelectAll: boolean;
+  };
 }
 
 export type MenuEntry =
@@ -37,13 +42,18 @@ export type MenuEntry =
 export const MAX_SUGGESTIONS = 5;
 
 export function contextMenuFor(p: ClickParams, askable = false): MenuEntry[] {
-  const about: MenuEntry[] = askable && p.selectionText.trim() !== "" ? [{ kind: "about", what: "ask" }, { kind: "about", what: "explain" }, { kind: "separator" }] : [];
+  const about: MenuEntry[] =
+    askable && p.selectionText.trim() !== ""
+      ? [{ kind: "about", what: "ask" }, { kind: "about", what: "explain" }, { kind: "separator" }]
+      : [];
   if (p.isEditable) {
     const spelling: MenuEntry[] =
       p.misspelledWord === ""
         ? []
         : [
-            ...p.dictionarySuggestions.slice(0, MAX_SUGGESTIONS).map((word): MenuEntry => ({ kind: "suggestion", word })),
+            ...p.dictionarySuggestions
+              .slice(0, MAX_SUGGESTIONS)
+              .map((word): MenuEntry => ({ kind: "suggestion", word })),
             { kind: "addToDictionary", word: p.misspelledWord },
             { kind: "separator" },
           ];
@@ -57,5 +67,7 @@ export function contextMenuFor(p: ClickParams, askable = false): MenuEntry[] {
       { kind: "role", role: "selectAll", enabled: p.editFlags.canSelectAll },
     ];
   }
-  return p.selectionText.trim() !== "" && p.editFlags.canCopy ? [...about, { kind: "role", role: "copy", enabled: true }] : [];
+  return p.selectionText.trim() !== "" && p.editFlags.canCopy
+    ? [...about, { kind: "role", role: "copy", enabled: true }]
+    : [];
 }

@@ -66,7 +66,11 @@ test("a mermaid fence is drawn off the cursor, shows its source on it, and stays
     await win.keyboard.press("ControlOrMeta+End");
     await expect(content.getByTestId("note-diagram").locator("svg")).toBeVisible({ timeout: 15_000 });
     // The theme changes under the drawn diagram: drawn again, never an empty box.
-    const fill = () => content.getByTestId("note-diagram").locator("svg").evaluate((svg) => svg.outerHTML);
+    const fill = () =>
+      content
+        .getByTestId("note-diagram")
+        .locator("svg")
+        .evaluate((svg) => svg.outerHTML);
     const before = await fill();
     await win.emulateMedia({ colorScheme: "light" });
     await expect.poll(fill, { timeout: 15_000 }).not.toBe(before);

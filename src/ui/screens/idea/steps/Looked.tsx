@@ -16,12 +16,28 @@ import { Prose } from "../../../content/prose/Prose";
 import { Highlightable } from "../Highlights";
 import { marksOn } from "./parts";
 
-export function Looked({ look, rules, highlights }: { look: Look; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"] }) {
+export function Looked({
+  look,
+  rules,
+  highlights,
+}: {
+  look: Look;
+  rules: IdeaSession["rules"];
+  highlights: IdeaView["highlights"];
+}) {
   const { study } = useWorkspace();
   // Each Try again is a showing of its own: the question starts fresh.
   const [tries, setTries] = useState(0);
-  const back = <Button variant="primary" autoFocus onClick={() => study.back()}>{PLAN.back}</Button>;
-  const eyebrow = <p data-testid="looking" className="text-small text-faint">{PLAN.looking}</p>;
+  const back = (
+    <Button variant="primary" autoFocus onClick={() => study.back()}>
+      {PLAN.back}
+    </Button>
+  );
+  const eyebrow = (
+    <p data-testid="looking" className="text-small text-faint">
+      {PLAN.looking}
+    </p>
+  );
   switch (look.kind) {
     case "opener":
       return (
@@ -40,7 +56,17 @@ export function Looked({ look, rules, highlights }: { look: Look; rules: IdeaSes
         <StepCard label={WHERE.card(look.index + 1, look.of, look.about)} testId="looked-card" state="looked">
           <Part>
             {eyebrow}
-            {look.id && look.lesson ? <Highlightable study={study} card={look.id} n={look.index + 1} text={look.text} highlights={marksOn(highlights, look.lesson, look.id)} /> : <Prose text={look.text} />}
+            {look.id && look.lesson ? (
+              <Highlightable
+                study={study}
+                card={look.id}
+                n={look.index + 1}
+                text={look.text}
+                highlights={marksOn(highlights, look.lesson, look.id)}
+              />
+            ) : (
+              <Prose text={look.text} />
+            )}
           </Part>
           <Foot>{back}</Foot>
         </StepCard>
@@ -49,14 +75,25 @@ export function Looked({ look, rules, highlights }: { look: Look; rules: IdeaSes
     case "question": {
       const answered = look.answered;
       const again = look.again;
-      const tryAgain = <Button variant="secondary" onClick={() => { setTries((n) => n + 1); void study.again(); }}>{PLAN.again}</Button>;
+      const tryAgain = (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setTries((n) => n + 1);
+            void study.again();
+          }}
+        >
+          {PLAN.again}
+        </Button>
+      );
       const canAgain = again === null || again.stage === "answered";
-      const typedWords = answered.question.form === "typed" && answered.sent ? (
-        <Part recessed testId="looked-words">
-          <Eyebrow>{again ? PLAN.firstAnswer : PLAN.yourAnswer}</Eyebrow>
-          <p className="whitespace-pre-wrap text-small text-soft">{answered.sent}</p>
-        </Part>
-      ) : null;
+      const typedWords =
+        answered.question.form === "typed" && answered.sent ? (
+          <Part recessed testId="looked-words">
+            <Eyebrow>{again ? PLAN.firstAnswer : PLAN.yourAnswer}</Eyebrow>
+            <p className="whitespace-pre-wrap text-small text-soft">{answered.sent}</p>
+          </Part>
+        ) : null;
       return (
         <StepCard label={PLAN.question(look.n, null)} testId="looked-question" state="looked">
           <Part>{eyebrow}</Part>
@@ -70,13 +107,38 @@ export function Looked({ look, rules, highlights }: { look: Look; rules: IdeaSes
                   <AskView ask={answered} rules={rules} head={{ activity: "practice", tag: true }} />
                 </div>
               </details>
-              <Part><p data-testid="again-note" className="text-small text-faint">{PLAN.againNote}</p></Part>
-              <AskView key={tries} ask={again} rules={rules} head={{ activity: "practice", tag: true }} actions={{ reports: reportsOf(study), next: back, leave: canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button> }} />
+              <Part>
+                <p data-testid="again-note" className="text-small text-faint">
+                  {PLAN.againNote}
+                </p>
+              </Part>
+              <AskView
+                key={tries}
+                ask={again}
+                rules={rules}
+                head={{ activity: "practice", tag: true }}
+                actions={{
+                  reports: reportsOf(study),
+                  next: back,
+                  leave: canAgain ? (
+                    tryAgain
+                  ) : (
+                    <Button variant="quiet" onClick={() => study.back()}>
+                      {PLAN.back}
+                    </Button>
+                  ),
+                }}
+              />
             </>
           ) : (
             <>
               {typedWords}
-              <AskView ask={answered} rules={rules} head={{ activity: "practice", tag: true }} actions={{ reports: reportsOf(study), next: back, leave: tryAgain }} />
+              <AskView
+                ask={answered}
+                rules={rules}
+                head={{ activity: "practice", tag: true }}
+                actions={{ reports: reportsOf(study), next: back, leave: tryAgain }}
+              />
             </>
           )}
         </StepCard>

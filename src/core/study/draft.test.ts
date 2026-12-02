@@ -3,7 +3,11 @@ import { aboutCards } from "../teaching";
 import { forward, readable, readSoFar, seen, settle, showing, startDraft, type Draft } from "./draft";
 import type { LessonState } from "./lessons";
 
-const writing = (opener: string, cards: string[], more: { step?: LessonState["step"]; done?: boolean } = {}): LessonState => ({
+const writing = (
+  opener: string,
+  cards: string[],
+  more: { step?: LessonState["step"]; done?: boolean } = {},
+): LessonState => ({
   phase: "writing",
   step: more.step ?? "lesson",
   preview: { openerKind: "hook", opener, cards, done: more.done ?? false },
@@ -25,9 +29,16 @@ const readOn = (draft: Draft, state: LessonState, n: number): Draft => {
 
 describe("what may be read while the lesson is written", () => {
   it("shows the opener as it streams, but a card only once the next has begun or the reply has ended", () => {
-    expect(readable(writing("A leaf in", []), "hook", 3)).toMatchObject({ opener: { kind: "hook", text: "A leaf in" }, cards: [] });
+    expect(readable(writing("A leaf in", []), "hook", 3)).toMatchObject({
+      opener: { kind: "hook", text: "A leaf in" },
+      cards: [],
+    });
     expect(readable(writing("A leaf.", ["Card one", "Card tw"]), "hook", 3).cards).toEqual(["Card one"]);
-    expect(readable(writing("A leaf.", ["Card one", "Card two"], { step: "questions" }), "hook", 3)).toMatchObject({ cards: ["Card one", "Card two"], done: true, of: 2 });
+    expect(readable(writing("A leaf.", ["Card one", "Card two"], { step: "questions" }), "hook", 3)).toMatchObject({
+      cards: ["Card one", "Card two"],
+      done: true,
+      of: 2,
+    });
     expect(readable(writing("A leaf.", ["Card one", "Card two"], { done: true }), "hook", 3).done).toBe(true);
   });
 
@@ -38,7 +49,10 @@ describe("what may be read while the lesson is written", () => {
   });
 
   it("takes the opener's kind from the idea until the reply says it", () => {
-    const state = { ...writing("Suppose", []), preview: { openerKind: null, opener: "Suppose", cards: [], done: false } };
+    const state = {
+      ...writing("Suppose", []),
+      preview: { openerKind: null, opener: "Suppose", cards: [], done: false },
+    };
     expect(readable(state, "problem", 3).opener?.kind).toBe("problem");
   });
 

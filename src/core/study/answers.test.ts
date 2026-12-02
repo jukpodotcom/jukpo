@@ -9,7 +9,10 @@ import type { Grade, TapQuestion } from "../types";
 
 const DAY = 86_400_000;
 const START = 1_000 * DAY;
-const code = (kp: Parameters<typeof tid<"k">>[1] | string): Grade => ({ by: { kind: "code" }, points: { [kp as `k_${string}`]: { mark: "gotIt" as const } } });
+const code = (kp: Parameters<typeof tid<"k">>[1] | string): Grade => ({
+  by: { kind: "code" },
+  points: { [kp as `k_${string}`]: { mark: "gotIt" as const } },
+});
 
 async function world() {
   const port = fakePort({}, { now: START });
@@ -18,7 +21,17 @@ async function world() {
   const area = await space.addArea({ title: "A" });
   const idea = await space.addIdea(area, { title: "I", kind: "concept" });
   const kp = await space.addKeyPoint(idea, "P");
-  const question = (n: number): TapQuestion => ({ id: tid("q", n), keyPoints: [kp], type: "recall", taughtBy: { sentence: "s" }, form: "tap", shape: "choose", prompt: "p", options: [], key: [] });
+  const question = (n: number): TapQuestion => ({
+    id: tid("q", n),
+    keyPoints: [kp],
+    type: "recall",
+    taughtBy: { sentence: "s" },
+    form: "tap",
+    shape: "choose",
+    prompt: "p",
+    options: [],
+    key: [],
+  });
   const state = () => space.state();
   return { port, space, idea, kp, question, state };
 }
@@ -26,10 +39,28 @@ async function world() {
 describe("answer", () => {
   it("writes one attempt, and its claim is what replay then says", async () => {
     const w = await world();
-    const first = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, w.question(1), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    const first = await answer(
+      w.space,
+      await w.state(),
+      DEFAULT_RULES,
+      START,
+      w.idea,
+      w.question(1),
+      { options: [] },
+      { via: "free", grades: [code(w.kp)] },
+    );
     expect(first).toMatchObject({ counts: "cold", why: null });
     w.port.time.now = START + 3_600_000;
-    const second = await answer(w.space, await w.state(), DEFAULT_RULES, START + 3_600_000, w.idea, w.question(2), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    const second = await answer(
+      w.space,
+      await w.state(),
+      DEFAULT_RULES,
+      START + 3_600_000,
+      w.idea,
+      w.question(2),
+      { options: [] },
+      { via: "free", grades: [code(w.kp)] },
+    );
     expect(second).toMatchObject({ counts: "practice", why: "notFirstToday" });
     const evidence = (await w.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
     expect(evidence.map((e) => e.counts)).toEqual(["cold", "practice"]);
@@ -40,10 +71,17 @@ describe("answer", () => {
     const w = await world();
     const ask = async (n: number, at: number, options: Partial<Parameters<typeof answer>[7]>) => {
       w.port.time.now = at;
-      return answer(w.space, await w.state(), DEFAULT_RULES, at, w.idea, w.question(n), { options: [] }, { via: "sitting", grades: [code(w.kp)], ...options } as Parameters<typeof answer>[7]);
+      return answer(w.space, await w.state(), DEFAULT_RULES, at, w.idea, w.question(n), { options: [] }, {
+        via: "sitting",
+        grades: [code(w.kp)],
+        ...options,
+      } as Parameters<typeof answer>[7]);
     };
     expect(await ask(1, START, { guessing: true })).toMatchObject({ counts: "practice", why: "guessing" });
-    expect(await ask(2, START + 2 * DAY, { practice: "notesOpen" })).toMatchObject({ counts: "practice", why: "notesOpen" });
+    expect(await ask(2, START + 2 * DAY, { practice: "notesOpen" })).toMatchObject({
+      counts: "practice",
+      why: "notesOpen",
+    });
     expect(await ask(2, START + 3 * DAY, {})).toMatchObject({ counts: "practice", why: "seenRecently" });
     expect(await ask(3, START + 4 * DAY, {})).toMatchObject({ counts: "cold" });
   });
@@ -51,11 +89,37 @@ describe("answer", () => {
   it("a tap is seen until exactly the rules' seenDays after it was answered: the tag says when, and from that moment it counts", async () => {
     const w = await world();
     const until = START + DEFAULT_RULES.seenDays * DAY;
-    await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, w.question(1), { options: [] }, { via: "free", grades: [code(w.kp)] });
-    expect(claim(await w.state(), DEFAULT_RULES, until - 1, w.idea, w.question(1), {})).toEqual({ counts: "practice", why: "seenRecently", again: until });
-    expect(claim(await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), {})).toEqual({ counts: "cold", why: null, again: null });
+    await answer(
+      w.space,
+      await w.state(),
+      DEFAULT_RULES,
+      START,
+      w.idea,
+      w.question(1),
+      { options: [] },
+      { via: "free", grades: [code(w.kp)] },
+    );
+    expect(claim(await w.state(), DEFAULT_RULES, until - 1, w.idea, w.question(1), {})).toEqual({
+      counts: "practice",
+      why: "seenRecently",
+      again: until,
+    });
+    expect(claim(await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), {})).toEqual({
+      counts: "cold",
+      why: null,
+      again: null,
+    });
     w.port.time.now = until;
-    await answer(w.space, await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    await answer(
+      w.space,
+      await w.state(),
+      DEFAULT_RULES,
+      until,
+      w.idea,
+      w.question(1),
+      { options: [] },
+      { via: "free", grades: [code(w.kp)] },
+    );
     // Replay reads it the same.
     expect((await w.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.counts)).toEqual(["cold", "cold"]);
   });
@@ -69,13 +133,30 @@ describe("answer", () => {
   it("a dispute names one key point: only that one is noted, the other keeps its I did say that", async () => {
     const w = await world();
     const k2 = await w.space.addKeyPoint(w.idea, "P2");
-    const q = { ...w.question(7), keyPoints: [w.kp, k2], form: "typed", reference: "r" } as unknown as Parameters<typeof answer>[5];
+    const q = { ...w.question(7), keyPoints: [w.kp, k2], form: "typed", reference: "r" } as unknown as Parameters<
+      typeof answer
+    >[5];
     const learner: Grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" }, [k2]: { mark: "gotIt" } } };
-    const model: Grade = { by: { kind: "model", provider: "openai", model: "m" }, points: { [w.kp]: { mark: "notYet" }, [k2]: { mark: "notYet" } } };
-    const { attempt } = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, q, { text: "x" }, { via: "free", grades: [learner, model] });
+    const model: Grade = {
+      by: { kind: "model", provider: "openai", model: "m" },
+      points: { [w.kp]: { mark: "notYet" }, [k2]: { mark: "notYet" } },
+    };
+    const { attempt } = await answer(
+      w.space,
+      await w.state(),
+      DEFAULT_RULES,
+      START,
+      w.idea,
+      q,
+      { text: "x" },
+      { via: "free", grades: [learner, model] },
+    );
     await w.space.dispute(attempt, w.kp);
     const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []);
-    expect(got.typed.map((p) => [p.id === w.kp ? "P1" : "P2", p.disputed])).toEqual([["P1", true], ["P2", false]]);
+    expect(got.typed.map((p) => [p.id === w.kp ? "P1" : "P2", p.disputed])).toEqual([
+      ["P1", true],
+      ["P2", false],
+    ]);
   });
 
   it("shows the grade that stands: a later model grade replaces the first, its mark, quote and summary", async () => {
@@ -83,12 +164,33 @@ describe("answer", () => {
     const q = { ...w.question(8), form: "typed", reference: "r" } as unknown as Parameters<typeof answer>[5];
     const words = "only the keys next to the new node move";
     const by = { kind: "model", provider: "openai", model: "m" } as const;
-    const first: Grade = { by, summary: "It misses which keys move.", points: { [w.kp]: { mark: "notYet", missing: "which keys move" } } };
-    const { attempt } = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, q, { text: words }, { via: "free", grades: [first] });
-    await w.space.addGrade(attempt, { by, summary: "Right: you said which keys move.", points: { [w.kp]: { mark: "gotIt", quote: "keys next to the new node move" } } });
+    const first: Grade = {
+      by,
+      summary: "It misses which keys move.",
+      points: { [w.kp]: { mark: "notYet", missing: "which keys move" } },
+    };
+    const { attempt } = await answer(
+      w.space,
+      await w.state(),
+      DEFAULT_RULES,
+      START,
+      w.idea,
+      q,
+      { text: words },
+      { via: "free", grades: [first] },
+    );
+    await w.space.addGrade(attempt, {
+      by,
+      summary: "Right: you said which keys move.",
+      points: { [w.kp]: { mark: "gotIt", quote: "keys next to the new node move" } },
+    });
     const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []);
     expect(got.summary).toBe("Right: you said which keys move.");
-    expect(got.typed[0]).toMatchObject({ mark: "gotIt", model: { mark: "gotIt", quote: "keys next to the new node move" }, quoteOk: true });
+    expect(got.typed[0]).toMatchObject({
+      mark: "gotIt",
+      model: { mark: "gotIt", quote: "keys next to the new node move" },
+      quoteOk: true,
+    });
     expect(got.typed[0]!.model).not.toHaveProperty("missing");
   });
 
@@ -98,7 +200,16 @@ describe("answer", () => {
     const by = { kind: "model", provider: "openai", model: "m" } as const;
     const words = "only the keys next to the new node move";
     const read = async (grades: Grade[], dispute = false) => {
-      const { attempt } = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, q, { text: words }, { via: "free", grades });
+      const { attempt } = await answer(
+        w.space,
+        await w.state(),
+        DEFAULT_RULES,
+        START,
+        w.idea,
+        q,
+        { text: words },
+        { via: "free", grades },
+      );
       if (dispute) await w.space.dispute(attempt, w.kp);
       return feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []).typed[0]!;
     };

@@ -25,7 +25,10 @@ const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 200);
 
 const DAY = 86_400_000;
 const D0 = 1_000 * DAY;
-const S = tid("s", 1), A1 = tid("a", 1), I1 = tid("i", 1), I2 = tid("i", 2);
+const S = tid("s", 1),
+  A1 = tid("a", 1),
+  I1 = tid("i", 1),
+  I2 = tid("i", 2);
 const KS = [tid("k", 1), tid("k", 2), tid("k", 3)];
 const FILE = hashText("lesson");
 const model = { provider: "openai", model: "m" } as const;
@@ -40,15 +43,57 @@ interface Step {
   guess: boolean;
 }
 const stepArb = (marks: Mark[]): fc.Arbitrary<Step> =>
-  fc.record({ day: fc.integer({ min: 0, max: 120 }), hour: fc.integer({ min: 0, max: 23 }), points: fc.uniqueArray(fc.nat(2), { minLength: 1, maxLength: 3 }), typed: fc.boolean(), mark: fc.constantFrom(...marks), dev: fc.constantFrom("a", "b"), guess: fc.boolean() });
+  fc.record({
+    day: fc.integer({ min: 0, max: 120 }),
+    hour: fc.integer({ min: 0, max: 23 }),
+    points: fc.uniqueArray(fc.nat(2), { minLength: 1, maxLength: 3 }),
+    typed: fc.boolean(),
+    mark: fc.constantFrom(...marks),
+    dev: fc.constantFrom("a", "b"),
+    guess: fc.boolean(),
+  });
 
 const base = (): Event[] => [
   ev({ kind: "space.create", space: S, title: "S" }, { h: 1 }),
   ev({ kind: "area.create", area: A1, space: S, pos: "m", title: "A", afterThis: "", by: "learner" }, { h: 2 }),
-  ev({ kind: "idea.create", idea: I1, area: A1, pos: "m", title: "I", ideaKind: "concept", afterThis: "", by: "learner" }, { h: 3 }),
-  ...KS.map((k, i) => ev({ kind: "keyPoint.create", keyPoint: k, idea: I1, pos: String.fromCharCode(97 + i), text: `P${i}`, by: "learner" }, { h: 4 + i })),
+  ev(
+    {
+      kind: "idea.create",
+      idea: I1,
+      area: A1,
+      pos: "m",
+      title: "I",
+      ideaKind: "concept",
+      afterThis: "",
+      by: "learner",
+    },
+    { h: 3 },
+  ),
+  ...KS.map((k, i) =>
+    ev(
+      {
+        kind: "keyPoint.create",
+        keyPoint: k,
+        idea: I1,
+        pos: String.fromCharCode(97 + i),
+        text: `P${i}`,
+        by: "learner",
+      },
+      { h: 4 + i },
+    ),
+  ),
   ev({ kind: "open", idea: I1 }, { h: 10 }),
-  ev({ kind: "lesson.set", idea: I1, file: FILE, opener: "hook", cards: [{ card: tid("c", 1), keyPoints: KS }], by: model }, { h: 11 }),
+  ev(
+    {
+      kind: "lesson.set",
+      idea: I1,
+      file: FILE,
+      opener: "hook",
+      cards: [{ card: tid("c", 1), keyPoints: KS }],
+      by: model,
+    },
+    { h: 11 },
+  ),
   ev({ kind: "read", idea: I1, lesson: FILE, card: tid("c", 1) }, { h: D0, at: D0, id: "read1" }),
 ];
 
@@ -57,10 +102,27 @@ const attempts = (steps: Step[]): Event[] =>
     const points = s.points.map((p) => KS[p]!);
     const marks = Object.fromEntries(points.map((k) => [k, { mark: s.mark, quote: "my own words" }]));
     const plain = Object.fromEntries(points.map((k) => [k, { mark: s.mark }]));
-    const grades: Grade[] = s.typed ? [{ by: { kind: "learner" }, points: plain }, { by: { kind: "model", ...model }, points: marks }] : [{ by: { kind: "code" }, points: plain }];
+    const grades: Grade[] = s.typed
+      ? [
+          { by: { kind: "learner" }, points: plain },
+          { by: { kind: "model", ...model }, points: marks },
+        ]
+      : [{ by: { kind: "code" }, points: plain }];
     const when = D0 + s.day * DAY + s.hour * 3_600_000;
     return ev(
-      { kind: "attempt", idea: I1, keyPoints: points, question: tid("q", 1 + (i % 7)), prompt: "p", form: s.typed ? "typed" : "tap", answer: s.typed ? { text: "here are my own words" } : { options: [tid("o", 1)] }, counts: "cold", via: "sitting", grades, ...(s.guess && !s.typed ? { guessing: true } : {}) } as Draft,
+      {
+        kind: "attempt",
+        idea: I1,
+        keyPoints: points,
+        question: tid("q", 1 + (i % 7)),
+        prompt: "p",
+        form: s.typed ? "typed" : "tap",
+        answer: s.typed ? { text: "here are my own words" } : { options: [tid("o", 1)] },
+        counts: "cold",
+        via: "sitting",
+        grades,
+        ...(s.guess && !s.typed ? { guessing: true } : {}),
+      } as Draft,
       { h: when, at: when, dev: s.dev, id: `p${i}` },
     );
   });
@@ -79,33 +141,48 @@ const plain = (s: SpaceState, now: number) => {
   const l = learningOf(s, DEFAULT_RULES, now);
   return JSON.stringify({ ...l, ideas: [...l.ideas] });
 };
-const run = <Ts>(property: fc.IRawProperty<Ts>, examples: Ts[] = []) => fc.assert(property, { numRuns: RUNS, examples });
+const run = <Ts>(property: fc.IRawProperty<Ts>, examples: Ts[] = []) =>
+  fc.assert(property, { numRuns: RUNS, examples });
 
 describe("derived learning, as properties", () => {
   it("is the same on every device after full delivery, and for any permutation or repeat of the events", () => {
     run(
-      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }), fc.nat(1000), fc.integer({ min: 0, max: 200 }), (steps, seed, nowDays) => {
-        const events = [...base(), ...attempts(steps)];
-        const now = D0 + nowDays * DAY;
-        const a = plain(replay(parsedOf(events), S), now);
-        expect(plain(replay(parsedOf(shuffled(events, seed)), S), now)).toBe(a);
-        expect(plain(replay(parsedOf(shuffled([...events, ...events.filter((_, i) => i % 3 === 0)], seed + 1)), S), now)).toBe(a);
-      }),
+      fc.property(
+        fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }),
+        fc.nat(1000),
+        fc.integer({ min: 0, max: 200 }),
+        (steps, seed, nowDays) => {
+          const events = [...base(), ...attempts(steps)];
+          const now = D0 + nowDays * DAY;
+          const a = plain(replay(parsedOf(events), S), now);
+          expect(plain(replay(parsedOf(shuffled(events, seed)), S), now)).toBe(a);
+          expect(
+            plain(replay(parsedOf(shuffled([...events, ...events.filter((_, i) => i % 3 === 0)], seed + 1)), S), now),
+          ).toBe(a);
+        },
+      ),
     );
   });
 
   it("is the same whether the events arrive in time order, in reverse, or one device's after the other's", () => {
     run(
-      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }), fc.integer({ min: 0, max: 200 }), (steps, nowDays) => {
-        const events = attempts(steps);
-        const when = (e: Event) => e.at;
-        const byTime = [...events].sort((a, b) => when(a) - when(b));
-        const byDevice = [...events.filter((e) => e.dev === tid("d", "a")), ...events.filter((e) => e.dev !== tid("d", "a"))];
-        const now = D0 + nowDays * DAY;
-        const a = plain(replay(parsedOf([...base(), ...byTime]), S), now);
-        expect(plain(replay(parsedOf([...base(), ...[...byTime].reverse()]), S), now)).toBe(a);
-        expect(plain(replay(parsedOf([...base(), ...byDevice]), S), now)).toBe(a);
-      }),
+      fc.property(
+        fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }),
+        fc.integer({ min: 0, max: 200 }),
+        (steps, nowDays) => {
+          const events = attempts(steps);
+          const when = (e: Event) => e.at;
+          const byTime = [...events].sort((a, b) => when(a) - when(b));
+          const byDevice = [
+            ...events.filter((e) => e.dev === tid("d", "a")),
+            ...events.filter((e) => e.dev !== tid("d", "a")),
+          ];
+          const now = D0 + nowDays * DAY;
+          const a = plain(replay(parsedOf([...base(), ...byTime]), S), now);
+          expect(plain(replay(parsedOf([...base(), ...[...byTime].reverse()]), S), now)).toBe(a);
+          expect(plain(replay(parsedOf([...base(), ...byDevice]), S), now)).toBe(a);
+        },
+      ),
     );
   });
 
@@ -113,39 +190,99 @@ describe("derived learning, as properties", () => {
     const count = (s: SpaceState) =>
       s.areas
         .flatMap((a) => a.ideas.flatMap((i) => i.keyPoints))
-        .flatMap((k) => k.evidence.filter((e) => e.counts === "cold" && e.outcome !== null && e.outcome.confirmed && succeeded(e.outcome.mark)))
-        .length;
+        .flatMap((k) =>
+          k.evidence.filter(
+            (e) => e.counts === "cold" && e.outcome !== null && e.outcome.confirmed && succeeded(e.outcome.mark),
+          ),
+        ).length;
     run(
-      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }), fc.option(fc.integer({ min: 0, max: 130 }), { nil: null }), (steps, reportDay) => {
-        // Some runs have the idea's card reported (so it is frozen from then), whatever is merged or split after.
-        const report = reportDay === null ? [] : [ev({ kind: "report", what: "error", idea: I1, card: tid("c", 1) }, { h: D0 + reportDay * DAY, at: D0 + reportDay * DAY, id: "rpt" })];
-        const events = [...base(), ...attempts(steps), ...report];
-        const before = count(replay(parsedOf(events), S));
-        const split = ev({ kind: "idea.split", from: I1, into: [
-          { idea: I2, pos: "y", title: "J", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: KS[0]!, pos: "a" }, { keyPoint: KS[1]!, pos: "b" }] },
-          { idea: tid("i", 3), pos: "z", title: "K", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: KS[2]!, pos: "a" }] },
-        ] }, { h: D0 + 500 * DAY });
-        const after = replay(parsedOf([...events, split]), S);
-        expect(after.areas.flatMap((a) => a.ideas).length).toBe(2);
-        expect(count(after)).toBe(before);
-        const merge = ev({ kind: "idea.merge", from: [tid("i", 3)], into: I2, keyPoints: [{ keyPoint: KS[2]!, pos: "c" }] }, { h: D0 + 501 * DAY });
-        expect(count(replay(parsedOf([...events, split, merge]), S))).toBe(before);
-      }),
+      fc.property(
+        fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }),
+        fc.option(fc.integer({ min: 0, max: 130 }), { nil: null }),
+        (steps, reportDay) => {
+          // Some runs have the idea's card reported (so it is frozen from then), whatever is merged or split after.
+          const report =
+            reportDay === null
+              ? []
+              : [
+                  ev(
+                    { kind: "report", what: "error", idea: I1, card: tid("c", 1) },
+                    { h: D0 + reportDay * DAY, at: D0 + reportDay * DAY, id: "rpt" },
+                  ),
+                ];
+          const events = [...base(), ...attempts(steps), ...report];
+          const before = count(replay(parsedOf(events), S));
+          const split = ev(
+            {
+              kind: "idea.split",
+              from: I1,
+              into: [
+                {
+                  idea: I2,
+                  pos: "y",
+                  title: "J",
+                  kind: "concept",
+                  afterThis: "",
+                  keyPoints: [
+                    { keyPoint: KS[0]!, pos: "a" },
+                    { keyPoint: KS[1]!, pos: "b" },
+                  ],
+                },
+                {
+                  idea: tid("i", 3),
+                  pos: "z",
+                  title: "K",
+                  kind: "concept",
+                  afterThis: "",
+                  keyPoints: [{ keyPoint: KS[2]!, pos: "a" }],
+                },
+              ],
+            },
+            { h: D0 + 500 * DAY },
+          );
+          const after = replay(parsedOf([...events, split]), S);
+          expect(after.areas.flatMap((a) => a.ideas).length).toBe(2);
+          expect(count(after)).toBe(before);
+          const merge = ev(
+            { kind: "idea.merge", from: [tid("i", 3)], into: I2, keyPoints: [{ keyPoint: KS[2]!, pos: "c" }] },
+            { h: D0 + 501 * DAY },
+          );
+          expect(count(replay(parsedOf([...events, split, merge]), S))).toBe(before);
+        },
+      ),
     );
   });
 
   it("without a confirmed miss, an idea's level never goes down as answers are added in the order they happened", () => {
     const rank = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 } as const;
-    const step = (day: number, hour: number, points: number[], typed: boolean, mark: Mark, dev: string): Step => ({ day, hour, points, typed, mark, dev, guess: false });
+    const step = (day: number, hour: number, points: number[], typed: boolean, mark: Mark, dev: string): Step => ({
+      day,
+      hour,
+      points,
+      typed,
+      mark,
+      dev,
+      guess: false,
+    });
     // Seed 321531957: two taps on one point at the same moment from two devices. Device a's Partly is first in the record's
     // order, so it is the day's cold answer and device b's Got it is practice: added after the Got it, it is an earlier answer arriving late.
-    const sameMoment = [step(34, 7, [0], false, "gotIt", "b"), step(34, 7, [0], false, "partly", "a"), step(0, 0, [2, 1, 0], true, "gotIt", "a"), step(2, 0, [1, 2], false, "gotIt", "a"), step(0, 0, [0], false, "gotIt", "a")];
+    const sameMoment = [
+      step(34, 7, [0], false, "gotIt", "b"),
+      step(34, 7, [0], false, "partly", "a"),
+      step(0, 0, [2, 1, 0], true, "gotIt", "a"),
+      step(2, 0, [1, 2], false, "gotIt", "a"),
+      step(0, 0, [0], false, "gotIt", "a"),
+    ];
     run(
       fc.property(fc.array(stepArb(["gotIt", "mostly", "partly"]), { minLength: 1, maxLength: 25 }), (steps) => {
         const events = attempts(steps).sort(compareEvents);
         let last = 0;
         for (let n = 0; n <= events.length; n++) {
-          const level = learningOf(replay(parsedOf([...base(), ...events.slice(0, n)]), S), DEFAULT_RULES, D0 + 130 * DAY).ideas.get(I1)!.level;
+          const level = learningOf(
+            replay(parsedOf([...base(), ...events.slice(0, n)]), S),
+            DEFAULT_RULES,
+            D0 + 130 * DAY,
+          ).ideas.get(I1)!.level;
           expect(rank[level]).toBeGreaterThanOrEqual(last);
           last = rank[level];
         }

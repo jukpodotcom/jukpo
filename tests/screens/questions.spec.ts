@@ -30,7 +30,12 @@ async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await document.fonts.ready;
-    await Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)));
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    );
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
   await win.screenshot({ path: `test-results/screens/q-${name}-${theme}.png` });
@@ -38,12 +43,15 @@ async function snap(win: Page, name: string, theme: string) {
 
 /** Scroll the page (or the harness) so the element's top sits near the top of the window. */
 const top = (win: Page, testId: string, nth = 0) =>
-  win.evaluate(([id, n]) => {
-    const el = document.querySelectorAll(`[data-testid="${id}"]`)[n as number] as HTMLElement | undefined;
-    el?.scrollIntoView({ block: "start" });
-    const scroller = el?.closest(".overflow-y-auto");
-    if (scroller) scroller.scrollTop -= 24;
-  }, [testId, nth] as const);
+  win.evaluate(
+    ([id, n]) => {
+      const el = document.querySelectorAll(`[data-testid="${id}"]`)[n as number] as HTMLElement | undefined;
+      el?.scrollIntoView({ block: "start" });
+      const scroller = el?.closest(".overflow-y-auto");
+      if (scroller) scroller.scrollTop -= 24;
+    },
+    [testId, nth] as const,
+  );
 
 for (const [scheme, theme] of THEMES) {
   test(`the four taps, asked and answered, in ${theme}`, async () => {
@@ -200,9 +208,12 @@ for (const [scheme, theme] of THEMES) {
       await expect(harness.getByTestId("reteach").first()).toBeVisible();
       await snap(win, "13-typed-how-you-did-missed", theme);
       await win.getByRole("button", { name: "Start again" }).click();
-      await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
+      await win
+        .getByRole("textbox", { name: "Your answer" })
+        .fill("Only the keys between the new node and the one before it move, and they go to the new node.");
       await win.getByRole("button", { name: "Submit answer" }).click();
-      for (const name of ["the keys between the new node and its predecessor", "no other key moves", "to the new node"]) await harness.getByRole("checkbox", { name }).check();
+      for (const name of ["the keys between the new node and its predecessor", "no other key moves", "to the new node"])
+        await harness.getByRole("checkbox", { name }).check();
       await harness.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model agrees" }).click();
       await expect(harness.getByTestId("overall-word")).toHaveText("Right");
@@ -213,7 +224,9 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`practice on the idea page: right, wrong and typed, in ${theme}`, async () => {
-    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })) });
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })),
+    });
     try {
       const win = await start(app, scheme);
       await open(win);
@@ -242,7 +255,9 @@ for (const [scheme, theme] of THEMES) {
 
   test(`a typed question in practice, in ${theme}`, async () => {
     // At the third success with none typed, the next question is typed.
-    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] })) });
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] })),
+    });
     try {
       const win = await start(app, scheme);
       await open(win);
@@ -294,12 +309,14 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`I already know this, in ${theme}`, async () => {
-    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })),
+    });
     try {
       const win = await start(app, scheme);
       await open(win);
       await win.getByRole("button", { name: "More for this idea" }).click();
-    await win.getByRole("menuitem", { name: "I already know this" }).click();
+      await win.getByRole("menuitem", { name: "I already know this" }).click();
       await snap(win, "40-know-asking", theme);
       await win.getByText(/^Wrong \d$/).click();
       await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
@@ -311,10 +328,13 @@ for (const [scheme, theme] of THEMES) {
 
   test(`a sitting's questions, in ${theme}`, async () => {
     const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [
-        { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
-        { title: "Virtual nodes", readDaysAgo: 8 },
-      ]).then(() => undefined)),
+      before: (home) =>
+        seed(home, (s) =>
+          sittingSpace(s, [
+            { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
+            { title: "Virtual nodes", readDaysAgo: 8 },
+          ]).then(() => undefined),
+        ),
     });
     try {
       const win = await start(app, scheme);
@@ -343,9 +363,16 @@ for (const [scheme, theme] of THEMES) {
           const handle = s.record.space((await s.record.spaces())[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
           const note = await handle.startNote({ idea: idea.id });
-          await handle.writeNote({ idea: idea.id }, "# Ring\n\nKeys sit on a circle. A node owns the arc before it, so a new node only takes keys from its next neighbour.", note);
+          await handle.writeNote(
+            { idea: idea.id },
+            "# Ring\n\nKeys sit on a circle. A node owns the arc before it, so a new node only takes keys from its next neighbour.",
+            note,
+          );
         });
-        await writeFile(join(home, "notes.json"), `${JSON.stringify({ format: 1, panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} })}\n`);
+        await writeFile(
+          join(home, "notes.json"),
+          `${JSON.stringify({ format: 1, panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} })}\n`,
+        );
       },
     });
     try {

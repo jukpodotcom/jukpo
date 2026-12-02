@@ -6,11 +6,24 @@ import { createReplies, type Sender } from "./replies";
 class FakeWindow extends EventEmitter implements Sender {
   sent: unknown[][] = [];
   destroyed = false;
-  send(channel: string, ...args: unknown[]) { this.sent.push([channel, ...args]); }
-  isDestroyed() { return this.destroyed; }
+  send(channel: string, ...args: unknown[]) {
+    this.sent.push([channel, ...args]);
+  }
+  isDestroyed() {
+    return this.destroyed;
+  }
 }
-const request = { model: { provider: "claude", model: "haiku" }, system: "", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
-const slow = () => { const m = new FakeModels(); m.script = () => ["a", "b", "c", "d", "e", "f"]; return m; };
+const request = {
+  model: { provider: "claude", model: "haiku" },
+  system: "",
+  messages: [{ role: "user", content: "hi" }],
+  task: "t",
+} as const;
+const slow = () => {
+  const m = new FakeModels();
+  m.script = () => ["a", "b", "c", "d", "e", "f"];
+  return m;
+};
 
 describe("replies for the bridge", () => {
   it("send each piece to the asking window with the request id, and resolve with the text", async () => {
@@ -44,7 +57,11 @@ describe("replies for the bridge", () => {
   it("keeps one listener per event per window, however many replies, and none once they have ended", async () => {
     const replies = createReplies(new FakeModels());
     const win = new FakeWindow();
-    await Promise.all([replies.start(win, "id-aaaaaaaa", request), replies.start(win, "id-bbbbbbbb", request), replies.start(win, "id-cccccccc", request)]);
+    await Promise.all([
+      replies.start(win, "id-aaaaaaaa", request),
+      replies.start(win, "id-bbbbbbbb", request),
+      replies.start(win, "id-cccccccc", request),
+    ]);
     for (const event of ["destroyed", "did-navigate", "render-process-gone"]) expect(win.listenerCount(event)).toBe(0);
     const pending = replies.start(win, "id-dddddddd", request);
     const more = replies.start(win, "id-eeeeeeee", request);
@@ -81,6 +98,9 @@ describe("what the model is doing", () => {
     models.thinking = [{ phase: "thinking", seconds: 3 }];
     const win = new FakeWindow();
     await createReplies(models).start(win, "id-aaaaaaaa", request);
-    expect(win.sent).toEqual([["models:status", "id-aaaaaaaa", { phase: "thinking", seconds: 3 }], ["models:text", "id-aaaaaaaa", "ok"]]);
+    expect(win.sent).toEqual([
+      ["models:status", "id-aaaaaaaa", { phase: "thinking", seconds: 3 }],
+      ["models:text", "id-aaaaaaaa", "ok"],
+    ]);
   });
 });

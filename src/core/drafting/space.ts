@@ -47,7 +47,8 @@ export interface SpaceQuestion {
   readonly choices: readonly string[];
 }
 /** What a request for a Space comes back with. */
-export type SpaceReply = { readonly kind: "plan"; readonly draft: SpaceDraft } | { readonly kind: "ask"; readonly ask: SpaceQuestion };
+export type SpaceReply =
+  { readonly kind: "plan"; readonly draft: SpaceDraft } | { readonly kind: "ask"; readonly ask: SpaceQuestion };
 
 export const MAX_TITLE = 80;
 /** The longest line on what an area covers, drafted or the learner's. */
@@ -99,7 +100,16 @@ const SPACE_PROMPT: SystemPrompt = { instructions: SPACE_INSTRUCTIONS, contract:
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const SPACE_ROWS: readonly TaskInfo[] = [
-  { id: SPACE_TASK, group: "planning", tier: "standard", thoughts: true, prompt: SPACE_PROMPT, name: "Start a Space", line: "Turns what you typed into a Space's title and its areas.", activity: { doing: () => "Planning a new Space", done: "Space planned" } },
+  {
+    id: SPACE_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    prompt: SPACE_PROMPT,
+    name: "Start a Space",
+    line: "Turns what you typed into a Space's title and its areas.",
+    activity: { doing: () => "Planning a new Space", done: "Space planned" },
+  },
 ];
 
 /** What a request may add to the line: the line it was picked from, and whether the reply may be a question (default: no). */
@@ -110,11 +120,27 @@ export interface SpaceAsking {
 }
 
 /** The messages that ask for a draft of what `goal` says (or, if `mayAsk`, a question about it). */
-export function spaceRequest(goal: string, icons: IconShortlist, asking: SpaceAsking = {}): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
+export function spaceRequest(
+  goal: string,
+  icons: IconShortlist,
+  asking: SpaceAsking = {},
+): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
   const offered = icons(goal);
-  const offer = offered.length > 0 ? `\nIcon names you may choose from, as a JSON list: ${JSON.stringify(offered)}` : "";
-  const from = asking.from !== undefined && asking.from.trim() !== "" ? `\nThis is the part I picked of what I first wrote, as a JSON string: ${JSON.stringify(asking.from.trim().slice(0, 2000))}` : "";
-  return { system: SPACE_PROMPT, messages: [{ role: "user", content: `What I want to learn, as a JSON string: ${JSON.stringify(goal.trim().slice(0, 2000))}${from}\nAsking which part to start with is ${asking.mayAsk ? "allowed" : "not allowed"}.${offer}` }] };
+  const offer =
+    offered.length > 0 ? `\nIcon names you may choose from, as a JSON list: ${JSON.stringify(offered)}` : "";
+  const from =
+    asking.from !== undefined && asking.from.trim() !== ""
+      ? `\nThis is the part I picked of what I first wrote, as a JSON string: ${JSON.stringify(asking.from.trim().slice(0, 2000))}`
+      : "";
+  return {
+    system: SPACE_PROMPT,
+    messages: [
+      {
+        role: "user",
+        content: `What I want to learn, as a JSON string: ${JSON.stringify(goal.trim().slice(0, 2000))}${from}\nAsking which part to start with is ${asking.mayAsk ? "allowed" : "not allowed"}.${offer}`,
+      },
+    ],
+  };
 }
 
 /** What a reply has said so far: a title once it has begun, and the areas that have begun. For showing as it streams; never saved. */
@@ -151,8 +177,14 @@ export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): S
   }
   if (areas.length === 0) return new Refusal("The model gave no areas.");
   // One line each; a repeat (by case and spacing) adds nothing; a runaway list is cut to the first 10.
-  const contexts = strings(value["contexts"], 200, 40).map((c) => line(c, 80)).filter((c, i, all) => c !== "" && all.findIndex((d) => sameKey(d) === sameKey(c)) === i).slice(0, MAX_CONTEXTS);
-  if (contexts.length < MIN_CONTEXTS) return new Refusal(`The model gave ${contexts.length === 0 ? "no" : `only ${contexts.length}`} settings to draw questions from, and a Space needs at least ${MIN_CONTEXTS}.`);
+  const contexts = strings(value["contexts"], 200, 40)
+    .map((c) => line(c, 80))
+    .filter((c, i, all) => c !== "" && all.findIndex((d) => sameKey(d) === sameKey(c)) === i)
+    .slice(0, MAX_CONTEXTS);
+  if (contexts.length < MIN_CONTEXTS)
+    return new Refusal(
+      `The model gave ${contexts.length === 0 ? "no" : `only ${contexts.length}`} settings to draw questions from, and a Space needs at least ${MIN_CONTEXTS}.`,
+    );
   // The icon must be one the core would have offered: for the learner's words or for the title it drafted.
   const icon = chosenIcon(value["icon"], [...icons(goal), ...icons(title)]);
   return { title, icon, hue: chosenHue(value["hue"]), areas, contexts };
@@ -163,14 +195,20 @@ export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): S
  * `MAX_QUESTION` characters and 2 to 4 choices: blank ones, repeats and the learner's own words are dropped
  * (so a question whose choices were mostly those is refused); more than 4 are cut to the first 4.
  */
-export function readSpaceReply(text: string, icons: IconShortlist, goal: string, mayAsk: boolean): SpaceReply | Refusal {
+export function readSpaceReply(
+  text: string,
+  icons: IconShortlist,
+  goal: string,
+  mayAsk: boolean,
+): SpaceReply | Refusal {
   const value = asObject(findJson(text));
   const ask = asObject(value?.["ask"]);
   if (!ask) {
     const draft = readSpaceDraft(text, icons, goal);
     return draft instanceof Refusal ? draft : { kind: "plan", draft };
   }
-  if (!mayAsk) return new Refusal("The model asked which part to start with when it was asked to map the line as it is.");
+  if (!mayAsk)
+    return new Refusal("The model asked which part to start with when it was asked to map the line as it is.");
   const question = line(ask["question"], MAX_QUESTION);
   if (question === "") return new Refusal("The model asked a question without a question in it.");
   const seen = new Set<string>([sameKey(goal)]);
@@ -182,6 +220,9 @@ export function readSpaceReply(text: string, icons: IconShortlist, goal: string,
     choices.push(title);
     if (choices.length === MAX_CHOICES) break;
   }
-  if (choices.length < MIN_CHOICES) return new Refusal(`The model offered ${choices.length === 0 ? "no" : "only one"} usable choice to start with, and a question needs at least ${MIN_CHOICES}.`);
+  if (choices.length < MIN_CHOICES)
+    return new Refusal(
+      `The model offered ${choices.length === 0 ? "no" : "only one"} usable choice to start with, and a question needs at least ${MIN_CHOICES}.`,
+    );
   return { kind: "ask", ask: { question, choices } };
 }

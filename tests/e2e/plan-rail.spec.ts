@@ -75,7 +75,9 @@ test("the rail shows folded beside a lesson, unfolds on hover, and a card read b
 });
 
 test("an answered question is shown back with its feedback, Try again asks it again as practice, and the question left is as it was", async () => {
-  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
+  const { app, close } = await launch({
+    before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);
@@ -95,7 +97,10 @@ test("an answered question is shown back with its feedback, Try again asks it ag
     await expect(looked.getByTestId("ask")).toContainText(/Right \d/);
     await looked.getByRole("button", { name: "Try again" }).click();
     await expect(looked.getByTestId("practice-tag")).toContainText(/practice/i);
-    await looked.getByText(/^Wrong \d$/).last().click();
+    await looked
+      .getByText(/^Wrong \d$/)
+      .last()
+      .click();
     await expect(looked.getByTestId("again-note")).toBeVisible();
     await expect(looked.getByRole("button", { name: "Try again" })).toBeVisible();
 
@@ -112,8 +117,18 @@ test("an answered question is shown back with its feedback, Try again asks it ag
 });
 
 test("a fill question answered and shown back keeps what the learner typed in its graded boxes", async () => {
-  const fill = (kp: KeyPointId, n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "fill" as const, taughtBy: { sentence: "Taught." }, prompt: `Fill ${n}: the [[1]] key moves.`, gaps: [{ kind: "text" as const, accepted: ["next"] }] });
-  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [fill(kp, 1), fill(kp, 2)] })) });
+  const fill = (kp: KeyPointId, n: number) => ({
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "fill" as const,
+    taughtBy: { sentence: "Taught." },
+    prompt: `Fill ${n}: the [[1]] key moves.`,
+    gaps: [{ kind: "text" as const, accepted: ["next"] }],
+  });
+  const { app, close } = await launch({
+    before: (home) =>
+      seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [fill(kp, 1), fill(kp, 2)] })),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);
@@ -165,7 +180,13 @@ test("the keyboard: the rail is one Tab stop, ↑/↓ move inside it, and Alt+�
 
 test("a sitting for both: what is ready first, then the half-read idea with its recap, the rail one level up, and the close", async () => {
   const { app, close } = await launch({
-    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+    before: (home) =>
+      seed(home, (s) =>
+        sittingSpace(s, [
+          { title: "Due", readDaysAgo: 8 },
+          { title: "Half", readDaysAgo: 0.1, half: true },
+        ]).then(() => undefined),
+      ),
   });
   try {
     const win = await app.firstWindow();
@@ -189,7 +210,11 @@ test("a sitting for both: what is ready first, then the half-read idea with its 
     await expect(win.getByTestId("sitting-recap")).toContainText("Half card one");
     await expect(win.getByTestId("lesson-card")).toContainText("card two");
     await expect(dot(win, /^Step 1 of the sitting, done: Revisit · Due$/)).toBeVisible();
-    await expect(rail(win).getByText(/Continue · Half|New idea · Half/).first()).toBeAttached();
+    await expect(
+      rail(win)
+        .getByText(/Continue · Half|New idea · Half/)
+        .first(),
+    ).toBeAttached();
     await expect(dot(win, /you are here: Card 2/)).toBeVisible();
     await expect(rail(win).getByRole("img", { name: "More to come" }).last()).toBeVisible();
     await press(win, /Card 1 ·/);

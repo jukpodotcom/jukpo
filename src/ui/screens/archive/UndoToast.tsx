@@ -14,7 +14,8 @@ import { Button, Keycap } from "../../components/Button";
 import { usePlatform } from "../../app/core";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 
-const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const typing = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 export function UndoToast() {
   const { pendingArchive: pending } = useSnapshot();
@@ -25,7 +26,8 @@ export function UndoToast() {
     if (!pending) return;
     const over = setTimeout(() => void ws.archive.commit(), pending.seconds * 1000);
     const onKey = (e: KeyboardEvent) => {
-      if (!(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || typing(e.target)) return;
+      if (!(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || typing(e.target))
+        return;
       e.preventDefault();
       ws.archive.undo();
     };
@@ -42,7 +44,12 @@ export function UndoToast() {
 
   if (!pending) return null;
   return (
-    <div role="status" aria-live="polite" data-testid="undo-toast" className="fixed bottom-4 left-1/2 z-30 flex max-w-[min(480px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-panel border border-line bg-card py-2.5 pl-4 pr-2.5 text-body shadow-float">
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="undo-toast"
+      className="fixed bottom-4 left-1/2 z-30 flex max-w-[min(480px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-panel border border-line bg-card py-2.5 pl-4 pr-2.5 text-body shadow-float"
+    >
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium text-ink">“{pending.title}” archived</div>
         <div className="text-tiny text-faint">It is kept, whole, under Archived at the foot of the sidebar.</div>

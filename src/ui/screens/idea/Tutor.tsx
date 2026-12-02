@@ -88,18 +88,36 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
       </div>
     );
   return (
-    <section ref={panel} aria-label="Ask about this idea" data-testid="tutor" className="scroll-mb-20 flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
+    <section
+      ref={panel}
+      aria-label="Ask about this idea"
+      data-testid="tutor"
+      className="scroll-mb-20 flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card"
+    >
       {quote !== null && (
         <figure data-testid="tutor-quote" className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-            <blockquote aria-label="The selected words" className="line-clamp-4 whitespace-pre-line border-l-2 border-line pl-3 text-body text-soft">{quote.passage}</blockquote>
+            <blockquote
+              aria-label="The selected words"
+              className="line-clamp-4 whitespace-pre-line border-l-2 border-line pl-3 text-body text-soft"
+            >
+              {quote.passage}
+            </blockquote>
             <QuotedFrom from={quote.from} />
           </div>
-          <Button variant="quiet" icon aria-label="Take off the quote" onClick={() => setQuote(null)}><X className="size-3.5" aria-hidden /></Button>
+          <Button variant="quiet" icon aria-label="Take off the quote" onClick={() => setQuote(null)}>
+            <X className="size-3.5" aria-hidden />
+          </Button>
         </figure>
       )}
       <div className="flex flex-wrap items-start gap-2">
-        <Button className="mt-1" onClick={() => explain(quote?.passage ?? null, quote?.from ?? null)} disabled={streaming}>{quote !== null ? ABOUT_SELECTION.explain : "Explain it simpler"}</Button>
+        <Button
+          className="mt-1"
+          onClick={() => explain(quote?.passage ?? null, quote?.from ?? null)}
+          disabled={streaming}
+        >
+          {quote !== null ? ABOUT_SELECTION.explain : "Explain it simpler"}
+        </Button>
         <form
           className="flex min-w-[16rem] flex-1 items-end gap-2 rounded-panel border border-edge bg-input py-1 pl-3 pr-1 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]"
           onSubmit={(e) => {
@@ -127,14 +145,21 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
             }}
             className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-body leading-5 text-ink outline-none placeholder:text-faint"
           />
-          <Button type="submit" variant="primary" icon aria-label="Ask" className="mb-[3px]" disabled={!canAsk}><ArrowUp className="size-3.5" aria-hidden /></Button>
+          <Button type="submit" variant="primary" icon aria-label="Ask" className="mb-[3px]" disabled={!canAsk}>
+            <ArrowUp className="size-3.5" aria-hidden />
+          </Button>
         </form>
       </div>
       {mine && (
         <div data-testid="tutor-reply" aria-live="polite" className="flex flex-col gap-2">
           {mine.passage && (
             <div className="flex flex-col items-start gap-1.5">
-              <p data-testid="tutor-reply-about" className="line-clamp-2 whitespace-pre-line border-l-2 border-line pl-3 text-small text-faint">About: “{mine.passage}”</p>
+              <p
+                data-testid="tutor-reply-about"
+                className="line-clamp-2 whitespace-pre-line border-l-2 border-line pl-3 text-small text-faint"
+              >
+                About: “{mine.passage}”
+              </p>
               <QuotedFrom from={replyFrom} />
             </div>
           )}
@@ -148,11 +173,17 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
           {streaming && (
             <p role="status" className="flex items-center gap-2 text-small text-faint">
               <WorkMark /> {TUTOR.writing}
-              <Button variant="quiet" onClick={() => tutor.stop()}>{TUTOR.stop}</Button>
+              <Button variant="quiet" onClick={() => tutor.stop()}>
+                {TUTOR.stop}
+              </Button>
             </p>
           )}
           {mine.status === "done" && mine.text !== "" && <CopyReply text={mine.text} />}
-          {mine.status === "failed" && <p role="alert" data-testid="tutor-error" className="text-body text-danger">{mine.error}</p>}
+          {mine.status === "failed" && (
+            <p role="alert" data-testid="tutor-error" className="text-body text-danger">
+              {mine.error}
+            </p>
+          )}
         </div>
       )}
     </section>
@@ -167,7 +198,13 @@ function QuotedFrom({ from }: { from: Quoted | null }) {
   const drawn = useSyncExternalStore(watchPage, () => from !== null && cardOnPage(from.card) !== null);
   if (from === null || !drawn) return null;
   return (
-    <button type="button" data-testid="quoted-from" aria-label={TUTOR.showFrom(from.n)} onClick={() => showQuoted(from)} className="inline-flex h-5 shrink-0 items-center rounded-chip border border-line bg-recessed px-1.5 text-tiny text-soft hover:bg-hover hover:text-ink">
+    <button
+      type="button"
+      data-testid="quoted-from"
+      aria-label={TUTOR.showFrom(from.n)}
+      onClick={() => showQuoted(from)}
+      className="inline-flex h-5 shrink-0 items-center rounded-chip border border-line bg-recessed px-1.5 text-tiny text-soft hover:bg-hover hover:text-ink"
+    >
       {TUTOR.from(from.n)}
     </button>
   );
@@ -179,7 +216,8 @@ const ASK_LINES = 6;
 /** Sets the ask box's height to its text's, from one line to `ASK_LINES`; past them it scrolls. */
 function grow(el: HTMLTextAreaElement) {
   const style = getComputedStyle(el);
-  const most = parseFloat(style.lineHeight) * ASK_LINES + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  const most =
+    parseFloat(style.lineHeight) * ASK_LINES + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
   el.style.height = "0px";
   const needs = el.scrollHeight;
   el.style.height = `${Math.min(needs, most)}px`;
@@ -203,7 +241,9 @@ function CopyReply({ text }: { text: string }) {
       <Button variant="quiet" onClick={() => copyText(text) && setCopied((n) => n + 1)}>
         <Copy className="size-3.5" aria-hidden /> {TUTOR.copy}
       </Button>
-      <span role="status" className="text-small text-faint">{copied > 0 ? TUTOR.copied : ""}</span>
+      <span role="status" className="text-small text-faint">
+        {copied > 0 ? TUTOR.copied : ""}
+      </span>
     </div>
   );
 }

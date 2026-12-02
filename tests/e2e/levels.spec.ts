@@ -18,7 +18,11 @@ test("the areas list and the graph show each idea's level, and what is worth rev
     before: (home) =>
       seed(home, async (s) => {
         const now = Date.now();
-        const id = await s.space("Optics", { Light: ["Refraction", "Reflection", "Lenses", "Prisms"] }, now - 400 * DAY);
+        const id = await s.space(
+          "Optics",
+          { Light: ["Refraction", "Reflection", "Lenses", "Prisms"] },
+          now - 400 * DAY,
+        );
         const handle = s.record.space(id as never);
         const ideas = (await handle.state()).areas[0]!.ideas;
         const [refraction, reflection] = [ideas[0]!, ideas[1]!];
@@ -27,8 +31,14 @@ test("the areas list and the graph show each idea's level, and what is worth rev
           s.clock.now = at;
           const kp = idea.keyPoints[0]!.id;
           await handle.recordAttempt({
-            idea: idea.id, keyPoints: [kp], question: (question ?? `q_00000000${String(++n).padStart(4, "0")}`) as never, prompt: "p", form,
-            answer: form === "tap" ? { options: ["o_000000000001"] as never } : { text: "here are my own words" }, counts: "cold", via: "sitting",
+            idea: idea.id,
+            keyPoints: [kp],
+            question: (question ?? `q_00000000${String(++n).padStart(4, "0")}`) as never,
+            prompt: "p",
+            form,
+            answer: form === "tap" ? { options: ["o_000000000001"] as never } : { text: "here are my own words" },
+            counts: "cold",
+            via: "sitting",
             grades: form === "tap" ? [code(kp, "gotIt")] : typed(kp, "gotIt"),
           });
         };
@@ -40,7 +50,17 @@ test("the areas list and the graph show each idea's level, and what is worth rev
         await give(reflection, t0 + 2 * DAY, "tap");
         await give(reflection, t0 + 4 * DAY, "tap");
         s.clock.now = t0 + 17 * DAY;
-        const transfer = await handle.addQuestion({ keyPoints: [reflection.keyPoints[0]!.id], type: "transfer", form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" } }, MODEL);
+        const transfer = await handle.addQuestion(
+          {
+            keyPoints: [reflection.keyPoints[0]!.id],
+            type: "transfer",
+            form: "typed",
+            prompt: "p",
+            reference: "r",
+            taughtBy: { sentence: "s" },
+          },
+          MODEL,
+        );
         await give(reflection, t0 + 18 * DAY, "typed", transfer);
         // Refraction: Learned this week.
         s.clock.now = now - 6 * DAY;

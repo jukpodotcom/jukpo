@@ -16,16 +16,30 @@ export interface Marked {
   readonly note: string | null;
 }
 
-export function HighlightList({ highlights, onRemove }: { highlights: readonly Marked[]; onRemove?: (id: EventId) => void }) {
+export function HighlightList({
+  highlights,
+  onRemove,
+}: {
+  highlights: readonly Marked[];
+  onRemove?: (id: EventId) => void;
+}) {
   return (
     <ul aria-label="Your highlights" data-testid="highlights" className="flex flex-col gap-1.5">
       {highlights.map((h) => (
         <li key={h.id} className="flex items-start gap-2 border-l-2 border-amber pl-2.5 text-small">
           <span className="min-w-0 flex-1">
             <span className="text-ink">{h.quote}</span>
-            {h.note && <span data-testid="margin-note" className="mt-0.5 block text-soft">{h.note}</span>}
+            {h.note && (
+              <span data-testid="margin-note" className="mt-0.5 block text-soft">
+                {h.note}
+              </span>
+            )}
           </span>
-          {onRemove && <Button icon variant="quiet" aria-label={`Remove highlight: ${h.quote}`} onClick={() => onRemove(h.id)}><X className="size-3" aria-hidden /></Button>}
+          {onRemove && (
+            <Button icon variant="quiet" aria-label={`Remove highlight: ${h.quote}`} onClick={() => onRemove(h.id)}>
+              <X className="size-3" aria-hidden />
+            </Button>
+          )}
         </li>
       ))}
     </ul>

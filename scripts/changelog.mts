@@ -28,19 +28,24 @@ export function lastRelease(tags: readonly string[]): string | null {
   const releases = tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
   releases.sort((a, b) => {
     const [x, y] = [key(a), key(b)];
-    return (y[0]! - x[0]!) || (y[1]! - x[1]!) || (y[2]! - x[2]!);
+    return y[0]! - x[0]! || y[1]! - x[1]! || y[2]! - x[2]!;
   });
   return releases[0] ?? null;
 }
 
 /** Pull requests merged after `since` (an ISO time; null is all of them), oldest first. */
 export function mergedSince(prs: readonly MergedPr[], since: string | null): MergedPr[] {
-  return prs.filter((pr) => since === null || Date.parse(pr.mergedAt) > Date.parse(since)).sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
+  return prs
+    .filter((pr) => since === null || Date.parse(pr.mergedAt) > Date.parse(since))
+    .sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
 }
 
 /** One changelog section: a heading and a line per pull request. `date` is yyyy-mm-dd. */
 export function section(version: string, date: string, prs: readonly MergedPr[]): string {
-  const lines = prs.length === 0 ? ["- No merged pull requests since the last release."] : prs.map((pr) => `- ${pr.title.trim()} (#${pr.number})`);
+  const lines =
+    prs.length === 0
+      ? ["- No merged pull requests since the last release."]
+      : prs.map((pr) => `- ${pr.title.trim()} (#${pr.number})`);
   return [`## ${version} - ${date}`, "", ...lines, ""].join("\n");
 }
 
@@ -51,6 +56,12 @@ export function insertSection(file: string | null, version: string, next: string
   const body = file && file.trim() !== "" ? file : HEADER;
   const at = body.search(/^## /m);
   const head = (at === -1 ? body : body.slice(0, at)).trimEnd();
-  const sections = at === -1 ? [] : body.slice(at).split(/^(?=## )/m).filter((s) => !s.startsWith(`## ${version} `));
+  const sections =
+    at === -1
+      ? []
+      : body
+          .slice(at)
+          .split(/^(?=## )/m)
+          .filter((s) => !s.startsWith(`## ${version} `));
   return `${head}\n\n${[next, ...sections].map((s) => s.trimEnd() + "\n").join("\n")}`;
 }

@@ -67,7 +67,12 @@ export interface SearchItem {
  * order. Only live Spaces are findable. `readLately` is the 30-minute rule's
  * (the workspace's `notes.recentRead`): what says whether a due idea's note is covered.
  */
-export function searchItems(spaces: readonly SpaceState[], folders: Folders, notes: ReadonlyMap<SpaceId, readonly NoteCard[]> = new Map(), readLately: ReadLately = () => false): SearchItem[] {
+export function searchItems(
+  spaces: readonly SpaceState[],
+  folders: Folders,
+  notes: ReadonlyMap<SpaceId, readonly NoteCard[]> = new Map(),
+  readLately: ReadLately = () => false,
+): SearchItem[] {
   const spaceItems: SearchItem[] = [];
   const areaItems: SearchItem[] = [];
   const ideaItems: SearchItem[] = [];
@@ -76,18 +81,46 @@ export function searchItems(spaces: readonly SpaceState[], folders: Folders, not
     if (space.status !== "live") continue;
     const folder = folderTitleOf(folders, space.id);
     const path = folder ? [folder, space.title] : [space.title];
-    spaceItems.push({ key: `space:${space.id}`, group: "Spaces", title: space.title, path: folder ? [folder] : [], target: { space: space.id } });
+    spaceItems.push({
+      key: `space:${space.id}`,
+      group: "Spaces",
+      title: space.title,
+      path: folder ? [folder] : [],
+      target: { space: space.id },
+    });
     for (const area of space.areas) {
       const real = area.id !== UNSORTED;
-      if (real) areaItems.push({ key: `area:${area.id}`, group: "Areas", title: area.title, path, target: { space: space.id, area: area.id as AreaId } });
+      if (real)
+        areaItems.push({
+          key: `area:${area.id}`,
+          group: "Areas",
+          title: area.title,
+          path,
+          target: { space: space.id, area: area.id as AreaId },
+        });
       for (const idea of area.ideas) {
-        ideaItems.push({ key: `idea:${idea.id}`, group: "Ideas", title: idea.title, path: real ? [...path, area.title] : path, target: { space: space.id, ...(real ? { area: area.id as AreaId } : {}), idea: idea.id } });
+        ideaItems.push({
+          key: `idea:${idea.id}`,
+          group: "Ideas",
+          title: idea.title,
+          path: real ? [...path, area.title] : path,
+          target: { space: space.id, ...(real ? { area: area.id as AreaId } : {}), idea: idea.id },
+        });
       }
     }
     for (const card of notes.get(space.id) ?? []) {
       const body = bodyOf(card.note.text);
       const due = dueCover(card, card.kind === "idea" && readLately(space.id, card.key as IdeaId));
-      if (body !== "") noteItems.push({ key: `note:${space.id}:${card.key}`, group: "Notes", title: card.title, path, body, due, target: { space: space.id, note: card.key } });
+      if (body !== "")
+        noteItems.push({
+          key: `note:${space.id}:${card.key}`,
+          group: "Notes",
+          title: card.title,
+          path,
+          body,
+          due,
+          target: { space: space.id, note: card.key },
+        });
     }
   }
   return [...spaceItems, ...areaItems, ...ideaItems, ...noteItems];
@@ -95,19 +128,23 @@ export function searchItems(spaces: readonly SpaceState[], folders: Folders, not
 
 /** One character without case or accents, if that is still one character (the same length), else lower case, else itself. */
 function fold(char: string): string {
-  for (const candidate of [char.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(), char.toLowerCase()]) if (candidate.length === char.length) return candidate;
+  for (const candidate of [char.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(), char.toLowerCase()])
+    if (candidate.length === char.length) return candidate;
   return char;
 }
 const folded = (text: string): string => Array.from(text, fold).join("");
 
 /** What was typed, as the words to find: folded, and split at anything that is not a letter or a number, so "atp-synthase" looks for "atp" and "synthase" (and "c++" for "c"): punctuation is how a name is written, not what is searched for. */
 export function words(query: string): string[] {
-  return folded(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return folded(query)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
 }
 
 /** Whether `word` begins somewhere in `text` that is not the middle of a word: "hash" in "consistent hashing" and in "(hash)". */
 function startsAWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return true;
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1))
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return true;
   return false;
 }
 
@@ -183,7 +220,10 @@ export function snippet(body: string, typed: readonly string[]): Snippet {
   const to = Math.min(flat.length, from + SNIPPET_CHARS);
   const piece = flat.slice(from, to);
   const lead = from > 0 ? "…" : "";
-  return { text: `${lead}${piece}${to < flat.length ? "…" : ""}`, bold: highlights(piece, typed).map(([a, b]) => [a + lead.length, b + lead.length] as const) };
+  return {
+    text: `${lead}${piece}${to < flat.length ? "…" : ""}`,
+    bold: highlights(piece, typed).map(([a, b]) => [a + lead.length, b + lead.length] as const),
+  };
 }
 
 interface Section {
@@ -209,7 +249,15 @@ export function search(items: readonly SearchItem[], query: string, cap = GROUP_
     }
     ranked.sort((a, b) => a.score - b.score); // stable: equal scores keep the order given
     if (ranked.length === 0) continue;
-    sections.push({ group, hits: ranked.slice(0, cap).map(({ item }) => ({ item, label: label(shorten(item.path, item.title, LINE_CHARS), item.title, typed), snippet: item.body === undefined ? null : snippet(item.body, typed) })), more: Math.max(0, ranked.length - cap) });
+    sections.push({
+      group,
+      hits: ranked.slice(0, cap).map(({ item }) => ({
+        item,
+        label: label(shorten(item.path, item.title, LINE_CHARS), item.title, typed),
+        snippet: item.body === undefined ? null : snippet(item.body, typed),
+      })),
+      more: Math.max(0, ranked.length - cap),
+    });
   }
   return sections;
 }
@@ -231,19 +279,25 @@ const LINE_CHARS = 90;
  */
 export function shorten(path: readonly string[], title: string, budget: number): string[] {
   const length = (text: string) => Array.from(text).length;
-  const total = (parts: readonly string[]) => parts.reduce((sum, p) => sum + length(p) + length(CRUMB), 0) + length(title);
-  const cut = (part: string, to: number) => `${Array.from(part).slice(0, Math.max(to, 2) - 1).join("")}…`;
+  const total = (parts: readonly string[]) =>
+    parts.reduce((sum, p) => sum + length(p) + length(CRUMB), 0) + length(title);
+  const cut = (part: string, to: number) =>
+    `${Array.from(part)
+      .slice(0, Math.max(to, 2) - 1)
+      .join("")}…`;
   const parts = [...path];
   while (total(parts) > budget) {
     const over = total(parts) - budget;
     let longest = -1;
-    for (let at = 1; at < parts.length; at++) if (length(parts[at]!) > 2 && (longest === -1 || length(parts[at]!) >= length(parts[longest]!))) longest = at;
+    for (let at = 1; at < parts.length; at++)
+      if (length(parts[at]!) > 2 && (longest === -1 || length(parts[at]!) >= length(parts[longest]!))) longest = at;
     if (longest === -1) break;
     // Cut at least one character, or a part at three characters ("ab…" is still three) could never get shorter.
     parts[longest] = cut(parts[longest]!, length(parts[longest]!) - Math.max(over, 1));
   }
   if (total(parts) > budget && parts.length > 2) parts.splice(1, parts.length - 1, "…");
-  if (total(parts) > budget && parts.length > 0 && length(parts[0]!) > 2) parts[0] = cut(parts[0]!, length(parts[0]!) - (total(parts) - budget));
+  if (total(parts) > budget && parts.length > 0 && length(parts[0]!) > 2)
+    parts[0] = cut(parts[0]!, length(parts[0]!) - (total(parts) - budget));
   return parts;
 }
 
@@ -274,7 +328,8 @@ export function highlights(text: string, typed: readonly string[]): [number, num
   const lower = folded(text);
   const found: [number, number][] = [];
   for (const word of typed) {
-    for (let at = word ? lower.indexOf(word) : -1; at !== -1; at = lower.indexOf(word, at + 1)) found.push([at, at + word.length]);
+    for (let at = word ? lower.indexOf(word) : -1; at !== -1; at = lower.indexOf(word, at + 1))
+      found.push([at, at + word.length]);
   }
   found.sort((a, b) => a[0] - b[0]);
   const joined: [number, number][] = [];

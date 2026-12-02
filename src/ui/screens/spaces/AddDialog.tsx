@@ -21,7 +21,17 @@ export interface AddWords {
   readonly submit: string;
 }
 
-export function AddDialog({ open, words, subtitle, limits, cancel, returnTo, afterAdd, onAdd, onClose }: {
+export function AddDialog({
+  open,
+  words,
+  subtitle,
+  limits,
+  cancel,
+  returnTo,
+  afterAdd,
+  onAdd,
+  onClose,
+}: {
   open: boolean;
   words: AddWords;
   /** What it is added to (the Space's or the area's name), under the title. */
@@ -73,7 +83,21 @@ export function AddDialog({ open, words, subtitle, limits, cancel, returnTo, aft
   );
 }
 
-function Form({ words, limits, cancel, onAdd, onDone, onCancel }: { words: AddWords; limits: { readonly name: number; readonly line: number }; cancel: string; onAdd(name: string, line: string): Promise<string | null> | string | null; onDone(): void; onCancel(): void }) {
+function Form({
+  words,
+  limits,
+  cancel,
+  onAdd,
+  onDone,
+  onCancel,
+}: {
+  words: AddWords;
+  limits: { readonly name: number; readonly line: number };
+  cancel: string;
+  onAdd(name: string, line: string): Promise<string | null> | string | null;
+  onDone(): void;
+  onCancel(): void;
+}) {
   const [name, setName] = useState("");
   const [line, setLine] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -113,7 +137,13 @@ function Form({ words, limits, cancel, onAdd, onDone, onCancel }: { words: AddWo
       )}
       <label className="flex flex-col gap-1">
         <span className="text-small font-medium text-soft">{words.line}</span>
-        <TextInput aria-label={words.line} maxLength={limits.line} placeholder={words.linePlaceholder} value={line} onChange={(e) => setLine(e.target.value)} />
+        <TextInput
+          aria-label={words.line}
+          maxLength={limits.line}
+          placeholder={words.linePlaceholder}
+          value={line}
+          onChange={(e) => setLine(e.target.value)}
+        />
       </label>
       <p className="text-small text-faint">{words.hint}</p>
       <div className="flex justify-end gap-2">

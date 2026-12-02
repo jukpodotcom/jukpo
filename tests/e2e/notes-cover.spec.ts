@@ -17,7 +17,10 @@ async function seeded(home: string) {
     const note = await handle.startNote({ idea: idea.id });
     await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", note);
   });
-  await writeFile(join(home, "notes.json"), `${JSON.stringify({ format: 1, panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} })}\n`);
+  await writeFile(
+    join(home, "notes.json"),
+    `${JSON.stringify({ format: 1, panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} })}\n`,
+  );
 }
 
 const panel = (win: Page) => win.getByTestId("notes-panel");

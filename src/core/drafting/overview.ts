@@ -60,23 +60,51 @@ export const OVERVIEW_PROMPT: SystemPrompt = { instructions: OVERVIEW_INSTRUCTIO
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const OVERVIEW_ROWS: readonly TaskInfo[] = [
-  { id: OVERVIEW_TASK, group: "planning", tier: "standard", thoughts: true, json: false, prompt: OVERVIEW_PROMPT, name: "Write the big picture", line: "Writes the map of a Space you read before its first idea.", activity: { doing: (about) => `Writing the big picture of ${nameOr(about, "a Space")}`, done: "Big picture ready" } },
+  {
+    id: OVERVIEW_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    json: false,
+    prompt: OVERVIEW_PROMPT,
+    name: "Write the big picture",
+    line: "Writes the map of a Space you read before its first idea.",
+    activity: { doing: (about) => `Writing the big picture of ${nameOr(about, "a Space")}`, done: "Big picture ready" },
+  },
 ];
 
-export function overviewRequest(input: OverviewInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
+export function overviewRequest(input: OverviewInput): {
+  system: SystemPrompt;
+  messages: { role: "user"; content: string }[];
+} {
   const j = (text: string) => JSON.stringify(text);
-  const areas = input.areas.map((a) => `- ${j(a.title)}: ${j(a.afterThis || "not said")}${a.ideas.length > 0 ? `; ideas so far: ${a.ideas.slice(0, 12).map(j).join(", ")}` : ""}`).join("\n");
-  return { system: OVERVIEW_PROMPT, messages: [{ role: "user", content: `Space: ${j(input.space)}\nAreas, in order:\n${areas}` }] };
+  const areas = input.areas
+    .map(
+      (a) =>
+        `- ${j(a.title)}: ${j(a.afterThis || "not said")}${a.ideas.length > 0 ? `; ideas so far: ${a.ideas.slice(0, 12).map(j).join(", ")}` : ""}`,
+    )
+    .join("\n");
+  return {
+    system: OVERVIEW_PROMPT,
+    messages: [{ role: "user", content: `Space: ${j(input.space)}\nAreas, in order:\n${areas}` }],
+  };
 }
 
 const wordsIn = (text: string): number => text.split(/\s+/).filter((w) => w !== "").length;
 
 /** The finished reply as the big picture, or why it is not one (a sentence safe to show the learner). */
 export function readOverview(text: string): OverviewDraft | Refusal {
-  const markdown = repairMarkdown(text.trim().replace(/^```(?:markdown|md)?\s*\n/i, "").replace(/\n```\s*$/, "").trim());
+  const markdown = repairMarkdown(
+    text
+      .trim()
+      .replace(/^```(?:markdown|md)?\s*\n/i, "")
+      .replace(/\n```\s*$/, "")
+      .trim(),
+  );
   const n = wordsIn(markdown);
   if (n === 0) return new Refusal("The model gave no big picture.");
   if (oversizedDiagram(markdown)) return new Refusal("The model's big picture had a diagram too large to draw.");
-  if (n < MIN_WORDS || n > MAX_WORDS) return new Refusal(`The model's big picture was ${n} words, and it should be about 250 to 400.`);
+  if (n < MIN_WORDS || n > MAX_WORDS)
+    return new Refusal(`The model's big picture was ${n} words, and it should be about 250 to 400.`);
   return { markdown };
 }

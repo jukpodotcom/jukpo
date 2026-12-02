@@ -15,7 +15,16 @@
  */
 import { X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_WIDTH, SPACE_NOTEBOOK, nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
+import {
+  DEFAULT_WIDTH,
+  SPACE_NOTEBOOK,
+  nothingYet,
+  recent,
+  type IdeaId,
+  type NotesRoute,
+  type NotesSpace,
+  type SpaceId,
+} from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ALL_NOTES, WORDS } from "../../app/words";
@@ -44,14 +53,23 @@ export function NotesPage() {
   const read = useNotesPage();
   const ids = useMemo(() => read?.spaces.map((s) => s.entry.id) ?? [], [read]);
   const books = useNotebooks(ids);
-  const spaces: NotesSpace[] = useMemo(
-    () => {
-      const cards = new Map(books.map((b) => [b.space, b.view.cards]));
-      // A Space the window no longer lists (its notebook gone with it) is not drawn, though this reading still has it.
-      return (read?.spaces ?? []).flatMap((s) => (cards.has(s.entry.id) ? [{ id: s.entry.id, title: s.state.title, state: s.state, learning: s.learning, cards: cards.get(s.entry.id)! }] : []));
-    },
-    [read, books],
-  );
+  const spaces: NotesSpace[] = useMemo(() => {
+    const cards = new Map(books.map((b) => [b.space, b.view.cards]));
+    // A Space the window no longer lists (its notebook gone with it) is not drawn, though this reading still has it.
+    return (read?.spaces ?? []).flatMap((s) =>
+      cards.has(s.entry.id)
+        ? [
+            {
+              id: s.entry.id,
+              title: s.state.title,
+              state: s.state,
+              learning: s.learning,
+              cards: cards.get(s.entry.id)!,
+            },
+          ]
+        : [],
+    );
+  }, [read, books]);
   const entries = useMemo(() => new Map((read?.spaces ?? []).map((s) => [s.entry.id, s.entry])), [read]);
   const loading = read === null || books.some((b) => b.view.status === "loading");
   // What was read lately changes only as a notebook reads (it says so: `books`) or as time passes (`minute`): one function
@@ -78,7 +96,9 @@ export function NotesPage() {
   const eligible = !route.open && !narrow && !loading;
   const [auto, setAuto] = useState<{ space: SpaceId; note: string } | null>(null);
   const [autoFor, setAutoFor] = useState(false);
-  const gone = auto !== null && !spaces.some((s) => s.id === auto.space && s.cards.some((c) => c.key === auto.note && c.edited !== null));
+  const gone =
+    auto !== null &&
+    !spaces.some((s) => s.id === auto.space && s.cards.some((c) => c.key === auto.note && c.edited !== null));
   if (eligible !== autoFor || gone) {
     const first = eligible ? recent(spaces, null, () => true, now, 0)[0]?.rows[0] : undefined;
     setAutoFor(eligible);
@@ -98,8 +118,18 @@ export function NotesPage() {
   });
   useEffect(() => searchVisit(() => onAsk.current()), []);
 
-  const open = useCallback((space: SpaceId, note: string) => ws.navigation.go({ page: "notes", open: { space, note } }), [ws]);
-  const start = useCallback((space: SpaceId, idea: string) => void ws.notes.notebook(space).add(idea as IdeaId).then(() => open(space, idea)), [ws, open]);
+  const open = useCallback(
+    (space: SpaceId, note: string) => ws.navigation.go({ page: "notes", open: { space, note } }),
+    [ws],
+  );
+  const start = useCallback(
+    (space: SpaceId, idea: string) =>
+      void ws.notes
+        .notebook(space)
+        .add(idea as IdeaId)
+        .then(() => open(space, idea)),
+    [ws, open],
+  );
   // Nothing yet, and no note asked for (Start its notebook opens one that is still empty).
   const empty = !loading && !route.open && nothingYet(spaces);
   const fieldless = read !== null && empty;
@@ -111,7 +141,11 @@ export function NotesPage() {
   return (
     <Frame title={WORDS.allNotes} testId="notes-page-title">
       {snap.notesPageHint && (
-        <p role="note" data-testid="notes-page-hint" className="flex shrink-0 items-center gap-3 border-b border-line bg-card px-5 py-1.5 text-small text-soft">
+        <p
+          role="note"
+          data-testid="notes-page-hint"
+          className="flex shrink-0 items-center gap-3 border-b border-line bg-card px-5 py-1.5 text-small text-soft"
+        >
           <span className="min-w-0 flex-1">{ALL_NOTES.hint}</span>
           <Button variant="quiet" icon aria-label="Dismiss" onClick={() => ws.notes.dismissPageHint()}>
             <X className="size-3.5" />
@@ -124,13 +158,38 @@ export function NotesPage() {
         ) : (
           <>
             {(!narrow || !route.open) && (
-              <NoteList spaces={listSpaces} entries={entries} shown={shown} readLately={listReadLately} loading={loading} width={narrow ? null : listWidth} onOpen={open} onStart={start} />
+              <NoteList
+                spaces={listSpaces}
+                entries={entries}
+                shown={shown}
+                readLately={listReadLately}
+                loading={loading}
+                width={narrow ? null : listWidth}
+                onOpen={open}
+                onStart={start}
+              />
             )}
             {(!narrow || route.open) &&
               (shown && shownSpace && book ? (
-                <NotePane key={`${shown.space}:${shown.note}`} space={shownSpace} entry={entries.get(shown.space)!} spaces={spaces} notebook={book.notebook} view={book.view} note={shown.note} chosen={route.open !== undefined} readLately={readLately} compact={listWidth === 272 || narrow} onBack={narrow ? () => ws.navigation.go({ page: "notes" }) : null} />
+                <NotePane
+                  key={`${shown.space}:${shown.note}`}
+                  space={shownSpace}
+                  entry={entries.get(shown.space)!}
+                  spaces={spaces}
+                  notebook={book.notebook}
+                  view={book.view}
+                  note={shown.note}
+                  chosen={route.open !== undefined}
+                  readLately={readLately}
+                  compact={listWidth === 272 || narrow}
+                  onBack={narrow ? () => ws.navigation.go({ page: "notes" }) : null}
+                />
               ) : (
-                !narrow && <p className="flex flex-1 items-center justify-center text-small text-faint">{loading ? "Reading the notes…" : ALL_NOTES.choose}</p>
+                !narrow && (
+                  <p className="flex flex-1 items-center justify-center text-small text-faint">
+                    {loading ? "Reading the notes…" : ALL_NOTES.choose}
+                  </p>
+                )
               ))}
           </>
         )}

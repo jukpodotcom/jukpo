@@ -11,7 +11,10 @@ import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
  * reply is read as (a tutor's text included) can be taken for a refusal, or a refusal for a value.
  */
 export class Refusal {
-  constructor(readonly why: string, readonly reason: string | null = null) {}
+  constructor(
+    readonly why: string,
+    readonly reason: string | null = null,
+  ) {}
 }
 
 /**
@@ -19,7 +22,11 @@ export class Refusal {
  * did, such as that the learner changed the task). `reason` is a `Refusal`'s, for an INVALID reply refused with one: never shown.
  */
 export class ModelError extends Error {
-  constructor(readonly code: ModelErrorCode, message: string, readonly reason: string | null = null) {
+  constructor(
+    readonly code: ModelErrorCode,
+    message: string,
+    readonly reason: string | null = null,
+  ) {
     super(message);
     this.name = "ModelError";
   }
@@ -49,8 +56,15 @@ export async function guard<T>(run: () => Promise<T>): Promise<T> {
  * screens link to Settings. Every code is decided here, so a code added to the port must be.
  */
 const IN_SETTINGS: Readonly<Record<ModelErrorCode, boolean>> = {
-  NO_MODEL: true, OFF: true, NOT_INSTALLED: true, SIGNED_OUT: true, NEEDS_SETUP: true,
-  STOPPED: false, TIMEOUT: false, INVALID: false, FAILED: false,
+  NO_MODEL: true,
+  OFF: true,
+  NOT_INSTALLED: true,
+  SIGNED_OUT: true,
+  NEEDS_SETUP: true,
+  STOPPED: false,
+  TIMEOUT: false,
+  INVALID: false,
+  FAILED: false,
 };
 
 /** Any work error's code (a model's, or the record's own): true only for a model that Settings › Model can bring back. */

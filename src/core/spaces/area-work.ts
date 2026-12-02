@@ -40,7 +40,11 @@ interface AreaWorkDeps {
   areaWritten?(space: SpaceId, area: AreaId): void;
 }
 
-export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: Pick<Overview, "proposeBridges">): AreaWork {
+export function createAreaWork(
+  store: WorkStore,
+  deps: AreaWorkDeps,
+  overview: Pick<Overview, "proposeBridges">,
+): AreaWork {
   const { set, put, show } = store;
   /** The line each Space's areas are opened in, and how many of its areas are running or waiting in it. */
   const lines = new Map<SpaceId, { tail: Promise<void>; waiting: number }>();
@@ -59,9 +63,11 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
     line.waiting++;
     // One taken out of the line before its turn asks nothing.
     const turn = line.tail.then(() => (store.live(job) ? openNow(record, job, areaId) : undefined));
-    line.tail = turn.catch(() => undefined).finally(() => {
-      if (--line.waiting === 0) lines.delete(spaceId);
-    });
+    line.tail = turn
+      .catch(() => undefined)
+      .finally(() => {
+        if (--line.waiting === 0) lines.delete(spaceId);
+      });
     return line.tail;
   }
 
@@ -71,7 +77,8 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
     const space = record.space(spaceId);
     let ideas: readonly IdeaDraft[] = [];
     let thoughts = "";
-    const drafted = () => show(job, { phase: "drafting", ideas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
+    const drafted = () =>
+      show(job, { phase: "drafting", ideas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
     drafted();
     try {
       const before = await space.state();
@@ -80,11 +87,20 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
       const everyIdea = before.areas.flatMap((a) => a.ideas);
       const known = everyIdea.map((i) => i.title);
       const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));
-      const links = everyIdea.flatMap((i) => i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])));
+      const links = everyIdea.flatMap((i) =>
+        i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])),
+      );
       // Asked only if not stopped while the Space was read (or while waiting in line).
       const draft = store.ask(job, () =>
         deps.drafting.ideas(
-          { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links, named: named.has(areaId) },
+          {
+            space: before.title,
+            area: { title: area.title, afterThis: area.afterThis },
+            otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title),
+            known,
+            links,
+            named: named.has(areaId),
+          },
           (next) => {
             ideas = next;
             drafted();
@@ -105,19 +121,41 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
       // tidied name only if no other area has it then (a duplicate: the area keeps the learner's). Once it is written it is the learner's,
       // whatever follows.
       const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-      const saved = await commit(() => space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, unique: true, backlinks: done.backlinks, ...(done.tidied !== null ? { areaTitle: done.tidied } : {}) }), deps.changed);
+      const saved = await commit(
+        () =>
+          space.addIdeas(areaId, model(done.ideas), {
+            ifEmpty: true,
+            unique: true,
+            backlinks: done.backlinks,
+            ...(done.tidied !== null ? { areaTitle: done.tidied } : {}),
+          }),
+        deps.changed,
+      );
       // A Space that went meanwhile has nothing to report.
       if ("refused" in saved) return show(job, { phase: "failed", ideas: [], error: saved.refused });
       if (!store.live(job)) return;
       show(job, null);
       const notices: string[] = [];
-      if (saved.written === null) notices.push(`“${area.title}” was opened or removed somewhere else while it was being drafted, so nothing was written.`);
+      if (saved.written === null)
+        notices.push(
+          `“${area.title}” was opened or removed somewhere else while it was being drafted, so nothing was written.`,
+        );
       else {
         named.delete(areaId);
         // Whether the tidied name was taken is the record's to say: the name it saved. (Unread, the area shows no notice.)
-        const name = done.tidied === null ? null : await space.state().then((s) => s.areas.find((a) => a.id === areaId)?.title ?? null, () => null);
-        if (name !== null && name === done.tidied) put("tidied", areaId, { space: spaceId, saved: name, learner: area.title });
-        if (done.cut) notices.push(`“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.`);
+        const name =
+          done.tidied === null
+            ? null
+            : await space.state().then(
+                (s) => s.areas.find((a) => a.id === areaId)?.title ?? null,
+                () => null,
+              );
+        if (name !== null && name === done.tidied)
+          put("tidied", areaId, { space: spaceId, saved: name, learner: area.title });
+        if (done.cut)
+          notices.push(
+            `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.`,
+          );
       }
       if (saved.warning !== null) notices.push(saved.warning);
       if (notices.length > 0) set({ notice: notices.join(" ") });
@@ -144,16 +182,27 @@ export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: P
       if (!record) return { problem: refusal(null).message };
       const title = line(words.title, ADD_LIMITS.area.name);
       const space = record.space(spaceId);
-      const problem = await space.state().then((state) => newAreaProblem(state, title), (e: unknown) => refusal(e).message);
+      const problem = await space.state().then(
+        (state) => newAreaProblem(state, title),
+        (e: unknown) => refusal(e).message,
+      );
       if (problem) return { problem };
-      const saved = await commit(() => space.addArea({ title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" }, { unique: true }), deps.changed, {
-        // Opened at once, as the learner's "Open" would: the row shows its draft the moment it appears.
-        follow: (area) => {
-          named.add(area);
-          void openArea(spaceId, area);
-          return null;
+      const saved = await commit(
+        () =>
+          space.addArea(
+            { title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" },
+            { unique: true },
+          ),
+        deps.changed,
+        {
+          // Opened at once, as the learner's "Open" would: the row shows its draft the moment it appears.
+          follow: (area) => {
+            named.add(area);
+            void openArea(spaceId, area);
+            return null;
+          },
         },
-      });
+      );
       if ("refused" in saved) return { problem: saved.refused.message };
       if (saved.warning !== null) set({ notice: saved.warning });
       return { area: saved.written };

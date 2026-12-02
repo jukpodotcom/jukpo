@@ -9,21 +9,82 @@ export const DAY = 86_400_000;
 export const MODEL = { provider: "openai", model: "m" } as const;
 
 /** One idea ("Ring") with one key point, a three-card lesson with a tap after the first two cards, five practice taps and a whole typed question. */
-export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold tap successes, this many days back each. */ successesAt?: number[]; /** How long ago the Space was made (days). */ ageDays?: number; /** The opener's text and the first card's, as stored (a lesson kept before steps were set on their own lines), and the other two cards' if given. */ text?: { opener: string; card: string; more?: readonly [string, string] }; /** Questions of the bank in place of the usual taps and typed ones (for a test of one kind of question). */ questions?: (kp: KeyPointId) => TeachingQuestion[] } = {}) {
+export async function ring(
+  s: Seeder,
+  options: {
+    readCardsAt?: number;
+    /** Cold tap successes, this many days back each. */ successesAt?: number[];
+    /** How long ago the Space was made (days). */ ageDays?: number;
+    /** The opener's text and the first card's, as stored (a lesson kept before steps were set on their own lines), and the other two cards' if given. */ text?: {
+      opener: string;
+      card: string;
+      more?: readonly [string, string];
+    };
+    /** Questions of the bank in place of the usual taps and typed ones (for a test of one kind of question). */ questions?: (
+      kp: KeyPointId,
+    ) => TeachingQuestion[];
+  } = {},
+) {
   const now = Date.now();
   const id = await s.space("Hashing", { Partitioning: ["Ring"] }, now - (options.ageDays ?? 10) * DAY);
   const handle = s.record.space(id as never);
   const idea = (await handle.state()).areas[0]!.ideas[0]!;
   const kp = idea.keyPoints[0]!.id;
   const tap = (n: number, card?: number) => ({
-    keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "Taught." }, ...(card === undefined ? {} : { card }),
-    prompt: `Which moves when a node joins (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0],
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "tap" as const,
+    shape: "choose" as const,
+    taughtBy: { sentence: "Taught." },
+    ...(card === undefined ? {} : { card }),
+    prompt: `Which moves when a node joins (${n})?`,
+    options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }],
+    key: [0],
   });
   await handle.setTeaching(idea.id, {
-    lesson: { opener: { kind: "problem", text: options.text?.opener ?? "Suppose a node joins. What moves?" }, cards: [{ text: options.text?.card ?? "Card one says **keys** move.", keyPoints: [kp] }, { text: options.text?.more?.[0] ?? "Card two says few move.", keyPoints: [kp] }, { text: options.text?.more?.[1] ?? "Card three says the rest stay.", keyPoints: [kp] }], by: MODEL },
-    criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
+    lesson: {
+      opener: { kind: "problem", text: options.text?.opener ?? "Suppose a node joins. What moves?" },
+      cards: [
+        { text: options.text?.card ?? "Card one says **keys** move.", keyPoints: [kp] },
+        { text: options.text?.more?.[0] ?? "Card two says few move.", keyPoints: [kp] },
+        { text: options.text?.more?.[1] ?? "Card three says the rest stay.", keyPoints: [kp] },
+      ],
+      by: MODEL,
+    },
+    criteria: [
+      { keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] },
+    ],
     checklist: [],
-    questions: [{ questions: options.questions ? options.questions(kp) : [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." }, { keyPoints: [kp], type: "transfer", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "A new case: what moves?", reference: "Only nearby keys move." }], by: MODEL }],
+    questions: [
+      {
+        questions: options.questions
+          ? options.questions(kp)
+          : [
+              tap(1, 0),
+              tap(2, 1),
+              tap(3),
+              tap(4),
+              tap(5),
+              {
+                keyPoints: [kp],
+                type: "apply",
+                form: "typed",
+                taughtBy: { sentence: "Taught." },
+                prompt: "Explain the ring.",
+                reference: "Only nearby keys move.",
+              },
+              {
+                keyPoints: [kp],
+                type: "transfer",
+                form: "typed",
+                taughtBy: { sentence: "Taught." },
+                prompt: "A new case: what moves?",
+                reference: "Only nearby keys move.",
+              },
+            ],
+        by: MODEL,
+      },
+    ],
   });
   if (options.readCardsAt !== undefined) {
     s.clock.now = options.readCardsAt;
@@ -31,10 +92,22 @@ export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold 
     const lesson = (await handle.lesson(idea.id))!;
     for (const c of lesson.cards) await handle.set(idea.id, { progress: { lesson: lesson.id, card: c.card } });
   }
-  const bank = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
+  const bank = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.filter(
+    (q) => q.form === "tap" && q.card === undefined,
+  );
   for (const [n, daysAgo] of (options.successesAt ?? []).entries()) {
     s.clock.now = Date.now() - daysAgo * 86_400_000;
-    await handle.recordAttempt({ idea: idea.id, keyPoints: [kp], question: bank[n]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] });
+    await handle.recordAttempt({
+      idea: idea.id,
+      keyPoints: [kp],
+      question: bank[n]!.id,
+      prompt: "p",
+      form: "tap",
+      answer: { options: [] },
+      counts: "cold",
+      via: "free",
+      grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }],
+    });
   }
 }
 
@@ -50,7 +123,6 @@ export async function open(win: Page, idea = "Ring") {
   await win.getByRole("button", { name: idea, exact: true }).click();
   await expect(win.getByTestId("idea-head")).toBeVisible();
 }
-
 
 /** An idea with three key points and no lesson (the fake model writes it): P1 to P3 are what its canned replies speak of. */
 export async function bare(s: Seeder) {

@@ -16,7 +16,8 @@ export async function sidebarRows(win: Page): Promise<string[]> {
 export const expectRows = (win: Page, rows: string[]) => expect.poll(() => sidebarRows(win)).toEqual(rows);
 
 /** Just the Spaces' names, folders left out. */
-export const spaceRows = async (win: Page) => (await sidebarRows(win)).filter((r) => !r.startsWith("[")).map((r) => r.trim());
+export const spaceRows = async (win: Page) =>
+  (await sidebarRows(win)).filter((r) => !r.startsWith("[")).map((r) => r.trim());
 
 export async function openPlus(win: Page, item: "New space" | "New folder") {
   await win.getByRole("button", { name: "New space or folder" }).click();
@@ -55,7 +56,8 @@ export const folder = (win: Page, name: string) => win.locator(`aside [data-fold
  * (or lets go) before they have run drops on what it saw a moment ago: with many windows open at once
  * the machine is slow enough for that to happen. A person's hand is slower than a frame; this is as slow.
  */
-export const drawn = (win: Page) => win.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+export const drawn = (win: Page) =>
+  win.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
 /**
  * Runs a drag (`attempt`) again, up to three times, while the window was resized during it.
@@ -129,7 +131,8 @@ export async function dropped(win: Page) {
 /** What the record folder holds, asked of the port the window was given: proof that the window, the core, the port and the adapter are joined, with nothing on screen for it. */
 export const recordNames = (win: Page): Promise<string[]> =>
   win.evaluate(async () => {
-    const port = (window as unknown as { jukpo: { record: { list(path: string): Promise<{ name: string }[]> } } }).jukpo;
+    const port = (window as unknown as { jukpo: { record: { list(path: string): Promise<{ name: string }[]> } } })
+      .jukpo;
     return (await port.record.list("")).map((e) => e.name).sort();
   });
 
@@ -139,7 +142,12 @@ export const windowUp = (win: Page) => expect(win.getByRole("heading", { name: "
 /** A screenshot of the main screens, taken once every transition has finished and the window has drawn (a switch half-way across is no picture). */
 export async function shot(win: Page, name: string) {
   await win.evaluate(async () => {
-    await Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)));
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    );
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
   await win.screenshot({ path: `test-results/${name}.png` });
@@ -149,7 +157,12 @@ export async function shot(win: Page, name: string) {
 export const focusedName = (win: Page): Promise<string> =>
   win.evaluate(() => {
     const el = document.activeElement as (HTMLElement & { labels?: NodeListOf<HTMLLabelElement> }) | null;
-    return el?.getAttribute("aria-label") ?? el?.labels?.[0]?.textContent?.trim() ?? el?.textContent?.trim().slice(0, 80) ?? "";
+    return (
+      el?.getAttribute("aria-label") ??
+      el?.labels?.[0]?.textContent?.trim() ??
+      el?.textContent?.trim().slice(0, 80) ??
+      ""
+    );
   });
 
 /** Presses Tab until the focus is on something named (or whose text is) `name`; fails after `limit` presses. For tests that use the keyboard and nothing else. */
@@ -165,7 +178,10 @@ export async function tabTo(win: Page, name: string | RegExp, limit = 60): Promi
 /** Puts a Space in a folder through its "…" menu and Move to…, which is what a person without a pointer does (and is deterministic: a drag is not). */
 export async function moveTo(win: Page, spaceName: string, folderName: string) {
   await win.locator(`aside [data-space="${spaceName}"]`).first().hover();
-  await win.getByRole("button", { name: `More for ${spaceName}` }).first().click();
+  await win
+    .getByRole("button", { name: `More for ${spaceName}` })
+    .first()
+    .click();
   await win.getByRole("menuitem", { name: "Move to…" }).click();
   await win.getByRole("option", { name: folderName }).click();
   await expect(win.getByRole("dialog")).toHaveCount(0);

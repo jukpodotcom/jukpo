@@ -43,7 +43,10 @@ export function Storage() {
     }
   };
   return (
-    <Card title="Storage" help="Your learning record is kept in one folder. Choose another: it is used the next time Jukpo starts. The old folder is left as it was.">
+    <Card
+      title="Storage"
+      help="Your learning record is kept in one folder. Choose another: it is used the next time Jukpo starts. The old folder is left as it was."
+    >
       <SettingRow title="Folder in use" help={<span data-testid="record-folder">{info?.inUse ?? "…"}</span>}>
         <Button onClick={() => void shell.openRecordFolder().catch((e: unknown) => setError(learnerMessage(e)))}>
           <FolderOpen className="size-3.5" />
@@ -53,8 +56,19 @@ export function Storage() {
           Change…
         </Button>
       </SettingRow>
-      {info?.fixedBy && <SettingRow title="Set by JUKPO_HOME" help={`The record's place is fixed by the ${info.fixedBy} environment variable, so it cannot be changed here.`} id="fixed" />}
-      {info?.problem && <SettingRow title="Only a folder that holds a record" help="The record cannot be opened, so there is nothing to copy. Choose a folder that already holds your record, once it has finished syncing." />}
+      {info?.fixedBy && (
+        <SettingRow
+          title="Set by JUKPO_HOME"
+          help={`The record's place is fixed by the ${info.fixedBy} environment variable, so it cannot be changed here.`}
+          id="fixed"
+        />
+      )}
+      {info?.problem && (
+        <SettingRow
+          title="Only a folder that holds a record"
+          help="The record cannot be opened, so there is nothing to copy. Choose a folder that already holds your record, once it has finished syncing."
+        />
+      )}
       {info?.next && (
         <SettingRow
           title="Used after a restart"
@@ -67,8 +81,16 @@ export function Storage() {
           <Button onClick={() => void cancel()}>Cancel change</Button>
         </SettingRow>
       )}
-      {info?.notice && <div role="status" data-testid="record-notice" className="px-4 py-3 text-body text-soft">{info.notice}</div>}
-      {(info?.problem || error) && <div role="alert" className="px-4 py-3 text-body text-danger">{[info?.problem, error].filter(Boolean).join(" ")}</div>}
+      {info?.notice && (
+        <div role="status" data-testid="record-notice" className="px-4 py-3 text-body text-soft">
+          {info.notice}
+        </div>
+      )}
+      {(info?.problem || error) && (
+        <div role="alert" className="px-4 py-3 text-body text-danger">
+          {[info?.problem, error].filter(Boolean).join(" ")}
+        </div>
+      )}
     </Card>
   );
 }

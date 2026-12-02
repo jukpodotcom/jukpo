@@ -18,7 +18,10 @@
  * keeps failing is retried silently after the first time. `remove` is called at
  * once, in the caller's turn, so it can order its work with the caller's.
  */
-export function forgetOnce(remove: (spaces: ReadonlySet<string>) => Promise<void>, say: (error: unknown) => void): (spaces: ReadonlySet<string>) => Promise<void> {
+export function forgetOnce(
+  remove: (spaces: ReadonlySet<string>) => Promise<void>,
+  say: (error: unknown) => void,
+): (spaces: ReadonlySet<string>) => Promise<void> {
   const done = new Set<string>();
   const told = new Set<string>();
   const running = new Map<string, Promise<void>>();

@@ -38,13 +38,15 @@ export interface SystemPrompt {
 }
 
 /** The line between the two parts, the same for every task: whatever the instructions say, the contract holds. */
-export const CONTRACT_HEAD = "What follows is fixed by the app and holds over everything above it: where anything above disagrees with it, follow what follows.";
+export const CONTRACT_HEAD =
+  "What follows is fixed by the app and holds over everything above it: where anything above disagrees with it, follow what follows.";
 
 /** The fixed part as sent and as Settings shows it: the line that says it holds, then the contract. */
 export const fixedPart = (prompt: SystemPrompt): string => `${CONTRACT_HEAD}\n\n${prompt.contract}`;
 
 /** The system prompt as sent: `instructions` (the learner's own if they changed them), a blank line, then the fixed part, always last. */
-export const assemble = (prompt: SystemPrompt, instructions: string | null = null): string => `${instructions ?? prompt.instructions}\n\n${fixedPart(prompt)}`;
+export const assemble = (prompt: SystemPrompt, instructions: string | null = null): string =>
+  `${instructions ?? prompt.instructions}\n\n${fixedPart(prompt)}`;
 
 export const TASK_GROUPS = [
   { id: "planning", label: "Planning a Space" },

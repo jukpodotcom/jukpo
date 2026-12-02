@@ -16,20 +16,31 @@ export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: 
   await handle.addKeyPoint(idea.id, "Second point");
   await handle.addKeyPoint(idea.id, "Third point");
   if (options.five) for (const text of ["Fourth point", "Fifth point"]) await handle.addKeyPoint(idea.id, text);
-  if (options.neighbour) await handle.addKeyPoint(await handle.addIdea(state.areas[0]!.id as never, { title: "Next", kind: "concept" }), "Next in a sentence");
+  if (options.neighbour)
+    await handle.addKeyPoint(
+      await handle.addIdea(state.areas[0]!.id as never, { title: "Next", kind: "concept" }),
+      "Next in a sentence",
+    );
 }
 
-export async function withModel(before: (s: Seeder) => Promise<void>, run: (win: Page, asked: () => Promise<{ system: string; input: string }[]>) => Promise<void>) {
+export async function withModel(
+  before: (s: Seeder) => Promise<void>,
+  run: (win: Page, asked: () => Promise<{ system: string; input: string }[]>) => Promise<void>,
+) {
   const scratch = await scratchDir("jukpo-e2e-objections-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, before)) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, before)),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);
-    await run(win, async () => (await model.claude.calls()).map((c) => ({ system: c.system ?? "", input: c.input ?? "" })));
+    await run(win, async () =>
+      (await model.claude.calls()).map((c) => ({ system: c.system ?? "", input: c.input ?? "" })),
+    );
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
   }
 }
-

@@ -23,7 +23,13 @@ app.on("window-all-closed", () => app.quit());
 
 let server: ViteDevServer;
 test.beforeAll(async () => {
-  server = await createServer({ root: FIXTURES, configFile: false, logLevel: "error", plugins: [react(), tailwind()], server: { host: "127.0.0.1", port: 0, fs: { allow: [resolve(".")] } } });
+  server = await createServer({
+    root: FIXTURES,
+    configFile: false,
+    logLevel: "error",
+    plugins: [react(), tailwind()],
+    server: { host: "127.0.0.1", port: 0, fs: { allow: [resolve(".")] } },
+  });
   await server.listen();
 });
 test.afterAll(async () => server?.close());
@@ -43,7 +49,10 @@ for (const [scheme, theme] of THEMES) {
     const main = join(scratch, "main.cjs");
     await writeFile(main, MAIN);
     const url = `${server.resolvedUrls!.local[0]}thinking-settled.html`;
-    const app = await electron.launch({ args: [main, `--user-data-dir=${join(scratch, "data")}`], env: { ...process.env, FIXTURE_URL: url } });
+    const app = await electron.launch({
+      args: [main, `--user-data-dir=${join(scratch, "data")}`],
+      env: { ...process.env, FIXTURE_URL: url },
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);

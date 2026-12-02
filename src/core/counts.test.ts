@@ -10,6 +10,12 @@ describe("counts as the learner reads them", () => {
   });
 
   it("groups the levels a summary counts: learned is still under way, mastered is held", () => {
-    expect((["new", "learning", "learned", "holding", "mastered"] as const).map(levelGroup)).toEqual(["new", "learning", "learning", "holding", "holding"]);
+    expect((["new", "learning", "learned", "holding", "mastered"] as const).map(levelGroup)).toEqual([
+      "new",
+      "learning",
+      "learning",
+      "holding",
+      "holding",
+    ]);
   });
 });

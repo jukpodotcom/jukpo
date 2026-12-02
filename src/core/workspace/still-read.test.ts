@@ -15,7 +15,9 @@ describe("a refused Delete forever", () => {
     expect(e).toMatchObject({ code: "read-only", readers: ["s_b"] });
   });
   it("names a Space that is not listed without its id", () => {
-    expect(learnerMessage(stillReadWords(stillRead("s_x", "s_b"), "s_a", titleOf))).toContain("“another Space”, “Physics” still");
+    expect(learnerMessage(stillReadWords(stillRead("s_x", "s_b"), "s_a", titleOf))).toContain(
+      "“another Space”, “Physics” still",
+    );
   });
   it("leaves any other error as it was", () => {
     const stale = new RecordError("stale", "x");

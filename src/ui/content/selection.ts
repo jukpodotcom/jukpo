@@ -57,7 +57,10 @@ export const leafAt = (i: number): Record<string, string> => ({ [LEAF]: String(i
 const HIGHLIGHT = "data-highlight";
 
 /** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's; `n` is its place in the lesson, from 1. */
-export const highlightable = (card: string, n: number): Record<string, string> => ({ [CARD]: card, [CARD_N]: String(n) });
+export const highlightable = (card: string, n: number): Record<string, string> => ({
+  [CARD]: card,
+  [CARD_N]: String(n),
+});
 
 /** Words asked about in a card: which card, its place in the lesson (from 1), and where the words are on the page. */
 export interface Quoted {
@@ -67,7 +70,8 @@ export interface Quoted {
 }
 
 /** The card's text on the page, if it is drawn now. */
-export const cardOnPage = (card: string): HTMLElement | null => document.querySelector<HTMLElement>(`[${CARD}="${CSS.escape(card)}"]`);
+export const cardOnPage = (card: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[${CARD}="${CSS.escape(card)}"]`);
 
 /** Calls `change` whenever the page's elements change, so a caller can ask again whether a card is drawn; returns the stop. */
 export function watchPage(change: () => void): () => void {
@@ -90,7 +94,10 @@ let unpaint: ReturnType<typeof setTimeout> | undefined;
 export function showQuoted(quoted: Quoted): void {
   const home = cardOnPage(quoted.card);
   if (!home) return;
-  home.scrollIntoView({ block: "center", behavior: document.documentElement.dataset["motion"] === "reduced" ? "instant" : "smooth" });
+  home.scrollIntoView({
+    block: "center",
+    behavior: document.documentElement.dataset["motion"] === "reduced" ? "instant" : "smooth",
+  });
   if (quoted.words.collapsed || !home.contains(quoted.words.commonAncestorContainer)) return;
   CSS.highlights.set(QUOTED, new Highlight(quoted.words));
   clearTimeout(unpaint);
@@ -98,13 +105,24 @@ export function showQuoted(quoted: Quoted): void {
 }
 
 /** Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written beside it. */
-export function highlightPiece(id: string, first: boolean, noted: boolean): Record<string, string | number | undefined> {
+export function highlightPiece(
+  id: string,
+  first: boolean,
+  noted: boolean,
+): Record<string, string | number | undefined> {
   if (!first) return { [HIGHLIGHT]: id };
-  return { [HIGHLIGHT]: id, tabIndex: 0, role: "button", "aria-haspopup": "true", "aria-description": noted ? "Your highlight, with a note" : "Your highlight" };
+  return {
+    [HIGHLIGHT]: id,
+    tabIndex: 0,
+    role: "button",
+    "aria-haspopup": "true",
+    "aria-description": noted ? "Your highlight, with a note" : "Your highlight",
+  };
 }
 
 /** The highlight a drawn piece (or anything inside one) belongs to. */
-export const highlightOf = (target: EventTarget | null): string | null => (target instanceof Element ? (target.closest(`[${HIGHLIGHT}]`)?.getAttribute(HIGHLIGHT) ?? null) : null);
+export const highlightOf = (target: EventTarget | null): string | null =>
+  target instanceof Element ? (target.closest(`[${HIGHLIGHT}]`)?.getAttribute(HIGHLIGHT) ?? null) : null;
 
 /** Shows a highlight as the one being acted on (its toolbar or note open); the returned function stops. */
 export function activate(id: string): () => void {
@@ -122,10 +140,14 @@ export function highlightOnPage(id: string): { rect: DOMRect; first: HTMLElement
   const bottom = Math.max(...rects.map((r) => r.bottom));
   const left = Math.min(...rects.map((r) => r.left));
   const right = Math.max(...rects.map((r) => r.right));
-  return { rect: new DOMRect(left, top, right - left, bottom - top), first: pieces.find((p) => p.tabIndex === 0) ?? pieces[0]! };
+  return {
+    rect: new DOMRect(left, top, right - left, bottom - top),
+    first: pieces.find((p) => p.tabIndex === 0) ?? pieces[0]!,
+  };
 }
 
-const elementOf = (node: Node | null): Element | null => (node === null ? null : node instanceof Element ? node : node.parentElement);
+const elementOf = (node: Node | null): Element | null =>
+  node === null ? null : node instanceof Element ? node : node.parentElement;
 
 /** A drawn formula's TeX: Prose marks its own, and KaTeX keeps it in its MathML for the notes editor's. */
 function texOf(el: Element): string | null {
@@ -188,7 +210,11 @@ function leafOf(node: Text): { el: Element; leaf: number; leaves: readonly strin
 }
 
 /** The selected words as a highlight keeps them, if they may be highlighted, with the card they are in and where in it they are. */
-function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: string; quote: string; place: HighlightPlace | null } | null {
+function toHighlight(
+  sel: Selection,
+  range: Range,
+  ends: [Text, Text],
+): { card: string; quote: string; place: HighlightPlace | null } | null {
   const [from, to] = [leafOf(ends[0]), leafOf(ends[1])];
   if (!from || !to || from.text !== to.text) return null;
   const home = from.text.closest(`[${CARD}]`);
@@ -199,14 +225,23 @@ function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: 
   const before = document.createRange();
   before.selectNodeContents(from.el);
   before.setEnd(ends[0], range.startContainer === ends[0] ? range.startOffset : 0);
-  return { card: home.getAttribute(CARD)!, quote, place: placeAt(from.leaves, { leaf: from.leaf, offset: before.toString().length }, quote) };
+  return {
+    card: home.getAttribute(CARD)!,
+    quote,
+    place: placeAt(from.leaves, { leaf: from.leaf, offset: before.toString().length }, quote),
+  };
 }
 
 /**
  * The selection, if anything may be done with it: where it is drawn (for the toolbar), its text if it may be asked
  * about (and, if that is in a card, where: `from`), and its card and words if it may be highlighted.
  */
-export function selectionNow(): { rect: DOMRect; ask: string | null; from: Quoted | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null } | null {
+export function selectionNow(): {
+  rect: DOMRect;
+  ask: string | null;
+  from: Quoted | null;
+  highlight: { card: string; quote: string; place: HighlightPlace | null } | null;
+} | null {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);

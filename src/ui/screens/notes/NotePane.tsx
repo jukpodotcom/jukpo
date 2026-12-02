@@ -13,9 +13,35 @@
  * page chose, or a covered one, does not until touched); its life on screen, the hint, the cover and the export's
  * "Exported to" line are the panel's too (notes/ShownNote). Everything else is the notebook's or the workspace's.
  */
-import { ArrowLeft, Download, File, Files, FolderDown, NotebookText, SquareArrowOutUpRight, TextQuote } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  File,
+  Files,
+  FolderDown,
+  NotebookText,
+  SquareArrowOutUpRight,
+  TextQuote,
+} from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { dueCover, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry, SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, noteTitle, placeOf, plural } from "../../../core";
+import {
+  dueCover,
+  isDue,
+  keptOf,
+  quoteBlock,
+  spaceHighlights,
+  type Kept,
+  type Notebook,
+  type NotebookView,
+  type NotesSpace,
+  type ReadLately,
+  type SpaceEntry,
+  SPACE_NOTEBOOK,
+  SPACE_NOTEBOOK_TITLE,
+  noteTitle,
+  placeOf,
+  plural,
+} from "../../../core";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Marks";
 import { cx } from "../../components/cx";
@@ -32,7 +58,18 @@ import type { EditorApi } from "../../notes/editor/Editor";
 import { colourVar } from "../../style/SpaceTile";
 import { Covered } from "./NoteList";
 
-export function NotePane({ space, entry, spaces, notebook, view, note, chosen, readLately, compact, onBack }: {
+export function NotePane({
+  space,
+  entry,
+  spaces,
+  notebook,
+  view,
+  note,
+  chosen,
+  readLately,
+  compact,
+  onBack,
+}: {
   space: NotesSpace;
   entry: SpaceEntry;
   /** Every Space on the page: what "Everything" exports. */
@@ -54,7 +91,11 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const place = note === SPACE_NOTEBOOK ? null : placeOf(space.state, note);
   const idea = place?.idea;
   const areaTitle = place?.areaTitle ?? null;
-  const due = card ? dueCover(card, card.kind === "idea" && readLately(space.id, card.key as never)) : idea ? isDue(space, idea.id, readLately) : false;
+  const due = card
+    ? dueCover(card, card.kind === "idea" && readLately(space.id, card.key as never))
+    : idea
+      ? isDue(space, idea.id, readLately)
+      : false;
   const api = useRef<EditorApi | null>(null);
   const { exported, exportNotes } = useExport();
   const wide = useWide();
@@ -78,11 +119,28 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const quote = (k: Kept, from = k.from) => api.current?.insert(quoteBlock(k.quote, from));
   const kept = idea ? keptOf(idea) : [];
   const hintMode = view.current === note ? view.hint : null;
-  const crumbs = [...(compact && note !== SPACE_NOTEBOOK ? [] : [{ label: space.title, go: () => ws.navigation.go({ page: "space", space: space.id }) }]), ...(areaTitle ? [{ label: areaTitle, go: null }] : []), { label: title, go: null }];
+  const crumbs = [
+    ...(compact && note !== SPACE_NOTEBOOK
+      ? []
+      : [{ label: space.title, go: () => ws.navigation.go({ page: "space", space: space.id }) }]),
+    ...(areaTitle ? [{ label: areaTitle, go: null }] : []),
+    { label: title, go: null },
+  ];
   const total = spaces.reduce((n, s) => n + s.cards.length, 0);
   const standing = idea ? standingFor(space.learning, idea.id) : null;
   const margin = wide && note !== SPACE_NOTEBOOK && kept.length > 0;
-  const highlights = note === SPACE_NOTEBOOK ? <SpaceKept space={space} readLately={readLately} onQuote={(k, from) => quote(k, from)} canQuote={card !== undefined} tight={onBack !== null} /> : kept.length > 0 && !margin ? <LessonKept kept={kept} onQuote={quote} canQuote={card !== undefined && !covered} tight={onBack !== null} /> : null;
+  const highlights =
+    note === SPACE_NOTEBOOK ? (
+      <SpaceKept
+        space={space}
+        readLately={readLately}
+        onQuote={(k, from) => quote(k, from)}
+        canQuote={card !== undefined}
+        tight={onBack !== null}
+      />
+    ) : kept.length > 0 && !margin ? (
+      <LessonKept kept={kept} onQuote={quote} canQuote={card !== undefined && !covered} tight={onBack !== null} />
+    ) : null;
 
   /** What the note's header offers: saved, the 30-minute rule's icon, Open idea, export. */
   const actions = (
@@ -90,7 +148,10 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
       {card && <SaveState save={card.save} />}
       <NoteHint mode={hintMode} place="icon" />
       {idea && (
-        <Button data-testid="open-idea" onClick={() => ws.navigation.go({ page: "idea", space: space.id, idea: idea.id })}>
+        <Button
+          data-testid="open-idea"
+          onClick={() => ws.navigation.go({ page: "idea", space: space.id, idea: idea.id })}
+        >
           <SquareArrowOutUpRight className="size-3.5" aria-hidden />
           {compact ? "Open" : ALL_NOTES.openIdea}
         </Button>
@@ -105,13 +166,26 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
         </Tooltip>
         <DropdownMenu.Content align="end" className="w-60">
           <DropdownMenu.Label>{ALL_NOTES.exportAs}</DropdownMenu.Label>
-          <DropdownMenu.Item icon={<File className="size-3.5" />} hint="1 file" disabled={!card} onSelect={() => exportNotes({ space: space.id, note })}>
+          <DropdownMenu.Item
+            icon={<File className="size-3.5" />}
+            hint="1 file"
+            disabled={!card}
+            onSelect={() => exportNotes({ space: space.id, note })}
+          >
             This note
           </DropdownMenu.Item>
-          <DropdownMenu.Item icon={<Files className="size-3.5" />} hint={plural(space.cards.length, "note")} onSelect={() => exportNotes({ space: space.id })}>
+          <DropdownMenu.Item
+            icon={<Files className="size-3.5" />}
+            hint={plural(space.cards.length, "note")}
+            onSelect={() => exportNotes({ space: space.id })}
+          >
             This Space’s notes
           </DropdownMenu.Item>
-          <DropdownMenu.Item icon={<FolderDown className="size-3.5" />} hint={`${plural(spaces.length, "Space")} · ${plural(total, "note")}`} onSelect={() => exportNotes("everything")}>
+          <DropdownMenu.Item
+            icon={<FolderDown className="size-3.5" />}
+            hint={`${plural(spaces.length, "Space")} · ${plural(total, "note")}`}
+            onSelect={() => exportNotes("everything")}
+          >
             Everything
           </DropdownMenu.Item>
           <DropdownMenu.Separator />
@@ -122,7 +196,12 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   );
 
   return (
-    <section aria-label={title} data-testid="note-pane" data-covered={covered || undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label={title}
+      data-testid="note-pane"
+      data-covered={covered || undefined}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       {onBack && (
         <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pl-2 pr-2">
           <Button variant="quiet" aria-label="All notes" onClick={onBack}>
@@ -133,17 +212,32 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
           {actions}
         </div>
       )}
-      <header className={cx("flex shrink-0 items-center gap-2 border-b border-line pl-4 pr-2", onBack ? "h-8" : "h-10")}>
-        <nav aria-label="Where this note is" data-testid="note-crumbs" className="flex min-w-0 flex-1 items-center gap-1.5 text-small">
+      <header
+        className={cx("flex shrink-0 items-center gap-2 border-b border-line pl-4 pr-2", onBack ? "h-8" : "h-10")}
+      >
+        <nav
+          aria-label="Where this note is"
+          data-testid="note-crumbs"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-small"
+        >
           {crumbs.map((c, i) => (
-            <span key={i} className={cx("flex min-w-0 items-center gap-1.5", i === crumbs.length - 1 ? "shrink-0" : "shrink")}>
-              {i > 0 && <span aria-hidden className="text-faint">›</span>}
+            <span
+              key={i}
+              className={cx("flex min-w-0 items-center gap-1.5", i === crumbs.length - 1 ? "shrink-0" : "shrink")}
+            >
+              {i > 0 && (
+                <span aria-hidden className="text-faint">
+                  ›
+                </span>
+              )}
               {c.go ? (
                 <button type="button" onClick={c.go} className="truncate text-soft hover:text-ink hover:underline">
                   {c.label}
                 </button>
               ) : (
-                <span className={cx("truncate", i === crumbs.length - 1 ? "font-medium text-ink" : "text-soft")}>{c.label}</span>
+                <span className={cx("truncate", i === crumbs.length - 1 ? "font-medium text-ink" : "text-soft")}>
+                  {c.label}
+                </span>
               )}
             </span>
           ))}
@@ -159,24 +253,51 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
             </span>
           )
         )}
-        {card?.edited != null && (!compact || onBack !== null) && <span className="shrink-0 text-tiny text-faint">{editedLong(card.edited, now)}</span>}
+        {card?.edited != null && (!compact || onBack !== null) && (
+          <span className="shrink-0 text-tiny text-faint">{editedLong(card.edited, now)}</span>
+        )}
         {!onBack && actions}
       </header>
       <Exported where={exported} />
       {!covered && <NoteHint mode={hintMode} place="line" />}
       <div className="relative flex min-h-0 flex-1">
-        <div data-testid="note-scroll" aria-hidden={covered || undefined} inert={covered || undefined} className={cx("min-h-0 flex-1 overflow-y-auto", covered && COVERED)}>
-          <div className={cx("mx-auto flex w-full max-w-[640px] flex-col pb-[calc(3.5rem+var(--pill-space,0px))] pt-6", compact ? "px-6" : "px-10")}>
+        <div
+          data-testid="note-scroll"
+          aria-hidden={covered || undefined}
+          inert={covered || undefined}
+          className={cx("min-h-0 flex-1 overflow-y-auto", covered && COVERED)}
+        >
+          <div
+            className={cx(
+              "mx-auto flex w-full max-w-[640px] flex-col pb-[calc(3.5rem+var(--pill-space,0px))] pt-6",
+              compact ? "px-6" : "px-10",
+            )}
+          >
             {note === SPACE_NOTEBOOK && (
               <div className="mb-1 flex items-center gap-2 text-faint">
                 <NotebookText className="size-4" style={{ color: colourVar(entry.colour) }} aria-hidden />
                 <span className="text-tiny uppercase tracking-wide">{SPACE_NOTEBOOK_TITLE}</span>
               </div>
             )}
-            {view.status === "failed" && <p role="alert" className="py-3 text-small text-danger">{view.error}</p>}
-            {view.status === "ready" && view.error && <p role="alert" className="pb-3 text-small text-danger">{view.error}</p>}
+            {view.status === "failed" && (
+              <p role="alert" className="py-3 text-small text-danger">
+                {view.error}
+              </p>
+            )}
+            {view.status === "ready" && view.error && (
+              <p role="alert" className="pb-3 text-small text-danger">
+                {view.error}
+              </p>
+            )}
             {card ? (
-              <NoteView key={card.key} card={card} notebook={notebook} onApi={(a) => (api.current = a)} bare under={highlights} />
+              <NoteView
+                key={card.key}
+                card={card}
+                notebook={notebook}
+                onApi={(a) => (api.current = a)}
+                bare
+                under={highlights}
+              />
             ) : view.status === "loading" ? (
               <p className="text-small text-faint">Reading the notes…</p>
             ) : idea ? (
@@ -190,7 +311,16 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
           </div>
         </div>
         {margin && (
-          <aside aria-label={ALL_NOTES.marginHighlights} data-testid="highlights-margin" aria-hidden={covered || undefined} inert={covered || undefined} className={cx("w-[264px] shrink-0 overflow-y-auto border-l border-line bg-recessed px-4 pb-14 pt-5", covered && COVERED)}>
+          <aside
+            aria-label={ALL_NOTES.marginHighlights}
+            data-testid="highlights-margin"
+            aria-hidden={covered || undefined}
+            inert={covered || undefined}
+            className={cx(
+              "w-[264px] shrink-0 overflow-y-auto border-l border-line bg-recessed px-4 pb-14 pt-5",
+              covered && COVERED,
+            )}
+          >
             <h2 className="pb-2 text-eyebrow font-semibold uppercase tracking-wide text-faint">
               {ALL_NOTES.marginHighlights} ({kept.length})
             </h2>
@@ -201,7 +331,12 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
                   {k.note && <p className="mt-1 pl-3 text-tiny text-soft">{k.note}</p>}
                   <div className="mt-1.5 flex items-center justify-between">
                     <span className="text-tiny text-faint">{k.from}</span>
-                    <Button variant="quiet" disabled={!card || covered} onClick={() => quote(k)} aria-label={`${ALL_NOTES.quoteInto}: ${k.quote}`}>
+                    <Button
+                      variant="quiet"
+                      disabled={!card || covered}
+                      onClick={() => quote(k)}
+                      aria-label={`${ALL_NOTES.quoteInto}: ${k.quote}`}
+                    >
                       <TextQuote className="size-3.5" aria-hidden />
                       {ALL_NOTES.quote}
                     </Button>
@@ -232,7 +367,19 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
  * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the whole page).
  * Covered (a due idea's), its words are not read out anywhere, Quote's name included.
  */
-function Passage({ kept, covered = false, onQuote, canQuote, tight }: { kept: Kept; covered?: boolean; onQuote(): void; canQuote: boolean; tight: boolean }) {
+function Passage({
+  kept,
+  covered = false,
+  onQuote,
+  canQuote,
+  tight,
+}: {
+  kept: Kept;
+  covered?: boolean;
+  onQuote(): void;
+  canQuote: boolean;
+  tight: boolean;
+}) {
   return (
     <li data-testid="kept" className="flex items-start gap-3">
       <div className="min-w-0 flex-1 border-l-2 border-amber pl-3">
@@ -246,7 +393,13 @@ function Passage({ kept, covered = false, onQuote, canQuote, tight }: { kept: Ke
         )}
         <span className="mt-0.5 block text-tiny text-faint">{kept.from}</span>
       </div>
-      <Button variant="quiet" icon={tight} disabled={!canQuote || covered} onClick={onQuote} aria-label={covered ? ALL_NOTES.quoteInto : `${ALL_NOTES.quoteInto}: ${kept.quote}`}>
+      <Button
+        variant="quiet"
+        icon={tight}
+        disabled={!canQuote || covered}
+        onClick={onQuote}
+        aria-label={covered ? ALL_NOTES.quoteInto : `${ALL_NOTES.quoteInto}: ${kept.quote}`}
+      >
         <TextQuote className="size-3.5" aria-hidden />
         {!tight && ALL_NOTES.quoteInto}
       </Button>
@@ -266,7 +419,17 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
   );
 }
 
-function LessonKept({ kept, onQuote, canQuote, tight }: { kept: readonly Kept[]; onQuote(k: Kept): void; canQuote: boolean; tight: boolean }) {
+function LessonKept({
+  kept,
+  onQuote,
+  canQuote,
+  tight,
+}: {
+  kept: readonly Kept[];
+  onQuote(k: Kept): void;
+  canQuote: boolean;
+  tight: boolean;
+}) {
   return (
     <Section title={`${ALL_NOTES.lessonHighlights} (${kept.length})`} aside={tight ? undefined : ALL_NOTES.addOne}>
       <ul className="flex flex-col gap-4">
@@ -279,7 +442,19 @@ function LessonKept({ kept, onQuote, canQuote, tight }: { kept: readonly Kept[];
 }
 
 /** The Space notebook's: every highlight of the Space, by idea; a due idea's covered. */
-function SpaceKept({ space, readLately, onQuote, canQuote, tight }: { space: NotesSpace; readLately: ReadLately; onQuote(k: Kept, from: string): void; canQuote: boolean; tight: boolean }) {
+function SpaceKept({
+  space,
+  readLately,
+  onQuote,
+  canQuote,
+  tight,
+}: {
+  space: NotesSpace;
+  readLately: ReadLately;
+  onQuote(k: Kept, from: string): void;
+  canQuote: boolean;
+  tight: boolean;
+}) {
   const groups = spaceHighlights(space, readLately);
   if (groups.length === 0) return null;
   const n = groups.reduce((t, g) => t + g.kept.length, 0);
@@ -292,11 +467,22 @@ function SpaceKept({ space, readLately, onQuote, canQuote, tight }: { space: Not
               <Mark standing={standingFor(space.learning, g.idea)} size={14} />
               <span className="font-medium">{g.title}</span>
               {g.area && <span className="text-tiny text-faint">{g.area}</span>}
-              {g.due && <span className="inline-flex h-4.5 items-center rounded-chip bg-hover px-1.5 text-tiny font-medium text-soft">{ALL_NOTES.dueChip}</span>}
+              {g.due && (
+                <span className="inline-flex h-4.5 items-center rounded-chip bg-hover px-1.5 text-tiny font-medium text-soft">
+                  {ALL_NOTES.dueChip}
+                </span>
+              )}
             </p>
             <ul className="flex flex-col gap-3 pl-5">
               {g.kept.map((k) => (
-                <Passage key={k.id} kept={k} covered={g.due} onQuote={() => onQuote(k, `${g.title}, ${k.from}`)} canQuote={canQuote} tight={tight} />
+                <Passage
+                  key={k.id}
+                  kept={k}
+                  covered={g.due}
+                  onQuote={() => onQuote(k, `${g.title}, ${k.from}`)}
+                  canQuote={canQuote}
+                  tight={tight}
+                />
               ))}
             </ul>
           </div>

@@ -14,7 +14,12 @@ import { ModelLink } from "../components/ModelLink";
 import { useStore, useWorkspace } from "../app/workspace";
 import type { SpaceId } from "../../core";
 
-const TITLES = { splitIdea: "Split this idea?", mergeIdea: "Join this idea to its neighbour?", splitArea: "Split this area?", splitSpace: "Split this Space?" } as const;
+const TITLES = {
+  splitIdea: "Split this idea?",
+  mergeIdea: "Join this idea to its neighbour?",
+  splitArea: "Split this area?",
+  splitSpace: "Split this Space?",
+} as const;
 
 export function ProposalDialog({ space }: { space: SpaceId }) {
   const { splits } = useWorkspace();
@@ -34,7 +39,11 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
     >
       {here && (
         <div data-testid="proposal" className="flex flex-col gap-3">
-          {here.phase === "drafting" && <p role="status" className="text-body text-soft">Working out how to divide it…</p>}
+          {here.phase === "drafting" && (
+            <p role="status" className="text-body text-soft">
+              Working out how to divide it…
+            </p>
+          )}
           {here.phase === "failed" && here.error && (
             <p role="alert" data-testid="proposal-error" className="text-body text-soft">
               {here.error.message} <ModelLink error={here.error} />
@@ -42,13 +51,23 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
           )}
           {(here.phase === "ready" || here.phase === "writing") && (
             <>
-              <p className="text-small text-faint">Nothing changes until you say yes. Everything you have answered stays with the key points it was about.</p>
+              <p className="text-small text-faint">
+                Nothing changes until you say yes. Everything you have answered stays with the key points it was about.
+              </p>
               <ol className="flex flex-col gap-2">
                 {here.parts.map((part, n) => (
-                  <li key={n} data-testid="proposal-part" className="rounded-row border border-line bg-recessed px-4 py-3 shadow-well">
+                  <li
+                    key={n}
+                    data-testid="proposal-part"
+                    className="rounded-row border border-line bg-recessed px-4 py-3 shadow-well"
+                  >
                     <p className="flex items-baseline gap-2 text-body font-semibold">
                       <span className="min-w-0 flex-1 truncate">{part.title}</span>
-                      {part.level && <span data-testid="proposal-level" className="shrink-0 text-tiny font-normal text-faint">{LEVEL_WORDS[part.level]}</span>}
+                      {part.level && (
+                        <span data-testid="proposal-level" className="shrink-0 text-tiny font-normal text-faint">
+                          {LEVEL_WORDS[part.level]}
+                        </span>
+                      )}
                     </p>
                     <ul className="mt-1 list-disc pl-5 text-small text-soft">
                       {part.items.map((item, i) => (
@@ -60,7 +79,8 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
               </ol>
               {here.merge?.lowers && (
                 <p role="note" data-testid="proposal-lowers" className="text-body text-soft">
-                  “{here.merge.into}” is {LEVEL_WORDS[here.merge.before]} now. With this key point joined it would show {LEVEL_WORDS[here.merge.after]} until the key point has been asked alongside the others.
+                  “{here.merge.into}” is {LEVEL_WORDS[here.merge.before]} now. With this key point joined it would show{" "}
+                  {LEVEL_WORDS[here.merge.after]} until the key point has been asked alongside the others.
                 </p>
               )}
               {here.offer.kind === "splitSpace" && (
@@ -85,7 +105,11 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
                 Yes, do it
               </Button>
             )}
-            {here.phase === "writing" && <Button variant="primary" disabled>Saving…</Button>}
+            {here.phase === "writing" && (
+              <Button variant="primary" disabled>
+                Saving…
+              </Button>
+            )}
           </div>
         </div>
       )}

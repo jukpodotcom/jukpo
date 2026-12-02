@@ -19,7 +19,11 @@ const openSettings = async (win: Page, section: "Appearance" | "Model" | "Storag
   await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
 };
 const html = (win: Page, name: string) => win.evaluate((n) => document.documentElement.dataset[n], name);
-const css = (win: Page, selector: string, property: string) => win.locator(selector).first().evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
+const css = (win: Page, selector: string, property: string) =>
+  win
+    .locator(selector)
+    .first()
+    .evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
 test("appearance: theme, text size, content width and reduce motion are applied at once, kept per device, and honoured everywhere", async () => {
   const { app, home, close } = await launch();
@@ -75,7 +79,9 @@ test("appearance: theme, text size, content width and reduce motion are applied 
     expect(await css(win, "aside button", "transition-duration")).toBe("0s");
 
     // Kept in the device folder, and applied again when the window reloads.
-    await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8"))).toMatchObject({ theme: "system", textSize: "default", width: "wide", reduceMotion: true });
+    await expect
+      .poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")))
+      .toMatchObject({ theme: "system", textSize: "default", width: "wide", reduceMotion: true });
     await win.reload();
     await expect.poll(() => html(win, "width")).toBe("wide");
     expect(await html(win, "motion")).toBe("reduced");
@@ -93,10 +99,12 @@ async function spy(app: ElectronApplication) {
     const record = (key: string) => async (arg: unknown) => ((g.__calls[key] ??= []).push(arg), "");
     (shell as unknown as Record<string, unknown>)["openExternal"] = record("openExternal");
     (shell as unknown as Record<string, unknown>)["openPath"] = record("openPath");
-    (clipboard as unknown as Record<string, unknown>)["writeText"] = (text: string) => void (g.__calls["writeText"] ??= []).push(text);
+    (clipboard as unknown as Record<string, unknown>)["writeText"] = (text: string) =>
+      void (g.__calls["writeText"] ??= []).push(text);
   });
 }
-const calls = (app: ElectronApplication, key: string) => app.evaluate((_e, k) => ((globalThis as unknown as { __calls: Record<string, unknown[]> }).__calls[k] ?? []), key);
+const calls = (app: ElectronApplication, key: string) =>
+  app.evaluate((_e, k) => (globalThis as unknown as { __calls: Record<string, unknown[]> }).__calls[k] ?? [], key);
 
 test("providers: a row each in order with its state; install steps with a copyable command and the guide; sign in; on and off; the API address and key together", async () => {
   const scratch = await scratchDir("jukpo-e2e-fake-");
@@ -111,7 +119,9 @@ test("providers: a row each in order with its state; install steps with a copyab
 
     // One row per provider, in alphabetical order, with its state.
     await expect(win.locator("[data-provider]")).toHaveCount(4);
-    expect(await win.locator("[data-provider]").evaluateAll((els) => els.map((e) => e.getAttribute("data-provider")))).toEqual(["antigravity", "claude", "codex", "openai"]);
+    expect(
+      await win.locator("[data-provider]").evaluateAll((els) => els.map((e) => e.getAttribute("data-provider"))),
+    ).toEqual(["antigravity", "claude", "codex", "openai"]);
     await expect(status("antigravity")).toHaveText("Not installed");
     await expect(status("claude")).toHaveText("Not signed in");
     await expect(status("codex")).toHaveText("Available · 3 models · c@d.e · plus");
@@ -121,11 +131,15 @@ test("providers: a row each in order with its state; install steps with a copyab
     // Not installed: numbered steps for this computer, the vendor's command as text with a Copy button, then the guide.
     await win.getByRole("button", { name: "Antigravity details" }).click();
     await expect(row("antigravity")).toContainText("The Antigravity CLI is not on this computer yet. To add it:");
-    await expect(win.getByTestId("caution-antigravity")).toHaveText("Antigravity is a coding agent: Jukpo cannot stop it using its own tools.");
+    await expect(win.getByTestId("caution-antigravity")).toHaveText(
+      "Antigravity is a coding agent: Jukpo cannot stop it using its own tools.",
+    );
     const steps = row("antigravity").getByRole("listitem");
     await expect(steps).toHaveCount(4);
     await expect(steps.nth(0)).toContainText(/Open (a terminal|Terminal)/);
-    await expect(win.getByTestId("install-command")).toHaveText("curl -fsSL https://antigravity.google/cli/install.sh | bash");
+    await expect(win.getByTestId("install-command")).toHaveText(
+      "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    );
     await expect(steps.nth(2)).toContainText("press Check again");
     await win.getByRole("button", { name: "Copy the install command" }).click();
     await expect(win.getByRole("button", { name: "Copy the install command" })).toHaveText("Copied");
@@ -139,7 +153,10 @@ test("providers: a row each in order with its state; install steps with a copyab
     // Signed out: sign in, and the row becomes available.
     await win.getByRole("button", { name: "Claude details" }).click();
     await expect(row("claude")).toContainText("Claude Code is installed but not signed in. To sign in:");
-    await expect(row("claude").getByRole("listitem")).toHaveText(["Press Sign in with Claude below. Your browser opens.", "Sign in there with the account that has your plan, then come back here."]);
+    await expect(row("claude").getByRole("listitem")).toHaveText([
+      "Press Sign in with Claude below. Your browser opens.",
+      "Sign in there with the account that has your plan, then come back here.",
+    ]);
     await win.getByRole("button", { name: "Sign in with Claude" }).click();
     await expect(status("claude")).toHaveText(/^Available · 3 models · new@example.com · max$/);
 
@@ -159,7 +176,9 @@ test("providers: a row each in order with its state; install steps with a copyab
     await expect(win.getByText("Changing the address clears the saved key")).toBeVisible();
     await expect(win.getByLabel("API key")).toHaveValue("");
     await expect(win.getByRole("textbox", { name: "Base URL" })).toHaveValue("http://127.0.0.1:9/v1");
-    const saved = await win.evaluate(async () => (await window.jukpo.models.providers()).find((p) => p.id === "openai"));
+    const saved = await win.evaluate(async () =>
+      (await window.jukpo.models.providers()).find((p) => p.id === "openai"),
+    );
     expect(saved).toMatchObject({ baseUrl: "http://127.0.0.1:9/v1", hasKey: true });
     expect(JSON.stringify(saved)).not.toContain("sk-e2e-secret");
     await expect(win.locator("body")).not.toContainText("sk-e2e-secret");
@@ -256,7 +275,9 @@ test("one launch, Settings read: model work settings are kept per device; under 
     await expect(background).toHaveAttribute("aria-checked", "false");
     await expect(calls).toBeEnabled();
     // Kept in the device folder (read back after a restart: model-work-settings.test.ts).
-    await expect.poll(async () => JSON.parse(await readFile(join(home, "rules.json"), "utf8").catch(() => "{}"))).toMatchObject({ callsAtOnce: 6, background: false });
+    await expect
+      .poll(async () => JSON.parse(await readFile(join(home, "rules.json"), "utf8").catch(() => "{}")))
+      .toMatchObject({ callsAtOnce: 6, background: false });
 
     await openSettings(win, "Storage");
     await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
@@ -299,7 +320,10 @@ test("storage: Open folder, and Change… says what the next start will do; a pe
     await spy(app);
     await openSettings(win, "Storage");
     // Linux keeps the record under XDG_DATA_HOME (the launcher points it into the temp root); macOS and Windows keep it inside userData, which --user-data-dir put in the temp root.
-    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(await realpath(userData), "record"); // (the app shows the real place: on macOS a temp folder is reached through a link)
+    const record =
+      process.platform === "linux"
+        ? join(dirname(home), "data", "Jukpo", "record")
+        : join(await realpath(userData), "record"); // (the app shows the real place: on macOS a temp folder is reached through a link)
     await expect(win.getByTestId("record-folder")).toHaveText(record);
     await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);
@@ -310,9 +334,14 @@ test("storage: Open folder, and Change… says what the next start will do; a pe
     // The folder picker is the main process's; a test answers it.
     const pick = (path: string | null) =>
       app.evaluate(({ dialog }, p) => {
-        (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: p === null, filePaths: p === null ? [] : [p] });
+        (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({
+          canceled: p === null,
+          filePaths: p === null ? [] : [p],
+        });
       }, path);
-    const next = async () => (JSON.parse(await readFile(join(userData, "settings.json"), "utf8")) as { record?: { next?: string } }).record?.next;
+    const next = async () =>
+      (JSON.parse(await readFile(join(userData, "settings.json"), "utf8")) as { record?: { next?: string } }).record
+        ?.next;
 
     await pick(null);
     await win.getByRole("button", { name: "Change…" }).click();
@@ -322,7 +351,9 @@ test("storage: Open folder, and Change… says what the next start will do; a pe
     await mkdir(empty);
     await pick(empty);
     await win.getByRole("button", { name: "Change…" }).click();
-    await expect(win.getByTestId("record-next")).toContainText(`${empty}. It is empty, so your record will be copied into it.`);
+    await expect(win.getByTestId("record-next")).toContainText(
+      `${empty}. It is empty, so your record will be copied into it.`,
+    );
     expect(await next()).toBe(empty);
     await shot(win, "shell-settings-storage-chosen");
 
@@ -351,7 +382,9 @@ test("reduce motion follows the computer's own setting until it is chosen; Setti
     await expect(motion).toHaveAttribute("aria-checked", "true");
     await motion.click(); // the learner's choice now wins
     await expect.poll(() => html(win, "motion")).toBe("full");
-    await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")).reduceMotion).toBe(false);
+    await expect
+      .poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")).reduceMotion)
+      .toBe(false);
     await win.emulateMedia({ reducedMotion: "no-preference" });
     await motion.click();
     await expect.poll(() => html(win, "motion")).toBe("reduced");

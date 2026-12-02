@@ -58,7 +58,11 @@ export class Entity {
 }
 
 /** The value of every `place` register: where a thing is, as its parent and a position. A null parent means "where my origin is" (a thing made by a split). */
-export type PlaceIn<P extends string> = { parent: P | null; pos: string; /** For an idea: the Space it was made or placed in (or whose log said so), where it shows if its area is not here. */ space?: SpaceId };
+export type PlaceIn<P extends string> = {
+  parent: P | null;
+  pos: string;
+  /** For an idea: the Space it was made or placed in (or whose log said so), where it shows if its area is not here. */ space?: SpaceId;
+};
 
 export class Fold {
   readonly entities = new Map<string, Entity>();
@@ -80,7 +84,13 @@ export class Fold {
   /** Every pair of Spaces a `space.split` or `space.merge` links, whether or not the retirement stands: a Space's lineage is its connected component. */
   private readonly links = new Map<SpaceId, Set<SpaceId>>();
   /** `space.split` events: the successors each source was split into. */
-  private readonly retirements: { id: string; into: string[]; s: Stamp; merge: boolean; moves: { id: string; parent: string; pos: string }[] }[] = [];
+  private readonly retirements: {
+    id: string;
+    into: string[];
+    s: Stamp;
+    merge: boolean;
+    moves: { id: string; parent: string; pos: string }[];
+  }[] = [];
   /** Events whose retirement stands (set by `settle`). */
   private standingEvents = new Set<EventId>();
   /** Spaces that have an event in their own log (needs the log each line was read from). */
@@ -147,7 +157,13 @@ export class Fold {
     if (!e.deleted || later(e.deleted, ev)) e.deleted = ev;
   }
   /** A retirement and the placements it makes: both take effect only if the retirement stands (see `settle`). */
-  private retire(id: string, into: string[], ev: Stamp, merge: boolean, moves: { id: string; parent: string; pos: string }[] = []) {
+  private retire(
+    id: string,
+    into: string[],
+    ev: Stamp,
+    merge: boolean,
+    moves: { id: string; parent: string; pos: string }[] = [],
+  ) {
     this.ent(id);
     for (const m of moves) this.ent(m.id);
     this.retirements.push({ id, into, s: ev, merge, moves });
@@ -165,7 +181,10 @@ export class Fold {
   settle() {
     if (this.settledAt === this.version) return;
     this.settledAt = this.version;
-    const standing = new Map<string, { s: Stamp; into: string[]; merge: boolean; moves: { id: string; parent: string; pos: string }[] }>();
+    const standing = new Map<
+      string,
+      { s: Stamp; into: string[]; merge: boolean; moves: { id: string; parent: string; pos: string }[] }
+    >();
     for (const r of [...this.retirements].sort((a, b) => compareEvents(a.s, b.s))) {
       if (standing.has(r.id)) continue;
       const seen = new Set<string>();
@@ -180,7 +199,11 @@ export class Fold {
     }
     const endsDeleted = (into: string[]) => {
       const seen = new Set<string>();
-      for (let cur: string | undefined = into[0]; cur !== undefined && !seen.has(cur); cur = standing.get(cur)?.into[0]) {
+      for (
+        let cur: string | undefined = into[0];
+        cur !== undefined && !seen.has(cur);
+        cur = standing.get(cur)?.into[0]
+      ) {
         if (this.entities.get(cur)?.deleted) return true;
         seen.add(cur);
       }
@@ -189,7 +212,9 @@ export class Fold {
     // Only a merge gives way to a deletion: a split is never undone because one successor was deleted.
     for (const [id, r] of [...standing]) if (r.merge && endsDeleted(r.into)) standing.delete(id);
     for (const [id, e] of this.entities) {
-      e.retired = standing.get(id) ? { s: standing.get(id)!.s, into: standing.get(id)!.into, merge: standing.get(id)!.merge } : null;
+      e.retired = standing.get(id)
+        ? { s: standing.get(id)!.s, into: standing.get(id)!.into, merge: standing.get(id)!.merge }
+        : null;
       e.moved = null;
     }
     this.standingEvents = new Set([...standing.values()].map((r) => r.s.id));
@@ -208,7 +233,7 @@ export class Fold {
   /** The entities merged, directly or through others, into `target` (after `settle`): what deleting `target` must delete with it. */
   mergedInto(target: string): string[] {
     const out = new Set<string>();
-    for (const queue = [target]; queue.length > 0; ) {
+    for (const queue = [target]; queue.length > 0;) {
       const cur = queue.pop()!;
       for (const [id, e] of this.entities) {
         if (e.retired?.merge && e.retired.into[0] === cur && !out.has(id) && id !== target) {
@@ -230,7 +255,11 @@ export class Fold {
   }
 
   private apply(e: SingleEvent, log: SpaceId | undefined): void {
-    const place = <P extends string>(parent: P | null, pos: string, space?: SpaceId): PlaceIn<P> => ({ parent, pos, ...(space ? { space } : {}) });
+    const place = <P extends string>(parent: P | null, pos: string, space?: SpaceId): PlaceIn<P> => ({
+      parent,
+      pos,
+      ...(space ? { space } : {}),
+    });
     switch (e.kind) {
       // ---- Spaces
       case "space.create":
@@ -249,7 +278,13 @@ export class Fold {
           const pos = spread(into.areas.length);
           return into.areas.map((area, i) => ({ id: area, parent: into.space, pos: pos[i] ?? "i" }));
         });
-        this.retire(e.from, e.into.map((i) => i.space), e, false, sibs.flat());
+        this.retire(
+          e.from,
+          e.into.map((i) => i.space),
+          e,
+          false,
+          sibs.flat(),
+        );
         const siblings = this.splitInto.get(e.from) ?? new Set<SpaceId>();
         for (const into of e.into) {
           siblings.add(into.space);
@@ -281,8 +316,22 @@ export class Fold {
       case "area.delete":
         return this.del(e.area, e);
       case "area.split": {
-        this.retire(e.from, e.into.map((i) => i.area), e, false, e.into.flatMap((into) => into.ideas.map((idea) => ({ id: idea.idea, parent: into.area, pos: idea.pos }))));
-        for (const into of e.into) this.create(into.area, e, { title: into.title, afterThis: into.afterThis, place: place(null, into.pos) }, undefined, e.from, true);
+        this.retire(
+          e.from,
+          e.into.map((i) => i.area),
+          e,
+          false,
+          e.into.flatMap((into) => into.ideas.map((idea) => ({ id: idea.idea, parent: into.area, pos: idea.pos }))),
+        );
+        for (const into of e.into)
+          this.create(
+            into.area,
+            e,
+            { title: into.title, afterThis: into.afterThis, place: place(null, into.pos) },
+            undefined,
+            e.from,
+            true,
+          );
         return;
       }
       case "area.merge": {
@@ -292,7 +341,18 @@ export class Fold {
       }
       // ---- Ideas
       case "idea.create":
-        return this.create(e.idea, e, { title: e.title, kind: e.ideaKind, afterThis: e.afterThis, sampleQuestion: e.sampleQuestion, place: place(e.area, e.pos, e.space ?? log) }, e.by);
+        return this.create(
+          e.idea,
+          e,
+          {
+            title: e.title,
+            kind: e.ideaKind,
+            afterThis: e.afterThis,
+            sampleQuestion: e.sampleQuestion,
+            place: place(e.area, e.pos, e.space ?? log),
+          },
+          e.by,
+        );
       case "idea.set":
         return this.changes(e.idea, e.set, e);
       case "idea.place":
@@ -300,8 +360,22 @@ export class Fold {
       case "idea.delete":
         return this.del(e.idea, e);
       case "idea.split": {
-        this.retire(e.from, e.into.map((i) => i.idea), e, false, e.into.flatMap((into) => into.keyPoints.map((kp) => ({ id: kp.keyPoint, parent: into.idea, pos: kp.pos }))));
-        for (const into of e.into) this.create(into.idea, e, { title: into.title, kind: into.kind, afterThis: into.afterThis, place: place(null, into.pos, log) }, undefined, e.from, true);
+        this.retire(
+          e.from,
+          e.into.map((i) => i.idea),
+          e,
+          false,
+          e.into.flatMap((into) => into.keyPoints.map((kp) => ({ id: kp.keyPoint, parent: into.idea, pos: kp.pos }))),
+        );
+        for (const into of e.into)
+          this.create(
+            into.idea,
+            e,
+            { title: into.title, kind: into.kind, afterThis: into.afterThis, place: place(null, into.pos, log) },
+            undefined,
+            e.from,
+            true,
+          );
         return;
       }
       case "idea.merge": {
@@ -321,13 +395,22 @@ export class Fold {
       case "keyPoint.delete":
         return this.del(e.keyPoint, e);
       case "mustHave.create":
-        return this.create(e.mustHave, e, { text: e.text, place: place(e.keyPoint, e.pos), ...(e.lesson ? { lesson: e.lesson } : {}) });
+        return this.create(e.mustHave, e, {
+          text: e.text,
+          place: place(e.keyPoint, e.pos),
+          ...(e.lesson ? { lesson: e.lesson } : {}),
+        });
       case "mustHave.set":
         return this.set(e.mustHave, "text", e.text, e);
       case "mustHave.delete":
         return this.del(e.mustHave, e);
       case "wrong.create":
-        return this.create(e.wrong, e, { text: e.text, why: e.why, place: place(e.keyPoint, e.pos), ...(e.lesson ? { lesson: e.lesson } : {}) });
+        return this.create(e.wrong, e, {
+          text: e.text,
+          why: e.why,
+          place: place(e.keyPoint, e.pos),
+          ...(e.lesson ? { lesson: e.lesson } : {}),
+        });
       case "wrong.set":
         return this.changes(e.wrong, e.set, e);
       case "wrong.delete":
@@ -417,7 +500,11 @@ export class Fold {
   }
 
   private link(a: SpaceId, b: SpaceId) {
-    for (const [x, y] of [[a, b], [b, a]] as const) this.links.set(x, (this.links.get(x) ?? new Set()).add(y));
+    for (const [x, y] of [
+      [a, b],
+      [b, a],
+    ] as const)
+      this.links.set(x, (this.links.get(x) ?? new Set()).add(y));
   }
 
   /**
@@ -428,7 +515,7 @@ export class Fold {
    */
   lineageOf(space: SpaceId): SpaceId[] {
     const out = new Set<SpaceId>();
-    for (const queue = [space]; queue.length > 0; ) {
+    for (const queue = [space]; queue.length > 0;) {
       for (const next of this.links.get(queue.pop()!) ?? []) {
         if (next !== space && !out.has(next)) {
           out.add(next);

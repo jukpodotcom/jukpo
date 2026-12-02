@@ -9,8 +9,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { newSpace, space, spaceRows, windowUp } from "../support/ui";
 
-const spacesOnDisk = async (home: string) => (await readdir(join(home, "record", "spaces")).catch(() => [] as string[])).sort();
-const erasedOnDisk = async (home: string) => (await readdir(join(home, "record", "erased")).catch(() => [] as string[])).sort();
+const spacesOnDisk = async (home: string) =>
+  (await readdir(join(home, "record", "spaces")).catch(() => [] as string[])).sort();
+const erasedOnDisk = async (home: string) =>
+  (await readdir(join(home, "record", "erased")).catch(() => [] as string[])).sort();
 /** The foot's Archive button, named with its count: "Archived (2)". */
 const archivedEntry = (win: Page) => win.locator("aside").getByRole("button", { name: /^Archived \(\d+\)$/ });
 const archivedCount = (win: Page, n: number) => expect(archivedEntry(win)).toHaveAccessibleName(`Archived (${n})`);
@@ -53,7 +55,9 @@ test("archive then Undo (the button, then Ctrl+Z) gives the Space back as it was
 });
 
 test("the toast's time runs out, the foot counts it, the Archive lists it and Unarchive brings it back; Delete forever warns what it reaches, then the Space's folder is gone on disk", async () => {
-  const { app, close, home } = await launch({ before: (home) => writeFile(join(home, "rules.json"), '{"undoSeconds": 1}\n') });
+  const { app, close, home } = await launch({
+    before: (home) => writeFile(join(home, "rules.json"), '{"undoSeconds": 1}\n'),
+  });
   try {
     const win = await app.firstWindow();
     await windowUp(win);

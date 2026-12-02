@@ -8,8 +8,19 @@ let root: string;
 beforeEach(() => void (root = mkdtempSync(join(tmpdir(), "jukpo-collect-"))));
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const put = (...paths: string[]) => paths.forEach((p) => (mkdirSync(join(root, p, ".."), { recursive: true }), writeFileSync(join(root, p), "x")));
-const ALL = ["J-linux.AppImage", "J-linux.deb", "J-mac.dmg", "J-mac.zip", "J-win.exe", "J-win.exe.blockmap", "latest.yml", "latest-mac.yml", "latest-linux.yml"];
+const put = (...paths: string[]) =>
+  paths.forEach((p) => (mkdirSync(join(root, p, ".."), { recursive: true }), writeFileSync(join(root, p), "x")));
+const ALL = [
+  "J-linux.AppImage",
+  "J-linux.deb",
+  "J-mac.dmg",
+  "J-mac.zip",
+  "J-win.exe",
+  "J-win.exe.blockmap",
+  "latest.yml",
+  "latest-mac.yml",
+  "latest-linux.yml",
+];
 
 it("takes installers, blockmaps and update metadata, wherever the download put them, and leaves the rest", () => {
   put(...ALL.map((f) => `a/${f}`), "a/builder-debug.yml", "shots/packaged.png", "b/notes.txt");

@@ -27,7 +27,8 @@ const reply = (request: CompleteRequest): string[] => {
   // A model that writes what the first bank asks for, no more.
   if (request.task === "idea.bank") return [firstBankReply()];
   if (request.task === "bank.refill") return [refillAnswer(text, ` #${++n}`)];
-  if (request.task === "bank.whole") return [JSON.stringify({ questions: [whole({ prompt: `Whole ${++n}: all three.` })] })];
+  if (request.task === "bank.whole")
+    return [JSON.stringify({ questions: [whole({ prompt: `Whole ${++n}: all three.` })] })];
   return ['{"ok": true}'];
 };
 
@@ -51,20 +52,47 @@ it("a session (open a Space, read and practise its first idea, go to the next) f
     }
     return { id, space, ideas: made };
   };
-  const viewOf = async (space: SpaceHandle, idea: IdeaId) => (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
+  const viewOf = async (space: SpaceHandle, idea: IdeaId) =>
+    (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
   const answer = async (space: SpaceHandle, idea: IdeaId, question: { id: string; keyPoints: readonly string[] }) =>
-    space.recordAttempt({ idea, keyPoints: [question.keyPoints[0]!] as never, question: question.id as never, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    space.recordAttempt({
+      idea,
+      keyPoints: [question.keyPoints[0]!] as never,
+      question: question.id as never,
+      prompt: "p",
+      form: "typed",
+      answer: { text: "x" },
+      counts: "practice",
+      via: "free",
+      grades: [],
+    });
 
   // An earlier run: Space B's idea was read and practised until it runs low. Then the app is started again.
   const b = await add("Elsewhere", ["Old"]);
-  const earlier = createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const earlier = createLessons({
+    modelWork: models.work,
+    teaching: createTeaching(models.asking),
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.clock.now(),
+    changed: async () => {},
+  });
   await earlier.ensure(b.id, b.ideas[0]!);
   await earlier.idle();
-  for (const k of (await viewOf(b.space, b.ideas[0]!)).keyPoints) for (const q of k.bank.filter((x) => x.keyPoints.length === 1 && x.type !== "transfer")) await answer(b.space, b.ideas[0]!, q);
+  for (const k of (await viewOf(b.space, b.ideas[0]!)).keyPoints)
+    for (const q of k.bank.filter((x) => x.keyPoints.length === 1 && x.type !== "transfer"))
+      await answer(b.space, b.ideas[0]!, q);
   const a = await add("Light", ["First", "Second", "Third", "Fourth"]);
   port.models.requests.length = 0;
 
-  const lessons = createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const lessons = createLessons({
+    modelWork: models.work,
+    teaching: createTeaching(models.asking),
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.clock.now(),
+    changed: async () => {},
+  });
   const work = createLessonWork(lessons);
   // The app's start, as each version tells it (an older one settled every live Space here).
   (work as unknown as { started?: (s: SpaceId[]) => void }).started?.([b.id, a.id]);
@@ -93,7 +121,11 @@ it("a session (open a Space, read and practise its first idea, go to the next) f
   }
   await settle();
   for (const k of (await viewOf(a.space, first)).keyPoints) {
-    await answer(a.space, first, k.bank.find((x) => !x.card && x.keyPoints.length === 1 && x.type !== "transfer")!);
+    await answer(
+      a.space,
+      first,
+      k.bank.find((x) => !x.card && x.keyPoints.length === 1 && x.type !== "transfer")!,
+    );
     work.recordChanged(a.id);
     await settle();
   }

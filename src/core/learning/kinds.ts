@@ -35,7 +35,8 @@ export function kindOf(question: KindFacts): QuestionKind | null {
     if (question.reason !== undefined) return "reason";
   }
   if (question.form === "typed" && question.language !== undefined) return "code";
-  if (question.form === "fill") return question.gaps?.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
+  if (question.form === "fill")
+    return question.gaps?.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
   // A flaw is a spot question about an explanation that has one: the type that says so. (A typed spot-the-error question stays plain.)
   if (question.type === "spotError" && question.form === "tap" && question.shape === "spot") return "flaw";
   return null;

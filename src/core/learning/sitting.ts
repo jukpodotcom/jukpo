@@ -147,10 +147,23 @@ export interface Visit {
 
 export function createVisit(): Visit {
   const progress: Progress = {
-    asks: 0, lastAsked: new Map(), reviewed: new Set(), retaught: new Set(), reasked: new Map(), practised: new Map(), lastPractised: null, done: new Set(), overviewShown: false, more: null, passedOver: 0,
+    asks: 0,
+    lastAsked: new Map(),
+    reviewed: new Set(),
+    retaught: new Set(),
+    reasked: new Map(),
+    practised: new Map(),
+    lastPractised: null,
+    done: new Set(),
+    overviewShown: false,
+    more: null,
+    passedOver: 0,
   };
   return {
-    next: (c) => (progress.passedOver >= MAX_PASSED_OVER ? { kind: "everything", more: { review: false, newIdea: false, manyNewToday: false, practice: false } } : nextItem(c, progress)),
+    next: (c) =>
+      progress.passedOver >= MAX_PASSED_OVER
+        ? { kind: "everything", more: { review: false, newIdea: false, manyNewToday: false, practice: false } }
+        : nextItem(c, progress),
     done: (item, spoke = []) => itemDone(progress, item, spoke),
     keepGoing(choice) {
       progress.more = choice;
@@ -221,10 +234,17 @@ interface Candidate<Id> {
 /**
  * The key points practice may ask: those of begun, unfrozen ideas with a question to ask (`askable`).
  */
-export function practisable(state: SpaceState, learning: SpaceLearning): { idea: IdeaId; point: KeyPointId; step: number; exposedAt: number }[] {
+export function practisable(
+  state: SpaceState,
+  learning: SpaceLearning,
+): { idea: IdeaId; point: KeyPointId; step: number; exposedAt: number }[] {
   return ideasOf(state)
     .filter((i) => !i.frozen && (learning.ideas.get(i.id)?.level ?? "new") !== "new")
-    .flatMap((i) => i.keyPoints.filter(askable).map((k) => ({ idea: i.id, point: k.id, step: k.track.step, exposedAt: k.track.exposedAt ?? 0 })));
+    .flatMap((i) =>
+      i.keyPoints
+        .filter(askable)
+        .map((k) => ({ idea: i.id, point: k.id, step: k.track.step, exposedAt: k.track.exposedAt ?? 0 })),
+    );
 }
 
 /**
@@ -253,7 +273,11 @@ export function chooseSpace<Id>(candidates: readonly Candidate<Id>[], intent: In
 }
 
 /** The lesson a visit would give next: the half-finished idea, else the next new one, past any in `skip` (those it has given). */
-export function lessonNext(state: SpaceState, learning: SpaceLearning, skip: ReadonlySet<IdeaId> = new Set()): { kind: "continue" | "new"; idea: IdeaId } | null {
+export function lessonNext(
+  state: SpaceState,
+  learning: SpaceLearning,
+  skip: ReadonlySet<IdeaId> = new Set(),
+): { kind: "continue" | "new"; idea: IdeaId } | null {
   const going = learning.inProgress.find((i) => !skip.has(i));
   if (going) return { kind: "continue", idea: going };
   // The next idea not yet met, past any this visit has already given (one reported or left unread is still New).
@@ -286,7 +310,14 @@ export interface Context {
 function groupOf(first: KeyPointId, idea: IdeaId, c: Context, progress: Progress): KeyPointId[] {
   const standing = c.learning.ideas.get(idea);
   const soon = c.now + c.rules.combineDays * DAY_MS;
-  const points = standing?.points.filter((p) => p.id !== first && !progress.reviewed.has(p.id) && !progress.lastAsked.has(p.id) && (p.ready || (p.readyAt !== null && p.readyAt <= soon))) ?? [];
+  const points =
+    standing?.points.filter(
+      (p) =>
+        p.id !== first &&
+        !progress.reviewed.has(p.id) &&
+        !progress.lastAsked.has(p.id) &&
+        (p.ready || (p.readyAt !== null && p.readyAt <= soon)),
+    ) ?? [];
   return [first, ...points.sort((a, b) => Number(b.ready) - Number(a.ready)).map((p) => p.id)];
 }
 
@@ -304,7 +335,12 @@ function misses(c: Context, progress: Progress): { idea: IdeaId; point: KeyPoint
     for (const k of idea.keyPoints) {
       const last = [...k.evidence].reverse().find((a) => !a.cancelled && a.outcome !== null);
       // A miss to learn from: Partly, Not yet, or a guess.
-      if (!last || last.at < c.dayStart || !(last.outcome!.mark === "partly" || last.outcome!.mark === "notYet" || last.guessing)) continue;
+      if (
+        !last ||
+        last.at < c.dayStart ||
+        !(last.outcome!.mark === "partly" || last.outcome!.mark === "notYet" || last.guessing)
+      )
+        continue;
       if (!progress.lastAsked.has(k.id) && last.why === "reAsk") continue;
       if ((progress.reasked.get(k.id) ?? 0) >= c.rules.relearnTries) continue;
       out.push({ idea: idea.id, point: k.id, at: last.at });
@@ -338,7 +374,9 @@ function nextItem(c: Context, progress: Progress): Item {
   if (due) return { kind: "reask", idea: due.idea, point: due.point };
 
   // Ready points not yet asked in this visit, riskiest first.
-  const ready = readyToAsk(state, learning).filter((r) => !progress.reviewed.has(r.point) && !progress.lastAsked.has(r.point));
+  const ready = readyToAsk(state, learning).filter(
+    (r) => !progress.reviewed.has(r.point) && !progress.lastAsked.has(r.point),
+  );
   const lesson = lessonNext(state, learning, progress.done);
   const learns = intent === "learn" || intent === "both";
 
@@ -365,7 +403,8 @@ function nextItem(c: Context, progress: Progress): Item {
   }
 
   // The lesson, once, or again when Keep going chose a new idea.
-  if (lesson && ((learns && progress.more === null && progress.done.size === 0) || progress.more === "new")) return lesson;
+  if (lesson && ((learns && progress.more === null && progress.done.size === 0) || progress.more === "new"))
+    return lesson;
 
   // The misses still owed, whatever the spacing.
   if (owed[0]) return { kind: "reask", idea: owed[0].idea, point: owed[0].point };
@@ -377,14 +416,24 @@ function nextItem(c: Context, progress: Progress): Item {
 
   return {
     kind: "everything",
-    more: { review: ready.length > 0, newIdea: lesson !== null, manyNewToday: newToday(state, c.dayStart).length >= 2, practice: practice !== null },
+    more: {
+      review: ready.length > 0,
+      newIdea: lesson !== null,
+      manyNewToday: newToday(state, c.dayStart).length >= 2,
+      practice: practice !== null,
+    },
   };
 }
 
 /** The next practice question's point: the fewest asked in this visit, then the lowest step, then the longest since it was last exposed; another idea than the last practised while there is one. */
 function practiceNext(c: Context, progress: Progress): Item | null {
   const asked = (p: KeyPointId) => progress.practised.get(p) ?? 0;
-  const order = practisable(c.state, c.learning).filter((p) => Number.isFinite(asked(p.point))).sort((a, b) => asked(a.point) - asked(b.point) || a.step - b.step || a.exposedAt - b.exposedAt || (a.point < b.point ? -1 : 1));
+  const order = practisable(c.state, c.learning)
+    .filter((p) => Number.isFinite(asked(p.point)))
+    .sort(
+      (a, b) =>
+        asked(a.point) - asked(b.point) || a.step - b.step || a.exposedAt - b.exposedAt || (a.point < b.point ? -1 : 1),
+    );
   // Among the least asked, another idea than the last practised while there is one: weakness first, then the mix.
   const least = order.filter((p) => asked(p.point) === asked(order[0]?.point ?? ("" as KeyPointId)));
   const next = least.find((p) => p.idea !== progress.lastPractised) ?? order[0];
@@ -392,7 +441,11 @@ function practiceNext(c: Context, progress: Progress): Item | null {
 }
 
 /** A review question about `point` and its idea's other points that come ready together. */
-const question = (c: Context, progress: Progress, idea: IdeaId, point: KeyPointId): Item => ({ kind: "question", idea, points: groupOf(point, idea, c, progress) });
+const question = (c: Context, progress: Progress, idea: IdeaId, point: KeyPointId): Item => ({
+  kind: "question",
+  idea,
+  points: groupOf(point, idea, c, progress),
+});
 
 // ---- the close -----------------------------------------------------------------------------------------------------
 
@@ -420,7 +473,8 @@ const PRACTICE_BECAUSE: Partial<Record<NonNullable<AttemptView["why"]>, string>>
 };
 
 /** One practice line: "4 answers were practice, because notes were open just before." The one place the wording is made. */
-const practiceLine = (n: number, because: string): string => `${plural(n, "answer was", "answers were")} practice, because ${because}.`;
+const practiceLine = (n: number, because: string): string =>
+  `${plural(n, "answer was", "answers were")} practice, because ${because}.`;
 
 /** How long, as a person says it: "3 weeks", "10 days". */
 function spanWord(days: number): string {
@@ -435,7 +489,13 @@ function whenWord(at: number, now: number): string {
   return days <= 1 ? "tomorrow" : days < 14 ? `in ${days} days` : `in ${Math.round(days / 7)} weeks`;
 }
 
-const LEVEL_WORD: Record<Level, string> = { new: "New", learning: "Learning", learned: "Learned", holding: "Holding", mastered: "Mastered" };
+const LEVEL_WORD: Record<Level, string> = {
+  new: "New",
+  learning: "Learning",
+  learned: "Learned",
+  holding: "Holding",
+  mastered: "Mastered",
+};
 
 /**
  * What the sitting `id` came to: `before` is the Space's learning when it began, `after` now (the record read again). Only confirmed
@@ -451,29 +511,47 @@ export function closeOf(input: {
 }): Close {
   const { state, before, after, now } = input;
   const mine: AttemptView[] = [];
-  for (const idea of state.areas.flatMap((a) => a.ideas)) for (const k of idea.keyPoints) for (const a of k.evidence) if (a.sitting === input.id && !a.cancelled && !mine.includes(a)) mine.push(a);
+  for (const idea of state.areas.flatMap((a) => a.ideas))
+    for (const k of idea.keyPoints)
+      for (const a of k.evidence) if (a.sitting === input.id && !a.cancelled && !mine.includes(a)) mine.push(a);
   const answered = new Set(mine.map((a) => a.id)).size;
 
   // What stuck: each point once, by its last cold answer in the sitting (`attempt`: that answer, as what waits is counted).
   const cold = new Map<KeyPointId, { attempt: AttemptView["id"]; ok: boolean; confirmed: boolean; pending: boolean }>();
   for (const idea of state.areas.flatMap((a) => a.ideas)) {
     for (const k of idea.keyPoints) {
-      const last = [...k.evidence].reverse().find((a) => a.sitting === input.id && a.counts === "cold" && !a.cancelled && (a.outcome !== null || waitsForModel(a)));
+      const last = [...k.evidence]
+        .reverse()
+        .find(
+          (a) =>
+            a.sitting === input.id && a.counts === "cold" && !a.cancelled && (a.outcome !== null || waitsForModel(a)),
+        );
       // Words no one has graded yet have no outcome: they wait for the model.
-      if (last) cold.set(k.id, { attempt: last.id, ...(last.outcome ? { ok: succeeded(last.outcome.mark), confirmed: last.outcome.confirmed, pending: last.outcome.pending } : { ok: false, confirmed: false, pending: true }) });
+      if (last)
+        cold.set(k.id, {
+          attempt: last.id,
+          ...(last.outcome
+            ? { ok: succeeded(last.outcome.mark), confirmed: last.outcome.confirmed, pending: last.outcome.pending }
+            : { ok: false, confirmed: false, pending: true }),
+        });
     }
   }
   const settled = [...cold.values()].filter((v) => v.confirmed);
   const kept = settled.filter((v) => v.ok).length;
   // What waits is answers, not points: one answer on several points (a whole-idea question) is one.
-  const answers = (which: (v: { confirmed: boolean; pending: boolean }) => boolean): number => new Set([...cold.values()].filter(which).map((v) => v.attempt)).size;
+  const answers = (which: (v: { confirmed: boolean; pending: boolean }) => boolean): number =>
+    new Set([...cold.values()].filter(which).map((v) => v.attempt)).size;
   const waiting = answers((v) => v.pending);
   const unsettled = answers((v) => !v.confirmed && !v.pending);
   const lead = input.away !== null ? `Back after ${spanWord(input.away)}: you still had` : "You still had";
   const stuck = settled.length > 0 ? `${lead} ${kept} of ${plural(settled.length, "point")}.` : null;
   const sentences = [
-    waiting > 0 ? `${plural(waiting, "answer is", "answers are")} still being read; your levels move once ${waiting === 1 ? "it is" : "they are"}.` : null,
-    unsettled > 0 ? `${plural(unsettled, "answer is", "answers are")} being looked at again: you and the grader read ${unsettled === 1 ? "it" : "them"} differently.` : null,
+    waiting > 0
+      ? `${plural(waiting, "answer is", "answers are")} still being read; your levels move once ${waiting === 1 ? "it is" : "they are"}.`
+      : null,
+    unsettled > 0
+      ? `${plural(unsettled, "answer is", "answers are")} being looked at again: you and the grader read ${unsettled === 1 ? "it" : "them"} differently.`
+      : null,
   ].filter((x): x is string => x !== null);
   const pending = sentences.length > 0 ? sentences.join(" ") : null;
 
@@ -485,8 +563,17 @@ export function closeOf(input: {
     if (title) moved.push(`${title}: ${LEVEL_WORD[was.level]} to ${LEVEL_WORD[now_.level]}`);
   }
 
-  const soonest = [...after.ideas.values()].flatMap((i) => i.points).filter((p) => !p.ready && p.readyAt !== null && p.readyAt > now).map((p) => p.readyAt!).sort((a, b) => a - b)[0];
-  const next = readyToAsk(state, after).length > 0 ? "Something here is ready for the next sitting." : soonest !== undefined ? `The next of this will be ready ${whenWord(soonest, now)}.` : null;
+  const soonest = [...after.ideas.values()]
+    .flatMap((i) => i.points)
+    .filter((p) => !p.ready && p.readyAt !== null && p.readyAt > now)
+    .map((p) => p.readyAt!)
+    .sort((a, b) => a - b)[0];
+  const next =
+    readyToAsk(state, after).length > 0
+      ? "Something here is ready for the next sitting."
+      : soonest !== undefined
+        ? `The next of this will be ready ${whenWord(soonest, now)}.`
+        : null;
 
   const why = new Map<string, number>();
   for (const a of mine) {

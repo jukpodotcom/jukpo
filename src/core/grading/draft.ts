@@ -48,29 +48,59 @@ async function readKept(device: Pick<Files, "readText">, kept: Kept, idea: IdeaI
   }
 }
 
-async function writeKept(device: Files, kept: Kept, idea: IdeaId, owner: string, text: string, space?: SpaceId): Promise<void> {
+async function writeKept(
+  device: Files,
+  kept: Kept,
+  idea: IdeaId,
+  owner: string,
+  text: string,
+  space?: SpaceId,
+): Promise<void> {
   try {
     if (text.trim() === "") await device.remove(pathOf(kept, idea));
-    else await device.writeText(pathOf(kept, idea), JSON.stringify({ [KEPT[kept].owner]: owner, text, ...(space ? { space } : {}) }));
+    else
+      await device.writeText(
+        pathOf(kept, idea),
+        JSON.stringify({ [KEPT[kept].owner]: owner, text, ...(space ? { space } : {}) }),
+      );
   } catch {
     // A draft or a guess is a convenience.
   }
 }
 
-export const readDraft = (device: Pick<Files, "readText">, idea: IdeaId, question: QuestionId): Promise<string> => readKept(device, "draft", idea, question);
-export const writeDraft = (device: Files, idea: IdeaId, question: QuestionId, text: string, space?: SpaceId): Promise<void> => writeKept(device, "draft", idea, question, text, space);
+export const readDraft = (device: Pick<Files, "readText">, idea: IdeaId, question: QuestionId): Promise<string> =>
+  readKept(device, "draft", idea, question);
+export const writeDraft = (
+  device: Files,
+  idea: IdeaId,
+  question: QuestionId,
+  text: string,
+  space?: SpaceId,
+): Promise<void> => writeKept(device, "draft", idea, question, text, space);
 
 // A draft left behind is only an unsent text that is shown again; removing it is a courtesy.
-export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise<void> => device.remove(pathOf("draft", idea)).catch(() => undefined);
+export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise<void> =>
+  device.remove(pathOf("draft", idea)).catch(() => undefined);
 
-export const readGuess = (device: Pick<Files, "readText">, idea: IdeaId, lesson: LessonId): Promise<string> => readKept(device, "guess", idea, lesson);
-export const writeGuess = (device: Files, idea: IdeaId, lesson: LessonId, text: string, space?: SpaceId): Promise<void> => writeKept(device, "guess", idea, lesson, text, space);
+export const readGuess = (device: Pick<Files, "readText">, idea: IdeaId, lesson: LessonId): Promise<string> =>
+  readKept(device, "guess", idea, lesson);
+export const writeGuess = (
+  device: Files,
+  idea: IdeaId,
+  lesson: LessonId,
+  text: string,
+  space?: SpaceId,
+): Promise<void> => writeKept(device, "guess", idea, lesson, text, space);
 
 /** Whether `name` is a draft's or a guess's file name, for an idea of any id. */
-const isKeptName = (name: string): boolean => Object.values(KEPT).some(({ ending }) => name.endsWith(ending) && isId("i", name.slice(0, -ending.length)));
+const isKeptName = (name: string): boolean =>
+  Object.values(KEPT).some(({ ending }) => name.endsWith(ending) && isId("i", name.slice(0, -ending.length)));
 
 /** The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never among them. */
-async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: ReadonlySet<string>): Promise<string[]> {
+async function draftsOf(
+  device: Pick<DeviceFiles, "list" | "readText">,
+  spaces: ReadonlySet<string>,
+): Promise<string[]> {
   const out: string[] = [];
   // A folder that is not there lists as empty; one that cannot be listed is a failure.
   for (const f of await device.list(FOLDER)) {
@@ -92,6 +122,9 @@ async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: 
  * and rejects if the folder could not be listed or any removal failed. How often it is asked, and what is said of a failure, is
  * the caller's (device/forget-once.ts).
  */
-export async function forgetSpaceDrafts(device: Pick<DeviceFiles, "list" | "readText" | "remove">, spaces: ReadonlySet<string>): Promise<void> {
+export async function forgetSpaceDrafts(
+  device: Pick<DeviceFiles, "list" | "readText" | "remove">,
+  spaces: ReadonlySet<string>,
+): Promise<void> {
   await removeAll((await draftsOf(device, spaces)).map((path) => device.remove(path)));
 }

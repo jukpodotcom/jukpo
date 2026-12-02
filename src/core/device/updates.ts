@@ -28,7 +28,12 @@ interface UpdateLine {
 export function updateLine(status: UpdateStatus): UpdateLine {
   switch (status.state) {
     case "off":
-      return { text: "Updates are off in this build", checkDisabled: `Updates are off: ${OFF[status.why]}.`, restartTo: null, moving: false };
+      return {
+        text: "Updates are off in this build",
+        checkDisabled: `Updates are off: ${OFF[status.why]}.`,
+        restartTo: null,
+        moving: false,
+      };
     case "idle":
       return { text: "Jukpo has not looked for updates yet", checkDisabled: null, restartTo: null, moving: false };
     case "checking":
@@ -36,10 +41,25 @@ export function updateLine(status: UpdateStatus): UpdateLine {
     case "current":
       return { text: "Jukpo is up to date", checkDisabled: null, restartTo: null, moving: false };
     case "downloading":
-      return { text: `Downloading ${status.version}…`, checkDisabled: "An update is downloading.", restartTo: null, moving: true };
+      return {
+        text: `Downloading ${status.version}…`,
+        checkDisabled: "An update is downloading.",
+        restartTo: null,
+        moving: true,
+      };
     case "ready":
-      return { text: `${status.version} is ready. It installs when Jukpo restarts`, checkDisabled: null, restartTo: status.version, moving: false };
+      return {
+        text: `${status.version} is ready. It installs when Jukpo restarts`,
+        checkDisabled: null,
+        restartTo: status.version,
+        moving: false,
+      };
     case "failed":
-      return { text: "Jukpo could not look for updates. Try again later", checkDisabled: null, restartTo: null, moving: false };
+      return {
+        text: "Jukpo could not look for updates. Try again later",
+        checkDisabled: null,
+        restartTo: null,
+        moving: false,
+      };
   }
 }

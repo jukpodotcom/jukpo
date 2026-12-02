@@ -31,7 +31,6 @@ export interface TaskSetting {
 
 export type TaskSettings = Readonly<Partial<Record<TaskId, TaskSetting>>>;
 
-
 // eslint-disable-next-line no-control-regex -- control characters are what plain text may not hold (a tab and a line break may)
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 
@@ -69,21 +68,35 @@ export function parseTaskSettings(tasks: TaskTable, text: string | null): TaskSe
     const model = modelOf(value["model"]);
     // Instructions that are the default, or for a task that follows another's, change nothing.
     const own = instructionsOf(value["instructions"]);
-    const instructions = own !== null && own !== tasks.info(id).prompt.instructions && tasks.info(id).follows === undefined ? own : null;
-    const setting: TaskSetting = { ...(model !== null ? { model } : {}), ...(instructions !== null ? { instructions } : {}) };
+    const instructions =
+      own !== null && own !== tasks.info(id).prompt.instructions && tasks.info(id).follows === undefined ? own : null;
+    const setting: TaskSetting = {
+      ...(model !== null ? { model } : {}),
+      ...(instructions !== null ? { instructions } : {}),
+    };
     if (setting.model !== undefined || setting.instructions !== undefined) out[id] = setting;
   }
   return out;
 }
 
-export const serializeTaskSettings = (settings: TaskSettings): string => `${JSON.stringify({ format: 1, tasks: settings }, null, 2)}\n`;
+export const serializeTaskSettings = (settings: TaskSettings): string =>
+  `${JSON.stringify({ format: 1, tasks: settings }, null, 2)}\n`;
 
 /** `settings` with one task's setting changed; a task with nothing left is dropped. */
-export function withTask(settings: TaskSettings, task: TaskId, change: { readonly model?: TaskModel | null; readonly instructions?: string | null }): TaskSettings {
+export function withTask(
+  settings: TaskSettings,
+  task: TaskId,
+  change: { readonly model?: TaskModel | null; readonly instructions?: string | null },
+): TaskSettings {
   const before = settings[task] ?? {};
-  const model = change.model === undefined ? before.model : change.model ?? undefined;
-  const instructions = change.instructions === undefined ? before.instructions : change.instructions ?? undefined;
-  const rest = Object.fromEntries(Object.entries(settings).filter(([id]) => id !== task)) as Partial<Record<TaskId, TaskSetting>>;
+  const model = change.model === undefined ? before.model : (change.model ?? undefined);
+  const instructions = change.instructions === undefined ? before.instructions : (change.instructions ?? undefined);
+  const rest = Object.fromEntries(Object.entries(settings).filter(([id]) => id !== task)) as Partial<
+    Record<TaskId, TaskSetting>
+  >;
   if (model === undefined && instructions === undefined) return rest;
-  return { ...rest, [task]: { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) } };
+  return {
+    ...rest,
+    [task]: { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) },
+  };
 }

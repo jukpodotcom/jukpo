@@ -87,13 +87,21 @@ export function createNavigation({ state, record, sidebar, work, study, sittings
     const still = () => moves === move;
     // A Space that cannot be read has no idea to keep a place in: the route falls back as if it were gone.
     const r = record();
-    const st = place.kind === "idea" && r ? await r.space(space).state().catch(() => null) : null;
+    const st =
+      place.kind === "idea" && r
+        ? await r
+            .space(space)
+            .state()
+            .catch(() => null)
+        : null;
     if (!still()) return;
     const on = { page: "space", space } as const;
     const to = landing(space, place, (idea) => (st && st.status === "live" ? ideaIn(st, idea) !== undefined : false));
     if (to.kind === "sitting") {
       // As Start does, but not taken to the sitting's page after the learner moved: then it is let go at once.
-      const started = await sittings.begin({ space, intent: to.intent }, (at) => (still() ? visit({ page: "sitting", space: at }) : void sittings.leave()));
+      const started = await sittings.begin({ space, intent: to.intent }, (at) =>
+        still() ? visit({ page: "sitting", space: at }) : void sittings.leave(),
+      );
       if (still() && !(started && sittings.state())) visit(on);
       return;
     }
@@ -163,7 +171,12 @@ export function createNavigation({ state, record, sidebar, work, study, sittings
           go({ page: "notes", open: { space: target.space, note: target.note } });
           return;
         }
-        go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
+        go({
+          page: "space",
+          space: target.space,
+          ...(target.area ? { area: target.area } : {}),
+          ...(target.idea ? { idea: target.idea } : {}),
+        });
       },
       async recall(space, idea) {
         visit({ page: "idea", space, idea });

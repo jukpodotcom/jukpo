@@ -36,7 +36,10 @@ async function recordOf(n: number, split = false): Promise<{ port: FakePort; ids
     const [first] = (await space.state()).areas.filter((a) => a.id !== "unsorted");
     const second = await space.addArea({ title: "Second area" });
     await space.addIdea(second, { title: "Second idea", kind: "concept" });
-    const parts = await record.splitSpace(source, [{ title: "Part one", areas: [first!.id as never] }, { title: "Part two", areas: [second] }]);
+    const parts = await record.splitSpace(source, [
+      { title: "Part one", areas: [first!.id as never] },
+      { title: "Part two", areas: [second] },
+    ]);
     await record.space(parts[0]!).addIdea(first!.id as never, { title: "Written after the split", kind: "concept" });
     ids.push(...parts);
   }
@@ -56,7 +59,11 @@ async function counted(port: FakePort, run: () => Promise<unknown>): Promise<Cou
   const reads = port.record.reads;
   await run();
   const lists = port.record.listed.slice(listed);
-  return { spaceReads: lists.filter((p) => /^spaces\/[^/]+\/log$/.test(p)).length, lists: lists.length, readTexts: port.record.reads - reads };
+  return {
+    spaceReads: lists.filter((p) => /^spaces\/[^/]+\/log$/.test(p)).length,
+    lists: lists.length,
+    readTexts: port.record.reads - reads,
+  };
 }
 
 async function opened(n: number, split = false): Promise<{ w: Workspace; port: FakePort; ids: SpaceId[] }> {
@@ -114,9 +121,24 @@ const notesPage = async (w: Workspace, ids: readonly SpaceId[]) => {
  * shared, Home's refresh read each Space fourteen times (700 log listings for 50 Spaces), a Space's page twelve, search seventeen.
  */
 const PINNED: Record<number, { onHome: Count; onSpace: Count; searching: Count; onNotes: Count }> = {
-  1: { onHome: { spaceReads: 1, lists: 6, readTexts: 0 }, onSpace: { spaceReads: 1, lists: 6, readTexts: 0 }, searching: { spaceReads: 1, lists: 9, readTexts: 0 }, onNotes: { spaceReads: 1, lists: 9, readTexts: 0 } },
-  20: { onHome: { spaceReads: 20, lists: 45, readTexts: 0 }, onSpace: { spaceReads: 20, lists: 45, readTexts: 0 }, searching: { spaceReads: 20, lists: 105, readTexts: 0 }, onNotes: { spaceReads: 20, lists: 105, readTexts: 0 } },
-  50: { onHome: { spaceReads: 50, lists: 105, readTexts: 0 }, onSpace: { spaceReads: 50, lists: 105, readTexts: 0 }, searching: { spaceReads: 50, lists: 255, readTexts: 0 }, onNotes: { spaceReads: 50, lists: 255, readTexts: 0 } },
+  1: {
+    onHome: { spaceReads: 1, lists: 6, readTexts: 0 },
+    onSpace: { spaceReads: 1, lists: 6, readTexts: 0 },
+    searching: { spaceReads: 1, lists: 9, readTexts: 0 },
+    onNotes: { spaceReads: 1, lists: 9, readTexts: 0 },
+  },
+  20: {
+    onHome: { spaceReads: 20, lists: 45, readTexts: 0 },
+    onSpace: { spaceReads: 20, lists: 45, readTexts: 0 },
+    searching: { spaceReads: 20, lists: 105, readTexts: 0 },
+    onNotes: { spaceReads: 20, lists: 105, readTexts: 0 },
+  },
+  50: {
+    onHome: { spaceReads: 50, lists: 105, readTexts: 0 },
+    onSpace: { spaceReads: 50, lists: 105, readTexts: 0 },
+    searching: { spaceReads: 50, lists: 255, readTexts: 0 },
+    onNotes: { spaceReads: 50, lists: 255, readTexts: 0 },
+  },
 };
 
 describe("one refresh reads each Space once", () => {
@@ -155,7 +177,10 @@ describe("one refresh reads each Space once", () => {
       await w.refresh();
       drawn = await w.pages.home();
     });
-    expect(drawn!.spaces.find((s) => s.entry.id === ids[3])).toMatchObject({ entry: { title: "Renamed elsewhere" }, state: { title: "Renamed elsewhere" } });
+    expect(drawn!.spaces.find((s) => s.entry.id === ids[3])).toMatchObject({
+      entry: { title: "Renamed elsewhere" },
+      state: { title: "Renamed elsewhere" },
+    });
     expect(w.snapshot().spaces.find((s) => s.id === ids[3])?.title).toBe("Renamed elsewhere");
     // The other device's folder is new to this Space's log: one more listing, and its one file read. The changed Space's days
     // for the activity grid are worked out again from its logs (they are kept only until the logs change): its log folder,
@@ -193,11 +218,18 @@ describe("one refresh reads each Space once", () => {
     const held = holdListing(port);
     const renamed = w.spaces.rename(ids[1]!, "Renamed here");
     await held.reached;
-    const onPage = await counted(port, async () => expect((await w.pages.space(ids[1]!))?.state.title).toBe("Renamed here"));
-    const onHome = await counted(port, async () => expect((await w.pages.home()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"));
+    const onPage = await counted(port, async () =>
+      expect((await w.pages.space(ids[1]!))?.state.title).toBe("Renamed here"),
+    );
+    const onHome = await counted(port, async () =>
+      expect((await w.pages.home()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"),
+    );
     // Nothing is read from disk for it; Home's grid works out the renamed Space's days again (its logs changed): its log folder,
     // the folder of the device that made it, which is this one (reopened, it keeps its id), and its one file.
-    expect({ onPage, onHome }).toEqual({ onPage: { spaceReads: 0, lists: 0, readTexts: 0 }, onHome: { spaceReads: 1, lists: 2, readTexts: 1 } });
+    expect({ onPage, onHome }).toEqual({
+      onPage: { spaceReads: 0, lists: 0, readTexts: 0 },
+      onHome: { spaceReads: 1, lists: 2, readTexts: 1 },
+    });
     held.release();
     await renamed;
     expect(w.snapshot().spaces.find((s) => s.id === ids[1])?.title).toBe("Renamed here");

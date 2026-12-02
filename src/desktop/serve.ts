@@ -18,10 +18,14 @@ export interface Sent {
 }
 
 /** A section's stream, answered in the main process: given the window that asked, then the stream's own arguments. */
-type Answered<T> = { [M in keyof T]: T[M] extends (...args: infer A) => infer R ? (sender: WebContents, ...args: A) => R : never };
+type Answered<T> = {
+  [M in keyof T]: T[M] extends (...args: infer A) => infer R ? (sender: WebContents, ...args: A) => R : never;
+};
 
 /** What answers a section: its calls as the port types them, and its streams, if it has any, with the asking window first. */
-export type Handlers<S extends Section> = { readonly calls: Calls<S> } & ([keyof Streams<S>] extends [never] ? unknown : { readonly streams: Answered<Streams<S>> });
+export type Handlers<S extends Section> = { readonly calls: Calls<S> } & ([keyof Streams<S>] extends [never]
+  ? unknown
+  : { readonly streams: Answered<Streams<S>> });
 
 export interface Server {
   /** Answers every method of `section`, from the app's own page; with `only`, from that window's page alone. Returns how to stop answering. */
@@ -32,13 +36,17 @@ export interface Server {
 
 /** `isOwnPage` says who counts as the app's own page: true only for a call from its top frame. */
 export function createServer(isOwnPage: (event: Sent) => boolean): Server {
-  const admitted = (event: Sent, only: WebContents | undefined) => isOwnPage(event) && (only === undefined || event.sender === only);
+  const admitted = (event: Sent, only: WebContents | undefined) =>
+    isOwnPage(event) && (only === undefined || event.sender === only);
   return {
     serve(section, handlers, only) {
       const methods = methodsOf(section);
       // The one cast: the table is checked against the port's types (bridge.ts), so once `checkArgs` has passed, the
       // arguments are what the method's parameters say; TypeScript cannot follow a method chosen by name at run time.
-      const answers = handlers as unknown as { calls: Record<string, (...args: unknown[]) => unknown>; streams?: Record<string, (...args: unknown[]) => unknown> };
+      const answers = handlers as unknown as {
+        calls: Record<string, (...args: unknown[]) => unknown>;
+        streams?: Record<string, (...args: unknown[]) => unknown>;
+      };
       for (const { name, channel, streamed } of methods) {
         const table = (streamed ? answers.streams : answers.calls)!;
         const run = table[name]!.bind(table);

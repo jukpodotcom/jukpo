@@ -25,7 +25,11 @@ export interface AsyncOptions {
   readonly failed?: (e: unknown) => void;
 }
 
-export function useAsync<T>(read: () => Promise<T>, refresh: DependencyList, { key = "", failed }: AsyncOptions = {}): [T | null, Dispatch<SetStateAction<T | null>>] {
+export function useAsync<T>(
+  read: () => Promise<T>,
+  refresh: DependencyList,
+  { key = "", failed }: AsyncOptions = {},
+): [T | null, Dispatch<SetStateAction<T | null>>] {
   const [held, setHeld] = useState<{ readonly key: string; readonly value: T | null }>({ key, value: null });
   useEffect(() => {
     let current = true;
@@ -40,7 +44,12 @@ export function useAsync<T>(read: () => Promise<T>, refresh: DependencyList, { k
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ...refresh]);
   const set = useCallback<Dispatch<SetStateAction<T | null>>>(
-    (next) => setHeld((h) => ({ key, value: typeof next === "function" ? (next as (prev: T | null) => T | null)(h.key === key ? h.value : null) : next })),
+    (next) =>
+      setHeld((h) => ({
+        key,
+        value:
+          typeof next === "function" ? (next as (prev: T | null) => T | null)(h.key === key ? h.value : null) : next,
+      })),
     [key],
   );
   return [held.key === key ? held.value : null, set];

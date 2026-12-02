@@ -45,7 +45,11 @@ describe("the record on disk", () => {
     const area = await space.addArea({ title: "Control" });
     const idea = await space.addIdea(area, { title: "Dichotomy", kind: "concept" });
     const kp = await space.addKeyPoint(idea, "Up to us");
-    const file = await space.setLesson(idea, { opener: { kind: "hook", text: "Hello" }, cards: [{ text: "c", keyPoints: [kp] }], by: model });
+    const file = await space.setLesson(idea, {
+      opener: { kind: "hook", text: "Hello" },
+      cards: [{ text: "c", keyPoints: [kp] }],
+      by: model,
+    });
     await space.startNote({ idea });
     expect((await readdir(root)).sort()).toEqual(["dev-a", "record"]);
     expect((await readdir(join(root, "record"))).sort()).toEqual([".stignore", ".tmp", "jukpo-record.json", "spaces"]);
@@ -54,8 +58,17 @@ describe("the record on disk", () => {
     expect(await readdir(join(root, "record", "spaces", id, "notes", "ideas"))).toEqual([`${idea}.md`]);
     const log = join(root, "record", "spaces", id, "log", record.device, "2026-11.jsonl");
     const lines = (await readFile(log, "utf8")).trim().split("\n");
-    expect(lines.map((l) => (JSON.parse(l) as { kind: string }).kind)).toEqual(["space.create", "area.create", "idea.create", "keyPoint.create", "lesson.set"]);
-    expect(JSON.parse(await readFile(join(root, "dev-a", "device.json"), "utf8"))).toMatchObject({ id: record.device, machine: "dev-a" });
+    expect(lines.map((l) => (JSON.parse(l) as { kind: string }).kind)).toEqual([
+      "space.create",
+      "area.create",
+      "idea.create",
+      "keyPoint.create",
+      "lesson.set",
+    ]);
+    expect(JSON.parse(await readFile(join(root, "dev-a", "device.json"), "utf8"))).toMatchObject({
+      id: record.device,
+      machine: "dev-a",
+    });
     expect(await readdir(join(root, "record", ".tmp"))).toEqual([]);
   });
 
@@ -100,9 +113,14 @@ describe("the record on disk", () => {
     const note = await space.startNote("space");
     expect(await space.writeNote("space", `${note.text}mine`, note)).toBe(true);
     const read = await space.readNote("space");
-    await writeFile(join(root, "record", "spaces", id, "notes", "space.md"), "changed by a sync tool, and longer than before");
+    await writeFile(
+      join(root, "record", "spaces", id, "notes", "space.md"),
+      "changed by a sync tool, and longer than before",
+    );
     expect(await space.writeNote("space", "overwrite", read)).toBe(false);
-    expect(await readFile(join(root, "record", "spaces", id, "notes", "space.md"), "utf8")).toBe("changed by a sync tool, and longer than before");
+    expect(await readFile(join(root, "record", "spaces", id, "notes", "space.md"), "utf8")).toBe(
+      "changed by a sync tool, and longer than before",
+    );
   });
 
   it("a copied device folder on another machine takes a new id", async () => {

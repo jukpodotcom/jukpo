@@ -44,7 +44,17 @@ export function SpacePage() {
   return <SpaceBody key={entry.id} id={entry.id} title={entry.title} icon={entry.icon} colour={entry.colour} />;
 }
 
-function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; icon: string | null; colour: string | null }) {
+function SpaceBody({
+  id,
+  title,
+  icon,
+  colour,
+}: {
+  id: SpaceId;
+  title: string;
+  icon: string | null;
+  colour: string | null;
+}) {
   const snap = useSnapshot();
   const ws = useWorkspace();
   const route = snap.route.page === "space" ? snap.route : null;
@@ -80,7 +90,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   useEffect(() => {
     if (!view || restored.current) return;
     restored.current = true;
-    if (left.idea && ideaIn(view.state, left.idea) !== undefined) ws.navigation.go({ page: "space", space: id, idea: left.idea as IdeaId });
+    if (left.idea && ideaIn(view.state, left.idea) !== undefined)
+      ws.navigation.go({ page: "space", space: id, idea: left.idea as IdeaId });
   }, [view, ws, id, left]);
 
   // The page scrolls back to where it was when it shows: on opening (`left.scroll` is null when the route names an idea or
@@ -105,7 +116,11 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   const dialogs = (
     <>
-      <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} returnFocus={() => document.getElementById("space-tile")} />
+      <StyleDialog
+        space={styling ? id : null}
+        onClose={() => setStyling(false)}
+        returnFocus={() => document.getElementById("space-tile")}
+      />
     </>
   );
 
@@ -113,7 +128,22 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { restoreTo.current = top.current; setGraph(false); ws.navigation.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
+    return (
+      <GraphView
+        id={id}
+        title={title}
+        view={view}
+        selected={(route?.idea as IdeaId | undefined) ?? null}
+        onBack={() => {
+          restoreTo.current = top.current;
+          setGraph(false);
+          ws.navigation.go({ page: "space", space: id });
+        }}
+        onSelect={select}
+        dialogs={dialogs}
+        aside={aside}
+      />
+    );
   }
 
   const actions = (
@@ -124,14 +154,20 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
-        <DropdownMenu.Item icon={<Pencil className="size-3.5" />} onSelect={() => setTimeout(() => setRenaming(true), 0)}>
+        <DropdownMenu.Item
+          icon={<Pencil className="size-3.5" />}
+          onSelect={() => setTimeout(() => setRenaming(true), 0)}
+        >
           Rename
         </DropdownMenu.Item>
         <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
           Icon and colour
         </DropdownMenu.Item>
         {view && canSplitSpace(view.state) && (
-          <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
+          <DropdownMenu.Item
+            icon={<Scissors className="size-3.5" />}
+            onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}
+          >
             Split this Space…
           </DropdownMenu.Item>
         )}
@@ -147,26 +183,55 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts it on the title.
   return (
-    <Page title={title} testId="space-title" focusTitle aside={aside} bodyRef={body} onScrolled={(at) => {
+    <Page
+      title={title}
+      testId="space-title"
+      focusTitle
+      aside={aside}
+      bodyRef={body}
+      onScrolled={(at) => {
         top.current = at;
         ws.spaceViews.set(id, { scroll: at });
-      }}>
+      }}
+    >
       {picked && (
-        <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
+        <div
+          data-testid="selected-idea"
+          className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card"
+        >
           <Mark standing={standingFor(view!.learning, picked.idea.id)} size={20} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-body font-semibold">{picked.idea.title}</p>
             <p className="truncate text-tiny text-faint">
-              {picked.area.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.idea.id).level] }}>{standingWord(standingFor(view!.learning, picked.idea.id))}</span>
-              {progressWords(view!.learning, picked.idea.id).map((w) => <span key={w}> · {w}</span>)}
-              {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
+              {picked.area.title} ·{" "}
+              <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.idea.id).level] }}>
+                {standingWord(standingFor(view!.learning, picked.idea.id))}
+              </span>
+              {progressWords(view!.learning, picked.idea.id).map((w) => (
+                <span key={w}> · {w}</span>
+              ))}
+              {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && (
+                <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>
+              )}
             </p>
           </div>
-          <Button variant="secondary" onClick={() => ws.navigation.go({ page: "idea", space: id, idea: picked.idea.id })}>Open idea</Button>
+          <Button
+            variant="secondary"
+            onClick={() => ws.navigation.go({ page: "idea", space: id, idea: picked.idea.id })}
+          >
+            Open idea
+          </Button>
         </div>
       )}
       <header className="flex items-center gap-3.5">
-        <button id="space-tile" type="button" aria-label="Icon and colour" title="Icon and colour" onClick={() => setStyling(true)} className="rounded-panel">
+        <button
+          id="space-tile"
+          type="button"
+          aria-label="Icon and colour"
+          title="Icon and colour"
+          onClick={() => setStyling(true)}
+          className="rounded-panel"
+        >
           <SpaceTile space={{ icon, colour, title }} size="lg" />
         </button>
         <div className="min-w-0 flex-1">
@@ -183,7 +248,9 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
               />
             </div>
           ) : (
-            <p title={title} className="truncate text-display font-semibold">{title}</p>
+            <p title={title} className="truncate text-display font-semibold">
+              {title}
+            </p>
           )}
           {/* The subtitle, and beside it the big picture once the Space has one (it may be cut short; the link never is). */}
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-faint">
@@ -195,8 +262,15 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
                 <span>in {next.area.title}</span>
               </p>
             )}
-            {view && !next && view.state.areas.length > 0 && <p className="min-w-0 truncate">Choose an area to start in</p>}
-            {view && view.state.areas.length === 0 && <p>This Space has no areas yet{!drafting && <> · Jukpo can sketch them from what you wrote. Nothing is tested.</>}</p>}
+            {view && !next && view.state.areas.length > 0 && (
+              <p className="min-w-0 truncate">Choose an area to start in</p>
+            )}
+            {view && view.state.areas.length === 0 && (
+              <p>
+                This Space has no areas yet
+                {!drafting && <> · Jukpo can sketch them from what you wrote. Nothing is tested.</>}
+              </p>
+            )}
             {view?.state.overview && (
               <>
                 {view.state.areas.length > 0 && <span aria-hidden>·</span>}
@@ -216,7 +290,11 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
       {hasModel === false && <ConnectModel stacked testId="space-no-model" />}
 
       {notice && (
-        <div role="status" data-testid="work-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
+        <div
+          role="status"
+          data-testid="work-notice"
+          className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card"
+        >
           <p className="flex-1 text-soft">{notice}</p>
           <button type="button" className="text-faint hover:text-ink" onClick={() => ws.work.dismissNotice()}>
             Dismiss
@@ -228,11 +306,24 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
         <p className="text-body text-soft">Reading this Space…</p>
       ) : (
         <>
-          {view.state.areas.length === 0 ? <DraftAreas id={id} /> : <MiniGraph view={view} onExpand={() => setGraph(true)} />}
+          {view.state.areas.length === 0 ? (
+            <DraftAreas id={id} />
+          ) : (
+            <MiniGraph view={view} onExpand={() => setGraph(true)} />
+          )}
           {view.state.areas.length > 0 && <Start space={id} />}
           <Offers space={id} view={view} />
-          {view.state.areas.length > 0 && <Continue view={view} onOpen={(idea) => ws.navigation.go({ page: "idea", space: id, idea })} />}
-          {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => ws.navigation.go({ page: "idea", space: id, idea: idea as IdeaId })} />}
+          {view.state.areas.length > 0 && (
+            <Continue view={view} onOpen={(idea) => ws.navigation.go({ page: "idea", space: id, idea })} />
+          )}
+          {view.state.areas.length > 0 && (
+            <AreasList
+              view={view}
+              focus={route?.area ?? null}
+              selected={(route?.idea as string | undefined) ?? null}
+              onIdea={(idea) => ws.navigation.go({ page: "idea", space: id, idea: idea as IdeaId })}
+            />
+          )}
           <section className="flex flex-col gap-2.5">
             <Eyebrow
               colour={tint}
@@ -244,7 +335,13 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
             >
               Activity · this space
             </Eyebrow>
-            <ActivityGrid days={activity ?? []} today={localToday()} colour={tint} label="This Space's answers and changes over the last 52 weeks: pick a day to see it in History" onPick={(day) => ws.navigation.go(historyRoute(id, day))} />
+            <ActivityGrid
+              days={activity ?? []}
+              today={localToday()}
+              colour={tint}
+              label="This Space's answers and changes over the last 52 weeks: pick a day to see it in History"
+              onPick={(day) => ws.navigation.go(historyRoute(id, day))}
+            />
           </section>
         </>
       )}
@@ -254,7 +351,25 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 }
 
 /** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar; the camera the graph was last left with, read as it opens. */
-function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, aside }: { aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
+function GraphView({
+  id,
+  title,
+  view,
+  selected,
+  onBack,
+  onSelect,
+  dialogs,
+  aside,
+}: {
+  aside: React.ReactNode;
+  id: SpaceId;
+  title: string;
+  view: NonNullable<ReturnType<typeof useSpaceView>>;
+  selected: IdeaId | null;
+  onBack(): void;
+  onSelect(idea: IdeaId | null): void;
+  dialogs: React.ReactNode;
+}) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
@@ -265,7 +380,9 @@ function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, aside
       onTitle={onBack}
       after={
         <>
-          <span aria-hidden className="text-faint">›</span>
+          <span aria-hidden className="text-faint">
+            ›
+          </span>
           <span className="text-title font-semibold">Graph</span>
         </>
       }
@@ -277,7 +394,15 @@ function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, aside
       aside={aside}
     >
       <div className="min-h-0 flex-1">
-        <SpaceGraph kept={ws.spaceViews.get(id).camera} onCamera={(camera) => ws.spaceViews.set(id, { camera })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.navigation.go({ page: "space", space: id, area, idea })} />
+        <SpaceGraph
+          kept={ws.spaceViews.get(id).camera}
+          onCamera={(camera) => ws.spaceViews.set(id, { camera })}
+          tools={slot}
+          view={view}
+          selected={selected}
+          onSelect={onSelect}
+          onOpenArea={(area, idea) => ws.navigation.go({ page: "space", space: id, area, idea })}
+        />
       </div>
       {dialogs}
     </Frame>
@@ -292,13 +417,22 @@ function DraftAreas({ id }: { id: SpaceId }) {
   const step = job.phase === "writing" ? 2 : job.areas.length > 0 ? 1 : 0;
   if (job.phase === "failed" && job.error)
     return (
-      <section aria-label="Draft its areas" className="flex flex-col items-start gap-2.5 rounded-panel border border-line bg-card p-5 shadow-card">
+      <section
+        aria-label="Draft its areas"
+        className="flex flex-col items-start gap-2.5 rounded-panel border border-line bg-card p-5 shadow-card"
+      >
         <p className="text-eyebrow font-semibold uppercase tracking-wide text-soft">Jukpo could not draft the areas</p>
         <p role="alert" data-testid="areas-error" className="text-body leading-[1.6] text-faint">
           {job.error.message} <ModelLink error={job.error} />
         </p>
         <div className="flex gap-2">
-          <Button variant="primary" onClick={() => { ws.work.stopAreaDraft(id); void ws.work.draftAreas(id); }}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              ws.work.stopAreaDraft(id);
+              void ws.work.draftAreas(id);
+            }}
+          >
             Try again
           </Button>
           <Button onClick={() => ws.work.stopAreaDraft(id)}>Cancel</Button>
@@ -308,11 +442,19 @@ function DraftAreas({ id }: { id: SpaceId }) {
   return (
     <section aria-label="Draft its areas" className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card">
-        <Steps className="text-body" labels={["Reading what you wrote", "Sketching the areas", "Saving areas"]} step={step} note={job.areas.length > 0 ? { at: 1, text: `${job.areas.length} so far` } : undefined} />
+        <Steps
+          className="text-body"
+          labels={["Reading what you wrote", "Sketching the areas", "Saving areas"]}
+          step={step}
+          note={job.areas.length > 0 ? { at: 1, text: `${job.areas.length} so far` } : undefined}
+        />
         <p className="text-small text-faint">{WAITING.draftAreas}</p>
         <ThinkingNotes thoughts={job.phase === "drafting" ? job.thoughts : undefined} />
         {job.areas.length > 0 && (
-          <ul aria-label="Areas so far" className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line bg-recessed px-4 py-3 text-small shadow-well">
+          <ul
+            aria-label="Areas so far"
+            className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line bg-recessed px-4 py-3 text-small shadow-well"
+          >
             {job.areas.map((a) => (
               <li key={a.key} className="flex items-center gap-2">
                 <span aria-hidden className="size-1 shrink-0 rounded-full bg-soft" />
@@ -323,7 +465,12 @@ function DraftAreas({ id }: { id: SpaceId }) {
         )}
       </div>
       <div>
-        <Button variant="quiet" aria-label="Stop drafting the areas" onClick={() => ws.work.stopAreaDraft(id)} disabled={job.phase === "writing"}>
+        <Button
+          variant="quiet"
+          aria-label="Stop drafting the areas"
+          onClick={() => ws.work.stopAreaDraft(id)}
+          disabled={job.phase === "writing"}
+        >
           Cancel
         </Button>
       </div>
@@ -354,8 +501,16 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
 }
 
 /** Ideas whose lesson was left halfway: "In progress · 2 cards left", one press from where they were. */
-function Continue({ view, onOpen }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onOpen(idea: IdeaId): void }) {
-  const ideas = view.learning.inProgress.map((id) => ({ id, idea: ideaIn(view.state, id), lesson: view.learning.ideas.get(id)?.lesson })).filter((x) => x.idea && x.lesson);
+function Continue({
+  view,
+  onOpen,
+}: {
+  view: NonNullable<ReturnType<typeof useSpaceView>>;
+  onOpen(idea: IdeaId): void;
+}) {
+  const ideas = view.learning.inProgress
+    .map((id) => ({ id, idea: ideaIn(view.state, id), lesson: view.learning.ideas.get(id)?.lesson }))
+    .filter((x) => x.idea && x.lesson);
   if (ideas.length === 0) return null;
   return (
     <section aria-label="Continue" data-testid="continue" className="flex flex-col gap-2.5">
@@ -363,7 +518,11 @@ function Continue({ view, onOpen }: { view: NonNullable<ReturnType<typeof useSpa
       <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card">
         {ideas.map(({ id, idea, lesson }) => (
           <li key={id}>
-            <button type="button" onClick={() => onOpen(id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
+            <button
+              type="button"
+              onClick={() => onOpen(id)}
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover"
+            >
               <span className="min-w-0 flex-1 truncate text-body">{idea!.title}</span>
               <span className="shrink-0 text-tiny text-faint">{cardsLeft(lesson!)}</span>
             </button>

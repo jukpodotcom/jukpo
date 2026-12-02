@@ -28,7 +28,12 @@ export function markFromTicks(ticked: number, total: number, rules: Pick<Rules, 
   return n / total > rules.selfMark.mostly ? "mostly" : "partly";
 }
 
-export const MARK_WORDS: Readonly<Record<Mark, string>> = { gotIt: "Got it", mostly: "Mostly", partly: "Partly", notYet: "Not yet" };
+export const MARK_WORDS: Readonly<Record<Mark, string>> = {
+  gotIt: "Got it",
+  mostly: "Mostly",
+  partly: "Partly",
+  notYet: "Not yet",
+};
 
 export type OverallWord = "Right" | "Mostly correct" | "Somewhat correct" | "Incorrect";
 
@@ -58,7 +63,12 @@ interface SelfMark {
 }
 
 /** Each point's self-mark from the must-haves ticked and the marks the learner chose over the proposals. */
-export function selfMarks(points: readonly MarkedPoint[], ticked: readonly MustHaveId[], chosen: Readonly<Partial<Record<KeyPointId, Mark>>>, rules: Pick<Rules, "selfMark">): SelfMark[] {
+export function selfMarks(
+  points: readonly MarkedPoint[],
+  ticked: readonly MustHaveId[],
+  chosen: Readonly<Partial<Record<KeyPointId, Mark>>>,
+  rules: Pick<Rules, "selfMark">,
+): SelfMark[] {
   return points.map((p) => {
     const mine = p.mustHaves.filter((m) => ticked.includes(m.id)).map((m) => m.id);
     const proposed = markFromTicks(mine.length, p.mustHaves.length, rules);
@@ -67,8 +77,16 @@ export function selfMarks(points: readonly MarkedPoint[], ticked: readonly MustH
 }
 
 /** The learner's grade of an answer, or null while some point has no mark yet. */
-export function selfGrade(points: readonly MarkedPoint[], ticked: readonly MustHaveId[], chosen: Readonly<Partial<Record<KeyPointId, Mark>>>, rules: Pick<Rules, "selfMark">): Grade | null {
+export function selfGrade(
+  points: readonly MarkedPoint[],
+  ticked: readonly MustHaveId[],
+  chosen: Readonly<Partial<Record<KeyPointId, Mark>>>,
+  rules: Pick<Rules, "selfMark">,
+): Grade | null {
   const marks = selfMarks(points, ticked, chosen, rules);
   if (marks.some((m) => m.mark === null)) return null;
-  return { by: { kind: "learner" }, points: Object.fromEntries(marks.map((m) => [m.id, { mark: m.mark!, ticked: m.ticked }])) };
+  return {
+    by: { kind: "learner" },
+    points: Object.fromEntries(marks.map((m) => [m.id, { mark: m.mark!, ticked: m.ticked }])),
+  };
 }

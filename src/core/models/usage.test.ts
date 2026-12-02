@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { resetsIn, tone, windowName, windowUse } from "./usage";
 
-const w = (minutes: number | null, usedPercent: number, scope: string | null = null, resetsAt: number | null = null) => ({ minutes, scope, usedPercent, resetsAt });
+const w = (
+  minutes: number | null,
+  usedPercent: number,
+  scope: string | null = null,
+  resetsAt: number | null = null,
+) => ({ minutes, scope, usedPercent, resetsAt });
 
 describe("plan usage in words", () => {
   it("names a window by its length and what it is limited to", () => {

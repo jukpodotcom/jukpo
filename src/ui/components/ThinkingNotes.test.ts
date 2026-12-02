@@ -33,7 +33,9 @@ function render(props: Parameters<typeof ThinkingNotes>[0], workspace = fakeWork
   document.body.append(host);
   const root = createRoot(host);
   mounted.push(root);
-  act(() => root.render(createElement(WorkspaceProvider, { workspace, children: createElement(ThinkingNotes, props) })));
+  act(() =>
+    root.render(createElement(WorkspaceProvider, { workspace, children: createElement(ThinkingNotes, props) })),
+  );
   const toggle = () => host.querySelector<HTMLButtonElement>('[data-testid="thinking-toggle"]');
   const panel = () => host.querySelector<HTMLElement>('[data-testid="thinking-panel"]');
   /** The rows the panel eases between, which also hide it when closed. */

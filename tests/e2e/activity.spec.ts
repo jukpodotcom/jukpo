@@ -42,8 +42,13 @@ for (const width of ["Narrow", "Default", "Wide"]) {
     const { app, close } = await launch({
       before: (home) =>
         seed(home, async (s) => {
-          const id = await s.space("Optics", { Light: ["Refraction", "Reflection"] }, Date.parse("2026-10-01T10:00:00Z"));
-          for (const day of [3, 9, 17, 25]) await s.answer(id, Date.parse(`2026-10-${String(day).padStart(2, "0")}T10:00:00Z`));
+          const id = await s.space(
+            "Optics",
+            { Light: ["Refraction", "Reflection"] },
+            Date.parse("2026-10-01T10:00:00Z"),
+          );
+          for (const day of [3, 9, 17, 25])
+            await s.answer(id, Date.parse(`2026-10-${String(day).padStart(2, "0")}T10:00:00Z`));
         }),
     });
     try {
@@ -56,11 +61,16 @@ for (const width of ["Narrow", "Default", "Wide"]) {
           const where = `${width} width, ${size} text, ${viewport} px window`;
           await win.getByRole("button", { name: "Home", exact: true }).click();
           // The page may still be settling (a scrollbar appearing as Home's cards load): look until it has.
-          await expect.poll(() => misfits(win.getByRole("region", { name: "Spaces" })), { message: `Home, ${where}` }).toEqual([]);
+          await expect
+            .poll(() => misfits(win.getByRole("region", { name: "Spaces" })), { message: `Home, ${where}` })
+            .toEqual([]);
           await win.locator('aside [data-space="Optics"]').click();
           // This is about the page's own column: the notes panel, which takes room from it, is put away.
-          if ((await win.getByTestId("notes-panel").count()) > 0) await win.getByRole("button", { name: "Close the notes" }).click();
-          await expect.poll(() => misfits(win.getByRole("list", { name: "Areas" })), { message: `Space, ${where}` }).toEqual([]);
+          if ((await win.getByTestId("notes-panel").count()) > 0)
+            await win.getByRole("button", { name: "Close the notes" }).click();
+          await expect
+            .poll(() => misfits(win.getByRole("list", { name: "Areas" })), { message: `Space, ${where}` })
+            .toEqual([]);
           if (viewport === 1440 && size === "Default") await shot(win, `activity-${width.toLowerCase()}`);
         }
       }

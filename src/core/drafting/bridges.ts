@@ -51,16 +51,28 @@ const BRIDGES_PROMPT: SystemPrompt = { instructions: BRIDGES_INSTRUCTIONS, contr
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const BRIDGES_ROWS: readonly TaskInfo[] = [
-  { id: BRIDGES_TASK, group: "planning", tier: "fast", prompt: BRIDGES_PROMPT, name: "Suggest bridges", line: "Picks real connections between ideas in different Spaces.", activity: { doing: () => "Looking for bridges between Spaces", done: "Bridges found" } },
+  {
+    id: BRIDGES_TASK,
+    group: "planning",
+    tier: "fast",
+    prompt: BRIDGES_PROMPT,
+    name: "Suggest bridges",
+    line: "Picks real connections between ideas in different Spaces.",
+    activity: { doing: () => "Looking for bridges between Spaces", done: "Bridges found" },
+  },
 ];
 
 const j = (text: string) => JSON.stringify(text);
-const card = (ref: IdeaRef) => `${j(ref.title)} (Space: ${j(ref.spaceTitle)}; area: ${j(ref.area)})${ref.afterThis ? `: ${j(ref.afterThis)}` : ""}${ref.keyPoints.length > 0 ? `\n   key points: ${ref.keyPoints.slice(0, 3).map(j).join(" | ")}` : ""}`;
+const card = (ref: IdeaRef) =>
+  `${j(ref.title)} (Space: ${j(ref.spaceTitle)}; area: ${j(ref.area)})${ref.afterThis ? `: ${j(ref.afterThis)}` : ""}${ref.keyPoints.length > 0 ? `\n   key points: ${ref.keyPoints.slice(0, 3).map(j).join(" | ")}` : ""}`;
 
 /** The pairs are named p1, p2…, in order. */
 const pairId = (index: number): string => `p${index + 1}`;
 
-export function bridgesRequest(pairs: readonly Candidate[]): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
+export function bridgesRequest(pairs: readonly Candidate[]): {
+  system: SystemPrompt;
+  messages: { role: "user"; content: string }[];
+} {
   const lines = pairs.map((p, i) => `${pairId(i)}\n  A. ${card(p.a)}\n  B. ${card(p.b)}`);
   return { system: BRIDGES_PROMPT, messages: [{ role: "user", content: `Pairs:\n${lines.join("\n")}` }] };
 }
@@ -78,5 +90,8 @@ export function readBridgeDrafts(text: string, offered: readonly Candidate[]): B
     taken.add(id);
     chosen.push({ index, sentence: said });
   }
-  return chosen.sort((x, y) => x.index - y.index).slice(0, MAX_BRIDGES).map(({ index, sentence }) => ({ ends: [offered[index]!.a, offered[index]!.b] as const, sentence }));
+  return chosen
+    .sort((x, y) => x.index - y.index)
+    .slice(0, MAX_BRIDGES)
+    .map(({ index, sentence }) => ({ ends: [offered[index]!.a, offered[index]!.b] as const, sentence }));
 }

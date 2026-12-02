@@ -17,10 +17,12 @@ export const GONE = "That Space or area is no longer there, so nothing was saved
 /** The record's refusals, in the learner's words. */
 const REFUSED: Refusals = {
   "not-found": GONE,
-  "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
+  "read-only":
+    "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
 };
 /** Why a write did not happen, in the learner's words: a name the Space has now as the record words it (naming the other), else as `words` says. */
-export const refusal = (e: unknown, words: Refusals = REFUSED): WorkError => (e instanceof RecordError && e.code === "taken" ? { code: "RECORD", message: learnerMessage(e) } : workError(e, words));
+export const refusal = (e: unknown, words: Refusals = REFUSED): WorkError =>
+  e instanceof RecordError && e.code === "taken" ? { code: "RECORD", message: learnerMessage(e) } : workError(e, words);
 
 /** What a write came to: refused (nothing was written), or written, with a sentence for the learner on what is missing (null: nothing is). */
 export type Committed<T> = { readonly refused: WorkError } | { readonly written: T; readonly warning: string | null };

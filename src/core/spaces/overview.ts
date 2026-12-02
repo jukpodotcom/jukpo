@@ -66,7 +66,17 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
-      const drafting = store.ask(job, () => deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== UNSORTED).map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, { asked: () => job.asked, distance: distance(spaceId) }));
+      const drafting = store.ask(job, () =>
+        deps.drafting.overview(
+          {
+            space: state.title,
+            areas: state.areas
+              .filter((a) => a.id !== UNSORTED)
+              .map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })),
+          },
+          { asked: () => job.asked, distance: distance(spaceId) },
+        ),
+      );
       if (!drafting) return;
       const draft = await drafting.result;
       if (!store.live(job)) return;
@@ -90,7 +100,9 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
         // One reading: this Space, the others and the bridges between them.
         const reading = await record.read();
         const current = await reading.state(spaceId);
-        const others = await Promise.all(reading.spaces.filter((e) => e.status === "live" && e.id !== spaceId).map((e) => reading.state(e.id)));
+        const others = await Promise.all(
+          reading.spaces.filter((e) => e.status === "live" && e.id !== spaceId).map((e) => reading.state(e.id)),
+        );
         if (!(await deps.modelWork.settings()).prepareAhead) return;
         const pairs = shortlist(current, areaId, others, await reading.bridges());
         const drafts = await deps.drafting.bridges(pairs, { asked: () => false, distance: distance(spaceId) }).result;

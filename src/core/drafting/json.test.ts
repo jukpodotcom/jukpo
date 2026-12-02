@@ -15,7 +15,8 @@ describe("findJson", () => {
 });
 
 describe("partialJson", () => {
-  const FULL = '{"title":"Photosynthesis","areas":[{"title":"Light reactions","afterThis":"say \\"why\\""},{"title":"Calvin cycle"}]}';
+  const FULL =
+    '{"title":"Photosynthesis","areas":[{"title":"Light reactions","afterThis":"say \\"why\\""},{"title":"Calvin cycle"}]}';
 
   it("is the whole value once the text is whole", () => {
     expect(partialJson(FULL)).toEqual(JSON.parse(FULL));

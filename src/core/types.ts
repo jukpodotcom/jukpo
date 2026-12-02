@@ -39,7 +39,12 @@ export type TapShape = (typeof TAP_SHAPES)[number];
  * How the record names each provider (`ModelRef`, and the events that carry one). The port's `claude` is written
  * "claude-code", as every log so far says it: a name once written never changes. `refOf` and `providerOf` (models.ts) translate.
  */
-export const RECORD_PROVIDER = { antigravity: "antigravity", claude: "claude-code", codex: "codex", openai: "openai" } as const satisfies Record<ProviderId, string>;
+export const RECORD_PROVIDER = {
+  antigravity: "antigravity",
+  claude: "claude-code",
+  codex: "codex",
+  openai: "openai",
+} as const satisfies Record<ProviderId, string>;
 export type ModelRef = { readonly provider: (typeof RECORD_PROVIDER)[ProviderId]; readonly model: string };
 
 /** Where a new or moved sibling goes among the others: first, last (the default), or after one of them. */
@@ -104,7 +109,11 @@ export interface LessonRead {
   readonly id: LessonId;
   readonly markdown: string;
   readonly opener: { readonly kind: Opener; readonly text: string };
-  readonly cards: readonly { readonly card: CardId; readonly text: string; readonly keyPoints: readonly KeyPointId[] }[];
+  readonly cards: readonly {
+    readonly card: CardId;
+    readonly text: string;
+    readonly keyPoints: readonly KeyPointId[];
+  }[];
   /** Inherited from the idea this one was split from, until its own lesson is set. */
   readonly stale: boolean;
   /** The newest lesson's file has not arrived: this is the previous one. "A newer lesson is syncing." */
@@ -126,7 +135,13 @@ export type TapQuestion = QuestionBase & {
   readonly form: "tap";
   readonly shape: TapShape;
   readonly prompt: string;
-  readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string; /** Only for `match`: which column the option is in. */ readonly side?: "left" | "right" }[];
+  readonly options: {
+    readonly id: OptionId;
+    readonly text: string;
+    readonly misconception?: WrongId;
+    readonly feedback?: string;
+    /** Only for `match`: which column the option is in. */ readonly side?: "left" | "right";
+  }[];
   readonly key: OptionId[];
   /** Only for `label`: the Mermaid source, with `@1`, `@2`, … where the blanks are. */
   readonly diagram?: string;
@@ -134,7 +149,12 @@ export type TapQuestion = QuestionBase & {
   readonly reason?: string;
 };
 /** `language` is set when the answer is code in that language (a code editor, and the reference is code, never run). */
-export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string };
+export type TypedQuestion = QuestionBase & {
+  readonly form: "typed";
+  readonly prompt: string;
+  readonly reference: string;
+  readonly language?: string;
+};
 /** What goes in one gap of a fill question: words (any of those accepted) or a number (the value, give or take the tolerance). */
 export type FillGap =
   | { readonly kind: "text"; readonly accepted: string[] }
@@ -145,7 +165,10 @@ export type Question = TapQuestion | TypedQuestion | FillQuestion;
 
 /** A question as a caller makes it: the core gives it its ids, and a tap question's key is the indexes of its right options. */
 export type NewQuestion =
-  | (Omit<TapQuestion, "id" | "options" | "key"> & { options: { text: string; misconception?: WrongId; feedback?: string; side?: "left" | "right" }[]; key: number[] })
+  | (Omit<TapQuestion, "id" | "options" | "key"> & {
+      options: { text: string; misconception?: WrongId; feedback?: string; side?: "left" | "right" }[];
+      key: number[];
+    })
   | Omit<TypedQuestion, "id">
   | Omit<FillQuestion, "id">;
 
@@ -160,17 +183,32 @@ export interface Grade {
   /** The model's one sentence on the whole answer. */
   summary?: string;
   /** `missing` and `tip` are the model's feedback: what the answer left out or got wrong, and what to look at. `error` is the older word for `missing`. */
-  points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string; missing?: string; tip?: string }>>;
+  points: Partial<
+    Record<
+      KeyPointId,
+      { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string; missing?: string; tip?: string }
+    >
+  >;
 }
 
 /** A tap's answer is its options; a choice that asks for a reason also has the reason. */
-export type AttemptAnswer = { options: OptionId[]; reason?: string } | { text: string; dictated?: boolean } | { gaps: string[] };
+export type AttemptAnswer =
+  { options: OptionId[]; reason?: string } | { text: string; dictated?: boolean } | { gaps: string[] };
 
 /** What an answer counts as: a cold answer is evidence of what is remembered, practice is not. The one list the type and the event check are made from. */
 export const ATTEMPT_COUNTS = ["cold", "practice"] as const;
 export type AttemptCounts = (typeof ATTEMPT_COUNTS)[number];
 /** Why an answer is practice: the device's reason, or the cold rule's own (learning/cold.ts). The one list the type and the event check are made from. */
-export const ATTEMPT_WHY = ["notFirstToday", "notReady", "seenRecently", "guessing", "notesOpen", "afterRefresher", "reAsk", "inLesson"] as const;
+export const ATTEMPT_WHY = [
+  "notFirstToday",
+  "notReady",
+  "seenRecently",
+  "guessing",
+  "notesOpen",
+  "afterRefresher",
+  "reAsk",
+  "inLesson",
+] as const;
 export type AttemptWhy = (typeof ATTEMPT_WHY)[number];
 /** Where an answer was given: in a lesson, in a sitting, freely, or in a run of "I already know this". The one list the type and the event check are made from. */
 export const ATTEMPT_VIA = ["lesson", "sitting", "free", "knowIt"] as const;

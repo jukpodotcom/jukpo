@@ -62,7 +62,11 @@ describe("the places kept", () => {
   });
   it("the Space's page, its History, or a page of the Space with a selection is the Space's page", () => {
     const p = createPlaces();
-    for (const route of [space(S), { page: "history", space: S, day: null, show: "all" } as const, { page: "space", space: S, idea: I } as const]) {
+    for (const route of [
+      space(S),
+      { page: "history", space: S, day: null, show: "all" } as const,
+      { page: "space", space: S, idea: I } as const,
+    ]) {
       p.keep(idea(S, I), asking(I), null);
       p.keep(route, null, null);
       expect(p.entering(space(S), home)).toBeNull();
@@ -92,12 +96,24 @@ describe("the places kept", () => {
 describe("where an entry lands", () => {
   const has = (i: IdeaId) => i === I;
   it("an idea still there, at its step", () => {
-    expect(landing(S, { kind: "idea", idea: I, step: { kind: "card" } }, has)).toEqual({ kind: "go", route: idea(S, I), step: { kind: "card" } });
+    expect(landing(S, { kind: "idea", idea: I, step: { kind: "card" } }, has)).toEqual({
+      kind: "go",
+      route: idea(S, I),
+      step: { kind: "card" },
+    });
   });
   it("an idea that is gone (removed, split, merged, synced away) is the Space's page", () => {
-    expect(landing(S, { kind: "idea", idea: J, step: { kind: "card" } }, has)).toEqual({ kind: "go", route: space(S), step: null });
+    expect(landing(S, { kind: "idea", idea: J, step: { kind: "card" } }, has)).toEqual({
+      kind: "go",
+      route: space(S),
+      step: null,
+    });
   });
   it("a sitting starts again as it was", () => {
-    expect(landing(S, { kind: "sitting", intent: "learn" }, has)).toEqual({ kind: "sitting", space: S, intent: "learn" });
+    expect(landing(S, { kind: "sitting", intent: "learn" }, has)).toEqual({
+      kind: "sitting",
+      space: S,
+      intent: "learn",
+    });
   });
 });

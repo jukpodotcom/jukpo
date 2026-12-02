@@ -11,7 +11,19 @@
 import { DEVICE_FILES } from "../device/device-files";
 import { newId, type FolderId, type SpaceId } from "../ids";
 import type { Port } from "../port";
-import { addFolder, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type PickerRow } from "../sidebar/folders";
+import {
+  addFolder,
+  deleteFolder,
+  dropOnto,
+  forgetSpaces,
+  moveTo,
+  pick,
+  renameFolder,
+  reveal,
+  setOpen,
+  type DropTarget,
+  type PickerRow,
+} from "../sidebar/folders";
 import type { SortId } from "../sidebar/order";
 import { clampWidth, serializeSidebar, withFolders, type Sidebar } from "../sidebar/store";
 import type { DeviceWrites } from "./device-writes";
@@ -60,7 +72,11 @@ export function createSidebar(state: WindowState, writes: DeviceWrites, random: 
 
   return {
     reveal: (space, change) => show(space ? withFolders(now(), (f) => reveal(f, space)) : now(), change),
-    forget: (gone, change) => show(withFolders(now(), (f) => forgetSpaces(f, gone)), change),
+    forget: (gone, change) =>
+      show(
+        withFolders(now(), (f) => forgetSpaces(f, gone)),
+        change,
+      ),
     gather(name, spaces) {
       const id = folderId();
       show(withFolders(now(), (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
@@ -69,9 +85,16 @@ export function createSidebar(state: WindowState, writes: DeviceWrites, random: 
       edit: (editing) => state.set({ editing }),
       createFolder() {
         const id = folderId();
-        show(withFolders(now(), (f) => addFolder(f, id)), { editing: { kind: "folder", id }, notice: null });
+        show(
+          withFolders(now(), (f) => addFolder(f, id)),
+          { editing: { kind: "folder", id }, notice: null },
+        );
       },
-      renameFolder: (id, title) => show(withFolders(now(), (f) => renameFolder(f, id, title)), { editing: null }),
+      renameFolder: (id, title) =>
+        show(
+          withFolders(now(), (f) => renameFolder(f, id, title)),
+          { editing: null },
+        ),
       deleteFolder: (id) => show(withFolders(now(), (f) => deleteFolder(f, id))),
       toggleFolder(id) {
         const open = now().folders.folders.find((f) => f.id === id)?.open ?? true;
@@ -80,7 +103,10 @@ export function createSidebar(state: WindowState, writes: DeviceWrites, random: 
       drop: (space, onto) => show(withFolders(now(), (f) => dropOnto(f, space, onto))),
       moveTo(space, row) {
         const picked = pick(now().folders, space, row, folderId);
-        show(withFolders(now(), () => picked.state), picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
+        show(
+          withFolders(now(), () => picked.state),
+          picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {},
+        );
       },
       setSort: (sort) => show({ ...now(), sort }),
       setWidth: (width) => show({ ...now(), width: clampWidth(width) }),

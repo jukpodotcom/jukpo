@@ -69,7 +69,11 @@ export function spread(count: number): Pos[] {
  * after the gap that ties with the one before it (two devices made the same position) sorts by its id, so no position puts a
  * new one between them: it moves up, after the new ones, before the next sibling that does not tie.
  */
-export function makeRoom(order: readonly Pos[], index: number, count = 1): { slots: Pos[]; moves: { index: number; pos: Pos }[] } {
+export function makeRoom(
+  order: readonly Pos[],
+  index: number,
+  count = 1,
+): { slots: Pos[]; moves: { index: number; pos: Pos }[] } {
   const lo = index > 0 ? order[index - 1]! : null;
   let next = index;
   while (lo !== null && next < order.length && order[next]! <= lo) next++;

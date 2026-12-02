@@ -12,7 +12,6 @@ import { moveTo, expectRows, folder, newFolder, newSpace, shot, space } from "..
 
 const sidebarJson = async (home: string) => JSON.parse(await readFile(join(home, "sidebar.json"), "utf8"));
 
-
 test("a Space is made, renamed, selected and archived in place; Home and the Space show where you are; another device's Space is listed on focus", async () => {
   const { app, home, close } = await launch();
   try {
@@ -23,7 +22,10 @@ test("a Space is made, renamed, selected and archived in place; Home and the Spa
     await newSpace(win, "Organic chemistry");
     // The new Space is selected and its title shows.
     await expect(win.getByTestId("space-title")).toHaveText("Organic chemistry");
-    await expect(win.getByRole("button", { name: "Organic chemistry", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(win.getByRole("button", { name: "Organic chemistry", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await shot(win, "shell-space");
 
     // Rename from the "…" menu; Escape keeps the old name.
@@ -88,7 +90,14 @@ test("folders: a new one opens into rename, numbers itself, renames, sorts, fold
 
     // The sort: six options, Name (A to Z) chosen; another is drawn at once and kept in the device folder.
     await win.getByRole("button", { name: "Sort" }).click();
-    await expect(win.getByRole("menuitemradio")).toHaveText(["Name (A to Z)", "Name (Z to A)", "Modified time (new to old)", "Modified time (old to new)", "Created time (new to old)", "Created time (old to new)"]);
+    await expect(win.getByRole("menuitemradio")).toHaveText([
+      "Name (A to Z)",
+      "Name (Z to A)",
+      "Modified time (new to old)",
+      "Modified time (old to new)",
+      "Created time (new to old)",
+      "Created time (old to new)",
+    ]);
     await expect(win.getByRole("menuitemradio", { name: "Name (A to Z)" })).toHaveAttribute("aria-checked", "true");
     await shot(win, "shell-sort");
     await win.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
@@ -268,9 +277,22 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
 
     // The path comes before the name, and is matched: "chem" finds the Space (its name), its areas and ideas (its path).
     await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chem");
-    await expect(win.getByRole("option")).toHaveText(["Science › Organic chemistry", "Science › Organic chemistry › Reactions", "Science › Organic chemistry › Structure", "Science › Organic chemistry › Reactions › Substitution", "Science › Organic chemistry › Reactions › Elimination", "Science › Organic chemistry › Structure › Chirality"]);
+    await expect(win.getByRole("option")).toHaveText([
+      "Science › Organic chemistry",
+      "Science › Organic chemistry › Reactions",
+      "Science › Organic chemistry › Structure",
+      "Science › Organic chemistry › Reactions › Substitution",
+      "Science › Organic chemistry › Reactions › Elimination",
+      "Science › Organic chemistry › Structure › Chirality",
+    ]);
     // Matched words are bold.
-    const bold = await result("Science › Organic chemistry › Reactions").first().evaluate((el) => [...el.querySelectorAll("span")].filter((s) => s.children.length === 0 && Number(getComputedStyle(s).fontWeight) >= 600).map((s) => s.textContent));
+    const bold = await result("Science › Organic chemistry › Reactions")
+      .first()
+      .evaluate((el) =>
+        [...el.querySelectorAll("span")]
+          .filter((s) => s.children.length === 0 && Number(getComputedStyle(s).fontWeight) >= 600)
+          .map((s) => s.textContent),
+      );
     expect(bold).toEqual(["chem"]);
     await shot(win, "shell-search");
 

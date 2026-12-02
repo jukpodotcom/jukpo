@@ -22,8 +22,12 @@ export function notInstalled(plan: PlanId): Fault {
 /** A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max` characters; null if nothing is left. */
 export function cleanWord(x: unknown, max = 40): string | null {
   if (typeof x !== "string") return null;
-  // eslint-disable-next-line no-control-regex
-  const kept = x.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max).trim();
+  const kept = x
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .trim()
+    .slice(0, max)
+    .trim();
   return kept === "" ? null : kept;
 }
 
@@ -31,9 +35,19 @@ export function cleanWord(x: unknown, max = 40): string | null {
 const RESET_HORIZON = 31 * 86_400_000;
 
 /** A window as a provider gave it, made safe: whole minutes, a percent within 0–100, a reset within a month of `now`, a short scope. */
-export function cleanWindow(w: { minutes: unknown; scope: unknown; usedPercent: number; resetsAt: number | null }, now = Date.now()): UsageWindow {
-  const minutes = typeof w.minutes === "number" && Number.isFinite(w.minutes) && w.minutes >= 1 ? Math.round(w.minutes) : null;
-  const resetsAt = w.resetsAt !== null && Number.isFinite(w.resetsAt) && w.resetsAt - now <= RESET_HORIZON && w.resetsAt > now - RESET_HORIZON ? w.resetsAt : null;
+export function cleanWindow(
+  w: { minutes: unknown; scope: unknown; usedPercent: number; resetsAt: number | null },
+  now = Date.now(),
+): UsageWindow {
+  const minutes =
+    typeof w.minutes === "number" && Number.isFinite(w.minutes) && w.minutes >= 1 ? Math.round(w.minutes) : null;
+  const resetsAt =
+    w.resetsAt !== null &&
+    Number.isFinite(w.resetsAt) &&
+    w.resetsAt - now <= RESET_HORIZON &&
+    w.resetsAt > now - RESET_HORIZON
+      ? w.resetsAt
+      : null;
   return { minutes, scope: cleanWord(w.scope), usedPercent: Math.min(100, Math.max(0, w.usedPercent)), resetsAt };
 }
 
@@ -80,7 +94,13 @@ export interface Provider {
    * reply text (a thinking chunk, with its text if it has any; a tool call, a plan), so a model that thinks for minutes before it writes is not taken for dead.
    * Resolves with the tokens the provider counted for the reply where it says them (for the call log; never shown to the learner).
    */
-  stream(job: Job, onText: (text: string) => void, signal: AbortSignal, onActivity?: (kind: Activity, thought?: string) => void, onPlan?: (windows: readonly UsageWindow[]) => void): Promise<Tokens | void>;
+  stream(
+    job: Job,
+    onText: (text: string) => void,
+    signal: AbortSignal,
+    onActivity?: (kind: Activity, thought?: string) => void,
+    onPlan?: (windows: readonly UsageWindow[]) => void,
+  ): Promise<Tokens | void>;
   /**
    * The plan's limits as the provider reports them, read without sending a prompt; null when it says there are none (signed
    * out, an API key, no such plan, a CLI that does not know the request). Absent for a provider that has no way to say.
@@ -121,7 +141,9 @@ const JSON_ONLY = "Reply with one JSON value and nothing else: no prose before o
 
 /** The system prompt a provider is given: `system`, with the JSON rule when asked, and for a coding agent the text-only rule before it. */
 export function systemPrompt(system: string, options: { json: boolean; textOnly: boolean }): string {
-  return [options.textOnly ? TEXT_ONLY : "", system.trim(), options.json ? JSON_ONLY : ""].filter((part) => part !== "").join("\n\n");
+  return [options.textOnly ? TEXT_ONLY : "", system.trim(), options.json ? JSON_ONLY : ""]
+    .filter((part) => part !== "")
+    .join("\n\n");
 }
 
 /** `work`, but rejecting with the signal's reason the moment it aborts. */
@@ -138,4 +160,5 @@ export function whileLive<T>(signal: AbortSignal, work: Promise<T>): Promise<T> 
 }
 
 /** A count a provider reported: a whole number of tokens, or null for anything else. */
-export const tokenCount = (x: unknown): number | null => (typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null);
+export const tokenCount = (x: unknown): number | null =>
+  typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null;

@@ -115,16 +115,37 @@ export const GRADE_PROMPT: SystemPrompt = { instructions: GRADE_INSTRUCTIONS, co
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const GRADE_ROWS: readonly TaskInfo[] = [
-  { id: GRADE_TASK, group: "grading", tier: "standard", thoughts: true, prompt: GRADE_PROMPT, name: "Grade typed answers", line: "Reads what you typed and marks each key point.", activity: { doing: (about) => (about.count === undefined ? "Grading answers" : `Grading ${about.count} ${about.count === 1 ? "answer" : "answers"}`), done: "Answers graded" } },
+  {
+    id: GRADE_TASK,
+    group: "grading",
+    tier: "standard",
+    thoughts: true,
+    prompt: GRADE_PROMPT,
+    name: "Grade typed answers",
+    line: "Reads what you typed and marks each key point.",
+    activity: {
+      doing: (about) =>
+        about.count === undefined
+          ? "Grading answers"
+          : `Grading ${about.count} ${about.count === 1 ? "answer" : "answers"}`,
+      done: "Answers graded",
+    },
+  },
 ];
 
 const MARKS: readonly (Mark | "untested")[] = [...KEPT_MARKS, "untested"];
 /** A refusal, thrown from deep in the reading and caught at its edge (`readGrades`), which returns its sentence. */
 class Refused extends Error {}
-const refused = (why: string): Refused => new Refused(`The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`);
+const refused = (why: string): Refused =>
+  new Refused(
+    `The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`,
+  );
 
 /** The labels a batch is shown under: answers A1… in order, key points P1… by first appearance. */
-function labelled(asks: readonly GradeAsk[]): { readonly points: ReadonlyMap<KeyPointId, string>; readonly answerLabel: (i: number) => string } {
+function labelled(asks: readonly GradeAsk[]): {
+  readonly points: ReadonlyMap<KeyPointId, string>;
+  readonly answerLabel: (i: number) => string;
+} {
   const points = new Map<KeyPointId, string>();
   for (const a of asks) for (const p of a.points) if (!points.has(p.id)) points.set(p.id, `P${points.size + 1}`);
   return { points, answerLabel: (i) => `A${i + 1}` };
@@ -184,7 +205,8 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
     if (byLabel.has(label)) throw refused(`${label} twice`);
     byLabel.set(label, o);
   }
-  if ([...byLabel.keys()].some((l) => !asks.some((_, i) => answerLabel(i) === l))) throw refused("an answer that was not asked");
+  if ([...byLabel.keys()].some((l) => !asks.some((_, i) => answerLabel(i) === l)))
+    throw refused("an answer that was not asked");
   return asks.map((ask, i) => {
     const o = byLabel.get(answerLabel(i));
     if (!o) throw refused(`${answerLabel(i)} missing`);
@@ -202,7 +224,13 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
       const error = prose(g, "error", MAX_TEXT);
       const missing = prose(g, "missing", MAX_MISSING);
       const tip = prose(g, "tip", MAX_TIP);
-      out[p.id] = { mark: mark as Mark | "untested", ...(quote ? { quote } : {}), ...(error ? { error } : {}), ...(missing ? { missing } : {}), ...(tip ? { tip } : {}) };
+      out[p.id] = {
+        mark: mark as Mark | "untested",
+        ...(quote ? { quote } : {}),
+        ...(error ? { error } : {}),
+        ...(missing ? { missing } : {}),
+        ...(tip ? { tip } : {}),
+      };
     }
     const summary = prose(o, "summary", MAX_SUMMARY);
     return { points: out, ...(summary ? { summary } : {}) };
@@ -210,8 +238,16 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
 }
 
 /** Asks the grading task's model to grade `asks` (`work`: given for grading the learner did not ask for; none: asked for); `by` is the model that answered, to be recorded with the grades. */
-export function gradeAnswers(models: Asking, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
-  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { about: { count: asks.length }, read: (text) => readGrades(text, asks), ...(work ? { work } : {}) });
+export function gradeAnswers(
+  models: Asking,
+  asks: readonly GradeAsk[],
+  work?: Work,
+): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
+  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], {
+    about: { count: asks.length },
+    read: (text) => readGrades(text, asks),
+    ...(work ? { work } : {}),
+  });
   const result = call.result.then(({ value, by }) => ({ graded: value, by }));
   return { result, stop: () => call.stop() };
 }

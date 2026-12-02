@@ -25,15 +25,32 @@ export const hueCss = (degrees: number): string => `oklch(var(--hue-l) var(--hue
 /** The CSS colour of a Space's stored colour, for what is drawn outside a tile (a graph's cluster, a dot). */
 export const colourVar = (colour: string | null): string => hueCss(styleOf({ icon: null, colour }).hue);
 
-export function SpaceTile({ space, size = "md", className }: { space: { readonly icon: string | null; readonly colour: string | null; readonly title?: string }; size?: "xs" | keyof typeof SIDES; className?: string }) {
+export function SpaceTile({
+  space,
+  size = "md",
+  className,
+}: {
+  space: { readonly icon: string | null; readonly colour: string | null; readonly title?: string };
+  size?: "xs" | keyof typeof SIDES;
+  className?: string;
+}) {
   const style = styleOf(space);
   const colour = hueCss(style.hue);
-  const data = { "data-tile": "", "data-icon": style.icon ?? "none", "data-colour": style.colour, "aria-hidden": true as const };
+  const data = {
+    "data-tile": "",
+    "data-icon": style.icon ?? "none",
+    "data-colour": style.colour,
+    "aria-hidden": true as const,
+  };
   if (size === "xs") {
     return style.icon === null ? (
       <span {...data} className={cx("size-[7px] shrink-0 rounded-full", className)} style={{ background: colour }} />
     ) : (
-      <span {...data} className={cx("flex size-3.5 shrink-0 items-center justify-center [&>svg]:size-3.5", className)} style={{ color: colour }}>
+      <span
+        {...data}
+        className={cx("flex size-3.5 shrink-0 items-center justify-center [&>svg]:size-3.5", className)}
+        style={{ color: colour }}
+      >
         <Lucide name={style.icon} />
       </span>
     );
@@ -43,9 +60,20 @@ export function SpaceTile({ space, size = "md", className }: { space: { readonly
     <span
       {...data}
       className={cx("flex shrink-0 items-center justify-center font-semibold", className)}
-      style={{ width: side, height: side, borderRadius: Math.round(side * 0.22), color: colour, background: `color-mix(in srgb, ${colour} 8%, transparent)`, fontSize: Math.round(side * (side < 24 ? 0.6 : 0.41)) }}
+      style={{
+        width: side,
+        height: side,
+        borderRadius: Math.round(side * 0.22),
+        color: colour,
+        background: `color-mix(in srgb, ${colour} 8%, transparent)`,
+        fontSize: Math.round(side * (side < 24 ? 0.6 : 0.41)),
+      }}
     >
-      {style.icon === null ? (space.title ?? "").trim().charAt(0).toUpperCase() : <Lucide name={style.icon} style={{ width: side * 0.55, height: side * 0.55 }} />}
+      {style.icon === null ? (
+        (space.title ?? "").trim().charAt(0).toUpperCase()
+      ) : (
+        <Lucide name={style.icon} style={{ width: side * 0.55, height: side * 0.55 }} />
+      )}
     </span>
   );
 }

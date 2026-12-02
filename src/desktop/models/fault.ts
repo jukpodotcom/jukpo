@@ -8,7 +8,10 @@
 import type { ModelErrorCode } from "../../core/port";
 
 export class Fault extends Error {
-  constructor(readonly code: ModelErrorCode, readonly detail: string) {
+  constructor(
+    readonly code: ModelErrorCode,
+    readonly detail: string,
+  ) {
     super(`${code}: ${detail}`);
     this.name = "Fault";
   }

@@ -3,7 +3,7 @@
 Binding for every agent and person working in this repository. Details are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Design rules (Ousterhout, *A Philosophy of Software Design*)
+## Design rules (Ousterhout, _A Philosophy of Software Design_)
 
 - **Deep modules.** A module hides a decision behind a small interface. Each
   file opens with what it is responsible for and what it hides; a folder's

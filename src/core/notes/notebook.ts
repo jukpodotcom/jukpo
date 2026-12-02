@@ -77,7 +77,11 @@ export interface NotebookView {
   /** The 30-minute rule's line for the shown note: shown, shrunk to an icon, or not at all. */
   readonly hint: "line" | "icon" | null;
   /** The last time a note was asked for; `n` changes every time. */
-  readonly revealed: { readonly key: string; readonly n: number; /** The learner asked for it (picked it, a search result): its editor takes the focus. Otherwise the page did, and nothing moves. */ readonly focus: boolean } | null;
+  readonly revealed: {
+    readonly key: string;
+    readonly n: number;
+    /** The learner asked for it (picked it, a search result): its editor takes the focus. Otherwise the page did, and nothing moves. */ readonly focus: boolean;
+  } | null;
 }
 
 type Choice = "mine" | "theirs" | "both";
@@ -143,14 +147,23 @@ interface Entry {
   versionKnown: boolean;
 }
 
-
 /** `list` is where the notes are listed from (the window's one reading of the record, so a refresh reads no Space twice); the Space's handle by default. */
 /** What the note `key` is called where it is shown: its card's title; for an idea with no note yet, the idea's (once the Space is read); the Space notebook's; else "Note" (a note that is gone). */
 export function noteTitle(view: NotebookView, key: string, state: SpaceState | null): string {
-  return view.cards.find((c) => c.key === key)?.title ?? (state ? ideaIn(state, key)?.title : undefined) ?? (key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK_TITLE : "Note");
+  return (
+    view.cards.find((c) => c.key === key)?.title ??
+    (state ? ideaIn(state, key)?.title : undefined) ??
+    (key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK_TITLE : "Note")
+  );
 }
 
-export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; device: NotesDevice; now: () => number; list?: () => Promise<NoteCard[]> }): Notebook {
+export function createNotebook(deps: {
+  space: SpaceHandle;
+  spaceId: SpaceId;
+  device: NotesDevice;
+  now: () => number;
+  list?: () => Promise<NoteCard[]>;
+}): Notebook {
   const { space, spaceId, device, now } = deps;
   const list = deps.list ?? (() => space.notes());
   let entries = new Map<string, Entry>();
@@ -224,7 +237,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     if (fresh.length === 0 && !gone) return;
     device.update((d) => ({ ...d, reads: markOpen(d.reads, readKeys(), now()) }));
     // The practice line has been "seen" once per opening, however many cards it opened.
-    if (fresh.some((key) => hintMode(device.get().hintSeen, entries.get(key)!.card.ready) === "line")) device.update((d) => ({ ...d, hintSeen: d.hintSeen + 1 }));
+    if (fresh.some((key) => hintMode(device.get().hintSeen, entries.get(key)!.card.ready) === "line"))
+      device.update((d) => ({ ...d, hintSeen: d.hintSeen + 1 }));
   }
 
   /** Runs one write at a time. */
@@ -236,7 +250,15 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     for (const card of cards) {
       const had = entries.get(card.key);
       if (!had) {
-        next.set(card.key, { card, draft: null, elsewhere: null, saving: false, failed: false, backedUp: false, versionKnown: true });
+        next.set(card.key, {
+          card,
+          draft: null,
+          elsewhere: null,
+          saving: false,
+          failed: false,
+          backedUp: false,
+          versionKnown: true,
+        });
         continue;
       }
       const changed = card.note.text !== had.card.note.text;
@@ -328,7 +350,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   /** The unsaved drafts of the notes `which` takes, each against the text its note was. */
   function draftsOf(which: (e: Entry) => boolean): Stash {
     const drafts: Record<string, { text: string; base: string }> = {};
-    for (const [key, e] of entries) if (e.draft !== null && which(e)) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
+    for (const [key, e] of entries)
+      if (e.draft !== null && which(e)) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
     return drafts;
   }
 
@@ -342,11 +365,29 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     const back: string[] = [];
     const kept = await device.readStash(spaceId);
     const gone = Object.keys(kept).filter((key) => !entries.has(key));
-    const notes = await Promise.all(gone.map((key) => space.readNote(key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : { idea: key as IdeaId })));
+    const notes = await Promise.all(
+      gone.map((key) => space.readNote(key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : { idea: key as IdeaId })),
+    );
     gone.forEach((key, i) => {
       const ref = key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : { idea: key as IdeaId };
-      const card: NoteCard = { key, ref, kind: "removed", title: `Notes from ${headingOf(kept[key]!.text) || "a removed idea"}`, area: null, ready: false, note: notes[i]! };
-      entries.set(key, { card, draft: null, elsewhere: null, saving: false, failed: false, backedUp: false, versionKnown: true });
+      const card: NoteCard = {
+        key,
+        ref,
+        kind: "removed",
+        title: `Notes from ${headingOf(kept[key]!.text) || "a removed idea"}`,
+        area: null,
+        ready: false,
+        note: notes[i]!,
+      };
+      entries.set(key, {
+        card,
+        draft: null,
+        elsewhere: null,
+        saving: false,
+        failed: false,
+        backedUp: false,
+        versionKnown: true,
+      });
     });
     for (const [key, { text, base }] of Object.entries(kept)) {
       const e = entries.get(key)!;
@@ -438,7 +479,9 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       await enqueue(async () => undefined);
       await Promise.all([...entries.keys()].map((k) => notebook.save(k)));
       await backedUp;
-      return [...entries.values()].filter((e) => e.draft !== null).map((e) => ({ key: e.card.key, title: e.card.title }));
+      return [...entries.values()]
+        .filter((e) => e.draft !== null)
+        .map((e) => ({ key: e.card.key, title: e.card.title }));
     },
     unsaved: () => [...entries.values()].some((e) => e.draft !== null),
 

@@ -135,11 +135,18 @@ function Window() {
   // Ctrl/Cmd+Shift+F from any page (All notes too; Ctrl+F stays find in a note): All notes shown, with the cursor in its search.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && !document.querySelector('[role="dialog"]')) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "f" &&
+        !document.querySelector('[role="dialog"]')
+      ) {
         e.preventDefault();
         askSearch();
         // The page shown, not the route under it: the New space page covers the route it was opened from.
-        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes") workspace.navigation.go({ page: "notes" });
+        if (workspace.work.state().newSpace.open || workspace.snapshot().route.page !== "notes")
+          workspace.navigation.go({ page: "notes" });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -149,44 +156,66 @@ function Window() {
   return (
     <div className="flex h-full flex-col bg-surface">
       <div className="flex min-h-0 flex-1">
-      {collapsed ? <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} showRef={toggle} /> : <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} searching={searching} collapseRef={toggle} />}
-      {/* The pane: the page inset 6 px from the frame on its top, right and bottom. */}
-      <main className={cx("relative mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page", ownFrame ? "mb-1.5" : "my-1.5")}>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-        {writing && <NewSpacePage />}
-        {!writing && snap.route.page === "home" && <Home />}
-        {!writing && snap.route.page === "space" && <SpacePage />}
-        {!writing && snap.route.page === "idea" && <IdeaPage />}
-        {!writing && snap.route.page === "sitting" && <SittingPage />}
-        {!writing && snap.route.page === "settings" && <Settings />}
-        {!writing && snap.route.page === "archive" && <ArchivePage />}
-        {!writing && snap.route.page === "history" && <HistoryPage />}
-        {!writing && snap.route.page === "notes" && <NotesPage />}
-        {snap.notice && (
-          <div role="alert" className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
-            <span className="flex-1 text-danger">{snap.notice}</span>
-            <button type="button" className="text-faint hover:text-ink" onClick={() => workspace.dismissNotice()}>
-              Dismiss
-            </button>
-          </div>
+        {collapsed ? (
+          <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} showRef={toggle} />
+        ) : (
+          <Sidebar
+            onSearch={() => setSearching(true)}
+            onCollapse={() => setCollapsed(true)}
+            searching={searching}
+            collapseRef={toggle}
+          />
         )}
-        <UndoToast />
-        <CustomFailingNotice />
-        {/* The test harnesses, inline at the foot: clear of the pill like any page. */}
-        {showDiagnostics && (
-          <div className="pb-[var(--pill-space,0px)]">
-          {showDiagnostics && <Diagnostics diagnostics={core.models.diagnostics} />}
-          {showDiagnostics && <TapHarness />}
-          {showDiagnostics && <FillHarness />}
-          {showDiagnostics && <TypedHarness />}
-          {showDiagnostics && <CodeHarness />}
+        {/* The pane: the page inset 6 px from the frame on its top, right and bottom. */}
+        <main
+          className={cx(
+            "relative mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page",
+            ownFrame ? "mb-1.5" : "my-1.5",
+          )}
+        >
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {writing && <NewSpacePage />}
+            {!writing && snap.route.page === "home" && <Home />}
+            {!writing && snap.route.page === "space" && <SpacePage />}
+            {!writing && snap.route.page === "idea" && <IdeaPage />}
+            {!writing && snap.route.page === "sitting" && <SittingPage />}
+            {!writing && snap.route.page === "settings" && <Settings />}
+            {!writing && snap.route.page === "archive" && <ArchivePage />}
+            {!writing && snap.route.page === "history" && <HistoryPage />}
+            {!writing && snap.route.page === "notes" && <NotesPage />}
+            {snap.notice && (
+              <div
+                role="alert"
+                className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float"
+              >
+                <span className="flex-1 text-danger">{snap.notice}</span>
+                <button type="button" className="text-faint hover:text-ink" onClick={() => workspace.dismissNotice()}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <UndoToast />
+            <CustomFailingNotice />
+            {/* The test harnesses, inline at the foot: clear of the pill like any page. */}
+            {showDiagnostics && (
+              <div className="pb-[var(--pill-space,0px)]">
+                {showDiagnostics && <Diagnostics diagnostics={core.models.diagnostics} />}
+                {showDiagnostics && <TapHarness />}
+                {showDiagnostics && <FillHarness />}
+                {showDiagnostics && <TypedHarness />}
+                {showDiagnostics && <CodeHarness />}
+              </div>
+            )}
+            {/* The pane's foot, always there (theme.css): the pill floats over it, and nothing moves when it does. */}
+            <div aria-hidden data-testid="pane-foot" className="pane-foot">
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <ActivityPill />
           </div>
-        )}
-        {/* The pane's foot, always there (theme.css): the pill floats over it, and nothing moves when it does. */}
-        <div aria-hidden data-testid="pane-foot" className="pane-foot"><span /><span /><span /><span /></div>
-        <ActivityPill />
-        </div>
-      </main>
+        </main>
       </div>
       {/* After the page in the document, so the keyboard reaches the window's buttons last; drawn first. */}
       {ownFrame && <WindowBar />}

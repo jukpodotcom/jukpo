@@ -28,11 +28,18 @@ const MARKS = /^(?:#{1,6}\s+|>+\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+/;
  */
 export function firstLine(text: string): string {
   // A fence's own lines say how to draw, not what the note says; the code inside them does.
-  const lines = pieces(bodyOf(text).replace(/\r\n/g, "\n")).flatMap((p) => (p.code ? p.lines.slice(1, p.closed ? -1 : undefined) : p.lines));
+  const lines = pieces(bodyOf(text).replace(/\r\n/g, "\n")).flatMap((p) =>
+    p.code ? p.lines.slice(1, p.closed ? -1 : undefined) : p.lines,
+  );
   for (const line of lines) {
     // Marks that only say how to draw (`**`, `` ` ``, `[text](address)`) are not part of what a closed card says.
     if (/^\s*\$\$/.test(line)) continue;
-    const plain = line.trim().replace(MARKS, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|`/g, "").trim();
+    const plain = line
+      .trim()
+      .replace(MARKS, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\*\*|__|~~|`/g, "")
+      .trim();
     if (plain !== "") return Array.from(plain).slice(0, 140).join("");
   }
   return "";
@@ -61,6 +68,9 @@ export function appendSection(text: string, heading: string, other: string): str
  * ("— Lesson · card 2"). The caller puts it on lines of its own.
  */
 export function quoteBlock(passage: string, from: string): string {
-  const lines = passage.trim().split(/\r?\n/).map((l) => (l.trim() === "" ? ">" : `> ${l.trim()}`));
+  const lines = passage
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => (l.trim() === "" ? ">" : `> ${l.trim()}`));
   return `${lines.join("\n")}\n>\n> — ${from}`;
 }

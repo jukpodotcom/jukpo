@@ -21,7 +21,8 @@ import { TIER_INFO, keptName, tierMenu } from "./tiers";
 const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)!.label;
 
 /** A model as a person reads it: "Opus 5.5 · Claude"; its id with a capital if the provider does not list it now. */
-const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string => `${keptName(statuses, choice)} · ${providerName(choice.provider)}`;
+const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string =>
+  `${keptName(statuses, choice)} · ${providerName(choice.provider)}`;
 
 export interface TaskRow {
   readonly task: TaskInfo;
@@ -39,25 +40,48 @@ export interface TaskRow {
 }
 
 /** The task list, by group, in the table's order. */
-export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): { readonly group: TaskGroup; readonly label: string; readonly rows: readonly TaskRow[] }[] {
+export function taskRows(
+  tasks: TaskTable,
+  statuses: readonly ProviderStatus[] | null,
+  tiers: Tiers,
+  settings: TaskSettings,
+): { readonly group: TaskGroup; readonly label: string; readonly rows: readonly TaskRow[] }[] {
   return TASK_GROUPS.map((g) => ({
     group: g.id,
     label: g.label,
-    rows: tasks.rows.filter((t) => t.group === g.id).map((task): TaskRow => {
-      const chosen = settings[task.id]?.model;
-      const answers = resolveTask(tasks, tiers, settings, task.id)?.model;
-      const model = answers ? modelName(statuses, answers) : "no model yet";
-      const runsOn = chosen === undefined ? `${tierLabel(task.tier)} · ${model}` : typeof chosen === "string" ? `Moved to ${tierLabel(chosen)} · ${model}` : `Its own model · ${model}`;
-      return {
-        task,
-        runsOn,
-        choice: chosen === undefined ? `Default (${tierLabel(task.tier)})` : typeof chosen === "string" ? tierLabel(chosen) : modelName(statuses, chosen),
-        modelChanged: chosen !== undefined,
-        instructionsChanged: settings[task.follows ?? task.id]?.instructions !== undefined,
-        follows: task.follows ? tasks.info(task.follows) : null,
-        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, checkWarning(tasks, statuses, tiers, settings, task.id)].filter((w) => w !== null).join(" ") || null,
-      };
-    }),
+    rows: tasks.rows
+      .filter((t) => t.group === g.id)
+      .map((task): TaskRow => {
+        const chosen = settings[task.id]?.model;
+        const answers = resolveTask(tasks, tiers, settings, task.id)?.model;
+        const model = answers ? modelName(statuses, answers) : "no model yet";
+        const runsOn =
+          chosen === undefined
+            ? `${tierLabel(task.tier)} · ${model}`
+            : typeof chosen === "string"
+              ? `Moved to ${tierLabel(chosen)} · ${model}`
+              : `Its own model · ${model}`;
+        return {
+          task,
+          runsOn,
+          choice:
+            chosen === undefined
+              ? `Default (${tierLabel(task.tier)})`
+              : typeof chosen === "string"
+                ? tierLabel(chosen)
+                : modelName(statuses, chosen),
+          modelChanged: chosen !== undefined,
+          instructionsChanged: settings[task.follows ?? task.id]?.instructions !== undefined,
+          follows: task.follows ? tasks.info(task.follows) : null,
+          warning:
+            [
+              typeof chosen === "object" ? unreachable(statuses, chosen) : null,
+              checkWarning(tasks, statuses, tiers, settings, task.id),
+            ]
+              .filter((w) => w !== null)
+              .join(" ") || null,
+        };
+      }),
   }));
 }
 
@@ -67,9 +91,16 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
  * model on a provider that is on is used if there is one, else the check is not independent. Null for a task that checks no
  * other's work (`independentOf`).
  */
-export function checkWarning(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings, task: TaskId): string | null {
+export function checkWarning(
+  tasks: TaskTable,
+  statuses: readonly ProviderStatus[] | null,
+  tiers: Tiers,
+  settings: TaskSettings,
+  task: TaskId,
+): string | null {
   const checked = tasks.info(task).independentOf;
-  if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined)) return null;
+  if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined))
+    return null;
   const check = resolveTask(tasks, tiers, settings, task)?.model;
   const writer = resolveTask(tasks, tiers, settings, checked)?.model;
   if (!check || !writer || check.provider !== writer.provider) return null;
@@ -83,9 +114,12 @@ export function checkWarning(tasks: TaskTable, statuses: readonly ProviderStatus
 function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string | null {
   const status = statuses?.find((s) => s.id === choice.provider);
   if (!status || status.state === "checking") return null;
-  if (!status.enabled) return `${status.name} is turned off, so this task cannot be answered until it is on or the task goes back to its tier.`;
-  if (status.state !== "available") return `${status.name} is not ready, so this task cannot be answered until it is or the task goes back to its tier.`;
-  if (!status.models.some((m) => m.id === choice.model)) return `${status.name} no longer offers this model: choose another, or put the task back on its tier.`;
+  if (!status.enabled)
+    return `${status.name} is turned off, so this task cannot be answered until it is on or the task goes back to its tier.`;
+  if (status.state !== "available")
+    return `${status.name} is not ready, so this task cannot be answered until it is or the task goes back to its tier.`;
+  if (!status.models.some((m) => m.id === choice.model))
+    return `${status.name} no longer offers this model: choose another, or put the task back on its tier.`;
   return null;
 }
 
@@ -97,7 +131,20 @@ interface TaskChoice {
 }
 
 /** What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each thinking level its own choice). */
-export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId): { readonly tiers: readonly TaskChoice[]; readonly providers: readonly { readonly id: string; readonly name: string; readonly maker: string | null; readonly choices: readonly TaskChoice[] }[] } {
+export function taskModelMenu(
+  tasks: TaskTable,
+  statuses: readonly ProviderStatus[] | null,
+  tiers: Tiers,
+  task: TaskId,
+): {
+  readonly tiers: readonly TaskChoice[];
+  readonly providers: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly maker: string | null;
+    readonly choices: readonly TaskChoice[];
+  }[];
+} {
   const own = tasks.info(task).tier;
   const menu = tierMenu(statuses, tiers, "standard");
   return {
@@ -110,7 +157,9 @@ export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatu
       name: p.name,
       maker: p.maker,
       choices: p.entries.flatMap((e) =>
-        e.levels.length === 0 ? [{ key: choiceKey(e.usual), label: e.label, value: e.usual }] : e.levels.map((l) => ({ key: choiceKey(l.choice), label: `${e.label} (${l.label})`, value: l.choice })),
+        e.levels.length === 0
+          ? [{ key: choiceKey(e.usual), label: e.label, value: e.usual }]
+          : e.levels.map((l) => ({ key: choiceKey(l.choice), label: `${e.label} (${l.label})`, value: l.choice })),
       ),
     })),
   };
@@ -125,4 +174,5 @@ export const chosenKey = (settings: TaskSettings, task: TaskId): string => {
 };
 
 /** The editor's count: "1,204 / 8,000". */
-export const countLine = (text: string): string => `${text.length.toLocaleString("en-GB")} / ${MAX_INSTRUCTIONS.toLocaleString("en-GB")}`;
+export const countLine = (text: string): string =>
+  `${text.length.toLocaleString("en-GB")} / ${MAX_INSTRUCTIONS.toLocaleString("en-GB")}`;

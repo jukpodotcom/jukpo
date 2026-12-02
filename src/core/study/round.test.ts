@@ -5,7 +5,15 @@ import type { Question } from "../types";
 import { createRound } from "./round";
 
 const R = DEFAULT_RULES;
-const q = (n: number): Question => ({ id: `q${n}` as QuestionId, keyPoints: [`k${n}` as KeyPointId], form: "typed", prompt: "p", reference: "r", type: "recall", taughtBy: { sentence: "s" } });
+const q = (n: number): Question => ({
+  id: `q${n}` as QuestionId,
+  keyPoints: [`k${n}` as KeyPointId],
+  form: "typed",
+  prompt: "p",
+  reference: "r",
+  type: "recall",
+  taughtBy: { sentence: "s" },
+});
 const attempt = (n: number) => `a${n}` as EventId;
 
 describe("the round's misses in a row", () => {

@@ -50,14 +50,18 @@ export const READABLE = [
 
 const OPENERS = {
   fact: { kind: "hook", text: "A leaf in full sun uses only part of the light that falls on it." },
-  concept: { kind: "problem", text: "A leaf sits in full sun all day, yet only some of that light is any use to it. Which colours do you think a plant uses, and what happens to the rest?" },
+  concept: {
+    kind: "problem",
+    text: "A leaf sits in full sun all day, yet only some of that light is any use to it. Which colours do you think a plant uses, and what happens to the rest?",
+  },
   procedure: { kind: "worked", text: "1. Catch the light.\n2. Split the water.\n3. Make the ATP." },
   viewpoint: { kind: "take", text: "Is a leaf more like a solar panel or a factory?" },
 } as const;
 
 /** A lesson kept before lessons were set out for reading: the owner's example, every sentence its own paragraph. */
 export const CHOPPED = {
-  opener: "Imagine three servers that must agree on one log.\n\nAny of them may crash at any moment.\n\nHow could they still agree on what happened?",
+  opener:
+    "Imagine three servers that must agree on one log.\n\nAny of them may crash at any moment.\n\nHow could they still agree on what happened?",
   card: [
     "Under normal operation, exactly one node serves as the leader, while all others act as followers.",
     "Most nodes spend their lifetime as followers.",
@@ -79,9 +83,32 @@ async function model(scratch: string) {
   const config = await fake.claude.config();
   const cards = READABLE.map((text, i) => {
     const n = i + 1;
-    return { text, points: [`P${n}`], check: { shape: "choose", type: "recall", prompt: `Which is true of key point ${n}?`, options: [{ text: `Right answer ${n}`, right: true }, { text: `Wrong one ${n}a`, wrong: `P${n}.W1` }, { text: `Wrong one ${n}b`, wrong: `P${n}.W2` }], taughtBy: sentenceOf(n) } };
+    return {
+      text,
+      points: [`P${n}`],
+      check: {
+        shape: "choose",
+        type: "recall",
+        prompt: `Which is true of key point ${n}?`,
+        options: [
+          { text: `Right answer ${n}`, right: true },
+          { text: `Wrong one ${n}a`, wrong: `P${n}.W1` },
+          { text: `Wrong one ${n}b`, wrong: `P${n}.W2` },
+        ],
+        taughtBy: sentenceOf(n),
+      },
+    };
   });
-  const replies = (Object.keys(OPENERS) as (keyof typeof OPENERS)[]).map((kind) => ({ when: `Kind: ${kind}`, reply: [lessonReply({ opener: OPENERS[kind], cards, extra: kind === "procedure" ? { checklist: ["Do it once"] } : undefined })] }));
+  const replies = (Object.keys(OPENERS) as (keyof typeof OPENERS)[]).map((kind) => ({
+    when: `Kind: ${kind}`,
+    reply: [
+      lessonReply({
+        opener: OPENERS[kind],
+        cards,
+        extra: kind === "procedure" ? { checklist: ["Do it once"] } : undefined,
+      }),
+    ],
+  }));
   await fake.claude.configure({ ...config, replies: [...replies, ...(config.replies ?? [])] });
   return fake;
 }
@@ -90,7 +117,10 @@ async function model(scratch: string) {
 export async function onCard(check: (win: Page, theme: string) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-reading-");
   const fake = await model(scratch);
-  const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
+  const { app, close } = await launch({
+    env: fake.env,
+    before: async (h) => (await fake.choose(h), await seed(h, bare)),
+  });
   try {
     await themes(app, (win) => toKeptCard(win, patiently(20_000)), check);
   } finally {
@@ -100,20 +130,33 @@ export async function onCard(check: (win: Page, theme: string) => Promise<void>)
 }
 
 /** Runs `check` on "The lesson" read through, for a lesson kept as `text` (the readable one by default), in Graphite and then Paper. */
-export async function onReading(text: { opener: string; card: string; more: readonly [string, string] }, check: (win: Page, theme: string) => Promise<void>) {
-  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, text })) });
+export async function onReading(
+  text: { opener: string; card: string; more: readonly [string, string] },
+  check: (win: Page, theme: string) => Promise<void>,
+) {
+  const { app, close } = await launch({
+    before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, text })),
+  });
   try {
-    await themes(app, async (win) => {
-      await open(win);
-      await win.getByRole("button", { name: "Read the lesson" }).click();
-      await expect(win.getByTestId("lesson-reading")).toBeVisible();
-    }, check);
+    await themes(
+      app,
+      async (win) => {
+        await open(win);
+        await win.getByRole("button", { name: "Read the lesson" }).click();
+        await expect(win.getByTestId("lesson-reading")).toBeVisible();
+      },
+      check,
+    );
   } finally {
     await close();
   }
 }
 
-async function themes(app: ElectronApplication, first: (win: Page) => Promise<void>, check: (win: Page, theme: string) => Promise<void>) {
+async function themes(
+  app: ElectronApplication,
+  first: (win: Page) => Promise<void>,
+  check: (win: Page, theme: string) => Promise<void>,
+) {
   for (const [scheme, theme] of THEMES) {
     const win = await app.firstWindow();
     await win.emulateMedia({ colorScheme: scheme });
@@ -123,4 +166,8 @@ async function themes(app: ElectronApplication, first: (win: Page) => Promise<vo
 }
 
 /** The readable lesson as it is kept, for seeding the reading view. */
-export const READABLE_KEPT = { opener: OPENERS.concept.text, card: READABLE[0]!, more: [READABLE[1]!, READABLE[2]!] as const };
+export const READABLE_KEPT = {
+  opener: OPENERS.concept.text,
+  card: READABLE[0]!,
+  more: [READABLE[1]!, READABLE[2]!] as const,
+};

@@ -22,7 +22,15 @@ export interface Objection {
 }
 
 /** The one-line form of a report, on its own: for a host that offers the report elsewhere (a menu). */
-export function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: string): void; onCancel(): void }) {
+export function ObjectionForm({
+  what,
+  onSend,
+  onCancel,
+}: {
+  what: What;
+  onSend(note: string): void;
+  onCancel(): void;
+}) {
   const [note, setNote] = useState("");
   // One Send per form: a second press while the report is being written would be a second report.
   const [sent, setSent] = useState(false);
@@ -47,10 +55,22 @@ export function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(n
     >
       <label className="flex items-center gap-2 whitespace-nowrap text-small text-soft">
         {label}
-        <TextInput autoFocus value={note} maxLength={REPORT_NOTE_MAX} placeholder={ANSWERED.noteHint} onChange={(e) => setNote(e.target.value)} className="w-72" data-testid="objection-note" />
+        <TextInput
+          autoFocus
+          value={note}
+          maxLength={REPORT_NOTE_MAX}
+          placeholder={ANSWERED.noteHint}
+          onChange={(e) => setNote(e.target.value)}
+          className="w-72"
+          data-testid="objection-note"
+        />
       </label>
-      <Button type="submit" disabled={sent} data-testid="objection-send">{ANSWERED.send}</Button>
-      <Button variant="quiet" onClick={onCancel} disabled={sent} data-testid="objection-cancel">{ANSWERED.cancel}</Button>
+      <Button type="submit" disabled={sent} data-testid="objection-send">
+        {ANSWERED.send}
+      </Button>
+      <Button variant="quiet" onClick={onCancel} disabled={sent} data-testid="objection-cancel">
+        {ANSWERED.cancel}
+      </Button>
     </form>
   );
 }
@@ -66,11 +86,21 @@ export function Objections({ objections, more }: { objections: readonly Objectio
     was.current = open;
   }, [open]);
   const chosen = objections.find((o) => o.what === open);
-  if (chosen) return <ObjectionForm what={chosen.what} onSend={(note) => chosen.onSend(note)} onCancel={() => setOpen(null)} />;
+  if (chosen)
+    return <ObjectionForm what={chosen.what} onSend={(note) => chosen.onSend(note)} onCancel={() => setOpen(null)} />;
   return (
     <>
       {objections.map((o) => (
-        <Button key={o.what} ref={(el) => { buttons.current[o.what] = el; }} variant="quiet" onClick={() => setOpen(o.what)}>{o.label}</Button>
+        <Button
+          key={o.what}
+          ref={(el) => {
+            buttons.current[o.what] = el;
+          }}
+          variant="quiet"
+          onClick={() => setOpen(o.what)}
+        >
+          {o.label}
+        </Button>
       ))}
       {more}
     </>

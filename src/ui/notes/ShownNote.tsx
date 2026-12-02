@@ -58,12 +58,21 @@ export function NoteHint({ mode, place }: { mode: NotebookView["hint"]; place: "
   if (mode !== place) return null;
   return place === "icon" ? (
     <Tooltip label={hint}>
-      <span data-testid="practice-hint-icon" aria-label={hint} role="img" tabIndex={0} className="flex size-5.5 items-center justify-center rounded-chip text-faint">
+      <span
+        data-testid="practice-hint-icon"
+        aria-label={hint}
+        role="img"
+        tabIndex={0}
+        className="flex size-5.5 items-center justify-center rounded-chip text-faint"
+      >
         <Clock className="size-3.5" aria-hidden />
       </span>
     </Tooltip>
   ) : (
-    <p data-testid="practice-hint" className="flex shrink-0 items-start gap-1.5 border-b border-line px-5 py-1.5 text-tiny text-soft">
+    <p
+      data-testid="practice-hint"
+      className="flex shrink-0 items-start gap-1.5 border-b border-line px-5 py-1.5 text-tiny text-soft"
+    >
       <Clock className="mt-0.5 size-3 shrink-0" aria-hidden /> {hint}
     </p>
   );
@@ -73,7 +82,17 @@ export function NoteHint({ mode, place }: { mode: NotebookView["hint"]; place: "
 export const COVERED = "select-none opacity-40 blur-md motion-safe:transition-[filter,opacity]";
 
 /** Over a covered note: what is hidden, why in one line, and the ways to show it (`children`). Announced when it appears. */
-export function NoteCover({ testId, title, line, children }: { testId: string; title: string; line: string; children: ReactNode }) {
+export function NoteCover({
+  testId,
+  title,
+  line,
+  children,
+}: {
+  testId: string;
+  title: string;
+  line: string;
+  children: ReactNode;
+}) {
   return (
     <div role="status" data-testid={testId} className="absolute inset-0 flex items-start justify-center px-6 pt-[18vh]">
       <div className="flex max-w-sm flex-col items-center gap-2 rounded-panel border border-line bg-card px-7 py-6 text-center shadow-float">

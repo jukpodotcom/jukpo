@@ -34,7 +34,13 @@ async function readLesson(win: Page) {
 
 test("a take typed at one idea's opener is not there at the next idea's opener", async () => {
   const { app, close } = await launch({
-    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Fresh one", readDaysAgo: null, take: true }, { title: "Fresh two", readDaysAgo: null, take: true }]).then(() => undefined)),
+    before: (home) =>
+      seed(home, (s) =>
+        sittingSpace(s, [
+          { title: "Fresh one", readDaysAgo: null, take: true },
+          { title: "Fresh two", readDaysAgo: null, take: true },
+        ]).then(() => undefined),
+      ),
   });
   try {
     const win = await app.firstWindow();
@@ -73,7 +79,13 @@ test("Start is on the Space's page, not on Home, and the path is keyboard-only",
     // Whatever is asked (a miss is taught and asked again), each question is answered, and sent on, with the keyboard alone.
     for (let n = 0; n < 6 && (await win.getByTestId("sitting-everything").count()) === 0; n++) {
       // The first question is reached by Tab from Start's press; a later one starts from the page's top, so the focus is put on its first option.
-      if (n === 0) for (let i = 0; i < 8 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio")); i++) await win.keyboard.press("Tab");
+      if (n === 0)
+        for (
+          let i = 0;
+          i < 8 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio"));
+          i++
+        )
+          await win.keyboard.press("Tab");
       else await win.getByTestId("sitting-question").getByRole("radio").first().focus();
       // Space on an option is the answer: no Submit.
       await win.keyboard.press("Space");
@@ -81,8 +93,15 @@ test("Start is on the Space's page, not on Home, and the path is keyboard-only",
       await expect.poll(focused).toContain("Next");
       await win.keyboard.press("Enter");
       // The answered question is gone: the next one (its Next not live yet), a miss taught again, or a full visit has replaced it.
-      await expect(win.getByTestId("sitting-question").getByRole("button", { name: "Next", disabled: false })).toHaveCount(0);
-      await expect(win.getByTestId("sitting-question").or(win.getByTestId("sitting-reteach")).or(win.getByTestId("sitting-everything"))).toBeVisible();
+      await expect(
+        win.getByTestId("sitting-question").getByRole("button", { name: "Next", disabled: false }),
+      ).toHaveCount(0);
+      await expect(
+        win
+          .getByTestId("sitting-question")
+          .or(win.getByTestId("sitting-reteach"))
+          .or(win.getByTestId("sitting-everything")),
+      ).toBeVisible();
       if (await win.getByTestId("sitting-reteach").isVisible()) {
         // A miss is taught again: its Next has the focus too.
         await expect.poll(focused).toContain("Next");

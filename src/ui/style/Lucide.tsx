@@ -38,7 +38,17 @@ export function Lucide({ name, className, style }: { name: string; className?: s
   const nodes = useIconNodes();
   const parts = nodes?.[name];
   return (
-    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={style}
+    >
       {!parts && <rect x="4" y="4" width="16" height="16" rx="4" opacity={0.2} />}
       {parts?.map(([tag, attrs], i) => {
         const Tag = tag as "path";

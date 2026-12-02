@@ -11,28 +11,43 @@ async function setup() {
   const port = fakePort();
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "Stoicism" });
-  const device = createNotesDevice(port.device, () => port.time.now, () => undefined);
+  const device = createNotesDevice(
+    port.device,
+    () => port.time.now,
+    () => undefined,
+  );
   await device.load();
   let changed = 0;
   let open: typeof record | null = record;
   /** What the rescue was given (`up` false: it fails), and what it said. */
   const rescue = { up: true, texts: [] as string[], kept: [] as SpaceId[], notKept: [] as SpaceId[] };
-  const make = () => createNotebooks({
-    record: () => open,
-    device,
-    now: () => port.time.now,
-    readsChanged: () => void changed++,
-    rescue: {
-      async keep(_space, drafts) {
-        if (!rescue.up) throw new Error("disk full");
-        rescue.texts.push(...Object.values(drafts).map((d) => d.text));
+  const make = () =>
+    createNotebooks({
+      record: () => open,
+      device,
+      now: () => port.time.now,
+      readsChanged: () => void changed++,
+      rescue: {
+        async keep(_space, drafts) {
+          if (!rescue.up) throw new Error("disk full");
+          rescue.texts.push(...Object.values(drafts).map((d) => d.text));
+        },
+        kept: (s) => void rescue.kept.push(s),
+        notKept: (s) => void rescue.notKept.push(s),
       },
-      kept: (s) => void rescue.kept.push(s),
-      notKept: (s) => void rescue.notKept.push(s),
-    },
-  });
+    });
   const notebooks = make();
-  return { port, record, spaceId, device, notebooks, make, rescue, changed: () => changed, close: () => void (open = null) };
+  return {
+    port,
+    record,
+    spaceId,
+    device,
+    notebooks,
+    make,
+    rescue,
+    changed: () => changed,
+    close: () => void (open = null),
+  };
 }
 
 describe("the window's notebooks", () => {
@@ -140,7 +155,9 @@ describe("the window's notebooks", () => {
 
   it("save what an earlier session left before an export reads the notes, even while the notebook is still being read", async () => {
     const t = await setup();
-    t.device.writeStash(t.spaceId, { space: { text: "# Stoicism\n\nfrom last time", base: hashText("# Stoicism\n\n") } });
+    t.device.writeStash(t.spaceId, {
+      space: { text: "# Stoicism\n\nfrom last time", base: hashText("# Stoicism\n\n") },
+    });
     await t.device.flush();
     t.notebooks.get(t.spaceId);
     expect(await t.notebooks.saveAll([t.spaceId])).toEqual([]);

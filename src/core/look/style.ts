@@ -34,7 +34,134 @@ export interface IconEntry {
 const labelOf = (id: string) => id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 /** The icons offered first when nothing is searched: the ones a learner's subjects most often want (study, science, language, music, making, places), before the rest of Lucide. */
-const FEATURED: readonly string[] = ["layers", "book-open", "library", "graduation-cap", "brain", "lightbulb", "flask-conical", "atom", "microscope", "dna", "leaf", "sprout", "flower-2", "trees", "tree-pine", "sun", "moon", "cloud-rain", "snowflake", "flame", "droplets", "mountain", "globe", "map", "compass", "landmark", "scroll-text", "pen-tool", "pencil", "palette", "guitar", "piano", "mic", "headphones", "film", "camera", "image", "theater", "gamepad-2", "dices", "puzzle", "trophy", "medal", "target", "swords", "shield", "lock", "key", "code", "terminal", "cpu", "database", "server", "network", "wifi", "smartphone", "laptop", "bot", "binary", "braces", "git-branch", "bug", "wrench", "hammer", "cog", "calculator", "sigma", "pi", "chart-bar", "chart-line", "chart-pie", "trending-up", "coins", "banknote", "wallet", "briefcase", "scale", "gavel", "heart-pulse", "stethoscope", "pill", "syringe", "activity", "apple", "utensils", "chef-hat", "coffee", "wine", "languages", "message-circle", "messages-square", "users", "baby", "dumbbell", "bike", "footprints", "tent", "plane", "car", "ship", "rocket", "satellite", "telescope", "orbit", "star", "sparkles", "zap", "gem", "crown", "bookmark", "flag", "calendar", "clock", "hourglass", "lamp", "house", "bird", "fish", "cat", "dog", "paw-print", "shell", "list-music", "square-function", "building", "train-front"];
+const FEATURED: readonly string[] = [
+  "layers",
+  "book-open",
+  "library",
+  "graduation-cap",
+  "brain",
+  "lightbulb",
+  "flask-conical",
+  "atom",
+  "microscope",
+  "dna",
+  "leaf",
+  "sprout",
+  "flower-2",
+  "trees",
+  "tree-pine",
+  "sun",
+  "moon",
+  "cloud-rain",
+  "snowflake",
+  "flame",
+  "droplets",
+  "mountain",
+  "globe",
+  "map",
+  "compass",
+  "landmark",
+  "scroll-text",
+  "pen-tool",
+  "pencil",
+  "palette",
+  "guitar",
+  "piano",
+  "mic",
+  "headphones",
+  "film",
+  "camera",
+  "image",
+  "theater",
+  "gamepad-2",
+  "dices",
+  "puzzle",
+  "trophy",
+  "medal",
+  "target",
+  "swords",
+  "shield",
+  "lock",
+  "key",
+  "code",
+  "terminal",
+  "cpu",
+  "database",
+  "server",
+  "network",
+  "wifi",
+  "smartphone",
+  "laptop",
+  "bot",
+  "binary",
+  "braces",
+  "git-branch",
+  "bug",
+  "wrench",
+  "hammer",
+  "cog",
+  "calculator",
+  "sigma",
+  "pi",
+  "chart-bar",
+  "chart-line",
+  "chart-pie",
+  "trending-up",
+  "coins",
+  "banknote",
+  "wallet",
+  "briefcase",
+  "scale",
+  "gavel",
+  "heart-pulse",
+  "stethoscope",
+  "pill",
+  "syringe",
+  "activity",
+  "apple",
+  "utensils",
+  "chef-hat",
+  "coffee",
+  "wine",
+  "languages",
+  "message-circle",
+  "messages-square",
+  "users",
+  "baby",
+  "dumbbell",
+  "bike",
+  "footprints",
+  "tent",
+  "plane",
+  "car",
+  "ship",
+  "rocket",
+  "satellite",
+  "telescope",
+  "orbit",
+  "star",
+  "sparkles",
+  "zap",
+  "gem",
+  "crown",
+  "bookmark",
+  "flag",
+  "calendar",
+  "clock",
+  "hourglass",
+  "lamp",
+  "house",
+  "bird",
+  "fish",
+  "cat",
+  "dog",
+  "paw-print",
+  "shell",
+  "list-music",
+  "square-function",
+  "building",
+  "train-front",
+];
 
 let loaded: { readonly all: readonly IconEntry[]; readonly byId: ReadonlyMap<string, IconEntry> } | null = null;
 let loading: Promise<void> | null = null;
@@ -47,9 +174,16 @@ let loading: Promise<void> | null = null;
  */
 export function whenIconsLoaded(): Promise<void> {
   loading ??= import("./icon-catalog").then(({ ICON_CATALOG }) => {
-    const all = ICON_CATALOG.map(([id, tags]) => ({ id, label: labelOf(id), keywords: tags.split(" ").filter(Boolean) }));
+    const all = ICON_CATALOG.map(([id, tags]) => ({
+      id,
+      label: labelOf(id),
+      keywords: tags.split(" ").filter(Boolean),
+    }));
     const featured = new Set(FEATURED);
-    const ordered = [...FEATURED.flatMap((id) => all.filter((i) => i.id === id)), ...all.filter((i) => !featured.has(i.id))];
+    const ordered = [
+      ...FEATURED.flatMap((id) => all.filter((i) => i.id === id)),
+      ...all.filter((i) => !featured.has(i.id)),
+    ];
     loaded = { all: ordered, byId: new Map(ordered.map((i) => [i.id, i])) };
   });
   return loading;
@@ -63,7 +197,12 @@ export const icons = (): readonly IconEntry[] => loaded?.all ?? [];
 export const NO_ICON = "none";
 
 /** Names an earlier catalogue used that Lucide has since renamed. */
-const RENAMED: Readonly<Record<string, string>> = { music: "eighth-notes", "function-square": "square-function", "building-2": "building", train: "train-front" };
+const RENAMED: Readonly<Record<string, string>> = {
+  music: "eighth-notes",
+  "function-square": "square-function",
+  "building-2": "building",
+  train: "train-front",
+};
 
 /** The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have); before the catalogue is loaded, any name of a catalogue name's shape. */
 export function iconOf(stored: string | null | undefined): string | null {
@@ -113,14 +252,29 @@ export function styleOf(space: { readonly icon: string | null; readonly colour: 
  * keyword match, and an exact id before both. Ties keep the catalogue's order.
  */
 export function searchIcons(query: string): readonly IconEntry[] {
-  const words = query.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const words = query
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .filter(Boolean);
   if (words.length === 0) return icons();
   const scored: { entry: IconEntry; score: number; order: number }[] = [];
   icons().forEach((entry, order) => {
-    const name = entry.label.toLowerCase().split(/[\s-]+/).concat(entry.id.split("-"));
+    const name = entry.label
+      .toLowerCase()
+      .split(/[\s-]+/)
+      .concat(entry.id.split("-"));
     let score = 0;
     for (const w of words) {
-      const best = entry.id === w ? 4 : name.some((n) => n.startsWith(w)) ? 3 : entry.label.toLowerCase().includes(w) ? 2 : entry.keywords.some((k) => k.startsWith(w)) ? 1 : 0;
+      const best =
+        entry.id === w
+          ? 4
+          : name.some((n) => n.startsWith(w))
+            ? 3
+            : entry.label.toLowerCase().includes(w)
+              ? 2
+              : entry.keywords.some((k) => k.startsWith(w))
+                ? 1
+                : 0;
       if (best === 0) return;
       score += best;
     }
@@ -129,7 +283,40 @@ export function searchIcons(query: string): readonly IconEntry[] {
   return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((s) => s.entry);
 }
 
-const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "who", "about", "into", "from", "that", "this", "are", "you", "your", "want", "learn", "learning", "basics", "introduction", "intro", "guide", "understand", "understanding", "study", "know", "need", "can", "get", "use", "using"]);
+const STOP = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "how",
+  "what",
+  "why",
+  "who",
+  "about",
+  "into",
+  "from",
+  "that",
+  "this",
+  "are",
+  "you",
+  "your",
+  "want",
+  "learn",
+  "learning",
+  "basics",
+  "introduction",
+  "intro",
+  "guide",
+  "understand",
+  "understanding",
+  "study",
+  "know",
+  "need",
+  "can",
+  "get",
+  "use",
+  "using",
+]);
 
 /** Picks the icons that might suit some words; only `iconShortlist()` makes one, so it never picks from a catalogue not yet loaded. */
 export type IconShortlist = (text: string, limit?: number) => readonly string[];
@@ -144,7 +331,15 @@ export type IconShortlist = (text: string, limit?: number) => readonly string[];
 export async function iconShortlist(): Promise<IconShortlist> {
   const all = await whenIconsLoaded().then(icons, () => []);
   return (text, limit = 40) => {
-    const words = [...new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)))];
+    const words = [
+      ...new Set(
+        text
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 3 && !STOP.has(w))
+          .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)),
+      ),
+    ];
     if (words.length === 0) return [];
     const scored: { id: string; score: number }[] = [];
     for (const icon of all) {
@@ -159,7 +354,10 @@ export async function iconShortlist(): Promise<IconShortlist> {
       }
       if (score > 0) scored.push({ id: icon.id, score });
     }
-    return scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit).map((s) => s.id);
+    return scored
+      .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+      .slice(0, limit)
+      .map((s) => s.id);
   };
 }
 

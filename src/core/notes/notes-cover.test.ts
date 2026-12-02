@@ -18,7 +18,9 @@ describe("which steps cover the notes", () => {
   it("covers a practice question, Explain it and the questions of I already know this", () => {
     expect(coverOf("idea", session({ kind: "practice", ask: ask("q1") }), null)).toBe("practice:q1");
     expect(coverOf("idea", session({ kind: "explain", ask: ask("q2") }), null)).toBe("explain:q2");
-    expect(coverOf("idea", session({ kind: "know", index: 1, of: 3, ask: ask("q3"), result: null, missed: null }), null)).toBe("know1:q3");
+    expect(
+      coverOf("idea", session({ kind: "know", index: 1, of: 3, ask: ask("q3"), result: null, missed: null }), null),
+    ).toBe("know1:q3");
   });
 
   it("gives each question its own key, so showing the notes holds for that question only", () => {
@@ -29,12 +31,16 @@ describe("which steps cover the notes", () => {
 
   it("covers a question still being fetched, so the notes are never on screen as it arrives", () => {
     expect(coverOf("idea", session({ kind: "practice", ask: null }), null)).toBe("practice");
-    expect(coverOf("idea", session({ kind: "know", index: 0, of: 3, ask: null, result: null, missed: null }), null)).toBe("know0");
+    expect(
+      coverOf("idea", session({ kind: "know", index: 0, of: 3, ask: null, result: null, missed: null }), null),
+    ).toBe("know0");
   });
 
   it("does not cover an answered question, or a finished run", () => {
     expect(coverOf("idea", session({ kind: "practice", ask: ask("q1", "answered") }), null)).toBeNull();
-    expect(coverOf("idea", session({ kind: "know", index: 2, of: 3, ask: null, result: "passed", missed: null }), null)).toBeNull();
+    expect(
+      coverOf("idea", session({ kind: "know", index: 2, of: 3, ask: null, result: "passed", missed: null }), null),
+    ).toBeNull();
   });
 
   it("does not cover the head, lesson cards (a card's tap included), reading, or the stop", () => {
@@ -50,7 +56,8 @@ describe("which steps cover the notes", () => {
     expect(coverOf("sitting", session({ kind: "explain", ask: ask("q2") }), sitting("lesson"))).toBe("explain:q2");
     expect(coverOf("sitting", session(steps.card), sitting("lesson"))).toBeNull();
     // A left-over question of the idea session is not the sitting's.
-    for (const kind of ["planning", "overview", "reteach", "everything", "close"]) expect(coverOf("sitting", session({ kind: "practice", ask: ask("q1") }), sitting(kind))).toBeNull();
+    for (const kind of ["planning", "overview", "reteach", "everything", "close"])
+      expect(coverOf("sitting", session({ kind: "practice", ask: ask("q1") }), sitting(kind))).toBeNull();
   });
 
   it("covers nothing on the Space page or any other page, whatever the session was left at", () => {

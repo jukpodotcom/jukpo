@@ -14,12 +14,18 @@ import { ideaIn } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { TutorContext } from "./prompt";
 
-export async function readContext(space: Pick<SpaceHandle, "state" | "lesson" | "readNote">, idea: IdeaId): Promise<TutorContext | null> {
+export async function readContext(
+  space: Pick<SpaceHandle, "state" | "lesson" | "readNote">,
+  idea: IdeaId,
+): Promise<TutorContext | null> {
   const state = await space.state();
   const view = ideaIn(state, idea);
   if (!view) return null;
   // A lesson or note that cannot be read is left out of what the tutor is told: it answers from what it has.
-  const [lesson, note] = await Promise.all([space.lesson(idea).catch(() => null), space.readNote({ idea }).catch(() => null)]);
+  const [lesson, note] = await Promise.all([
+    space.lesson(idea).catch(() => null),
+    space.readNote({ idea }).catch(() => null),
+  ]);
   const body = note ? bodyOf(note.text) : "";
   return {
     space: { title: state.title, kind: state.kind },
