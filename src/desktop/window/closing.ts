@@ -1,15 +1,11 @@
 /**
- * What happens when a window is closed: the renderer is asked to save what was
- * typed, the close waits (a bounded time) for its answer, then waits for the
- * writes already begun (the window's size) to land, then the window goes. A
- * window nobody can ask still waits for those writes, so quitting never drops them.
- * If the close was part of quitting the app (Cmd+Q, "Quit"), the quit is asked
- * for again once the window is gone: Electron treats a prevented close as a
- * cancelled quit, and on macOS closing the last window does not quit by itself,
- * so without this the app would stay running with no window.
+ * What happens when a window is closed: the renderer is asked to save, the close waits (a bounded time) for its answer
+ * and for writes already begun, then the window goes. A window nobody can ask still waits for those writes, so quitting
+ * never drops them.
  *
- * Pure of Electron (everything it does is a `Host` call) so the logic is tested
- * without a window.
+ * If the close was part of quitting the app, the quit is asked for again once the window is gone: Electron treats a
+ * prevented close as a cancelled quit. Pure of Electron (everything is a `Host` call), so it is tested without a
+ * window.
  */
 
 /** The longest the window waits for the renderer to save before it closes anyway. */

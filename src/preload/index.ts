@@ -1,12 +1,7 @@
 /**
- * The preload: the ONE object the renderer gets, `window.jukpo`, which is the
- * platform port itself: the two file roots, `machine`, the models, the shell and the updates are
- * carried over IPC to the desktop adapter; the clock and random bytes are the
- * renderer's own. A reply's text comes back as `models:text` events tied to a
- * request id, which `complete` turns into its `onText`.
- * Built from the bridge's table of sections (`expose`), so it exposes exactly
- * what the table lists. The renderer has no Node and no ipcRenderer; it can only call what
- * the port names.
+ * The preload: the ONE object the renderer gets, `window.jukpo`, which is the platform port itself. Built from the
+ * bridge's table of sections (`expose`), so it exposes exactly what the table lists. The renderer has no Node and no
+ * ipcRenderer; it can only call what the port names. The clock and random bytes are the renderer's own.
  */
 import { contextBridge, ipcRenderer } from "electron";
 import {
@@ -24,10 +19,9 @@ import { isObject } from "../core/record/schema";
 import type { CompleteRequest, Completion, ModelStatus, Port } from "../core/port";
 
 /**
- * One section of the port, carried over IPC: each method in the bridge's table for it becomes a call on its channel,
- * and nothing else does. Its calls come typed as the port's, its streams as they cross. The overload's promise is the
- * one thing taken on trust: that the main process answers each channel as the port says, which its handler (serve.ts,
- * checked against the same table) does.
+ * One section of the port, carried over IPC: each method in the bridge's table becomes a call on its channel, and
+ * nothing else does. The one thing taken on trust is that the main process answers each channel as the port says, which
+ * its handler (serve.ts, checked against the same table) does.
  */
 function expose<S extends Section>(section: S): { calls: Calls<S>; streams: Streams<S> };
 function expose(section: Section): { calls: object; streams: object } {

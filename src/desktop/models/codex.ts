@@ -1,33 +1,20 @@
 /**
- * ChatGPT through the person's own Codex CLI, so a ChatGPT plan can teach.
- * Jukpo never handles an OpenAI credential: `codex` keeps the sign-in. Each
- * call runs `codex app-server` (its JSON-RPC server) in an empty folder of
- * Jukpo's own; a reply opens a thread whose instructions are Jukpo's system
- * prompt behind a rule to answer in text alone (they replace Codex's own),
- * read-only, approvals set to never, not saved as a session.
+ * ChatGPT through the person's own Codex CLI, so a ChatGPT plan can teach. Jukpo never handles an OpenAI credential:
+ * `codex` keeps the sign-in. Each call runs `codex app-server` (JSON-RPC) in an empty folder of Jukpo's own; a reply
+ * opens a thread whose instructions are Jukpo's system prompt behind a rule to answer in text alone, read-only,
+ * approvals set to never, not saved as a session.
  *
- * What keeps it to text, and what does not. The server starts with web search
- * off and the shell and unified-exec tools, multi-agent, apps, plugins, hooks,
- * memories, skill search and skill dependency installs, image generation and
- * image viewing disabled, and every MCP server in the person's config turned
- * off by name (`codex mcp list --json` names them, `-c
- * mcp_servers.<name>.enabled=false` disables each; checked against a scratch
- * CODEX_HOME, since `mcp_servers={}` removes nothing). Its working folder is
- * empty, so no project instructions are found. Not turned off, because no
- * setting for it was found: skills the person installed (their text can still
- * be read by the model) and their personal instructions file. The read-only
- * sandbox would still let a command read files, so what finally keeps the
- * model to text is the rule it is given. Needs a deliberate live test: that a
- * configured MCP server really is not started and that no tool call happens. Should the server ask for
- * an approval anyway, it is cancelled; any other request from it is answered
- * "method not found". The server still writes its own state to Codex's home.
+ * What keeps it to text, and what does not: the server starts with web search, the shell tools, multi-agent, apps,
+ * plugins, hooks, memories, skills search and installs, and image tools disabled, and every MCP server in the person's
+ * config turned off by name (`mcp_servers={}` removes nothing). Not turned off, because no setting was found: skills
+ * the person installed and their personal instructions file. The read-only sandbox would still let a command read
+ * files, so what finally keeps the model to text is the rule it is given. Needs a live test that a configured MCP
+ * server is not started and no tool call happens. An approval the server asks for is cancelled; any other request is
+ * answered "method not found".
  *
- * Hides: the app-server's calls and their order, how the sign-in, the plan,
- * the plan's limits (`account/rateLimits/read`: each limit's used percent,
- * window length and reset time, as the server reports them) and the models are read, and that Codex has a thinking
- * effort apart from the model: a model offered at several efforts is several entries here,
- * `<model>@<effort>` named "<Name> (<Level>)" with the level in `thinking`, and
- * which efforts it offers as which levels; `stream` splits the id again.
+ * Hides: the app-server's calls and their order, how the sign-in, plan, plan limits and models are read, and that Codex
+ * has a thinking effort apart from the model: a model offered at several efforts is several entries here,
+ * `<model>@<effort>` named "<Name> (<Level>)"; `stream` splits the id again.
  */
 import { isObject } from "../../core/record/schema";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
@@ -77,18 +64,14 @@ export const SERVER_ARGS: readonly string[] = [
 ];
 
 /**
- * The `-c` that turns one configured MCP server off (`mcp_servers={}` would not: tables are merged, so it removes
- * nothing).
+ * The `-c` that turns one configured MCP server off (`mcp_servers={}` would not: tables merge, so it removes nothing).
  */
 export const disableMcp = (name: string): string[] => [
   "-c",
   `mcp_servers.${/^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`,
 ];
 
-/**
- * The thinking levels offered, by the effort Codex calls each. An effort not here ("ultra", "minimal", "none") is not
- * offered.
- */
+/** The thinking levels offered, by the effort Codex calls each. An effort not here is not offered. */
 const LEVELS: readonly (readonly [string, string])[] = [
   ["low", "Low"],
   ["medium", "Medium"],
@@ -102,10 +85,8 @@ const obj = (x: unknown): Json => (isObject(x) ? x : {});
 const text = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
 
 /**
- * What a server notification that is not the answer says the model is doing: reasoning (its items, summaries and
- * deltas) is thinking; any other item starting, finishing or reporting progress, or a plan or token count, is working;
- * null otherwise. An agent message's own deltas are the answer (or its commentary, which `stream` keeps out of it), not
- * activity.
+ * What a server notification that is not the answer says the model is doing: reasoning is thinking; any other item or a
+ * plan or token count is working; null otherwise. An agent message's own deltas are the answer, not activity.
  */
 export function activityOf(method: string, params: unknown): Activity | null {
   if (method.startsWith("item/reasoning/")) return "thinking";
@@ -153,10 +134,8 @@ export function splitModel(id: string): { model: string; effort: string | null }
 }
 
 /**
- * The limits an `account/rateLimits/read` answer reports: each bucket's primary and secondary window (the used percent,
- * the window's length in minutes, the reset time in Unix seconds). The buckets by limit id are read when the server
- * gives them, else the single one; a bucket other than Codex's own is named by its `limitName`. Null when it reports no
- * window.
+ * The limits an `account/rateLimits/read` answer reports: each bucket's primary and secondary window; null when it
+ * reports none.
  */
 export function usageOf(answer: unknown): UsageWindow[] | null {
   const byId = obj(answer)["rateLimitsByLimitId"];
@@ -187,8 +166,8 @@ export function usageOf(answer: unknown): UsageWindow[] | null {
 }
 
 /**
- * The whole of an `account/rateLimits/read` answer as a reading: its plan type, its windows (`usageOf`), and the facts
- * it reports beside them: the credits (unlimited, a balance, or none) and how many limit resets are available.
+ * An `account/rateLimits/read` answer as a reading: its plan type, its windows (`usageOf`), the credits and the resets
+ * available.
  */
 export function readingOf(answer: unknown): PlanReading {
   const a = obj(answer);
@@ -248,8 +227,8 @@ export function tokensOf(usage: unknown): Tokens {
 
 export function createCodex(env: Environment): Provider {
   /**
-   * The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read, it
-   * throws: nothing runs with servers on.
+   * The server's arguments: the fixed ones, and every configured MCP server disabled. Throws if the list cannot be
+   * read: nothing runs with servers on.
    */
   async function serverArgs(codex: string, folder: string, signal: AbortSignal): Promise<string[]> {
     // Fail closed: if the servers cannot be listed they cannot be turned off, so nothing runs.
@@ -275,8 +254,7 @@ export function createCodex(env: Environment): Provider {
     const proc = await env.launcher.start(codex, await serverArgs(codex, folder, signal), folder);
     const stop = killOnAbort(proc, signal);
     const rpc = new RpcPeer(proc, "Codex");
-    // An approval is cancelled, as the person dismissing the prompt would (which ends the turn); anything else was
-    // never offered.
+    // An approval is cancelled, as the person dismissing the prompt would; anything else was never offered.
     rpc.onRequest = (method) => {
       if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval")
         return { decision: "cancel" };
@@ -339,8 +317,8 @@ export function createCodex(env: Environment): Provider {
       return withServer(signal, async (rpc) => {
         let finish: (outcome: Fault | null) => void = () => undefined;
         const finished = new Promise<Fault | null>((resolve) => (finish = resolve));
-        // This server is Jukpo's own and runs one login, so any completion is this one's (it can arrive before the
-        // start's answer is read).
+        // This server runs one login, so any completion is this one's (it can arrive before the start's answer is
+        // read).
         rpc.onNotification = (method, params) => {
           const p = obj(params);
           if (method !== "account/login/completed") return;
@@ -389,8 +367,7 @@ export function createCodex(env: Environment): Provider {
         let finish: (outcome: Fault | null) => void = () => undefined;
         const ended = new Promise<Fault | null>((resolve) => (finish = resolve));
         let turn: unknown;
-        // Items that are not the answer: an agent message's commentary ("let me look at...") and anything that is not
-        // an agent message.
+        // Items that are not the answer: an agent message's commentary, and anything that is not an agent message.
         const notAnswer = new Set<unknown>();
         let tokens: Tokens = NO_TOKENS;
         rpc.onNotification = (method, params) => {

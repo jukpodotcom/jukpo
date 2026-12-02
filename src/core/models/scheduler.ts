@@ -1,37 +1,18 @@
 /**
- * The scheduler: which model calls start now and which wait. model-work.ts hands
- * it every call once the model is chosen; nothing else starts a call.
+ * The scheduler: which model calls start now and which wait. model-work.ts hands it every call once the model is
+ * chosen; nothing else starts a call.
  *
- * Owns:
- * - how many calls run at once (the learner's `callsAtOnce`), and at most
- *   `CALLS_PER_PROVIDER` on one provider;
- * - the learner's slot: work prepared ahead starts only if, once it runs, a
- *   slot is still free, and a place on its provider, so the next thing the
- *   learner asks for never waits behind it (at two calls at once, prepared-ahead
- *   work runs only alone);
- * - Prepare ahead off: work prepared ahead does not start (what runs finishes);
- * - the waiting line's order: asked for before prepared ahead; then nearest to
- *   where the learner is (`Work.distance`, read at each turn); then the oldest
- *   (a reserved job keeps its place between its calls, `reserve`).
+ * Owns: how many calls run at once (the learner's `callsAtOnce`, and at most `CALLS_PER_PROVIDER` on one provider);
+ * the learner's slot (work prepared ahead starts only if a slot and a place on its provider are still free after it,
+ * so the next thing the learner asks for never waits behind it); and the waiting line's order: asked for before
+ * prepared ahead, then nearest the learner (`Work.distance`, read at each turn), then oldest (`reserve` keeps a job's
+ * place between its calls).
  *
- * Never: a running call is never stopped here, whatever arrives or changes. A
- * call ends when its reply does, or when its owner stops it.
+ * A running call is never stopped here, whatever arrives or changes. Callers may rely on: a call's `result` settles
+ * once, with its reply or its error; `stop()` is safe at any moment and rejects with `STOPPED`.
  *
- * Hides: the queue (only what waits is told: `waiting`), the running set, the
- * reservations, and when a turn is taken (on every change: a call asked for,
- * ended or stopped, a reservation made or released, `refresh`).
- *
- * A caller may rely on: a call's `result` settles once, with its reply or its
- * error; a call that started runs to its end unless its owner stops it;
- * `stop()` is safe at any moment and rejects with `STOPPED`.
- *
- * Design it twice
- * ---------------
- * Chosen: two kinds (asked for, prepared ahead), each fixed by the work's owner,
- * and a distance that only orders the line. Rejected: one numeric rank per call,
- * read live, with "the learner's" as rank zero frozen once asked. It keeps two
- * decisions (who asked, where the learner is) in one number, and the lines on
- * its scale (who may pause whom, whose work yields) were only there for pausing.
+ * Design it twice: one numeric rank per call was rejected, because it merges two decisions (who asked, where the
+ * learner is) into one number.
  */
 import type { Completion, ProviderId } from "../port";
 import { ModelError } from "./model-error";

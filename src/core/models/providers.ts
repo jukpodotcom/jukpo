@@ -1,28 +1,16 @@
 /**
- * What Settings says about each model provider beyond its state: what it is
- * called, what it is, how to install and sign in to it on this computer, and
- * how its state reads. Pure.
+ * What Settings says about each model provider beyond its state: its name, how to install and sign in to it on this
+ * computer, and how its state reads. Pure.
  *
- * Responsible for the words and the facts a learner needs to get a provider
- * working, in one place: its name (the main process's messages use it too),
- * the vendor's install command for each family of operating system, the
- * install guide (which the main process opens by provider, never by an address
- * the renderer names, and names when a CLI is not installed), what the sign-in
- * button says, and the numbered steps for someone who has never used a terminal.
- *
- * Hides: how a state becomes a line (an off provider reads Off whatever was
- * last learned of it), and which steps apply to which state and system. The
- * list of providers and their order are the core's (`PROVIDER_IDS`); a provider
- * with no entry here still gets a row, named by its id.
+ * Hides: the vendor's install command for each family of operating system, the install guide (the main process opens
+ * it by provider, never by an address the renderer names), and which steps apply to which state and system. The list
+ * of providers and their order are the core's (`PROVIDER_IDS`).
  */
 import type { PlanId, Platform, ProviderId, ProviderStatus } from "../port";
 
 interface ProviderGuide {
   readonly name: string;
-  /**
-   * Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for an address that may
-   * be anyone's server.
-   */
+  /** Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for any server. */
   readonly maker?: string;
   readonly about: string;
   /** One quiet line under `about` for a provider whose behaviour the learner should know before turning it on. */
@@ -30,8 +18,7 @@ interface ProviderGuide {
 }
 
 /**
- * For a plan, reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn
- * when that fails, and the sign-in button's words.
+ * For a plan reached through the person's own CLI: its name, how to install it, where to turn, and the sign-in words.
  */
 interface CliGuide {
   readonly name: string;
@@ -98,9 +85,7 @@ export const GUIDES: {
   },
 };
 
-/**
- * Whose models a provider's are, where a menu or a settings row says so: "Anthropic"; null when it has none to name.
- */
+/** Whose models a provider's are, where a menu or row says so: "Anthropic"; null when it has none to name. */
 export const providerMaker = (id: ProviderId): string | null => GUIDES[id]?.maker ?? null;
 
 /** A provider's name: "Claude". */
@@ -170,10 +155,7 @@ const TERMINAL: Record<Platform, string> = {
 export const installCommand = (install: { unix: string; windows: string }, platform: Platform): string =>
   platform === "windows" ? install.windows : install.unix;
 
-/**
- * The numbered steps under an open plan's advice, for someone who has never used a terminal. Empty when there is
- * nothing to do.
- */
+/** The numbered steps under an open plan's advice, for someone who has never used a terminal. */
 export function connectSteps(status: ProviderStatus, platform: Platform): Step[] {
   const cli = GUIDES[status.id]?.cli;
   if (!cli || !status.enabled) return [];
@@ -202,8 +184,8 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
 }
 
 /**
- * What `setProvider("openai", …)` takes from the two fields: both in one change, so an address change cannot forget a
- * key saved for the old one. An empty key field keeps the stored key.
+ * What `setProvider("openai", …)` takes from the two fields: one change, so a new address cannot forget a key saved for
+ * the old one.
  */
 export function openaiChange(baseUrl: string, key: string): { baseUrl: string; apiKey?: string } {
   const apiKey = key.trim();

@@ -1,50 +1,27 @@
 /**
- * The desktop adapter's files: the port's `RecordFiles` and `DeviceFiles` over
- * node:fs, each rooted at one folder. This folder owns the two folders on disk:
- * where they are and how the record is moved (places.ts), the device folder's
- * settings.json and its one writer (settings.ts), and their files (this module).
+ * The port's `RecordFiles` and `DeviceFiles` over node:fs, each rooted at one folder. Next to it: where the folders are
+ * and how the record is moved (places.ts), and the device folder's settings.json (settings.ts).
  *
- * Hides: absolute paths, symlinks, atomic replacement, the check behind a
- * conditional write, and the mapping of "not there" to the port's quiet answers.
+ * Hides: absolute paths, symlinks, atomic replacement, the check behind a conditional write, and the mapping of "not
+ * there" to the port's quiet answers.
  *
  * What a caller may rely on:
- * - A path names the file it spells, so every rule on the spelling (the
- *   visible names, `.tmp`, the erasure rule) is a rule on the file: lexical
- *   escapes (`..`, absolute paths) are refused, and so is any path that goes
- *   through a symlink below the root, wherever the link leads, in every
- *   operation (ESCAPE). The root itself and the folders above it may be links.
- *   Nothing outside the root is touched. The record's files take only a path
- *   spelt as a record path (the core's record-path.ts: no "\", ".", ".." or
- *   empty name), refusing any other (UNSAFE), so the erasure rule and the file
- *   system read one name alike on every platform.
- * - Links below the root are not part of either folder, even one that leads
- *   elsewhere inside it: `list` does not show them, and naming one is
- *   refused. (Hidden rather than failing a listing, so one stray link from a
- *   sync cannot make the whole record unreadable.)
- * - A file system that ignores case reads one name in any case, so `.tmp` is
- *   reserved in every case; the erasure rule compares its names likewise.
- * - Not defended against: a change between the check and the operation, and a
- *   hard link (it is a file of the folder like any other); the home folder is
- *   the user's own.
- * - Failures carry a code and the caller's relative path, never an absolute
- *   path (those would cross the bridge into the renderer): "EACCES: readText a/b".
- * - `appendText` is the one write that is not atomic: it adds to the end
- *   and flushes, so a crash leaves at most a torn last line, which the next
- *   append starts after.
- * - Writes go through `.tmp/` under the root, so `list("")` never shows a
- *   half-written file. A conditional write ("absent") puts the file in place
- *   with a hard link, which fails if the name is taken, so it cannot replace
- *   a file that arrived in between; where links are not possible (some sync
- *   or removable file systems) it checks and renames, leaving a window of
- *   milliseconds. A write that expects a `FileVersion` checks the size, the modified time and the content hash just
- * before the rename.
- * - `.tmp` is reserved: the port cannot name it, and `clearTemp` empties it at
- *   start-up (a crash can leave files there).
- * - The record's one removal is `eraseSpace`, by the rule in the core's
- *   erase.ts: a marker first, then that Space's folder, nothing else. Writes
- *   under `erased/` are refused (DENIED), and so are writes into a Space's
- *   folder once its marker is there (ERASED), so a Space erased elsewhere is
- *   never made again here.
+ * - A path names the file it spells: `..`, absolute paths and any path through a symlink below the root are refused
+ *   (ESCAPE) in every operation, and nothing outside the root is touched. The record's files take only a record path
+ *   (record-path.ts), so the erasure rule and the file system read one name alike on every platform (UNSAFE).
+ * - Links below the root are hidden from `list` rather than failing it, so one stray link from a sync cannot make the
+ *   record unreadable; naming one is refused.
+ * - `.tmp` is reserved in every case (a file system may ignore case); `clearTemp` empties it at start-up.
+ * - Not defended against: a change between the check and the operation, and a hard link.
+ * - Failures carry a code and the caller's relative path, never an absolute one, which would cross the bridge into the
+ *   renderer: "EACCES: readText a/b".
+ * - `appendText` is the one write that is not atomic: a crash leaves at most a torn last line, which the next append
+ *   starts after.
+ * - Other writes go through `.tmp/`, so `list("")` never shows a half-written file. A write that expects "absent" uses
+ *   a hard link, so it cannot replace a file that arrived in between (without links it checks and renames); one that
+ *   expects a `FileVersion` checks size, modified time and content hash just before the rename.
+ * - The record's one removal is `eraseSpace`, by the core's erase.ts rule. Writes under `erased/` are refused (DENIED),
+ *   and so are writes into an erased Space's folder (ERASED).
  */
 import { link, mkdir, open, readdir, readFile, lstat, rename, rm, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
@@ -75,8 +52,7 @@ const isMissing = (e: unknown) => codeOf(e) === "ENOENT" || codeOf(e) === "ENOTD
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /**
- * Whether a root-relative path is under the folder's own `.tmp`: its first name is `.tmp`, in any case. The one rule
- * for what the port cannot name, `list` does not show, and a record move neither copies nor checks.
+ * Whether a root-relative path is under the folder's own `.tmp`: the one rule for what the port cannot name or list.
  */
 export const isReserved = (rel: string): boolean => (rel.split(sep)[0] ?? "").toLowerCase() === TEMP;
 
@@ -112,9 +88,8 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
   }
 
   /**
-   * Refuses `path` if any segment of `rel` below the root is a symlink (a junction on
-   * Windows), checked from the root down; the first missing segment ends the check,
-   * since what is made below it is made here, as real folders.
+   * Refuses `path` if any segment of `rel` below the root is a symlink (a junction on Windows), checked from the root
+   * down.
    */
   async function refuseLinks(op: string, path: string, rel: string): Promise<void> {
     let probe = base;
@@ -139,8 +114,8 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
   }
 
   /**
-   * Writes `text` to a temporary file in `.tmp/` (never a link), flushed, and hands its path to `place`; the temporary
-   * file is gone afterwards.
+   * Writes `text` to a temporary file in `.tmp/` (never a link), flushed, and hands its path to `place`; it is gone
+   * afterwards.
    */
   async function viaTemp<T>(
     op: string,
@@ -237,8 +212,7 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
           const names = (await readdir(dir)).filter(
             (name) => !(dir === base && (isReserved(name) || (visible && !visible.has(name)))),
           );
-          // What a link is, by lstat, the test the other operations refuse by (readdir's type would also call a
-          // Windows placeholder, such as OneDrive's, a link). A link is not shown, nor an entry gone since readdir.
+          // Judged by lstat, as the other operations do (readdir's type would call a Windows placeholder a link).
           const entries = await Promise.all(
             names.map(async (name) => ({ name, s: await lstat(join(dir, name)).catch(() => null) })),
           );
@@ -263,10 +237,7 @@ export function createRecordFiles(root: string): RecordFiles {
     <T>(op: string, read: (path: string) => Promise<T>) =>
     (path: string): Promise<T> =>
       isRecordPath(path) ? read(path) : Promise.reject(new FilesError("UNSAFE", op, path));
-  /**
-   * Refuses a write the erasure rule forbids: one not spelt as a record path, any under `erased/`, and any into the
-   * folder of a Space with a marker.
-   */
+  /** Refuses a write the erasure rule forbids: not a record path, under `erased/`, or into an erased Space's folder. */
   const allowWrite = async (op: string, path: string) => {
     const g = writeGuard(path);
     if (g?.kind === "marker") throw new FilesError("DENIED", op, path);
@@ -324,10 +295,8 @@ export function createRecordFiles(root: string): RecordFiles {
 }
 
 /**
- * The device folder's files, with the plain operations. `visible`, when given,
- * lists the only top-level names the port can see or touch (the device folder
- * holds Chromium's own files and the adapter's secrets, which a renderer must
- * not reach); anything else is refused as DENIED.
+ * The device folder's files. `visible`, when given, lists the only top-level names the port can see or touch (the
+ * folder holds Chromium's files and the adapter's secrets, which a renderer must not reach); others are DENIED.
  */
 export function createDeviceFiles(root: string, options: { visible?: readonly string[] } = {}): DeviceFiles {
   const { base, files, resolveInside, guard, viaTemp } = createRoot(
@@ -351,9 +320,7 @@ export function createDeviceFiles(root: string, options: { visible?: readonly st
 }
 
 /**
- * Files that refuse everything, with a code and a message that never carries a
- * path: what the record root is when the record must not be opened (see
- * places.ts), so the core fails to open instead of starting an empty record.
+ * Files that refuse everything, with a message that never carries a path: the record root when it must not be opened.
  */
 export function refusingRecordFiles(code: string, message: string): RecordFiles {
   const refuse = () => Promise.reject(new Error(`${code}: ${message}`));

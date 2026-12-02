@@ -1,21 +1,12 @@
 /**
- * Finding a provider's CLI, and the folders its child processes need on their
- * PATH. A desktop launch can have a shorter PATH than a terminal, so the PATH
- * is searched first, in order, and then the folders the CLI's own installers
- * use, in order (then, off Windows, /opt/homebrew/bin and /usr/local/bin, and
- * the bins of nvm, fnm, volta and bun); the first regular (and, off Windows,
- * executable) file wins. Pure over its arguments and the folders it is given,
- * so a test gives it folders of its own.
+ * Finding a provider's CLI, and the folders its child processes need on their PATH. A desktop launch can have a shorter
+ * PATH than a terminal, so the PATH is searched first, then the folders the CLI's own installers and common Node
+ * version managers use; the first regular (off Windows, executable) file wins. Pure over its arguments, so a test gives
+ * it folders of its own.
  *
- * Hides: the names and the usual folders per CLI and per platform. On Windows
- * `.exe` is found first, then npm's `.cmd` shim in the same folder; the
- * launcher (not this module) turns a shim into `node <script>`, so no shell
- * is ever used.
- *
- * `childPath` is what a child's PATH should be: the CLI's own folder first
- * (npm-installed CLIs are `#!/usr/bin/env node` scripts that need `node`
- * beside them or on the PATH), then the PATH it had, then the usual Node
- * folders.
+ * Hides: the names and usual folders per CLI and platform. On Windows `.exe` is found before npm's `.cmd` shim; the
+ * launcher turns a shim into `node <script>`, so no shell is ever used. `childPath` puts the CLI's own folder first,
+ * because npm-installed CLIs are `#!/usr/bin/env node` scripts that need `node` beside them or on the PATH.
  */
 import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { posix, win32 } from "node:path";

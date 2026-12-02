@@ -1,21 +1,15 @@
 /**
- * Model settings: the learner's choices of which model answers what, as the core reads and changes them. The tiers'
- * models are the port's (read here, changed there with the other provider settings); what the learner changed about
- * each task on this device (another tier, a model of its own, instructions of their own) is kept here, in the device
- * folder's task settings file (task-settings.ts). Settings › Model reads and changes them, the status bar reads what
- * they point at, and asking a model (models.ts) sends each call as they say.
+ * Model settings: the learner's choices of which model answers what. The tiers' models are the port's; what the
+ * learner changed about each task on this device is kept here, in the task settings file (task-settings.ts).
  *
- * Owns: the task settings file and the one change to it at a time; the rules a change must keep (a task, tier or
- * provider that exists; instructions kept as `cleanInstructions` says; a task that follows another's instructions has
- * none of its own); which providers are in use, so only theirs is read for usage; and a changed task's run of refused
- * replies: a refusal of a task the learner changed says what was changed may be why, and from the second in a row
- * `onCustomFailing`'s listeners hear of it.
+ * Owns: the one change to that file at a time, the rules a change must keep, and a changed task's run of refused
+ * replies: from the second in a row `onCustomFailing`'s listeners hear of it.
  *
- * Hides: that the file is read again for every call and every change (another window may have changed it), that a
- * change of any task's settings starts every run of refusals afresh, and the words that point at the setting.
+ * Hides: that the file is read again for every call (another window may have changed it), and that any change starts
+ * every run of refusals afresh.
  *
- * A caller may rely on: every operation rejects only with a `ModelError` (INVALID for a change the rules refuse);
- * changes are applied in the order they were asked for, each to the file as it is then.
+ * Callers may rely on: every operation rejects only with a `ModelError` (INVALID for a change the rules refuse), and
+ * changes apply in the order asked, each to the file as it is then.
  */
 import type { DeviceFiles, ModelsPort, ProviderId, ProviderUsage, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
@@ -33,48 +27,35 @@ import {
 } from "./task-settings";
 
 export interface ModelSettings {
-  /**
-   * The tiers' models, as the port keeps them (the core reads them: whether a model is chosen at all, the providers in
-   * use). The other model settings are the port's, read and changed there.
-   */
+  /** The tiers' models, as the port keeps them; the other model settings are the port's, read and changed there. */
   tiers(): Promise<Tiers>;
   /** What the learner changed about each task on this device. */
   taskSettings(): Promise<TaskSettings>;
   /**
-   * Moves a task to another tier or a model of its own; null puts it back on its own tier. Rejects with INVALID for a
-   * task, tier or provider that does not exist.
+   * Moves a task to another tier or a model of its own; null puts it back. INVALID for a task, tier or provider that
+   * does not exist.
    */
   setTaskModel(task: TaskId, model: TaskModel | null): Promise<void>;
   /**
-   * Replaces a task's instructions (kept as `cleanInstructions` says); null, blank or the default text puts the default
-   * back. A task that follows another's instructions has none of its own: INVALID.
+   * Replaces a task's instructions; null, blank or the default text puts the default back. INVALID for a task that
+   * follows another's.
    */
   setTaskInstructions(task: TaskId, instructions: string | null): Promise<void>;
-  /**
-   * One task back to its tier and its default instructions, in one write, so it is never half reset (a task that
-   * follows another's instructions keeps that task's). INVALID for a task that does not exist.
-   */
+  /** One task back to its tier and default instructions, in one write so it is never half reset. */
   resetTask(task: TaskId): Promise<void>;
   /** Every task back to its tier and its default instructions. */
   resetTasks(): Promise<void>;
   /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
   onCustomFailing(listener: (task: TaskId) => void): () => void;
-  /**
-   * What each provider in use reports about its plan's usage (never estimated; the port reads it without a prompt);
-   * `refresh` is read again now.
-   */
+  /** What each provider in use reports about its plan's usage (never estimated); `refresh` reads it again now. */
   usage(refresh?: ProviderId): Promise<ProviderUsage[]>;
 }
 
-/**
- * `ModelSettings`, and the one thing asking a model needs of them: a reply judged against the task as it was sent. Only
- * models.ts holds this.
- */
+/** `ModelSettings`, and the one thing asking a model needs of them: a reply judged against the task as it was sent. */
 export interface JudgingSettings extends ModelSettings {
   /**
-   * What the task's checks made of a reply (`AskOptions.read`), judged by the task settings `sent` it was sent with: a
-   * value is returned (and the task's run of refusals ends); a `Refusal` is thrown as INVALID with its reason, saying
-   * what was changed about the task may be why if the learner changed it.
+   * What the task's checks made of a reply (`AskOptions.read`), judged by the settings `sent` it was sent with: a value
+   * is returned; a `Refusal` is thrown as INVALID, saying what was changed about the task may be why.
    */
   judge<T>(task: TaskId, sent: TaskSettings, outcome: T | Refusal): T;
 }
@@ -90,10 +71,7 @@ const mayBeWhy = (setting: TaskSetting): string =>
       ? `This task's instructions were changed in ${CUSTOMIZE_BY_TASK}, which may be why.`
       : `This task was moved to another model in ${CUSTOMIZE_BY_TASK}, which may be why.`;
 
-/**
- * What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing
- * was.
- */
+/** What was changed about `task` as it is sent (its model, and its instructions), or null if nothing was. */
 function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting | null {
   const model = s[task]?.model;
   const instructions = s[tasks.instructionsTask(task)]?.instructions;
@@ -113,10 +91,7 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
   return PROVIDER_IDS.filter((p) => used.has(p));
 }
 
-/**
- * `tasks` is the task table. `files` is the device folder, where `tasks.json` is kept; without it (tests), the task
- * settings live only as long as this object.
- */
+/** `files` is the device folder; without it (tests), the task settings live only as long as this object. */
 export function createModelSettings(port: ModelsPort, tasks: TaskTable, files: DeviceFiles | null): JudgingSettings {
   let held: TaskSettings = {};
   let writing: Promise<unknown> = Promise.resolve();
