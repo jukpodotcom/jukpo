@@ -185,7 +185,7 @@ describe("what the learner's own too big and too small come to", () => {
       expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
         offer: { kind: "mergeIdea", idea: third.i, into: second.i },
       });
-      await w.space.outline.setBuildsOn(third.i, only.i);
+      await w.space.outline.buildOn(third.i, only.i);
       expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
         offer: { kind: "mergeIdea", idea: third.i, into: only.i },
       });

@@ -86,7 +86,7 @@ export function createAnswering(
   screen: Screen,
   asks: Asking,
   deps: AnsweringDeps,
-): StudyAnswer & { redraw(attempt: EventId, reading: boolean | null): Promise<void> } {
+): StudyAnswer & { redraw(attempt: EventId): Promise<void> } {
   const { setAsk, askOf } = asks;
 
   /** The answer about to be given to the question on screen, taken now. */
@@ -220,32 +220,38 @@ export function createAnswering(
   };
 
   /**
-   * The answer on screen drawn again from the record, if it is still `attempt`; `reading` says whether the grader is
-   * still on it (`null`: as the screen has it, which a redraw that raced a later one must not undo).
+   * The answer on screen drawn again from the record, if it is still `attempt`; `stillReading` says whether the grader
+   * is still on it.
    */
-  const redraw = async (attempt: EventId, reading: boolean | null): Promise<void> => {
-    const t = screen.turns.here();
-    const lt = screen.lookTurns.here();
-    const w = screen.work;
-    const r = await screen.read();
-    if (!r) return;
-    // The grade counts toward the misses in a row whatever is on screen, but only in the session still open.
-    if (w && screen.work === w) tallyLate(w, r.view, attempt);
-    const again = (ask: Ask): Ask => {
-      if (ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return ask;
-      const fb = feedbackOf(r.view, ask, attempt);
-      return {
-        ...ask,
-        typed: fb.typed,
-        pending: fb.pending,
-        reading: (reading ?? ask.reading) && fb.pending,
-        summary: fb.summary,
-        word: fb.word,
+  const drawAgain =
+    (stillReading: (ask: Ask) => boolean) =>
+    async (attempt: EventId): Promise<void> => {
+      const t = screen.turns.here();
+      const lt = screen.lookTurns.here();
+      const w = screen.work;
+      const r = await screen.read();
+      if (!r) return;
+      // The grade counts toward the misses in a row whatever is on screen, but only in the session still open.
+      if (w && screen.work === w) tallyLate(w, r.view, attempt);
+      const again = (ask: Ask): Ask => {
+        if (ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return ask;
+        const fb = feedbackOf(r.view, ask, attempt);
+        return {
+          ...ask,
+          typed: fb.typed,
+          pending: fb.pending,
+          reading: stillReading(ask) && fb.pending,
+          summary: fb.summary,
+          word: fb.word,
+        };
       };
+      setAsk(t, again, "step");
+      setAsk(lt, again, "look");
     };
-    setAsk(t, again, "step");
-    setAsk(lt, again, "look");
-  };
+  /** Redrawn once the grader is done with `attempt`. */
+  const redrawGraded = drawAgain(() => false);
+  /** Redrawn with the grader's progress as the screen has it, which a redraw that raced a later one must not undo. */
+  const redraw = drawAgain((ask) => ask.reading);
 
   return {
     redraw,
@@ -293,7 +299,7 @@ export function createAnswering(
             void deps.grading
               .answered(on.space, done.attempt)
               .then(async (graded) => {
-                await redraw(done.attempt, false);
+                await redrawGraded(done.attempt);
                 // No model could read the reason: the pick stands.
                 if (!graded) on.w.round.graded(done.attempt, result.right);
                 // The answer is written; a grade that cannot be drawn in now is drawn at the next read.
@@ -393,7 +399,7 @@ export function createAnswering(
                       : a,
                   on.where,
                 );
-              else await redraw(done.attempt, false);
+              else await redrawGraded(done.attempt);
               // The answer is written; a grade that cannot be drawn in now is drawn at the next read.
             })
             .catch(() => undefined);
@@ -462,7 +468,7 @@ export function createAnswering(
         if (!on) return;
         await screen.requireSpace().evidence.dispute(on, point);
         screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
-        void redraw(on, null).catch(() => undefined);
+        void redraw(on).catch(() => undefined);
         deps.settle();
       }),
   };

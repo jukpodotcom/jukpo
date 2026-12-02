@@ -36,7 +36,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
       limits: { check: 90_000, reply: 180_000 },
     });
     try {
-      await adapter.providers(true);
+      await adapter.checkProviders();
       await adapter.setTier("standard", { provider: "claude", model: "sonnet" });
       await adapter.setTier("fast", { provider: "claude", model: "haiku" });
       const port: Port = {

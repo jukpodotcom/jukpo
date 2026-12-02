@@ -131,7 +131,7 @@ describe("the providers", () => {
     const [antigravity, claude, codex, openai] = states.map((standing) => scripted({ status: async () => standing }));
     const models = adapter({ antigravity, claude, codex, openai });
     await models.setProvider("openai", { enabled: true });
-    const list = await models.providers(true);
+    const list = await models.checkProviders();
     expect(list.map((p) => p.state)).toEqual(["not-installed", "available", "signed-out", "error"]);
     expect(list[1]).toMatchObject({
       models: [
@@ -149,7 +149,7 @@ describe("the providers", () => {
       "error",
     ]); // kept
     // all at once: every enabled provider is asked before any has answered.
-    const pending = adapter(all(slow)).providers(true);
+    const pending = adapter(all(slow)).checkProviders();
     await vi.waitFor(() => expect(checking).toBe(4));
     letGo();
     await pending;
@@ -159,7 +159,7 @@ describe("the providers", () => {
     const p = scripted();
     const models = adapter(all(p));
     await models.setProvider("codex", { enabled: false });
-    const list = await models.providers(true);
+    const list = await models.checkProviders();
     expect(list.find((x) => x.id === "codex")).toMatchObject({ enabled: false, state: "off", models: [] });
     expect(p.statuses).toBe(2);
   });
@@ -167,7 +167,7 @@ describe("the providers", () => {
   it("two checks at once are one", async () => {
     const p = scripted();
     const models = adapter(all(p));
-    await Promise.all([models.providers(true), models.providers(true)]);
+    await Promise.all([models.checkProviders(), models.checkProviders()]);
     expect(p.statuses).toBe(3);
   });
 
@@ -184,9 +184,9 @@ describe("the providers", () => {
     });
     const models = adapter(all(slow));
     await models.setProvider("codex", { enabled: false });
-    const first = models.providers(true); // began with Codex off, and is held at the gate
+    const first = models.checkProviders(); // began with Codex off, and is held at the gate
     await models.setProvider("codex", { enabled: true });
-    const joined = models.providers(true); // joins the first, then asks again for Codex
+    const joined = models.checkProviders(); // joins the first, then asks again for Codex
     open();
     const list = await joined;
     await first;
@@ -202,10 +202,10 @@ describe("the providers", () => {
     });
     const models = adapter({ ...all(scripted()), openai });
     await models.setProvider("openai", { enabled: true });
-    const first = models.providers(true); // asks the old address, held at the gate
+    const first = models.checkProviders(); // asks the old address, held at the gate
     await vi.waitFor(() => expect(asked).toBe(1));
     await models.setProvider("openai", { baseUrl: "https://example.com/v1" });
-    const after = models.providers(true); // joins the first, whose answer no longer holds
+    const after = models.checkProviders(); // joins the first, whose answer no longer holds
     open();
     await first;
     expect((await after).find((p) => p.id === "openai")?.models.map((m) => m.id)).toEqual(["new"]);
@@ -217,7 +217,7 @@ describe("the providers", () => {
         new Promise<Standing>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
     });
     const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { check: 50 } });
-    const list = await models.providers(true);
+    const list = await models.checkProviders();
     expect(list.find((p) => p.id === "claude")).toMatchObject({
       state: "error",
       detail: "Claude did not answer within 50 ms.",
@@ -267,7 +267,7 @@ describe("the providers", () => {
         },
       }),
     });
-    expect((await models.providers(true)).find((p) => p.id === "codex")).toMatchObject({
+    expect((await models.checkProviders()).find((p) => p.id === "codex")).toMatchObject({
       state: "error",
       detail: "Codex did not answer.",
     });
@@ -287,7 +287,7 @@ describe("setProvider", () => {
       baseUrl: "http://localhost:11434/v1/",
       apiKey: "sk-very-secret",
     });
-    const list = await models.providers(true);
+    const list = await models.checkProviders();
     expect(list.find((p) => p.id === "openai")).toMatchObject({
       enabled: true,
       baseUrl: "http://localhost:11434/v1",
@@ -333,7 +333,7 @@ describe("setProvider", () => {
 
   it("forgets what it had found about that provider", async () => {
     const models = adapter(all(scripted()));
-    await models.providers(true);
+    await models.checkProviders();
     await models.setProvider("openai", { enabled: true });
     expect((await models.providers()).find((p) => p.id === "openai")?.state).toBe("checking");
     expect((await models.providers()).find((p) => p.id === "claude")?.state).toBe("available");
@@ -749,7 +749,7 @@ describe("a reply", () => {
       },
     });
     const models = adapter({ ...all(scripted()), codex: out });
-    await models.providers(true);
+    await models.checkProviders();
     await expect(models.complete(request("codex", "m"), () => undefined).result).rejects.toThrow(/^SIGNED_OUT/);
     expect((await models.providers()).find((p) => p.id === "codex")?.state).toBe("signed-out");
   });
@@ -803,7 +803,7 @@ describe("a reply", () => {
         }),
     });
     const models = adapter({ ...all(scripted()), claude: waits });
-    const checking = models.providers(true);
+    const checking = models.checkProviders();
     await asked;
     await models.shutdown();
     const aborted = signals[0]?.aborted;
@@ -847,7 +847,7 @@ describe("a reply", () => {
       await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(
         /^STOPPED: Jukpo is closing\.$/,
       );
-      await expect(models.providers(true)).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+      await expect(models.checkProviders()).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
       await expect(models.signIn("claude")).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
       await models.usage(["claude"], "claude").catch(() => undefined);
       expect(asked).toEqual([]);
@@ -886,7 +886,7 @@ describe("with the real providers' wiring", () => {
       version: "1",
       env: { PATH: `${bin}${delimiter}${dirname(process.execPath)}` },
     });
-    const list = await models.providers(true);
+    const list = await models.checkProviders();
     expect(list.find((p) => p.id === "claude")).toMatchObject({ state: "available", account: "a@b.c · pro" });
     expect(list.find((p) => p.id === "codex")?.state).toBe("not-installed");
     expect(list.find((p) => p.id === "antigravity")?.state).toBe("not-installed");
@@ -1026,7 +1026,7 @@ describe("plan usage", () => {
       status: async () => ({ state: "signed-out", models: [], account: null, detail: null }),
     });
     const models = adapter({ claude: signedOut }, { epoch: () => 7 });
-    await models.providers(true);
+    await models.checkProviders();
     expect((await models.usage(["claude"])).find((u) => u.id === "claude")).toMatchObject({ windows: null, at: null });
     expect(signedOut.reads).toBe(0);
   });
