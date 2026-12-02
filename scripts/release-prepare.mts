@@ -14,7 +14,10 @@ import { insertSection, lastRelease, mergedSince, parseVersion, section, type Me
 const run = (cmd: string, args: string[]) =>
   execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
-/** Tags are fetched first: a clone that lacks them would take every pull request as new. Fails if they cannot be fetched. */
+/**
+ * Tags are fetched first: a clone that lacks them would take every pull request as new. Fails if they cannot be
+ * fetched.
+ */
 function lastTag(): { name: string; time: string } | null {
   try {
     run("git", ["fetch", "--tags", "--quiet", "origin"]);
@@ -26,10 +29,9 @@ function lastTag(): { name: string; time: string } | null {
 }
 
 function setVersion(file: string, version: string): void {
-  const json = JSON.parse(readFileSync(file, "utf8")) as {
-    version?: string;
-    packages?: Record<string, { version?: string }>;
-  };
+  const json: { version?: string; packages?: Record<string, { version?: string }> } = JSON.parse(
+    readFileSync(file, "utf8"),
+  );
   json.version = version;
   if (json.packages?.[""]) json.packages[""].version = version;
   writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
@@ -38,7 +40,7 @@ function setVersion(file: string, version: string): void {
 function main(): void {
   const version = parseVersion(process.argv[2] ?? "");
   const tag = lastTag();
-  const prs = JSON.parse(
+  const prs: MergedPr[] = JSON.parse(
     run("gh", [
       "pr",
       "list",
@@ -51,7 +53,7 @@ function main(): void {
       "--json",
       "number,title,mergedAt",
     ]),
-  ) as MergedPr[];
+  );
   const merged = mergedSince(prs, tag?.time ?? null);
 
   setVersion("package.json", version);
@@ -68,10 +70,12 @@ function main(): void {
   );
 
   console.log(
-    `Version ${version}; ${merged.length} merged pull request${merged.length === 1 ? "" : "s"} since ${tag?.name ?? "the beginning"}.`,
+    `Version ${version}; ${merged.length} merged pull request` +
+      `${merged.length === 1 ? "" : "s"} since ${tag?.name ?? "the beginning"}.`,
   );
   console.log(
-    "Review CHANGELOG.md, commit the two changes, merge, then tag (see CONTRIBUTING.md, Releasing). Nothing was tagged or pushed.",
+    "Review CHANGELOG.md, commit the two changes, merge, then tag (see " +
+      "CONTRIBUTING.md, Releasing). Nothing was tagged or pushed.",
   );
 }
 

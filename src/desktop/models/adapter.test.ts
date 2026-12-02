@@ -20,7 +20,8 @@ import type { Job, Provider, Standing } from "./provider";
 
 let root: string;
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-adapter-"))); // the real place: a temp folder may be reached through a link or a short name
+  // the real place: a temp folder may be reached through a link or a short name
+  root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-adapter-")));
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -67,9 +68,10 @@ function adapter(providers: Partial<Record<ProviderId, Provider>>, extra: Partia
 const all = (p: Provider): Record<ProviderId, Provider> => ({ antigravity: p, claude: p, codex: p, openai: p });
 
 /**
- * Time-based behaviour (idle and total limits, the delay before a thought is sent) is run on the fake clock, so what a test says
- * about "60 ms of silence" is exact and nothing races a real timer. A call reads its settings from disk (real) before its provider
- * starts, so a provider calls `begin()` when it has set its timers; `onFakeClock` waits for that and then lets the clock run.
+ * Time-based behaviour (idle and total limits, the delay before a thought is sent) is run on the fake clock, so what a
+ * test says about "60 ms of silence" is exact and nothing races a real timer. A call reads its settings from disk
+ * (real) before its provider starts, so a provider calls `begin()` when it has set its timers; `onFakeClock` waits for
+ * that and then lets the clock run.
  */
 let begun: Promise<void> = Promise.resolve();
 let begin: () => void = () => undefined;
@@ -170,7 +172,8 @@ describe("the providers", () => {
   });
 
   it("a provider switched on while a check is under way is checked too, not left reading Checking…", async () => {
-    // Every check waits at a gate the test opens: what is under way when Codex is switched on is the test's to say, not the clock's.
+    // Every check waits at a gate the test opens: what is under way when Codex is switched on is the test's to say, not
+    // the clock's.
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));
     const slow = scripted({
@@ -222,34 +225,38 @@ describe("the providers", () => {
     expect(list.find((p) => p.id === "codex")?.state).toBe("available");
   });
 
-  it("a reply silent for the idle time is stopped, and each piece of text starts the wait again; the total still ends a slow one", async () => {
-    const hangAfter = (pieces: number, every: number) =>
-      scripted({
-        stream: (_job, onText, signal) =>
-          new Promise<void>((_, reject) => {
-            signal.addEventListener("abort", () => reject(signal.reason));
-            begin();
-            for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
-          }),
-      });
-    vi.useFakeTimers();
-    const request = {
-      model: { provider: "claude" as const, model: "m1" },
-      system: "s",
-      messages: [{ role: "user" as const, content: "u" }],
-      task: "t",
-    };
-    const silent = adapter(all(hangAfter(0, 1)), { limits: { idle: 60 } });
-    await silent.setTier("standard", { provider: "claude", model: "m1" });
-    await expect(onFakeClock(silent.complete(request, () => undefined).result)).rejects.toThrow(
-      "TIMEOUT: The model said nothing for 60 ms.",
-    );
-    // Pieces every 40 ms keep a 60 ms idle limit alive past it; only the 150 ms total ends it.
-    const steady = adapter(all(hangAfter(20, 40)), { limits: { idle: 60, reply: 150 } });
-    await steady.setTier("standard", { provider: "claude", model: "m1" });
-    await expect(onFakeClock(steady.complete(request, () => undefined).result)).rejects.toThrow(/took longer than/);
-    vi.useRealTimers();
-  });
+  it(
+    "a reply silent for the idle time is stopped, and each piece of text starts " +
+      "the wait again; the total still ends a slow one",
+    async () => {
+      const hangAfter = (pieces: number, every: number) =>
+        scripted({
+          stream: (_job, onText, signal) =>
+            new Promise<void>((_, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason));
+              begin();
+              for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
+            }),
+        });
+      vi.useFakeTimers();
+      const request = {
+        model: { provider: "claude" as const, model: "m1" },
+        system: "s",
+        messages: [{ role: "user" as const, content: "u" }],
+        task: "t",
+      };
+      const silent = adapter(all(hangAfter(0, 1)), { limits: { idle: 60 } });
+      await silent.setTier("standard", { provider: "claude", model: "m1" });
+      await expect(onFakeClock(silent.complete(request, () => undefined).result)).rejects.toThrow(
+        "TIMEOUT: The model said nothing for 60 ms.",
+      );
+      // Pieces every 40 ms keep a 60 ms idle limit alive past it; only the 150 ms total ends it.
+      const steady = adapter(all(hangAfter(20, 40)), { limits: { idle: 60, reply: 150 } });
+      await steady.setTier("standard", { provider: "claude", model: "m1" });
+      await expect(onFakeClock(steady.complete(request, () => undefined).result)).rejects.toThrow(/took longer than/);
+      vi.useRealTimers();
+    },
+  );
 
   it("an unexpected throw is an error without its message (which could hold a path)", async () => {
     const models = adapter({
@@ -362,7 +369,8 @@ describe("signIn", () => {
     const models = adapter({ ...all(scripted()), claude });
     const first = models.signIn("claude");
     const second = models.signIn("claude");
-    await vi.waitFor(() => expect(claudeStarts).toBe(1)); // a second call joins the one under way: it never starts another
+    // a second call joins the one under way: it never starts another
+    await vi.waitFor(() => expect(claudeStarts).toBe(1));
     finish();
     await Promise.all([first, second]);
     const third = models.signIn("claude"); // after the end, a new one
@@ -436,38 +444,46 @@ describe("a reply", () => {
     ]);
   });
 
-  it("goes to the model it names, whatever the tiers say; with its provider off it is OFF, and an unknown provider is INVALID", async () => {
-    const models = adapter(all(scripted()));
-    expect(await models.complete(request("claude", "haiku"), () => undefined).result).toBe("Hello");
-    await models.setProvider("claude", { enabled: false });
-    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow(
-      "OFF: Claude is turned off.",
-    );
-    await expect(models.complete(request("nobody" as ProviderId, "m"), () => undefined).result).rejects.toThrow(
-      /^INVALID/,
-    );
-  });
+  it(
+    "goes to the model it names, whatever the tiers say; with its provider off " +
+      "it is OFF, and an unknown provider is INVALID",
+    async () => {
+      const models = adapter(all(scripted()));
+      expect(await models.complete(request("claude", "haiku"), () => undefined).result).toBe("Hello");
+      await models.setProvider("claude", { enabled: false });
+      await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow(
+        "OFF: Claude is turned off.",
+      );
+      await expect(models.complete(request("nobody" as ProviderId, "m"), () => undefined).result).rejects.toThrow(
+        /^INVALID/,
+      );
+    },
+  );
 
-  it("stop ends the provider's call (its signal aborts) and the reply rejects with STOPPED; after the end it does nothing", async () => {
-    const p = scripted({
-      stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) =>
-        new Promise<void>((_, reject) => {
-          onText("A");
-          signal.addEventListener("abort", () => reject(signal.reason));
-          begin();
-        }),
-    });
-    const models = adapter({ ...all(scripted()), claude: p });
-    const reply = models.complete(request("claude", "haiku"), () => undefined);
-    await begun;
-    reply.stop();
-    await expect(reply.result).rejects.toThrow("STOPPED: Stopped.");
-    const done = adapter(all(scripted()));
-    const finished = done.complete(request("claude", "haiku"), () => undefined);
-    await finished.result;
-    finished.stop();
-    expect(await finished.result).toBe("Hello");
-  });
+  it(
+    "stop ends the provider's call (its signal aborts) and the reply rejects " +
+      "with STOPPED; after the end it does nothing",
+    async () => {
+      const p = scripted({
+        stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) =>
+          new Promise<void>((_, reject) => {
+            onText("A");
+            signal.addEventListener("abort", () => reject(signal.reason));
+            begin();
+          }),
+      });
+      const models = adapter({ ...all(scripted()), claude: p });
+      const reply = models.complete(request("claude", "haiku"), () => undefined);
+      await begun;
+      reply.stop();
+      await expect(reply.result).rejects.toThrow("STOPPED: Stopped.");
+      const done = adapter(all(scripted()));
+      const finished = done.complete(request("claude", "haiku"), () => undefined);
+      await finished.result;
+      finished.stop();
+      expect(await finished.result).toBe("Hello");
+    },
+  );
 
   it("has one deadline: past it the provider is stopped and the reply is TIMEOUT", async () => {
     const hangs = scripted({
@@ -553,11 +569,15 @@ describe("a reply", () => {
           stream: async (_job, onText, _signal, onActivity) => {
             for (const piece of pieces) onActivity?.("thinking", piece);
             begin();
-            await new Promise((r) => setTimeout(r, 400)); // longer than the delay a thought waits to be sent (on the fake clock)
+            // longer than the delay a thought waits to be sent (on the fake clock)
+            await new Promise((r) => setTimeout(r, 400));
             onText("ok");
           },
         });
-      /** A request for the lesson task; `thoughts` is what the core says of its row (true for the lesson), absent in `{}`. */
+      /**
+       * A request for the lesson task; `thoughts` is what the core says of its row (true for the lesson), absent in
+       * `{}`.
+       */
       const asking = (said: { thoughts?: boolean } = { thoughts: true }) => ({
         ...request("claude", "m"),
         task: "idea.lesson",
@@ -575,22 +595,30 @@ describe("a reply", () => {
         return seen;
       };
 
-      it("is passed on with the status, in one piece for a burst, when the setting is on (the default) and the request allows it", async () => {
-        const seen = await thoughtsOf(adapter(all(aloud("Let me ", "think."))));
-        const said = seen.filter((t) => t !== undefined);
-        expect(said.length).toBeGreaterThan(0);
-        expect(new Set(said)).toEqual(new Set(["Let me think."]));
-      });
+      it(
+        "is passed on with the status, in one piece for a burst, when the setting " +
+          "is on (the default) and the request allows it",
+        async () => {
+          const seen = await thoughtsOf(adapter(all(aloud("Let me ", "think."))));
+          const said = seen.filter((t) => t !== undefined);
+          expect(said.length).toBeGreaterThan(0);
+          expect(new Set(said)).toEqual(new Set(["Let me think."]));
+        },
+      );
 
-      it("is never passed on for a request that does not allow it (the question tasks' never do), whatever task it names", async () => {
-        for (const said of [{ thoughts: false }, {}]) {
-          const seen = await thoughtsOf(adapter(all(aloud("the answer is B"))), said);
-          expect(
-            seen.filter((t) => t !== undefined),
-            JSON.stringify(said),
-          ).toEqual([]);
-        }
-      });
+      it(
+        "is never passed on for a request that does not allow it (the question " +
+          "tasks' never do), whatever task it names",
+        async () => {
+          for (const said of [{ thoughts: false }, {}]) {
+            const seen = await thoughtsOf(adapter(all(aloud("the answer is B"))), said);
+            expect(
+              seen.filter((t) => t !== undefined),
+              JSON.stringify(said),
+            ).toEqual([]);
+          }
+        },
+      );
 
       it("is never passed on once the learner turned it off, and the setting is kept", async () => {
         const models = adapter(all(aloud("hidden")));
@@ -657,7 +685,10 @@ describe("a reply", () => {
       );
       expect(lines).toHaveLength(1);
       expect(lines[0]).toMatch(
-        /^model call task=t tier=- provider=claude model=m1 prompt=26 prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/,
+        new RegExp(
+          "^model call task=t tier=- provider=claude model=m1 prompt=26 prompt-tokens=- cached-tokens=- " +
+            "output-tokens=- first-activity-ms=\\d+ first-text-ms=\\d+ total-ms=\\d+ output=12 outcome=ok$",
+        ),
       );
       expect(lines[0]).not.toMatch(/secret/i);
     });
@@ -784,41 +815,45 @@ describe("a reply", () => {
     });
   });
 
-  it("after shutdown has begun, a reply, a check, a sign-in and a usage reading are refused, and no provider is asked or process started", async () => {
-    const { launcher, spawned } = fakeLauncher();
-    const asked: string[] = [];
-    const spawning = scripted({
-      status: async () => {
-        asked.push("status");
-        await launcher.start("cli", ["status"], "/w");
-        return available(["m"]);
-      },
-      signIn: async () => {
-        asked.push("signIn");
-        await launcher.start("cli", ["login"], "/w");
-      },
-      stream: async (_j, onText) => {
-        asked.push("stream");
-        await launcher.start("cli", ["-p"], "/w");
-        onText("x");
-      },
-      usage: async () => {
-        asked.push("usage");
-        await launcher.start("cli", ["usage"], "/w");
-        return null;
-      },
-    });
-    const models = adapter(all(spawning), { launcher });
-    await models.shutdown();
-    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(
-      /^STOPPED: Jukpo is closing\.$/,
-    );
-    await expect(models.providers(true)).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
-    await expect(models.signIn("claude")).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
-    await models.usage(["claude"], "claude").catch(() => undefined);
-    expect(asked).toEqual([]);
-    expect(spawned).toEqual([]);
-  });
+  it(
+    "after shutdown has begun, a reply, a check, a sign-in and a usage reading " +
+      "are refused, and no provider is asked or process started",
+    async () => {
+      const { launcher, spawned } = fakeLauncher();
+      const asked: string[] = [];
+      const spawning = scripted({
+        status: async () => {
+          asked.push("status");
+          await launcher.start("cli", ["status"], "/w");
+          return available(["m"]);
+        },
+        signIn: async () => {
+          asked.push("signIn");
+          await launcher.start("cli", ["login"], "/w");
+        },
+        stream: async (_j, onText) => {
+          asked.push("stream");
+          await launcher.start("cli", ["-p"], "/w");
+          onText("x");
+        },
+        usage: async () => {
+          asked.push("usage");
+          await launcher.start("cli", ["usage"], "/w");
+          return null;
+        },
+      });
+      const models = adapter(all(spawning), { launcher });
+      await models.shutdown();
+      await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(
+        /^STOPPED: Jukpo is closing\.$/,
+      );
+      await expect(models.providers(true)).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+      await expect(models.signIn("claude")).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+      await models.usage(["claude"], "claude").catch(() => undefined);
+      expect(asked).toEqual([]);
+      expect(spawned).toEqual([]);
+    },
+  );
 
   it("shutdown stops every reply under way and kills every process", async () => {
     const hangs = scripted({
@@ -892,45 +927,52 @@ describe("plan usage", () => {
     task: "t",
   } as const;
 
-  it("is what each provider in use reports, in the providers' order; one with no way to say, off, or not in use is not read", async () => {
-    const claude = counting();
-    const unused = counting();
-    const models = adapter(
-      { antigravity: scripted(), claude, codex: counting({ usage: async () => null }), openai: unused },
-      { epoch: () => 50_000 },
-    );
-    await models.setProvider("openai", { enabled: true });
-    expect(await models.usage(["antigravity", "claude", "codex"])).toEqual([
-      { id: "antigravity", plan: null, windows: null, facts: [], at: null },
-      { id: "claude", plan: "pro", windows: [window], facts: [], at: 50_000 },
-      { id: "codex", plan: null, windows: null, facts: [], at: 50_000 },
-      { id: "openai", plan: null, windows: null, facts: [], at: null },
-    ]);
-    expect(claude.reads).toBe(1);
-    expect(unused.reads).toBe(0);
-  });
+  it(
+    "is what each provider in use reports, in the providers' order; one with no " +
+      "way to say, off, or not in use is not read",
+    async () => {
+      const claude = counting();
+      const unused = counting();
+      const models = adapter(
+        { antigravity: scripted(), claude, codex: counting({ usage: async () => null }), openai: unused },
+        { epoch: () => 50_000 },
+      );
+      await models.setProvider("openai", { enabled: true });
+      expect(await models.usage(["antigravity", "claude", "codex"])).toEqual([
+        { id: "antigravity", plan: null, windows: null, facts: [], at: null },
+        { id: "claude", plan: "pro", windows: [window], facts: [], at: 50_000 },
+        { id: "codex", plan: null, windows: null, facts: [], at: 50_000 },
+        { id: "openai", plan: null, windows: null, facts: [], at: null },
+      ]);
+      expect(claude.reads).toBe(1);
+      expect(unused.reads).toBe(0);
+    },
+  );
 
-  it("is read again when old, or after a reply once the reading is five minutes old, and not at every ask", async () => {
-    let now = 0;
-    const claude = counting();
-    const models = adapter({ claude }, { epoch: () => now });
-    await models.usage(["claude"]);
-    await models.usage(["claude"]);
-    expect(claude.reads).toBe(1);
-    await models.complete(ask, () => undefined).result;
-    now = USAGE_AFTER_REPLY - 1;
-    await models.usage(["claude"]);
-    expect(claude.reads).toBe(1); // a reply, but the reading is recent
-    now = USAGE_AFTER_REPLY + 1;
-    expect((await models.usage(["claude"]))[1]?.at).toBe(now);
-    expect(claude.reads).toBe(2);
-    now += USAGE_AFTER_REPLY + 1;
-    await models.usage(["claude"]);
-    expect(claude.reads).toBe(2); // no reply since
-    now += USAGE_FRESH;
-    await models.usage(["claude"]);
-    expect(claude.reads).toBe(3);
-  });
+  it(
+    "is read again when old, or after a reply once the reading is five minutes " + "old, and not at every ask",
+    async () => {
+      let now = 0;
+      const claude = counting();
+      const models = adapter({ claude }, { epoch: () => now });
+      await models.usage(["claude"]);
+      await models.usage(["claude"]);
+      expect(claude.reads).toBe(1);
+      await models.complete(ask, () => undefined).result;
+      now = USAGE_AFTER_REPLY - 1;
+      await models.usage(["claude"]);
+      expect(claude.reads).toBe(1); // a reply, but the reading is recent
+      now = USAGE_AFTER_REPLY + 1;
+      expect((await models.usage(["claude"]))[1]?.at).toBe(now);
+      expect(claude.reads).toBe(2);
+      now += USAGE_AFTER_REPLY + 1;
+      await models.usage(["claude"]);
+      expect(claude.reads).toBe(2); // no reply since
+      now += USAGE_FRESH;
+      await models.usage(["claude"]);
+      expect(claude.reads).toBe(3);
+    },
+  );
 
   it("Refresh reads at once and is waited for, but never twice within the floor", async () => {
     let now = 0;
@@ -945,36 +987,39 @@ describe("plan usage", () => {
     expect(claude.reads).toBe(2);
   });
 
-  it("a read that fails, or a process that hangs to the deadline, keeps the last good reading and backs off", async () => {
-    let now = 0;
-    let mode: "ok" | "fail" | "hang" = "ok";
-    const claude = counting({
-      usage: async (signal) => {
-        claude.reads++;
-        if (mode === "fail") throw new Fault("FAILED", "no");
-        if (mode === "hang")
-          return new Promise((_r, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
-        return { plan: "pro", windows: [window], facts: [] };
-      },
-    });
-    const models = adapter({ claude }, { epoch: () => now, limits: { check: 50 } });
-    await models.usage(["claude"]);
-    // Old: the read fails. The good reading stands, never "not reported".
-    mode = "fail";
-    now = USAGE_FRESH + 1;
-    await models.usage(["claude"]);
-    expect(claude.reads).toBe(2);
-    expect((await models.usage(["claude"]))[1]).toMatchObject({ windows: [window], at: 0 });
-    // Backing off: still old, but not read again until the pause is over.
-    now += USAGE_BACKOFF - 1;
-    await models.usage(["claude"]);
-    expect(claude.reads).toBe(2);
-    // A process that never answers is ended at the deadline, and counts as a failure too.
-    mode = "hang";
-    now += USAGE_FLOOR;
-    expect((await models.usage(["claude"], "claude"))[1]).toMatchObject({ windows: [window], at: 0 });
-    expect(claude.reads).toBe(3);
-  });
+  it(
+    "a read that fails, or a process that hangs to the deadline, keeps the last " + "good reading and backs off",
+    async () => {
+      let now = 0;
+      let mode: "ok" | "fail" | "hang" = "ok";
+      const claude = counting({
+        usage: async (signal) => {
+          claude.reads++;
+          if (mode === "fail") throw new Fault("FAILED", "no");
+          if (mode === "hang")
+            return new Promise((_r, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+          return { plan: "pro", windows: [window], facts: [] };
+        },
+      });
+      const models = adapter({ claude }, { epoch: () => now, limits: { check: 50 } });
+      await models.usage(["claude"]);
+      // Old: the read fails. The good reading stands, never "not reported".
+      mode = "fail";
+      now = USAGE_FRESH + 1;
+      await models.usage(["claude"]);
+      expect(claude.reads).toBe(2);
+      expect((await models.usage(["claude"]))[1]).toMatchObject({ windows: [window], at: 0 });
+      // Backing off: still old, but not read again until the pause is over.
+      now += USAGE_BACKOFF - 1;
+      await models.usage(["claude"]);
+      expect(claude.reads).toBe(2);
+      // A process that never answers is ended at the deadline, and counts as a failure too.
+      mode = "hang";
+      now += USAGE_FLOOR;
+      expect((await models.usage(["claude"], "claude"))[1]).toMatchObject({ windows: [window], at: 0 });
+      expect(claude.reads).toBe(3);
+    },
+  );
 
   it("does not ask a provider found signed out", async () => {
     const signedOut = counting({

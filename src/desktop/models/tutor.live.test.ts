@@ -23,7 +23,8 @@ const CONTEXT: TutorContext = {
   points: ["Only the keys next to a new node move"],
   lesson: [
     "Suppose a node joins. What moves?",
-    "Nodes and keys sit on a ring; a key belongs to the next node clockwise, so a new node takes keys only from its neighbour.",
+    "Nodes and keys sit on a ring; a key belongs to the next node clockwise, so " +
+      "a new node takes keys only from its neighbour.",
   ],
   note: "# Consistent hashing\n\nA ring. New node takes keys from the one after it.\n",
   highlights: [{ quote: "takes keys only from its neighbour", note: "why only one?" }],

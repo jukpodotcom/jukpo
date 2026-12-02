@@ -36,7 +36,7 @@ export async function readSettings(device: string): Promise<Settings | "damaged"
   try {
     text = await readFile(join(device, SETTINGS), "utf8");
   } catch (e) {
-    const code = (e as { code?: string }).code;
+    const code = typeof e === "object" && e !== null && "code" in e && typeof e.code === "string" ? e.code : undefined;
     if (code === "ENOENT" || code === "ENOTDIR") return {};
     throw Object.assign(new Error(`${code ?? "EIO"}: ${SETTINGS} cannot be read`), { code: code ?? "EIO" });
   }

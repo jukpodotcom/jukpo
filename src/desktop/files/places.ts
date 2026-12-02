@@ -36,8 +36,8 @@
  * synced record); an empty or missing one receives a copy of the current
  * record, made in a hidden sibling, checked file by file against the original,
  * then renamed into place; any other folder gets a `Jukpo/` folder inside it,
- * treated the same way, refused if that `Jukpo/` holds other files. The old record is kept, nothing is merged or deleted.
- * If the move fails (or there is no record yet to move) the current record
+ * treated the same way, refused if that `Jukpo/` holds other files. The old record is kept, nothing is merged or
+ * deleted. If the move fails (or there is no record yet to move) the current record
  * stays in use and `notice` says why, by a code and fixed words, never a place
  * on this computer (the raw error goes to the main process's log); a request
  * that cannot be forgotten (settings.json cannot be written) stays saved for the next start.
@@ -82,22 +82,30 @@ export interface Environment {
   readonly userData: string;
 }
 
-/** An error whose message is a code and words safe to show the renderer: no absolute path. Any other error is told by its code alone. */
+/**
+ * An error whose message is a code and words safe to show the renderer: no absolute path. Any other error is told by
+ * its code alone.
+ */
 class Safe extends Error {}
 
 /** A filesystem error's code ("EACCES"), or EIO when it has none. */
 const codeOf = (e: unknown): string => {
-  const code = (e as { code?: unknown } | null)?.code;
+  const code = typeof e === "object" && e !== null && "code" in e ? e.code : undefined;
   return typeof code === "string" && /^E[A-Z]+$/.test(code) ? code : "EIO";
 };
 
 const DAMAGED: Problem = {
   code: "SETTINGS_DAMAGED",
   message:
-    "settings.json does not parse, or says something unusable about where the record is, so Jukpo does not know where it is; it was left alone. Repair or remove that file in Jukpo's settings folder, then start again",
+    "settings.json does not parse, or says something unusable about where the " +
+    "record is, so Jukpo does not know where it is; it was left alone. Repair " +
+    "or remove that file in Jukpo's settings folder, then start again",
 };
 
-/** `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths, and whose `staging`, if there is one, is a `Staging`: anything else is not a quiet fall back to the default place. */
+/**
+ * `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths, and whose
+ * `staging`, if there is one, is a `Staging`: anything else is not a quiet fall back to the default place.
+ */
 function wellFormed(settings: Settings): boolean {
   const record = settings["record"];
   if (record === undefined) return true;
@@ -130,7 +138,10 @@ function stagingOf(x: unknown): Staging | null {
   return path && typeof id === "string" && COPY_ID.test(id) ? { path, id } : null;
 }
 
-/** Changes the `record` key of settings.json and nothing else; a change that returns the record it was given writes nothing. */
+/**
+ * Changes the `record` key of settings.json and nothing else; a change that returns the record it was given writes
+ * nothing.
+ */
 async function changeRecord(device: string, change: (record: Settings) => Settings): Promise<void> {
   const changed = await changeSettings(device, (settings) => {
     const before = recordOf(settings);
@@ -148,8 +159,9 @@ function defaultRecord({ env, platform, home, userData }: Environment): string {
 
 /**
  * The folders for this start, with the start's recovery done: a pending move carried out (or left, and said why), and
- * what a crash left in each folder's `.tmp` removed. Never rejects: what recovery cannot do is a `problem` or a `notice`,
- * so the window always opens to say it. Leftovers that cannot be removed stay (each write uses a fresh name there).
+ * what a crash left in each folder's `.tmp` removed. Never rejects: what recovery cannot do is a `problem` or a
+ * `notice`, so the window always opens to say it. Leftovers that cannot be removed stay (each write uses a fresh name
+ * there).
  */
 export async function preparePlaces(where: Environment): Promise<Places> {
   const places = await locate(where);
@@ -160,7 +172,9 @@ export async function preparePlaces(where: Environment): Promise<Places> {
     await clearTemp(root).catch((e: unknown) => {
       console.warn("Files a crash left could not be removed:", e);
       notices.push(
-        `${codeOf(e)}: files an earlier crash left in ${root === places.device ? "Jukpo's settings folder" : "the record"} could not be removed; they are left as they are, and the next start tries again`,
+        `${codeOf(e)}: files an earlier crash left in ` +
+          `${root === places.device ? "Jukpo's settings folder" : "the record"} could ` +
+          `not be removed; they are left as they are, and the next start tries again`,
       );
     });
   }
@@ -184,7 +198,10 @@ async function locate(where: Environment): Promise<Places> {
       notice: null,
       problem: {
         code: "SETTINGS_UNREADABLE",
-        message: `${codeOf(e)}: settings.json cannot be read, so Jukpo does not know where the record is; nothing was opened or changed. Let Jukpo read that file in its settings folder, or remove it, then start again`,
+        message:
+          `${codeOf(e)}: settings.json cannot be read, so Jukpo does not know where ` +
+          `the record is; nothing was opened or changed. Let Jukpo read that file in ` +
+          `its settings folder, or remove it, then start again`,
       },
     };
   }
@@ -206,7 +223,10 @@ async function locate(where: Environment): Promise<Places> {
     ));
   if (stuck) console.warn("A crashed move's copy could not be removed:", stuck);
   if (next && stuck) {
-    notice = `The record was not moved yet, and is still where it was: ${codeOf(stuck)}: the copy an earlier move left could not be removed. The next start tries again`;
+    notice =
+      `The record was not moved yet, and is still where it was: ${codeOf(stuck)}: ` +
+      `the copy an earlier move left could not be removed. The next start tries ` +
+      `again`;
   } else if (next) {
     try {
       const target = await moveRecord(device, current, next);
@@ -221,7 +241,10 @@ async function locate(where: Environment): Promise<Places> {
         () => false,
         () => true,
       );
-      notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}${kept ? ". The next start tries again" : ""}`;
+      notice =
+        `The record was not moved, and is still where it was: ` +
+        `${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}` +
+        `${kept ? ". The next start tries again" : ""}`;
     }
   }
 
@@ -234,7 +257,9 @@ async function locate(where: Environment): Promise<Places> {
       problem: {
         code: "RECORD_HOLDS_DEVICE",
         message:
-          "the folder chosen for the record is, or holds, Jukpo's settings folder, so it was not opened. Nothing was changed; choose the record's folder again in settings.json, or remove that file, then start again",
+          "the folder chosen for the record is, or holds, Jukpo's settings folder, so " +
+          "it was not opened. Nothing was changed; choose the record's folder again " +
+          "in settings.json, or remove that file, then start again",
       },
     };
   if (saved) {
@@ -246,7 +271,8 @@ async function locate(where: Environment): Promise<Places> {
         problem: {
           code: "RECORD_MISSING",
           message:
-            "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again",
+            "the folder chosen for the record is missing (is its drive connected?). " +
+            "Nothing was made in its place; connect it and start again",
         },
       };
     // A marker that is there but does not parse is the record's to refuse ("damaged"), in its own words.
@@ -257,7 +283,10 @@ async function locate(where: Environment): Promise<Places> {
         notice,
         problem: {
           code: "NOT_A_RECORD",
-          message: `the folder chosen for the record holds no ${RECORD_MARKER} (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again`,
+          message:
+            `the folder chosen for the record holds no ${RECORD_MARKER} (is it the ` +
+            `right folder, and has it finished syncing?). Nothing was changed; fix that ` +
+            `and start again`,
         },
       };
   }
@@ -289,7 +318,7 @@ async function isEmptyOrMissing(p: string): Promise<boolean> {
   try {
     return (await readdir(p)).length === 0;
   } catch (e) {
-    if ((e as { code?: string }).code === "ENOENT") return true;
+    if (codeOf(e) === "ENOENT") return true;
     throw e;
   }
 }
@@ -297,7 +326,10 @@ const inside = (outer: string, p: string) => {
   const rel = relative(outer, p);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
-/** `p`'s real place, links followed; for a place not there yet, its nearest existing folder's real place with the rest added. */
+/**
+ * `p`'s real place, links followed; for a place not there yet, its nearest existing folder's real place with the rest
+ * added.
+ */
 async function canonical(p: string): Promise<string> {
   try {
     return await realpath(p);
@@ -307,10 +339,16 @@ async function canonical(p: string): Promise<string> {
     return join(await canonical(parent), basename(p));
   }
 }
-/** Whether `record` is `device` or holds it, by real places: then the record's adapter would reach the device folder's hidden files. */
+/**
+ * Whether `record` is `device` or holds it, by real places: then the record's adapter would reach the device folder's
+ * hidden files.
+ */
 const holdsDevice = async (device: string, record: string) => inside(await canonical(record), await canonical(device));
 
-/** Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a copy against its original. */
+/**
+ * Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a
+ * copy against its original.
+ */
 async function signature(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -383,12 +421,18 @@ async function ownStaging({ path, id }: Staging, next: string | null): Promise<b
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  /** EOCCUPIED, EDAMAGED, ENOTHING, ENESTED or EDEVICE; or the filesystem's code (EACCES, …) when a folder cannot be read. */
+  /**
+   * EOCCUPIED, EDAMAGED, ENOTHING, ENESTED or EDEVICE; or the filesystem's code (EACCES, …) when a folder cannot be
+   * read.
+   */
   readonly code: string;
   readonly message: string;
 }
 
-/** What the next start will do with a chosen folder: use the record it holds, copy the current record into it, or refuse. */
+/**
+ * What the next start will do with a chosen folder: use the record it holds, copy the current record into it, or
+ * refuse.
+ */
 export type MovePlan =
   | { readonly kind: "use"; readonly where: string }
   | { readonly kind: "copy"; readonly where: string; readonly intoJukpo: boolean }
@@ -456,7 +500,10 @@ export async function cancelRecordFolderRequest(device: string): Promise<void> {
   await changeRecord(device, without("next"));
 }
 
-/** The folder chosen to be used from the next start, as saved, or null; null too when settings.json cannot be read or does not parse (the start's problem says so). */
+/**
+ * The folder chosen to be used from the next start, as saved, or null; null too when settings.json cannot be read or
+ * does not parse (the start's problem says so).
+ */
 export async function pendingRecordFolder(device: string): Promise<string | null> {
   const settings = await readSettings(device).catch(() => "damaged" as const);
   return settings === "damaged" ? null : absolutePath(recordOf(settings)["next"]);

@@ -32,31 +32,34 @@ describe("JSON-RPC over a child's streams", () => {
     expect(error).toMatchObject({ code: -32000, message: "Authentication required" });
   });
 
-  it("notifications go to onNotification; a request from the peer is answered by onRequest, or 'not offered'", async () => {
-    const { child, rpc } = connect();
-    const notes: unknown[] = [];
-    rpc.onNotification = (method, params) => notes.push([method, params]);
-    rpc.onRequest = (method) => {
-      if (method === "ask") return { ok: true };
-      throw new RpcError(-32601, `${method} is not offered`);
-    };
-    const answers: Record<string, unknown>[] = [];
-    peer(child, (m) => {
-      if (m.method === undefined) answers.push(m as Record<string, unknown>);
-    });
-    child.say({ method: "update", params: { n: 1 } });
-    child.say({ id: "x", method: "ask", params: {} });
-    child.say({ id: 7, method: "terminal/create", params: {} });
-    await vi.waitFor(() => expect(answers).toHaveLength(2));
-    expect(notes).toEqual([["update", { n: 1 }]]);
-    expect(answers).toHaveLength(2);
-    expect(answers).toEqual(
-      expect.arrayContaining([
-        { jsonrpc: "2.0", id: "x", result: { ok: true } },
-        { jsonrpc: "2.0", id: 7, error: { code: -32601, message: "terminal/create is not offered" } },
-      ]),
-    );
-  });
+  it(
+    "notifications go to onNotification; a request from the peer is answered by " + "onRequest, or 'not offered'",
+    async () => {
+      const { child, rpc } = connect();
+      const notes: unknown[] = [];
+      rpc.onNotification = (method, params) => notes.push([method, params]);
+      rpc.onRequest = (method) => {
+        if (method === "ask") return { ok: true };
+        throw new RpcError(-32601, `${method} is not offered`);
+      };
+      const answers: Record<string, unknown>[] = [];
+      peer(child, (m) => {
+        if (m.method === undefined) answers.push(m as Record<string, unknown>);
+      });
+      child.say({ method: "update", params: { n: 1 } });
+      child.say({ id: "x", method: "ask", params: {} });
+      child.say({ id: 7, method: "terminal/create", params: {} });
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      expect(notes).toEqual([["update", { n: 1 }]]);
+      expect(answers).toHaveLength(2);
+      expect(answers).toEqual(
+        expect.arrayContaining([
+          { jsonrpc: "2.0", id: "x", result: { ok: true } },
+          { jsonrpc: "2.0", id: 7, error: { code: -32601, message: "terminal/create is not offered" } },
+        ]),
+      );
+    },
+  );
 
   it("a request settles with the signal's reason when it aborts, and a late answer changes nothing", async () => {
     const { child, rpc } = connect();

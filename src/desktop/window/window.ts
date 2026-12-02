@@ -61,7 +61,8 @@ export async function openWindow({
   const placeable = canPlaceWindows(process.platform, process.env, app.commandLine.getSwitchValue("ozone-platform"));
   const start = startFrom(await memory.readText(WINDOW_FILE).catch(() => null), screens, placeable);
   const win = new BrowserWindow({
-    // "Jukpo's own" (Linux only, chosen in Settings): no system frame; the app's top bar is the drag region and draws the buttons.
+    // "Jukpo's own" (Linux only, chosen in Settings): no system frame; the app's top bar is the drag region and draws
+    // the buttons.
     ...(frame === "own" ? { frame: false } : {}),
     title: "Jukpo",
     width: start.width,
@@ -98,17 +99,15 @@ export async function openWindow({
       ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height }
       : null,
   );
-  for (const event of [
-    "resize",
-    "move",
-    "maximize",
-    "unmaximize",
-    "enter-full-screen",
-    "leave-full-screen",
-    "minimize",
-    "restore",
-  ] as const)
-    win.on(event as "resize", () => watch.changed());
+  const changed = () => watch.changed();
+  win.on("resize", changed);
+  win.on("move", changed);
+  win.on("maximize", changed);
+  win.on("unmaximize", changed);
+  win.on("enter-full-screen", changed);
+  win.on("leave-full-screen", changed);
+  win.on("minimize", changed);
+  win.on("restore", changed);
   win.on("close", () => watch.closing());
   // Before the window goes, the renderer saves what was typed (closing.ts).
   const closing = createClosing({
@@ -128,7 +127,8 @@ export async function openWindow({
   win.setMenuBarVisibility(false);
   // The buttons of a window with no system frame: five fixed operations, from this window's own top frame only.
   const unserveWindow = server.serve("window", { calls: createWindowControls(win, frame) }, own);
-  // Whether the page's selection may be asked about, which the right-click menu reads: one boolean, from the same frame only.
+  // Whether the page's selection may be asked about, which the right-click menu reads: one boolean, from the same frame
+  // only.
   let askable = false;
   const unserveMenu = server.serve("menu", { calls: { askable: async (on) => void (askable = on) } }, own);
   const tellMaximized = () => !win.isDestroyed() && win.webContents.send(MAXIMIZED, win.isMaximized());

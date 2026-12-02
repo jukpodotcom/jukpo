@@ -1,7 +1,7 @@
 /**
- * The live check of teaching: one idea, its lesson and its question bank, written by the cheapest Claude model through the real
- * adapter, into a scratch record that is thrown away. Skipped unless JUKPO_LIVE=teach, because it spends a little of the learner's
- * own plan:
+ * The live check of teaching: one idea, its lesson and its question bank, written by the cheapest Claude model through
+ * the real adapter, into a scratch record that is thrown away. Skipped unless JUKPO_LIVE=teach, because it spends a
+ * little of the learner's own plan:
  *
  *   JUKPO_LIVE=teach npx vitest run src/desktop/models/live-teaching.test.ts
  *
@@ -46,7 +46,9 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
           void taught.result.then(
             (r) =>
               log.push(
-                `bank ${Date.now() - t} ms: ${r.batches.reduce((n, b) => n + b.questions.length, 0)} kept, dropped ${JSON.stringify(r.dropped)}`,
+                `bank ${Date.now() - t} ms: ` +
+                  `${r.batches.reduce((n, b) => n + b.questions.length, 0)} kept, dropped ` +
+                  `${JSON.stringify(r.dropped)}`,
               ),
             (e) => log.push(`bank failed after ${Date.now() - t} ms: ${String(e)}`),
           );
@@ -104,13 +106,19 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
       console.log(`LIVE opener: ${read?.opener.text}\nLIVE card 1: ${read?.cards[0]?.text}`);
       for (const k of state.keyPoints)
         console.log(
-          `LIVE ${k.text.slice(0, 40)}: ${k.bank.length} questions (${k.bank.filter((q) => q.form === "tap").length} tap), ${k.mustHaves.length} must-haves, ${k.wrongs.length} wrongs; types ${[...new Set(k.bank.map((q) => q.type))].join("/")}`,
+          `LIVE ${k.text.slice(0, 40)}: ${k.bank.length} questions (` +
+            `${k.bank.filter((q) => q.form === "tap").length} tap), ` +
+            `${k.mustHaves.length} must-haves, ${k.wrongs.length} wrongs; types ` +
+            `${[...new Set(k.bank.map((q) => q.type))].join("/")}`,
         );
       const sample = state.keyPoints[0]!.bank.filter((q) => q.type !== "recall").slice(0, 3);
-      for (const q of sample)
-        console.log(
-          `LIVE sample ${q.type} ${q.form}: ${q.prompt}${q.form === "tap" ? ` | ${q.options.map((o) => o.text).join(" / ")}` : ` | ref: ${q.form === "typed" ? q.reference : ""}`}`,
-        );
+      for (const q of sample) {
+        const answer =
+          q.form === "tap"
+            ? ` | ${q.options.map((o) => o.text).join(" / ")}`
+            : ` | ref: ${q.form === "typed" ? q.reference : ""}`;
+        console.log(`LIVE sample ${q.type} ${q.form}: ${q.prompt}${answer}`);
+      }
       expect(lessons.lessonState(idea)?.phase).toBe("ready");
     } finally {
       await rm(device, { recursive: true, force: true });

@@ -20,25 +20,30 @@ import {
   type Section,
   type Streams,
 } from "../desktop/bridge";
+import { isObject } from "../core/record/schema";
 import type { CompleteRequest, Completion, ModelStatus, Port } from "../core/port";
 
 /**
  * One section of the port, carried over IPC: each method in the bridge's table for it becomes a call on its channel,
- * and nothing else does. Its calls come typed as the port's, its streams as they cross. The cast is the one thing taken
- * on trust: that the main process answers each channel as the port says, which its handler (serve.ts, checked against
- * the same table) does.
+ * and nothing else does. Its calls come typed as the port's, its streams as they cross. The overload's promise is the
+ * one thing taken on trust: that the main process answers each channel as the port says, which its handler (serve.ts,
+ * checked against the same table) does.
  */
-function expose<S extends Section>(section: S): { calls: Calls<S>; streams: Streams<S> } {
+function expose<S extends Section>(section: S): { calls: Calls<S>; streams: Streams<S> };
+function expose(section: Section): { calls: object; streams: object } {
   const carried = (streamed: boolean) =>
     Object.fromEntries(
       methodsOf(section)
         .filter((m) => m.streamed === streamed)
         .map((m) => [m.name, (...args: unknown[]) => ipcRenderer.invoke(m.channel, ...args)]),
     );
-  return { calls: carried(false) as Calls<S>, streams: carried(true) as Streams<S> };
+  return { calls: carried(false), streams: carried(true) };
 }
 
-/** Listens for one reply event main sends, with the arguments the bridge's table says it carries (anything else is dropped). */
+/**
+ * Listens for one reply event main sends, with the arguments the bridge's table says it carries (anything else is
+ * dropped).
+ */
 function listen<C extends keyof ReplyEvents>(
   channel: C,
   handler: (...args: ReplyEvents[C]) => void,
@@ -54,10 +59,10 @@ function listen<C extends keyof ReplyEvents>(
 const isText = (args: unknown[]): args is ReplyEvents["models:text"] =>
   typeof args[0] === "string" && typeof args[1] === "string";
 const isStatus = (args: unknown[]): args is ReplyEvents["models:status"] => {
-  const s = args[1] as Partial<ModelStatus> | null | undefined;
+  const s = args[1];
   return (
     typeof args[0] === "string" &&
-    !!s &&
+    isObject(s) &&
     (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") &&
     typeof s.seconds === "number"
   );
@@ -70,7 +75,9 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padSt
 
 const models = expose("models");
 
-/** One reply: the request id names it for the events and for `stop`; the listeners live exactly as long as the reply. */
+/**
+ * One reply: the request id names it for the events and for `stop`; the listeners live exactly as long as the reply.
+ */
 function complete(
   request: CompleteRequest,
   onText: (text: string) => void,

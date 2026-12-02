@@ -91,33 +91,36 @@ describe("an OpenAI-compatible API's status", () => {
     expect(seen[0]?.auth).toBeUndefined();
   });
 
-  it("a rejected key is needs-setup, a server's own explanation is an error, and nobody listening is an error", async () => {
-    handler = (_q, res) => {
-      res.writeHead(401);
-      res.end(JSON.stringify({ error: { message: "Incorrect API key provided" } }));
-    };
-    const rejected = await provider().status(live());
-    expect(rejected.state).toBe("needs-setup");
-    expect(rejected.detail).toContain("Incorrect API key provided");
-    expect(rejected.detail).not.toContain("sk-secret");
-    handler = (_q, res) => {
-      res.writeHead(500);
-      res.end("upstream exploded");
-    };
-    expect(await provider().status(live())).toMatchObject({
-      state: "error",
-      detail: expect.stringContaining("HTTP 500: upstream exploded"),
-    });
-    handler = (_q, res) => {
-      res.end("<html>");
-    };
-    expect((await provider().status(live())).state).toBe("error");
-    const port = (server.address() as AddressInfo).port;
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    const down = await provider("k", () => `http://127.0.0.1:${port}/v1`).status(live());
-    expect(down.state).toBe("error");
-    expect(down.detail).toMatch(new RegExp(`^Cannot reach 127\\.0\\.0\\.1:${port} \\(\\w+\\)\\.$`));
-  });
+  it(
+    "a rejected key is needs-setup, a server's own explanation is an error, and " + "nobody listening is an error",
+    async () => {
+      handler = (_q, res) => {
+        res.writeHead(401);
+        res.end(JSON.stringify({ error: { message: "Incorrect API key provided" } }));
+      };
+      const rejected = await provider().status(live());
+      expect(rejected.state).toBe("needs-setup");
+      expect(rejected.detail).toContain("Incorrect API key provided");
+      expect(rejected.detail).not.toContain("sk-secret");
+      handler = (_q, res) => {
+        res.writeHead(500);
+        res.end("upstream exploded");
+      };
+      expect(await provider().status(live())).toMatchObject({
+        state: "error",
+        detail: expect.stringContaining("HTTP 500: upstream exploded"),
+      });
+      handler = (_q, res) => {
+        res.end("<html>");
+      };
+      expect((await provider().status(live())).state).toBe("error");
+      const port = (server.address() as AddressInfo).port;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const down = await provider("k", () => `http://127.0.0.1:${port}/v1`).status(live());
+      expect(down.state).toBe("error");
+      expect(down.detail).toMatch(new RegExp(`^Cannot reach 127\\.0\\.0\\.1:${port} \\(\\w+\\)\\.$`));
+    },
+  );
 
   it("without an address it needs setup", async () => {
     expect((await provider("k", () => "").status(live())).state).toBe("needs-setup");
@@ -247,30 +250,34 @@ describe("an OpenAI-compatible reply", () => {
     expect(pieces).toEqual(["héllo wörld"]);
   });
 
-  it("a line that never ends fails the reply cleanly, and so does a huge model list; an error body is read only so far", async () => {
-    handler = (_q, res) => {
-      res.writeHead(200);
-      res.write(`data: ${"x".repeat(600_000)}`);
-      setTimeout(() => res.end(), 200);
-    };
-    await expect(provider().stream(job(), () => undefined, live())).rejects.toThrow(/FAILED: .*too long/);
-    handler = (_q, res) => {
-      res.writeHead(200);
-      res.end(JSON.stringify({ data: [{ id: "x".repeat(5_000_000) }] }));
-    };
-    expect(await provider().status(live())).toMatchObject({
-      state: "error",
-      detail: expect.stringMatching(/too long/),
-    });
-    handler = (_q, res) => {
-      res.writeHead(500);
-      res.end("e".repeat(5_000_000));
-    };
-    const failed = (await provider()
-      .stream(job(), () => undefined, live())
-      .catch((e: unknown) => e)) as Fault;
-    expect(failed.message.length).toBeLessThan(500);
-  });
+  it(
+    "a line that never ends fails the reply cleanly, and so does a huge model " +
+      "list; an error body is read only so far",
+    async () => {
+      handler = (_q, res) => {
+        res.writeHead(200);
+        res.write(`data: ${"x".repeat(600_000)}`);
+        setTimeout(() => res.end(), 200);
+      };
+      await expect(provider().stream(job(), () => undefined, live())).rejects.toThrow(/FAILED: .*too long/);
+      handler = (_q, res) => {
+        res.writeHead(200);
+        res.end(JSON.stringify({ data: [{ id: "x".repeat(5_000_000) }] }));
+      };
+      expect(await provider().status(live())).toMatchObject({
+        state: "error",
+        detail: expect.stringMatching(/too long/),
+      });
+      handler = (_q, res) => {
+        res.writeHead(500);
+        res.end("e".repeat(5_000_000));
+      };
+      const failed = (await provider()
+        .stream(job(), () => undefined, live())
+        .catch((e: unknown) => e)) as Fault;
+      expect(failed.message.length).toBeLessThan(500);
+    },
+  );
 
   it("a line over the limit fails the reply however it is cut: its end arriving with it changes nothing", async () => {
     // Just over 256 KiB, in two pieces: the second holds both the byte that crosses the limit and the line's end.
@@ -347,23 +354,26 @@ describe("a server or a network error that echoes the key", () => {
     }
   };
 
-  it("an error body that names the key, as a JSON message or plain text, and cut off anywhere, says <key> instead", async () => {
-    for (const body of [
-      JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}` } }),
-      `bad key ${KEY}`,
-      `${"x".repeat(280)} ${KEY}`,
-    ]) {
-      for (const status of [401, 500]) {
-        handler = (_q, res) => {
-          res.writeHead(status);
-          res.end(body);
-        };
-        const said = await failures(provider(KEY));
-        noKey(said);
-        if (!body.startsWith("x")) for (const text of said) expect(text).toContain("<key>");
+  it(
+    "an error body that names the key, as a JSON message or plain text, and cut " + "off anywhere, says <key> instead",
+    async () => {
+      for (const body of [
+        JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}` } }),
+        `bad key ${KEY}`,
+        `${"x".repeat(280)} ${KEY}`,
+      ]) {
+        for (const status of [401, 500]) {
+          handler = (_q, res) => {
+            res.writeHead(status);
+            res.end(body);
+          };
+          const said = await failures(provider(KEY));
+          noKey(said);
+          if (!body.startsWith("x")) for (const text of said) expect(text).toContain("<key>");
+        }
       }
-    }
-  });
+    },
+  );
 
   it("an error in the stream that names the key says <key> instead", async () => {
     handler = (_q, res) => {
@@ -386,31 +396,34 @@ describe("a server or a network error that echoes the key", () => {
 });
 
 describe("an OpenAI-compatible reply that reasons first", () => {
-  it("reports streamed reasoning (under any of its usual names) and tool calls as activity, never as text", async () => {
-    handler = (_q, res) => {
-      sse(
-        res,
-        { choices: [{ delta: { role: "assistant" } }] },
-        { choices: [{ delta: { reasoning_content: "secret" } }] },
-        { choices: [{ delta: { reasoning: "secret" } }] },
-        { choices: [{ delta: { reasoning_details: [{ text: "secret" }] } }] },
-        { choices: [{ delta: { tool_calls: [{ index: 0 }] } }] },
-        delta("Hi"),
-        "[DONE]",
+  it(
+    "reports streamed reasoning (under any of its usual names) and tool calls " + "as activity, never as text",
+    async () => {
+      handler = (_q, res) => {
+        sse(
+          res,
+          { choices: [{ delta: { role: "assistant" } }] },
+          { choices: [{ delta: { reasoning_content: "secret" } }] },
+          { choices: [{ delta: { reasoning: "secret" } }] },
+          { choices: [{ delta: { reasoning_details: [{ text: "secret" }] } }] },
+          { choices: [{ delta: { tool_calls: [{ index: 0 }] } }] },
+          delta("Hi"),
+          "[DONE]",
+        );
+        res.end();
+      };
+      const pieces: string[] = [];
+      const kinds: string[] = [];
+      await provider().stream(
+        job(),
+        (t) => pieces.push(t),
+        live(),
+        (k) => kinds.push(k),
       );
-      res.end();
-    };
-    const pieces: string[] = [];
-    const kinds: string[] = [];
-    await provider().stream(
-      job(),
-      (t) => pieces.push(t),
-      live(),
-      (k) => kinds.push(k),
-    );
-    expect(pieces).toEqual(["Hi"]);
-    expect(kinds).toEqual(["thinking", "thinking", "thinking", "working"]);
-  });
+      expect(pieces).toEqual(["Hi"]);
+      expect(kinds).toEqual(["thinking", "thinking", "thinking", "working"]);
+    },
+  );
 
   it("a delta with empty reasoning, or only a role, proves nothing", () => {
     expect([

@@ -44,15 +44,18 @@ describe("closing a window", () => {
     expect(again.prevented).toBe(false);
   });
 
-  it("does not wait longer than the bound for a renderer that never answers, and answering later does nothing more", async () => {
-    const t = setup();
-    t.closing.onClose(t.event());
-    expect(t.timers.map((x) => x.ms)).toEqual([CLOSE_WAIT_MS]);
-    t.timers[0]!.run();
-    t.closing.done();
-    await flush();
-    expect(t.log).toEqual(["ask", "close"]);
-  });
+  it(
+    "does not wait longer than the bound for a renderer that never answers, and " + "answering later does nothing more",
+    async () => {
+      const t = setup();
+      t.closing.onClose(t.event());
+      expect(t.timers.map((x) => x.ms)).toEqual([CLOSE_WAIT_MS]);
+      t.timers[0]!.run();
+      t.closing.done();
+      await flush();
+      expect(t.log).toEqual(["ask", "close"]);
+    },
+  );
 
   it("when the app is quitting (Cmd+Q), the quit is asked for again once the window has gone", async () => {
     const t = setup({ quitting: true });

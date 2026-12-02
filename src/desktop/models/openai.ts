@@ -17,6 +17,7 @@
  * made here holds the outside's words whole, so the key is hidden in one place
  * before they are cut to an excerpt (a cut first could leave the key's start).
  */
+import { isObject } from "../../core/record/schema";
 import { excerpt, Fault } from "./fault";
 import {
   systemPrompt,
@@ -50,7 +51,7 @@ const hostOf = (base: string): string => {
 };
 
 type Json = Record<string, unknown>;
-const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
+const obj = (x: unknown): Json => (isObject(x) ? x : {});
 
 /** The most one event line, an error body and a model list may be: a server that sends more is failing or hostile. */
 const MAX_LINE = 256 * 1024;
@@ -80,7 +81,10 @@ async function readCapped(res: Response, max: number): Promise<{ text: string; t
   }
 }
 
-/** What a failing response said: the server's own message, else its status; whole, for `leaving` to hide the key in and cut. */
+/**
+ * What a failing response said: the server's own message, else its status; whole, for `leaving` to hide the key in and
+ * cut.
+ */
 async function explain(res: Response, host: string): Promise<Fault> {
   const body = (await readCapped(res, MAX_ERROR).catch(() => ({ text: "" }))).text;
   let said: string | null = null;
@@ -98,9 +102,10 @@ async function explain(res: Response, host: string): Promise<Fault> {
 }
 
 /**
- * What a streamed delta with no reply text says the model is doing. Servers that stream reasoning put it beside `content`
- * under `reasoning_content` (DeepSeek, vLLM, llama.cpp), `reasoning` (OpenRouter, Ollama) or `reasoning_details`; a tool call is
- * "working". (`thoughtOf` reads the reasoning's text.) Null for a delta that proves nothing (the role).
+ * What a streamed delta with no reply text says the model is doing. Servers that stream reasoning put it beside
+ * `content` under `reasoning_content` (DeepSeek, vLLM, llama.cpp), `reasoning` (OpenRouter, Ollama) or
+ * `reasoning_details`; a tool call is "working". (`thoughtOf` reads the reasoning's text.) Null for a delta that proves
+ * nothing (the role).
  */
 export function activityOf(delta: Json): Activity | null {
   if (
@@ -137,14 +142,18 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
     if (typeof why["message"] === "string" && /redirect/i.test(why["message"]))
       return new Fault(
         "FAILED",
-        `${host} redirected the request, which Jukpo does not follow (the key would go with it). Use the address it redirects to.`,
+        `${host} redirected the request, which Jukpo does not follow (the key would ` +
+          `go with it). Use the address it redirects to.`,
       );
     const first = Array.isArray(why["errors"]) ? obj(why["errors"][0]) : {};
     const cause = why["code"] ?? first["code"];
     return new Fault("FAILED", `Cannot reach ${host}${typeof cause === "string" ? ` (${cause})` : ""}.`);
   };
 
-  /** The one way a failure leaves this provider: the signal's reason if it was stopped, else a `Fault` with the key hidden, then cut to an excerpt. */
+  /**
+   * The one way a failure leaves this provider: the signal's reason if it was stopped, else a `Fault` with the key
+   * hidden, then cut to an excerpt.
+   */
   const leaving = (host: string, key: string | null, signal: AbortSignal, e: unknown): Fault => {
     signal.throwIfAborted();
     const fault = e instanceof Fault ? e : unreachable(host, e);
@@ -211,10 +220,12 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           redirect: "error",
         });
         if (!res.ok) throw await explain(res, host);
-        if (!res.body) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no body.`);
+        const stream = res.body;
+        if (!stream) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no body.`);
         const decoder = new TextDecoder();
         let pending = "";
-        // A server that counts tokens says so in a chunk's `usage` (often only the last); not asked for, as not every server knows how.
+        // A server that counts tokens says so in a chunk's `usage` (often only the last); not asked for, as not every
+        // server knows how.
         let tokens: Tokens = NO_TOKENS;
         const handle = (line: string): boolean => {
           const data = line.startsWith("data:") ? line.slice(5).trim() : null;
@@ -247,7 +258,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           return line;
         };
         const read = async () => {
-          for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+          for await (const chunk of stream) {
             pending += decoder.decode(chunk, { stream: true });
             let newline: number;
             while ((newline = pending.indexOf("\n")) !== -1) {

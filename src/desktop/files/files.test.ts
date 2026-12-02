@@ -172,72 +172,79 @@ const canLink = await (async () => {
 })();
 
 describe.skipIf(!canLink)("a symlink under the root, wherever it leads", () => {
-  it("cannot reach a device file the renderer may not see: every operation through a link is refused, and listing does not show one", async () => {
-    await writeFile(join(dir, "secrets.json"), '{"key":"sk-dummy"}');
-    await writeFile(join(dir, "settings.json"), '{"format":1}');
-    await mkdir(join(dir, "drafts"));
-    await symlink(join(dir, "secrets.json"), join(dir, "drafts", "peek.json"));
-    await symlink(dir, join(dir, "drafts", "up"));
-    await writeFile(join(dir, "drafts", "mine.json"), "{}");
-    const f = createDeviceFiles(dir, { visible: ["drafts"] });
-    const calls: [string, () => Promise<unknown>][] = [
-      ["read a linked file", () => f.readText("drafts/peek.json")],
-      ["read through a linked folder", () => f.readText("drafts/up/secrets.json")],
-      ["stat through a linked folder", () => f.stat("drafts/up/settings.json")],
-      ["list a linked folder", () => f.list("drafts/up")],
-      ["write through a linked folder", () => f.writeText("drafts/up/settings.json", "{}")],
-      ["write a linked file", () => f.writeText("drafts/peek.json", "{}")],
-      ["append to a linked file", () => f.appendText("drafts/peek.json", "x")],
-      ["append through a linked folder", () => f.appendText("drafts/up/settings.json", "x")],
-      ["remove through a linked folder", () => f.remove("drafts/up/secrets.json")],
-      ["remove a link", () => f.remove("drafts/peek.json")],
-    ];
-    for (const [what, call] of calls) await expect(call(), what).rejects.toThrow(/^ESCAPE:/);
-    expect((await f.list("drafts")).map((e) => e.name)).toEqual(["mine.json"]);
-    expect(await readFile(join(dir, "secrets.json"), "utf8")).toBe('{"key":"sk-dummy"}');
-    expect(await readFile(join(dir, "settings.json"), "utf8")).toBe('{"format":1}');
-  });
+  it(
+    "cannot reach a device file the renderer may not see: every operation " +
+      "through a link is refused, and listing does not show one",
+    async () => {
+      await writeFile(join(dir, "secrets.json"), '{"key":"sk-dummy"}');
+      await writeFile(join(dir, "settings.json"), '{"format":1}');
+      await mkdir(join(dir, "drafts"));
+      await symlink(join(dir, "secrets.json"), join(dir, "drafts", "peek.json"));
+      await symlink(dir, join(dir, "drafts", "up"));
+      await writeFile(join(dir, "drafts", "mine.json"), "{}");
+      const f = createDeviceFiles(dir, { visible: ["drafts"] });
+      const calls: [string, () => Promise<unknown>][] = [
+        ["read a linked file", () => f.readText("drafts/peek.json")],
+        ["read through a linked folder", () => f.readText("drafts/up/secrets.json")],
+        ["stat through a linked folder", () => f.stat("drafts/up/settings.json")],
+        ["list a linked folder", () => f.list("drafts/up")],
+        ["write through a linked folder", () => f.writeText("drafts/up/settings.json", "{}")],
+        ["write a linked file", () => f.writeText("drafts/peek.json", "{}")],
+        ["append to a linked file", () => f.appendText("drafts/peek.json", "x")],
+        ["append through a linked folder", () => f.appendText("drafts/up/settings.json", "x")],
+        ["remove through a linked folder", () => f.remove("drafts/up/secrets.json")],
+        ["remove a link", () => f.remove("drafts/peek.json")],
+      ];
+      for (const [what, call] of calls) await expect(call(), what).rejects.toThrow(/^ESCAPE:/);
+      expect((await f.list("drafts")).map((e) => e.name)).toEqual(["mine.json"]);
+      expect(await readFile(join(dir, "secrets.json"), "utf8")).toBe('{"key":"sk-dummy"}');
+      expect(await readFile(join(dir, "settings.json"), "utf8")).toBe('{"format":1}');
+    },
+  );
 
-  it("cannot write a marker by hand or into an erased Space's folder through a link, nor erase through one", async () => {
-    const S = "s_000000000001";
-    const record = createRecordFiles(dir);
-    await mkdir(join(dir, "erased"));
-    await writeFile(join(dir, `erased/${S}.json`), `{"format":1,"space":"${S}"}\n`);
-    await mkdir(join(dir, `spaces/${S}/notes`), { recursive: true });
-    await writeFile(join(dir, `spaces/${S}/notes/space.md`), "# T\n");
-    await symlink(join(dir, `spaces/${S}`), join(dir, "spaces/s_000000000002"));
-    await symlink(join(dir, "erased"), join(dir, "inbox"));
-    const notes = (await record.stat(`spaces/${S}/notes/space.md`).catch(() => null)) ?? {
-      kind: "file" as const,
-      size: 4,
-      modified: 0,
-    };
-    const calls: [string, () => Promise<unknown>][] = [
-      [
-        "append into an erased Space",
-        () => record.appendText("spaces/s_000000000002/log/d_000000000001/2026-11.jsonl", "x\n"),
-      ],
-      [
-        "write absent into an erased Space",
-        () => record.writeText("spaces/s_000000000002/notes/other.md", "x", "absent"),
-      ],
-      [
-        "write over a version in an erased Space",
-        () => record.writeText("spaces/s_000000000002/notes/space.md", "x", { ...notes, hash: hashText("# T\n") }),
-      ],
-      [
-        "write a marker",
-        () => record.writeText("inbox/s_000000000003.json", '{"format":1,"space":"s_000000000003"}\n', "absent"),
-      ],
-      ["read through a link", () => record.readText("spaces/s_000000000002/notes/space.md")],
-      ["erase through a link", () => record.eraseSpace("s_000000000002")],
-    ];
-    for (const [what, call] of calls) await expect(call(), what).rejects.toThrow(/^ESCAPE:/);
-    expect(await readdir(join(dir, `spaces/${S}`))).toEqual(["notes"]);
-    expect(await readdir(join(dir, `spaces/${S}/notes`))).toEqual(["space.md"]);
-    expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);
-    expect((await record.list("spaces")).map((e) => e.name)).toEqual([S]);
-  });
+  it(
+    "cannot write a marker by hand or into an erased Space's folder through a " + "link, nor erase through one",
+    async () => {
+      const S = "s_000000000001";
+      const record = createRecordFiles(dir);
+      await mkdir(join(dir, "erased"));
+      await writeFile(join(dir, `erased/${S}.json`), `{"format":1,"space":"${S}"}\n`);
+      await mkdir(join(dir, `spaces/${S}/notes`), { recursive: true });
+      await writeFile(join(dir, `spaces/${S}/notes/space.md`), "# T\n");
+      await symlink(join(dir, `spaces/${S}`), join(dir, "spaces/s_000000000002"));
+      await symlink(join(dir, "erased"), join(dir, "inbox"));
+      const notes = (await record.stat(`spaces/${S}/notes/space.md`).catch(() => null)) ?? {
+        kind: "file" as const,
+        size: 4,
+        modified: 0,
+      };
+      const calls: [string, () => Promise<unknown>][] = [
+        [
+          "append into an erased Space",
+          () => record.appendText("spaces/s_000000000002/log/d_000000000001/2026-11.jsonl", "x\n"),
+        ],
+        [
+          "write absent into an erased Space",
+          () => record.writeText("spaces/s_000000000002/notes/other.md", "x", "absent"),
+        ],
+        [
+          "write over a version in an erased Space",
+          () => record.writeText("spaces/s_000000000002/notes/space.md", "x", { ...notes, hash: hashText("# T\n") }),
+        ],
+        [
+          "write a marker",
+          () => record.writeText("inbox/s_000000000003.json", '{"format":1,"space":"s_000000000003"}\n', "absent"),
+        ],
+        ["read through a link", () => record.readText("spaces/s_000000000002/notes/space.md")],
+        ["erase through a link", () => record.eraseSpace("s_000000000002")],
+      ];
+      for (const [what, call] of calls) await expect(call(), what).rejects.toThrow(/^ESCAPE:/);
+      expect(await readdir(join(dir, `spaces/${S}`))).toEqual(["notes"]);
+      expect(await readdir(join(dir, `spaces/${S}/notes`))).toEqual(["space.md"]);
+      expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);
+      expect((await record.list("spaces")).map((e) => e.name)).toEqual([S]);
+    },
+  );
 
   it("does not write through a temporary folder that is a link", async () => {
     const outside = await mkdtemp(join(tmpdir(), "jukpo-outside-"));
@@ -312,17 +319,21 @@ describe("the record's files", () => {
     expect(await readFile(join(dir, "n.md"), "utf8")).toBe("longer text");
   });
 
-  it("a change that keeps both the size and the modified time (a coarse file system, a sync that preserves times) is caught by the content hash", async () => {
-    await record.writeText("n.md", "hello world\n", "absent");
-    const stat = (await record.stat("n.md"))!;
-    const read = { ...stat, hash: hashText("hello world\n") };
-    await writeFile(join(dir, "n.md"), "HELLO WORLD\n");
-    await utimes(join(dir, "n.md"), new Date(stat.modified), new Date(stat.modified));
-    expect(await record.stat("n.md")).toEqual(stat);
-    expect(await record.writeText("n.md", "my edit....\n", read)).toBe(false);
-    expect(await readFile(join(dir, "n.md"), "utf8")).toBe("HELLO WORLD\n");
-    expect(await record.writeText("n.md", "mine\n", { ...stat, hash: hashText("HELLO WORLD\n") })).toBe(true);
-  });
+  it(
+    "a change that keeps both the size and the modified time (a coarse file " +
+      "system, a sync that preserves times) is caught by the content hash",
+    async () => {
+      await record.writeText("n.md", "hello world\n", "absent");
+      const stat = (await record.stat("n.md"))!;
+      const read = { ...stat, hash: hashText("hello world\n") };
+      await writeFile(join(dir, "n.md"), "HELLO WORLD\n");
+      await utimes(join(dir, "n.md"), new Date(stat.modified), new Date(stat.modified));
+      expect(await record.stat("n.md")).toEqual(stat);
+      expect(await record.writeText("n.md", "my edit....\n", read)).toBe(false);
+      expect(await readFile(join(dir, "n.md"), "utf8")).toBe("HELLO WORLD\n");
+      expect(await record.writeText("n.md", "mine\n", { ...stat, hash: hashText("HELLO WORLD\n") })).toBe(true);
+    },
+  );
 
   it("a write expecting a stat is refused when the file is gone, or is a folder", async () => {
     await record.writeText("n.md", "x", "absent");
@@ -332,16 +343,20 @@ describe("the record's files", () => {
     expect(await record.stat("n.md")).toBeNull();
   });
 
-  it("a write cut off midway leaves no partial file: the target is absent until the rename, and the temporary is cleared at start", async () => {
-    // A crash after the temporary file was started and before it was put in place:
-    await mkdir(join(dir, ".tmp"), { recursive: true });
-    await writeFile(join(dir, ".tmp", "cut.tmp"), "half of a less");
-    expect(await record.readText("lessons/i/h.md")).toBeNull();
-    expect(await record.list("")).toEqual([]);
-    await clearTemp(dir);
-    expect(await readdir(dir)).toEqual([]);
-    expect(await record.writeText("lessons/i/h.md", "whole", "absent")).toBe(true);
-  });
+  it(
+    "a write cut off midway leaves no partial file: the target is absent until " +
+      "the rename, and the temporary is cleared at start",
+    async () => {
+      // A crash after the temporary file was started and before it was put in place:
+      await mkdir(join(dir, ".tmp"), { recursive: true });
+      await writeFile(join(dir, ".tmp", "cut.tmp"), "half of a less");
+      expect(await record.readText("lessons/i/h.md")).toBeNull();
+      expect(await record.list("")).toEqual([]);
+      await clearTemp(dir);
+      expect(await readdir(dir)).toEqual([]);
+      expect(await record.writeText("lessons/i/h.md", "whole", "absent")).toBe(true);
+    },
+  );
 
   it("appends after a torn line without joining it, and keeps every earlier byte", async () => {
     await writeFile(join(dir, "t.jsonl"), '{"a":1}\n{"b":');
@@ -349,12 +364,16 @@ describe("the record's files", () => {
     expect(await readFile(join(dir, "t.jsonl"), "utf8")).toBe('{"a":1}\n{"b":\n{"c":3}\n');
   });
 
-  it("refuses paths that leave the root, as any path not spelt as a record path, and has no remove or exists to call (only the erasure of a Space, by id)", async () => {
-    for (const odd of ["../x", "/etc/x", "a/../../x"])
-      await expect(record.writeText(odd, "", "absent")).rejects.toThrow(/^UNSAFE:/);
-    for (const odd of ["../x", "a\\..\\..\\x"]) await expect(record.readText(odd)).rejects.toThrow(/^UNSAFE:/);
-    expect(Object.keys(record).sort()).toEqual(["appendText", "eraseSpace", "list", "readText", "stat", "writeText"]);
-  });
+  it(
+    "refuses paths that leave the root, as any path not spelt as a record path, " +
+      "and has no remove or exists to call (only the erasure of a Space, by id)",
+    async () => {
+      for (const odd of ["../x", "/etc/x", "a/../../x"])
+        await expect(record.writeText(odd, "", "absent")).rejects.toThrow(/^UNSAFE:/);
+      for (const odd of ["../x", "a\\..\\..\\x"]) await expect(record.readText(odd)).rejects.toThrow(/^UNSAFE:/);
+      expect(Object.keys(record).sort()).toEqual(["appendText", "eraseSpace", "list", "readText", "stat", "writeText"]);
+    },
+  );
 
   it("a record that must not open refuses every call with its code, and no path", async () => {
     const refused = refusingRecordFiles("RECORD_MISSING", "the folder chosen for the record is missing");
@@ -408,24 +427,27 @@ describe("erasing a Space from the record", () => {
     expect(await readdir(dir)).not.toContain("erased");
   });
 
-  it("erases a trashed Space's folder after writing its marker, and nothing else; then refuses every write into it", async () => {
-    const record = createRecordFiles(dir);
-    await seed(["space.create", "space.archive"]);
-    await record.eraseSpace(S);
-    expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
-    expect(await readFile(join(dir, "spaces/s_000000000002/keep.md"), "utf8")).toBe("kept");
-    expect(await readFile(join(dir, `erased/${S}.json`), "utf8")).toBe(`{"format":1,"space":"${S}"}\n`);
-    await expect(record.appendText(`spaces/${S}/log/d_000000000001/2026-11.jsonl`, "x\n")).rejects.toThrow(
-      /^ERASED: appendText/,
-    );
-    await expect(record.writeText(`spaces/${S}/notes/space.md`, "x", "absent")).rejects.toThrow(/^ERASED: writeText/);
-    await expect(record.writeText(`erased/s_000000000002.json`, "x", "absent")).rejects.toThrow(/^DENIED: writeText/);
-    expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
-    // A marker from elsewhere is obeyed whatever this copy's logs say: sync brought the folder back.
-    await seed(["space.create"]);
-    await record.eraseSpace(S);
-    expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
-  });
+  it(
+    "erases a trashed Space's folder after writing its marker, and nothing " + "else; then refuses every write into it",
+    async () => {
+      const record = createRecordFiles(dir);
+      await seed(["space.create", "space.archive"]);
+      await record.eraseSpace(S);
+      expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
+      expect(await readFile(join(dir, "spaces/s_000000000002/keep.md"), "utf8")).toBe("kept");
+      expect(await readFile(join(dir, `erased/${S}.json`), "utf8")).toBe(`{"format":1,"space":"${S}"}\n`);
+      await expect(record.appendText(`spaces/${S}/log/d_000000000001/2026-11.jsonl`, "x\n")).rejects.toThrow(
+        /^ERASED: appendText/,
+      );
+      await expect(record.writeText(`spaces/${S}/notes/space.md`, "x", "absent")).rejects.toThrow(/^ERASED: writeText/);
+      await expect(record.writeText(`erased/s_000000000002.json`, "x", "absent")).rejects.toThrow(/^DENIED: writeText/);
+      expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
+      // A marker from elsewhere is obeyed whatever this copy's logs say: sync brought the folder back.
+      await seed(["space.create"]);
+      await record.eraseSpace(S);
+      expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
+    },
+  );
 
   it("errors name no absolute path", async () => {
     const record = createRecordFiles(dir);
@@ -437,23 +459,28 @@ describe("erasing a Space from the record", () => {
     expect(message).not.toContain(dir);
   });
 
-  it("a path the file system would read otherwise than the erasure rule is refused: no marker by hand, no write into an erased Space", async () => {
-    const record = createRecordFiles(dir);
-    await seed(["space.create", "space.archive"]);
-    await record.eraseSpace(S);
-    const live = "s_000000000002";
-    // On POSIX a backslash is part of a name, not a separator, so the file system resolves the ".." after it differently.
-    for (const odd of [
-      `erased/a\\..\\../../erased/${live}.json`,
-      "erased/a\\..\\../b",
-      `spaces/a\\..\\../../spaces/${S}/log/d_000000000001/2026-11.jsonl`,
-    ]) {
-      await expect(record.writeText(odd, `{"format":1,"space":"${live}"}\n`, "absent"), odd).rejects.toThrow(
-        /^UNSAFE: writeText/,
-      );
-      await expect(record.appendText(odd, "x\n"), odd).rejects.toThrow(/^UNSAFE: appendText/);
-    }
-    expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);
-    expect(await readdir(join(dir, "spaces"))).toEqual([live]);
-  });
+  it(
+    "a path the file system would read otherwise than the erasure rule is " +
+      "refused: no marker by hand, no write into an erased Space",
+    async () => {
+      const record = createRecordFiles(dir);
+      await seed(["space.create", "space.archive"]);
+      await record.eraseSpace(S);
+      const live = "s_000000000002";
+      // On POSIX a backslash is part of a name, not a separator, so the file system resolves the ".." after it
+      // differently.
+      for (const odd of [
+        `erased/a\\..\\../../erased/${live}.json`,
+        "erased/a\\..\\../b",
+        `spaces/a\\..\\../../spaces/${S}/log/d_000000000001/2026-11.jsonl`,
+      ]) {
+        await expect(record.writeText(odd, `{"format":1,"space":"${live}"}\n`, "absent"), odd).rejects.toThrow(
+          /^UNSAFE: writeText/,
+        );
+        await expect(record.appendText(odd, "x\n"), odd).rejects.toThrow(/^UNSAFE: appendText/);
+      }
+      expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);
+      expect(await readdir(join(dir, "spaces"))).toEqual([live]);
+    },
+  );
 });

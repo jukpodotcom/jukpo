@@ -45,21 +45,24 @@ describe("contextMenuFor", () => {
       { kind: "role", role: "copy", enabled: true },
     ]);
   });
-  it("puts Ask about this and Explain this simpler above Copy over a selection the page says may be asked about", () => {
-    const copy = { ...flags, canCopy: true };
-    expect(contextMenuFor(click({ selectionText: "some words", editFlags: copy }), true)).toEqual([
-      { kind: "about", what: "ask" },
-      { kind: "about", what: "explain" },
-      { kind: "separator" },
-      { kind: "role", role: "copy", enabled: true },
-    ]);
-    // Not askable (a question being answered, a page with no tutor): Copy only.
-    expect(contextMenuFor(click({ selectionText: "some words", editFlags: copy }), false)).toEqual([
-      { kind: "role", role: "copy", enabled: true },
-    ]);
-    // Nothing selected: nothing to ask about, even if the page said it may.
-    expect(contextMenuFor(click({ selectionText: " ", editFlags: copy }), true)).toEqual([]);
-  });
+  it(
+    "puts Ask about this and Explain this simpler above Copy over a selection " + "the page says may be asked about",
+    () => {
+      const copy = { ...flags, canCopy: true };
+      expect(contextMenuFor(click({ selectionText: "some words", editFlags: copy }), true)).toEqual([
+        { kind: "about", what: "ask" },
+        { kind: "about", what: "explain" },
+        { kind: "separator" },
+        { kind: "role", role: "copy", enabled: true },
+      ]);
+      // Not askable (a question being answered, a page with no tutor): Copy only.
+      expect(contextMenuFor(click({ selectionText: "some words", editFlags: copy }), false)).toEqual([
+        { kind: "role", role: "copy", enabled: true },
+      ]);
+      // Nothing selected: nothing to ask about, even if the page said it may.
+      expect(contextMenuFor(click({ selectionText: " ", editFlags: copy }), true)).toEqual([]);
+    },
+  );
   it("in a field, puts them after the spelling fixes and above Cut", () => {
     const menu = contextMenuFor(
       click({ isEditable: true, selectionText: "teh words", misspelledWord: "teh", dictionarySuggestions: ["the"] }),

@@ -1,6 +1,6 @@
 /**
- * The live check for Spaces: two Spaces made from a line each, one area opened in each, and the bridges the second opening proposes,
- * through the real adapter and the real `claude` on this machine, with
+ * The live check for Spaces: two Spaces made from a line each, one area opened in each, and the bridges the second
+ * opening proposes, through the real adapter and the real `claude` on this machine, with
  * Sonnet for the Standard tier and Haiku for the Fast tier, as a learner would have them. Skipped unless
  * JUKPO_LIVE=spaces, because it spends a little of the learner's own plan:
  *
@@ -86,13 +86,16 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
         await work.openArea(id, area.id as never);
         const failed = work.state().opening[area.id];
         console.log(
-          `LIVE open "${area.title}": ${clock() - t} ms${failed ? `; FAILED ${failed.error?.code} ${failed.error?.message}` : ""}`,
+          `LIVE open "${area.title}": ${clock() - t} ms` +
+            `${failed ? `; FAILED ${failed.error?.code} ${failed.error?.message}` : ""}`,
         );
         expect(failed).toBeUndefined();
         const opened = (await record.space(id).state()).areas[0]!;
         for (const i of opened.ideas)
           console.log(
-            `LIVE   idea [${i.kind}] ${i.title} — ${i.afterThis}\n${i.keyPoints.map((k) => `LIVE       · ${k.text}`).join("\n")}${i.buildsOn.length ? `\nLIVE       builds on ${i.buildsOn.length}` : ""}`,
+            `LIVE   idea [${i.kind}] ${i.title} — ${i.afterThis}\n` +
+              `${i.keyPoints.map((k) => `LIVE       · ${k.text}`).join("\n")}` +
+              `${i.buildsOn.length ? `\nLIVE       builds on ${i.buildsOn.length}` : ""}`,
           );
         expect(opened.ideas.length).toBeGreaterThanOrEqual(3);
         return id;
@@ -110,7 +113,8 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
       await new Promise((r) => setTimeout(r, 4_000));
       bridges = await (await record.read()).bridges();
       console.log(
-        `LIVE bridges: ${bridges.length}, first one after about ${clock() - started} ms since the second Space was started`,
+        `LIVE bridges: ${bridges.length}, first one after about ${clock() - started}` +
+          ` ms since the second Space was started`,
       );
       for (const b of bridges) console.log(`LIVE   bridge: ${b.sentence}`);
     } finally {

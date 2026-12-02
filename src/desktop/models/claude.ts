@@ -17,13 +17,14 @@
  * started with stream-json input and the same nothing-loaded flags is sent one
  * `get_usage` control request (with `skip_behaviors`, so it does not scan the
  * person's transcripts), its input left open until the answer's line comes,
- * then closed and the process ended; no message is ever written, so no turn starts. The answer's `rate_limits` give each window's utilization (0-100)
- * and reset time; it is null for a sign-in that has no plan limits.
+ * then closed and the process ended; no message is ever written, so no turn starts. The answer's `rate_limits` give
+ * each window's utilization (0-100) and reset time; it is null for a sign-in that has no plan limits.
  */
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { isObject } from "../../core/record/schema";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
@@ -48,7 +49,10 @@ const ALIASES = ["sonnet", "opus", "haiku"] as const;
 
 const NOT_INSTALLED = notInstalled("claude");
 
-/** A model id as a person reads it: "claude-opus-5-5" is "Opus 5.5" (a release date is left out); an alias is capitalised. */
+/**
+ * A model id as a person reads it: "claude-opus-5-5" is "Opus 5.5" (a release date is left out); an alias is
+ * capitalised.
+ */
 export function displayName(id: string): string {
   const [family = id, ...rest] = id.replace(/^claude-/, "").split("-");
   const version = rest.filter((part) => /^\d{1,7}$/.test(part));
@@ -56,7 +60,9 @@ export function displayName(id: string): string {
   return version.length > 0 ? `${name} ${version.join(".")}` : name;
 }
 
-/** The command line for one reply: print mode streaming JSON, nothing loaded but Jukpo's system prompt, no session kept. */
+/**
+ * The command line for one reply: print mode streaming JSON, nothing loaded but Jukpo's system prompt, no session kept.
+ */
 export function replyArguments(model: string, systemPromptFile: string): string[] {
   return [
     "-p",
@@ -96,7 +102,11 @@ export const USAGE_ARGUMENTS: readonly string[] = [
 ];
 
 /** The one control request sent: the plan's usage, without the scan of local transcripts. */
-export const USAGE_REQUEST = `${JSON.stringify({ type: "control_request", request_id: "jukpo-usage", request: { subtype: "get_usage", skip_behaviors: true } })}\n`;
+export const USAGE_REQUEST = `${JSON.stringify({
+  type: "control_request",
+  request_id: "jukpo-usage",
+  request: { subtype: "get_usage", skip_behaviors: true },
+})}\n`;
 
 /** The weekly windows `rate_limits` may name, beside the five-hour one, and the scope each is limited to. */
 const WEEKLY: readonly (readonly [string, string | null])[] = [
@@ -105,28 +115,36 @@ const WEEKLY: readonly (readonly [string, string | null])[] = [
   ["seven_day_sonnet", "Sonnet"],
 ];
 
+/**
+ * `x` if it is an object, else an empty one: what the CLI's JSON says is read through it, so a wrong shape reads as
+ * absent.
+ */
+const obj = (x: unknown): Record<string, unknown> => (isObject(x) ? x : {});
+
 /** One window of `rate_limits`: its utilization (0-100) and its reset time (ISO 8601), either of which may be null. */
 function windowOf(raw: unknown, minutes: number, scope: string | null): UsageWindow | null {
-  const w = (typeof raw === "object" && raw !== null ? raw : {}) as { utilization?: unknown; resets_at?: unknown };
-  if (typeof w.utilization !== "number" || !Number.isFinite(w.utilization)) return null;
-  const resets = typeof w.resets_at === "string" ? Date.parse(w.resets_at) : NaN;
-  return cleanWindow({ minutes, scope, usedPercent: w.utilization, resetsAt: Number.isFinite(resets) ? resets : null });
+  const w = obj(raw);
+  const used = w["utilization"];
+  if (typeof used !== "number" || !Number.isFinite(used)) return null;
+  const resetsAt = w["resets_at"];
+  const resets = typeof resetsAt === "string" ? Date.parse(resetsAt) : NaN;
+  return cleanWindow({ minutes, scope, usedPercent: used, resetsAt: Number.isFinite(resets) ? resets : null });
 }
 
 /**
- * What one `extra_usage` says: whether it is on. What was spent is left out: the CLI does not say in what unit it counts
- * (it may be cents), and a figure in the wrong unit would be a guess.
+ * What one `extra_usage` says: whether it is on. What was spent is left out: the CLI does not say in what unit it
+ * counts (it may be cents), and a figure in the wrong unit would be a guess.
  */
 function extraFacts(raw: unknown): UsageFact[] {
-  if (typeof raw !== "object" || raw === null) return [];
-  const e = raw as { is_enabled?: unknown };
-  return typeof e.is_enabled === "boolean" ? [{ label: "Extra usage", value: e.is_enabled ? "On" : "Off" }] : [];
+  const enabled = obj(raw)["is_enabled"];
+  return typeof enabled === "boolean" ? [{ label: "Extra usage", value: enabled ? "On" : "Off" }] : [];
 }
 
 /**
- * What Claude Code's answer to `get_usage` reports (its output, line by line): the plan (`subscription_type`), the five-hour
- * window, the weekly one, the weekly ones for a model family, the per-model weekly windows the server lists, and whether extra
- * usage is on. Null when there is no answer, or it says plan limits do not apply (an API key, signed out).
+ * What Claude Code's answer to `get_usage` reports (its output, line by line): the plan (`subscription_type`), the
+ * five-hour window, the weekly one, the weekly ones for a model family, the per-model weekly windows the server lists,
+ * and whether extra usage is on. Null when there is no answer, or it says plan limits do not apply (an API key, signed
+ * out).
  */
 export function readingOf(output: string): PlanReading | null {
   for (const line of output.split("\n")) {
@@ -136,39 +154,34 @@ export function readingOf(output: string): PlanReading | null {
     } catch {
       continue;
     }
-    const e = event as {
-      type?: unknown;
-      response?: {
-        subtype?: unknown;
-        request_id?: unknown;
-        response?: { rate_limits_available?: unknown; rate_limits?: unknown; subscription_type?: unknown };
-      };
-    };
-    if (e.type !== "control_response" || e.response?.request_id !== "jukpo-usage") continue;
-    const answer = e.response.subtype === "success" ? e.response.response : undefined;
-    const limits =
-      answer?.rate_limits_available === true && typeof answer.rate_limits === "object" && answer.rate_limits !== null
-        ? (answer.rate_limits as Record<string, unknown>)
-        : null;
+    const e = obj(event);
+    const response = obj(e["response"]);
+    if (e["type"] !== "control_response" || response["request_id"] !== "jukpo-usage") continue;
+    const answer = obj(response["subtype"] === "success" ? response["response"] : undefined);
+    const rateLimits = answer["rate_limits"];
+    const limits = answer["rate_limits_available"] === true && isObject(rateLimits) ? rateLimits : null;
     if (!limits) return null;
-    const scoped = Array.isArray(limits["model_scoped"]) ? (limits["model_scoped"] as unknown[]) : [];
+    const modelScoped = limits["model_scoped"];
+    const scoped: unknown[] = Array.isArray(modelScoped) ? modelScoped : [];
     const windows = [
       windowOf(limits["five_hour"], 300, null),
       ...WEEKLY.map(([key, scope]) => windowOf(limits[key], 10_080, scope)),
       ...scoped.map((m) => {
-        const name = cleanWord((m as { display_name?: unknown } | null)?.display_name);
+        const name = cleanWord(obj(m)["display_name"]);
         return name ? windowOf(m, 10_080, name) : null;
       }),
     ].filter((w): w is UsageWindow => w !== null);
-    const plan = cleanWord(answer?.subscription_type, 24);
+    const plan = cleanWord(answer["subscription_type"], 24);
     return { plan, windows: windows.length > 0 ? windows : null, facts: extraFacts(limits["extra_usage"]) };
   }
   return null;
 }
 
 /** The limits alone (`readingOf`'s windows). */
-export const usageOf = (output: string): UsageWindow[] | null =>
-  (readingOf(output)?.windows as UsageWindow[] | undefined) ?? null;
+export function usageOf(output: string): UsageWindow[] | null {
+  const windows = readingOf(output)?.windows;
+  return windows ? [...windows] : null;
+}
 
 type Line =
   | { text: string }
@@ -179,7 +192,7 @@ type Line =
 
 /** What a result's `usage` counted: the prompt is its three parts (sent fresh, written to the cache, read from it). */
 export function tokensOf(usage: unknown): Tokens {
-  const u = typeof usage === "object" && usage !== null ? (usage as Record<string, unknown>) : {};
+  const u = obj(usage);
   const fresh = tokenCount(u["input_tokens"]);
   const written = tokenCount(u["cache_creation_input_tokens"]) ?? 0;
   const cached = tokenCount(u["cache_read_input_tokens"]);
@@ -191,8 +204,8 @@ export function tokensOf(usage: unknown): Tokens {
 }
 
 /**
- * One line of `--output-format stream-json`: a piece of text, a sign of life that is not text (a thinking delta or the start of
- * a thinking or tool block), the end, an error result, or nothing worth passing on.
+ * One line of `--output-format stream-json`: a piece of text, a sign of life that is not text (a thinking delta or the
+ * start of a thinking or tool block), the end, an error result, or nothing worth passing on.
  */
 export function parseLine(line: string): Line {
   let event: unknown;
@@ -201,36 +214,29 @@ export function parseLine(line: string): Line {
   } catch {
     return null;
   }
-  const e = event as {
-    type?: string;
-    event?: {
-      type?: string;
-      delta?: { type?: string; text?: unknown; thinking?: unknown };
-      content_block?: { type?: string };
-    };
-    is_error?: boolean;
-    result?: unknown;
-    usage?: unknown;
-  };
-  if (e.type === "stream_event" && e.event?.type === "content_block_delta") {
-    const delta = e.event.delta;
-    if (delta?.type === "thinking_delta")
-      return typeof delta.thinking === "string" && delta.thinking !== ""
-        ? { activity: "thinking", thought: delta.thinking }
+  const e = obj(event);
+  const inner = obj(e["event"]);
+  if (e["type"] === "stream_event" && inner["type"] === "content_block_delta") {
+    const delta = obj(inner["delta"]);
+    const thinking = delta["thinking"];
+    if (delta["type"] === "thinking_delta")
+      return typeof thinking === "string" && thinking !== ""
+        ? { activity: "thinking", thought: thinking }
         : { activity: "thinking" };
-    if (delta?.type === "signature_delta") return { activity: "thinking" };
-    if (delta?.type === "input_json_delta") return { activity: "working" };
-    const text = delta?.text;
+    if (delta["type"] === "signature_delta") return { activity: "thinking" };
+    if (delta["type"] === "input_json_delta") return { activity: "working" };
+    const text = delta["text"];
     return typeof text === "string" && text !== "" ? { text } : null;
   }
-  if (e.type === "stream_event" && e.event?.type === "content_block_start") {
-    const block = e.event.content_block?.type;
+  if (e["type"] === "stream_event" && inner["type"] === "content_block_start") {
+    const block = obj(inner["content_block"])["type"];
     if (block === "thinking" || block === "redacted_thinking") return { activity: "thinking" };
     return block === "tool_use" || block === "server_tool_use" ? { activity: "working" } : null;
   }
-  if (e.type === "result") {
-    if (e.is_error !== true) return { end: true, tokens: tokensOf(e.usage) };
-    return { error: typeof e.result === "string" && e.result !== "" ? e.result : "it gave no reason" };
+  if (e["type"] === "result") {
+    const result = e["result"];
+    if (e["is_error"] !== true) return { end: true, tokens: tokensOf(e["usage"]) };
+    return { error: typeof result === "string" && result !== "" ? result : "it gave no reason" };
   }
   return null;
 }
@@ -260,15 +266,15 @@ export function createClaude(env: Environment): Provider {
         signal.throwIfAborted();
         throw e;
       });
-      let status: { loggedIn?: unknown; email?: unknown; subscriptionType?: unknown } = {};
+      let status: Record<string, unknown> = {};
       try {
-        status = JSON.parse(stdout) as typeof status;
+        status = obj(JSON.parse(stdout));
       } catch {
         // An answer that cannot be read reads as signed out.
       }
-      if (status.loggedIn !== true)
+      if (status["loggedIn"] !== true)
         return { state: "signed-out", models: [], account: null, detail: null } satisfies Standing;
-      const who = [status.email, status.subscriptionType]
+      const who = [status["email"], status["subscriptionType"]]
         .filter((x): x is string => typeof x === "string" && x !== "")
         .join(" · ");
       return {

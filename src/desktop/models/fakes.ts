@@ -6,7 +6,6 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { createLauncher, type Launcher, type SpawnFn } from "./launcher";
 
 export class FakeChild extends EventEmitter {
@@ -63,7 +62,7 @@ export function fakeLauncher(
     const entry = { program, args, cwd: options.cwd, child };
     spawned.push(entry);
     onSpawn(entry);
-    return child as unknown as ChildProcessWithoutNullStreams;
+    return child;
   };
   return { launcher: createLauncher(spawn, options), spawned };
 }
@@ -92,7 +91,7 @@ export function peer(
     say: (message: unknown) => child.say(message),
   };
   const lines = createInterface({ input: child.stdin });
-  lines.on("line", (line) => handle(JSON.parse(line) as Message, io));
+  lines.on("line", (line) => handle(JSON.parse(line), io));
 }
 
 import { mkdir, mkdtemp } from "node:fs/promises";

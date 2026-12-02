@@ -11,7 +11,7 @@
  * methods, from the app's own page, with validated arguments; it cannot
  * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, clipboard, dialog, session, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, session, shell, type OpenDialogOptions } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files/files";
@@ -27,7 +27,7 @@ import { readFile } from "node:fs/promises";
 import { preparePlaces } from "./files/places";
 import { createServer, type Sent } from "./serve";
 import { createShell } from "./shell";
-import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
+import { createUpdates, offUpdates, updatesOff } from "./updates";
 
 app.setName("Jukpo");
 
@@ -51,7 +51,10 @@ function isOwnPage(event: Sent): boolean {
   return devUrl ? url.startsWith(devUrl.split(/[?#]/)[0] ?? devUrl) : url === pageUrl;
 }
 
-/** What answers the bridge, for this page only: the main process's handlers and the window's are all registered through it. */
+/**
+ * What answers the bridge, for this page only: the main process's handlers and the window's are all registered through
+ * it.
+ */
 const server = createServer(isOwnPage);
 
 let models: ModelsAdapter | null = null;
@@ -72,7 +75,8 @@ async function registerPort(): Promise<string> {
     userData: app.getPath("userData"),
   });
   if (places.notice) console.warn(places.notice);
-  // If the record cannot be opened (a chosen folder is missing, settings are damaged), it is refused, never replaced by an empty one.
+  // If the record cannot be opened (a chosen folder is missing, settings are damaged), it is refused, never replaced by
+  // an empty one.
   const record = places.problem
     ? refusingRecordFiles(places.problem.code, places.problem.message)
     : createRecordFiles(places.record);
@@ -95,7 +99,8 @@ async function registerPort(): Promise<string> {
     log,
   });
   models = adapter;
-  // A reply is answered per asking window (replies.ts): the window that asked gets its pieces, and can stop only its own.
+  // A reply is answered per asking window (replies.ts): the window that asked gets its pieces, and can stop only its
+  // own.
   const replies = createReplies(adapter);
   server.serve("models", {
     calls: adapter,
@@ -119,10 +124,7 @@ async function registerPort(): Promise<string> {
     },
     pickFolder: async (title) => {
       const win = BrowserWindow.getAllWindows()[0];
-      const options = {
-        title,
-        properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[],
-      };
+      const options: OpenDialogOptions = { title, properties: ["openDirectory", "createDirectory"] };
       const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       return answer.canceled ? null : (answer.filePaths[0] ?? null);
     },
@@ -149,10 +151,7 @@ async function createUpdatesPort(adapter: ModelsAdapter) {
     console.warn(`updates are off: ${why}`);
     return offUpdates(why);
   }
-  const loaded = (await import("electron-updater")) as unknown as {
-    autoUpdater?: Updater;
-    default?: { autoUpdater: Updater };
-  };
+  const loaded = await import("electron-updater");
   const updater = loaded.autoUpdater ?? loaded.default?.autoUpdater;
   if (!updater) return offUpdates("updater-missing");
   const updates = createUpdates(updater, async () => {
@@ -178,7 +177,9 @@ function lockDown(): void {
 /** Set when a quit begins (Cmd+Q, Quit): a window closed for it asks for the quit again when it is gone. */
 let quitting = false;
 
-/** Where the window's parts are in the build, and the page it loads (with the diagnostics query when that page is on). */
+/**
+ * Where the window's parts are in the build, and the page it loads (with the diagnostics query when that page is on).
+ */
 const windowParts = {
   preload: join(__dirname, "../preload/index.js"),
   icon: app.isPackaged ? null : join(__dirname, "../../build/icon.png"), // packaged apps get theirs from the installer

@@ -58,50 +58,54 @@ it('the record\'s write carries an expectation that is "absent" or a file versio
   expect(() => checkArgs("device:writeText", ["a", "b", "absent"])).toThrow(TypeError);
 });
 
-it("the record has no remove and no exists (only the erasure of a Space, by id); the device has remove; one channel each", () => {
-  expect(Object.keys(CHANNELS).sort()).toEqual([
-    "device:appendText",
-    "device:list",
-    "device:readText",
-    "device:remove",
-    "device:stat",
-    "device:writeText",
-    "menu:askable",
-    "models:complete",
-    "models:providers",
-    "models:setProvider",
-    "models:setShowThinking",
-    "models:setTier",
-    "models:showThinking",
-    "models:signIn",
-    "models:stop",
-    "models:tiers",
-    "models:usage",
-    "port:machine",
-    "record:appendText",
-    "record:eraseSpace",
-    "record:list",
-    "record:readText",
-    "record:stat",
-    "record:writeText",
-    "shell:about",
-    "shell:cancelRecordFolder",
-    "shell:chooseRecordFolder",
-    "shell:copyInstallCommand",
-    "shell:exportNotes",
-    "shell:openGuide",
-    "shell:openRecordFolder",
-    "shell:storage",
-    "updates:check",
-    "updates:restart",
-    "updates:status",
-    "window:close",
-    "window:frame",
-    "window:isMaximized",
-    "window:minimize",
-    "window:toggleMaximize",
-  ]);
-});
+it(
+  "the record has no remove and no exists (only the erasure of a Space, by " +
+    "id); the device has remove; one channel each",
+  () => {
+    expect(Object.keys(CHANNELS).sort()).toEqual([
+      "device:appendText",
+      "device:list",
+      "device:readText",
+      "device:remove",
+      "device:stat",
+      "device:writeText",
+      "menu:askable",
+      "models:complete",
+      "models:providers",
+      "models:setProvider",
+      "models:setShowThinking",
+      "models:setTier",
+      "models:showThinking",
+      "models:signIn",
+      "models:stop",
+      "models:tiers",
+      "models:usage",
+      "port:machine",
+      "record:appendText",
+      "record:eraseSpace",
+      "record:list",
+      "record:readText",
+      "record:stat",
+      "record:writeText",
+      "shell:about",
+      "shell:cancelRecordFolder",
+      "shell:chooseRecordFolder",
+      "shell:copyInstallCommand",
+      "shell:exportNotes",
+      "shell:openGuide",
+      "shell:openRecordFolder",
+      "shell:storage",
+      "updates:check",
+      "updates:restart",
+      "updates:status",
+      "window:close",
+      "window:frame",
+      "window:isMaximized",
+      "window:minimize",
+      "window:toggleMaximize",
+    ]);
+  },
+);
 
 describe("the models port's arguments", () => {
   const completion = {
@@ -276,7 +280,8 @@ describe("the shell port's arguments", () => {
       ]),
     ).toThrow(/Markdown files/);
     expect(() => checkArgs("shell:exportNotes", ["F", [{ name: "a.md", text: 5 }]])).toThrow();
-    // Windows' reserved names, names longer than a file system takes (in bytes), and names that are one name once normalised.
+    // Windows' reserved names, names longer than a file system takes (in bytes), and names that are one name once
+    // normalised.
     for (const bad of ["CON", "nul", "com1", "LPT9"]) {
       expect(() => checkArgs("shell:exportNotes", [bad, []])).toThrow(/folder name/);
       expect(() => checkArgs("shell:exportNotes", ["F", [{ name: `${bad}.md`, text: "" }]])).toThrow(/Markdown files/);

@@ -24,6 +24,7 @@
  * -32000), that `agy` writes a model's thinking level in its name ("Gemini 3
  * Pro (High)"), and how a conversation becomes one prompt.
  */
+import { isObject } from "../../core/record/schema";
 import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
@@ -48,7 +49,7 @@ const SIGNED_OUT = new Fault("SIGNED_OUT", "Antigravity is not signed in. Sign i
 const AUTH_REQUIRED = -32000;
 
 type Json = Record<string, unknown>;
-const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
+const obj = (x: unknown): Json => (isObject(x) ? x : {});
 
 /** What a `session/update` kind that is not reply text says the agent is doing; null for one that proves nothing. */
 export function activityOf(kind: unknown): Activity | null {
@@ -72,10 +73,16 @@ export function tokensOf(usage: unknown): Tokens {
   };
 }
 
-/** The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)" is Gemini 4 Neon at XHigh. */
+/**
+ * The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)" is Gemini 4 Neon at
+ * XHigh.
+ */
 const LEVELS = ["Low", "Medium", "High", "XHigh", "Max"];
 
-/** The models a `session/new` result offers: each model's levels together, where `agy` lists the first of them, and lowest first. */
+/**
+ * The models a `session/new` result offers: each model's levels together, where `agy` lists the first of them, and
+ * lowest first.
+ */
 export function modelsOf(session: unknown): ModelInfo[] {
   const list = obj(obj(session)["models"])["availableModels"];
   const models = new Map<string, ModelInfo[]>();
@@ -86,9 +93,10 @@ export function modelsOf(session: unknown): ModelInfo[] {
     const name = typeof model["name"] === "string" && model["name"] !== "" ? model["name"] : id;
     // "Claude Sonnet (Thinking)" is a model of its own: only a level `agy` uses makes an entry a level of a model.
     const found = /^(.*\S)\s*\(([^()]+)\)$/.exec(name);
+    const [, family, level] = found ?? [];
     const info: ModelInfo =
-      found && LEVELS.includes(found[2]!)
-        ? { id, name, thinking: { model: found[1]!, level: found[2]! } }
+      family !== undefined && level !== undefined && LEVELS.includes(level)
+        ? { id, name, thinking: { model: family, level } }
         : { id, name };
     const key = info.thinking?.model ?? `\u0000${id}`;
     models.set(key, [...(models.get(key) ?? []), info]);
@@ -98,7 +106,10 @@ export function modelsOf(session: unknown): ModelInfo[] {
   );
 }
 
-/** The `session/new` parameters: the empty folder, no MCP servers, and Jukpo's system prompt after the rule to only write. */
+/**
+ * The `session/new` parameters: the empty folder, no MCP servers, and Jukpo's system prompt after the rule to only
+ * write.
+ */
 export function newSession(folder: string, system: string, json = false) {
   return {
     cwd: folder,
@@ -178,11 +189,13 @@ export function createAntigravity(env: Environment): Provider {
 
     signIn(signal) {
       return withAgent(signal, async (rpc, _folder, hello) => {
-        // The agent says which ways it signs in; Google's browser flow is preferred, and an agent that lists none is assumed to have it.
-        const ids = (Array.isArray(obj(hello)["authMethods"]) ? (obj(hello)["authMethods"] as unknown[]) : [])
+        // The agent says which ways it signs in; Google's browser flow is preferred, and an agent that lists none is
+        // assumed to have it.
+        const methods = obj(hello)["authMethods"];
+        const ids = (Array.isArray(methods) ? methods : [])
           .map((m) => obj(m)["id"])
           .filter((id): id is string => typeof id === "string");
-        if (Array.isArray(obj(hello)["authMethods"]) && ids.length === 0)
+        if (Array.isArray(methods) && ids.length === 0)
           throw new Fault("FAILED", "Antigravity offers no way to sign in from here.");
         const methodId = ids.includes("oauth-personal") ? "oauth-personal" : (ids[0] ?? "oauth-personal");
         await rpc.request("authenticate", { methodId }, signal).catch((e: unknown) => {
