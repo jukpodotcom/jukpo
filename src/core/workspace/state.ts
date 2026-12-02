@@ -2,10 +2,10 @@
  * The window's state: the one snapshot the UI draws, and telling those who draw it that it changed.
  *
  * Owns: the parts the workspace holds (the route, the sidebar, the appearance, the notices…) and their publication.
- * Hides: that each change replaces the snapshot with a new object, with the Spaces, the sidebar's rows and the Archive worked
- * out from the parts by `derive` (the Space list shown is the record's, so they are never held apart from it).
- * A caller may rely on: `set` publishes at once, one snapshot per call; between calls `snapshot()` is the same object (React's
- * `useSyncExternalStore` asks that); a listener is told after the snapshot is replaced.
+ * Hides: that each change replaces the snapshot with a new object, with the Spaces, the sidebar's rows and the Archive
+ * worked out from the parts by `derive` (the Space list shown is the record's, so they are never held apart from it). A
+ * caller may rely on: `set` publishes at once, one snapshot per call; between calls `snapshot()` is the same object
+ * (React's `useSyncExternalStore` asks that); a listener is told after the snapshot is replaced.
  */
 import { learnerMessage } from "../learner-message";
 import type { FolderId, SpaceId } from "../ids";
@@ -32,7 +32,9 @@ export interface Snapshot {
   /** A Space just archived, still undoable for `seconds`; null if none. */
   readonly pendingArchive: { readonly id: SpaceId; readonly title: string; readonly seconds: number } | null;
   readonly sidebar: Sidebar;
-  /** What the sidebar draws, top to bottom: folders and the Spaces in them that are open, then the Spaces in no folder. */
+  /**
+   * What the sidebar draws, top to bottom: folders and the Spaces in them that are open, then the Spaces in no folder.
+   */
   readonly rows: readonly Entry<SpaceEntry>[];
   readonly appearance: Appearance;
   readonly route: Route;
@@ -44,9 +46,15 @@ export interface Snapshot {
   readonly notesWidth: number;
   /** All notes' first-visit line is still to be shown (until dismissed, remembered on this device). */
   readonly notesPageHint: boolean;
-  /** A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage); null if none or dismissed. */
+  /**
+   * A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage);
+   * null if none or dismissed.
+   */
   readonly moveNotice: string | null;
-  /** Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in progress does not bump it.) */
+  /**
+   * Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in
+   * progress does not bump it.)
+   */
   readonly revision: number;
   /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
   readonly notice: string | null;
@@ -64,7 +72,10 @@ export interface WindowState {
   fail(e: unknown): void;
 }
 
-/** `derive` works out the rest of a snapshot from its parts; it is first asked when the snapshot is (not while the workspace is being made). */
+/**
+ * `derive` works out the rest of a snapshot from its parts; it is first asked when the snapshot is (not while the
+ * workspace is being made).
+ */
 export function createWindowState(
   initial: Parts,
   derive: (parts: Parts) => Pick<Snapshot, "spaces" | "rows" | "archive">,

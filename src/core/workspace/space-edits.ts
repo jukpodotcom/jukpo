@@ -1,9 +1,10 @@
 /**
- * What the learner changes of a Space as a whole, written to the record: its name, its icon and colour, and its bridges.
+ * What the learner changes of a Space as a whole, written to the record: its name, its icon and colour, and its
+ * bridges.
  *
- * Owns: those writes and the read that shows them. Hides: that a name is trimmed, and that an empty one or the one it already
- * has writes nothing; that renaming in place ends when the name is committed, written or not.
- * A caller may rely on: no method throws; a failure is `snapshot().notice` and the change is not shown as made.
+ * Owns: those writes and the read that shows them. Hides: that a name is trimmed, and that an empty one or the one it
+ * already has writes nothing; that renaming in place ends when the name is committed, written or not. A caller may rely
+ * on: no method throws; a failure is `snapshot().notice` and the change is not shown as made.
  */
 import type { BridgeId, SpaceId } from "../ids";
 import type { BridgeChange, SpaceChange } from "../types";

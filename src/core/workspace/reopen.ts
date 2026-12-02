@@ -21,13 +21,18 @@ export interface Rect {
   readonly height: number;
 }
 
-/** The window as it was left: the size and place it has when not maximised or full screen, and which of those it was in. */
+/**
+ * The window as it was left: the size and place it has when not maximised or full screen, and which of those it was in.
+ */
 export interface WindowState extends Rect {
   readonly maximized: boolean;
   readonly fullscreen: boolean;
 }
 
-/** What a new window is made with. `at` is null when the system places it (centred where it can be, else wherever the compositor chooses). */
+/**
+ * What a new window is made with. `at` is null when the system places it (centred where it can be, else wherever the
+ * compositor chooses).
+ */
 export interface WindowStart {
   readonly width: number;
   readonly height: number;

@@ -109,14 +109,20 @@ export interface RandomPort {
   bytes(count: number): Uint8Array;
 }
 
-/** The four places a reply can come from, in the order they are listed: a Google AI, Claude or ChatGPT plan through the person's own CLI, or any OpenAI-compatible server. */
+/**
+ * The four places a reply can come from, in the order they are listed: a Google AI, Claude or ChatGPT plan through the
+ * person's own CLI, or any OpenAI-compatible server.
+ */
 export const PROVIDER_IDS = ["antigravity", "claude", "codex", "openai"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
-/** The providers that are a plan: reached through the person's own CLI, signed in there, with an install guide (`GUIDES`). */
+/**
+ * The providers that are a plan: reached through the person's own CLI, signed in there, with an install guide
+ * (`GUIDES`).
+ */
 export const PLAN_IDS = ["antigravity", "claude", "codex"] as const satisfies readonly ProviderId[];
 export type PlanId = (typeof PLAN_IDS)[number];
-export const isPlan = (id: ProviderId): id is PlanId => (PLAN_IDS as readonly ProviderId[]).includes(id);
+export const isPlan = (id: ProviderId): id is PlanId => PLAN_IDS.some((plan) => plan === id);
 
 /** How demanding a request is: which of the three saved models answers it. */
 export const TIERS = ["fast", "standard", "deep"] as const;
@@ -136,9 +142,9 @@ export interface ModelInfo {
   /** What a person reads: "GPT-5.5 (Low)". */
   readonly name: string;
   /**
-   * For a model offered at several thinking levels, each level its own entry: `model` is the model's name without the level
-   * ("GPT-5.5"), the same in each of its entries, and `level` this entry's as a person reads it ("Low"). A provider lists a
-   * model's levels lowest first. Absent for a model with no levels.
+   * For a model offered at several thinking levels, each level its own entry: `model` is the model's name without the
+   * level ("GPT-5.5"), the same in each of its entries, and `level` this entry's as a person reads it ("Low"). A
+   * provider lists a model's levels lowest first. Absent for a model with no levels.
    */
   readonly thinking?: { readonly model: string; readonly level: string };
 }
@@ -160,7 +166,9 @@ export interface ProviderStatus {
   readonly hasKey: boolean | null;
 }
 
-/** What `setProvider` may change. `apiKey` is write-only ("" forgets it); `baseUrl` and `apiKey` are for `openai` only. */
+/**
+ * What `setProvider` may change. `apiKey` is write-only ("" forgets it); `baseUrl` and `apiKey` are for `openai` only.
+ */
 export interface ProviderPatch {
   readonly enabled?: boolean;
   readonly baseUrl?: string;
@@ -168,9 +176,10 @@ export interface ProviderPatch {
 }
 
 /**
- * A model's id as a provider names it ("sonnet", "gpt-5.5@high", "meta-llama/Llama-3-8B", "llama3:8b"): a letter or digit, then
- * letters, digits and . _ : @ / [ ] -, at most 200 in all. No space, line break or leading "-", so an id cannot be read as a
- * command-line option or forge a line of a log. The bridge, the models adapter and the task settings all check it.
+ * A model's id as a provider names it ("sonnet", "gpt-5.5@high", "meta-llama/Llama-3-8B", "llama3:8b"): a letter or
+ * digit, then letters, digits and . _ : @ / [ ] -, at most 200 in all. No space, line break or leading "-", so an id
+ * cannot be read as a command-line option or forge a line of a log. The bridge, the models adapter and the task
+ * settings all check it.
  */
 export const isModelId = (x: unknown): x is string =>
   typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/.test(x);
@@ -189,21 +198,33 @@ export interface ChatMessage {
 }
 
 export interface CompleteRequest {
-  /** The model that answers. The core has already chosen it (models.ts: the task's own choice, else its tier, else Standard's). */
+  /**
+   * The model that answers. The core has already chosen it (models.ts: the task's own choice, else its tier, else
+   * Standard's).
+   */
   readonly model: ModelChoice;
   readonly system: string;
   readonly messages: readonly ChatMessage[];
   /** Ask for one JSON value and nothing else. */
   readonly json?: boolean;
-  /** Whether its thoughts may be shown to the learner (the core says so from the task's row); absent: never. The main process sends thoughts only when the learner allows them too. */
+  /**
+   * Whether its thoughts may be shown to the learner (the core says so from the task's row); absent: never. The main
+   * process sends thoughts only when the learner allows them too.
+   */
   readonly thoughts?: boolean;
   /** An opaque label for the workload, from the section that asks; never sent to a provider. */
   readonly task: string;
-  /** The tier whose model answers, or "own" for a task's own model: a label for the call log only, never sent to a provider and never used to choose the model (`model` is that). */
+  /**
+   * The tier whose model answers, or "own" for a task's own model: a label for the call log only, never sent to a
+   * provider and never used to choose the model (`model` is that).
+   */
   readonly tier?: Tier | "own";
 }
 
-/** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."): the one list a code is read back from (models/model-error.ts). */
+/**
+ * What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."): the one list a code is
+ * read back from (models/model-error.ts).
+ */
 export const MODEL_ERROR_CODES = [
   "NO_MODEL",
   "OFF",
@@ -218,22 +239,23 @@ export const MODEL_ERROR_CODES = [
 export type ModelErrorCode = (typeof MODEL_ERROR_CODES)[number];
 
 /**
- * What a reply is doing, coarsely: "thinking" or "working" (the model has shown it is at it, but has written no text yet) or
- * "writing" (text is coming), and the seconds since the call began. Never any content.
+ * What a reply is doing, coarsely: "thinking" or "working" (the model has shown it is at it, but has written no text
+ * yet) or "writing" (text is coming), and the seconds since the call began. Never any content.
  */
 export interface ModelStatus {
   readonly phase: "thinking" | "working" | "writing";
   readonly seconds: number;
   /**
-   * What the model has thought so far, as plain text, only its last `THOUGHTS_CAP` characters: present only when the learner
-   * allows it (`ModelsPort.showThinking`) and the task is one whose thoughts may be shown. Shown, never kept: not stored, logged or exported.
+   * What the model has thought so far, as plain text, only its last `THOUGHTS_CAP` characters: present only when the
+   * learner allows it (`ModelsPort.showThinking`) and the task is one whose thoughts may be shown. Shown, never kept:
+   * not stored, logged or exported.
    */
   readonly thoughts?: string;
 }
 
 /**
- * One limit of a plan, as its provider reports it: how much of the window is used and when it starts again. Nothing here is
- * worked out by Jukpo: a value the provider did not give is null, never a guess.
+ * One limit of a plan, as its provider reports it: how much of the window is used and when it starts again. Nothing
+ * here is worked out by Jukpo: a value the provider did not give is null, never a guess.
  */
 export interface UsageWindow {
   /** How long the window is, in minutes (300 for five hours, 10080 for a week); null if the provider did not say. */
@@ -272,7 +294,10 @@ export const THOUGHTS_CAP = 4000;
 export interface Completion {
   /** The whole text, once the reply ends; rejects with a `ModelErrorCode` message. */
   readonly result: Promise<string>;
-  /** Ends the reply now: the provider's process or connection is closed and `result` rejects with STOPPED. A no-op after the end. */
+  /**
+   * Ends the reply now: the provider's process or connection is closed and `result` rejects with STOPPED. A no-op after
+   * the end.
+   */
   stop(): void;
 }
 
@@ -290,24 +315,36 @@ export interface ModelsPort {
    * was last found.
    */
   providers(check?: boolean): Promise<ProviderStatus[]>;
-  /** Turns a provider on or off, or sets the API's address or key. Rejects with INVALID for an address that is not http(s) or a field the provider does not have. */
+  /**
+   * Turns a provider on or off, or sets the API's address or key. Rejects with INVALID for an address that is not
+   * http(s) or a field the provider does not have.
+   */
   setProvider(id: ProviderId, patch: ProviderPatch): Promise<void>;
-  /** Signs in through the provider's own browser flow (claude, codex, antigravity); resolves when it finished, rejects with TIMEOUT or FAILED. */
+  /**
+   * Signs in through the provider's own browser flow (claude, codex, antigravity); resolves when it finished, rejects
+   * with TIMEOUT or FAILED.
+   */
   signIn(id: PlanId): Promise<void>;
   tiers(): Promise<Tiers>;
   /** Chooses a tier's model; null clears it. */
   setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
-  /** Whether a reply's thoughts may be shown (per device; on unless turned off). Off, no thought text leaves the main process. */
+  /**
+   * Whether a reply's thoughts may be shown (per device; on unless turned off). Off, no thought text leaves the main
+   * process.
+   */
   showThinking(): Promise<boolean>;
   setShowThinking(on: boolean): Promise<void>;
   /**
-   * What each provider reports about its plan's usage (`ProviderUsage`), in the providers' order. Never sends a prompt. What was
-   * read lately is returned as it is; an older reading, or one older than the last reply on that provider, is read again first.
-   * Only the providers in `inUse` (those a tier or a task points at) are read; the others answer with what was last read.
-   * `refresh` names a provider to read again now (no more than twice a minute).
+   * What each provider reports about its plan's usage (`ProviderUsage`), in the providers' order. Never sends a prompt.
+   * What was read lately is returned as it is; an older reading, or one older than the last reply on that provider, is
+   * read again first. Only the providers in `inUse` (those a tier or a task points at) are read; the others answer with
+   * what was last read. `refresh` names a provider to read again now (no more than twice a minute).
    */
   usage(inUse: readonly ProviderId[], refresh?: ProviderId): Promise<ProviderUsage[]>;
-  /** One reply; `onText` gets each piece as it is written, `onStatus` what the model is doing meanwhile (about once a second until text comes). */
+  /**
+   * One reply; `onText` gets each piece as it is written, `onStatus` what the model is doing meanwhile (about once a
+   * second until text comes).
+   */
   complete(
     request: CompleteRequest,
     onText: (text: string) => void,
@@ -330,20 +367,28 @@ export interface AppInfo {
 export interface StorageInfo {
   /** The record folder in use now. */
   readonly inUse: string;
-  /** A folder chosen to be used from the next start, and what that start will do with it ("refused": nothing, the record stays); null if none was chosen. */
+  /**
+   * A folder chosen to be used from the next start, and what that start will do with it ("refused": nothing, the record
+   * stays); null if none was chosen.
+   */
   readonly next: {
     readonly where: string;
     readonly how: "uses-existing" | "copies" | "copies-into-jukpo" | "refused";
   } | null;
   /** Why the record cannot be opened, if it cannot. Then only a folder that already holds a record can be chosen. */
   readonly problem: string | null;
-  /** What happened to a move at the start (it failed and the record stayed where it was), to say once; null if nothing. */
+  /**
+   * What happened to a move at the start (it failed and the record stayed where it was), to say once; null if nothing.
+   */
   readonly notice: string | null;
   /** What fixes the record's place, so it cannot be changed here ("JUKPO_HOME"); null when the learner chooses. */
   readonly fixedBy: "JUKPO_HOME" | null;
 }
 
-/** One Markdown file of an export: a name ending in ".md", flat or in one folder of the export ("Stoicism/space.md"), and its text. */
+/**
+ * One Markdown file of an export: a name ending in ".md", flat or in one folder of the export ("Stoicism/space.md"),
+ * and its text.
+ */
 export interface ExportFile {
   readonly name: string;
   readonly text: string;
@@ -358,12 +403,17 @@ export interface ExportFile {
  */
 export interface ShellPort {
   about(): Promise<AppInfo>;
-  /** Puts a CLI provider's install command for this computer's system on the clipboard; the main process picks the command, so the renderer cannot put anything else there. */
+  /**
+   * Puts a CLI provider's install command for this computer's system on the clipboard; the main process picks the
+   * command, so the renderer cannot put anything else there.
+   */
   copyInstallCommand(provider: PlanId): Promise<void>;
   /** Opens a CLI provider's install guide in the system browser. */
   openGuide(provider: PlanId): Promise<void>;
   storage(): Promise<StorageInfo>;
-  /** Opens the system's folder picker; the choice is kept to be used from the next start. Null if the learner cancelled. */
+  /**
+   * Opens the system's folder picker; the choice is kept to be used from the next start. Null if the learner cancelled.
+   */
   chooseRecordFolder(): Promise<StorageInfo | null>;
   /** Forgets a folder chosen for the next start: the record stays where it is. */
   cancelRecordFolder(): Promise<StorageInfo>;
@@ -399,7 +449,10 @@ export type UpdateStatus =
  */
 export interface UpdatesPort {
   status(): Promise<UpdateStatus>;
-  /** Looks for a newer version now. Answers when the look is over; a download it starts goes on, and `status` shows it. Does nothing when updates are off. */
+  /**
+   * Looks for a newer version now. Answers when the look is over; a download it starts goes on, and `status` shows it.
+   * Does nothing when updates are off.
+   */
   check(): Promise<UpdateStatus>;
   /** Restarts into the downloaded version. Does nothing unless the status is `ready`. */
   restart(): Promise<void>;
@@ -436,7 +489,10 @@ export interface WindowPort {
  * chosen; the menu itself, and everything else in it, is the system's.
  */
 export interface MenuPort {
-  /** Whether the page's selection may be asked about now: while it is, the menu over selected text offers "Ask about this" and "Explain this simpler" above Copy. */
+  /**
+   * Whether the page's selection may be asked about now: while it is, the menu over selected text offers "Ask about
+   * this" and "Explain this simpler" above Copy.
+   */
   askable(on: boolean): Promise<void>;
   /** Calls `handler` when one of those two entries is chosen; returns how to stop. */
   onAboutSelection(handler: (what: "ask" | "explain") => void): () => void;

@@ -34,7 +34,10 @@ const editedFolder = (w: Workspace): FolderId => {
   return editing.id;
 };
 
-/** A model that answers a Space's sketch with a Space titled by what was asked for and one area, so a test can make a Space by naming it. */
+/**
+ * A model that answers a Space's sketch with a Space titled by what was asked for and one area, so a test can make a
+ * Space by naming it.
+ */
 const echo = (request: { messages: readonly { content: string }[] }) => {
   const asked = /string: ("(?:[^"\\]|\\.)*")/.exec(request.messages[0]!.content);
   const title = asked ? (JSON.parse(asked[1]!) as string) : "Untitled";
@@ -105,61 +108,76 @@ describe("starting", () => {
 });
 
 describe("Spaces", () => {
-  it("a Space sketched on the New space page is saved, is in the list, opens its page, and the New space page is gone", async () => {
-    const { w } = await started();
-    w.work.openNewSpace();
-    expect(w.work.state().newSpace.open).toBe(true);
-    w.work.setGoal("Chemistry");
-    const made = await w.work.startNewSpace();
-    const s = w.snapshot();
-    expect(titles(w)).toEqual(["Chemistry"]);
-    expect(s.route).toEqual({ page: "space", space: made!.id });
-    expect(w.work.state().newSpace.open).toBe(false);
-    const view = await w.pages.space(made!.id);
-    expect(view?.state.areas.map((a) => a.title)).toEqual(["First area"]);
-  });
-  it("a Space whose page was left while it was sketched is made all the same, and the learner is not moved", async () => {
-    const { w } = await started();
-    w.work.openNewSpace();
-    w.work.setGoal("Chemistry");
-    const made = w.work.startNewSpace();
-    w.work.closeNewSpace();
-    w.navigation.go({ page: "settings" });
-    expect(await made).toMatchObject({ here: false });
-    expect(titles(w)).toEqual(["Chemistry"]);
-    expect(w.snapshot().route).toEqual({ page: "settings" });
-  });
-  it("a learner who goes elsewhere while the new Space is being listed stays there: the move after the save wins", async () => {
-    const { w } = await started();
-    w.work.openNewSpace();
-    w.work.setGoal("Chemistry");
-    let moved = false;
-    // The Space is saved, and the learner goes to Settings the moment it shows in the sidebar, before the page has landed anywhere.
-    w.subscribe(() => {
-      if (moved || w.snapshot().spaces.length === 0) return;
-      moved = true;
-      w.navigation.go({ page: "settings" });
-    });
-    expect(await w.work.startNewSpace()).not.toBeNull();
-    expect(moved).toBe(true);
-    expect(w.snapshot().route).toEqual({ page: "settings" });
-  });
-  it("a learner who goes elsewhere and opens a fresh New space page while the new Space is being listed keeps that page", async () => {
-    const { w } = await started();
-    w.work.openNewSpace();
-    w.work.setGoal("Chemistry");
-    let moved = false;
-    w.subscribe(() => {
-      if (moved || w.snapshot().spaces.length === 0) return;
-      moved = true;
-      w.navigation.go({ page: "settings" });
+  it(
+    "a Space sketched on the New space page is saved, is in the list, opens its page, and the New space page is " +
+      "gone",
+    async () => {
+      const { w } = await started();
       w.work.openNewSpace();
-    });
-    expect(await w.work.startNewSpace()).not.toBeNull();
-    expect(moved).toBe(true);
-    expect(w.snapshot().route).toEqual({ page: "settings" });
-    expect(w.work.state().newSpace.open).toBe(true);
-  });
+      expect(w.work.state().newSpace.open).toBe(true);
+      w.work.setGoal("Chemistry");
+      const made = await w.work.startNewSpace();
+      const s = w.snapshot();
+      expect(titles(w)).toEqual(["Chemistry"]);
+      expect(s.route).toEqual({ page: "space", space: made!.id });
+      expect(w.work.state().newSpace.open).toBe(false);
+      const view = await w.pages.space(made!.id);
+      expect(view?.state.areas.map((a) => a.title)).toEqual(["First area"]);
+    },
+  );
+  it(
+    "a Space whose page was left while it was sketched is made all the same, and the learner is not " + "moved",
+    async () => {
+      const { w } = await started();
+      w.work.openNewSpace();
+      w.work.setGoal("Chemistry");
+      const made = w.work.startNewSpace();
+      w.work.closeNewSpace();
+      w.navigation.go({ page: "settings" });
+      expect(await made).toMatchObject({ here: false });
+      expect(titles(w)).toEqual(["Chemistry"]);
+      expect(w.snapshot().route).toEqual({ page: "settings" });
+    },
+  );
+  it(
+    "a learner who goes elsewhere while the new Space is being listed stays there: the move after the save " + "wins",
+    async () => {
+      const { w } = await started();
+      w.work.openNewSpace();
+      w.work.setGoal("Chemistry");
+      let moved = false;
+      // The Space is saved, and the learner goes to Settings the moment it shows in the sidebar, before the page has
+      // landed anywhere.
+      w.subscribe(() => {
+        if (moved || w.snapshot().spaces.length === 0) return;
+        moved = true;
+        w.navigation.go({ page: "settings" });
+      });
+      expect(await w.work.startNewSpace()).not.toBeNull();
+      expect(moved).toBe(true);
+      expect(w.snapshot().route).toEqual({ page: "settings" });
+    },
+  );
+  it(
+    "a learner who goes elsewhere and opens a fresh New space page while the new Space is being listed keeps that " +
+      "page",
+    async () => {
+      const { w } = await started();
+      w.work.openNewSpace();
+      w.work.setGoal("Chemistry");
+      let moved = false;
+      w.subscribe(() => {
+        if (moved || w.snapshot().spaces.length === 0) return;
+        moved = true;
+        w.navigation.go({ page: "settings" });
+        w.work.openNewSpace();
+      });
+      expect(await w.work.startNewSpace()).not.toBeNull();
+      expect(moved).toBe(true);
+      expect(w.snapshot().route).toEqual({ page: "settings" });
+      expect(w.work.state().newSpace.open).toBe(true);
+    },
+  );
   it("a learner who leaves the page while it sketches and comes back to it lands on the new Space", async () => {
     const { w } = await started();
     w.work.openNewSpace();
@@ -170,58 +188,64 @@ describe("Spaces", () => {
     const id = (await made)!.id;
     expect(w.snapshot().route).toEqual({ page: "space", space: id });
   });
-  it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
-    const { w, port } = await started();
-    const rec = await openRecord(port);
-    const make = async (title: string, idea: string) => {
-      const id = await rec.createSpace({ title, areas: [{ title: "Area" }] });
-      const [area] = (await rec.space(id).state()).areas;
-      const [i] = (await rec
-        .space(id)
-        .addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
-      return { id, idea: i! };
-    };
-    const plants = await make("Plants", "Proton gradient");
-    const cells = await make("Cells", "Proton pumps");
-    const third = await make("Music", "Rhythm");
-    await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
-    await rec.addBridge(
-      [plants.idea, plants.idea === third.idea ? cells.idea : third.idea],
-      "Not alike at all",
-      "model",
-    );
-    await w.refresh();
-    const view = (await w.pages.space(plants.id))!;
-    expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
-      expect.arrayContaining([
-        [true, "Proton pumps", "Cells", "Both use a gradient."],
-        [true, "Rhythm", "Music", "Not alike at all"],
-      ]),
-    );
-    const back = (await w.pages.space(cells.id))!;
-    expect(back.bridges).toHaveLength(1);
-    expect(back.bridges[0]).toMatchObject({
-      mine: cells.idea,
-      other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" },
-    });
-    // Deleting the other Space takes its bridges off the page.
-    await w.archive.archive(cells.id);
-    await w.archive.commit();
-    expect((await w.pages.space(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
-  });
-  it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
-    const { w, port } = await started();
-    await named(w, "A");
-    const rev = w.snapshot().revision;
-    await w.refresh();
-    await w.refresh();
-    expect(w.snapshot().revision).toBe(rev);
-    const rec = await openRecord(port);
-    await rec.createSpace({ title: "From elsewhere" });
-    await w.refresh();
-    expect(w.snapshot().revision).toBeGreaterThan(rev);
-    expect(titles(w).sort()).toEqual(["A", "From elsewhere"]);
-  });
+  it(
+    "a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either " + "side",
+    async () => {
+      const { w, port } = await started();
+      const rec = await openRecord(port);
+      const make = async (title: string, idea: string) => {
+        const id = await rec.createSpace({ title, areas: [{ title: "Area" }] });
+        const [area] = (await rec.space(id).state()).areas;
+        const [i] = (await rec
+          .space(id)
+          .addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
+        return { id, idea: i! };
+      };
+      const plants = await make("Plants", "Proton gradient");
+      const cells = await make("Cells", "Proton pumps");
+      const third = await make("Music", "Rhythm");
+      await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
+      await rec.addBridge(
+        [plants.idea, plants.idea === third.idea ? cells.idea : third.idea],
+        "Not alike at all",
+        "model",
+      );
+      await w.refresh();
+      const view = (await w.pages.space(plants.id))!;
+      expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
+        expect.arrayContaining([
+          [true, "Proton pumps", "Cells", "Both use a gradient."],
+          [true, "Rhythm", "Music", "Not alike at all"],
+        ]),
+      );
+      const back = (await w.pages.space(cells.id))!;
+      expect(back.bridges).toHaveLength(1);
+      expect(back.bridges[0]).toMatchObject({
+        mine: cells.idea,
+        other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" },
+      });
+      // Deleting the other Space takes its bridges off the page.
+      await w.archive.archive(cells.id);
+      await w.archive.commit();
+      expect((await w.pages.space(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
+    },
+  );
+  it(
+    "a refresh that finds nothing new does not move the revision; one that finds another device's change " + "does",
+    async () => {
+      const { w, port } = await started();
+      await named(w, "A");
+      const rev = w.snapshot().revision;
+      await w.refresh();
+      await w.refresh();
+      expect(w.snapshot().revision).toBe(rev);
+      const rec = await openRecord(port);
+      await rec.createSpace({ title: "From elsewhere" });
+      await w.refresh();
+      expect(w.snapshot().revision).toBeGreaterThan(rev);
+      expect(titles(w).sort()).toEqual(["A", "From elsewhere"]);
+    },
+  );
   it("the record's revision moves when it is read again, not while work is in progress", async () => {
     const { w } = await started();
     const before = w.snapshot().revision;
@@ -231,19 +255,22 @@ describe("Spaces", () => {
     await named(w, "A");
     expect(w.snapshot().revision).toBeGreaterThan(before);
   });
-  it("the icon and colour are set in the record, and Home reads the Spaces newest first with today's date", async () => {
-    const { w, port } = await started();
-    const a = await named(w, "A");
-    port.time.now += 1000;
-    const b = await named(w, "B");
-    await w.spaces.setStyle(a, { icon: "leaf", colour: "sage" });
-    expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
-    const home = await w.pages.home();
-    expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
-    expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(home.activity.reduce((n, d) => n + d.changes, 0)).toBeGreaterThan(0);
-    void b;
-  });
+  it(
+    "the icon and colour are set in the record, and Home reads the Spaces newest first with today's " + "date",
+    async () => {
+      const { w, port } = await started();
+      const a = await named(w, "A");
+      port.time.now += 1000;
+      const b = await named(w, "B");
+      await w.spaces.setStyle(a, { icon: "leaf", colour: "sage" });
+      expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
+      const home = await w.pages.home();
+      expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
+      expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(home.activity.reduce((n, d) => n + d.changes, 0)).toBeGreaterThan(0);
+      void b;
+    },
+  );
   it("renaming changes the title in the record; a blank name changes nothing", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
@@ -310,19 +337,22 @@ describe("the sidebar", () => {
     w.sidebar.deleteFolder(w.snapshot().sidebar.folders.folders[0]!.id);
     expect(rowNames(w)).toEqual(["Chem"]);
   });
-  it("the sort, the width (kept inside 180 to 420) and the folders are kept in the device folder, and read back", async () => {
-    const { w, port } = await started();
-    await named(w, "Chem");
-    w.sidebar.setSort("created-asc");
-    w.sidebar.setWidth(1000);
-    await settle();
-    expect(JSON.parse(port.device.text("sidebar.json")!)).toMatchObject({ sort: "created-asc", width: 420 });
-    w.sidebar.setWidth(333);
-    await settle();
-    const again = createWorkspace(port);
-    await again.start();
-    expect(again.snapshot().sidebar).toMatchObject({ sort: "created-asc", width: 333 });
-  });
+  it(
+    "the sort, the width (kept inside 180 to 420) and the folders are kept in the device folder, and read " + "back",
+    async () => {
+      const { w, port } = await started();
+      await named(w, "Chem");
+      w.sidebar.setSort("created-asc");
+      w.sidebar.setWidth(1000);
+      await settle();
+      expect(JSON.parse(port.device.text("sidebar.json")!)).toMatchObject({ sort: "created-asc", width: 420 });
+      w.sidebar.setWidth(333);
+      await settle();
+      const again = createWorkspace(port);
+      await again.start();
+      expect(again.snapshot().sidebar).toMatchObject({ sort: "created-asc", width: 333 });
+    },
+  );
 });
 
 describe("a move that failed at the start", () => {
@@ -335,34 +365,37 @@ describe("a move that failed at the start", () => {
     expect(w.snapshot().moveNotice).toBeNull();
   });
   it("is null when nothing failed", async () => expect((await started()).w.snapshot().moveNotice).toBeNull());
-  it("Open Storage pressed while the record is still being opened lands on Storage, and the start leaves it there", async () => {
-    const port = fakePort();
-    port.shell.info = { ...port.shell.info, notice: "The record was not moved" };
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    // The notice is shown before the record is open: every read of the record is held until `open`.
-    let open!: () => void;
-    const gate = new Promise<void>((r) => (open = r));
-    let reached!: () => void;
-    const held = new Promise<void>((r) => (reached = r));
-    const list = port.record.list.bind(port.record);
-    port.record.list = async (path) => (reached(), await gate, list(path));
-    const w = createWorkspace(port);
-    const starting = w.start();
-    await held;
-    expect(w.snapshot()).toMatchObject({ status: "loading", moveNotice: "The record was not moved" });
-    // What Home's Open Storage does.
-    w.dismissMoveNotice();
-    w.navigation.setSettingsSection("storage");
-    w.navigation.go({ page: "settings" });
-    open();
-    await starting;
-    expect(w.snapshot()).toMatchObject({
-      status: "ready",
-      route: { page: "settings" },
-      settingsSection: "storage",
-      moveNotice: null,
-    });
-  });
+  it(
+    "Open Storage pressed while the record is still being opened lands on Storage, and the start leaves it " + "there",
+    async () => {
+      const port = fakePort();
+      port.shell.info = { ...port.shell.info, notice: "The record was not moved" };
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      // The notice is shown before the record is open: every read of the record is held until `open`.
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      let reached!: () => void;
+      const held = new Promise<void>((r) => (reached = r));
+      const list = port.record.list.bind(port.record);
+      port.record.list = async (path) => (reached(), await gate, list(path));
+      const w = createWorkspace(port);
+      const starting = w.start();
+      await held;
+      expect(w.snapshot()).toMatchObject({ status: "loading", moveNotice: "The record was not moved" });
+      // What Home's Open Storage does.
+      w.dismissMoveNotice();
+      w.navigation.setSettingsSection("storage");
+      w.navigation.go({ page: "settings" });
+      open();
+      await starting;
+      expect(w.snapshot()).toMatchObject({
+        status: "ready",
+        route: { page: "settings" },
+        settingsSection: "storage",
+        moveNotice: null,
+      });
+    },
+  );
 });
 
 describe("going somewhere", () => {
@@ -413,72 +446,81 @@ describe("going somewhere", () => {
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
-  it("a refresh publishes the Space list with where the route goes: no snapshot shows a list the route's Space has left, even with a notice to say", async () => {
-    const port = fakePort();
-    const { w } = await started(port);
-    const id = await named(w, "Chem");
-    w.navigation.go({ page: "space", space: id });
-    // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited long enough.
-    const waiting = tid("s", "waiting");
-    const area = ev({
-      kind: "area.create",
-      area: tid("a", "w"),
-      space: waiting,
-      pos: "i",
-      title: "Left",
-      afterThis: "",
-      by: "learner",
-    });
-    port.record.put(`spaces/${waiting}/log/${tid("d", "b")}/1970-01.jsonl`, `${JSON.stringify(area)}\n`);
-    port.record.put(markerPath(tid("s", "gone")), markerText(tid("s", "gone")));
-    await w.refresh();
-    port.time.now += STRANDED_AFTER;
-    const other = createWorkspace(port);
-    await other.start();
-    await other.archive.archive(id);
-    await other.archive.commit();
-    const torn: Route[] = [];
-    w.subscribe(() => {
-      const s = w.snapshot();
-      if (recovered(s.route, (space) => !s.spaces.some((e) => e.id === space))) torn.push(s.route);
-    });
-    await w.refresh();
-    expect(w.snapshot()).toMatchObject({
-      route: { page: "home" },
-      notice: expect.stringContaining("whose beginning was deleted forever"),
-    });
-    expect(torn).toEqual([]);
-  });
-  it("a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read again", async () => {
-    const port = fakePort();
-    const { w } = await started(port);
-    const id = await named(w, "Chem");
-    let gated = false;
-    let calls = 0;
-    let open!: () => void;
-    const gate = new Promise<void>((r) => (open = r));
-    let reached!: () => void;
-    const held = new Promise<void>((r) => (reached = r));
-    const list = port.record.list.bind(port.record);
-    port.record.list = async (path) => {
-      const out = await list(path);
-      if (path === "spaces" && gated && ++calls === 1) {
-        reached();
-        await gate;
-      }
-      return out;
-    };
-    const revision = w.snapshot().revision;
-    gated = true;
-    // A change that writes nothing the record's token covers (it is live already), then the read it asks for.
-    const changed = w.archive.unarchive(id);
-    await held;
-    await w.refresh();
-    expect(w.snapshot().revision).toBe(revision);
-    open();
-    await changed;
-    expect(w.snapshot().revision).toBe(revision + 1);
-  });
+  it(
+    "a refresh publishes the Space list with where the route goes: no snapshot shows a list the route's Space has " +
+      "left, even with a notice to say",
+    async () => {
+      const port = fakePort();
+      const { w } = await started(port);
+      const id = await named(w, "Chem");
+      w.navigation.go({ page: "space", space: id });
+      // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited
+      // long enough.
+      const waiting = tid("s", "waiting");
+      const area = ev({
+        kind: "area.create",
+        area: tid("a", "w"),
+        space: waiting,
+        pos: "i",
+        title: "Left",
+        afterThis: "",
+        by: "learner",
+      });
+      port.record.put(`spaces/${waiting}/log/${tid("d", "b")}/1970-01.jsonl`, `${JSON.stringify(area)}\n`);
+      port.record.put(markerPath(tid("s", "gone")), markerText(tid("s", "gone")));
+      await w.refresh();
+      port.time.now += STRANDED_AFTER;
+      const other = createWorkspace(port);
+      await other.start();
+      await other.archive.archive(id);
+      await other.archive.commit();
+      const torn: Route[] = [];
+      w.subscribe(() => {
+        const s = w.snapshot();
+        if (recovered(s.route, (space) => !s.spaces.some((e) => e.id === space))) torn.push(s.route);
+      });
+      await w.refresh();
+      expect(w.snapshot()).toMatchObject({
+        route: { page: "home" },
+        notice: expect.stringContaining("whose beginning was deleted forever"),
+      });
+      expect(torn).toEqual([]);
+    },
+  );
+  it(
+    "a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read " +
+      "again",
+    async () => {
+      const port = fakePort();
+      const { w } = await started(port);
+      const id = await named(w, "Chem");
+      let gated = false;
+      let calls = 0;
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      let reached!: () => void;
+      const held = new Promise<void>((r) => (reached = r));
+      const list = port.record.list.bind(port.record);
+      port.record.list = async (path) => {
+        const out = await list(path);
+        if (path === "spaces" && gated && ++calls === 1) {
+          reached();
+          await gate;
+        }
+        return out;
+      };
+      const revision = w.snapshot().revision;
+      gated = true;
+      // A change that writes nothing the record's token covers (it is live already), then the read it asks for.
+      const changed = w.archive.unarchive(id);
+      await held;
+      await w.refresh();
+      expect(w.snapshot().revision).toBe(revision);
+      open();
+      await changed;
+      expect(w.snapshot().revision).toBe(revision + 1);
+    },
+  );
   it("a refresh overtaken by a later one does not send the learner Home from a Space the later one found", async () => {
     const port = fakePort();
     const { w } = await started(port);
@@ -592,7 +634,10 @@ describe("a lesson the learner started finishes wherever they go", () => {
   };
   for (const [place, to] of Object.entries(PLACES)) {
     for (const prepareAhead of [true, false]) {
-      it(`Start the lesson, then ${place}, Prepare ahead ${prepareAhead ? "on" : "off"}: the lesson and its questions are there on return, written once`, async () => {
+      const title =
+        `Start the lesson, then ${place}, Prepare ahead ${prepareAhead ? "on" : "off"}: ` +
+        "the lesson and its questions are there on return, written once";
+      it(title, async () => {
         const t = await held(prepareAhead);
         const [one] = t.ideas;
         t.w.navigation.go({ page: "idea", space: t.id, idea: one });
@@ -698,38 +743,48 @@ describe("notes", () => {
     expect(w.notes.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
   });
 
-  it("a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it goes", async () => {
-    const t = await withNotes(fakePort(), true);
-    const { w, port, id, idea } = t;
-    expect(w.notes.recentRead(id, idea)).toBeNull();
-    await tutorReply(t);
-    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
-    port.time.now += 20 * 60_000;
-    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
-    w.tutor.clear();
-    port.time.now += 29 * 60_000;
-    expect(w.notes.recentRead(id, idea)).not.toBeNull();
-    port.time.now += 2 * 60_000;
-    expect(w.notes.recentRead(id, idea)).toBeNull();
-  });
+  it(
+    "a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it " + "goes",
+    async () => {
+      const t = await withNotes(fakePort(), true);
+      const { w, port, id, idea } = t;
+      expect(w.notes.recentRead(id, idea)).toBeNull();
+      await tutorReply(t);
+      expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
+      port.time.now += 20 * 60_000;
+      expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
+      w.tutor.clear();
+      port.time.now += 29 * 60_000;
+      expect(w.notes.recentRead(id, idea)).not.toBeNull();
+      port.time.now += 2 * 60_000;
+      expect(w.notes.recentRead(id, idea)).toBeNull();
+    },
+  );
 
-  it("a tutor's reply the page does not offer the tutor beside (as after Explain it) is not on screen, so not read", async () => {
-    const t = await withNotes();
-    await tutorReply(t);
-    expect(t.w.study.state()?.tutor).toBe(false);
-    expect(t.w.notes.recentRead(t.id, t.idea)).toBeNull();
-  });
+  it(
+    "a tutor's reply the page does not offer the tutor beside (as after Explain it) is not on screen, so not " + "read",
+    async () => {
+      const t = await withNotes();
+      await tutorReply(t);
+      expect(t.w.study.state()?.tutor).toBe(false);
+      expect(t.w.notes.recentRead(t.id, t.idea)).toBeNull();
+    },
+  );
 
-  it("sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no longer read", async () => {
-    const t = await withNotes(fakePort(), true);
-    const { w, port, id, idea } = t;
-    await tutorReply(t);
-    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
-    await (await openRecord(port)).archiveSpace(id);
-    await w.refresh();
-    expect(w.snapshot().route).toEqual({ page: "home" });
-    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
-  });
+  it(
+    "sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no " +
+      "longer read",
+    async () => {
+      const t = await withNotes(fakePort(), true);
+      const { w, port, id, idea } = t;
+      await tutorReply(t);
+      expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
+      await (await openRecord(port)).archiveSpace(id);
+      await w.refresh();
+      expect(w.snapshot().route).toEqual({ page: "home" });
+      expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
+    },
+  );
 
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
     const { w, port, id, idea } = await withNotes();
@@ -774,19 +829,23 @@ describe("notes", () => {
     expect(w.snapshot()).toMatchObject({ route: { page: "notes", open: { space: id, note: idea } }, notesOpen: false });
   });
 
-  it("All notes reads each live Space from the one reading, in the sidebar's order, and its first-visit line is dismissed for good", async () => {
-    const { w, port, id } = await withNotes();
-    const other = await named(w, "Aristotle");
-    w.sidebar.setSort("name-asc");
-    expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
-    expect(w.snapshot().notesPageHint).toBe(true);
-    w.notes.dismissPageHint();
-    expect(w.snapshot().notesPageHint).toBe(false);
-    await settle();
-    const again = createWorkspace(port);
-    await again.start();
-    expect(again.snapshot().notesPageHint).toBe(false);
-  });
+  it(
+    "All notes reads each live Space from the one reading, in the sidebar's order, and its first-visit line is " +
+      "dismissed for good",
+    async () => {
+      const { w, port, id } = await withNotes();
+      const other = await named(w, "Aristotle");
+      w.sidebar.setSort("name-asc");
+      expect((await w.pages.notes())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
+      expect(w.snapshot().notesPageHint).toBe(true);
+      w.notes.dismissPageHint();
+      expect(w.snapshot().notesPageHint).toBe(false);
+      await settle();
+      const again = createWorkspace(port);
+      await again.start();
+      expect(again.snapshot().notesPageHint).toBe(false);
+    },
+  );
 
   it("All notes asked for before the window has read the record is not read yet (null), never no notes", async () => {
     const port = fakePort();
@@ -868,48 +927,57 @@ describe("notes", () => {
     expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
   });
 
-  it("what was typed in a note that cannot be saved (changed on another device) stops an export that takes it, and says which note", async () => {
-    const { w, port, id, idea } = await withNotes();
-    await w.notes.add(id, idea);
-    const handle = (await openRecord(port)).space(id);
-    const before = await handle.readNote({ idea });
-    w.notes.notebook(id).edit(idea, "# Dichotomy\n\nmine");
-    await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
-    for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
-      w.dismissNotice();
-      expect(await w.notes.export(scope)).toBeNull();
-      expect(w.snapshot().notice).toBe(
-        "Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.",
-      );
-    }
-    expect(port.shell.exported).toEqual([]);
-    // Only what the export takes: another note of the Space exports.
-    expect(await w.notes.export({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
-  });
+  it(
+    "what was typed in a note that cannot be saved (changed on another device) stops an export that takes it, and " +
+      "says which note",
+    async () => {
+      const { w, port, id, idea } = await withNotes();
+      await w.notes.add(id, idea);
+      const handle = (await openRecord(port)).space(id);
+      const before = await handle.readNote({ idea });
+      w.notes.notebook(id).edit(idea, "# Dichotomy\n\nmine");
+      await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
+      for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
+        w.dismissNotice();
+        expect(await w.notes.export(scope)).toBeNull();
+        expect(w.snapshot().notice).toBe(
+          "Couldn't export: what you typed in “Dichotomy” is not saved yet. " +
+            "Save it in the notes panel, then export again.",
+        );
+      }
+      expect(port.shell.exported).toEqual([]);
+      // Only what the export takes: another note of the Space exports.
+      expect(await w.notes.export({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
+    },
+  );
 
-  it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, named for the learner's day, and says so once, and the next start does not sweep it", async () => {
-    // 23:30 UTC on 24 November is already the 25th an hour east of UTC.
-    const { w, port, id } = await withNotes(fakePort({}, { now: Date.UTC(2026, 10, 24, 23, 30), utcOffset: 60 }));
-    const nb = w.notes.notebook(id);
-    await nb.refresh();
-    nb.edit("space", "# Stoicism\n\nwords I had not saved");
-    await (await openRecord(port)).archiveSpace(id);
-    await w.refresh();
-    await settle();
-    await settle();
-    expect(port.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
-    const kept = port.record.paths().filter((p) => p.startsWith("Rescued notes/"));
-    expect(kept).toEqual(["Rescued notes/Stoicism – 2026-11-25.md"]);
-    expect(port.record.text(kept[0]!)).toContain("words I had not saved");
-    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was saved to Rescued notes.");
-    // Erasing the Space (here, or by the next start's sweep) leaves the learner's file alone.
-    await (await openRecord(port)).eraseSpace(id);
-    await w.refresh();
-    expect(port.record.paths().filter((p) => p.startsWith("Rescued notes/"))).toEqual(kept);
-    w.dismissNotice();
-    await w.refresh();
-    expect(w.snapshot().notice).toBeNull();
-  });
+  it(
+    "a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, " +
+      "named for the learner's day, and says so once, and the next start does not sweep it",
+    async () => {
+      // 23:30 UTC on 24 November is already the 25th an hour east of UTC.
+      const { w, port, id } = await withNotes(fakePort({}, { now: Date.UTC(2026, 10, 24, 23, 30), utcOffset: 60 }));
+      const nb = w.notes.notebook(id);
+      await nb.refresh();
+      nb.edit("space", "# Stoicism\n\nwords I had not saved");
+      await (await openRecord(port)).archiveSpace(id);
+      await w.refresh();
+      await settle();
+      await settle();
+      expect(port.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
+      const kept = port.record.paths().filter((p) => p.startsWith("Rescued notes/"));
+      expect(kept).toEqual(["Rescued notes/Stoicism – 2026-11-25.md"]);
+      expect(port.record.text(kept[0]!)).toContain("words I had not saved");
+      expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was saved to Rescued notes.");
+      // Erasing the Space (here, or by the next start's sweep) leaves the learner's file alone.
+      await (await openRecord(port)).eraseSpace(id);
+      await w.refresh();
+      expect(port.record.paths().filter((p) => p.startsWith("Rescued notes/"))).toEqual(kept);
+      w.dismissNotice();
+      await w.refresh();
+      expect(w.snapshot().notice).toBeNull();
+    },
+  );
 
   it("a failed export is a notice in plain words", async () => {
     const { w, port, id } = await withNotes();
@@ -927,51 +995,62 @@ describe("notes", () => {
     expect(w.snapshot().notice).toBeNull();
   });
 
-  it("says whether an idea was read lately: its own card, or the Space notebook, while open and for 30 minutes after", async () => {
-    const { w, port, id, idea } = await withNotes();
-    expect(w.notes.recentRead(id, idea)).toBeNull();
-    const nb = w.notes.notebook(id);
-    await nb.refresh();
-    nb.setVisible(true);
-    // The notebook has only its title: nothing in it to have read.
-    expect(w.notes.recentRead(id, idea)).toBeNull();
-    nb.edit("space", "# Stoicism\n\nplans");
-    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
-    nb.setVisible(false);
-    port.time.now += 29 * 60_000;
-    expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
-    port.time.now += 2 * 60_000;
-    expect(w.notes.recentRead(id, idea)).toBeNull();
-  });
+  it(
+    "says whether an idea was read lately: its own card, or the Space notebook, while open and for 30 minutes " +
+      "after",
+    async () => {
+      const { w, port, id, idea } = await withNotes();
+      expect(w.notes.recentRead(id, idea)).toBeNull();
+      const nb = w.notes.notebook(id);
+      await nb.refresh();
+      nb.setVisible(true);
+      // The notebook has only its title: nothing in it to have read.
+      expect(w.notes.recentRead(id, idea)).toBeNull();
+      nb.edit("space", "# Stoicism\n\nplans");
+      expect(w.notes.recentRead(id, idea)).toMatchObject({ open: true });
+      nb.setVisible(false);
+      port.time.now += 29 * 60_000;
+      expect(w.notes.recentRead(id, idea)).toMatchObject({ open: false });
+      port.time.now += 2 * 60_000;
+      expect(w.notes.recentRead(id, idea)).toBeNull();
+    },
+  );
 });
 
 describe("the big picture of a Space that has none", () => {
   const WORDS = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
-  it("is asked for, once and in the background, when a Space without one is opened, and exposed as work.ensureOverview", async () => {
-    const port = fakePort();
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    // The model is not able to write it when the Space is made (a bad reply), so the Space has none.
-    let able = false;
-    port.models.script = (r) => (r.task === "space.overview" ? (able ? [WORDS] : ["too short"]) : echo(r));
-    const w = createWorkspace(port);
-    await w.start();
-    const id = await named(w, "Old");
-    await settle();
-    expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
-    able = true;
-    w.navigation.go({ page: "space", space: id });
-    w.navigation.go({ page: "space", space: id });
-    for (let i = 0; i < 20; i++) await settle();
-    expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
-    w.navigation.go({ page: "space", space: id });
-    for (let i = 0; i < 5; i++) await settle();
-    expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
-    expect(typeof w.work.ensureOverview).toBe("function");
-  });
+  it(
+    "is asked for, once and in the background, when a Space without one is opened, and exposed as " +
+      "work.ensureOverview",
+    async () => {
+      const port = fakePort();
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      // The model is not able to write it when the Space is made (a bad reply), so the Space has none.
+      let able = false;
+      port.models.script = (r) => (r.task === "space.overview" ? (able ? [WORDS] : ["too short"]) : echo(r));
+      const w = createWorkspace(port);
+      await w.start();
+      const id = await named(w, "Old");
+      await settle();
+      expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
+      able = true;
+      w.navigation.go({ page: "space", space: id });
+      w.navigation.go({ page: "space", space: id });
+      for (let i = 0; i < 20; i++) await settle();
+      expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
+      w.navigation.go({ page: "space", space: id });
+      for (let i = 0; i < 5; i++) await settle();
+      expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
+      expect(typeof w.work.ensureOverview).toBe("function");
+    },
+  );
 });
 
 describe("lesson work a Space owes is settled in the background", () => {
-  /** A Space with one idea whose lesson is written, and a not-taught report on it that no lesson has answered (its rewrite was lost). */
+  /**
+   * A Space with one idea whose lesson is written, and a not-taught report on it that no lesson has answered (its
+   * rewrite was lost).
+   */
   async function owed(port: FakePort) {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     port.models.script = (request) =>
@@ -1024,26 +1103,30 @@ describe("lesson work a Space owes is settled in the background", () => {
     expect((await o.space.state()).areas[0]!.ideas[0]!.complaints).toEqual([]);
   });
 
-  it("after the record changes (another device's report arriving by sync), the Space on screen is settled; nothing owed asks no model", async () => {
-    const port = fakePort();
-    const o = await owed(port);
-    const w = createWorkspace(port);
-    await w.start();
-    w.navigation.go({ page: "space", space: o.sid });
-    await w.lessons.idle();
-    await settle();
-    const before = port.models.requests.length;
-    // Nothing owed: refreshing asks nothing of a model.
-    await w.refresh();
-    await settle();
-    expect(port.models.requests.length).toBe(before);
-    const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
-    await o.space.report({ what: "notTaught", idea: o.idea, question: asked.id });
-    await w.refresh();
-    await until(() => rewritten(port) === 2);
-    expect(rewritten(port)).toBe(2);
-    await w.lessons.idle();
-  });
+  it(
+    "after the record changes (another device's report arriving by sync), the Space on screen is settled; nothing " +
+      "owed asks no model",
+    async () => {
+      const port = fakePort();
+      const o = await owed(port);
+      const w = createWorkspace(port);
+      await w.start();
+      w.navigation.go({ page: "space", space: o.sid });
+      await w.lessons.idle();
+      await settle();
+      const before = port.models.requests.length;
+      // Nothing owed: refreshing asks nothing of a model.
+      await w.refresh();
+      await settle();
+      expect(port.models.requests.length).toBe(before);
+      const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
+      await o.space.report({ what: "notTaught", idea: o.idea, question: asked.id });
+      await w.refresh();
+      await until(() => rewritten(port) === 2);
+      expect(rewritten(port)).toBe(2);
+      await w.lessons.idle();
+    },
+  );
 
   it("a Space opened has its next New idea written ahead", async () => {
     const port = fakePort();
@@ -1067,7 +1150,10 @@ describe("lesson work a Space owes is settled in the background", () => {
 });
 
 describe("starting a sitting", () => {
-  /** A Space with one idea ready to be learned, and every first lesson held until `release`; `writing` resolves when one is asked for. */
+  /**
+   * A Space with one idea ready to be learned, and every first lesson held until `release`; `writing` resolves when one
+   * is asked for.
+   */
   async function heldLesson() {
     const { w, port } = await started();
     const r = await openRecord(port);
@@ -1092,41 +1178,48 @@ describe("starting a sitting", () => {
     return { w, port, id, writing, release };
   }
 
-  it("opens the sitting's page before its first lesson is written: the sitting shows the lesson being written", async () => {
-    const { w, id, writing, release } = await heldLesson();
-    const start = w.navigation.startSitting({ space: id });
-    await writing;
-    try {
+  it(
+    "opens the sitting's page before its first lesson is written: the sitting shows the lesson being " + "written",
+    async () => {
+      const { w, id, writing, release } = await heldLesson();
+      const start = w.navigation.startSitting({ space: id });
+      await writing;
+      try {
+        expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
+        expect(w.sittings.state()?.step.kind).toBe("lesson");
+      } finally {
+        release();
+        await start;
+      }
       expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
-      expect(w.sittings.state()?.step.kind).toBe("lesson");
-    } finally {
-      release();
-      await start;
-    }
-    expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
-  });
+    },
+  );
 
-  it("a sitting left is started again when its Space is entered from outside, its page opened before its first lesson is written", async () => {
-    const { w, id, writing, release } = await heldLesson();
-    const start = w.navigation.startSitting({ space: id });
-    await writing;
-    w.navigation.go({ page: "home" });
-    await start;
-    expect(w.sittings.state()).toBeNull();
-    // A new sitting asks for its lesson again, held as the first was.
-    w.navigation.go({ page: "space", space: id });
-    await until(() => w.snapshot().route.page === "sitting");
-    expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
-    expect(w.sittings.state()?.space).toBe(id);
-    release();
-    // From inside the Space its own page is one click away, and then it is the place.
-    w.navigation.go({ page: "space", space: id });
-    expect(w.snapshot().route).toEqual({ page: "space", space: id });
-    w.navigation.go({ page: "home" });
-    w.navigation.go({ page: "space", space: id });
-    await settle();
-    expect(w.snapshot().route).toEqual({ page: "space", space: id });
-  });
+  it(
+    "a sitting left is started again when its Space is entered from outside, its page opened before its first " +
+      "lesson is written",
+    async () => {
+      const { w, id, writing, release } = await heldLesson();
+      const start = w.navigation.startSitting({ space: id });
+      await writing;
+      w.navigation.go({ page: "home" });
+      await start;
+      expect(w.sittings.state()).toBeNull();
+      // A new sitting asks for its lesson again, held as the first was.
+      w.navigation.go({ page: "space", space: id });
+      await until(() => w.snapshot().route.page === "sitting");
+      expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
+      expect(w.sittings.state()?.space).toBe(id);
+      release();
+      // From inside the Space its own page is one click away, and then it is the place.
+      w.navigation.go({ page: "space", space: id });
+      expect(w.snapshot().route).toEqual({ page: "space", space: id });
+      w.navigation.go({ page: "home" });
+      w.navigation.go({ page: "space", space: id });
+      await settle();
+      expect(w.snapshot().route).toEqual({ page: "space", space: id });
+    },
+  );
 
   it("a Start the learner left while it was being planned does not take them back to it", async () => {
     const { w, id, writing, release } = await heldLesson();
@@ -1155,24 +1248,28 @@ describe("where the learner was in each Space", () => {
     await w.refresh();
     return { w, port, r, a, b, one, two };
   }
-  it("going into a Space from Home or another Space returns to the idea it was on; from inside, the Space's page is one click away", async () => {
-    const { w, a, b, one } = await twoSpaces();
-    w.navigation.go({ page: "idea", space: a, idea: one });
-    w.navigation.go({ page: "home" });
-    w.navigation.go({ page: "space", space: b });
-    expect(w.snapshot().route).toEqual({ page: "space", space: b });
-    w.navigation.go({ page: "space", space: a });
-    await until(() => w.snapshot().route.page === "idea");
-    expect(w.snapshot().route).toEqual({ page: "idea", space: a, idea: one });
-    // The breadcrumb: the Space's own page, which is then where the learner was.
-    w.navigation.go({ page: "space", space: a });
-    expect(w.snapshot().route).toEqual({ page: "space", space: a });
-    w.navigation.go({ page: "home" });
-    w.navigation.open({ space: a });
-    await settle();
-    expect(w.snapshot().route).toEqual({ page: "space", space: a });
-    await w.lessons.idle();
-  });
+  it(
+    "going into a Space from Home or another Space returns to the idea it was on; from inside, the Space's page is " +
+      "one click away",
+    async () => {
+      const { w, a, b, one } = await twoSpaces();
+      w.navigation.go({ page: "idea", space: a, idea: one });
+      w.navigation.go({ page: "home" });
+      w.navigation.go({ page: "space", space: b });
+      expect(w.snapshot().route).toEqual({ page: "space", space: b });
+      w.navigation.go({ page: "space", space: a });
+      await until(() => w.snapshot().route.page === "idea");
+      expect(w.snapshot().route).toEqual({ page: "idea", space: a, idea: one });
+      // The breadcrumb: the Space's own page, which is then where the learner was.
+      w.navigation.go({ page: "space", space: a });
+      expect(w.snapshot().route).toEqual({ page: "space", space: a });
+      w.navigation.go({ page: "home" });
+      w.navigation.open({ space: a });
+      await settle();
+      expect(w.snapshot().route).toEqual({ page: "space", space: a });
+      await w.lessons.idle();
+    },
+  );
 
   it("a search result that names an idea goes to it, not to where the learner was", async () => {
     const { w, a, one, two } = await twoSpaces();
@@ -1222,26 +1319,30 @@ describe("where the learner was in each Space", () => {
 });
 
 describe("archiving a Space: Undo, the Archive, Delete forever", () => {
-  it("archiving is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written meanwhile", async () => {
-    const { w, port } = await started();
-    const id = await named(w, "Chemistry");
-    w.navigation.go({ page: "space", space: id });
-    const appends = port.record.calls.length;
-    await w.archive.archive(id);
-    expect(w.snapshot()).toMatchObject({
-      spaces: [],
-      archive: [],
-      route: { page: "home" },
-      pendingArchive: { id, title: "Chemistry", seconds: 10 },
-    });
-    expect((await w.pages.home()).spaces).toEqual([]);
-    expect(port.record.calls.length).toBe(appends);
-    w.archive.undo();
-    expect(titles(w)).toEqual(["Chemistry"]);
-    expect(w.snapshot().pendingArchive).toBeNull();
-    await w.archive.commit();
-    expect(port.record.calls.length).toBe(appends);
-  });
+  it(
+    "archiving is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written " +
+      "meanwhile",
+    async () => {
+      const { w, port } = await started();
+      const id = await named(w, "Chemistry");
+      w.navigation.go({ page: "space", space: id });
+      const appends = port.record.calls.length;
+      await w.archive.archive(id);
+      expect(w.snapshot()).toMatchObject({
+        spaces: [],
+        archive: [],
+        route: { page: "home" },
+        pendingArchive: { id, title: "Chemistry", seconds: 10 },
+      });
+      expect((await w.pages.home()).spaces).toEqual([]);
+      expect(port.record.calls.length).toBe(appends);
+      w.archive.undo();
+      expect(titles(w)).toEqual(["Chemistry"]);
+      expect(w.snapshot().pendingArchive).toBeNull();
+      await w.archive.commit();
+      expect(port.record.calls.length).toBe(appends);
+    },
+  );
 
   it("when the undo time is over it is in the Archive; Unarchive brings it back with its folder", async () => {
     const { w } = await started();
@@ -1289,263 +1390,306 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([id]);
   });
 
-  it("archivings that overlap each keep their intent: every one but the last is written, the last asked is the one held", async () => {
-    const { w, port } = await started();
-    const a = await named(w, "A");
-    const b = await named(w, "B");
-    const c = await named(w, "C");
-    await w.archive.archive(a);
-    // B writes A's while C asks: neither B nor C is lost, and Undo is C's, the one asked last.
-    const writing = port.record.hold("appendText");
-    const asking = w.archive.archive(b);
-    await writing.reached;
-    expect(titles(w)).toEqual(["C"]);
-    const last = w.archive.archive(c);
-    writing.release();
-    await Promise.all([asking, last]);
-    expect(w.snapshot().pendingArchive?.id).toBe(c);
-    expect(titles(w)).toEqual([]);
-    expect(
-      w
-        .snapshot()
-        .archive.map((t) => t.entry.id)
-        .sort(),
-    ).toEqual([a, b].sort());
-    await port.window.closing();
-    expect(
-      w
-        .snapshot()
-        .archive.map((t) => t.entry.id)
-        .sort(),
-    ).toEqual([a, b, c].sort());
-  });
+  it(
+    "archivings that overlap each keep their intent: every one but the last is written, the last asked is the one " +
+      "held",
+    async () => {
+      const { w, port } = await started();
+      const a = await named(w, "A");
+      const b = await named(w, "B");
+      const c = await named(w, "C");
+      await w.archive.archive(a);
+      // B writes A's while C asks: neither B nor C is lost, and Undo is C's, the one asked last.
+      const writing = port.record.hold("appendText");
+      const asking = w.archive.archive(b);
+      await writing.reached;
+      expect(titles(w)).toEqual(["C"]);
+      const last = w.archive.archive(c);
+      writing.release();
+      await Promise.all([asking, last]);
+      expect(w.snapshot().pendingArchive?.id).toBe(c);
+      expect(titles(w)).toEqual([]);
+      expect(
+        w
+          .snapshot()
+          .archive.map((t) => t.entry.id)
+          .sort(),
+      ).toEqual([a, b].sort());
+      await port.window.closing();
+      expect(
+        w
+          .snapshot()
+          .archive.map((t) => t.entry.id)
+          .sort(),
+      ).toEqual([a, b, c].sort());
+    },
+  );
 
-  it("Delete forever erases the Space and forgets this device's folder entry, page state, unsent answers and unsaved notes for it", async () => {
-    const { w, port } = await started();
-    const id = await named(w, "Chemistry");
-    const other = await named(w, "Physics");
-    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
-    w.spaceViews.set(id, { graph: true });
-    // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
-    const [idea, kept] = ["i_000000000001", "i_000000000002"];
-    await port.device.writeText(
-      `drafts/${idea}.json`,
-      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
-    );
-    await port.device.writeText(`drafts/${idea}.guess.json`, JSON.stringify({ lesson: "x", text: "guess", space: id }));
-    await keepUnsaved(port, id);
-    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
-    await port.device.writeText(
-      `drafts/${kept}.json`,
-      JSON.stringify({ question: "q_000000000001", text: "mine", space: other }),
-    );
-    await w.archive.archive(id);
-    await w.archive.commit();
-    await w.archive.erase(id);
-    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
-    expect(port.device.text(`drafts/${kept}.json`)).toContain("mine");
-    expect(w.snapshot().archive).toEqual([]);
-    expect(w.snapshot().notice).toBeNull();
-    expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
-    expect(w.snapshot().sidebar.folders.of).toEqual({});
-    await w.notes.flush();
-    expect(port.device.text("notes.json") ?? "").not.toContain(id);
-    expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
-  });
+  it(
+    "Delete forever erases the Space and forgets this device's folder entry, page state, unsent answers and unsaved " +
+      "notes for it",
+    async () => {
+      const { w, port } = await started();
+      const id = await named(w, "Chemistry");
+      const other = await named(w, "Physics");
+      w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+      w.spaceViews.set(id, { graph: true });
+      // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were
+      // its) is gone.
+      const [idea, kept] = ["i_000000000001", "i_000000000002"];
+      await port.device.writeText(
+        `drafts/${idea}.json`,
+        JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+      );
+      await port.device.writeText(
+        `drafts/${idea}.guess.json`,
+        JSON.stringify({ lesson: "x", text: "guess", space: id }),
+      );
+      await keepUnsaved(port, id);
+      await port.device.writeText(`orphans/notes-${id}.json`, "{}");
+      await port.device.writeText(
+        `drafts/${kept}.json`,
+        JSON.stringify({ question: "q_000000000001", text: "mine", space: other }),
+      );
+      await w.archive.archive(id);
+      await w.archive.commit();
+      await w.archive.erase(id);
+      expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+      expect(port.device.text(`drafts/${kept}.json`)).toContain("mine");
+      expect(w.snapshot().archive).toEqual([]);
+      expect(w.snapshot().notice).toBeNull();
+      expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
+      expect(w.snapshot().sidebar.folders.of).toEqual({});
+      await w.notes.flush();
+      expect(port.device.text("notes.json") ?? "").not.toContain(id);
+      expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
+    },
+  );
 
-  it("nothing in the Archive is ever erased without Delete forever, however long it stays and however often the record is read", async () => {
-    const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
-    const { w } = await started(port);
-    const id = await named(w, "Old");
-    await w.archive.archive(id);
-    await w.archive.commit();
-    for (let day = 1; day <= 400; day += 7) {
-      port.time.now += 7 * 86_400_000;
+  it(
+    "nothing in the Archive is ever erased without Delete forever, however long it stays and however often the " +
+      "record is read",
+    async () => {
+      const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
+      const { w } = await started(port);
+      const id = await named(w, "Old");
+      await w.archive.archive(id);
+      await w.archive.commit();
+      for (let day = 1; day <= 400; day += 7) {
+        port.time.now += 7 * 86_400_000;
+        await w.refresh();
+      }
+      const again = createWorkspace(port);
+      await again.start();
+      await again.refresh();
+      expect(again.snapshot().archive.map((t) => t.entry.title)).toEqual(["Old"]);
+      expect(port.record.paths().some((p) => p.startsWith(`spaces/${id}/`))).toBe(true);
+      expect(port.record.calls.some((c) => c.op === "erase")).toBe(false);
+    },
+  );
+
+  it(
+    "a Space another device erased goes from this one when it reads the record again, folder entry and " + "all",
+    async () => {
+      const port = fakePort();
+      const { w } = await started(port);
+      const id = await named(w, "Chem");
+      w.sidebar.moveTo(id, { kind: "new", title: "Science" });
+      const other = await openRecord(port);
+      await other.archiveSpace(id);
+      await other.eraseSpace(id);
       await w.refresh();
-    }
-    const again = createWorkspace(port);
-    await again.start();
-    await again.refresh();
-    expect(again.snapshot().archive.map((t) => t.entry.title)).toEqual(["Old"]);
-    expect(port.record.paths().some((p) => p.startsWith(`spaces/${id}/`))).toBe(true);
-    expect(port.record.calls.some((c) => c.op === "erase")).toBe(false);
-  });
+      expect(w.snapshot()).toMatchObject({ spaces: [], archive: [] });
+      expect(w.snapshot().sidebar.folders.of).toEqual({});
+    },
+  );
 
-  it("a Space another device erased goes from this one when it reads the record again, folder entry and all", async () => {
-    const port = fakePort();
-    const { w } = await started(port);
-    const id = await named(w, "Chem");
-    w.sidebar.moveTo(id, { kind: "new", title: "Science" });
-    const other = await openRecord(port);
-    await other.archiveSpace(id);
-    await other.eraseSpace(id);
-    await w.refresh();
-    expect(w.snapshot()).toMatchObject({ spaces: [], archive: [] });
-    expect(w.snapshot().sidebar.folders.of).toEqual({});
-  });
-
-  it("Delete forever takes this device's unsent answers and unsaved notes for the Space at once, even if the read after it fails", async () => {
-    const { w, port } = await started();
-    const id = await named(w, "Chemistry");
-    const idea = "i_000000000001";
-    await port.device.writeText(
-      `drafts/${idea}.json`,
-      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
-    );
-    await keepUnsaved(port, id);
-    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
-    await w.archive.archive(id);
-    await w.archive.commit();
-    // Once the folder is gone, the record cannot be listed: the read that follows the erasure fails.
-    const erase = port.record.eraseSpace.bind(port.record);
-    port.record.eraseSpace = async (space) => {
-      await erase(space);
-      port.record.list = async () => {
-        throw new Error("the record went away");
+  it(
+    "Delete forever takes this device's unsent answers and unsaved notes for the Space at once, even if the read " +
+      "after it fails",
+    async () => {
+      const { w, port } = await started();
+      const id = await named(w, "Chemistry");
+      const idea = "i_000000000001";
+      await port.device.writeText(
+        `drafts/${idea}.json`,
+        JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+      );
+      await keepUnsaved(port, id);
+      await port.device.writeText(`orphans/notes-${id}.json`, "{}");
+      await w.archive.archive(id);
+      await w.archive.commit();
+      // Once the folder is gone, the record cannot be listed: the read that follows the erasure fails.
+      const erase = port.record.eraseSpace.bind(port.record);
+      port.record.eraseSpace = async (space) => {
+        await erase(space);
+        port.record.list = async () => {
+          throw new Error("the record went away");
+        };
       };
-    };
-    await w.archive.erase(id);
-    expect(w.snapshot().notice).toBe("the record went away");
-    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
-  });
+      await w.archive.erase(id);
+      expect(w.snapshot().notice).toBe("the record went away");
+      expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+    },
+  );
 
-  it("unsent answers and unsaved notes of a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
-    const port = fakePort();
-    const { w } = await started(port);
-    const id = await named(w, "Chem");
-    const idea = "i_000000000001";
-    await port.device.writeText(
-      `drafts/${idea}.json`,
-      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
-    );
-    await keepUnsaved(port, id);
-    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
-    await (await openRecord(port)).archiveSpace(id);
-    // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
-    await port.record.eraseSpace(id);
-    await w.refresh();
-    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
-  });
+  it(
+    "unsent answers and unsaved notes of a Space erased elsewhere are cleared here, even when sync took the folder " +
+      "away before this device looked",
+    async () => {
+      const port = fakePort();
+      const { w } = await started(port);
+      const id = await named(w, "Chem");
+      const idea = "i_000000000001";
+      await port.device.writeText(
+        `drafts/${idea}.json`,
+        JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+      );
+      await keepUnsaved(port, id);
+      await port.device.writeText(`orphans/notes-${id}.json`, "{}");
+      await (await openRecord(port)).archiveSpace(id);
+      // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the
+      // marker.
+      await port.record.eraseSpace(id);
+      await w.refresh();
+      expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+    },
+  );
 
-  it("a removal of what this device keeps for an erased Space that always fails is said once, and the Space list is still read", async () => {
-    const port = fakePort();
-    const { w } = await started(port);
-    const id = await named(w, "Chem");
-    await port.device.writeText(
-      `drafts/i_000000000001.json`,
-      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
-    );
-    await keepUnsaved(port, id);
-    await (await openRecord(port)).archiveSpace(id);
-    await port.record.eraseSpace(id);
-    port.device.remove = async () => {
-      throw new Error("EPERM: the device folder refused");
-    };
-    await w.refresh();
-    expect(w.snapshot().notice).toContain("the device folder refused");
-    w.dismissNotice();
-    await (await openRecord(port)).createSpace({ title: "Physics" });
-    await w.refresh();
-    await w.refresh();
-    expect(titles(w)).toEqual(["Physics"]);
-    expect(w.snapshot().notice).toBeNull();
-    expect(await notesOn(port).readStash(id)).not.toEqual({});
-  });
+  it(
+    "a removal of what this device keeps for an erased Space that always fails is said once, and the Space list is " +
+      "still read",
+    async () => {
+      const port = fakePort();
+      const { w } = await started(port);
+      const id = await named(w, "Chem");
+      await port.device.writeText(
+        `drafts/i_000000000001.json`,
+        JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+      );
+      await keepUnsaved(port, id);
+      await (await openRecord(port)).archiveSpace(id);
+      await port.record.eraseSpace(id);
+      port.device.remove = async () => {
+        throw new Error("EPERM: the device folder refused");
+      };
+      await w.refresh();
+      expect(w.snapshot().notice).toContain("the device folder refused");
+      w.dismissNotice();
+      await (await openRecord(port)).createSpace({ title: "Physics" });
+      await w.refresh();
+      await w.refresh();
+      expect(titles(w)).toEqual(["Physics"]);
+      expect(w.snapshot().notice).toBeNull();
+      expect(await notesOn(port).readStash(id)).not.toEqual({});
+    },
+  );
 
-  it("a removal of what this device keeps for an erased Space that never ends does not stop the Space list being read", async () => {
-    const port = fakePort();
-    const { w } = await started(port);
-    const id = await named(w, "Chem");
-    await port.device.writeText(
-      `drafts/i_000000000001.json`,
-      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
-    );
-    await (await openRecord(port)).archiveSpace(id);
-    await port.record.eraseSpace(id);
-    port.device.remove = () => new Promise<void>(() => undefined);
-    void w.refresh();
-    await (await openRecord(port)).createSpace({ title: "Physics" });
-    await w.refresh();
-    expect(titles(w)).toEqual(["Physics"]);
-  });
+  it(
+    "a removal of what this device keeps for an erased Space that never ends does not stop the Space list being " +
+      "read",
+    async () => {
+      const port = fakePort();
+      const { w } = await started(port);
+      const id = await named(w, "Chem");
+      await port.device.writeText(
+        `drafts/i_000000000001.json`,
+        JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+      );
+      await (await openRecord(port)).archiveSpace(id);
+      await port.record.eraseSpace(id);
+      port.device.remove = () => new Promise<void>(() => undefined);
+      void w.refresh();
+      await (await openRecord(port)).createSpace({ title: "Physics" });
+      await w.refresh();
+      expect(titles(w)).toEqual(["Physics"]);
+    },
+  );
 
-  it("a record made by a newer Jukpo is left as it is, and so is what this device keeps for a Space erased in it", async () => {
-    const port = fakePort();
-    const made = await openRecord(port);
-    const id = await made.createSpace({ title: "Chem" });
-    await made.archiveSpace(id);
-    // Erased on another device: a valid marker, the folder gone.
-    await port.record.eraseSpace(id);
-    const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
-    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
-    const idea = "i_000000000001";
-    const files = [
-      `drafts/${idea}.json`,
-      `drafts/${idea}.guess.json`,
-      `orphans/notes-${id}.json`,
-      `orphans/${id}/x.jsonl`,
-    ];
-    await keepUnsaved(port, id);
-    await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
-    await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
-    for (const f of files.slice(2)) await port.device.writeText(f, "{}");
-    const { w } = await started(port);
-    await w.refresh();
-    expect(w.snapshot()).toMatchObject({ status: "ready", readOnly: true });
-    for (const f of files) expect(port.device.text(f)).not.toBeNull();
-    expect(await notesOn(port).readStash(id)).not.toEqual({});
-  });
+  it(
+    "a record made by a newer Jukpo is left as it is, and so is what this device keeps for a Space erased in " + "it",
+    async () => {
+      const port = fakePort();
+      const made = await openRecord(port);
+      const id = await made.createSpace({ title: "Chem" });
+      await made.archiveSpace(id);
+      // Erased on another device: a valid marker, the folder gone.
+      await port.record.eraseSpace(id);
+      const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
+      port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+      const idea = "i_000000000001";
+      const files = [
+        `drafts/${idea}.json`,
+        `drafts/${idea}.guess.json`,
+        `orphans/notes-${id}.json`,
+        `orphans/${id}/x.jsonl`,
+      ];
+      await keepUnsaved(port, id);
+      await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+      await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
+      for (const f of files.slice(2)) await port.device.writeText(f, "{}");
+      const { w } = await started(port);
+      await w.refresh();
+      expect(w.snapshot()).toMatchObject({ status: "ready", readOnly: true });
+      for (const f of files) expect(port.device.text(f)).not.toBeNull();
+      expect(await notesOn(port).readStash(id)).not.toEqual({});
+    },
+  );
 });
 
-it("turning background work on settles the owed work of every Space opened this session, not only the one on screen, and of no other", async () => {
-  const port = fakePort();
-  await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-  port.models.script = (r) =>
-    r.task === "idea.lesson" ? [lessonReply()] : r.task === "idea.bank" ? [bankReply()] : ['{"ok": true}'];
-  const record = await openRecord(port);
-  const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
-  const h = record.space(id);
-  const i = await h.addIdea((await h.state()).areas[0]!.id as AreaId, { title: "An idea", kind: "concept" });
-  for (const n of [1, 2, 3]) await h.addKeyPoint(i, `Key point ${n}`);
-  const models = createModels(port.models, TASKS, port.device);
-  // Its own models, so it takes no part in the settings changes below.
-  const earlier = createModels(port.models, TASKS);
-  const seed = createLessons({
-    modelWork: earlier.work,
-    teaching: createTeaching(earlier.asking),
-    record: () => record,
-    rules: () => DEFAULT_RULES,
-    now: () => port.clock.now(),
-    changed: async () => {},
-  });
-  await seed.ensure(id, i);
-  await seed.idle();
-  const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
-  await h.report({ what: "notTaught", idea: i, question: q.id });
-  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-  const w = createWorkspace(port, models);
-  await w.start();
-  await settle();
-  expect(w.snapshot().route.page).toBe("home");
-  const count = () => port.models.requests.filter((r) => r.task === "idea.lesson").length;
-  expect(count()).toBe(1);
-  // Never opened this session: turning background work on leaves it alone.
-  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
-  await settle();
-  await w.lessons.idle();
-  expect(count()).toBe(1);
-  // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
-  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-  w.navigation.go({ page: "space", space: id });
-  await settle();
-  w.navigation.go({ page: "home" });
-  await settle();
-  expect(count()).toBe(1);
-  await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
-  await settle();
-  await w.lessons.idle();
-  expect(count()).toBe(2);
-});
+it(
+  "turning background work on settles the owed work of every Space opened this session, not only the one on screen, " +
+    "and of no other",
+  async () => {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    port.models.script = (r) =>
+      r.task === "idea.lesson" ? [lessonReply()] : r.task === "idea.bank" ? [bankReply()] : ['{"ok": true}'];
+    const record = await openRecord(port);
+    const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
+    const h = record.space(id);
+    const i = await h.addIdea((await h.state()).areas[0]!.id as AreaId, { title: "An idea", kind: "concept" });
+    for (const n of [1, 2, 3]) await h.addKeyPoint(i, `Key point ${n}`);
+    const models = createModels(port.models, TASKS, port.device);
+    // Its own models, so it takes no part in the settings changes below.
+    const earlier = createModels(port.models, TASKS);
+    const seed = createLessons({
+      modelWork: earlier.work,
+      teaching: createTeaching(earlier.asking),
+      record: () => record,
+      rules: () => DEFAULT_RULES,
+      now: () => port.clock.now(),
+      changed: async () => {},
+    });
+    await seed.ensure(id, i);
+    await seed.idle();
+    const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
+    await h.report({ what: "notTaught", idea: i, question: q.id });
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
+    const w = createWorkspace(port, models);
+    await w.start();
+    await settle();
+    expect(w.snapshot().route.page).toBe("home");
+    const count = () => port.models.requests.filter((r) => r.task === "idea.lesson").length;
+    expect(count()).toBe(1);
+    // Never opened this session: turning background work on leaves it alone.
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
+    await settle();
+    await w.lessons.idle();
+    expect(count()).toBe(1);
+    // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
+    w.navigation.go({ page: "space", space: id });
+    await settle();
+    w.navigation.go({ page: "home" });
+    await settle();
+    expect(count()).toBe(1);
+    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
+    await settle();
+    await w.lessons.idle();
+    expect(count()).toBe(2);
+  },
+);
 
 it("sync recovering the window to Home leaves no Space on screen for lesson work", async () => {
   const port = fakePort();

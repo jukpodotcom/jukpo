@@ -126,8 +126,9 @@ describe("the task table", () => {
 });
 
 /**
- * What each task's reader refuses a reply for, or needs from it, as the words the contract must say. The contract alone (whatever
- * the instructions are, even "x") must name every field and rule, so a learner's own instructions cannot make every reply fail.
+ * What each task's reader refuses a reply for, or needs from it, as the words the contract must say. The contract alone
+ * (whatever the instructions are, even "x") must name every field and rule, so a learner's own instructions cannot make
+ * every reply fail.
  */
 const REQUIRED: Record<TaskId, readonly string[]> = {
   "space.create": [

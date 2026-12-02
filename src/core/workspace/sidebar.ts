@@ -1,12 +1,12 @@
 /**
- * The sidebar as the window keeps it: its folders, sort, width and whether it is collapsed, what is being renamed in place
- * in it, and remembering them on this device.
+ * The sidebar as the window keeps it: its folders, sort, width and whether it is collapsed, what is being renamed in
+ * place in it, and remembering them on this device.
  *
  * Owns: every change to `snapshot().sidebar` and `snapshot().editing`, and writing the sidebar to the device folder.
- * Hides: the folder rules (sidebar/folders: a Space in one folder at most, a new folder renamed at once, a closed folder
- * opened to show a Space in it), and that the sidebar is written only when it changed, after the writes before it.
- * A caller may rely on: a change shows at once, with whatever else is published with it (`change`) in the same snapshot; a
- * write that fails is a notice, not a lost change on screen.
+ * Hides: the folder rules (sidebar/folders: a Space in one folder at most, a new folder renamed at once, a closed
+ * folder opened to show a Space in it), and that the sidebar is written only when it changed, after the writes before
+ * it. A caller may rely on: a change shows at once, with whatever else is published with it (`change`) in the same
+ * snapshot; a write that fails is a notice, not a lost change on screen.
  */
 import { DEVICE_FILES } from "../device/device-files";
 import { newId, type FolderId, type SpaceId } from "../ids";
@@ -42,7 +42,10 @@ export interface SidebarEdits {
   /** Picking a row of the Move to… picker. */
   moveTo(space: SpaceId, row: PickerRow): void;
   setSort(sort: SortId): void;
-  /** Sets and remembers the sidebar's width (a drag in progress is the sidebar's own business, and only its end comes here). */
+  /**
+   * Sets and remembers the sidebar's width (a drag in progress is the sidebar's own business, and only its end comes
+   * here).
+   */
   setWidth(width: number): void;
   /** Collapses the sidebar to its rail, or brings it back, and remembers which. */
   setCollapsed(collapsed: boolean): void;

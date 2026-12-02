@@ -61,7 +61,10 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   for (const c of lesson.cards) await h.set(idea, { progress: { lesson: lesson.id, card: c.card } });
   port.time.now = 1_000 * DAY;
   const question = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id;
-  /** An answer left in the record as an earlier run would have: typed, this device's, the learner marked it and no model has read it. */
+  /**
+   * An answer left in the record as an earlier run would have: typed, this device's, the learner marked it and no model
+   * has read it.
+   */
   const answer = async (text: string): Promise<EventId> => {
     // Yesterday's, so that today's first answer is still a first one.
     port.time.now = 999 * DAY;
@@ -90,7 +93,10 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   return { port, space, idea, k, answer, graded };
 }
 
-/** The app has started with nothing waiting (so its own flush at start graded nothing), and `earlier` answers wait since: left by a failed grading, say. */
+/**
+ * The app has started with nothing waiting (so its own flush at start graded nothing), and `earlier` answers wait
+ * since: left by a failed grading, say.
+ */
 async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt", prepareAhead = true) {
   const w = await waiting(learnerMark);
   const models = createModels(w.port.models, TASKS);

@@ -30,6 +30,7 @@
  *   overwritten in place; a new id is made.
  */
 import { isId, newId, type DeviceId, type EventId } from "../ids";
+import { isObject } from "../record/schema";
 import { compareHlc, type Hlc } from "../record/events";
 import type { Port } from "../port";
 import { DAMAGED, DEVICE_FILES } from "./device-files";
@@ -41,24 +42,26 @@ interface DeviceFile {
   created: number;
   machine: string;
   lastWritten?: Hlc;
-  /** This device has appended to a record at some time (kept across a new id): a record that is gone is then not a first run. */
+  /**
+   * This device has appended to a record at some time (kept across a new id): a record that is gone is then not a first
+   * run.
+   */
   wrote?: true;
   [more: string]: unknown;
 }
 
+const isHlc = (x: unknown): x is Hlc =>
+  Array.isArray(x) && x.length === 2 && x.every((n) => Number.isSafeInteger(n) && n >= 0);
+
 function parse(text: string | null): DeviceFile | null {
   if (text === null) return null;
   try {
-    const raw: unknown = JSON.parse(text);
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-    const o = raw as Record<string, unknown>;
-    const lw = o["lastWritten"];
-    const hlcOk =
-      lw === undefined ||
-      (Array.isArray(lw) && lw.length === 2 && lw.every((n) => Number.isSafeInteger(n) && (n as number) >= 0));
-    return isId("d", o["id"]) && typeof o["created"] === "number" && typeof o["machine"] === "string" && hlcOk
-      ? (o as DeviceFile)
-      : null;
+    const o: unknown = JSON.parse(text);
+    if (!isObject(o)) return null;
+    const { id, created, machine, lastWritten } = o;
+    if (!isId("d", id) || typeof created !== "number" || typeof machine !== "string") return null;
+    if (lastWritten !== undefined && !isHlc(lastWritten)) return null;
+    return { ...o, id, created, machine };
   } catch {
     return null;
   }
@@ -84,7 +87,10 @@ export class Identity {
   get hasWritten(): boolean {
     return this.file.wrote === true;
   }
-  /** The clock of the last event this device wrote, anywhere, under this id: the next must be after it. Null under a new id. */
+  /**
+   * The clock of the last event this device wrote, anywhere, under this id: the next must be after it. Null under a new
+   * id.
+   */
   get floor(): Hlc | null {
     return this.lastWritten;
   }

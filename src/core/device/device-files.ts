@@ -22,7 +22,9 @@ export const DEVICE_FILES = {
   calls: "model-calls.log",
 } as const;
 
-/** The folder unsent answers and unsaved note text are kept in: grading/draft.ts and notes/notes-device.ts write there. */
+/**
+ * The folder unsent answers and unsaved note text are kept in: grading/draft.ts and notes/notes-device.ts write there.
+ */
 export const DRAFTS_FOLDER = "drafts";
 
 /** Folders the core writes into: unsent answers, cached data, kept-aside notes, unreadable lines. */

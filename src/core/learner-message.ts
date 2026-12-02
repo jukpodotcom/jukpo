@@ -23,21 +23,23 @@ export function learnerMessage(e: unknown): string {
 }
 
 /**
- * Why work in progress (a draft, a split, a lesson) stopped, as its state keeps it: the model's code, so the UI can link
- * NO_MODEL to Settings › Model, or "RECORD" for a write that did not happen.
+ * Why work in progress (a draft, a split, a lesson) stopped, as its state keeps it: the model's code, so the UI can
+ * link NO_MODEL to Settings › Model, or "RECORD" for a write that did not happen.
  */
 export interface WorkError {
   readonly code: ModelErrorCode | "RECORD";
   readonly message: string;
 }
 
-/** What the record says when it refuses a write, in the caller's words for what it was writing (by the refusal's code). */
+/**
+ * What the record says when it refuses a write, in the caller's words for what it was writing (by the refusal's code).
+ */
 export type Refusals = Partial<Record<RecordError["code"], string>>;
 
 /**
- * Any failure of work in progress: a model's as it came (its code and its message, which is the learner's to read); a write the
- * record refused for a reason in `refused`, in those words; anything else (another refusal, a disk that is full) as one
- * sentence, never a record message (it names ids) or a system one (it names paths).
+ * Any failure of work in progress: a model's as it came (its code and its message, which is the learner's to read); a
+ * write the record refused for a reason in `refused`, in those words; anything else (another refusal, a disk that is
+ * full) as one sentence, never a record message (it names ids) or a system one (it names paths).
  */
 export function workError(e: unknown, refused: Refusals = {}): WorkError {
   if (e instanceof ModelError) return { code: e.code, message: e.message };

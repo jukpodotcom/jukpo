@@ -8,6 +8,8 @@
  * not one of the choices (or a file that does not parse) is the default, so
  * reading never fails and an older or newer file cannot break the window.
  */
+import { isObject } from "../record/schema";
+
 export const THEMES = [
   { id: "system", label: "System" },
   { id: "light", label: "Light" },
@@ -38,18 +40,27 @@ export interface Appearance {
   readonly theme: Theme;
   readonly textSize: TextSize;
   readonly width: Width;
-  /** No transitions or animation anywhere. Null until the learner chooses: then the operating system's own setting decides (`resolveMotion`). */
+  /**
+   * No transitions or animation anywhere. Null until the learner chooses: then the operating system's own setting
+   * decides (`resolveMotion`).
+   */
   readonly reduceMotion: boolean | null;
   /**
    * Who draws the window's minimise, maximise and close buttons. Only Linux has the choice (see `windowFrame`);
    * the window's frame is made once, at start, so a change applies after a restart.
    */
   readonly windowButtons: WindowButtons;
-  /** Whether the panel that streams a model's thinking is left open when there is thinking to show (it is closed until the learner opens it). */
+  /**
+   * Whether the panel that streams a model's thinking is left open when there is thinking to show (it is closed until
+   * the learner opens it).
+   */
   readonly thinkingOpen: boolean;
   /** Whether the activity pill (what the model is doing, shown only while it works) appears; on unless turned off. */
   readonly activityPill: boolean;
-  /** Whether a few quiet leaves drift down in the activity pill while nothing runs; on unless turned off. Reduced motion overrides it. */
+  /**
+   * Whether a few quiet leaves drift down in the activity pill while nothing runs; on unless turned off. Reduced motion
+   * overrides it.
+   */
   readonly leaves: boolean;
 }
 
@@ -74,7 +85,7 @@ export function parseAppearance(text: string | null): Appearance {
   } catch {
     // a file that does not parse is the defaults
   }
-  const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const o = isObject(raw) ? raw : {};
   return {
     theme: pick(THEMES, o["theme"], DEFAULT_APPEARANCE.theme),
     textSize: pick(TEXT_SIZES, o["textSize"], DEFAULT_APPEARANCE.textSize),

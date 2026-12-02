@@ -15,11 +15,11 @@ export function tid<P extends string>(prefix: P, n: number | string): Id<P> {
   let digits = "";
   if (typeof n === "number")
     for (let x = n; ; x = Math.floor(x / 32)) {
-      digits = alphabet[x % 32]! + digits;
+      digits = alphabet.charAt(x % 32) + digits;
       if (x < 32) break;
     }
   else digits = n.toLowerCase().replace(/[^0-9a-hjkmnp-tv-z]/g, "z");
-  return `${prefix}_${digits.padStart(12, "0").slice(-12)}` as Id<P>;
+  return `${prefix}_${digits.padStart(12, "0").slice(-12)}`;
 }
 
 let serial = 0;
@@ -53,8 +53,8 @@ export function ev(draft: Draft, at: At = {}): Event {
 }
 
 /**
- * A `space.delete` as Jukpo wrote it before the Archive existed (it writes `space.archive` now), brought into `record` as a
- * sync tool brings a line, by a device of its own, at `at`: for tests of records that hold one.
+ * A `space.delete` as Jukpo wrote it before the Archive existed (it writes `space.archive` now), brought into `record`
+ * as a sync tool brings a line, by a device of its own, at `at`: for tests of records that hold one.
  */
 export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {
   const dev = tid("d", "legacy");

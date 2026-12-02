@@ -1,8 +1,8 @@
 /**
- * How much of the record one refresh reads: the window's refresh (the focus, the minute's tick) and what the page on screen
- * reads again for it, counted as the port's calls. A Space is read when its log folder is listed; each Space is read once
- * per refresh, whatever the page, and the counts are pinned so a second reading cannot come back unnoticed. (A Space whose
- * logs changed is read once more for its activity's days, which are kept only until they change.)
+ * How much of the record one refresh reads: the window's refresh (the focus, the minute's tick) and what the page on
+ * screen reads again for it, counted as the port's calls. A Space is read when its log folder is listed; each Space is
+ * read once per refresh, whatever the page, and the counts are pinned so a second reading cannot come back unnoticed.
+ * (A Space whose logs changed is read once more for its activity's days, which are kept only until they change.)
  */
 import { describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "../testing/fake-port";
@@ -11,8 +11,9 @@ import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
 
 /**
- * A record of `n` Spaces, each with an area, two ideas and a key point, and a bridge between the first two. With `split`, the
- * last is split in two (its successors read its logs) and one successor is written to (it has a log of its own).
+ * A record of `n` Spaces, each with an area, two ideas and a key point, and a bridge between the first two. With
+ * `split`, the last is split in two (its successors read its logs) and one successor is written to (it has a log of its
+ * own).
  */
 async function recordOf(n: number, split = false): Promise<{ port: FakePort; ids: SpaceId[] }> {
   const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
@@ -107,7 +108,10 @@ const search = async (w: Workspace) => {
   await w.refresh();
   await Promise.all([w.pages.home(), w.pages.search(), w.pages.searchNotes()]);
 };
-/** All notes: the Spaces from the reading, and every Space's notebook read again with the refresh (notes are files the token does not cover). */
+/**
+ * All notes: the Spaces from the reading, and every Space's notebook read again with the refresh (notes are files the
+ * token does not cover).
+ */
 const notesPage = async (w: Workspace, ids: readonly SpaceId[]) => {
   for (const id of ids) w.notes.notebook(id);
   await w.refresh();
@@ -116,9 +120,9 @@ const notesPage = async (w: Workspace, ids: readonly SpaceId[]) => {
 
 /**
  * Listings per refresh, by number of Spaces: each Space's log folder and its one device's folder, then the record's own
- * (the Spaces' folder, the erased markers, the bridges' log); search and All notes (every Space's notebook) list each Space's notes too,
- * from the same reading. Before one reading was
- * shared, Home's refresh read each Space fourteen times (700 log listings for 50 Spaces), a Space's page twelve, search seventeen.
+ * (the Spaces' folder, the erased markers, the bridges' log); search and All notes (every Space's notebook) list each
+ * Space's notes too, from the same reading. Before one reading was shared, Home's refresh read each Space fourteen
+ * times (700 log listings for 50 Spaces), a Space's page twelve, search seventeen.
  */
 const PINNED: Record<number, { onHome: Count; onSpace: Count; searching: Count; onNotes: Count }> = {
   1: {
@@ -182,9 +186,9 @@ describe("one refresh reads each Space once", () => {
       state: { title: "Renamed elsewhere" },
     });
     expect(w.snapshot().spaces.find((s) => s.id === ids[3])?.title).toBe("Renamed elsewhere");
-    // The other device's folder is new to this Space's log: one more listing, and its one file read. The changed Space's days
-    // for the activity grid are worked out again from its logs (they are kept only until the logs change): its log folder,
-    // its two devices' folders and their two files, once.
+    // The other device's folder is new to this Space's log: one more listing, and its one file read. The changed
+    // Space's days for the activity grid are worked out again from its logs (they are kept only until the logs change):
+    // its log folder, its two devices' folders and their two files, once.
     expect(count).toEqual({ spaceReads: 21, lists: 49, readTexts: 3 });
   });
 
@@ -202,8 +206,8 @@ describe("one refresh reads each Space once", () => {
     await home(w);
     tick(port);
     const searching = await counted(port, () => search(w));
-    // 19 Spaces once, and the three of the split (the source and its two parts) each read with the lineage's logs it folds: 3 x 3.
-    // Search's notes of the parts copy what the split left them from the source's notes, two files read.
+    // 19 Spaces once, and the three of the split (the source and its two parts) each read with the lineage's logs it
+    // folds: 3 x 3. Search's notes of the parts copy what the split left them from the source's notes, two files read.
     expect({ onHome, onSpace, searching }).toEqual({
       onHome: { spaceReads: 28, lists: 58, readTexts: 0 },
       onSpace: { spaceReads: 28, lists: 58, readTexts: 0 },
@@ -224,8 +228,9 @@ describe("one refresh reads each Space once", () => {
     const onHome = await counted(port, async () =>
       expect((await w.pages.home()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"),
     );
-    // Nothing is read from disk for it; Home's grid works out the renamed Space's days again (its logs changed): its log folder,
-    // the folder of the device that made it, which is this one (reopened, it keeps its id), and its one file.
+    // Nothing is read from disk for it; Home's grid works out the renamed Space's days again (its logs changed): its
+    // log folder, the folder of the device that made it, which is this one (reopened, it keeps its id), and its one
+    // file.
     expect({ onPage, onHome }).toEqual({
       onPage: { spaceReads: 0, lists: 0, readTexts: 0 },
       onHome: { spaceReads: 1, lists: 2, readTexts: 1 },
@@ -237,7 +242,8 @@ describe("one refresh reads each Space once", () => {
 
   it("what is drawn before the first reading is shown shares one reading", async () => {
     const { port, ids } = await recordOf(20);
-    // Made by a newer Jukpo, so the answers left waiting are not looked for at the start: what is counted is only what is drawn.
+    // Made by a newer Jukpo, so the answers left waiting are not looked for at the start: what is counted is only what
+    // is drawn.
     const marker = JSON.parse((await port.record.readText("jukpo-record.json"))!) as Record<string, unknown>;
     port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
     const w = createWorkspace(port);
@@ -246,8 +252,8 @@ describe("one refresh reads each Space once", () => {
     const starting = w.start();
     await held.reached;
     const count = await counted(port, () => Promise.all([w.pages.home(), w.pages.activity(ids[0]!), w.pages.home()]));
-    // One reading for them all: each Space once (its one file read), and once more for its activity's days, worked out the first
-    // time they are asked; the marker read once.
+    // One reading for them all: each Space once (its one file read), and once more for its activity's days, worked out
+    // the first time they are asked; the marker read once.
     expect(count).toEqual({ spaceReads: 40, lists: 84, readTexts: 41 });
     held.release();
     await starting;

@@ -89,14 +89,20 @@ export interface Workspace {
   start(): Promise<void>;
   refresh(): Promise<void>;
 
-  /** Going somewhere (a page, a search result, a due note's recall, Start) and what that opens and ends: see navigation.ts. */
+  /**
+   * Going somewhere (a page, a search result, a due note's recall, Start) and what that opens and ends: see
+   * navigation.ts.
+   */
   readonly navigation: Navigation;
 
   /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
   readonly work: SpaceWorkApi;
   /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
   readonly lessons: Lessons;
-  /** Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without `accept`. */
+  /**
+   * Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without
+   * `accept`.
+   */
   readonly splits: SplitsApi;
   /** The idea being studied, if an idea's page is open: see study.ts. */
   readonly study: Study;
@@ -108,7 +114,10 @@ export interface Workspace {
   readonly pages: Pages;
   /** The notes panel, each Space's notebook, exporting notes and the rule for a read to count: see notes.ts. */
   readonly notes: WindowNotes;
-  /** How each Space's page was left: folded areas and "Revisits only" (kept on this device), scroll, graph and camera (kept while the window lives). */
+  /**
+   * How each Space's page was left: folded areas and "Revisits only" (kept on this device), scroll, graph and camera
+   * (kept while the window lives).
+   */
   readonly spaceViews: SpaceViews;
   /** Renaming a Space, its icon and colour, and its bridges: see space-edits.ts. */
   readonly spaces: SpaceEdits;
@@ -123,7 +132,9 @@ export interface Workspace {
 
 const APPEARANCE = DEVICE_FILES.appearance;
 
-/** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
+/**
+ * `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens.
+ */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   const win = createWindowState(
     {
@@ -173,9 +184,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       write: (text) => port.device.writeText(DEVICE_FILES.lessons, text),
     },
   });
-  // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
+  // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area
+  // written, a split.
   const lessonWork = createLessonWork(lessons);
-  // What this device keeps for an erased Space, each owner's files, forgotten once each per session; a failure is said once.
+  // What this device keeps for an erased Space, each owner's files, forgotten once each per session; a failure is said
+  // once.
   const forgetLeftovers = forgetOnce(
     (gone) => {
       const record = listing.record();
@@ -217,7 +230,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     areaWritten: (space, area) => lessonWork.areaWritten(space, area),
     shown: () => spaceIn(win.snapshot().route),
   });
-  // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
+  // The model's reading of an answer is an event like any other: the screens read the record again when a batch is
+  // over.
   grader.subscribe(() => {
     // A read that fails leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void listing.read().catch(() => undefined);
@@ -311,7 +325,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     work: spaceWork,
     study,
     sittings,
-    // The lesson work learns which Space is now on screen, and which was, and a tutor's reply off screen stops being read.
+    // The lesson work learns which Space is now on screen, and which was, and a tutor's reply off screen stops being
+    // read.
     moved(from) {
       lessonWork.opened(spaceIn(win.snapshot().route), spaceIn(from));
       tutorReads.check();
@@ -335,11 +350,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** What a reading shown changed, told to those who keep something per Space or per route. */
   function follow({ gone, live, changed, from, recovered }: Shown): void {
-    // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
+    // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and
+    // its notebook.
     for (const id of gone) forgetDrafts(id);
     spaceViews.keepSpaces([...live]);
     notebooks.keepSpaces(live);
-    // The record changed (by sync, or here): the Space that was on screen may owe lesson work (a report from another device, say).
+    // The record changed (by sync, or here): the Space that was on screen may owe lesson work (a report from another
+    // device, say).
     if (changed) {
       const on = spaceIn(from);
       if (on) lessonWork.recordChanged(on);
@@ -349,8 +366,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   /**
-   * What this device keeps for Spaces erased here (their folder entries, kept-aside lines, unsaved notes, unsent answers), given
-   * only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
+   * What this device keeps for Spaces erased here (their folder entries, kept-aside lines, unsaved notes, unsent
+   * answers), given only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per
+   * Space.
    */
   function forgetErased(gone: ReadonlySet<SpaceId>): Promise<void> {
     sidebar.forget(gone);
@@ -365,7 +383,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** Starts once: a second call (a remounted window) waits for the first. */
   async function begin(): Promise<void> {
-    // A sidebar, appearance or rules file that cannot be read is the default: nothing the learner wrote is lost by showing it.
+    // A sidebar, appearance or rules file that cannot be read is the default: nothing the learner wrote is lost by
+    // showing it.
     const stored = parseSidebar(await port.device.readText(DEVICE_FILES.sidebar).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
     // The rules come first: the device's reads are kept for the window they name.
@@ -396,8 +415,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     }
   }
 
-  // The window asks before it goes: what was typed (notes, and the words beside highlights) is saved first, and a delete
-  // still undoable is written.
+  // The window asks before it goes: what was typed (notes, and the words beside highlights) is saved first, and a
+  // delete still undoable is written.
   port.window.beforeClose(async () => {
     await Promise.all([notebooks.flush(), study.saveMargins(), archiving.archive.commit()]);
     await writes.settled();
