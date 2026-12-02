@@ -1,27 +1,12 @@
 /**
- * The learning/ folder owns how ideas stand, the order they are met in, and
- * what a learner is asked next: every number (rules), cold evidence (cold),
- * what an answer says about a key point (evidence), levels, when a point comes back (schedule), which question
- * comes next (bank), what a sitting does next (sitting), when a part is offered
- * a split or a merge (size), a question's kind (kinds) and checking answers by
- * code (taps, fill, marks). All of it is pure: a function of a replayed Space,
- * the rules and `now`; nothing here writes.
+ * Learning: how a Space's ideas stand, for every screen that says so. The one function a caller needs is
+ * `learningOf(state, rules, now)`; the rules it applies are decided in `cold`, `evidence`, `levels` and `schedule`.
  *
- * Learning: how a Space's ideas stand, for every screen that says so. The one
- * function a caller needs is `learningOf(state, rules, now)`; the rules it
- * applies are decided in `cold`, `evidence`, `levels` and `schedule`, and
- * nothing here re-decides them.
+ * Hides: which idea is next, the order the learner meets the ideas after it, the ranking of ready points, and the memo
+ * (on state, rules and the minute, so a screen may ask on every render).
  *
- * Hides: which idea is next, and the order the learner meets the ideas
- * after it (`nextNewIdeas`, `ideasFrom`: what is prepared ahead), the ranking
- * of the points that are ready, and the memo. `learningOf` is memoised on
- * (state, rules, the minute), so a screen may ask on every render; a window that gains focus, or a minute that
- * passes while a Space is shown, asks again with a later `now`.
- *
- * What a caller may rely on: the result is a pure function of its arguments
- * (and of `now` only through its minute); nothing is written; `ready` is
- * never shown as a count, it is for the sitting's planner; a Space that
- * is not live has no ideas, so no standings.
+ * Callers may rely on: the result is pure in its arguments (and in `now` only through its minute); nothing is written;
+ * `ready` is never shown as a count; a Space that is not live has no ideas.
  */
 import type { AreaId, IdeaId, KeyPointId } from "../ids";
 import type { SpaceState } from "../record/replay";
@@ -34,37 +19,26 @@ export { levelGroup } from "./levels";
 
 export interface SpaceLearning {
   readonly ideas: ReadonlyMap<IdeaId, IdeaStanding>;
-  /** Points ready now, most at risk first. Never shown as a count. */
+  /** Most at risk first. For the sitting's planner, never shown as a count. */
   readonly ready: readonly { point: KeyPointId; idea: IdeaId; rank: number }[];
-  /**
-   * Ideas with a lesson under way (`hasLesson`: begun or not, read to its end or not), in the Space's order: for
-   * Continue and the sitting.
-   */
+  /** Ideas with a lesson under way (begun or not), in the Space's order: for Continue and the sitting. */
   readonly inProgress: readonly IdeaId[];
   readonly nextNew: IdeaId | null;
   /**
-   * Where the learner is in the Space: the first idea in the Space's order not yet finished — a lesson partly read, or
-   * the next New idea — whichever comes first. What the Space's page marks as the place to go on from.
+   * The first idea not yet finished (a lesson partly read, or the next New idea): where the Space's page says to go
+   * on.
    */
   readonly here: IdeaId | null;
 }
 
-/** An idea still being learned, not frozen, that has a lesson: what Continue offers. */
 const hasLesson = (s: IdeaStanding | undefined): boolean => s?.level === "learning" && !s.frozen && s.lesson !== null;
 
-/**
- * Of those, one whose lesson is begun and not read to its end: where `here` stops (a lesson not begun, or read through,
- * is not a place to go on from).
- */
 const partlyRead = (s: IdeaStanding | undefined): boolean => {
   const lesson = s?.lesson ?? null;
   return hasLesson(s) && lesson !== null && lesson.cardsRead > 0 && lesson.cardsRead < lesson.cards;
 };
 
-/**
- * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
- * Builds-on counts within the Space only.
- */
+/** The first New idea whose builds-on ideas (within the Space) are all opened, else the first New idea. */
 export function nextNewIdea(
   state: SpaceState,
   levelOf: (idea: IdeaId) => Level,
@@ -81,7 +55,6 @@ export function nextNewIdea(
   return first;
 }
 
-/** The Space's next `count` New ideas: the levels' `nextNew`, then the one after it by the same rule, and so on. */
 export function nextNewIdeas(state: SpaceState, count: number, rules: Rules, now: number): IdeaId[] {
   const standing = learningOf(state, rules, now).ideas;
   const taken = new Set<IdeaId>();
@@ -95,16 +68,11 @@ export function nextNewIdeas(state: SpaceState, count: number, rules: Rules, now
   return out;
 }
 
-/**
- * Where the learner is, for what they meet next: an area whose ideas were just written, an idea they opened, or (none)
- * the Space opened.
- */
 export type Place = { readonly area: AreaId } | { readonly idea: IdeaId };
 
 /**
- * The one order the learner meets ideas in, from a place: areas in order, ideas in order. From an area, its ideas and
- * on; from an idea, those after it and on; from the Space (null), its next New idea (what Start would pick:
- * `nextNewIdeas`) and on. Only ideas not yet opened and with key points, whether or not they have a lesson yet.
+ * The one order the learner meets ideas in, from a place (null: the Space's next New idea): only ideas not yet opened
+ * and with key points, lesson or not.
  */
 export function ideasFrom(state: SpaceState, from: Place | null, rules: Rules, now: number): IdeaId[] {
   const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
@@ -140,8 +108,7 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
     }
   }
 
-  // Ranked by (time since ready ÷ its gap) × (1 + the ideas that build on its idea), then the one ready longest, then
-  // by id.
+  // Ties go to the one ready longest, then by id.
   const ready: { point: KeyPointId; idea: IdeaId; rank: number; at: number }[] = [];
   for (const [idea, standing] of ideas) {
     for (const p of standing.points) {
