@@ -1,15 +1,10 @@
-/**
- * Test support: events built by hand, with readable ids and an explicit clock,
- * so a test can say "device b, at time 5, renames the idea" and nothing else.
- * Not used by the app.
- */
+/** Test support, not used by the app: events built by hand, with readable ids and an explicit clock. */
 import type { Id, SpaceId } from "../ids";
 import type { FakeRecordFiles } from "./fake-port";
 import { monthOf } from "../record/calendar";
 import { logPath, spaceHome } from "../record/log";
 import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from "../record/events";
 
-/** A valid id of kind `prefix` for a small number or a short name: tid("i", 1), tid("d", "a"). */
 export function tid<P extends string>(prefix: P, n: number | string): Id<P> {
   const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
   let digits = "";
@@ -33,7 +28,6 @@ export interface At {
   at?: number;
 }
 
-/** One event: the draft, a device and a place in the order. */
 export function ev(draft: Draft, at: At = {}): Event {
   const h = at.h === undefined ? [1, 0] : typeof at.h === "number" ? [at.h, 0] : at.h;
   const line = {
@@ -52,10 +46,7 @@ export function ev(draft: Draft, at: At = {}): Event {
   return parsed.event;
 }
 
-/**
- * A `space.delete` as Jukpo wrote it before the Archive existed (it writes `space.archive` now), brought into `record`
- * as a sync tool brings a line, by a device of its own, at `at`: for tests of records that hold one.
- */
+/** A `space.delete` as Jukpo wrote it before the Archive existed, brought in as a sync tool would, for old records. */
 export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {
   const dev = tid("d", "legacy");
   const path = logPath(spaceHome(space), dev, monthOf(at));

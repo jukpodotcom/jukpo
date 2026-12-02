@@ -1,21 +1,13 @@
 /**
- * Drafting a split: asking a model how to divide an idea's key points, an
- * area's ideas or a Space's areas, and getting back a plan the learner can read
- * before they say yes.
+ * Drafting a split: asking a model how to divide an idea's key points, an area's ideas or a Space's areas, and getting
+ * back a plan the learner can read before they say yes.
  *
- * Hides: the three prompts, the replies' shapes (`{"ideas": [{"title", "kind",
- * "afterThis", "points": ["P1"]}]}`, `{"areas": [{"title", "afterThis", "ideas":
- * ["I1"]}]}`, `{"spaces": [{"title", "areas": ["A1"]}]}`), and that the model
- * never sees an id: things are labelled P1, I1, A1 in the prompt and the plan
- * names them by their place in the input, which the caller (`../spaces/splits.ts`) maps
- * to ids. The learner's words go in as JSON strings, which are data.
+ * Hides the three prompts, the replies' shapes, and that the model never sees an id: things are labelled P1, I1, A1 and
+ * the plan names them by place, which the caller (spaces/splits.ts) maps to ids.
  *
- * What a caller may rely on: a plan that comes back places every point, idea or area of the input exactly once. It has
- * 2 or 3 ideas (each with at least one key point), 2 or more areas of one idea or more each, or 2 or more Spaces of one
- * area or more each (the learner asked for the split, so how many is the plan's to say; a sanity cap only refuses
- * nonsense); a part has a title; an idea part has one of the four kinds (a missing or unknown kind is the source's).
- * Anything else is refused whole, with a sentence safe to show; nothing is repaired by guessing which part a stray item
- * belongs to. Nothing here writes the record.
+ * Callers may rely on: a plan places every point, idea or area of the input exactly once, in 2 or 3 ideas, or 2 or more
+ * areas or Spaces, each part with a title and at least one item. Anything else is refused whole, with a sentence safe
+ * to show; nothing is repaired by guessing. Nothing here writes the record.
  */
 import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
@@ -27,7 +19,6 @@ import { asObject, line, objects, sentence } from "./text";
 export const IDEA_SPLIT_TASK = "idea.splitPlan";
 export const AREA_SPLIT_TASK = "area.splitPlan";
 export const SPACE_SPLIT_TASK = "space.splitPlan";
-/** This module's tasks, added to `TaskId` (models/ names no task). */
 declare module "../models/tasks" {
   interface TaskIds {
     [IDEA_SPLIT_TASK]: true;
@@ -35,14 +26,14 @@ declare module "../models/tasks" {
     [SPACE_SPLIT_TASK]: true;
   }
 }
-/** Words only each split prompt has: what a fake model matches on. */
+/** Words only each split prompt has, for a fake model to match on. */
 export const IDEA_SPLIT_MARKER = "divide one idea into smaller ideas";
 export const AREA_SPLIT_MARKER = "divide one area into smaller areas";
 export const SPACE_SPLIT_MARKER = "divide one Space into smaller Spaces";
 
 const KINDS = IDEA_KINDS;
 const MAX_TITLE = 80;
-/** Parts of a split of an area or a Space: a sanity cap that refuses nonsense, not a design limit. */
+/** A sanity cap on parts of an area or Space split: the learner asked, so how many is the plan's to say. */
 const SANE_PARTS = 40;
 const MAX_STATEMENT = 240;
 
@@ -86,10 +77,6 @@ const j = (text: string) => JSON.stringify(text);
 const labelled = (prefix: string, items: readonly string[]) =>
   items.map((t, i) => `${prefix}${i + 1}: ${j(t)}`).join("\n");
 
-/**
- * What the learner may change in each split: the role and how the parts are chosen. What the app relies on (the data
- * rule, the labels, the counts, the reply's shape) is the contract.
- */
 const IDEA_SPLIT_INSTRUCTIONS = `You are Jukpo's tutor, and you ${IDEA_SPLIT_MARKER}.
 
 The idea is too big for one lesson, or the learner keeps getting parts of it half right. Divide its key points into \
@@ -135,7 +122,6 @@ const IDEA_SPLIT_PROMPT: SystemPrompt = { instructions: IDEA_SPLIT_INSTRUCTIONS,
 const AREA_SPLIT_PROMPT: SystemPrompt = { instructions: AREA_SPLIT_INSTRUCTIONS, contract: AREA_SPLIT_CONTRACT };
 const SPACE_SPLIT_PROMPT: SystemPrompt = { instructions: SPACE_SPLIT_INSTRUCTIONS, contract: SPACE_SPLIT_CONTRACT };
 
-/** This module's rows of the task table (the core's entry assembles it). */
 export const SPLIT_ROWS: readonly TaskInfo[] = [
   {
     id: IDEA_SPLIT_TASK,
@@ -211,10 +197,7 @@ export function spaceSplitRequest(input: SpaceSplitInput): Request {
   };
 }
 
-/**
- * The parts of a reply's list, each with the indices its labels name; a sentence if a label is unknown or repeated, or
- * an item is left out. `count` is the number of things to place.
- */
+/** Each part with the indices its labels name; a sentence if a label is unknown or repeated, or an item is left out. */
 function placed(
   list: unknown,
   count: number,

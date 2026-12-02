@@ -1,14 +1,10 @@
 /**
- * What a write of the learner's work in Spaces came to, told apart in one place for every workflow here: refused,
- * with nothing written and why in the learner's words, or written, with anything missing said beside it.
+ * What a write of the learner's work in Spaces came to: refused, or written with anything missing said beside it.
  *
- * Hides: that the record rejects a write only when nothing was written (record/space.ts), so a rejection is a
- * refusal and nothing that comes after the write is; that what follows a written change (what only adds to it, then
- * the record read again so the window shows it) can fail without undoing it, and is then a sentence beside the
- * change, never a failure with Try again (that would write it twice); and the words for both.
+ * Hides that the record rejects a write only when nothing was written (record/space.ts), so what fails after the write
+ * is a sentence beside the change, never a failure with Try again (that would write it twice).
  *
- * What a caller may rely on: `commit` never throws; `follow` runs once the change is written and before the record
- * is read again, so what it shows appears with the change.
+ * Callers may rely on: `commit` never throws, and `follow` runs after the write and before the record is read again.
  */
 import { learnerMessage, workError, type Refusals, type WorkError } from "../learner-message";
 import { RecordError } from "../record/context";
@@ -21,26 +17,19 @@ const REFUSED: Refusals = {
     "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), " +
     "so nothing was saved.",
 };
-/**
- * Why a write did not happen, in the learner's words: a name the Space has now as the record words it (naming the
- * other), else as `words` says.
- */
+/** Why a write did not happen, in the learner's words: a taken name as the record words it, else as `words` says. */
 export const refusal = (e: unknown, words: Refusals = REFUSED): WorkError =>
   e instanceof RecordError && e.code === "taken" ? { code: "RECORD", message: learnerMessage(e) } : workError(e, words);
 
-/**
- * What a write came to: refused (nothing was written), or written, with a sentence for the learner on what is missing
- * (null: nothing is).
- */
+/** Refused (nothing written), or written, with a sentence on what is missing (null: nothing). */
 export type Committed<T> = { readonly refused: WorkError } | { readonly written: T; readonly warning: string | null };
 
 const UNREAD = "The record could not be read again just now, so the change may not show yet.";
 const FOLLOW_LOST = "Something that goes with it could not be saved.";
 
 /**
- * Writes `write` (one record change) and, once it is written, runs `follow` (what only adds to it: it answers a
- * sentence saying what it could not do, or null) and reads the record again (`changed`). `words` are the refusals in
- * this workflow's words.
+ * Writes `write`, then runs `follow` (extras that only add to it; it answers what it could not do, or null) and reads
+ * the record again. `words` are the refusals in this workflow's words.
  */
 export async function commit<T>(
   write: () => Promise<T>,

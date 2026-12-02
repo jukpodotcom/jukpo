@@ -1,32 +1,12 @@
 /**
- * Search: finding, ranking and labelling every Space, area and idea for the
- * window's search (Ctrl/Cmd+K). Pure.
+ * Search: finding, ranking and labelling every Space, area, idea and note for the window's search (Ctrl/Cmd+K). Pure.
  *
- * Responsible for what is findable (a Space, an area, an idea; never a folder,
- * which is not somewhere to go), what a match is, how matches rank, how a
- * result's line is drawn, and what choosing a result means (`target`).
+ * Hides what a match is (every typed word is in the name or the path, ignoring case and accents), how matches rank
+ * (name above path; ties keep the sidebar's order, so a list is stable), and that folding keeps the text's length, so
+ * a position found in the folded text is the same in the text drawn.
  *
- * Hides:
- * - A match: every typed word is in the item's name or in its path, ignoring
- *   case and accents. The path is the folder, the Space, and for an idea its
- *   area ("Chemistry › Organic chemistry"), and is shown before the name.
- * - Ranking, per word, lower is better: a name that starts with it, a name
- *   word that does, a name that holds it, then (always below any name match)
- *   a path that holds it. Words add up; an item that lacks a word is out;
- *   ties keep the order given (the sidebar's), so a result list is stable.
- * - Folding: case and accents are removed one character at a time and only
- *   where that keeps the text's length, so a position found in the folded
- *   text is the same position in the text drawn, and bold is never misplaced.
- * - Notes: found by the words in their text (an idea's name or a Space's alone already finds
- *   the idea or the Space), listed as "Space › idea" with a snippet of the text around the
- *   first match; a word that is in the name or path but not the text still counts, below
- *   one in the text, and at least one word must be in the text. A note whose idea's recall is
- *   due (notes/notes-cover.ts's `dueCover`, the rule All notes and the panel follow) is
- *   still found, and says so (`due`), so its snippet is drawn covered.
- * - A graph's search (`startsWords`): every typed word begins a word of the
- *   idea's text, with the same folding.
- * - Shortening: the path is cut to fit a line, the middle parts first, then
- *   the first; the name is never cut.
+ * Callers may rely on: a note is found by its text and listed with a snippet; one whose idea's recall is due
+ * (notes/notes-cover.ts) is still found, and says so (`due`) so its snippet is drawn covered.
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import { folderTitleOf, type Folders } from "../sidebar/folders";
@@ -39,10 +19,7 @@ import { UNSORTED, type SpaceState } from "../record/replay";
 export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
 export type SearchGroup = (typeof GROUPS)[number];
 
-/**
- * Where choosing a result goes: a Space, and for an area or an idea that one; for a note, that note on All notes
- * ("space" is the notebook).
- */
+/** Where choosing a result goes: a Space, and for an area or idea that one; for a note, that note on All notes. */
 export interface SearchTarget {
   readonly space: SpaceId;
   readonly area?: AreaId;
@@ -64,11 +41,9 @@ export interface SearchItem {
 }
 
 /**
- * Everything findable in `spaces` (given in the order the sidebar lists them):
- * all the Spaces, then all the areas, then all the ideas, then the notes that
- * have any text (`notes`, by Space), so each group lists in the sidebar's
- * order. Only live Spaces are findable. `readLately` is the 30-minute rule's
- * (the workspace's `notes.recentRead`): what says whether a due idea's note is covered.
+ * Everything findable in live `spaces` (in the sidebar's order), grouped Spaces, areas, ideas, then the notes that have
+ * text. Never a folder, which is not somewhere to go. `readLately` is the workspace's `notes.recentRead`: it says
+ * whether a due idea's note is covered.
  */
 export function searchItems(
   spaces: readonly SpaceState[],
@@ -132,10 +107,7 @@ export function searchItems(
   return [...spaceItems, ...areaItems, ...ideaItems, ...noteItems];
 }
 
-/**
- * One character without case or accents, if that is still one character (the same length), else lower case, else
- * itself.
- */
+/** One character without case or accents, if that keeps its length, else lower case, else itself. */
 function fold(char: string): string {
   for (const candidate of [char.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(), char.toLowerCase()])
     if (candidate.length === char.length) return candidate;
@@ -143,40 +115,27 @@ function fold(char: string): string {
 }
 const folded = (text: string): string => Array.from(text, fold).join("");
 
-/**
- * What was typed, as the words to find: folded, and split at anything that is not a letter or a number, so
- * "atp-synthase" looks for "atp" and "synthase" (and "c++" for "c"): punctuation is how a name is written, not what is
- * searched for.
- */
+/** What was typed, folded and split at anything not a letter or number: "atp-synthase" finds "atp" and "synthase". */
 export function words(query: string): string[] {
   return folded(query)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
 
-/**
- * Whether `word` begins somewhere in `text` that is not the middle of a word: "hash" in "consistent hashing" and in
- * "(hash)".
- */
+/** Whether `word` begins somewhere in `text` that is not the middle of a word. */
 function startsAWord(text: string, word: string): boolean {
   for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1))
     if (at === 0 || !/[\p{L}\p{N}]/u.test(text.charAt(at - 1))) return true;
   return false;
 }
 
-/**
- * Whether each of `typed` (see `words`) begins a word of `text`, ignoring case and accents: how the graphs find an idea
- * ("cafe flo" finds "Café de Flore"). Nothing typed finds nothing.
- */
+/** Whether each of `typed` begins a word of `text`, ignoring case and accents: how the graphs find an idea. */
 export function startsWords(text: string, typed: readonly string[]): boolean {
   const lower = folded(text);
   return typed.length > 0 && typed.every((word) => startsAWord(lower, word));
 }
 
-/**
- * How well an item matches, lower being better, or null if a word is in neither its name nor its path. No words match
- * everything equally.
- */
+/** Lower is better; null if a word is in neither the name nor the path. A path match ranks below any name match. */
 function score(item: SearchItem, typed: readonly string[]): number | null {
   const title = folded(item.title);
   const path = item.path.map(folded);
@@ -205,26 +164,19 @@ function score(item: SearchItem, typed: readonly string[]): number | null {
 interface Hit {
   readonly item: SearchItem;
   readonly label: Label;
-  /** For a note: a piece of its text around the match, drawn under the line. */
+  /** For a note only. */
   readonly snippet: Snippet | null;
 }
 
-/** A piece of text and the ranges of it to draw bold. */
 interface Snippet {
   readonly text: string;
   readonly bold: readonly (readonly [start: number, end: number])[];
 }
 
-/** Characters of a note's text a snippet shows, and how many of them may come before the first match. */
 const SNIPPET_CHARS = 100;
 const SNIPPET_LEAD = 30;
 
-/**
- * About 100 characters of `body` around the first place any of `typed` occurs
- * (the start, if none or nothing was typed), line breaks as spaces, cut with
- * "…" where it does not reach the ends, and the matches in it. Positions are
- * found in the folded text, which is the same length as the text (see `fold`).
- */
+/** About 100 characters of `body` around the first match (the start, if none), with the matches marked. */
 export function snippet(body: string, typed: readonly string[]): Snippet {
   const flat = body.replace(/\s/g, " ");
   const lower = folded(flat);
@@ -251,17 +203,12 @@ export function snippet(body: string, typed: readonly string[]): Snippet {
 interface Section {
   readonly group: SearchGroup;
   readonly hits: Hit[];
-  /** How many more matched than are listed. */
   readonly more: number;
 }
 
-/** Results listed per group. */
 const GROUP_CAP = 6;
 
-/**
- * The results for `query`, grouped in the order Spaces, Areas, Ideas; a group with none is left out. With nothing
- * typed, the first items of each group as given.
- */
+/** The results for `query`, by group; a group with none is left out. With nothing typed, the first items as given. */
 export function search(items: readonly SearchItem[], query: string, cap = GROUP_CAP): Section[] {
   const typed = words(query);
   const sections: Section[] = [];
@@ -272,7 +219,7 @@ export function search(items: readonly SearchItem[], query: string, cap = GROUP_
       const s = score(item, typed);
       if (s !== null) ranked.push({ score: s, item });
     }
-    ranked.sort((a, b) => a.score - b.score); // stable: equal scores keep the order given
+    ranked.sort((a, b) => a.score - b.score);
     if (ranked.length === 0) continue;
     sections.push({
       group,
@@ -287,21 +234,14 @@ export function search(items: readonly SearchItem[], query: string, cap = GROUP_
   return sections;
 }
 
-/** Every hit in the order drawn, which is the order Up and Down walk. */
+/** Every hit in the order drawn, which Up and Down walk. */
 export const flatten = (sections: readonly Section[]): Hit[] => sections.flatMap((s) => s.hits);
 
 const CRUMB = " › ";
 
-/** The characters one result's line may have before its path is shortened. */
 const LINE_CHARS = 90;
 
-/**
- * `path`'s parts shortened so that the line (the parts, each followed by " › ",
- * and the title) is at most `budget` characters, if it can be. The title is
- * never touched. The middle parts (all but the first) go first, the longest cut
- * down toward two characters ("Pharmaceu…"); if that is not enough they become
- * one "…"; only then is the first part cut.
- */
+/** `path` cut so the line fits `budget` characters if it can: middle parts first, then the first. Never the title. */
 export function shorten(path: readonly string[], title: string, budget: number): string[] {
   const length = (text: string) => Array.from(text).length;
   const total = (parts: readonly string[]) =>
@@ -318,7 +258,7 @@ export function shorten(path: readonly string[], title: string, budget: number):
     for (let at = 1; at < parts.length; at++)
       if (lengthAt(at) > 2 && (longest === -1 || lengthAt(at) >= lengthAt(longest))) longest = at;
     if (longest === -1) break;
-    // Cut at least one character, or a part at three characters ("ab…" is still three) could never get shorter.
+    // At least one character, or a part at three characters ("ab…") could never get shorter.
     parts[longest] = cut(parts[longest] ?? "", lengthAt(longest) - Math.max(over, 1));
   }
   if (total(parts) > budget && parts.length > 2) parts.splice(1, parts.length - 1, "…");
@@ -327,19 +267,14 @@ export function shorten(path: readonly string[], title: string, budget: number):
   return parts;
 }
 
-/**
- * A result's line as drawn: the path parts and then the title, "Chemistry › Organic chemistry", where it matched, and
- * how much of the start is the (quieter) path.
- */
+/** A result's line as drawn: the path parts, then the title. */
 interface Label {
   readonly text: string;
   /** The first `muted` characters of `text` are the path and its separators. */
   readonly muted: number;
-  /** Ranges of `text` to draw bold: every match, in the path or the title. */
   readonly bold: readonly (readonly [start: number, end: number])[];
 }
 
-/** The line for `path` and `title`, bold where `typed` (see `words`) matches. */
 export function label(path: readonly string[], title: string, typed: readonly string[]): Label {
   let text = "";
   const bold: [number, number][] = [];
@@ -370,7 +305,6 @@ export function highlights(text: string, typed: readonly string[]): [number, num
   return joined;
 }
 
-/** A label as runs of text, each marked bold or not and quiet (path) or not: what a view maps over. */
 export function runs(l: Label): { text: string; bold: boolean; muted: boolean }[] {
   const cuts = new Set([0, l.muted, l.text.length]);
   for (const [a, b] of l.bold) {

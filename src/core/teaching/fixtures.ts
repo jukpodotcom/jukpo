@@ -1,12 +1,8 @@
-/**
- * Test support: replies a model would give for an idea of three key points,
- * built so a test can break one rule at a time. Not used by the app.
- */
+/** Test support, not used by the app: model replies for an idea of three key points, one rule broken at a time. */
 import type { KeyPointId } from "../ids";
 
 export const CONTEXTS = ["a kitchen", "a bus ride", "a garden", "an office", "a hospital", "a school"];
 
-/** The sentence card n (1 to 3) is taught by. */
 const SENTENCES = [
   "Chlorophyll absorbs red and blue light best.",
   "Water molecules are split to replace lost electrons.",
@@ -30,10 +26,8 @@ const choose = (n: number, prompt = `Which is true of key point ${n}?`) => ({
   taughtBy: sentenceOf(n),
 });
 
-/** A card's text as a model writes it: a heading, then the paragraph that teaches `sentenceOf(n)`. */
 export const cardText = (n: number): string => `### Key point ${n}\n\nCard ${n} begins. ${sentenceOf(n)} It ends.`;
 
-/** A lesson reply for an idea of kind `concept` with 3 key points, one card each. */
 export function lessonReply(
   over: { opener?: unknown; cards?: unknown; points?: unknown; extra?: Record<string, unknown> } = {},
 ): string {
@@ -65,7 +59,6 @@ export function lessonReply(
   });
 }
 
-/** One question of a bank reply. */
 export function question(n: number, i: number, over: Record<string, unknown> = {}) {
   const types = ["recall", "apply", "tellApart", "spotError", "recall", "apply"];
   const type = types[i % types.length] ?? "recall";
@@ -96,10 +89,7 @@ export const whole = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/**
- * A full bank reply, more than a first bank asks for (a model may write more): 6 practice and a transfer per key point,
- * and one whole-idea question.
- */
+/** More than a first bank asks for, as a model may write more. */
 export function bankReply(
   over: {
     questions?: Record<string, unknown>[];
@@ -117,20 +107,13 @@ export function bankReply(
   });
 }
 
-/**
- * A fair version of each missed question a bank `request` labels (M1, …), on the first key point, as a model answers
- * it.
- */
+/** A fair version of each missed question a bank `request` labels (M1, …). */
 const fairVersions = (request: string) =>
   [...request.matchAll(/^- (M\d+): /gm)].map((m, i) =>
     question(1, 8 + i, { prompt: `Fair ${m[1]}: which is true?`, replaces: m[1] }),
   );
 
-/**
- * A first bank reply, as the prompt asks for one: `practice` per key point (a tap and a typed, of different types), no
- * transfer
- * case, and the whole-idea question; with the `request` it answers, a fair version of each missed question it labels.
- */
+/** A first bank reply, as the prompt asks for one: no transfer case. */
 export function firstBankReply(practice = 2, request = ""): string {
   return JSON.stringify({
     questions: [
@@ -141,7 +124,7 @@ export function firstBankReply(practice = 2, request = ""): string {
   });
 }
 
-/** A refill reply; `tag` makes each reply's questions its own, as a model's would be. */
+/** `tag` makes each reply's questions its own, as a model's would be. */
 export const refillReply = (n: number, practice: number, withTransfer: boolean, tag = ""): string =>
   JSON.stringify({
     questions: [
@@ -154,10 +137,7 @@ export const refillReply = (n: number, practice: number, withTransfer: boolean, 
     ],
   });
 
-/**
- * A refill reply with what a refill request's text asks for each key point it labels (P1, P2, …), as a model would
- * answer it.
- */
+/** A refill reply with what the request's text asks for each key point it labels. */
 export function refillAnswer(request: string, tag = ""): string {
   const asked = [...request.matchAll(/P(\d+) needs (\d+) practice questions?( and one transfer question)?/g)];
   return JSON.stringify({

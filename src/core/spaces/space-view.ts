@@ -1,16 +1,10 @@
 /**
- * How a learner left each Space's page: which areas they unfolded or folded,
- * whether the full graph was open and which idea was chosen in it
- * (all kept on this device, so a restart finds the Space as it was left), and, for as long as the
- * window lives, where the page was scrolled and where the graph's camera was, with the picture it was set on.
- * Per Space, so one Space's state never shows in another.
+ * How a learner left each Space's page, per Space: folded areas and the open graph's idea are kept on this device (in
+ * notes-device.ts's file), while scroll and the graph's camera last only as long as the window.
  *
- * Hides: that the first three are kept on this device (in the notes' device file, whose shape and reading are
- * notes-device.ts's) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a
- * Space or area that is gone is dropped from both (stale ids are never an error, they are forgotten); and that a Space
- * never seen reads as `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and areas
- * still exist. What an explicit target (a search result, Back) shows is the route's, and it wins over what is
- * remembered here: `opening` is what the page puts back given its route.
+ * Hides that the second part stays in memory (a scroll or pan changes too often to write), that gone Spaces and areas
+ * are forgotten rather than an error, and that a Space never seen reads as `FRESH`. A route that names an idea or area
+ * wins over what is remembered here: `opening` says what the page puts back.
  */
 import { isDefaultKept, type KeptView, type NotesDevice } from "../notes/notes-device";
 
@@ -20,16 +14,12 @@ export interface Camera {
   readonly k: number;
 }
 
-/**
- * The graph's camera and the picture it was set on (`layout`: the layout's signature, which this module never reads),
- * so a caller puts it back only on the same picture.
- */
+/** The graph's camera and the layout signature it was set on, so it is put back only on the same picture. */
 export interface KeptCamera {
   readonly at: Camera;
   readonly layout: string;
 }
 
-/** The part kept for the session. */
 interface SessionView {
   readonly scroll: number;
   readonly camera: KeptCamera | null;
@@ -41,9 +31,8 @@ export const FRESH: SpaceViewState = { areas: {}, graph: false, idea: null, scro
 
 /** What a Space's page puts back as it opens. */
 export interface Opening {
-  /** The full graph was open. */
   readonly graph: boolean;
-  /** The idea chosen in that graph, to choose again if the Space still has it. */
+  /** The idea chosen in the graph, to choose again if the Space still has it. */
   readonly idea: string | null;
   /** Where the page was scrolled; null when the route names an idea or area (that scrolls to itself). */
   readonly scroll: number | null;
@@ -51,18 +40,12 @@ export interface Opening {
 
 export interface SpaceViews {
   get(space: string): SpaceViewState;
-  /**
-   * How the page of `space` opens on `route`: as it was left, unless the route names an idea or an area, which then
-   * shows instead. (The graph's camera is read with `get` as the graph opens, which may be long after the page did.)
-   */
+  /** How the page opens on `route`: as it was left, unless the route names an idea or an area. */
   opening(space: string, route: { readonly idea?: string; readonly area?: string }): Opening;
-  /** Changes some of a Space's state, apart from its areas (see `setAreaOpen`). */
   set(space: string, change: Partial<Omit<SpaceViewState, "areas">>): void;
-  /** The learner unfolded (`open`) or folded one area of a Space; the others' choices stay as they were. */
   setAreaOpen(space: string, area: string, open: boolean): void;
-  /** Forgets every Space not in `live` (deleted, split away, merged). */
+  /** Forgets every Space not in `live`. */
   keepSpaces(live: readonly string[]): void;
-  /** Forgets the choices of areas not in `live` for this Space. */
   keepAreas(space: string, live: readonly string[]): void;
 }
 

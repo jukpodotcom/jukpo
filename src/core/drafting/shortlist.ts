@@ -1,20 +1,12 @@
 /**
  * The shortlist for bridges: which pairs of ideas, one in the area just opened and one in another Space, are worth
- * asking a model about, worked out here, free, so the model only chooses from a few and a Space with nothing alike
- * costs no call.
+ * asking a model about. It is worked out here, free, so a Space with nothing alike costs no call.
  *
- * Hides: how likeness is scored (the words two ideas share, rarer words
- * counting more, in their titles, sentences and key points) and the limits
- * that keep a request small.
+ * Hides how likeness is scored (shared words, rarer ones counting more) and the limits that keep a request small.
  *
- * A bridge joins ideas in different Spaces (the record's bridges are
- * record-wide); inside a Space the links are builds-on, which drafting already
- * makes. What a caller may rely on: the result is a pure function of its
- * arguments (the same Spaces give the same pairs in the same order); every
- * pair has one idea of the opened area and one of another live Space, is not
- * already a bridge in any state (a dismissed one is not asked again) and is not
- * a builds-on; and there are at most `MAX_PAIRS`, at most 3 for any one new
- * idea. No other Space, or nothing alike, is no pair, so no model is asked.
+ * Callers may rely on: the result is pure and ordered; every pair has one idea of the opened area and one of another
+ * live Space, is not already a bridge in any state (a dismissed one is not asked again) or a builds-on; there are at
+ * most `MAX_PAIRS`, at most 3 per new idea.
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { BridgeView } from "../record/record";
@@ -38,7 +30,6 @@ export interface Candidate {
 
 export const MAX_PAIRS = 12;
 const PER_IDEA = 3;
-/** The least shared weight worth asking about, and the fewest shared words. */
 const MIN_SCORE = 1.5;
 const MIN_SHARED = 2;
 
