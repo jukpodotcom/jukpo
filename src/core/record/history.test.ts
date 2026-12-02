@@ -102,30 +102,34 @@ describe("History of a Space", () => {
 });
 
 describe("activity", () => {
-  it("counts History's lines per day, answers apart from changes, across the live Spaces and the archived ones, oldest day first; an erased Space's days are gone", async () => {
-    const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 9) });
-    const record = await openRecord(port);
-    const a = await record.createSpace({ title: "A" });
-    port.time.now += 2 * DAY;
-    const b = await record.createSpace({ title: "B" });
-    await record.space(b).addArea({ title: "x" });
-    port.time.now += DAY;
-    const gone = await record.createSpace({ title: "Gone" });
-    // Archived, it can come back, so its days still count (archiving is itself a change of that day).
-    await record.archiveSpace(gone);
-    expect(await (await record.read()).activity()).toEqual([
-      { day: "2026-11-01", answers: 0, changes: 1 },
-      { day: "2026-11-03", answers: 0, changes: 2 },
-      { day: "2026-11-04", answers: 0, changes: 2 },
-    ]);
-    expect(await (await record.read()).activity(a)).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
-    // Erased, its days go with it: no anonymous tally is kept.
-    await record.eraseSpace(gone);
-    expect(await (await record.read()).activity()).toEqual([
-      { day: "2026-11-01", answers: 0, changes: 1 },
-      { day: "2026-11-03", answers: 0, changes: 2 },
-    ]);
-  });
+  it(
+    "counts History's lines per day, answers apart from changes, across the live " +
+      "Spaces and the archived ones, oldest day first; an erased Space's days are gone",
+    async () => {
+      const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 9) });
+      const record = await openRecord(port);
+      const a = await record.createSpace({ title: "A" });
+      port.time.now += 2 * DAY;
+      const b = await record.createSpace({ title: "B" });
+      await record.space(b).addArea({ title: "x" });
+      port.time.now += DAY;
+      const gone = await record.createSpace({ title: "Gone" });
+      // Archived, it can come back, so its days still count (archiving is itself a change of that day).
+      await record.archiveSpace(gone);
+      expect(await (await record.read()).activity()).toEqual([
+        { day: "2026-11-01", answers: 0, changes: 1 },
+        { day: "2026-11-03", answers: 0, changes: 2 },
+        { day: "2026-11-04", answers: 0, changes: 2 },
+      ]);
+      expect(await (await record.read()).activity(a)).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
+      // Erased, its days go with it: no anonymous tally is kept.
+      await record.eraseSpace(gone);
+      expect(await (await record.read()).activity()).toEqual([
+        { day: "2026-11-01", answers: 0, changes: 1 },
+        { day: "2026-11-03", answers: 0, changes: 2 },
+      ]);
+    },
+  );
 
   it("counts a line, not an event: a run of drafted ideas is one change, and a key point is none", () => {
     const s = tid("s", 1);
@@ -295,33 +299,41 @@ describe("answers in History", () => {
     },
   ];
 
-  it("names the idea as it was called then, the kind of question in the learner's words, and the learner's own words", () => {
-    const events = [
-      attempt(1, { grades: code({ [k1]: "gotIt" }) }),
-      ev({ kind: "idea.set", idea: i1, set: { title: "Bending light" } }, { h: 11 }),
-    ];
-    const [row] = rows(events);
-    expect(row).toEqual({
-      idea: null,
-      title: "Refraction",
-      asked: "Recall",
-      result: "Correct",
-      words: "It slows down.",
-    });
-  });
+  it(
+    "names the idea as it was called then, the kind of question in the learner's " +
+      "words, and the learner's own words",
+    () => {
+      const events = [
+        attempt(1, { grades: code({ [k1]: "gotIt" }) }),
+        ev({ kind: "idea.set", idea: i1, set: { title: "Bending light" } }, { h: 11 }),
+      ];
+      const [row] = rows(events);
+      expect(row).toEqual({
+        idea: null,
+        title: "Refraction",
+        asked: "Recall",
+        result: "Correct",
+        words: "It slows down.",
+      });
+    },
+  );
 
-  it("says what kind of question each was: a lesson's check, a proof run, a problem, a transfer, a recall, practice", () => {
-    const asked = rows([
-      attempt(1, { via: "lesson", counts: "practice" }),
-      attempt(2, { why: "inLesson", counts: "practice" }),
-      attempt(3, { via: "knowIt", sitting: tid("t", 1) }),
-      attempt(4, { question: tid("q", 2) }),
-      attempt(5, { question: tid("q", 3), counts: "practice" }),
-      attempt(6, {}),
-      attempt(7, { counts: "practice" }),
-    ]).map((r) => r.asked);
-    expect(asked).toEqual(["Check", "Check", "Prove it", "Problem", "Transfer", "Recall", "Practice"]);
-  });
+  it(
+    "says what kind of question each was: a lesson's check, a proof run, a problem, a " +
+      "transfer, a recall, practice",
+    () => {
+      const asked = rows([
+        attempt(1, { via: "lesson", counts: "practice" }),
+        attempt(2, { why: "inLesson", counts: "practice" }),
+        attempt(3, { via: "knowIt", sitting: tid("t", 1) }),
+        attempt(4, { question: tid("q", 2) }),
+        attempt(5, { question: tid("q", 3), counts: "practice" }),
+        attempt(6, {}),
+        attempt(7, { counts: "practice" }),
+      ]).map((r) => r.asked);
+      expect(asked).toEqual(["Check", "Check", "Prove it", "Problem", "Transfer", "Recall", "Practice"]);
+    },
+  );
 
   it("says how it went, never as a score: correct, partly right, not yet, disputed, or not graded yet", () => {
     const tap = { form: "tap" as const, answer: { options: [tid("o", 1)] } };

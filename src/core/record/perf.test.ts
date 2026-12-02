@@ -58,7 +58,8 @@ function synthesize(spaceId: typeof S, attempts: number, perArea = 10, areas = 1
     bytes += line.length + 1;
   };
   const prose =
-    "Some things are up to us and some are not, and the whole of the Stoic discipline is to tell the two apart before acting. ";
+    "Some things are up to us and some are not, and the whole of the Stoic discipline is to tell the two apart " +
+    "before acting. ";
   emit(0, { kind: "space.create", space: spaceId, title: "Stoicism" }, true);
   const keyPoints: string[] = [];
   for (let a = 0; a < areas; a++) {
@@ -273,33 +274,37 @@ describe("a large Space", () => {
     withinMs(writeMs, 1500);
   }, 120_000);
 
-  it("lists twenty Spaces cold, each a drafted 100-idea Space with its questions and a share of the year's answers", async () => {
-    const record = new FakeRecordFiles();
-    record.put("jukpo-record.json", JSON.stringify({ format: 1, id: "r_000000000001", created: 1 }));
-    let events = 0;
-    let bytes = 0;
-    for (let i = 0; i < 20; i++) {
-      const made = synthesize(tid("s", i + 1), 1500);
-      events += made.count;
-      bytes += made.bytes;
-      for (const [path, lines] of made.lines) record.put(path, `${lines.join("\n")}\n`);
-    }
-    const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
-    let t = performance.now();
-    const rec = await openRecord(port);
-    const list = await rec.spaces();
-    const coldMs = ms(t);
-    t = performance.now();
-    await rec.spaces();
-    const warmMs = ms(t);
-    expect(list).toHaveLength(20);
-    if (process.env["JUKPO_PERF"])
-      console.log(
-        JSON.stringify({
-          twentySpaces: { events, megabytes: +(bytes / 1e6).toFixed(1), coldListMs: coldMs, warmListMs: warmMs },
-        }),
-      );
-    withinMs(coldMs, 10_000);
-    withinMs(warmMs, 1000);
-  }, 120_000);
+  it(
+    "lists twenty Spaces cold, each a drafted 100-idea Space with its questions and a " + "share of the year's answers",
+    async () => {
+      const record = new FakeRecordFiles();
+      record.put("jukpo-record.json", JSON.stringify({ format: 1, id: "r_000000000001", created: 1 }));
+      let events = 0;
+      let bytes = 0;
+      for (let i = 0; i < 20; i++) {
+        const made = synthesize(tid("s", i + 1), 1500);
+        events += made.count;
+        bytes += made.bytes;
+        for (const [path, lines] of made.lines) record.put(path, `${lines.join("\n")}\n`);
+      }
+      const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
+      let t = performance.now();
+      const rec = await openRecord(port);
+      const list = await rec.spaces();
+      const coldMs = ms(t);
+      t = performance.now();
+      await rec.spaces();
+      const warmMs = ms(t);
+      expect(list).toHaveLength(20);
+      if (process.env["JUKPO_PERF"])
+        console.log(
+          JSON.stringify({
+            twentySpaces: { events, megabytes: +(bytes / 1e6).toFixed(1), coldListMs: coldMs, warmListMs: warmMs },
+          }),
+        );
+      withinMs(coldMs, 10_000);
+      withinMs(warmMs, 1000);
+    },
+    120_000,
+  );
 });

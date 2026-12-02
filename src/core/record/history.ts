@@ -153,12 +153,11 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
           push(e, "renamed", `Space renamed from ${quoted(names.get(e.space))} to ${quoted(title)}`);
           names.set(e.space, title);
         }
-        if (icon !== undefined || colour !== undefined)
-          push(
-            e,
-            "style",
-            `Changed the Space's ${icon !== undefined && colour !== undefined ? "icon and colour" : icon !== undefined ? "icon" : "colour"}`,
-          );
+        if (icon !== undefined || colour !== undefined) {
+          const changedStyle =
+            icon !== undefined && colour !== undefined ? "icon and colour" : icon !== undefined ? "icon" : "colour";
+          push(e, "style", `Changed the Space's ${changedStyle}`);
+        }
         break;
       }
       case "area.create": {
@@ -199,12 +198,9 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
       case "area.set":
       case "idea.set": {
         const id = e.kind === "area.set" ? e.area : e.idea;
+        const thing = e.kind === "area.set" ? "Area" : "Idea";
         if (e.set.title !== undefined) {
-          push(
-            e,
-            "renamed",
-            `${e.kind === "area.set" ? "Area" : "Idea"} renamed from ${quoted(names.get(id))} to ${quoted(e.set.title)}`,
-          );
+          push(e, "renamed", `${thing} renamed from ${quoted(names.get(id))} to ${quoted(e.set.title)}`);
           names.set(id, e.set.title);
         }
         break;
@@ -231,8 +227,7 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
         break;
       case "area.split":
       case "idea.split": {
-        const parts = e.into.map((p) => ("area" in p ? p.area : p.idea));
-        e.into.forEach((p, i) => names.set(parts[i]!, p.title));
+        for (const p of e.into) names.set("area" in p ? p.area : p.idea, p.title);
         push(e, "split", `Split ${quoted(names.get(e.from))} into ${e.into.map((p) => quoted(p.title)).join(", ")}`);
         break;
       }
@@ -287,7 +282,10 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
   return out;
 }
 
-/** What came after the attempts, or beside them, that a row needs: each attempt's later grades and disputes, and each question's type. */
+/**
+ * What came after the attempts, or beside them, that a row needs: each attempt's later grades and disputes, and each
+ * question's type.
+ */
 interface Later {
   readonly grades: Map<EventId, Grade[]>;
   readonly disputed: Set<EventId>;
@@ -303,7 +301,10 @@ function afterAttempts(events: readonly Event[]): Later {
   return later;
 }
 
-/** The kind of question, in the learner's words: where it was asked first (a lesson's check, an "I already know this" run), then what it asked for, then whether it was a recall. */
+/**
+ * The kind of question, in the learner's words: where it was asked first (a lesson's check, an "I already know this"
+ * run), then what it asked for, then whether it was a recall.
+ */
 function askedOf(a: EventOf<"attempt">, question: Pick<Question, "type"> | undefined): AskedWord {
   if (a.via === "lesson" || a.why === "inLesson") return ASKED_WORDS.check;
   if (a.via === "knowIt") return ASKED_WORDS.prove;
@@ -312,7 +313,10 @@ function askedOf(a: EventOf<"attempt">, question: Pick<Question, "type"> | undef
   return a.counts === "cold" ? ASKED_WORDS.recall : ASKED_WORDS.practice;
 }
 
-/** How the answer went, over its key points, by evidence.ts's rule: disputed, else waiting for a grade, else all succeeded, none did, or some. */
+/**
+ * How the answer went, over its key points, by evidence.ts's rule: disputed, else waiting for a grade, else all
+ * succeeded, none did, or some.
+ */
 function resultOf(a: EventOf<"attempt">, later: Later): ResultWord | null {
   if (later.disputed.has(a.id)) return RESULT_WORDS.disputed;
   const grades = [...a.grades, ...(later.grades.get(a.id) ?? [])];

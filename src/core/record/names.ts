@@ -13,13 +13,19 @@ import { UNSORTED, type SpaceState } from "./replay";
 /** The key a name is compared by: case and spacing do not make a second one. */
 export const sameKey = (text: string): string => text.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** Why `title` cannot name an area of `state` besides `self` (another area has it), in a learner's words; null if it can. */
+/**
+ * Why `title` cannot name an area of `state` besides `self` (another area has it), in a learner's words; null if it
+ * can.
+ */
 export function areaNameTaken(state: SpaceState, title: string, self?: string): string | null {
   const same = state.areas.find((a) => a.id !== UNSORTED && a.id !== self && sameKey(a.title) === sameKey(title));
   return same ? `This Space already has an area called “${same.title}”.` : null;
 }
 
-/** Why `title` cannot name an idea of `state` besides `self` (another idea has it), in a learner's words; null if it can. */
+/**
+ * Why `title` cannot name an idea of `state` besides `self` (another idea has it), in a learner's words; null if it
+ * can.
+ */
 export function ideaNameTaken(state: SpaceState, title: string, self?: string): string | null {
   const same = state.areas.flatMap((a) => a.ideas).find((i) => i.id !== self && sameKey(i.title) === sameKey(title));
   return same ? `This Space already has an idea called “${same.title}”.` : null;

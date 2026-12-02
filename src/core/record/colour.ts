@@ -41,9 +41,12 @@ export function hueOf(colour: string | null | undefined): number {
 /** A hue as the string a record stores. */
 export const colourOfHue = (degrees: number): string => `hue:${(((Math.round(degrees / 10) * 10) % 360) + 360) % 360}`;
 
-/** The hue of a Space nobody coloured (an old one): a fixed pick from its id, so old Spaces differ from each other and none changes between reads. */
+/**
+ * The hue of a Space nobody coloured (an old one): a fixed pick from its id, so old Spaces differ from each other and
+ * none changes between reads.
+ */
 export function fallbackColour(id: string): string {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
-  return colourOfHue(HUES[h % HUES.length]!);
+  return colourOfHue(HUES[h % HUES.length] ?? DEFAULT_HUE);
 }

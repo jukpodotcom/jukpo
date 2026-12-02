@@ -18,7 +18,10 @@ import { eraseCheck, markerPath, markerText } from "./erase";
 
 /** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record/record.property.test.ts */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 600);
-/** JUKPO_PROP_SEED=1414392918 JUKPO_PROP_PATH=459 replays one failure fast-check printed: name its property with `-t`, as every property honours it. */
+/**
+ * JUKPO_PROP_SEED=1414392918 JUKPO_PROP_PATH=459 replays one failure fast-check printed: name its property with `-t`,
+ * as every property honours it.
+ */
 const replayOf = () =>
   process.env["JUKPO_PROP_SEED"]
     ? { seed: Number(process.env["JUKPO_PROP_SEED"]), path: process.env["JUKPO_PROP_PATH"] }
@@ -35,13 +38,16 @@ const REGRESSIONS = [
   { seed: 954023605, path: "1246" },
   { seed: -604541792, path: "244" },
 ];
-/** The same for erasing: one part of a split erased while the other part showed an idea written to its log (a move made before the split was seen put the idea's area there). */
+/**
+ * The same for erasing: one part of a split erased while the other part showed an idea written to its log (a move made
+ * before the split was seen put the idea's area there).
+ */
 const ERASE_REGRESSIONS = [{ seed: -548114879, path: "47" }];
 /**
- * And a move made before a split was seen, then a write to the other part, with both parts archived: the part that stays must
- * come back whole (found with the erase check reading an archived Space by its view, not its content); and the same with the
- * parts archived by a clock that had been two days ahead, where the test's copy failed to unarchive them and compared empty
- * with empty (the test's error: the refusal was right).
+ * And a move made before a split was seen, then a write to the other part, with both parts archived: the part that
+ * stays must come back whole (found with the erase check reading an archived Space by its view, not its content); and
+ * the same with the parts archived by a clock that had been two days ahead, where the test's copy failed to unarchive
+ * them and compared empty with empty (the test's error: the refusal was right).
  */
 const PRESPLIT_REGRESSIONS = [
   { seed: 1355414699, path: "0" },
@@ -57,7 +63,8 @@ interface Op {
   b: number;
   c: number;
 }
-// Key points, splits and merges are the interesting cases and need something to act on, so they are asked for more often.
+// Key points, splits and merges are the interesting cases and need something to act on, so they are asked for more
+// often.
 const kindArb = fc.oneof(
   { weight: 5, arbitrary: fc.nat(40) },
   { weight: 3, arbitrary: fc.constantFrom(11, 12, 12, 15, 18, 19, 20, 21, 7, 8, 22, 23, 25, 27, 28, 31) },
@@ -69,7 +76,8 @@ const opArb: fc.Arbitrary<Op> = fc.record({
   b: fc.nat(1000),
   c: fc.nat(1000),
 });
-// Erasing is interesting where Spaces share history: splits and merges (whose `b` lets them happen), the areas they need, and answers in their parts.
+// Erasing is interesting where Spaces share history: splits and merges (whose `b` lets them happen), the areas they
+// need, and answers in their parts.
 const lineageArb: fc.Arbitrary<Op> = fc.record({
   dev: fc.nat(2),
   kind: fc.constantFrom(0, 1, 7, 7, 8, 10, 10, 11, 12, 28, 28),
@@ -133,7 +141,10 @@ async function liveSpaces(record: LearningRecord) {
   return (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
 }
 
-/** One operation on one device, aimed at what that device can see now. A read-only refusal is allowed (replay made it so). */
+/**
+ * One operation on one device, aimed at what that device can see now. A read-only refusal is allowed (replay made it
+ * so).
+ */
 async function run(sim: Simulation, op: Op, step: number) {
   const d = sim.devices[op.dev % sim.devices.length]!;
   const record = await d.open();
@@ -371,9 +382,10 @@ const same = (a: unknown, b: unknown): boolean => {
 };
 
 /**
- * What each Space holds that the learner could see again: read from a copy of `files`, with every archived Space unarchived there.
- * An archived Space from a newer Jukpo cannot be unarchived: it is left out of `states` and named in `unread`, never compared
- * empty against empty. Any other unarchive must succeed and take: `now` must be past every clock in the files (`pastEveryClock`).
+ * What each Space holds that the learner could see again: read from a copy of `files`, with every archived Space
+ * unarchived there. An archived Space from a newer Jukpo cannot be unarchived: it is left out of `states` and named in
+ * `unread`, never compared empty against empty. Any other unarchive must succeed and take: `now` must be past every
+ * clock in the files (`pastEveryClock`).
  */
 async function held(
   files: ReadonlyMap<string, string>,
@@ -394,8 +406,9 @@ async function held(
 }
 
 /**
- * A time after every event's clock in `files`. A copy opened at a device's own time can lose its unarchive: an archive stamped
- * by a clock more than a day ahead is not caught up with (by design), so it stays the last word and the Space stays archived.
+ * A time after every event's clock in `files`. A copy opened at a device's own time can lose its unarchive: an archive
+ * stamped by a clock more than a day ahead is not caught up with (by design), so it stays the last word and the Space
+ * stays archived.
  */
 function pastEveryClock(files: ReadonlyMap<string, string>, now: number): number {
   let t = now;
@@ -410,8 +423,9 @@ function pastEveryClock(files: ReadonlyMap<string, string>, now: number): number
 }
 
 /**
- * A copy of `files` with `target` erased without asking whether a Space that stays reads it, and with it every retired Space
- * whose own logs say every Space it went into is gone: what erasing would take, so a refusal can be judged by its effect.
+ * A copy of `files` with `target` erased without asking whether a Space that stays reads it, and with it every retired
+ * Space whose own logs say every Space it went into is gone: what erasing would take, so a refusal can be judged by its
+ * effect.
  */
 function erasedRegardless(
   files: ReadonlyMap<string, string>,
@@ -442,7 +456,10 @@ function erasedRegardless(
   return out;
 }
 
-/** The Spaces' states and list, as one value to compare between devices (what each device says about its own clock, and "first time", is its own). */
+/**
+ * The Spaces' states and list, as one value to compare between devices (what each device says about its own clock, and
+ * "first time", is its own).
+ */
 async function world(d: SimDevice) {
   const record = await d.open();
   const list = (await record.spaces()).map((e) => ({
@@ -455,7 +472,10 @@ async function world(d: SimDevice) {
   return { list, states };
 }
 
-/** The events of a Space's replay set: its own logs and those of every Space it came from, as the design says (and no other Space's). */
+/**
+ * The events of a Space's replay set: its own logs and those of every Space it came from, as the design says (and no
+ * other Space's).
+ */
 function replaySetOf(sim: Simulation, space: SpaceId): Parsed[] {
   const bySpace = sim.eventsBySpace();
   const included = new Set<SpaceId>([space]);
@@ -581,9 +601,14 @@ describe("properties of the record under random edits and delivery", () => {
       },
     );
 
-  it("every device shows the identical state after full delivery; replay is order- and duplicate-independent; no record file is rewritten", async () => {
-    await fc.assert(identical(), { numRuns: RUNS, endOnFailure: true, ...replayOf() });
-  }, 120_000);
+  it(
+    "every device shows the identical state after full delivery; replay is order- and " +
+      "duplicate-independent; no record file is rewritten",
+    async () => {
+      await fc.assert(identical(), { numRuns: RUNS, endOnFailure: true, ...replayOf() });
+    },
+    120_000,
+  );
 
   it.each(REGRESSIONS)("the failures it found stay fixed: %o", async (replay) => {
     await fc.assert(identical(), { endOnFailure: true, ...replay });
@@ -620,10 +645,11 @@ describe("properties of the record under random edits and delivery", () => {
     return anyOne(which % 2 === 0 && related.length > 0 ? related : candidates, Math.floor(which / 2));
   };
   /**
-   * A move made on a device that has not seen a split, then a write to the other part. Device 0 splits a Space whose two areas
-   * hold an idea each; device 1, which has not seen that, moves an area or an idea in the old Space (replay puts the result in
-   * one part); device 0 then writes into one of the parts. A part's log may now hold what the other part shows: erasing one part
-   * must not take it, whatever is archived. Random ops alone almost never build this, so it is made on purpose and varied.
+   * A move made on a device that has not seen a split, then a write to the other part. Device 0 splits a Space whose
+   * two areas hold an idea each; device 1, which has not seen that, moves an area or an idea in the old Space (replay
+   * puts the result in one part); device 0 then writes into one of the parts. A part's log may now hold what the other
+   * part shows: erasing one part must not take it, whatever is archived. Random ops alone almost never build this, so
+   * it is made on purpose and varied.
    */
   const presplitArb = fc.record({
     edit: fc.nat(2),
@@ -671,7 +697,8 @@ describe("properties of the record under random edits and delivery", () => {
     return [p, q] as const;
   }
 
-  // The regressions replay the generator and choice they were found with; new runs lean toward shared history and the move before a split.
+  // The regressions replay the generator and choice they were found with; new runs lean toward shared history and the
+  // move before a split.
   const erasing = (opsArb = eraseOpArb, choose = relatedFirst, withPresplit = true) =>
     fc.asyncProperty(
       fc.array(opsArb, { minLength: 8, maxLength: 50 }),
@@ -715,13 +742,15 @@ describe("properties of the record under random edits and delivery", () => {
         const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
         for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
         for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
-        // Every Space not erased reads the same as before, and holds the same: an archived one, unarchived, is as it was.
+        // Every Space not erased reads the same as before, and holds the same: an archived one, unarchived, is as it
+        // was.
         for (const [id, state] of before.states)
           if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
         for (const id of erased) expect(after.states.has(id)).toBe(false);
-        // What follows reads Spaces through replay, as the erase check does: it checks erase against replay's meaning of a Space,
-        // not that meaning itself (a lineage-wide last activity would pass here). That meaning, for a split's parts, is pinned by the
-        // unit tests in erase.test.ts. Every device is fully synced here, so no Space of a lineage is waiting for its create.
+        // What follows reads Spaces through replay, as the erase check does: it checks erase against replay's meaning
+        // of a Space, not that meaning itself (a lineage-wide last activity would pass here). That meaning, for a
+        // split's parts, is pinned by the unit tests in erase.test.ts. Every device is fully synced here, so no Space
+        // of a lineage is waiting for its create.
         const was = await held(files, now);
         if (refusal === null) {
           const is = await held(snapshot(d), now);
@@ -729,7 +758,8 @@ describe("properties of the record under random edits and delivery", () => {
           for (const [id, state] of is.states) expect(state, id).toEqual(was.states.get(id));
           return;
         }
-        // A refusal is right only for a Space that cannot be erased now, or when erasing would change a Space that stays.
+        // A refusal is right only for a Space that cannot be erased now, or when erasing would change a Space that
+        // stays.
         expect(refusal.code).toBe("read-only");
         const entry = before.list.find((e) => e.id === target.id)!;
         if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
@@ -744,9 +774,14 @@ describe("properties of the record under random edits and delivery", () => {
       },
     );
 
-  it("erasing after random edits on several devices changes nothing but the erased Spaces' folders and markers, and no other Space's state", async () => {
-    await fc.assert(erasing(), { numRuns: Math.ceil(RUNS / 3), endOnFailure: true, ...replayOf() });
-  }, 120_000);
+  it(
+    "erasing after random edits on several devices changes nothing but the erased " +
+      "Spaces' folders and markers, and no other Space's state",
+    async () => {
+      await fc.assert(erasing(), { numRuns: Math.ceil(RUNS / 3), endOnFailure: true, ...replayOf() });
+    },
+    120_000,
+  );
 
   it.each(PRESPLIT_REGRESSIONS)(
     "the erasing failure after a move before a split was seen stays fixed: %o",
