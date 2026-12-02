@@ -7,7 +7,7 @@
 import { cx } from "../../components/cx";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { activityWords, historyRoute, ideaIn, plural, spaceCounts } from "../../../core";
+import { activityWords, historyRoute, placeOf, plural, spaceCounts } from "../../../core";
 import { isIdOf } from "../../ids";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
@@ -131,7 +131,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
       {(() => {
         const going = home.spaces.flatMap(({ entry, state, learning }) =>
           learning.inProgress.flatMap((id) => {
-            const idea = ideaIn(state, id);
+            const idea = placeOf(state, id)?.idea;
             const lesson = learning.ideas.get(id)?.lesson;
             return idea && lesson ? [{ space: entry.id, spaceTitle: entry.title, idea, lesson }] : [];
           }),

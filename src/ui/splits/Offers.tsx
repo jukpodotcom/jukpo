@@ -5,14 +5,14 @@
  * (`only`). No number from the rules is said in titles, as a learner may change the numbers.
  */
 import { Scissors } from "lucide-react";
-import { ideaIn, type IdeaId, type Offer, type SpaceId, type SpaceView } from "../../core";
+import { placeOf, type IdeaId, type Offer, type SpaceId, type SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { useStore, useWorkspace } from "../app/workspace";
 import { ProposalDialog } from "./ProposalDialog";
 
 type View = Pick<SpaceView, "state" | "offers">;
 
-const ideaTitle = (view: View, id: IdeaId) => ideaIn(view.state, id)?.title ?? "";
+const ideaTitle = (view: View, id: IdeaId) => placeOf(view.state, id)?.idea?.title ?? "";
 
 /** One sentence for an offer. */
 export function offerSentence(view: View, offer: Offer): string {

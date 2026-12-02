@@ -4,7 +4,7 @@
  * Hides how a window is named, how a reset is said, and how near a limit is to full (`tone`). Every number said is the
  * provider's own, rounded to a whole percent; a value the provider did not give is left out, never filled in.
  */
-import type { UsageWindow } from "../port";
+import type { ProviderUsage, UsageWindow } from "../port";
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
@@ -45,7 +45,7 @@ export function resetsIn(resetsAt: number | null, now: number): string | null {
 }
 
 /** "42% used". */
-export const usedText = (w: UsageWindow): string => `${Math.round(w.usedPercent)}% used`;
+const usedText = (w: UsageWindow): string => `${Math.round(w.usedPercent)}% used`;
 
 /** "42% used, resets in 2h": the window's use and, if said, its reset. */
 export function windowUse(w: UsageWindow, now: number): string {
@@ -56,3 +56,21 @@ export function windowUse(w: UsageWindow, now: number): string {
 /** How full a window is: "calm" below 80%, "near" from 80%, "full" at 100%. */
 export const tone = (w: UsageWindow): "calm" | "near" | "full" =>
   w.usedPercent >= 100 ? "full" : w.usedPercent >= 80 ? "near" : "calm";
+
+/** A plan's limit as the popover says it: the provider's window, its name, its use in words and how full it is. */
+export interface UsageLimit extends UsageWindow {
+  readonly name: string;
+  /** "42% used". */
+  readonly used: string;
+  readonly tone: "calm" | "near" | "full";
+}
+
+/** What a provider reports about its plan, each limit in words. */
+export interface PlanUsage extends Omit<ProviderUsage, "windows"> {
+  readonly windows: readonly UsageLimit[] | null;
+}
+
+export const planUsage = (usage: ProviderUsage): PlanUsage => ({
+  ...usage,
+  windows: usage.windows?.map((w) => ({ ...w, name: windowName(w), used: usedText(w), tone: tone(w) })) ?? null,
+});

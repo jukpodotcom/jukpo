@@ -6,16 +6,7 @@
 import * as Popover from "@radix-ui/react-popover";
 import { RefreshCw, Settings as Cog, X } from "lucide-react";
 import type { ReactNode } from "react";
-import {
-  GUIDES,
-  resetsIn,
-  tone,
-  usedText,
-  windowName,
-  type ProviderId,
-  type ProviderUsage,
-  type UsageWindow,
-} from "../../../core";
+import { GUIDES, resetsIn, type ProviderId, type PlanUsage, type UsageLimit } from "../../../core";
 import { Button } from "../../components/Button";
 import { cx } from "../../components/cx";
 import { PROVIDER_ICONS } from "../../components/provider-icons";
@@ -122,7 +113,7 @@ function ProviderCard({
   now,
 }: {
   id: ProviderId;
-  usage: ProviderUsage | undefined;
+  usage: PlanUsage | undefined;
   read: boolean;
   refreshing: boolean;
   onRefresh(): void;
@@ -176,17 +167,14 @@ function ProviderCard({
   );
 }
 
-function Limit({ w, now }: { w: UsageWindow; now: number }) {
-  const name = windowName(w);
+function Limit({ w, now }: { w: UsageLimit; now: number }) {
   const reset = resetsIn(w.resetsAt, now);
-  const level = tone(w);
+  const level = w.tone;
   return (
     <li data-testid="usage-limit" data-tone={level} className="px-3 py-1.5">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-small text-ink">{name}</span>
-        <span className={cx("text-small tabular-nums", level === "full" ? "text-danger" : "text-soft")}>
-          {usedText(w)}
-        </span>
+        <span className="min-w-0 flex-1 truncate text-small text-ink">{w.name}</span>
+        <span className={cx("text-small tabular-nums", level === "full" ? "text-danger" : "text-soft")}>{w.used}</span>
       </div>
       <div aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
         <div

@@ -100,9 +100,6 @@ export interface Activity extends ActivityFeed {
 /** Most finished calls kept for the list. */
 export const RECENT_KEPT = 12;
 
-/** What a call that went well brought, in two or three words, for the moment after it ends. */
-export const doneLine = (call: ModelCall): string => call.done;
-
 /** Whether a call can be tried again: it failed, and no later call of the same task for the same idea has started. */
 export function canRetry(call: ModelCall, view: ActivityView): boolean {
   if (

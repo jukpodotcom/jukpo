@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkWarning, chosenKey, countLine, taskModelMenu, taskRows } from "./customize";
+import { checkWarning, countLine, taskRows } from "./customize";
 import { TASKS } from "../tasks";
 import type { ProviderStatus, Tiers } from "../port";
 
@@ -75,7 +75,7 @@ describe("the task list", () => {
 
 describe("a task's model menu", () => {
   it("offers its own tier as the default, the other tiers, then each provider's models at each level", () => {
-    const menu = taskModelMenu(TASKS, statuses, tiers, "bridge.suggest");
+    const { menu } = row({}, "bridge.suggest");
     expect(menu.tiers.map((t) => [t.label, t.value])).toEqual([
       ["Default (Fast)", null],
       ["Standard", "standard"],
@@ -85,9 +85,9 @@ describe("a task's model menu", () => {
       ["Sonnet 5.5", "Opus 5.5"],
       ["GPT-5.5 (Low)", "GPT-5.5 (High)"],
     ]);
-    expect(chosenKey({}, "bridge.suggest")).toBe("default");
-    expect(chosenKey({ "bridge.suggest": { model: "deep" } }, "bridge.suggest")).toBe("tier:deep");
-    expect(chosenKey({ "bridge.suggest": { model: claude("opus") } }, "bridge.suggest")).toBe(
+    expect(row({}, "bridge.suggest").chosen).toBe("default");
+    expect(row({ "bridge.suggest": { model: "deep" } }, "bridge.suggest").chosen).toBe("tier:deep");
+    expect(row({ "bridge.suggest": { model: claude("opus") } }, "bridge.suggest").chosen).toBe(
       menu.providers[0]!.choices[1]!.key,
     );
   });

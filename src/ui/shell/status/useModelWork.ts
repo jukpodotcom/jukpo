@@ -5,13 +5,7 @@
  * means reading a provider again.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import {
-  providersInUse,
-  type ActivityView,
-  type ProviderId,
-  type ProviderStatus,
-  type ProviderUsage,
-} from "../../../core";
+import type { ActivityView, ProviderId, ProviderStatus, PlanUsage } from "../../../core";
 import { core, modelSettings } from "../../app/core";
 import { useAsync } from "../../app/useAsync";
 export { useNow } from "../../app/now";
@@ -36,7 +30,7 @@ const NOT_READ = { inUse: [], statuses: null };
  * What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again.
  */
 export function useUsage(): {
-  readonly usage: readonly ProviderUsage[] | null;
+  readonly usage: readonly PlanUsage[] | null;
   readonly refreshing: ReadonlySet<ProviderId>;
   refresh(ids: readonly ProviderId[]): void;
 } {
@@ -76,9 +70,10 @@ export function useInUse(): {
   }, [ended]);
   const [state] = useAsync(
     () =>
-      Promise.all([core.models.settings.tiers(), core.models.settings.taskSettings(), modelSettings.providers()]).then(
-        ([tiers, settings, statuses]) => ({ inUse: providersInUse(tiers, settings), statuses }),
-      ),
+      Promise.all([core.models.settings.inUse(), modelSettings.providers()]).then(([inUse, statuses]) => ({
+        inUse,
+        statuses,
+      })),
     [ended, asked],
   );
   return state ?? NOT_READ;

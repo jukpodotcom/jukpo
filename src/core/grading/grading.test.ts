@@ -11,7 +11,7 @@ import {
 } from "./grade";
 import { readAnswer } from "../learning/evidence";
 import { clearDraft, forgetSpaceDrafts, readDraft, writeDraft, writeGuess } from "./draft";
-import { NOTE_MAX, cleanNote } from "../record/note";
+import { REPORT_NOTE_MAX, cleanNote } from "../record/note";
 import { report } from "./objections";
 import { gradingWorld, reply } from "./fixtures";
 import { tid } from "../testing/testkit";
@@ -390,11 +390,11 @@ describe("what a learner says against a question", () => {
         w.handle,
         "notTaught",
         { on: "question", idea: w.idea, question: w.question },
-        "x".repeat(NOTE_MAX + 50),
+        "x".repeat(REPORT_NOTE_MAX + 50),
       );
       await report(w.handle, "error", { on: "lesson", idea: w.idea }, " \n ");
       const reports = (await w.handle.state()).areas[0]!.ideas[0]!.reports;
-      expect(reports.map((r) => r.note)).toEqual(["the key is wrong", "x".repeat(NOTE_MAX), undefined]);
+      expect(reports.map((r) => r.note)).toEqual(["the key is wrong", "x".repeat(REPORT_NOTE_MAX), undefined]);
       expect(cleanNote("a\u2028b")).toBe("a b");
     },
   );
@@ -456,7 +456,7 @@ describe("what a learner says against a question", () => {
     await w.handle.evidence.report({ what: "error", idea: w.idea, note: `a\n\u0007${"y".repeat(500)}` });
     const note = (await w.handle.state()).areas[0]!.ideas[0]!.reports[0]!.note!;
     expect(note.startsWith("a y")).toBe(true);
-    expect(Array.from(note).length).toBe(NOTE_MAX);
+    expect(Array.from(note).length).toBe(REPORT_NOTE_MAX);
   });
   it(
     "an error reported on a question is not a complaint against the lesson; one on a card is, " +

@@ -61,7 +61,7 @@ describe("what to do next", () => {
         "If it did not work, read the install guide.",
       ]);
       expect(mac[1]!.command).toBe("curl -fsSL https://claude.ai/install.sh | bash");
-      expect(mac[3]!.guide).toBe("https://code.claude.com/docs/en/setup");
+      expect(mac[3]!.guide).toBe("code.claude.com/docs/en/setup");
     },
   );
   it("Windows gets PowerShell and the PowerShell command; Linux a terminal", () => {

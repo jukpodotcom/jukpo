@@ -6,7 +6,7 @@
 import { cx } from "../../components/cx";
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { canSplitSpace, historyRoute, ideaIn, placeOf, type IdeaId, type SpaceId } from "../../../core";
+import { historyRoute, placeOf, type IdeaId, type SpaceId } from "../../../core";
 import { isIdOf } from "../../ids";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
@@ -84,7 +84,7 @@ function SpaceBody({
   useEffect(() => {
     if (!view || restored.current) return;
     restored.current = true;
-    if (isIdOf("i", left.idea) && ideaIn(view.state, left.idea) !== undefined)
+    if (isIdOf("i", left.idea) && placeOf(view.state, left.idea)?.idea !== undefined)
       ws.navigation.go({ page: "space", space: id, idea: left.idea });
   }, [view, ws, id, left]);
 
@@ -156,7 +156,7 @@ function SpaceBody({
         <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
           Icon and colour
         </DropdownMenu.Item>
-        {view && canSplitSpace(view.state) && (
+        {view?.canSplit && (
           <DropdownMenu.Item
             icon={<Scissors className="size-3.5" />}
             onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}
@@ -507,7 +507,7 @@ function Continue({
   onOpen(idea: IdeaId): void;
 }) {
   const ideas = view.learning.inProgress.flatMap((id) => {
-    const idea = ideaIn(view.state, id);
+    const idea = placeOf(view.state, id)?.idea;
     const lesson = view.learning.ideas.get(id)?.lesson;
     return idea && lesson ? [{ id, idea, lesson }] : [];
   });

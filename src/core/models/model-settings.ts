@@ -4,11 +4,12 @@
  * every operation rejects only with a `ModelError` (INVALID for a change the rules refuse), and changes apply in the
  * order asked.
  */
-import type { DeviceFiles, ModelsPort, ProviderId, ProviderUsage, Tiers } from "../port";
+import type { DeviceFiles, ModelsPort, ProviderId, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, Refusal, guard } from "./model-error";
 import type { TaskId, TaskTable } from "./tasks";
+import { planUsage, type PlanUsage } from "./usage";
 import {
   cleanInstructions,
   parseTaskSettings,
@@ -40,8 +41,10 @@ export interface ModelSettings {
   resetTasks(): Promise<void>;
   /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
   onCustomFailing(listener: (task: TaskId) => void): () => void;
+  /** The providers some tier or task points at, in the providers' order (`providersInUse`). */
+  inUse(): Promise<ProviderId[]>;
   /** What each provider in use reports about its plan's usage (never estimated); `refresh` reads it again now. */
-  usage(refresh?: ProviderId): Promise<ProviderUsage[]>;
+  usage(refresh?: ProviderId): Promise<PlanUsage[]>;
 }
 
 /** `ModelSettings`, and the one thing asking a model needs of them: a reply judged against the task as it was sent. */
@@ -111,6 +114,7 @@ export function createModelSettings(port: ModelsPort, tasks: TaskTable, files: D
     if (!tasks.has(task)) throw new ModelError("INVALID", "There is no such task.");
     return task;
   };
+  const inUse = async (): Promise<ProviderId[]> => providersInUse(await port.tiers(), await read());
 
   return {
     tiers: () => guard(() => port.tiers()),
@@ -148,11 +152,13 @@ export function createModelSettings(port: ModelsPort, tasks: TaskTable, files: D
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    inUse: () => guard(inUse),
     usage: (refresh) =>
       guard(async () => {
         // Only the providers something points at are read: one installed and never used costs nothing.
-        const inUse = providersInUse(await port.tiers(), await read());
-        return refresh === undefined ? port.usage(inUse) : port.usage(inUse, refresh);
+        const used = await inUse();
+        const usage = refresh === undefined ? port.usage(used) : port.usage(used, refresh);
+        return (await usage).map(planUsage);
       }),
     judge(task, sent, outcome) {
       if (!(outcome instanceof Refusal)) {
