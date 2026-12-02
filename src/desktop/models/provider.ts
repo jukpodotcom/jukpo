@@ -2,17 +2,11 @@
  * What every provider module (claude, codex, antigravity, openai) offers the adapter, so it treats them alike: how it
  * stands, how to sign in, and one reply. Stopping and the deadline are one `AbortSignal` per call, whose `reason` is
  * the `Fault` to reject with. Also here, because several providers share them: how a conversation becomes one prompt,
- * and the rules added to a system prompt.
+ * the rules added to a system prompt, and how a provider answers while its CLI is not installed.
  */
 import { GUIDES } from "../../core/models/providers";
 import type { ChatMessage, ModelInfo, PlanId, UsageFact, UsageWindow } from "../../core/port";
 import { Fault } from "./fault";
-
-/** A plan's CLI is not on this computer: its name and install guide, as Settings shows them. */
-export function notInstalled(plan: PlanId): Fault {
-  const cli = GUIDES[plan].cli;
-  return new Fault("NOT_INSTALLED", `${cli.name} is not installed. Install it from ${cli.guide}, then check again.`);
-}
 
 /**
  * A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max`
@@ -168,3 +162,48 @@ export function whileLive<T>(signal: AbortSignal, work: Promise<T>): Promise<T> 
 /** A count a provider reported: a whole number of tokens, or null for anything else. */
 export const tokenCount = (x: unknown): number | null =>
   typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null;
+
+/** A provider's calls once its CLI is found, each given the CLI's executable first. */
+type Installed = {
+  [K in keyof Provider]: (
+    executable: string,
+    ...args: Parameters<NonNullable<Provider[K]>>
+  ) => ReturnType<NonNullable<Provider[K]>>;
+};
+
+/**
+ * The provider for a plan run through its own CLI, looked for afresh on every call so one installed while Jukpo runs is
+ * found. Without it, it stands as not installed, has no usage, and signing in or a reply fails with the install guide.
+ */
+export function whenInstalled(find: () => string | null, plan: PlanId, installed: Installed): Provider {
+  const cli = GUIDES[plan].cli;
+  const missing = new Fault(
+    "NOT_INSTALLED",
+    `${cli.name} is not installed. Install it from ${cli.guide}, then check again.`,
+  );
+  const found = (): string => {
+    const executable = find();
+    if (!executable) throw missing;
+    return executable;
+  };
+  const { usage } = installed;
+  return {
+    async status(signal) {
+      const executable = find();
+      if (!executable) return { state: "not-installed", models: [], account: null, detail: null };
+      return installed.status(executable, signal);
+    },
+    async signIn(signal) {
+      return installed.signIn(found(), signal);
+    },
+    async stream(job, onText, signal, onActivity, onPlan) {
+      return installed.stream(found(), job, onText, signal, onActivity, onPlan);
+    },
+    ...(usage && {
+      async usage(signal: AbortSignal) {
+        const executable = find();
+        return executable ? usage(executable, signal) : null;
+      },
+    }),
+  };
+}

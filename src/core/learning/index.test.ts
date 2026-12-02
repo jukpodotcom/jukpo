@@ -14,7 +14,7 @@ async function world() {
   const idea = async (title: string, on?: string, into: never = area) => {
     const id = await space.outline.addIdea(into, { title, kind: "concept", afterThis: `Do ${title}.` });
     for (const n of [1, 2, 3]) await space.outline.addKeyPoint(id, `${title} key point ${n}`);
-    if (on) await space.outline.setBuildsOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
+    if (on) await space.outline.buildOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
     return id;
   };
   return { port, space, area, idea };

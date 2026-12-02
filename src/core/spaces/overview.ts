@@ -74,8 +74,8 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
       const draft = await drafting.result;
       if (!store.live(job)) return;
       // Model Markdown, stored as it came: whatever renders it must not render raw HTML or load remote images.
-      // `ifMissing` is checked inside the record's queue, so two windows asking write one.
-      if (await space.teaching.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();
+      // Whether one exists is checked inside the record's queue, so two windows asking write one.
+      if (await space.teaching.setOverviewIfNone(draft.markdown, draft.by)) await deps.changed();
     } catch {
       // Not shown: nobody asked, and the next Start asks again.
     } finally {

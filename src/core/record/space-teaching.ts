@@ -23,7 +23,7 @@ import { sameKey } from "./names";
 import type { Hash } from "./sha256";
 import type { LessonDraft, LessonRead, ModelRef, FillGap, NewQuestion, Question, TapShape } from "../types";
 import { after } from "./sibling-places";
-import type { SpaceAccess, Mk } from "./space-access";
+import type { SpaceAccess, Mk, Plan } from "./space-access";
 
 /** A wrong answer of a key point, named by its place among that key point's (the n-th, counting from 0). */
 export interface WrongRef {
@@ -159,11 +159,13 @@ export interface SpaceTeaching {
    * The idea's lesson: the newest whose file is here, with whether a newer one is still syncing. Null if there is none.
    */
   lesson(idea: IdeaId): Promise<LessonRead | null>;
+  /** Writes the big picture once under its hash and says so. */
+  setOverview(markdown: string, by: ModelRef): Promise<Hash>;
   /**
-   * Writes the big picture once under its hash and says so. With `ifMissing` nothing is written, and this answers null,
-   * if the Space already has one (checked inside the record's queue, so two windows write one).
+   * `setOverview`, unless the Space already has a big picture: then nothing is written and this answers null (checked
+   * inside the record's queue, so two windows write one).
    */
-  setOverview(markdown: string, by: ModelRef, opts?: { ifMissing?: boolean }): Promise<Hash | null>;
+  setOverviewIfNone(markdown: string, by: ModelRef): Promise<Hash | null>;
   overview(): Promise<string | null>;
   addQuestion(question: NewQuestion, by: ModelRef): Promise<QuestionId>;
   retireQuestion(question: QuestionId, why: "spent" | "disputed" | "reported" | "flagged"): Promise<void>;
@@ -190,6 +192,10 @@ export interface SpaceTeaching {
 
 export function openTeaching(s: SpaceAccess): SpaceTeaching {
   const { id, ctx, home, homes, mk, read, change, need, emit } = s;
+  const writeOverview = async (markdown: string, by: ModelRef): Promise<Plan<Hash>> => {
+    const file = await writeContent(ctx.port, overviewFolder(home), markdown);
+    return { drafts: [{ kind: "overview.set", space: id, file, by }], result: file };
+  };
   return {
     setLesson: (idea, lesson) => {
       const cards = lesson.cards.map((c) => ({ ...c, card: mk("c") }));
@@ -344,12 +350,9 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
         }
         return null;
       }),
-    setOverview: (markdown, by, { ifMissing = false } = {}) =>
-      change(async (state) => {
-        if (ifMissing && state.overview) return { drafts: [], result: null };
-        const file = await writeContent(ctx.port, overviewFolder(home), markdown);
-        return { drafts: [{ kind: "overview.set", space: id, file, by }], result: file };
-      }),
+    setOverview: (markdown, by) => change(() => writeOverview(markdown, by)),
+    setOverviewIfNone: (markdown, by) =>
+      change((state) => (state.overview ? { drafts: [], result: null } : writeOverview(markdown, by))),
     overview: () =>
       read(async (state) =>
         state.overview ? readContent(ctx.port, homes().map(overviewFolder), state.overview.file) : null,
