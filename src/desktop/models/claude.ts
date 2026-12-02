@@ -17,7 +17,6 @@ import { killOnAbort, runToEnd } from "./launcher";
 import {
   cleanWindow,
   cleanWord,
-  notInstalled,
   systemPrompt,
   tokenCount,
   transcript,
@@ -27,13 +26,12 @@ import {
   type PlanReading,
   type Provider,
   type Standing,
+  whenInstalled,
 } from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
 /** The models Claude Code takes by alias; it picks the latest of each. */
 const ALIASES = ["sonnet", "opus", "haiku"] as const;
-
-const NOT_INSTALLED = notInstalled("claude");
 
 /**
  * A model id as a person reads it: "claude-opus-5-5" is "Opus 5.5" (a release date is left out); an alias is
@@ -227,10 +225,8 @@ export function createClaude(env: Environment): Provider {
     }
   }
 
-  const provider: Provider = {
-    async status(signal) {
-      const claude = env.find("claude");
-      if (!claude) return { state: "not-installed", models: [], account: null, detail: null };
+  const provider: Provider = whenInstalled(() => env.find("claude"), "claude", {
+    async status(claude, signal) {
       const { stdout } = await runToEnd(
         env.launcher,
         claude,
@@ -260,9 +256,7 @@ export function createClaude(env: Environment): Provider {
       };
     },
 
-    async usage(signal) {
-      const claude = env.find("claude");
-      if (!claude) return null;
+    async usage(claude, signal) {
       // Its input stays open while it answers (the answer needs a fetch); once read, or at the deadline, it is closed.
       const proc = await env.launcher.start(claude, USAGE_ARGUMENTS, await env.workFolder());
       const stop = killOnAbort(proc, signal);
@@ -284,9 +278,7 @@ export function createClaude(env: Environment): Provider {
       }
     },
 
-    async signIn(signal) {
-      const claude = env.find("claude");
-      if (!claude) throw NOT_INSTALLED;
+    async signIn(claude, signal) {
       // Its input stays open, as in a terminal, so the browser can complete the sign-in.
       const proc = await env.launcher.start(claude, ["auth", "login", "--claudeai"], await env.workFolder());
       const stop = killOnAbort(proc, signal);
@@ -308,9 +300,7 @@ export function createClaude(env: Environment): Provider {
       }
     },
 
-    async stream(job: Job, onText, signal, onActivity) {
-      const claude = env.find("claude");
-      if (!claude) throw NOT_INSTALLED;
+    async stream(claude, job: Job, onText, signal, onActivity) {
       const tokens = await withPrompt(systemPrompt(job.system, { json: job.json, textOnly: false }), async (file) => {
         const proc = await env.launcher.start(claude, replyArguments(job.model, file), await env.workFolder());
         const stop = killOnAbort(proc, signal);
@@ -346,6 +336,6 @@ export function createClaude(env: Environment): Provider {
       signal.throwIfAborted();
       return tokens;
     },
-  };
+  });
   return provider;
 }
