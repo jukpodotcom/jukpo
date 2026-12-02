@@ -532,7 +532,7 @@ grader). Every other kind is a mechanic or a framing of one of these, and the un
 `learning/kinds.ts` is the one place that says which kind a question is (`kindOf`), for the label on its card and
 the words that explain it (`ACTIVITIES` in `src/ui/app/words.ts`); a screen never reads a shape to find out. What a
 model may write, and when each kind fits an idea, is said once in `teaching/bank.ts` (`KINDS`), the wording of the
-shapes that a lesson's check shares in `teaching/shared.ts` (`SORT_FORM`, `FILL_FORM`, `LABEL_FORM`). A lesson's checks
+shapes that a lesson's check shares in `teaching/tap-reading.ts` (`SORT_FORM`, `FILL_FORM`, `LABEL_FORM`). A lesson's checks
 (0 to 2 a card) are a tap in any of the six shapes or a fill, never typed; the bank's reader (`readQuestions`) keeps at
 most two of one kind for a key point, and nothing caps a kind across a lesson's checks. A code-checked answer is recorded as a tap (`evidenceForm`), so the seen-recently rule
 applies; a typed one, code included, can be the typed answer that Learned asks for.

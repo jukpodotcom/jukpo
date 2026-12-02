@@ -29,22 +29,10 @@ import { asObject, line, objects, sentence, strings } from "../drafting/text";
 import { checksFor, weightOf } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";
-import {
-  FILL_FORM,
-  FRAMES,
-  LABEL_FORM,
-  ReplyError,
-  SORT_FORM,
-  TAP_FORMS,
-  appearsIn,
-  frameFits,
-  labelled,
-  labels,
-  readFill,
-  readTap,
-  taughtSentence,
-  type PointInfo,
-} from "./shared";
+import { FRAMES, frameFits } from "./framings";
+import { ReplyError, labelled, labels, type PointInfo } from "./labels";
+import { appearsIn } from "./loose-match";
+import { FILL_FORM, LABEL_FORM, SORT_FORM, TAP_FORMS, readFill, readTap, taughtSentence } from "./tap-reading";
 
 export const LESSON_TASK = "idea.lesson";
 declare module "../models/tasks" {
