@@ -230,9 +230,6 @@ export function search(items: readonly SearchItem[], query: string, cap = GROUP_
   return sections;
 }
 
-/** Every hit in the order drawn, which Up and Down walk. */
-export const flatten = (sections: readonly Section[]): Hit[] => sections.flatMap((s) => s.hits);
-
 const CRUMB = " › ";
 
 const LINE_CHARS = 90;

@@ -29,6 +29,17 @@ export interface TaskRow {
   readonly follows: TaskInfo | null;
   /** Sentences for a row that needs them (its own model cannot be reached; the check shares the writer's provider). */
   readonly warning: string | null;
+  /** Its model menu: its own tier first, the other tiers, then each available provider's models. */
+  readonly menu: TaskMenu;
+  /** The key of the menu's choice now. */
+  readonly chosen: string;
+}
+
+/** One group of the task list. */
+export interface TaskGroupRows {
+  readonly group: TaskGroup;
+  readonly label: string;
+  readonly rows: readonly TaskRow[];
 }
 
 /** The task list, by group, in the table's order. */
@@ -37,7 +48,7 @@ export function taskRows(
   statuses: readonly ProviderStatus[] | null,
   tiers: Tiers,
   settings: TaskSettings,
-): { readonly group: TaskGroup; readonly label: string; readonly rows: readonly TaskRow[] }[] {
+): TaskGroupRows[] {
   return TASK_GROUPS.map((g) => ({
     group: g.id,
     label: g.label,
@@ -72,6 +83,8 @@ export function taskRows(
             ]
               .filter((w) => w !== null)
               .join(" ") || null,
+          menu: taskModelMenu(tasks, statuses, tiers, task.id),
+          chosen: chosenKey(settings, task.id),
         };
       }),
   }));
@@ -131,13 +144,7 @@ interface TaskChoice {
   readonly value: TaskModel | null;
 }
 
-/** A task's model menu: its own tier first, the other tiers, then each available provider's models. */
-export function taskModelMenu(
-  tasks: TaskTable,
-  statuses: readonly ProviderStatus[] | null,
-  tiers: Tiers,
-  task: TaskId,
-): {
+interface TaskMenu {
   readonly tiers: readonly TaskChoice[];
   readonly providers: readonly {
     readonly id: string;
@@ -145,7 +152,14 @@ export function taskModelMenu(
     readonly maker: string | null;
     readonly choices: readonly TaskChoice[];
   }[];
-} {
+}
+
+function taskModelMenu(
+  tasks: TaskTable,
+  statuses: readonly ProviderStatus[] | null,
+  tiers: Tiers,
+  task: TaskId,
+): TaskMenu {
   const own = tasks.info(task).tier;
   const menu = tierMenu(statuses, tiers, "standard");
   return {
@@ -168,8 +182,7 @@ export function taskModelMenu(
 
 const choiceKey = (choice: ModelChoice): string => `${choice.provider}/${choice.model}`;
 
-/** The key of what a task's menu has chosen now. */
-export const chosenKey = (settings: TaskSettings, task: TaskId): string => {
+const chosenKey = (settings: TaskSettings, task: TaskId): string => {
   const chosen = settings[task]?.model;
   return chosen === undefined ? "default" : typeof chosen === "string" ? `tier:${chosen}` : choiceKey(chosen);
 };

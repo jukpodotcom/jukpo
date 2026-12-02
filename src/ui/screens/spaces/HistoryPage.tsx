@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  activityOf,
   timelineOf,
   HISTORY_SHOWS,
   type HistoryEntry,
@@ -89,7 +88,6 @@ function Body({ route }: { route: HistoryRoute }) {
     () => (read ? timelineOf(read.entries, { show: route.show, day: route.day, pages }) : null),
     [read, route.show, route.day, pages],
   );
-  const activity = useMemo(() => (read ? activityOf(read.entries) : []), [read]);
 
   const restored = useRef(false);
   useLayoutEffect(() => {
@@ -161,7 +159,7 @@ function Body({ route }: { route: HistoryRoute }) {
           </div>
           {read && (
             <ActivityGrid
-              days={activity}
+              days={read.activity}
               today={read.today}
               colour={space ? colourVar(space.colour) : undefined}
               label={

@@ -89,9 +89,6 @@ export const providerMaker = (id: ProviderId): string | null => GUIDES[id]?.make
 /** A provider's name: "Claude". */
 export const providerName = (id: ProviderId): string => GUIDES[id]?.name ?? String(id);
 
-/** A link as a person reads it: no scheme. */
-export const showLink = (url: string): string => url.replace(/^https?:\/\//, "");
-
 export type Tone = "good" | "attention" | "error" | "muted";
 
 /** How a state reads beside a provider's name: `text`, the `tone` of its dot, and `detail`, a second line, or null. */
@@ -135,7 +132,7 @@ export function planAdvice(status: ProviderStatus): string | null {
 
 /**
  * One numbered step: what to do, and a `command` to be copied as it is. A `guide` step ends with the install guide's
- * link.
+ * link, as a person reads it (opening it is the shell's fixed operation, never this text).
  */
 interface Step {
   readonly text: string;
@@ -169,7 +166,7 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
         command: installCommand(cli.install, platform),
       },
       { text: "When it says it has finished, come back here and press Check again." },
-      { text: "If it did not work, read the install guide.", guide: cli.guide },
+      { text: "If it did not work, read the install guide.", guide: cli.guide.replace(/^https?:\/\//, "") },
     ];
   }
   if (status.state === "signed-out") {

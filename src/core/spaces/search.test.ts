@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { SpaceState } from "../record/replay";
-import { flatten, highlights, label, runs, search, searchItems, shorten, words, type SearchItem } from "./search";
+import { highlights, label, runs, search, searchItems, shorten, words, type SearchItem } from "./search";
 import { addFolder, moveTo, noFolders } from "../sidebar/folders";
 
 const s = (n: number) => `s_${String(n).padStart(12, "0")}` as SpaceId;
@@ -136,7 +136,7 @@ describe("ranking", () => {
     }));
     const [section] = search(many, "space");
     expect([section!.hits.length, section!.more]).toEqual([6, 3]);
-    expect(flatten(search(many, "space")).length).toBe(6);
+    expect(search(many, "space").flatMap((s) => s.hits).length).toBe(6);
   });
 });
 

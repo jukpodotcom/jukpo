@@ -6,11 +6,11 @@
  */
 
 /** The longest note kept, in characters. */
-export const NOTE_MAX = 300;
+export const REPORT_NOTE_MAX = 300;
 
 /**
- * What the learner wrote as one line of plain text, cut at `NOTE_MAX`; null if nothing is left. Never throws, whatever
- * it is given.
+ * What the learner wrote as one line of plain text, cut at `REPORT_NOTE_MAX`; null if nothing is left. Never throws,
+ * whatever it is given.
  */
 export function cleanNote(text: unknown): string | null {
   if (typeof text !== "string") return null;
@@ -19,5 +19,5 @@ export function cleanNote(text: unknown): string | null {
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return line === "" ? null : Array.from(line).slice(0, NOTE_MAX).join("").trim();
+  return line === "" ? null : Array.from(line).slice(0, REPORT_NOTE_MAX).join("").trim();
 }
