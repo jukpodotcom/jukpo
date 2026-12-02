@@ -247,11 +247,10 @@ export interface Completion {
  * answers, how it is signed in and asked, and where the settings and the API key are kept.
  */
 export interface ModelsPort {
-  /**
-   * Every provider, in a fixed order. With `check`, asks each one that is on how it stands (seconds); else what was
-   * last found.
-   */
-  providers(check?: boolean): Promise<ProviderStatus[]>;
+  /** Every provider, in a fixed order, as it stood when last asked. */
+  providers(): Promise<ProviderStatus[]>;
+  /** `providers`, after asking each one that is on how it stands now (seconds). */
+  checkProviders(): Promise<ProviderStatus[]>;
   /**
    * Turns a provider on or off, or sets the API's address or key. Rejects with INVALID for an address that is not
    * http(s) or a field the provider does not have.

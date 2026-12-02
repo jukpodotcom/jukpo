@@ -47,7 +47,6 @@ interface ArgTypes {
   folder: string;
   files: readonly ExportFile[];
   expect: Expect;
-  "boolean?": boolean;
   boolean: boolean;
   provider: ProviderId;
   "provider?": ProviderId;
@@ -149,7 +148,8 @@ export const SECTIONS = {
   port: { calls: { machine: [] } },
   models: {
     calls: {
-      providers: ["boolean?"],
+      providers: [],
+      checkProviders: [],
       setProvider: ["provider", "patch"],
       signIn: ["guided"],
       tiers: [],
@@ -333,9 +333,6 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
       case "boolean":
         if (typeof v !== "boolean") throw bad("a boolean");
-        break;
-      case "boolean?":
-        if (v !== undefined && typeof v !== "boolean") throw bad("a boolean");
         break;
       case "provider":
         if (!isProvider(v)) throw bad("a provider");

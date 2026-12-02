@@ -1587,7 +1587,7 @@ describe("what hidden depends on", () => {
       { title: "l1", keyPoints: [] },
       { title: "l2", keyPoints: [] },
     ]);
-    await rb.space(id).outline.setBuildsOn(j, l1!);
+    await rb.space(id).outline.buildOn(j, l1!);
     await rb.space(id).outline.addChecklistItem(l2!, "holds something");
     sim.syncAll();
     const state = await sp.state();

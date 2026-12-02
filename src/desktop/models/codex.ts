@@ -15,10 +15,10 @@ import { RpcError, RpcPeer } from "./jsonrpc";
 import {
   cleanWindow,
   cleanWord,
-  notInstalled,
   systemPrompt,
   tokenCount,
   transcript,
+  whenInstalled,
   whileLive,
   type Activity,
   type Environment,
@@ -28,7 +28,6 @@ import {
 } from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
-const NOT_INSTALLED = notInstalled("codex");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
 
 /**
@@ -238,9 +237,11 @@ export function createCodex(env: Environment): Provider {
   }
 
   /** Runs `use` against a started, greeted server, which is gone afterwards. */
-  async function withServer<T>(signal: AbortSignal, use: (rpc: RpcPeer, folder: string) => Promise<T>): Promise<T> {
-    const codex = env.find("codex");
-    if (!codex) throw NOT_INSTALLED;
+  async function withServer<T>(
+    codex: string,
+    signal: AbortSignal,
+    use: (rpc: RpcPeer, folder: string) => Promise<T>,
+  ): Promise<T> {
     const folder = await env.workFolder();
     const proc = await env.launcher.start(codex, await serverArgs(codex, folder, signal), folder);
     const stop = killOnAbort(proc, signal);
@@ -265,11 +266,10 @@ export function createCodex(env: Environment): Provider {
     }
   }
 
-  return {
-    async status(signal) {
-      if (!env.find("codex")) return { state: "not-installed", models: [], account: null, detail: null };
+  return whenInstalled(() => env.find("codex"), "codex", {
+    async status(codex, signal) {
       try {
-        return await withServer(signal, async (rpc) => {
+        return await withServer(codex, signal, async (rpc) => {
           const read = obj(await rpc.request("account/read", {}, signal));
           if (read["account"] === null || read["account"] === undefined)
             return { state: "signed-out" as const, models: [], account: null, detail: null };
@@ -294,9 +294,8 @@ export function createCodex(env: Environment): Provider {
       }
     },
 
-    async usage(signal) {
-      if (!env.find("codex")) return null;
-      return withServer(signal, async (rpc) => {
+    async usage(codex, signal) {
+      return withServer(codex, signal, async (rpc) => {
         const read = obj(await rpc.request("account/read", {}, signal));
         if (read["account"] === null || read["account"] === undefined) return null;
         // A background read: the reset credits' details are not wanted, only how many there are.
@@ -304,8 +303,8 @@ export function createCodex(env: Environment): Provider {
       });
     },
 
-    signIn(signal) {
-      return withServer(signal, async (rpc) => {
+    signIn(codex, signal) {
+      return withServer(codex, signal, async (rpc) => {
         let finish: (outcome: Fault | null) => void = () => undefined;
         const finished = new Promise<Fault | null>((resolve) => (finish = resolve));
         // This server runs one login, so any completion is this one's (it can arrive before the start's answer is
@@ -333,8 +332,8 @@ export function createCodex(env: Environment): Provider {
       });
     },
 
-    stream(job: Job, onText, signal, onActivity, onPlan) {
-      return withServer(signal, async (rpc, folder) => {
+    stream(codex, job: Job, onText, signal, onActivity, onPlan) {
+      return withServer(codex, signal, async (rpc, folder) => {
         const { model, effort } = splitModel(job.model);
         const started = obj(
           await rpc
@@ -425,5 +424,5 @@ export function createCodex(env: Environment): Provider {
         return tokens;
       });
     },
-  };
+  });
 }
