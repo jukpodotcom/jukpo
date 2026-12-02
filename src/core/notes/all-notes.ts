@@ -216,7 +216,7 @@ export function isDue(s: NotesSpace, idea: IdeaId, readLately: ReadLately): bool
 }
 
 /** A piece of text and the ranges of it to mark. */
-export interface Marked {
+export interface FoundText {
   readonly text: string;
   readonly marks: readonly (readonly [number, number])[];
 }
@@ -226,9 +226,9 @@ export interface Found {
   /** The idea has no note yet: found by its highlights alone (opening it offers to start one). */
   readonly noted: boolean;
   /** Lines of the note's text that hold a word typed, at most `LINES_PER_NOTE`. */
-  readonly lines: readonly Marked[];
+  readonly lines: readonly FoundText[];
   /** The idea's highlights that hold a word typed. */
-  readonly kept: readonly (Marked & { readonly id: Kept["id"] })[];
+  readonly kept: readonly (FoundText & { readonly id: Kept["id"] })[];
 }
 
 const LINES_PER_NOTE = 3;
@@ -261,7 +261,7 @@ export function findNotes(
       const lines = body.split(/\r?\n/).filter((l) => l.trim() !== "" && has(l));
       const matchedKept = kept.filter((k) => has(k.quote));
       if (lines.length + matchedKept.length === 0 || !all([row.title, body, ...kept.map((k) => k.quote)])) return;
-      const cut = (t: string): Marked => {
+      const cut = (t: string): FoundText => {
         const piece = snippet(t, typed);
         return { text: piece.text, marks: piece.bold };
       };

@@ -7,10 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   NO_TIERS,
-  chosenKey,
   learnerMessage,
-  taskModelMenu,
-  taskRows,
   type ProviderStatus,
   type TaskId,
   type TaskModel,
@@ -71,7 +68,7 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
     return onAsked(take);
   }, []);
   const changed = Object.keys(settings).length;
-  const groups = taskRows(statuses, tiers, settings);
+  const groups = core.taskRows(statuses, tiers, settings);
   return (
     <div>
       <Card
@@ -110,9 +107,6 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
                   <TaskLine
                     key={row.task.id}
                     row={row}
-                    statuses={statuses}
-                    tiers={tiers}
-                    settings={settings}
                     onModel={(m) => void run(() => core.models.settings.setTaskModel(row.task.id, m))}
                     onEdit={() => setEditing(row.task.id)}
                     onReset={() => void run(() => core.models.settings.resetTask(row.task.id))}
@@ -166,26 +160,19 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
 
 function TaskLine({
   row,
-  statuses,
-  tiers,
-  settings,
   onModel,
   onEdit,
   onReset,
 }: {
   row: TaskRow;
-  statuses: readonly ProviderStatus[] | null;
-  tiers: Tiers;
-  settings: TaskSettings;
   onModel(model: TaskModel | null): void;
   onEdit(): void;
   onReset(): void;
 }) {
-  const { task } = row;
+  const { task, menu } = row;
   // A task that follows another's instructions is changed only by its own model; its instructions are changed on the
   // other's row.
   const changed = row.modelChanged || (row.instructionsChanged && !row.follows);
-  const menu = taskModelMenu(statuses, tiers, task.id);
   const all = [...menu.tiers, ...menu.providers.flatMap((p) => p.choices)];
   return (
     <div data-task={task.id} className="flex items-center gap-4 px-4 py-2">
@@ -215,7 +202,7 @@ function TaskLine({
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end">
           <DropdownMenu.RadioGroup
-            value={chosenKey(settings, task.id)}
+            value={row.chosen}
             onValueChange={(key) => onModel(all.find((c) => c.key === key)?.value ?? null)}
           >
             {menu.tiers.map((c) => (

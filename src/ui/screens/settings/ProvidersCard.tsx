@@ -13,7 +13,6 @@ import {
   isPlan,
   openaiChange,
   planAdvice,
-  showLink,
   statusLine,
   type PlanId,
   type ProviderId,
@@ -199,7 +198,7 @@ function PlanSteps({ plan, status, providers }: { plan: PlanId; status: Provider
                     onClick={() => void attempt(() => shell.openGuide(plan))}
                     className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline"
                   >
-                    {showLink(step.guide)}
+                    {step.guide}
                     <ExternalLink className="size-3.5" />
                   </button>
                 )}

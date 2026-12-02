@@ -11,7 +11,6 @@ import {
   resolveMotion,
   waitedFor,
   canRetry,
-  doneLine,
   endedBetween,
   shortModel,
   type ActivityView,
@@ -214,7 +213,7 @@ function Ended({ note }: { note: Note }) {
         {failed ? "!" : "✓"}
       </span>
       <span className="min-w-0 truncate font-medium text-ink">
-        {failed ? `Couldn’t finish: ${note.call.line}` : doneLine(note.call)}
+        {failed ? `Couldn’t finish: ${note.call.line}` : note.call.done}
       </span>
       {!failed && note.call.about.name && <span className="truncate text-faint">{note.call.about.name}</span>}
     </span>

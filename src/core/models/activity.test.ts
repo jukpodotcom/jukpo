@@ -3,7 +3,6 @@ import {
   canRetry,
   waitedFor,
   createActivity,
-  doneLine,
   endedBetween,
   RECENT_KEPT,
   type Activity,
@@ -256,6 +255,6 @@ describe("the model work feed", () => {
     const activity = createActivity({ now: () => 0 });
     begin(activity, "idea.lesson", { name: "Vnodes" }).end({ kind: "done" });
     begin(activity, "answer.grade", { count: 2 }).end({ kind: "done" });
-    expect(activity.view().recent.map(doneLine)).toEqual(["Answers graded", "Lesson ready"]);
+    expect(activity.view().recent.map((c) => c.done)).toEqual(["Answers graded", "Lesson ready"]);
   });
 });

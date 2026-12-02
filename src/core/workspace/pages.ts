@@ -9,11 +9,11 @@ import { learningOf, type SpaceLearning } from "../learning";
 import type { Rules } from "../learning/rules";
 import type { Port } from "../port";
 import { dayOf } from "../record/calendar";
-import type { ActivityDay, HistoryEntry } from "../record/history";
+import { activityOf, type ActivityDay, type HistoryEntry } from "../record/history";
 import type { BridgeView, Reading, SpaceBridge, SpaceEntry } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import { searchItems, type SearchItem } from "../spaces/search";
-import type { Offer } from "../spaces/splits";
+import { canSplitSpace, type Offer } from "../spaces/splits";
 import { inSidebarOrder } from "../sidebar/store";
 import type { Archiving } from "./archive";
 import type { Listing } from "./listing";
@@ -29,6 +29,8 @@ export interface SpaceView {
   readonly bridges: readonly SpaceBridge[];
   /** Splits and merges the Space is offered now, leaving out those dismissed in the last 30 days. */
   readonly offers: readonly Offer[];
+  /** Whether it has more than one area to split into Spaces. */
+  readonly canSplit: boolean;
 }
 
 /** A live Space as Home and All notes read it, with how its ideas stand as of the minute it was read. */
@@ -55,6 +57,8 @@ export interface NotesPageRead {
 /** History as its page reads it: the lines, oldest first, and how each line's Space looks. */
 export interface HistoryRead {
   readonly entries: readonly HistoryEntry[];
+  /** The entries counted by day, for the activity grid. */
+  readonly activity: readonly ActivityDay[];
   readonly spaces: ReadonlyMap<
     SpaceId,
     { readonly title: string; readonly icon: string | null; readonly colour: string | null }
@@ -136,6 +140,7 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
           learning: learningOf(state, record.rules, clock.now()),
           bridges: await pass.bridgesOf(state),
           offers: offers(state),
+          canSplit: canSplitSpace(state),
         };
       },
       async home() {
@@ -160,7 +165,7 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
         ].filter((e) => id === null || e.id === id);
         const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
         const r = listing.record();
-        if (!r) return { entries: [], spaces, today };
+        if (!r) return { entries: [], activity: [], spaces, today };
         const lists = await Promise.all(
           (id === null ? [...spaces.keys()] : [id]).map((s) =>
             r
@@ -169,7 +174,8 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
               .catch(() => []),
           ),
         );
-        return { entries: lists.flat(), spaces, today };
+        const entries = lists.flat();
+        return { entries, activity: activityOf(entries), spaces, today };
       },
       async activity(id) {
         return (await listing.reading())?.activity(id) ?? [];

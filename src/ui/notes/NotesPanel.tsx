@@ -6,7 +6,7 @@
  */
 import { Check, Download, PanelRightClose } from "lucide-react";
 import { useEffect } from "react";
-import { SPACE_NOTEBOOK, ideaIn, noteTitle, type CardView, type SpaceId } from "../../core";
+import { SPACE_NOTEBOOK, placeOf, noteTitle, type CardView, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
@@ -108,7 +108,7 @@ export function NotesPanel({
               askAbout={card.key === idea}
               under={
                 card.kind === "idea" && spaceView ? (
-                  <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} />
+                  <Gathered space={space} highlights={placeOf(spaceView.state, card.key)?.idea?.highlights ?? []} />
                 ) : undefined
               }
             />
@@ -118,7 +118,7 @@ export function NotesPanel({
               <NoNote
                 title={title}
                 onStart={() => {
-                  const started = spaceView && ideaIn(spaceView.state, view.current);
+                  const started = spaceView && placeOf(spaceView.state, view.current)?.idea;
                   if (started) void ws.notes.add(space, started.id);
                 }}
               />

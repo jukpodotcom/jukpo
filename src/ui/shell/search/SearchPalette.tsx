@@ -6,7 +6,7 @@
  */
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { flatten, GROUPS, runs, search, type SearchGroup } from "../../../core";
+import { GROUPS, runs, search, type SearchGroup } from "../../../core";
 import { PaletteDialog } from "../../components/Dialog";
 import { Tab } from "../../components/Marks";
 import { colourVar } from "../../style/SpaceTile";
@@ -49,7 +49,7 @@ function Palette({ onDone }: { onDone(): void }) {
 
   const all = useMemo(() => search(items, query), [items, query]);
   const sections = useMemo(() => (tab ? all.filter((x) => x.group === tab) : all), [all, tab]);
-  const hits = useMemo(() => flatten(sections), [sections]);
+  const hits = useMemo(() => sections.flatMap((s) => s.hits), [sections]);
   const choose = (i: number) => {
     const hit = hits[i];
     if (!hit) return;
