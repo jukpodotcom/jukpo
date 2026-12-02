@@ -88,7 +88,8 @@ function Write() {
   const canStart = form.goal.trim() !== "" && form.hasModel !== false;
   return (
     <div className="flex flex-col gap-7">
-      {/* The card is first on the page but after the composer in the document, so Tab from the field reaches its link next. */}
+      {/* The card is first on the page but after the composer in the document, so Tab from the field
+         reaches its link next. */}
       <section className="flex flex-col gap-2" style={{ order: -2 }}>
         <label className="block text-display font-semibold" htmlFor="goal">
           What do you want to learn?
@@ -96,7 +97,13 @@ function Write() {
         <p className="text-body leading-[1.5] text-faint">
           Write it however it comes: a subject, a book or course, or something you want to be able to do.
         </p>
-        <div className="mt-2 flex items-start gap-2 rounded-panel border border-edge bg-input py-1.5 pl-4 pr-1.5 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]">
+        <div
+          className={cx(
+            "mt-2 flex items-start gap-2 rounded-panel border border-edge bg-input",
+            "py-1.5 pl-4 pr-1.5 shadow-composer focus-within:border-ring",
+            "focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]",
+          )}
+        >
           <TextArea
             id="goal"
             ref={goal}
@@ -150,7 +157,10 @@ function Write() {
   );
 }
 
-/** The page when the line is a whole discipline: which focused Space to start with. Each choice is one new request; Keep maps the line as written. */
+/**
+ * The page when the line is a whole discipline: which focused Space to start with. Each choice is one new request; Keep
+ * maps the line as written.
+ */
 function Ask() {
   const ws = useWorkspace();
   const f = useWork().newSpace;
@@ -185,7 +195,10 @@ function Ask() {
             ref={i === 0 ? first : undefined}
             type="button"
             onClick={() => void api.answerQuestion({ choice: i })}
-            className="group flex h-11 w-full items-center gap-3 px-4 text-left text-body hover:bg-hover focus-visible:bg-hover"
+            className={cx(
+              "group flex h-11 w-full items-center gap-3 px-4 text-left text-body",
+              "hover:bg-hover focus-visible:bg-hover",
+            )}
           >
             <Keycap>{String(i + 1)}</Keycap>
             <span className="flex-1 font-medium">{choice}</span>
@@ -205,7 +218,13 @@ function Ask() {
         <label htmlFor="say-another-way" className="text-small text-faint">
           Say it another way
         </label>
-        <div className="flex items-center gap-2 rounded-panel border border-edge bg-input py-1.5 pl-4 pr-1.5 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]">
+        <div
+          className={cx(
+            "flex items-center gap-2 rounded-panel border border-edge bg-input",
+            "py-1.5 pl-4 pr-1.5 shadow-composer focus-within:border-ring",
+            "focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]",
+          )}
+        >
           <TextInput
             id="say-another-way"
             className="h-9 flex-1 border-0 bg-transparent px-0 text-heading shadow-none focus:border-0"
@@ -269,7 +288,10 @@ function Sketch() {
         <ul
           aria-label="Areas so far"
           data-testid="sketched-areas"
-          className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-panel border border-line bg-card px-4 py-3 text-small shadow-card"
+          className={cx(
+            "grid grid-cols-2 gap-x-6 gap-y-2 rounded-panel border border-line",
+            "bg-card px-4 py-3 text-small shadow-card",
+          )}
         >
           {f.areas.map((a) => (
             <li key={a.key} className="flex items-center gap-2">

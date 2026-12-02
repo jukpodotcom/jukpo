@@ -55,10 +55,17 @@ export function Settings() {
         />
       }
     >
-      {/* While searching, a group none of whose cards matched is dimmed in the rail: the cards decide whether they match, so the page is asked. */}
+      {/* While searching, a group none of whose cards matched is dimmed in the rail: the cards decide
+         whether they match, so the page is asked. */}
       <div
         data-searching={searching || undefined}
-        className="flex min-h-0 flex-1 [&[data-searching]:not(:has([data-group=appearance]_section))_[data-rail=appearance]]:opacity-40 [&[data-searching]:not(:has([data-group=model]_section))_[data-rail=model]]:opacity-40 [&[data-searching]:not(:has([data-group=storage]_section))_[data-rail=storage]]:opacity-40 [&[data-searching]:not(:has([data-group=about]_section))_[data-rail=about]]:opacity-40"
+        className={cx(
+          "flex min-h-0 flex-1",
+          "[&[data-searching]:not(:has([data-group=appearance]_section))_[data-rail=appearance]]:opacity-40",
+          "[&[data-searching]:not(:has([data-group=model]_section))_[data-rail=model]]:opacity-40",
+          "[&[data-searching]:not(:has([data-group=storage]_section))_[data-rail=storage]]:opacity-40",
+          "[&[data-searching]:not(:has([data-group=about]_section))_[data-rail=about]]:opacity-40",
+        )}
       >
         <nav aria-label="Settings sections" className="w-[200px] shrink-0 pl-5 pt-7">
           {SECTIONS.map(({ id, label }, i) => {
@@ -104,7 +111,10 @@ export function Settings() {
           <SettingsQuery.Provider value={query}>
             <div
               data-testid="settings-content"
-              className="flex w-full max-w-[var(--content-width)] flex-col gap-7 pb-14 pl-3 pr-8 pt-7 [&:not(:has(section))_.nomatch]:block"
+              className={cx(
+                "flex w-full max-w-[var(--content-width)] flex-col gap-7 pb-14 pl-3",
+                "pr-8 pt-7 [&:not(:has(section))_.nomatch]:block",
+              )}
             >
               {show("appearance") && (
                 <div data-group="appearance">
@@ -135,7 +145,10 @@ export function Settings() {
   );
 }
 
-/** Shown only when the field has text and no card is on the page (the cards remove themselves; the page shows this when no card is left). */
+/**
+ * Shown only when the field has text and no card is on the page (the cards remove themselves; the page shows this when
+ * no card is left).
+ */
 function NoMatch({ query }: { query: string }) {
   return (
     <div className="nomatch hidden pt-16 text-center">
@@ -145,7 +158,10 @@ function NoMatch({ query }: { query: string }) {
   );
 }
 
-/** The cards read the same providers, so a switch turned in one is seen by the others; a tier changed is seen by the task list. */
+/**
+ * The cards read the same providers, so a switch turned in one is seen by the others; a tier changed is seen by the
+ * task list.
+ */
 function ModelSection() {
   const providers = useProviders();
   const [tiersChanged, setTiersChanged] = useState(0);

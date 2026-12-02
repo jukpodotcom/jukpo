@@ -4,7 +4,8 @@
  *
  * Owns: what was typed and which groups are filtered, Enter choosing the first
  * match, Escape clearing the search, the words of the count, toggling and
- * resetting the filter (a group no longer in the graph is no longer chosen), which ideas that leaves dimmed or matched, and
+ * resetting the filter (a group no longer in the graph is no longer chosen), which ideas that leaves dimmed or matched,
+ * and
  * the camera its buttons drive. A host says what the groups are called and what choosing an idea does, and draws
  * `bar` where its title bar wants it and hands `tools` to its canvas.
  */
@@ -92,7 +93,10 @@ export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolba
           <Popover.Content
             align="end"
             sideOffset={6}
-            className="z-50 flex w-56 flex-col gap-1 rounded-menu border border-line bg-page p-[3px] text-small shadow-float"
+            className={cx(
+              "z-50 flex w-56 flex-col gap-1 rounded-menu border border-line bg-page",
+              "p-[3px] text-small shadow-float",
+            )}
           >
             <div role="group" aria-label={`Filter by ${singular}`} className="flex flex-col gap-0.5">
               {groups.map((g) => (

@@ -12,6 +12,7 @@
  * screen reader, are the date and what happened ("Tue 24 Nov · 12 answers, 3
  * changes"). `picked` is the day shown alone, drawn with a ring and pressed.
  */
+import { cx } from "../../../components/cx";
 import { activityGrid, activityWords, type ActivityDay } from "../../../../core";
 import { Tooltip } from "../../../components/Tooltip";
 import { shortDay } from "./days";
@@ -40,7 +41,7 @@ export function ActivityGrid({
 }) {
   const cells = activityGrid(days, today, weeks);
   const peak = Math.max(1, ...cells.map((c) => c.count));
-  const step = (n: number) => [45, 63, 82, 100][Math.min(3, Math.floor((n / peak) * 4 - 0.001))]!;
+  const step = (n: number) => [45, 63, 82, 100][Math.min(3, Math.floor((n / peak) * 4 - 0.001))] ?? 100;
   const columns = Array.from({ length: weeks }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   return (
     <div
@@ -97,7 +98,12 @@ export function ActivityGrid({
                     aria-label={words}
                     aria-pressed={on}
                     onClick={() => onPick(c.day)}
-                    className="aspect-square min-w-0 cursor-pointer rounded-cell outline-offset-1 hover:outline hover:outline-1 hover:outline-soft focus-visible:outline-2 focus-visible:outline-ink aria-pressed:outline-2 aria-pressed:outline-ink"
+                    className={cx(
+                      "aspect-square min-w-0 cursor-pointer rounded-cell outline-offset-1",
+                      "hover:outline hover:outline-1 hover:outline-soft",
+                      "focus-visible:outline-2 focus-visible:outline-ink",
+                      "aria-pressed:outline-2 aria-pressed:outline-ink",
+                    )}
                     style={place}
                   />
                 </Tooltip>

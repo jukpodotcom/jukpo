@@ -42,9 +42,9 @@ function seeded(seed: number): RandomPort {
   };
 }
 
-const q = (n: string) => `q_${n.padStart(12, "0")}` as TapQuestion["id"];
-const k = (n: string) => `k_${n.padStart(12, "0")}` as TapQuestion["keyPoints"][number];
-const o = (n: string) => `o_${n.padStart(12, "0")}` as OptionId;
+const q = (n: string): TapQuestion["id"] => `q_${n.padStart(12, "0")}`;
+const k = (n: string): TapQuestion["keyPoints"][number] => `k_${n.padStart(12, "0")}`;
+const o = (n: string): OptionId => `o_${n.padStart(12, "0")}`;
 const base = {
   keyPoints: [k("1")],
   type: "recall" as const,
@@ -160,6 +160,7 @@ function Sample({ question }: { question: TapQuestion }) {
   const [guessing, setGuessing] = useState(false);
   const [reason, setReason] = useState("");
   const [graded, setGraded] = useState(false);
+  const [firstPoint] = question.keyPoints;
   return (
     <StepCard label={question.shape} testId={`tap-${kindOf(question) === "reason" ? "reason" : question.shape}`}>
       <TapAsk
@@ -181,10 +182,10 @@ function Sample({ question }: { question: TapQuestion }) {
               <ReasonFeedback
                 reason={reason}
                 points={
-                  graded
+                  graded && firstPoint !== undefined
                     ? [
                         {
-                          id: question.keyPoints[0]!,
+                          id: firstPoint,
                           text: "",
                           learner: null,
                           model: {

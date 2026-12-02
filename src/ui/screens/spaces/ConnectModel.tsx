@@ -1,10 +1,16 @@
-/** The card that says a model must be connected first, with the way to Settings: on the New space page, and on a Space's page while no model is chosen. */
+/**
+ * The card that says a model must be connected first, with the way to Settings: on the New space page, and on a Space's
+ * page while no model is chosen.
+ */
 import { useAsync } from "../../app/useAsync";
 import { Button } from "../../components/Button";
 import { core } from "../../app/core";
 import { useWorkspace } from "../../app/workspace";
 
-/** Whether a Standard model is chosen (null until asked). Asked when the page is shown, and again when Settings may have changed it. */
+/**
+ * Whether a Standard model is chosen (null until asked). Asked when the page is shown, and again when Settings may have
+ * changed it.
+ */
 export function useHasModel(): boolean | null {
   return useAsync(
     () =>
@@ -16,7 +22,10 @@ export function useHasModel(): boolean | null {
   )[0];
 }
 
-/** `stacked` (on a Space's page): a label, the words, and the button under them; otherwise (the New space page) a dot, the words, and the button at the right. */
+/**
+ * `stacked` (on a Space's page): a label, the words, and the button under them; otherwise (the New space page) a dot,
+ * the words, and the button at the right.
+ */
 export function ConnectModel({ onGo, testId, stacked }: { onGo?(): void; testId?: string; stacked?: boolean }) {
   const ws = useWorkspace();
   const open = () => {

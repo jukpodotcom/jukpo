@@ -11,7 +11,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./shell/App";
 import "./theme.css";
 
-createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root");
+if (!root) throw new Error("index.html has no #root element for the window to draw into.");
+
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,

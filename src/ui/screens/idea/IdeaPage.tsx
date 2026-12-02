@@ -1,14 +1,16 @@
 /**
  * The screens/idea/ folder is the idea page: this module, its head (Head),
  * one component per step (steps/, which a sitting's lesson draws too), the
- * highlights on a lesson's cards (Highlights), the one toolbar by selected words or a highlight (SelectionToolbar) and the
+ * highlights on a lesson's cards (Highlights), the one toolbar by selected words or a highlight (SelectionToolbar) and
+ * the
  * tutor (Tutor).
  *
  * An idea's page (the route `{ page: "idea" }`): breadcrumbs (led by "Back to History" when
  * the idea was opened from a History row, which goes back to History as it was), the head (the
  * mark, the level, where it stands, the one action; `Head.tsx`) and, under it,
  * whatever step the study session is at (`steps/`, one component per step
- * kind) beside the plan rail of its walk (`PlanRail`), or the error. It draws what `useStudy()` and the Space's learning say
+ * kind) beside the plan rail of its walk (`PlanRail`), or the error. It draws what `useStudy()` and the Space's
+ * learning say
  * and calls the session's intents; it decides nothing. What it keeps is the
  * page's own: which of the head or a step shows, the writing line above a
  * step, and where the focus goes when the step changes by itself.
@@ -67,7 +69,8 @@ function Body({
     <Frame
       title={found?.idea.title ?? ""}
       testId="idea-title"
-      // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts it on the step.
+      // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts
+      // it on the step.
       focusTitle
       aside={<Notes space={space} idea={idea} />}
     >
@@ -160,7 +163,10 @@ function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
   }, [key, box]);
 }
 
-/** Where the learner is, for the head's line during a walk: three names (Lesson, Question, How you did), not one per activity. The core says where; this only says it in words. */
+/**
+ * Where the learner is, for the head's line during a walk: three names (Lesson, Question, How you did), not one per
+ * activity. The core says where; this only says it in words.
+ */
 function whereOf(where: IdeaSession["where"], looking: boolean): string {
   if (looking) return PLAN.looking;
   if (!where) return "";
@@ -182,8 +188,12 @@ function whereOf(where: IdeaSession["where"], looking: boolean): string {
   }
 }
 
-const stepKey = (step: IdeaSession["step"]): string =>
-  `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
+const stepKey = (step: IdeaSession["step"]): string => {
+  const index = "index" in step ? step.index : "";
+  const draft = "draft" in step ? step.draft : "";
+  const owed = "owed" in step ? step.owed : "";
+  return `${step.kind}:${index}:${draft}:${owed}`;
+};
 
 function Steps({
   view,
@@ -252,7 +262,8 @@ function Steps({
     <>
       {/* During a walk the head is one line: the title, the level, and where the learner is. */}
       <Head view={view} idea={idea} session={session} where={whereOf(session.where, session.look !== null)} />
-      {/* A wait says what it waits for itself; the line is for the steps the learner reads while the writing goes on. */}
+      {/* A wait says what it waits for itself; the line is for the steps the learner reads while the
+         writing goes on. */}
       {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
       <PlanRail plan={session.plan} study={study}>

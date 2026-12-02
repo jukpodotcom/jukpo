@@ -4,19 +4,31 @@
  * shows an icon and kept; until then an icon is a faint rounded square of its size. So the
  * window does not carry 2,000 drawings it never shows, and the picker can offer them all.
  */
-import { useEffect, useState, type CSSProperties } from "react";
+import { createElement, useEffect, useState, type CSSProperties } from "react";
 
-type Node = readonly [tag: string, attrs: Readonly<Record<string, string>>];
+type Node = readonly [tag: string, attrs: object];
 type Nodes = Readonly<Record<string, readonly Node[]>>;
 
 let loaded: Nodes | null = null;
 let loading: Promise<void> | null = null;
 const waiting = new Set<() => void>();
 
+/** The file's own drawings, each a tag and its attributes, kept as far as they have that shape. */
+function nodesOf(raw: Readonly<Record<string, readonly (readonly unknown[])[]>>): Nodes {
+  return Object.fromEntries(
+    Object.entries(raw).map(([name, parts]) => [
+      name,
+      parts.flatMap(([tag, attrs]): Node[] =>
+        typeof tag === "string" && typeof attrs === "object" && attrs ? [[tag, attrs]] : [],
+      ),
+    ]),
+  );
+}
+
 function load(): void {
   if (loaded || loading) return;
   loading = import("lucide-static/icon-nodes.json").then((m) => {
-    loaded = (m as unknown as { default: Nodes }).default;
+    loaded = nodesOf(m.default);
     for (const w of waiting) w();
   });
 }
@@ -51,8 +63,7 @@ export function Lucide({ name, className, style }: { name: string; className?: s
     >
       {!parts && <rect x="4" y="4" width="16" height="16" rx="4" opacity={0.2} />}
       {parts?.map(([tag, attrs], i) => {
-        const Tag = tag as "path";
-        return <Tag key={i} {...attrs} />;
+        return createElement(tag, { key: i, ...attrs });
       })}
     </svg>
   );

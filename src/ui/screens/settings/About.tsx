@@ -60,7 +60,10 @@ export function About() {
       <SettingRow title="Licence" help="The code is open source under the MIT licence." />
       <SettingRow
         title="The Jukpo name and logo"
-        help="The Jukpo name, logo, wordmark and app icons are all rights reserved, and are not covered by the MIT licence."
+        help={
+          "The Jukpo name, logo, wordmark and app icons are all rights reserved, and are not covered " +
+          "by the MIT licence."
+        }
       />
     </Card>
   );

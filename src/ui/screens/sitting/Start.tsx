@@ -1,7 +1,8 @@
 /**
  * Start: one recommended way into a visit, said in a sentence, with quiet ways into one part of it. The primary
  * button is the whole offer (`both`) when there is something to learn or review, else Practice; the sentence above it
- * says exactly what it will do, naming the lesson, and beside it "Only the lesson" / "Only review" (or "Practice instead")
+ * says exactly what it will do, naming the lesson, and beside it "Only the lesson" / "Only review" (or "Practice
+ * instead")
  * are the single intents. What to say for each case is `startOffer` (beside this); what each way offers, which Space
  * it sits in and what is asked are the core's (`sittings.chosen`). A visit has no length: it runs until the learner
  * stops. It is on a Space's page only, never on Home, and shows nothing when the Space has nothing to do.
@@ -41,7 +42,8 @@ export function Start({ space }: { space: SpaceId }) {
     <section aria-label="Start" data-testid="start" className={ROW}>
       <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{offer.eyebrow}</p>
       <p className="text-body text-ink">{offer.sentence}</p>
-      {/* The recommended action first, its single-part alternatives beside it: left to right is the order of preference. */}
+      {/* The recommended action first, its single-part alternatives beside it: left to right is the
+         order of preference. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2">
         <Button
           variant="primary"

@@ -18,7 +18,6 @@ import {
   learnerMessage,
   type Completion,
   type ModelDiagnostics,
-  type ProviderId,
   type ProviderStatus,
   type TaskCalls,
   type Tier,
@@ -105,7 +104,7 @@ export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) 
     const model = rest.join("|");
     const known = PROVIDER_IDS.find((id) => id === provider);
     await modelSettings
-      .setTier(tier, known && model ? { provider: known as ProviderId, model } : null)
+      .setTier(tier, known && model ? { provider: known, model } : null)
       .catch((e: unknown) => setProblem(learnerMessage(e)));
   };
 
@@ -142,7 +141,14 @@ export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) 
       </ul>
       <label>
         Tier{" "}
-        <select aria-label="Tier" value={tier} onChange={(e) => setTier(e.target.value as Tier)}>
+        <select
+          aria-label="Tier"
+          value={tier}
+          onChange={(e) => {
+            const next = TIERS.find((t) => t === e.currentTarget.value);
+            if (next) setTier(next);
+          }}
+        >
           {TIERS.map((t) => (
             <option key={t}>{t}</option>
           ))}

@@ -4,6 +4,7 @@
  * and what builds on it, and its bridges (which the learner keeps or dismisses).
  * "Open in its area" goes to the area on the Space's page.
  */
+import { cx } from "../../../components/cx";
 import { Check, X } from "lucide-react";
 import type { AreaView, IdeaId, IdeaView, SpaceBridge, SpaceView } from "../../../../core";
 import { Button } from "../../../components/Button";
@@ -50,7 +51,12 @@ export function Inspector({
       className="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-card p-4 text-body"
     >
       <div>
-        <div className="flex items-center justify-between text-eyebrow font-semibold uppercase tracking-wide text-faint">
+        <div
+          className={cx(
+            "flex items-center justify-between text-eyebrow font-semibold uppercase",
+            "tracking-wide text-faint",
+          )}
+        >
           <span>Idea details</span>
           <span className="flex items-center gap-2">
             <span>{KIND[i.kind]}</span>

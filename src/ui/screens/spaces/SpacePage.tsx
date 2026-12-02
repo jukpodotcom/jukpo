@@ -1,15 +1,19 @@
 /**
  * A Space's page: its title bar (the name and the "…" menu, which renames it), its head (tile, name,
- * the next idea, and "The big picture" once it is written), a graph banner whose expand button opens the graph at full size, the card
- * of areas, and this Space's activity: a day with something in it, or "Show all history", opens History. A page sent to an
+ * the next idea, and "The big picture" once it is written), a graph banner whose expand button opens the graph at full
+ * size, the card
+ * of areas, and this Space's activity: a day with something in it, or "Show all history", opens History. A page sent to
+ * an
  * idea from the graph shows a strip with that idea on top and its area unfolded. A Space with
  * no areas offers "Draft its areas". The full graph is a whole-window view with a breadcrumb;
  * which view is shown, and which idea or area is chosen, is the route's, so a search result
  * opens straight onto it.
  */
+import { cx } from "../../components/cx";
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canSplitSpace, historyRoute, ideaIn, placeOf, type IdeaId, type SpaceId } from "../../../core";
+import { isIdOf } from "../../ids";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -67,13 +71,15 @@ function SpaceBody({
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
   const [left] = useState(() => ws.spaceViews.opening(id, route ?? {}));
-  // The page or the full graph: changed by the learner (Open the graph, Back) or by a route that names a target. Choosing an
+  // The page or the full graph: changed by the learner (Open the graph, Back) or by a route that names a target.
+  // Choosing an
   // idea in the graph, or letting it go, changes only the route, and never leaves the graph.
   const [graph, setGraph] = useState(wantsGraph(route) || left.graph);
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
 
-  // A search result or "Open in its area" says which view it wants (adjusting state while rendering, as React advises, not in an effect).
+  // A search result or "Open in its area" says which view it wants (adjusting state while rendering, as React advises,
+  // not in an effect).
   const key = `${route?.idea ?? ""}|${route?.area ?? ""}`;
   const [seen, setSeen] = useState(key);
   if (seen !== key) {
@@ -90,11 +96,12 @@ function SpaceBody({
   useEffect(() => {
     if (!view || restored.current) return;
     restored.current = true;
-    if (left.idea && ideaIn(view.state, left.idea) !== undefined)
-      ws.navigation.go({ page: "space", space: id, idea: left.idea as IdeaId });
+    if (isIdOf("i", left.idea) && ideaIn(view.state, left.idea) !== undefined)
+      ws.navigation.go({ page: "space", space: id, idea: left.idea });
   }, [view, ws, id, left]);
 
-  // The page scrolls back to where it was when it shows: on opening (`left.scroll` is null when the route names an idea or
+  // The page scrolls back to where it was when it shows: on opening (`left.scroll` is null when the route names an idea
+  // or
   // area, which scrolls to itself) and on Back from the graph (where it was when the graph opened).
   const body = useRef<HTMLDivElement>(null);
   const top = useRef(left.scroll);
@@ -126,14 +133,15 @@ function SpaceBody({
 
   const aside = <Notes space={id} idea={route?.idea ?? null} />;
 
-  // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
+  // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the
+  // page, the inspector beside it once an idea is chosen.
   if (graph && view) {
     return (
       <GraphView
         id={id}
         title={title}
         view={view}
-        selected={(route?.idea as IdeaId | undefined) ?? null}
+        selected={route?.idea ?? null}
         onBack={() => {
           restoreTo.current = top.current;
           setGraph(false);
@@ -194,23 +202,23 @@ function SpaceBody({
         ws.spaceViews.set(id, { scroll: at });
       }}
     >
-      {picked && (
+      {view && picked && (
         <div
           data-testid="selected-idea"
           className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card"
         >
-          <Mark standing={standingFor(view!.learning, picked.idea.id)} size={20} />
+          <Mark standing={standingFor(view.learning, picked.idea.id)} size={20} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-body font-semibold">{picked.idea.title}</p>
             <p className="truncate text-tiny text-faint">
               {picked.area.title} ·{" "}
-              <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.idea.id).level] }}>
-                {standingWord(standingFor(view!.learning, picked.idea.id))}
+              <span style={{ color: STANDING_COLOUR[standingFor(view.learning, picked.idea.id).level] }}>
+                {standingWord(standingFor(view.learning, picked.idea.id))}
               </span>
-              {progressWords(view!.learning, picked.idea.id).map((w) => (
+              {progressWords(view.learning, picked.idea.id).map((w) => (
                 <span key={w}> · {w}</span>
               ))}
-              {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && (
+              {view.learning.ideas.get(picked.idea.id)?.worthRevisiting && (
                 <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>
               )}
             </p>
@@ -252,7 +260,8 @@ function SpaceBody({
               {title}
             </p>
           )}
-          {/* The subtitle, and beside it the big picture once the Space has one (it may be cut short; the link never is). */}
+          {/* The subtitle, and beside it the big picture once the Space has one (it may be cut short;
+             the link never is). */}
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-faint">
             {view && next && (
               <p className="flex min-w-0 items-center gap-1.5 truncate">
@@ -320,8 +329,8 @@ function SpaceBody({
             <AreasList
               view={view}
               focus={route?.area ?? null}
-              selected={(route?.idea as string | undefined) ?? null}
-              onIdea={(idea) => ws.navigation.go({ page: "idea", space: id, idea: idea as IdeaId })}
+              selected={route?.idea ?? null}
+              onIdea={(idea) => ws.navigation.go({ page: "idea", space: id, idea })}
             />
           )}
           <section className="flex flex-col gap-2.5">
@@ -350,7 +359,10 @@ function SpaceBody({
   );
 }
 
-/** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar; the camera the graph was last left with, read as it opens. */
+/**
+ * The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar; the camera the
+ * graph was last left with, read as it opens.
+ */
 function GraphView({
   id,
   title,
@@ -409,7 +421,10 @@ function GraphView({
   );
 }
 
-/** A Space with no areas while the model sketches them: the steps and the areas as they arrive, Cancel under; or, if it failed, why, with the two ways on. (The invitation itself, "Draft its areas", is in the head.) */
+/**
+ * A Space with no areas while the model sketches them: the steps and the areas as they arrive, Cancel under; or, if it
+ * failed, why, with the two ways on. (The invitation itself, "Draft its areas", is in the head.)
+ */
 function DraftAreas({ id }: { id: SpaceId }) {
   const ws = useWorkspace();
   const job = useWork((w) => w.areaDrafts[id]);
@@ -453,7 +468,10 @@ function DraftAreas({ id }: { id: SpaceId }) {
         {job.areas.length > 0 && (
           <ul
             aria-label="Areas so far"
-            className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line bg-recessed px-4 py-3 text-small shadow-well"
+            className={cx(
+              "grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line",
+              "bg-recessed px-4 py-3 text-small shadow-well",
+            )}
           >
             {job.areas.map((a) => (
               <li key={a.key} className="flex items-center gap-2">
@@ -508,9 +526,11 @@ function Continue({
   view: NonNullable<ReturnType<typeof useSpaceView>>;
   onOpen(idea: IdeaId): void;
 }) {
-  const ideas = view.learning.inProgress
-    .map((id) => ({ id, idea: ideaIn(view.state, id), lesson: view.learning.ideas.get(id)?.lesson }))
-    .filter((x) => x.idea && x.lesson);
+  const ideas = view.learning.inProgress.flatMap((id) => {
+    const idea = ideaIn(view.state, id);
+    const lesson = view.learning.ideas.get(id)?.lesson;
+    return idea && lesson ? [{ id, idea, lesson }] : [];
+  });
   if (ideas.length === 0) return null;
   return (
     <section aria-label="Continue" data-testid="continue" className="flex flex-col gap-2.5">
@@ -523,8 +543,8 @@ function Continue({
               onClick={() => onOpen(id)}
               className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover"
             >
-              <span className="min-w-0 flex-1 truncate text-body">{idea!.title}</span>
-              <span className="shrink-0 text-tiny text-faint">{cardsLeft(lesson!)}</span>
+              <span className="min-w-0 flex-1 truncate text-body">{idea.title}</span>
+              <span className="shrink-0 text-tiny text-faint">{cardsLeft(lesson)}</span>
             </button>
           </li>
         ))}

@@ -3,13 +3,17 @@
  * the learner writes what the words made them think.
  *
  * Hides when it saves: as it is typed (after the notes' pause, `SAVE_AFTER_MS`), when the focus leaves it, and when it
- * closes; "Saved" shows only once the words in the box were written, and a save that failed says so and is tried again at
+ * closes; "Saved" shows only once the words in the box were written, and a save that failed says so and is tried again
+ * at
  * the next of those. The words themselves are the session's (`note`, from `Study.marginNote`), not the box's: a box put
  * away before they were written leaves them there, and the next box on that highlight opens with them. Escape closes it
- * and asks for the focus to go back to the highlight; a press elsewhere closes it by the caller's doing (it unmounts, and
- * saves as it goes). It holds no more than a note keeps (`MAX_MARGIN_NOTE`), so the words it says are saved are the words
+ * and asks for the focus to go back to the highlight; a press elsewhere closes it by the caller's doing (it unmounts,
+ * and
+ * saves as it goes). It holds no more than a note keeps (`MAX_MARGIN_NOTE`), so the words it says are saved are the
+ * words
  * written.
  */
+import { cx } from "../../components/cx";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { MAX_MARGIN_NOTE, type MarginNote } from "../../../core";
 import { SAVE_AFTER_MS } from "../../notes/NoteView";
@@ -70,7 +74,11 @@ export function NoteBeside({
             onClose(true);
           }
         }}
-        className="w-full resize-none rounded-control border border-line bg-card p-2 text-body text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-ring"
+        className={cx(
+          "w-full resize-none rounded-control border border-line bg-card p-2",
+          "text-body text-ink placeholder:text-faint focus-visible:outline-2",
+          "focus-visible:outline-ring",
+        )}
       />
       <p data-testid="note-beside-status" className="flex justify-between px-0.5 text-small text-faint">
         <span className={state === "failed" ? "text-danger" : undefined}>

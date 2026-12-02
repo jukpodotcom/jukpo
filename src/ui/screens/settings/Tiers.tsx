@@ -124,7 +124,8 @@ function TierSelect({
         <DropdownMenu.Trigger asChild>
           <SelectButton aria-label={`${label} model`}>{tierSummary(statuses, tiers, tier)}</SelectButton>
         </DropdownMenu.Trigger>
-        {/* The menu hangs from the button's left edge and its submenu opens to the right of the menu, so neither covers the button. */}
+        {/* The menu hangs from the button's left edge and its submenu opens to the right of the menu,
+           so neither covers the button. */}
         <DropdownMenu.Content align="start">
           <DropdownMenu.RadioGroup
             value={currentKey}

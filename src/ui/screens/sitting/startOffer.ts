@@ -29,7 +29,10 @@ export interface StartOffer {
   readonly sentence: string;
   /** The recommended way in: `both` only when it is a lesson and review together, else the one intent there is. */
   readonly primary: { readonly intent: Intent; readonly label: string };
-  /** Quiet single-part ways in, in the order they are drawn; none when the primary is already a single part and nothing else is left. */
+  /**
+   * Quiet single-part ways in, in the order they are drawn; none when the primary is already a single part and nothing
+   * else is left.
+   */
   readonly others: readonly { readonly intent: Intent; readonly label: string }[];
 }
 

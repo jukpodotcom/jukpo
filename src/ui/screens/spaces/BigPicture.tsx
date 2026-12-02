@@ -8,6 +8,7 @@
  * The text is read only while the dialog is open. Escape, the Close button or the scrim close it,
  * and the focus goes back to the link.
  */
+import { cx } from "../../components/cx";
 import { useRef, useState } from "react";
 import type { SpaceId } from "../../../core";
 import { Dialog } from "../../components/Dialog";
@@ -24,7 +25,10 @@ export function BigPictureLink({ space, title }: { space: SpaceId; title: string
         type="button"
         data-testid="big-picture-link"
         onClick={() => setOpen(true)}
-        className="shrink-0 rounded-control text-faint underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+        className={cx(
+          "shrink-0 rounded-control text-faint underline-offset-2 hover:text-ink",
+          "hover:underline focus-visible:outline-2 focus-visible:outline-focus",
+        )}
       >
         The big picture
       </button>

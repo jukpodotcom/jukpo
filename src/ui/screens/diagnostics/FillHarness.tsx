@@ -11,8 +11,8 @@ import { StepCard } from "../../components/StepCard";
 import { FillAsk } from "../../learn/FillAsk";
 import { kindOf } from "../../../core";
 
-const q = (n: string) => `q_${n.padStart(12, "0")}` as FillQuestion["id"];
-const k = (n: string) => `k_${n.padStart(12, "0")}` as FillQuestion["keyPoints"][number];
+const q = (n: string): FillQuestion["id"] => `q_${n.padStart(12, "0")}`;
+const k = (n: string): FillQuestion["keyPoints"][number] => `k_${n.padStart(12, "0")}`;
 const base = {
   keyPoints: [k("1")],
   type: "recall" as const,
@@ -25,7 +25,8 @@ export const FILL_SAMPLES: FillQuestion[] = [
     ...base,
     id: q("1"),
     prompt:
-      "On a hash ring, a key belongs to the [[1]] node clockwise from it, so adding a node moves only about [[2]] of the keys.",
+      "On a hash ring, a key belongs to the [[1]] node clockwise from it, so adding a node moves " +
+      "only about [[2]] of the keys.",
     gaps: [
       { kind: "text", accepted: ["next", "nearest"] },
       { kind: "text", accepted: ["1/N", "one in N"] },

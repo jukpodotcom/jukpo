@@ -3,6 +3,7 @@
  * Keep “…”", with Keep putting the learner's own name back (`work.keepName`) and × putting the line away. Shown only
  * while the name is still the tidied one: renamed by any other way, the line has nothing left to say.
  */
+import { cx } from "../../components/cx";
 import { X } from "lucide-react";
 import type { AreaId, IdeaId } from "../../../core";
 import { Button } from "../../components/Button";
@@ -23,7 +24,10 @@ export function TidiedNote({ id, title, className }: { id: AreaId | IdeaId; titl
         <button
           type="button"
           onClick={() => void ws.work.keepName(id)}
-          className="rounded-chip text-sage-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+          className={cx(
+            "rounded-chip text-sage-ink underline-offset-2 hover:underline",
+            "focus-visible:outline-2 focus-visible:outline-focus",
+          )}
         >
           {ADDING.tidied.keep(tidied.learner)}
         </button>

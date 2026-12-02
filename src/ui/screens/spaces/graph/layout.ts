@@ -91,7 +91,10 @@ interface Body extends SimulationNodeDatum {
   group: string;
 }
 
-/** `aspect` is how much wider than tall the picture will be shown (1: square): the groups are spread across that width, so a wide picture is filled and not a small cluster in its middle. */
+/**
+ * `aspect` is how much wider than tall the picture will be shown (1: square): the groups are spread across that width,
+ * so a wide picture is filled and not a small cluster in its middle.
+ */
 export function layoutGraph(
   groups: readonly LayoutGroup[],
   nodes: readonly LayoutNode[],
@@ -103,7 +106,8 @@ export function layoutGraph(
   const sortedGroups = [...groups].filter((g) => nodes.some((n) => n.group === g.id)).sort(byId);
   const bodies: Body[] = [...nodes].sort(byId).map((n) => ({ id: n.id, group: n.group }));
 
-  // Each group's centre starts on a ring, in id order, far enough apart that clusters do not begin on top of each other.
+  // Each group's centre starts on a ring, in id order, far enough apart that clusters do not begin on top of each
+  // other.
   const ring = Math.max(110, 58 * Math.sqrt(bodies.length));
   const centre = new Map(
     sortedGroups.map((g, i) => {

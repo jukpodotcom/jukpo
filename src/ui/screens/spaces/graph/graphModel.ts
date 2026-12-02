@@ -35,7 +35,10 @@ export interface GraphModel {
   readonly name: string;
   /** What it is laid out with, so the same graph always draws the same. */
   readonly seed: string;
-  /** `colour`: the CSS colour a group's marks are centred in and its name drawn in; null where the groups are not told apart by colour. */
+  /**
+   * `colour`: the CSS colour a group's marks are centred in and its name drawn in; null where the groups are not told
+   * apart by colour.
+   */
   readonly groups: readonly { id: string; title: string; colour: string | null }[];
   /** `text` is what a search looks in. */
   readonly nodes: readonly (LayoutNode & { title: string; text: string; standing: Standing })[];
@@ -62,7 +65,7 @@ function graphOf(
 ): GraphModel {
   const nodes = groups.flatMap((g) =>
     g.ideas.map(({ idea, words, standing }) => ({
-      id: idea.id as string,
+      id: idea.id,
       group: g.id,
       title: idea.title,
       text: `${idea.title} ${g.title} ${words}`,
@@ -85,7 +88,10 @@ function graphOf(
   };
 }
 
-/** A Space's graph. `colour`: the CSS colour every mark is centred in (the Space's, on its banner); none by default, its areas not being told apart by colour. */
+/**
+ * A Space's graph. `colour`: the CSS colour every mark is centred in (the Space's, on its banner); none by default, its
+ * areas not being told apart by colour.
+ */
 export function spaceGraph(
   { state, learning, bridges }: Pick<SpaceView, "state" | "learning" | "bridges">,
   colour: string | null = null,
@@ -102,7 +108,7 @@ export function spaceGraph(
     (ids) =>
       bridges
         .filter((b) => b.state !== "dismissed" && ids.has(b.mine))
-        .map((b) => ({ id: b.id as string, idea: b.mine as string, label: b.other.spaceTitle, state: b.state })),
+        .map((b) => ({ id: b.id, idea: b.mine, label: b.other.spaceTitle, state: b.state })),
     () => [],
   );
 }
@@ -129,8 +135,10 @@ export function homeGraph(home: Pick<HomeView, "spaces" | "bridges">): GraphMode
 }
 
 /**
- * What the layout depends on, as one string: the groups, the nodes with their groups, and the links. Equal for equal structure
- * whatever objects carry it, so a screen that reads the Space again (a bridge kept, a rename elsewhere) does not lay it out
+ * What the layout depends on, as one string: the groups, the nodes with their groups, and the links. Equal for equal
+ * structure
+ * whatever objects carry it, so a screen that reads the Space again (a bridge kept, a rename elsewhere) does not lay it
+ * out
  * again, and the camera the learner set is not thrown away.
  */
 export const signatureOf = (model: GraphModel): string =>
@@ -145,8 +153,10 @@ export const layoutOf = (model: GraphModel, aspect?: number): Layout =>
   layoutGraph(model.groups, model.nodes, model.links, model.seed, aspect);
 
 /**
- * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes nothing
- * a picture shows (a bridge kept, a rename, a key point, the window gaining the focus, Home's minute) gives the canvas the same
+ * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes
+ * nothing
+ * a picture shows (a bridge kept, a rename, a key point, the window gaining the focus, Home's minute) gives the canvas
+ * the same
  * layout, which it never refits.
  */
 export function useLayout(model: GraphModel, aspect?: number): Layout {
@@ -156,8 +166,10 @@ export function useLayout(model: GraphModel, aspect?: number): Layout {
 }
 
 /**
- * The ideas found by `query` (see the header) among those the filter keeps (`groups`: the groups chosen; none chosen keeps
- * all), so what is counted, highlighted and chosen by Enter is only ever what is shown. An empty query finds none (nothing
+ * The ideas found by `query` (see the header) among those the filter keeps (`groups`: the groups chosen; none chosen
+ * keeps
+ * all), so what is counted, highlighted and chosen by Enter is only ever what is shown. An empty query finds none
+ * (nothing
  * is being searched).
  */
 export function searchIdeas(model: GraphModel, query: string, groups: ReadonlySet<string>): Set<string> {
@@ -169,7 +181,10 @@ export function searchIdeas(model: GraphModel, query: string, groups: ReadonlySe
   );
 }
 
-/** The ideas not shown: with some groups chosen, those in the others; with a search, those that do not match. An empty choice and an empty search hide nothing. */
+/**
+ * The ideas not shown: with some groups chosen, those in the others; with a search, those that do not match. An empty
+ * choice and an empty search hide nothing.
+ */
 export function dimmedIdeas(
   model: GraphModel,
   groups: ReadonlySet<string>,
