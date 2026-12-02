@@ -1,11 +1,8 @@
 /**
- * The sidebar: logo and search, Home and All notes, the Spaces group with its folders and Spaces, and its foot
- * (Foot.tsx). The sidebar/ folder also holds its rows (Rows, Marker) and the Move to… picker (MoveDialog). The sort,
- * the folders and what a drop means are the core's (core/sidebar/); its width is dragged and remembered by the
- * workspace.
- *
- * Drag and drop is dnd-kit. This file only turns what was dropped on into the core's `DropTarget`; what a drop means is
- * `dropOnto` in the core.
+ * The sidebar: logo and search, Home and All notes, the Spaces group with its folders and Spaces, and its foot.
+ * The sort, the folders and what a drop means are the core's (core/sidebar/, `dropOnto`); its width is dragged and
+ * remembered by the workspace. Drag and drop is dnd-kit; this file only turns what was dropped on into the core's
+ * `DropTarget`.
  */
 import {
   DndContext,

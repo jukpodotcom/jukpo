@@ -1,9 +1,8 @@
 /**
  * All notes' search field: its id, and Ctrl+Shift+F's request for the cursor in it.
- *
- * The shell owns the key (`askSearch`, from whatever page is shown); the page meets the request (`searchVisit`) and the
- * field takes it (`searchMounted`). A request lasts no longer than the visit it was made for: met once, spent by a page
- * with no field to take it (`dropSearch`), and gone when the page is left, so a later visit never takes the focus.
+ * The shell owns the key (`askSearch`); the page meets the request (`searchVisit`) and the field takes it
+ * (`searchMounted`). A request lasts no longer than the visit it was made for: spent by a page with no field
+ * (`dropSearch`) and gone when the page is left, so a later visit never takes the focus.
  */
 
 export const SEARCH_ID = "all-notes-search";

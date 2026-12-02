@@ -1,10 +1,7 @@
 /**
- * What the note picker lists, in what groups and order, for a search: the Space notebook; the idea the page is about;
- * then every other idea of the Space under its area, with or without a note; then the notes of removed ideas. Pure, so
- * the picker's component only draws and moves.
- *
- * Callers may rely on: every row's key is one `Notebook.show` takes; a key is in one group only; an empty search lists
- * everything, and no group is ever empty.
+ * What the note picker lists, in what groups and order, for a search. Pure, so the picker's component only draws and
+ * moves. Callers may rely on: every row's key is one `Notebook.show` takes; a key is in one group only; an empty search
+ * lists everything, and no group is ever empty.
  */
 import { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, type CardView } from "../../core";
 

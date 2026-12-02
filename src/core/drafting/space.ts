@@ -1,13 +1,8 @@
 /**
- * Drafting a new Space: one line of what the learner wants to learn becomes a clean title and the areas of the subject,
- * core first, or (for a whole discipline) a question about which focused Space to start with.
- *
- * Hides the prompt, the reply's shape, how a reply still being written is previewed, and what makes a finished one
- * acceptable. A question is only a possible reply when the request says it may be asked.
- *
- * Callers may rely on: `readSpaceDraft` returns a whole draft (a title, one or more areas with distinct titles, and 6
- * to 10 distinct contexts for the question bank) or says why not. It repairs what cannot mislead and refuses what can.
- * The learner's words reach the model as data, never instructions.
+ * Drafting a new Space: one line of what the learner wants to learn becomes a clean title and the areas of the
+ * subject, or (for a whole discipline) a question about which focused Space to start with. Hides the prompt, the
+ * reply's shape and what makes a finished reply acceptable. Callers may rely on: `readSpaceDraft` returns a whole
+ * draft or says why not; it repairs what cannot mislead and refuses what can.
  */
 import { chosenHue, chosenIcon, type IconShortlist } from "../look/style";
 import { Refusal } from "../models/model-error";

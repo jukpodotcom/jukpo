@@ -1,11 +1,8 @@
 /**
- * A Space's notebook as the panel beside its pages shows it: the notes, which one is shown, what the learner has typed
- * that is not saved yet, and everything that can go wrong with saving. One session per Space, kept while the window
- * lives.
- *
- * Callers may rely on: a note is only written if it is still what was read, otherwise nothing is overwritten and the
- * card says "changed elsewhere"; a draft is never lost by a re-read and is backed up in the device folder until
- * written or dropped; saving is the caller's schedule (the core has no timers); no method throws.
+ * A Space's notebook as the panel shows it: the notes, which one is shown, the unsaved text, and everything that can
+ * go wrong with saving. One session per Space. Callers may rely on: a note is written only if it is still what was
+ * read, else the card says "changed elsewhere"; a draft is never lost by a re-read and is backed up in the device
+ * folder; saving is the caller's schedule; no method throws.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";

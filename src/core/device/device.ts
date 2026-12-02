@@ -1,12 +1,9 @@
 /**
- * This device's identity: the id its events are written under, and the check that no other device writes under it
- * (two would overwrite each other's log lines). Hides `device.json` and how a copy is noticed. Callers may rely on:
- * - `id` is stable across runs on one machine, and a new machine (a copied folder) makes a new id at start;
- * - an event under this id that this device did not write, or a `lastWritten` on disk ahead of its own, means a clone
- *   is writing as it: the next write makes a new id first, and events already written stay valid (the order is total);
- * - `wrote` keeps a record that has gone missing from being mistaken for a first run;
- * - `lastWritten` is saved before the line is appended, so `floor` is never behind anything this device wrote;
- * - a `device.json` that does not parse is copied to `damaged/`, never overwritten in place.
+ * This device's identity: the id its events are written under, and the check that no other device writes under it.
+ * Hides `device.json` and how a copy is noticed. Callers may rely on: `id` is stable on one machine; a cloned folder
+ * makes a new id before its next write, and events already written stay valid; `lastWritten` is saved before the line
+ * is appended, so `floor` is never behind what this device wrote; an unparseable `device.json` goes to `damaged/`,
+ * never overwritten.
  */
 import { isId, newId, type DeviceId, type EventId } from "../ids";
 import { isObject } from "../record/schema";

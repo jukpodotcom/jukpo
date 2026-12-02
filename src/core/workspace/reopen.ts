@@ -1,9 +1,8 @@
 /**
- * Where the window reopens, as pure functions over `window.json` (size, place and maximised or full-screen state; per
- * device, never synced). The page is not reopened: a restart starts on Home. Hides that a missing, torn or newer file
- * is "nothing remembered", that a window is only put where a screen can show it (else the system places it, and a size
- * is kept within the screen and above a floor), and that a platform that cannot place windows (Wayland) keeps size
- * and state but not position.
+ * Where the window reopens, as pure functions over `window.json` (size, place, maximised or full-screen state; per
+ * device, never synced). The page is not reopened. Hides that a missing, torn or newer file is "nothing remembered",
+ * that a window is only put where a screen can show it, and that a platform that cannot place windows (Wayland) keeps
+ * size but not position.
  */
 import { isObject } from "../record/schema";
 

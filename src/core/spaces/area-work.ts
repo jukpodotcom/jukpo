@@ -1,9 +1,7 @@
 /**
- * Opening areas: an area's ideas drafted and written, whether the learner opens it or has just added it.
- *
- * Hides: that a Space's areas open one at a time, so each sees the ideas the one before wrote; that the write happens
- * only if the area is still there and empty and no idea name is taken; and what follows a write (`areaWritten`,
- * proposed bridges).
+ * Opening areas: an area's ideas drafted and written, whether the learner opens it or has just added it. Hides that a
+ * Space's areas open one at a time, so each sees the ideas before it, and that the write happens only if the area is
+ * still there and empty and no idea name is taken.
  */
 import { SANE_IDEAS, type Drafting, type IdeaDraft } from "../drafting";
 import { line, sentence } from "../drafting/text";

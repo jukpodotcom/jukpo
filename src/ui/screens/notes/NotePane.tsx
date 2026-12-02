@@ -1,11 +1,6 @@
 /**
- * The note shown on All notes: a header, the 30-minute line as the panel draws it, the note in the panel's own editor
- * (NoteView), and the highlights from the lesson with Quote, under the note or in a margin column when the window is
- * wide (1280 px or more).
- *
- * A note whose recall is due is covered (core/notes/notes-cover.ts's `dueCover`) with one decision: Start the recall,
- * or Show notes, the learner's choice, which counts as reading (and today's answer is practice).
- *
+ * The note shown on All notes: a header, the note in the panel's own editor (NoteView), and the lesson's highlights.
+ * A note whose recall is due is covered (`dueCover`) with one decision: Start the recall, or Show notes.
  * What is only React's: telling the notebook which note is shown (one the learner opened counts as read; one the page
  * chose, or a covered one, does not until touched). Everything else is the notebook's or the workspace's.
  */

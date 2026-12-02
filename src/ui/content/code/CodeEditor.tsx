@@ -1,14 +1,8 @@
 /**
- * A code box: CodeMirror 6 with the language's highlighting, indentation and bracket closing, in the app's monospace
- * face. It is its own chunk (the notes editor's CodeMirror, and each language, load on first use), and holds nothing
- * the question needs: the code is `value`, every change is `onChange`.
- *
- * Tab indents, Shift+Tab takes an indent away, and the keyboard is never trapped: Esc then Tab moves on to the next
- * control (Esc then Shift+Tab, the one before). Ctrl/Cmd+Enter is the question's Submit.
- *
- * `value` changing from outside replaces the document without calling `onChange`. The code is never run, and never
- * shown as anything but text. More than `maxLength` characters is not taken: a paste is cut to the room left, never the
- * code already there (`keepWithin`).
+ * A code box: CodeMirror 6 with the language's highlighting and indentation, in its own chunk. The code is `value`,
+ * every change is `onChange`; a `value` changed from outside replaces the document without calling `onChange`.
+ * The keyboard is never trapped (Esc then Tab moves on), and Ctrl/Cmd+Enter is the question's Submit. The code is never
+ * run, and more than `maxLength` characters is not taken: a paste is cut to the room left (`keepWithin`).
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab } from "@codemirror/commands";

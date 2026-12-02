@@ -1,11 +1,9 @@
 /**
- * The port's `RecordFiles` and `DeviceFiles` over node:fs, each rooted at one folder. Next to it: where the folders are
- * and how the record is moved (places.ts), and the device folder's settings.json (settings.ts).
- *
- * Hides absolute paths, symlinks, atomic replacement and the check behind a conditional write. Callers may rely on: a
- * path names the file it spells (`..`, absolute paths and links below the root are refused and nothing outside the root
- * is touched); failures carry a code and the caller's relative path, never an absolute one; `appendText` leaves at most
- * a torn last line; other writes are atomic and never show half a file; the record's one removal is `eraseSpace`.
+ * The port's `RecordFiles` and `DeviceFiles` over node:fs, each rooted at one folder (places.ts and settings.ts are
+ * beside it). Hides absolute paths, symlinks, atomic replacement and the check behind a conditional write. Callers may
+ * rely on: a path names the file it spells (`..`, absolute paths and links below the root are refused); failures carry
+ * a code and the relative path; `appendText` leaves at most a torn last line; other writes are atomic; the only removal
+ * is `eraseSpace`.
  */
 import { link, mkdir, open, readdir, readFile, lstat, rename, rm, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";

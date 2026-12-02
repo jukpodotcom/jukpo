@@ -1,10 +1,8 @@
 /**
- * The grader: gets the model's reading of typed answers and writes it to the record as `grade` events. It is work the
- * learner is owed, so it runs whatever Prepare ahead says.
- *
- * There is no queue to lose: an answer is waiting exactly when the record holds a typed answer of this device that no
- * model has graded. Nothing here throws: a failure writes nothing, shows in `state().failed`, and is retried by the
- * next trigger. A reply is validated whole (grading/grade.ts) before anything is written.
+ * The grader: gets the model's reading of typed answers and writes `grade` events; work the learner is owed, so it runs
+ * whatever Prepare ahead says. There is no queue: an answer waits exactly when the record holds a typed answer of this
+ * device no model has graded. Nothing throws: a failure writes nothing, shows in `state().failed` and is retried. A
+ * reply is validated whole (grading/grade.ts) before anything is written.
  */
 import type { EventId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Hash } from "../record/sha256";

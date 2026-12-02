@@ -1,10 +1,8 @@
 /**
- * The "card" step: one card of the lesson, topped (the first card) by a hook or worked example, then its checks (none
- * to two) asked in order under it, the first guess pinned above, and Next always in the foot: live once the check on
- * screen is answered, at once with none. An answered check carries no reports: the session reports on the check being
- * asked. A card of a lesson still being written shows its text plainly (it has no id yet, so no highlights or reports).
- * A card read while it was written, with no check then, comes back as the check it owes. Where Next goes is the core's
- * (`more`, then `then`).
+ * The "card" step: one card of the lesson, topped by a hook or worked example, then its checks asked in order under it,
+ * and Next always in the foot (live once the check on screen is answered). Where Next goes is the core's (`more`, then
+ * `then`). A card of a lesson still being written shows its text plainly (no id yet, so no highlights or reports); a
+ * card read while it was written, with no check then, comes back as the check it owes.
  */
 import type { IdeaSession, IdeaView } from "../../../../core";
 import { useWorkspace } from "../../../app/workspace";

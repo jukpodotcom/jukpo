@@ -1,11 +1,8 @@
 /**
- * Writing an idea's lesson: the prompt, the shape of the reply, and every check a finished reply must pass before
- * anything of it is kept.
- *
- * Hides how a lesson opens for each kind of idea and the labels the prompt uses with their mapping back to ids. A reply
- * is accepted whole or refused with a sentence for the learner. Callers may rely on: `readLesson` never throws and
- * returns the lesson with key points as ids (as `Space.setTeaching` takes them) or a `Refusal`; `lessonRedo` is null
- * unless the refusal is only one of form.
+ * Writing an idea's lesson: the prompt, the reply's shape and every check a reply must pass before anything is kept.
+ * Hides how a lesson opens for each kind of idea and the labels mapped back to ids. A reply is accepted whole or
+ * refused with a sentence. Callers may rely on: `readLesson` never throws; `lessonRedo` is null unless the refusal is
+ * only one of form.
  */
 import { cleanNote } from "../record/note";
 import { isMarkerLine } from "../content/content";

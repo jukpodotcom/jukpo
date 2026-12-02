@@ -1,12 +1,8 @@
 /**
- * Moving the window: every change of `snapshot().route` the learner makes, and the sessions a page is (an idea's page
- * is its study session, a sitting's page its sitting, and leaving a page ends its session). Hides:
- * - where the learner was in each Space (places.ts): going into a Space returns there if the idea is still in it;
- * - the move count: a move that waits (a Space read first, a sitting begun) lands only if the learner has not moved
- *   since, so a later move always wins, and the window stays where it is meanwhile;
- * - that every move unfolds the shown Space's folder and ends renaming in place.
- * No method throws; the route is published before `moved` runs, and `moved` runs for every route change, `recovered`
- * (sync moving the route off a gone Space) included.
+ * Moving the window: every change of `snapshot().route`, and the sessions a page is (an idea's page is its study
+ * session; leaving a page ends it). Hides where the learner was in each Space (places.ts) and the move count: a move
+ * that waits lands only if the learner has not moved since. Callers may rely on: no method throws; the route is
+ * published before `moved` runs, and `moved` runs for every route change.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import type { LearningRecord } from "../record/record";

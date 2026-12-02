@@ -1,10 +1,8 @@
 /**
- * The sitting's page (the route `{ page: "sitting" }`): the one step the sitting is at, drawn from `useSitting()`, and
- * for a question or a lesson card the idea session's own step (`useStudy()`), drawn by the same components as the idea
- * page, beside the plan rail. It decides nothing: Next, a report on a question and Stop go to the sitting, which
- * plans again or moves on; at "that's a full visit", Keep going and Finish are the learner's. The close is one card:
- * what stuck first, then what moved, what comes ready next, and why some answers were practice. It never shows a count
- * of what waits, a streak or red. The screens/sitting/ folder also holds Start (Learn, Review or Both).
+ * The sitting's page (route `{ page: "sitting" }`): the one step the sitting is at, drawn by the same components as the
+ * idea page, beside the plan rail. It decides nothing: Next, a report and Stop go to the sitting, which plans again or
+ * moves on. The close is one card: what stuck, what moved, what comes ready next, and why some answers were practice.
+ * It never shows a count of what waits, a streak or red.
  */
 import { useEffect } from "react";
 import type { Close, IdeaSession, SittingState } from "../../../core";

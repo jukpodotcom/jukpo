@@ -1,10 +1,9 @@
 /**
- * The page's selection and the learner's highlights, as the one toolbar by the selection needs them: where words may
- * be asked about or highlighted, what text they are, and which highlight a drawn mark is.
- *
- * A selection is askable only inside an element marked `askable()` and highlightable only within one text under
- * `highlightable(card)`, so every highlight can be drawn where it was made. Nothing here knows how Prose lays a text
- * out. Quoted words are shown again as a named CSS highlight, never a real selection.
+ * The page's selection and the learner's highlights, as the one toolbar by the selection needs them: where words may be
+ * asked about or highlighted, what text they are, and which highlight a drawn mark is.
+ * A selection is askable only inside an element marked `askable()` and highlightable only under `highlightable(card)`,
+ * so every highlight can be drawn where it was made. Quoted words are shown as a named CSS highlight, never a real
+ * selection.
  */
 
 import type { HighlightPlace } from "../../core";

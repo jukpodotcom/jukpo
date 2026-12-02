@@ -1,14 +1,8 @@
 /**
  * Any server speaking OpenAI's chat completions API (OpenAI, the Gemini API, OpenRouter, a local server), at an address
  * and with a key the learner gave. The one provider that is HTTP, not a CLI.
- *
- * Hides: the two requests (GET {base}/models, POST {base}/chat/completions streamed as server-sent events), the
- * Authorization header (no key, no header: a local server needs none), JSON mode, and how a failing server explains
- * itself. The key and address are read per call, so a change applies to the next reply.
- *
- * Callers may rely on: a failure never contains the key, nor any part of it (it says "<key>"); a 401 or 403 is
- * NEEDS_SETUP. Every failure leaves through `leaving`, and a `Fault` made here holds the outside's words whole, so the
- * key is hidden before they are cut to an excerpt (a cut first could leave the key's start).
+ * Hides the two requests, the Authorization header (no key, no header) and JSON mode; the key and address are read per
+ * call. Callers may rely on: a failure never contains the key, or any part of it; a 401 or 403 is NEEDS_SETUP.
  */
 import { isObject } from "../../core/record/schema";
 import { excerpt, Fault } from "./fault";

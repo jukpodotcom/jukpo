@@ -1,10 +1,8 @@
 /**
- * How long to wait before work that failed is tried again, keyed by what failed. The pause starts at `RETRY_FIRST_MS`,
- * doubles with each failure in a row and never passes an hour.
- *
- * A key that never failed, or was cleared, is ready. `saved` and `restore` round-trip the keys and their pauses (string
- * keys only); `restore` skips what it cannot read and never throws. `changed` is told after each change so a caller can
- * keep the saved form up to date.
+ * How long to wait before failed work is tried again, keyed by what failed: the pause starts at `RETRY_FIRST_MS`,
+ * doubles per failure in a row and never passes an hour. A key that never failed, or was cleared, is ready. `saved` and
+ * `restore` round-trip the keys (strings only), `restore` never throws, and `changed` tells a caller to refresh the
+ * saved form.
  */
 
 import { isObject } from "../record/schema";

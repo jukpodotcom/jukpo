@@ -1,12 +1,8 @@
 /**
- * What the models adapter keeps in the device folder, and nothing else: `settings.json` under its `models` key (which
- * providers are on, the OpenAI-compatible address, each tier's model), changed only through the file's one writer
- * (files/settings.ts), and `secrets.json` (the API key and the origin it was saved for, readable only by its owner,
- * written whole or not at all). Only the adapter reads the key; `hasKey` is all that leaves it.
- *
- * Hides: both formats and their repair (a hand-edited or older file yields defaults for what is wrong), the API
- * address's policy (`checkedBaseUrl`: https anywhere, plain http only to this computer), held on every path so no other
- * address is ever used, the serialisation of the key's changes, and that `OPENAI_API_KEY`, when set, is the key.
+ * What the models adapter keeps in the device folder: `settings.json` under its `models` key and `secrets.json` (the
+ * API key, readable only by its owner, written whole or not at all). Only the adapter reads the key; `hasKey` is all
+ * that leaves it. Hides both formats and their repair, `OPENAI_API_KEY` taking precedence when set, and the API
+ * address's policy (`checkedBaseUrl`: https anywhere, plain http only to this computer), held on every path.
  */
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";

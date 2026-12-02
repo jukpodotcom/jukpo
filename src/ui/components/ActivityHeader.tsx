@@ -1,10 +1,7 @@
 /**
- * The header of one learning activity: its title (h2 within the step) and an (i) that opens a short plain explanation
- * of why the activity is there. The words are in `ACTIVITIES`, so a caller names only the kind, and may add a `detail`.
- *
- * The header is where a step says how it stands, once: `status` (the verdict chip, after an answer) beside the title,
- * and `note` right under it. With no kind (a card's check, under the card that names the step), only the verdict and
- * the note are drawn.
+ * The header of one learning activity: its title and an (i) that opens a short plain explanation of why the activity is
+ * there (the words are in `ACTIVITIES`). It is where a step says how it stands, once: `status` beside the title and
+ * `note` under it. With no kind (a card's check), only the verdict and the note are drawn.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { Info } from "lucide-react";

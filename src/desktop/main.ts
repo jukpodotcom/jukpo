@@ -1,10 +1,7 @@
 /**
  * The desktop adapter's entry: Electron's main process, and the composition root. It opens the window, answers the
- * bridge's channels (bridge.ts, serve.ts) with file adapters rooted at the record and device folders, and locks the
- * window down.
- *
- * Trust: the renderer is untrusted. It may call only the bridge's methods, from the app's own page, with validated
- * arguments; it cannot navigate away, open windows, or hold any permission.
+ * bridge (bridge.ts, serve.ts) with file adapters rooted at the record and device folders, and locks the window down.
+ * The renderer is untrusted: it may call only the bridge's methods, from the app's own page, with validated arguments.
  */
 import { app, BrowserWindow, clipboard, dialog, session, shell, type OpenDialogOptions } from "electron";
 import { join } from "node:path";
@@ -49,11 +46,6 @@ const server = createServer(isOwnPage);
 
 let models: ModelsAdapter | null = null;
 
-/**
- * The renderer reaches only the core's `DEVICE_VISIBLE` names in the device folder: not Chromium's files, the adapter's
- * secrets, or settings.json, so it cannot redirect the record.
- */
-
 /** Returns the device folder, where the window finds the learner's choice of frame before it is made. */
 async function registerPort(): Promise<string> {
   const places = await preparePlaces({
@@ -67,6 +59,8 @@ async function registerPort(): Promise<string> {
   const record = places.problem
     ? refusingRecordFiles(places.problem.code, places.problem.message)
     : createRecordFiles(places.record);
+  // The renderer reaches only `DEVICE_VISIBLE` names, never the adapter's secrets or settings.json,
+  // so it cannot redirect the record.
   const device = createDeviceFiles(places.device, { visible: DEVICE_VISIBLE });
   server.serve("record", { calls: record });
   server.serve("device", { calls: device });

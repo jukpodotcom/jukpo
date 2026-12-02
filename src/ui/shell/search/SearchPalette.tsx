@@ -1,9 +1,8 @@
 /**
- * Search (Ctrl/Cmd+K and the sidebar's button): a 720 px palette over the window. What is findable, how it ranks and
- * how a line is drawn are the core's (search.ts); this draws the results, walks them with Up and Down, and Enter opens.
- * The field is a combobox over the list: it keeps the focus and names the active result with `aria-activedescendant`.
- * The pointer makes a result active only when it moves: a list that opens, grows or scrolls under a resting pointer
- * (Chromium tells that as a move of zero) leaves the keyboard's choice alone.
+ * Search (Ctrl/Cmd+K and the sidebar's button): a palette over the window. What is findable, how it ranks and how a
+ * line is drawn are the core's (search.ts); this draws the results and walks them. The field is a combobox that keeps
+ * the focus. The pointer makes a result active only when it moves: a list that opens, grows or scrolls under a resting
+ * pointer (Chromium tells that as a move of zero) leaves the keyboard's choice alone.
  */
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";

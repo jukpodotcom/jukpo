@@ -1,10 +1,8 @@
 /**
  * The practice round of the idea on screen, for as long as its session lasts: the questions asked and their order, the
- * answers given (whose misses in a row practice.ts judges), and the one top-up a round asks for.
- *
- * An answer not known yet (the model still to read it) is neither right nor a miss until its grade lands, and then
- * counts once, in the place it was given. Practice pressed again begins the answers and the top-up again, but keeps
- * what was asked and what is still to be graded.
+ * answers given and the one top-up a round asks for. An answer the model is yet to read is neither right nor a miss
+ * until its grade lands, then counts once in its place. Practice pressed again restarts answers and top-up, keeping
+ * what was asked and what is to be graded.
  */
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { Rules } from "../learning/rules";

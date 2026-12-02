@@ -1,10 +1,8 @@
 /**
- * Taps: checking a tap question's answer against its key, the feedback a wrong answer earns, and the order its options
- * are shown in. Hides what "right" means for each of the six shapes, so no caller compares ids itself.
- *
- * Callers may rely on: `checkTap` never throws (an empty, repeated or unknown option is simply wrong, with no part
- * credit); a tap is graded whole by code (`tapGrade`); `layoutTap` uses only the random port, so a seeded port repeats
- * it, and an `order` question is never shown solved.
+ * Taps: checking a tap question's answer against its key, the feedback a wrong answer earns and the order options are
+ * shown in. Hides what "right" means for each shape. Callers may rely on: `checkTap` never throws (an empty, repeated
+ * or unknown option is simply wrong, no part credit); a tap is graded whole (`tapGrade`); `layoutTap` uses only the
+ * random port and never shows an `order` question solved.
  */
 import type { OptionId } from "../ids";
 import type { RandomPort } from "../port";

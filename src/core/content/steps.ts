@@ -1,10 +1,7 @@
 /**
- * Puts badly set-out model text right: `listed` puts inline "lead-in: 1. a 2. b" steps and bullets on their own lines,
- * and `grouped` joins runs of one-sentence paragraphs. Both are applied when lesson text is drawn, so lessons already
- * kept read right too, and both are safe to apply twice.
- *
- * Only clear cases change: numbers must start at 1 and ascend by one, so "2.5 litres" is prose, and code, `code` spans
- * and $maths$ are never touched. Anything unsure is never joined or split.
+ * Puts badly set-out model text right: `listed` puts inline "lead-in: 1. a 2. b" steps on their own lines, and
+ * `grouped` joins runs of one-sentence paragraphs. Applied when text is drawn (so kept lessons read right too) and safe
+ * twice. Only clear cases change: numbers must start at 1 and ascend by one; code and maths are never touched.
  */
 
 import { pieces } from "./rich";

@@ -1,11 +1,8 @@
 /**
- * The one store the window draws, and the objects the window calls on it. The core is the source of truth and the UI
- * keeps no copy: an intent changes the record or the device folder through the port, the workspace publishes a new
- * snapshot, and the UI draws it.
- *
- * Hides how its parts are wired, that the record may not open (the sidebar and Settings still work), and what follows
- * from each reading of the record. No method throws: a failure is `snapshot().notice`. A selected Space that is deleted
- * or taken away by sync is replaced by Home.
+ * The one store the window draws, and the objects it calls on it. The core is the source of truth: an intent changes
+ * the record or device folder through the port, the workspace publishes a new snapshot, and the UI draws it. Hides how
+ * its parts are wired and that the record may not open (the sidebar and Settings still work). No method throws: a
+ * failure is `snapshot().notice`.
  */
 import { createDrafting } from "../drafting";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";

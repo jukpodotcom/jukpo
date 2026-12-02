@@ -1,13 +1,8 @@
 /**
- * Drafting a split: asking a model how to divide an idea's key points, an area's ideas or a Space's areas, and getting
- * back a plan the learner can read before they say yes.
- *
- * Hides the three prompts, the replies' shapes, and that the model never sees an id: things are labelled P1, I1, A1 and
- * the plan names them by place, which the caller (spaces/splits.ts) maps to ids.
- *
- * Callers may rely on: a plan places every point, idea or area of the input exactly once, in 2 or 3 ideas, or 2 or more
- * areas or Spaces, each part with a title and at least one item. Anything else is refused whole, with a sentence safe
- * to show; nothing is repaired by guessing. Nothing here writes the record.
+ * Drafting a split: asking a model how to divide an idea's key points, an area's ideas or a Space's areas, as a plan
+ * the learner reads before saying yes. Hides the prompts and that the model never sees an id: things are labelled P1,
+ * I1, A1 and the caller (spaces/splits.ts) maps them to ids. Callers may rely on: a plan places every item exactly
+ * once, or is refused whole; nothing here writes the record.
  */
 import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";

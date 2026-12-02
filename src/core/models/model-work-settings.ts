@@ -1,12 +1,7 @@
 /**
- * How much model work this device runs: how many calls at once (`callsAtOnce`, 2 to 6) and whether Jukpo prepares
- * ahead (`prepareAhead`). Kept beside the rules in the device folder's rules file; model-work.ts reads it.
- *
- * Hides: what a well-formed setting is, that reading never fails (a missing, torn or out-of-range field is the
- * default), and that Prepare ahead is stored under the key `background` (its earlier name; the rules file's own
- * `prepareAhead` means something else).
- *
- * Callers may rely on: `parseWorkSettings` always answers with settings `isWorkSettings` accepts, and
+ * How much model work this device runs: calls at once (`callsAtOnce`, 2 to 6) and whether Jukpo prepares ahead, kept
+ * in the device folder's rules file. Hides that Prepare ahead is stored under the key `background` (its earlier name;
+ * the rules file's own `prepareAhead` means something else). Callers may rely on: parsing never fails, and
  * `mergeWorkSettings` keeps every other key the file holds.
  */
 import { isObject } from "../record/schema";

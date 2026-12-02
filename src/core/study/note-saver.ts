@@ -1,9 +1,7 @@
 /**
- * The words of one highlight's note box and whether they are saved; the box calls `flush` on its pause, on blur and
- * on close.
- *
- * "saved" means a save of exactly the words in the box succeeded. A failed or thrown save leaves them unsaved, and the
- * next `flush` tries again. Saves run one at a time, in order, so a slow one cannot land after a newer one.
+ * The words of one highlight's note box and whether they are saved; the box calls `flush` on pause, blur and close.
+ * "Saved" means a save of exactly the words in the box succeeded; a failed save leaves them unsaved for the next
+ * `flush`. Saves run one at a time, in order, so a slow one cannot land after a newer one.
  */
 export type SaveState = "saved" | "pending" | "failed";
 

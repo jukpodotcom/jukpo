@@ -1,11 +1,8 @@
 /**
- * The lesson walk, drawn: each press reading.ts says is taken, put on screen through the lesson kept or the one being
- * written, with what it counts for written to the record.
- *
- * A card shown is a card read. A lesson still being written is drawn as drafts, and once kept is settled against where
- * the learner is, never pulling them back. A write of where the learner is never stops the walk; its failure is the
- * page's error, said once the step is drawn. Nothing here throws to the page, and work for an idea no longer open
- * (`live(g)`) changes nothing. `settled()` resolves once a settling under way has put the kept lesson on screen.
+ * The lesson walk, drawn: each press reading.ts says is taken, put on screen, with what it counts for written to the
+ * record. A card shown is a card read; a failed write of where the learner is becomes the page's error once the step is
+ * drawn. Nothing throws to the page, and work for an idea no longer open (`live(g)`) changes nothing. `settled()`
+ * resolves once a settling under way has put the kept lesson on screen.
  */
 import { readGuess, writeGuess } from "../grading";
 import type { CardId, KeyPointId, QuestionId } from "../ids";

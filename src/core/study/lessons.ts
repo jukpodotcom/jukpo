@@ -1,11 +1,7 @@
 /**
- * The lesson cache: which ideas have a lesson and a question bank, and when the work that writes them runs. The work
- * itself lives in writing.ts, upkeep.ts and check.ts; this decides when each runs and for whom, and keeps one
- * `lessonState(idea)` per idea for the screens to draw.
- *
- * Callers may rely on: an idea's lesson is written once however often it is asked for; learner-asked work finishes
- * wherever they go; no method throws (a failure is the idea's `error`); `stop` is safe at any moment and nothing is
- * written after it.
+ * The lesson cache: which ideas have a lesson and a bank, and when the work that writes them runs, for whom. Callers
+ * may rely on: an idea's lesson is written once however often asked; learner-asked work finishes wherever they go; no
+ * method throws (a failure is the idea's `error`); `stop` is safe at any moment and nothing is written after it.
  */
 import { isId, type IdeaId, type SpaceId } from "../ids";
 import { NEAR, type Demand } from "../models/models";

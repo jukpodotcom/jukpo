@@ -1,9 +1,7 @@
 /**
- * Highlights and their margin notes, made on the card on screen.
- *
- * A highlight is written to the Space it was made in, whatever is open by the time it is written. A margin note's words
- * are the session's, not the box's: words a box could not save stay here for the next box on that highlight, and
- * `saveMargins` (the window going) tries every one again. A box whose words are all written is forgotten once put away.
+ * Highlights and their margin notes, made on the card on screen. A highlight is written to the Space it was made in,
+ * whatever is open by then. A margin note's words are the session's, not the box's: unsaved words stay for the next box
+ * on that highlight, and `saveMargins` (the window going) retries every one.
  */
 import type { CardId, EventId, SpaceId } from "../ids";
 import { ideaIn } from "../record/replay";

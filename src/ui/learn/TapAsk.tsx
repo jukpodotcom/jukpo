@@ -1,11 +1,8 @@
 /**
- * A tap question as the parts of a step card, before and after the answer: the head (the activity's title and, once
- * answered, its verdict, with the host's practice note), the question with its options (which carry their own marks
- * once answered) and the "Mostly guessing" tick, and the foot (Submit while asking, then the host's way on).
- *
- * A single choice that asks no reason is answered by the pick itself: no Submit, and the way on is in the foot from the
- * start, not live until the pick, so it never moves. It only presents: the answer so far, the result and every
- * handler are the host's. Nothing is said twice: the verdict is in the head, the right answer on the options.
+ * A tap question as the parts of a step card, before and after the answer: head, the question with its options and the
+ * "Mostly guessing" tick, and the foot. It only presents: the answer so far, the result and every handler are the
+ * host's. A single choice that asks no reason is answered by the pick itself, with the way on in the foot from the
+ * start so it never moves. Nothing is said twice: the verdict is in the head, the right answer on the options.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import {

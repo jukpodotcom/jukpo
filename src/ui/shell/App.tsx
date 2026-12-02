@@ -1,11 +1,8 @@
 /**
- * The window: the sidebar and the main area. The shell/ folder is what stays around every page: its own top bar
- * (WindowBar), the sidebar (sidebar/), the activity pill and usage (status/), the search palette (search/) and the
- * notice that a changed task keeps failing (CustomFailingNotice).
- *
- * It starts the workspace, applies the appearance to the document, and listens for Ctrl/Cmd+K (search) and
- * Ctrl/Cmd+Shift+F (All notes' search). Appearance reaches the page as `data-theme` (System already resolved against
- * the operating system, which only the window knows), `data-text`, `data-width` and `data-motion` on <html>.
+ * The window: the sidebar and the main area; shell/ holds what stays around every page (WindowBar, sidebar/, status/,
+ * search/, CustomFailingNotice). It starts the workspace, applies the appearance to the document, and listens for
+ * Ctrl/Cmd+K and Ctrl/Cmd+Shift+F. Appearance reaches the page as `data-theme` (System already resolved, which only the
+ * window can do), `data-text`, `data-width` and `data-motion` on <html>.
  */
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";

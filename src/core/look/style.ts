@@ -1,13 +1,8 @@
 /**
- * How a Space looks, as the strings the record stores: its icon and colour, and the search of the icons.
- *
- * Hides the catalogue (every Lucide icon: `icon-catalog.ts`, generated), what a stored icon means (`"none"` is the
- * learner's choice of no icon; anything the catalogue lacks is no icon), and which hue a new Space gets (the hues are
- * the record's: record/colour.ts). What they look like is the UI's.
- *
- * Callers may rely on: `styleOf` always answers synchronously. Before `whenIconsLoaded()` resolves, an icon is any
- * stored name of a catalogue name's shape; after, only one in the catalogue. `searchIcons` is a pure ranking, and
- * `iconShortlist` waits for the catalogue.
+ * How a Space looks, as the strings the record stores: its icon and colour, and the search of the icons. Hides the
+ * catalogue (`icon-catalog.ts`, generated), that `"none"` is the learner's choice of no icon, and which hue a new Space
+ * gets. Callers may rely on: `styleOf` answers synchronously; before `whenIconsLoaded()` resolves an icon is any stored
+ * name of a catalogue name's shape, after it only one in the catalogue. `searchIcons` is pure; `iconShortlist` waits.
  */
 
 import type { RandomPort } from "../port";

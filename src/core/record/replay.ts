@@ -1,26 +1,8 @@
 /**
- * Replay: from a Space's events to the Space as the learner sees it. It is a pure function of the set of events
- * (`replay(events, space, rules)`), not of their order of arrival, which device replays them, or the wall clock, so two
- * devices holding the same events show the same Space. `view` is that Space; `whole` is what it holds whether shown or
- * not (an archived Space's content, which comes back when it is unarchived).
- *
- * It repairs the raw fold (fold.ts) into something always valid, as derived state that is never written:
- * - a thing placed in a retired parent follows the successor; one whose chain does not end at a live entity (or runs
- *   past 16 steps), or an idea whose area is gone or never arrived, ends in **Unsorted**, a derived area shown last;
- * - a key point whose idea is gone goes with it (its evidence stays in the log), and so do its must-haves and wrongs;
- * - siblings with one position order by id, and a builds-on that would close a cycle is ignored (the later loses);
- * - an idea is **frozen** while the lesson it shows was blamed, by a report or a failed independent check made while
- *   the named idea showed that lesson;
- * - an attempt's `counts` is its device's claim corrected per key point by learning/cold.ts, in the order of events,
- *   whichever device's answers arrive first, and a reported error cancels only that answer;
- * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or credited by a
- *   model without words they hold on `retireQuoteFails`, is out of its bank, as if retired;
- * - a lesson is shown by an opaque `LessonId` (lesson-id.ts), the same on every device; which idea's folder holds its
- *   file stays here, in `lessonHomes`.
- *
- * What a caller may rely on: every live idea is in a live area or Unsorted, every live area is in the Space, no key
- * point is in two ideas, every list is totally ordered, and nothing shown is uneditable. Replay repairs, never refuses.
- * Levels, readiness and the rest of the learning rules are derived from this evidence elsewhere.
+ * Replay: from a Space's events to the Space as the learner sees it, a pure function of the set of events (not of
+ * arrival order, device or clock) that repairs the raw fold (fold.ts) into derived state that is never written.
+ * Callers may rely on: every live idea is in a live area or Unsorted, no key point is in two ideas, every list is
+ * totally ordered, and nothing shown is uneditable; replay repairs, never refuses. The repairs: docs/decisions/0003.
  */
 import type {
   AreaId,

@@ -1,12 +1,8 @@
 /**
- * One streamed reply for a task, as the work that asks for it uses it: what the reply shows so far, its status while it
- * comes, and the value the task's checks read from it, with the model that wrote it.
- *
- * Hides: that pieces are gathered into the text so far, that a preview is told only when it changed, and that nothing
- * is told once the result has settled.
- *
- * Callers may rely on: `result` resolves with the value `read` accepted and `by`, or rejects with a `ModelError`;
- * `stop()` is safe at any moment.
+ * One streamed reply for a task: what the reply shows so far, its status while it comes, and the value the task's
+ * checks read from it, with the model that wrote it. Hides that a preview is told only when it changed and never once
+ * settled. Callers may rely on: `result` resolves with the value `read` accepted and `by`, or rejects with a
+ * `ModelError`; `stop()` is safe at any moment.
  */
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";

@@ -1,12 +1,8 @@
 /**
  * Where the learner's highlights fall in a piece of text, as pieces of its leaves (runs of plain text in reading
- * order), so each piece can be drawn marked and say which highlight it is.
- *
- * A quote is matched over the whole text with whitespace runs counted as one space, and may cross bold words, inline
- * code and block breaks; a leaf that is drawn rather than text (a formula) is `UNMATCHED`, which no quote matches
- * through. A quote is found once: at its place if it has one (`placeAt`: the appearance whose surroundings fit best),
- * else at its first appearance. Where two overlap, the shorter keeps the overlap, so each piece is one highlight's. A
- * highlight left with no piece is `missing`, so the caller shows it another way and it is never lost from sight.
+ * order). A quote is matched over the whole text with whitespace runs as one space; a drawn leaf (a formula) is
+ * `UNMATCHED`. It is found at its place if it has one (`placeAt`), else at its first appearance; where two overlap, the
+ * shorter keeps the overlap. A highlight left with no piece is `missing`, so it is never lost from sight.
  */
 
 import type { HighlightPlace } from "../../../core";

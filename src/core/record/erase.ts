@@ -1,12 +1,9 @@
 /**
- * Erasing a Space from the record's files: the one rule every files adapter applies (the desktop's, the test fake) and
- * the record asks first (`erasePlan`). The port's only way to remove anything is `eraseSpace(id)`: it takes an id,
- * never a path, and removes `spaces/<id>/` whole (marker, trade-offs: docs/decisions/0003-the-learning-record.md).
- *
- * Callers may rely on: the marker `erased/<id>.json` is written before any byte goes and is final, nothing writes
- * into a marked Space (`writeGuard`), and when in doubt (a newer Jukpo's files, a Space of the lineage still reading
- * these logs) nothing is erased. Against a renderer that is not the app's this guards the files, not the learner's
- * intent.
+ * Erasing a Space from the record's files: the one rule every files adapter applies and the record asks first
+ * (`erasePlan`). Callers may rely on: the marker `erased/<id>.json` is written before any byte goes and is final,
+ * nothing writes into a marked Space (`writeGuard`), and when in doubt nothing is erased. Against a renderer that is
+ * not the app's this guards the files, not the learner's intent. Trade-offs:
+ * docs/decisions/0003-the-learning-record.md.
  */
 import { Fold } from "./fold";
 import { bool } from "./schema";

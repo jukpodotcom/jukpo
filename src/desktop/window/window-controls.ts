@@ -1,10 +1,8 @@
 /**
- * The buttons of a window with no system frame (Linux, when the learner chose "Jukpo's own"): which frame the window
- * is made with, and the operations the app's own top bar may ask of it. window.ts decides who may call them and
- * bridge.ts what they take (nothing).
- *
- * Hides: that the frame is chosen once, before the window exists, and that `close` is the window's ordinary close, so
- * the save-before-close path (closing.ts) ends a window whoever asked.
+ * The buttons of a window with no system frame (Linux, when the learner chose "Jukpo's own"): which frame the window is
+ * made with, chosen once before the window exists, and the operations the top bar may ask of it. window.ts decides who
+ * may call them and bridge.ts what they take. `close` is the ordinary close, so the save-before-close path (closing.ts)
+ * runs.
  */
 import { parseAppearance, windowFrame } from "../../core/device/appearance";
 import type { Platform } from "../../core/port";

@@ -1,9 +1,8 @@
 /**
  * The notes as the window works with them: the panel, each Space's notebook, exporting, and the rule that an answer
- * counts only after the idea's material was read lately. Panel state is remembered on this device. Hides that what was
- * typed in a Space that sync took away is rescued into the record's folder and the learner told once, that an export
- * saves what was typed first and refuses to write files that would not hold it, and the rules' reading window. No
- * method throws; a failure is `snapshot().notice`.
+ * counts only after the idea's material was read lately. Hides that text typed in a Space sync took away is rescued
+ * into the record's folder, and that an export saves what was typed first. No method throws; a failure is
+ * `snapshot().notice`.
  */
 import type { EventId, IdeaId, SpaceId } from "../ids";
 import type { Rules } from "../learning/rules";

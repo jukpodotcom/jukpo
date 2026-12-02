@@ -1,11 +1,8 @@
 /**
  * Drafting bridges: the model chooses, from pairs of ideas in different Spaces that the core found likely
- * (shortlist.ts), which are really connected, with a sentence for each.
- *
- * Hides the prompt, the reply's shape, and that the model can only choose from what it was shown.
- *
- * Callers may rely on: `readBridgeDrafts` returns only offered pairs, once each, in the order offered, with a
- * non-empty sentence, at most four; it refuses only a reply with no JSON object. An empty list is a good answer.
+ * (shortlist.ts), which are really connected, with a sentence for each. Hides the prompt and the reply's shape.
+ * Callers may rely on: `readBridgeDrafts` returns only offered pairs, once each, with a non-empty sentence, at most
+ * four; an empty list is a good answer.
  */
 import { Refusal } from "../models/model-error";
 import type { SystemPrompt, TaskInfo } from "../models/tasks";

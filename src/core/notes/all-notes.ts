@@ -1,9 +1,8 @@
 /**
  * What the page that holds every note lists, and how: by Space, recent, and search. Pure: a function of each Space as
- * the workspace read it and its notebook's cards, the very notes the panel shows (drafts included), so the page and
- * the panel cannot disagree. Hides that a due note is notes-cover.ts's rule (asked once per row so every view agrees),
- * how a match is found and marked, and the day buckets' edges. A row's `key` is one `Notebook.show` takes, a row is
- * in one group only, and nothing here reads a file or the clock.
+ * the workspace read it and its notebook's cards, so the page and the panel cannot disagree. Hides how a match is
+ * found and the day buckets' edges. Callers may rely on: a row's `key` is one `Notebook.show` takes, and a row is in
+ * one group only.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import type { SpaceLearning } from "../learning";

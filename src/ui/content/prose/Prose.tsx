@@ -1,14 +1,8 @@
 /**
  * Model-written text as the page shows it: Markdown, maths and Mermaid diagrams; the one renderer for lessons,
- * questions, feedback, the tutor and the big picture.
- *
- * The text is parsed to a tree (`parse.ts`) and drawn by React, never as HTML, so a reply cannot put on the page
- * anything the learner did not see as text. Maths, highlighting and diagrams are chunks fetched when first needed; the
- * source shows meanwhile, and stays if drawing fails.
- *
- * Highlights (`marks`) are marked where they sit in running text (`spans.ts` finds them), not in code, maths or
- * diagrams; `missingMarks` says which the text cannot show, so the caller can show them another way. The leaves they
- * are placed in are the ones a selection's place is read from (`readingOrder`, `leafAt` in `content/selection.ts`).
+ * questions, feedback, the tutor and the big picture. The text is parsed to a tree (`parse.ts`) and drawn by React,
+ * never as HTML. Highlights (`marks`) are marked in running text only; `missingMarks` says which the text cannot show,
+ * so the caller can show them another way.
  */
 import { StickyNote } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";

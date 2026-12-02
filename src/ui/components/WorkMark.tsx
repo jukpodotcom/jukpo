@@ -1,13 +1,8 @@
 /**
- * The mark that says "the model is working on this": a 3 × 3 grid of small ink squares, and Shimmer, a label whose ink
- * sweeps across its words. Every wait draws the grid; only the one wait line the learner is reading (Waiting's `what`)
- * shimmers, so a screen never has more than one moving label.
- *
- * The motion is CSS only (`theme.css`), so Jukpo's own Reduce motion setting (`data-motion` on <html>) stops it;
- * nothing here reads the system's motion preference. Both are decoration: the grid is hidden from assistive tech, and
- * the caller's `role="status"` and words carry the meaning.
- *
- * Adapted from Beautiful UI's LoadingState and Shimmer (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
+ * The mark that says "the model is working on this": a 3 × 3 grid of ink squares, and Shimmer, a label whose ink sweeps
+ * across its words. Only the one wait line the learner is reading shimmers, so a screen never has two moving labels.
+ * The motion is CSS only, so Jukpo's own Reduce motion setting stops it; both are decoration, the caller's words carry
+ * it. Adapted from Beautiful UI's LoadingState and Shimmer (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
 import type { ReactNode } from "react";
 import { cx } from "./cx";

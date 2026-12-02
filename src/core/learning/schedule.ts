@@ -1,10 +1,8 @@
 /**
- * Schedule: when a key point comes back, and what gap a recall survived. Deterministic, no model call.
- *
- * Hides the gap table and how a point moves along it (`Track`). The gaps are minimums, never deadlines, and readiness
- * is only what the app suggests: an answer before it counts all the same (cold.ts). Callers may rely on: every
- * function is pure and returns a new Track, `advance` and `expose` are applied in the order of events, and a practice
- * answer moves nothing but the exposure.
+ * Schedule: when a key point comes back and what gap a recall survived. Deterministic, no model call. The gaps are
+ * minimums and readiness only what the app suggests: an earlier answer counts all the same (cold.ts). Callers may rely
+ * on: every function is pure and returns a new Track, `advance` and `expose` apply in the order of events, and a
+ * practice answer moves only the exposure.
  */
 import type { AttemptCounts, Mark } from "../types";
 import { succeeded } from "./evidence";

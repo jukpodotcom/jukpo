@@ -1,10 +1,8 @@
 /**
- * The activity grid: 52 weeks of square cells that fill the column's width, weekday names down the left and month names
- * along the top. One CSS grid holds labels and cells, so the weekday names stay level with their row at any width. The
- * cells are the core's `activityGrid`: `data-day` and `data-count` say what each one is.
- *
- * Given `onPick`, a day that had something is a button, reached by Tab in the order of the days, named for a screen
- * reader by the date and what happened. `picked` is the day shown alone, drawn with a ring and pressed.
+ * The activity grid: 52 weeks of square cells that fill the column's width, in one CSS grid so the weekday names stay
+ * level with their row at any width. The cells are the core's `activityGrid`.
+ * Given `onPick`, a day that had something is a button, reached by Tab in day order and named by its date and what
+ * happened; `picked` is the day shown alone.
  */
 import { cx } from "../../../components/cx";
 import { activityGrid, activityWords, type ActivityDay } from "../../../../core";

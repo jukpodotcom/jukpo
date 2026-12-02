@@ -1,10 +1,8 @@
 /**
- * One question on the idea page or in a sitting, as the parts of the host's step card: the question as the tap or typed
- * components draw it, what the answer earned, and the self-marking used only when no model can grade it now.
- *
- * Every rule is the core's, which hands in the stage and feedback; this keeps only the tap in progress and the ticks. A
- * host gives the head and, for the question being asked, its actions. Words may be asked about only once answered:
- * asking about an open question would answer it.
+ * One question on the idea page or in a sitting, as the parts of the host's step card: the question, what the answer
+ * earned, and the self-marking used only when no model can grade it now. Every rule is the core's; this keeps only the
+ * tap in progress and the ticks. Words may be asked about only once answered: asking about an open question would
+ * answer it.
  */
 import { useState, type ReactNode } from "react";
 import {

@@ -1,12 +1,8 @@
 /**
- * The window: this module makes it and wires to it what it does once made: its remembered size and place
- * (window-state), the frameless buttons (window-controls), saving before it closes (closing) and its right-click menu
- * (context-menu).
- *
- * Hides: how the window is made (locked down: context isolation, no Node, the sandbox), and the window's own sections
- * of the bridge (close hand-over, button operations, the menu's one), answered only for this window's own top frame and
- * removed when it is gone. Everything else, such as the page to load and who counts as the app's own page, is given by
- * main.ts.
+ * The window: makes it, locked down (context isolation, no Node, the sandbox), and wires to it its remembered place
+ * (window-state), buttons (window-controls), closing and right-click menu (context-menu).
+ * Its bridge sections are answered only for this window's own top frame and removed when it is gone; the page to load
+ * and who counts as the app's own page are given by main.ts.
  */
 import { app, BrowserWindow, Menu, screen } from "electron";
 import { ABOUT_SELECTION } from "../../core/tutor";

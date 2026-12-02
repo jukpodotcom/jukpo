@@ -1,10 +1,8 @@
 /**
- * How a learner left each Space's page, per Space: folded areas and the open graph's idea are kept on this device (in
- * notes-device.ts's file), while scroll and the graph's camera last only as long as the window.
- *
- * Hides that the second part stays in memory (a scroll or pan changes too often to write), that gone Spaces and areas
- * are forgotten rather than an error, and that a Space never seen reads as `FRESH`. A route that names an idea or area
- * wins over what is remembered here: `opening` says what the page puts back.
+ * How a learner left each Space's page: folded areas and the open graph's idea are kept on this device (in notes-
+ * device.ts's file), while scroll and the graph's camera last only as long as the window. Hides that gone Spaces and
+ * areas are forgotten, not an error. A route naming an idea or area wins over what is remembered: `opening` says what
+ * the page puts back.
  */
 import { isDefaultKept, type KeptView, type NotesDevice } from "../notes/notes-device";
 

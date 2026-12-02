@@ -1,8 +1,6 @@
 /**
- * Sort into groups: the items to sort, and two to four groups. Drag an item into a group (dnd-kit), or choose it (Enter
- * or Space) and then choose the group's heading; choose "Not sorted yet" to take it out, Escape to drop the choice.
- * Every control is a button, so Tab and Enter do all of it, and an item's name says where it is.
- *
+ * Sort into groups: items to sort and two to four groups. Drag an item into a group (dnd-kit), or choose it and then
+ * the group's heading; every control is a button, so Tab and Enter do all of it.
  * The sorting is `value` itself: a slot per item holding its group's id or null (`startingAnswer`); `answerOf(value)`
  * says when every item is placed. Only the item being held is the component's own state.
  */

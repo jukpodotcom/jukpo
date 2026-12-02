@@ -1,14 +1,8 @@
 /**
  * What History's page shows of the lines history.ts says: all, answers or changes, for every day or one, a number of
- * days at a time, and where the months begin.
- *
- * Lines read through several Spaces are put in one order (newest first, then by id, so two reads agree), and an event
- * read through two Spaces (the logs a split or merge shares) is shown once. A page is a number of days that had
- * something to show, never a number of lines, so a busy day is never cut in two, and a month heading falls where the
- * writer's calendar says, never this computer's.
- *
- * `timelineOf` is pure; its months are newest first and each holds at least one day; `more` is true exactly when
- * earlier days were left out; a picked day with nothing in it is an empty page, never an error.
+ * days at a time, and where the months begin. A page is a number of days with something to show, never a number of
+ * lines, and a month falls where the writer's calendar says. `timelineOf` is pure, lists newest first, shows an event
+ * read through two Spaces once, and gives a picked day with nothing in it as an empty page, never an error.
  */
 import type { HistoryDay, HistoryEntry } from "./history";
 import { groupByDay } from "./history";

@@ -1,10 +1,8 @@
 /**
- * The plan of a walk through an idea for the rail beside the step: which steps it has, which are done, which one the
- * learner is at, which lie ahead, and which can be looked at again. Pure; study.ts tells it each step put on screen.
- *
- * A dot says done, here or ahead, never right or wrong. A done step can be looked at again when what it showed is
- * still to hand; a step ahead cannot, except a written card. A round's questions and a lesson still being written end
- * in "…" (`more`), so no total is shown that is not real. `placeOf` gives the head's line as facts, never words.
+ * The plan of a walk through an idea for the rail beside the step: which steps are done, here or ahead, and which can
+ * be looked at again. Pure; study.ts tells it each step put on screen. A dot says done, here or ahead, never right or
+ * wrong; a round's questions and a lesson still being written end in "…" (`more`), so no total is shown that is not
+ * real.
  */
 import type { CardId, QuestionId } from "../ids";
 import { ASKED_WORDS, type AskedWord } from "../record/history";

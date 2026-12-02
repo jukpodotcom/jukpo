@@ -1,9 +1,6 @@
 /**
- * The record folder's summary: the first thing the UI asks the core, which
- * proves the shape (UI, core, port, adapter) end to end.
- *
- * Hides: how the summary is worked out. The UI shows `text` and may rely on
- * `entries` being sorted by name.
+ * The record folder's summary: the first thing the UI asks the core, which proves the shape (UI, core, port, adapter)
+ * end to end. The UI shows `text` and may rely on `entries` being sorted by name.
  */
 import type { DirEntry, Port } from "../port";
 

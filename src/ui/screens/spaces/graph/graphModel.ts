@@ -1,10 +1,8 @@
 /**
  * A Space's graph (`spaceGraph`) or all of Home's Spaces (`homeGraph`) as a picture draws it: groups, nodes, links, how
- * each idea stands and each group is coloured, plus which ideas a search finds and a group filter keeps. A search
- * looks in the idea's title, its group's title and its sentence or Space's title, matched by the core's `startsWords`.
- *
- * Callers may rely on the result being a pure function of the Spaces, their learning and bridges, so the layout built
- * from it is the same each time.
+ * each idea stands and each group is coloured, plus which ideas a search finds (by the core's `startsWords`) and a
+ * group filter keeps. Callers may rely on the result being a pure function of the Spaces, their learning and bridges,
+ * so the layout built from it is the same each time.
  */
 import { useMemo } from "react";
 import { startsWords, words, type HomeView, type IdeaView, type SpaceBridge, type SpaceView } from "../../../../core";

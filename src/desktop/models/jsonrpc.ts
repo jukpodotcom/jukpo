@@ -1,10 +1,8 @@
 /**
  * JSON-RPC 2.0 over a child's standard input and output, one message per line: the transport under Codex's app-server
  * and Antigravity's ACP agent. It knows no method: what a protocol's messages mean belongs to the protocol.
- *
- * Callers may rely on: `request` settles exactly once, with the result, an `RpcError`, the signal's reason if it
- * aborts, or the `gone` fault if the peer ends first; a request from the peer that nobody handles is answered "method
- * not found".
+ * Callers may rely on: `request` settles exactly once (result, `RpcError`, the signal's reason, or the `gone` fault);
+ * an unhandled request from the peer is answered "method not found".
  */
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";

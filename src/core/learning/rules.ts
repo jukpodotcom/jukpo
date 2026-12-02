@@ -1,12 +1,8 @@
 /**
- * The learning rules: every number the learning design states, in one place. A module that needs one reads it from the
- * `Rules` it is given and never writes it inline.
- *
- * Hides: that the learner's `rules.json` overrides the defaults one key at a time. `parseRules` never throws: text
- * that is not a JSON object changes nothing, and a key whose value is unusable keeps its default while the good keys
- * beside it still apply. Unknown keys are ignored.
- *
- * Callers may rely on: every field of a `Rules` is present and usable.
+ * The learning rules: every number the learning design states, in one place; modules read them from the `Rules` they
+ * are given. Hides that the learner's `rules.json` overrides defaults one key at a time: `parseRules` never throws, a
+ * bad key keeps its default and unknown keys are ignored. Callers may rely on: every field of a `Rules` is present and
+ * usable.
  */
 import { isObject } from "../record/schema";
 

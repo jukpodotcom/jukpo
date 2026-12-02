@@ -1,11 +1,8 @@
 /**
- * Answers: recording one answer with the device's claim of whether it counts, and reading back what a typed answer (or
- * a pick's reason) came to.
- *
- * The claim is not final: replay works out again every reason the record knows and keeps only the device's own, so two
- * devices cannot both be right about the same day. `answer` writes exactly one attempt event. `feedback` is the answer
- * as the record has it now, `pending` until a model has read it. `unmarked` finds a typed answer no model read and the
- * learner did not mark, so it is offered for marking and not stranded.
+ * Answers: recording one answer with the device's claim of whether it counts, and reading back what a typed answer came
+ * to. The claim is not final: replay works out again every reason the record knows and keeps only the device's own.
+ * `answer` writes exactly one attempt event; `feedback` is `pending` until a model has read it; `unmarked` finds a
+ * typed answer no one read or marked, so it is offered for marking.
  */
 import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";

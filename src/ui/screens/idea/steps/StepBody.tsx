@@ -1,12 +1,8 @@
 /**
- * Whatever step an idea's study session is at, below the idea's head (or a past step looked at again from the plan
- * rail, over it: `Looked`). Drawn the same on the idea page and in a sitting's lesson; the host gives the idea's title,
- * kind and highlights. Each step takes the session's intents itself (`useWorkspace`), and its ways out from the
- * session's host (`useWaysOut`, `Leave`): nothing about the host is handed down.
- *
- * It holds the one thing a step's own state cannot: the take being typed at an opener. The take is kept together with
- * what it was typed for (the session's idea and the opener's text), reads as empty when either has changed, and is
- * dropped once saved, so no host has to key or remount this to keep one idea's take out of the next idea's opener.
+ * Whatever step an idea's study session is at, below the idea's head (or a past step looked at again, over it:
+ * `Looked`). Drawn the same on the idea page and in a sitting; each step takes the session's intents itself
+ * (`useWorkspace`). It holds the take being typed at an opener, kept with what it was typed for and read as empty when
+ * either changes, so no host has to key or remount this to keep one idea's take out of the next.
  */
 import { useState } from "react";
 import type { IdeaKind, IdeaSession, IdeaView } from "../../../../core";

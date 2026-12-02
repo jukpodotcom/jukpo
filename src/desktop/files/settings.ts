@@ -1,10 +1,8 @@
 /**
  * The device folder's `settings.json`: the one module that reads and writes the whole file. Two owners keep a key each
- * in it (places.ts, the models' store), and each changes it only through `changeSettings`, so neither writes back a
- * copy it read before the other's change landed.
- *
- * Callers may rely on: `readSettings` gives the object or "damaged"; `changeSettings` applies `change` to the file as
- * it is once earlier changes landed and leaves a damaged file alone.
+ * in it (places.ts, the models' store), each changing it only through `changeSettings`, so neither writes back a stale
+ * copy. Callers may rely on: `readSettings` gives the object or "damaged"; `changeSettings` applies `change` to the
+ * file as it is once earlier changes landed and leaves a damaged file alone.
  */
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";

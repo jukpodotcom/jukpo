@@ -1,10 +1,8 @@
 /**
  * What the notes panel and All notes' note pane share around the one note they show: its life on screen
- * (`useShownNote`), the 30-minute rule's hint (`NoteHint`), the cover over a note that should not be read yet
- * (`NoteCover`, `COVERED`), and an export's "Exported to" line (`useExport`, `Exported`).
- *
- * A shown note counts as read only while the window is shown and the note is not covered; the notes are saved when the
- * note leaves the screen; a cover the learner chose to lift stays lifted only for what it covered.
+ * (`useShownNote`), the 30-minute rule's hint, the cover over a note that should not be read yet, and an export's
+ * "Exported to" line. A shown note counts as read only while the window is shown and the note is not covered; the notes
+ * are saved when the note leaves the screen; a cover the learner chose to lift stays lifted only for what it covered.
  */
 import { Clock, EyeOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";

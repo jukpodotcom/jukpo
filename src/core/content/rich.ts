@@ -1,10 +1,8 @@
 /**
  * What the app can show of model-written text, said once: the block every prompt carries, the repairs that make a
- * reply fit it, and what a Mermaid diagram may be. The renderer (`src/ui/content/prose`) and every validator ask here,
- * so the prompt, the checks and the drawing cannot drift apart.
- *
- * Nothing here throws. `repairMarkdown` leaves code and `$` maths untouched; `diagramProblem` is null for a diagram
- * that may be drawn.
+ * reply fit it, and what a Mermaid diagram may be, so the prompt, the checks and the drawing cannot drift apart.
+ * Nothing here throws; `repairMarkdown` leaves code and `$` maths untouched; `diagramProblem` is null for a drawable
+ * one.
  */
 
 /**

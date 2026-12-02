@@ -1,13 +1,8 @@
 /**
  * A Space's events as a readable timeline, and the days they happened on (for the activity grids). A line names things
- * by the title they had when the event happened, so a later rename does not rewrite what was said then. There is no
- * score and no count of right answers: a row says how one answer went, nothing more.
- *
- * What a caller may rely on: `historyOf` is a pure function of the events it is given (in the order of events), and its
- * entries are oldest first, each on the calendar day for whoever wrote it (its own offset from UTC). An answer's `idea`
- * is set only when `opens` says it can be opened now, so a row that offers to open it never leads nowhere.
- * `activityOf` counts the lines History shows, so a day the grid colours is a day History has lines for. `groupByDay`
- * gives the newest day first, and the newest entry first within it.
+ * by the title they had then, and there is no score: a row says how one answer went, nothing more.
+ * Callers may rely on: `historyOf` is pure, oldest first, each entry on the writer's calendar day; an answer's `idea`
+ * is set only when it can be opened now; `activityOf` counts the lines History shows.
  */
 import { dayOf } from "./calendar";
 import { plural } from "../counts";

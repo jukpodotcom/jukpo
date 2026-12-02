@@ -1,11 +1,8 @@
 /**
- * The upkeep of an idea's question bank once its lesson is kept: spent transfer cases retired, withdrawn questions
- * replaced, the bank topped up, then the lesson's check asked for.
- *
- * The bank is topped up only when the learner is on the idea and its practice is about to run out, or they asked for
- * more (`"asked"`), so an idea prepared ahead keeps its first bank until practised. Upkeep that left the bank short for
- * the same reason waits a pause before asking again. One upkeep runs per idea at a time. Nothing here throws: the
- * record is as it was when a step fails, and the next upkeep tries again.
+ * The upkeep of an idea's question bank once its lesson is kept: spent cases retired, withdrawn questions replaced, the
+ * bank topped up, then the check asked for. Topping up happens only when the learner is on the idea and practice is
+ * about to run out, or asked for more. One upkeep runs per idea at a time and nothing throws: on a failure the record
+ * is as it was and the next upkeep tries again after a pause.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { bankShort, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers } from "../learning/bank";

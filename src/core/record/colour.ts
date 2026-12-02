@@ -1,9 +1,7 @@
 /**
- * A Space's colour as the record holds it: `hue:<degrees>`, 0 to 350 in steps of 10, with a default for a Space nobody
- * coloured. How a hue is drawn is the UI's; which hue a new Space gets is look/style.ts's.
- *
- * Nothing here can fail, so a record written by a newer Jukpo cannot break a screen: the eight named colours an earlier
- * version stored read as their nearest hue (the record is not rewritten), and anything unknown is the default hue.
+ * A Space's colour as the record holds it: `hue:<degrees>`, 0 to 350 in steps of 10, with a default. How a hue is drawn
+ * is the UI's; which hue a new Space gets is look/style.ts's. Nothing here can fail: the eight named colours an earlier
+ * version stored read as their nearest hue, and anything unknown is the default.
  */
 export const HUES: readonly number[] = Array.from({ length: 36 }, (_, i) => i * 10);
 

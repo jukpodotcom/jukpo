@@ -1,14 +1,9 @@
 /**
- * Cold: is this answer cold evidence? The one place that decides it, for the device that is answering (its claim) and
- * for replay (the claim corrected), so every device agrees on every answer.
- *
- * Hides the rule. The first answer on a key point in a day is evidence, however early it comes; the gap table decides
- * only what the app suggests, never what counts, so practising more never costs progress. Any other answer is practice,
- * and a claim of practice for a reason the record can work out is not kept: it is worked out again.
- *
- * Callers may rely on: `judge`, `wouldCount` and `foldPoint` are pure. `foldPoint` takes one key point's answers in the
- * order of events and gives the same verdicts on every device that holds the same events. Replay (record/replay.ts)
- * says which reads are first reads of a card; schedule.ts holds what an exposure is and how the step moves.
+ * Cold: the one place that decides whether an answer is cold evidence, for the answering device (its claim) and for
+ * replay (the claim corrected), so every device agrees. The first answer on a key point in a day counts; the gap table
+ * only steers suggestions, so practising more never costs progress. A claim of practice the record can work out is
+ * recomputed. Callers may rely on: `judge`, `wouldCount` and `foldPoint` are pure; `foldPoint` gives the same verdicts
+ * on every device.
  */
 import type { AttemptCounts, AttemptInput } from "../types";
 import { stillSeen } from "./bank";

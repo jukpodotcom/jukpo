@@ -1,13 +1,8 @@
 /**
- * The Archive: archiving a Space with a time to undo it, unarchiving it, and Delete forever. Owns the hold: an
- * archived Space is held back for the rules' `undoSeconds`, and only then, or when the window closes, written.
- * Hides:
- * - that a Space held or being written is out of every list and its route leaves it at once, though the record still
- *   lists it live;
- * - one hold at a time: a second archiving writes the first, and Undo is always the latest archiving asked;
- * - that drafts under way in a Space going are ended before its archiving is written.
- * A crash during the hold loses the archiving (the Space stays), the safe way round. Nothing is erased but by `erase`.
- * No method throws: a refusal or failure is `snapshot().notice`, and a Space whose archiving failed comes back.
+ * The Archive: archiving a Space with a time to undo it, unarchiving it, and Delete forever. Hides the hold: an
+ * archived Space is out of every list at once but written only after the rules' `undoSeconds` (or when the window
+ * closes), one hold at a time. Callers may rely on: a crash in the hold loses the archiving, the safe way round;
+ * nothing is erased but by `erase`; no method throws (a failure is `snapshot().notice`).
  */
 import type { SpaceId } from "../ids";
 import type { Rules } from "../learning/rules";

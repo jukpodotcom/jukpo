@@ -1,11 +1,7 @@
 /**
- * SHA-256 of a string's UTF-8 bytes, in plain TypeScript, so the core can name
- * a generated file by the hash of its bytes without any platform's crypto.
- *
- * Hides: the algorithm and the UTF-8 encoding. A caller gets `hashText`, the
- * first 128 bits as 32 lowercase hex characters, which is what names a lesson
- * or an overview on disk; and `sha256Hex` for the full digest (tests check it
- * against the published vectors).
+ * SHA-256 of a string's UTF-8 bytes, in plain TypeScript, so the core can name a generated file by the hash of its
+ * bytes without any platform's crypto. `hashText` is the first 128 bits as 32 lowercase hex characters; `sha256Hex` is
+ * the full digest.
  */
 
 const K = Uint32Array.from([

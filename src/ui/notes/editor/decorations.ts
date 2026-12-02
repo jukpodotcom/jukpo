@@ -1,11 +1,9 @@
 /**
  * The live preview as CodeMirror decorations: `plan.ts`'s pieces turned into line classes, mark classes, hidden ranges
- * and widgets, kept in one state field so block widgets (which a view plugin may not provide) are allowed, and
- * recomputed when the text, selection, syntax tree or focus changes.
- *
- * KaTeX and Mermaid are loaded on first use (a formula shows its source until the library arrives), so the editor does
- * not carry them. A diagram is drawn by the same function as a lesson's (`content/prose/diagram.ts`), again when the
- * theme or text size changes, keeping the old picture until the new one is ready.
+ * and widgets, kept in one state field so block widgets are allowed.
+ * KaTeX and Mermaid load on first use (a formula shows its source until then); a diagram is redrawn by the same
+ * function as a lesson's (`content/prose/diagram.ts`) when the theme or text size changes, keeping the old picture
+ * until the new one is ready.
  */
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, StateEffect, StateField } from "@codemirror/state";

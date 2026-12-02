@@ -46,6 +46,23 @@ splits) must still merge without anyone choosing a side.
   and not applied; if it could have changed the structure, the Space opens read-only. A torn or unreadable line costs
   that line only.
 
+Replay's repairs, in full (`replay.ts`):
+
+- A thing in a retired parent follows the successor; one whose chain does not end at a live entity (or runs past 16
+  steps), or an idea whose area is gone or never arrived, ends in **Unsorted**, a derived area shown last.
+- A key point whose idea is gone goes with it (its evidence stays in the log), and so do its must-haves and wrongs.
+- Siblings with one position order by id; a builds-on that would close a cycle is ignored (the later loses).
+- An idea is **frozen** while the lesson it shows was blamed, by a report or a failed independent check made while the
+  named idea showed that lesson.
+- An attempt's `counts` is its device's claim corrected per key point by `learning/cold.ts`, in the order of events; a
+  reported error cancels only that answer.
+- A question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or credited by a model
+  without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
+- A lesson is shown by an opaque `LessonId` (`lesson-id.ts`), the same on every device; which idea's folder holds its
+  file stays in `lessonHomes`.
+- The result: every live idea is in a live area or Unsorted, every live area is in the Space, no key point is in two
+  ideas, every list is totally ordered, and nothing shown is uneditable.
+
 Facts are kept, judgements are worked out: levels, cold evidence and the review schedule are rules in the core that
 read the replayed facts, so a better rule re-reads every past answer.
 

@@ -1,10 +1,8 @@
 /**
- * What the learner says against what they are taught: "This wasn't taught" and "Report an error" on a question, a card
- * or the lesson, and "Too big" or "Too small" on the idea.
- *
- * One press is one report. A report is written to the Space it was made in, whatever is open by the time it is written,
- * and a question an earlier report took out is said so and nothing is written. `size` writes nothing: a split or join
- * is proposed for the learner to accept.
+ * What the learner says against what they are taught: "This wasn't taught" and "Report an error" on a question, card or
+ * lesson, and "Too big" or "Too small" on the idea. One press is one report, written to the Space it was made in
+ * whatever is open by then; a question an earlier report took out is said so and nothing is written. `size` writes
+ * nothing: a split or join is only proposed.
  */
 import { report as write, type Objection } from "../grading";
 import type { EventId, QuestionId } from "../ids";

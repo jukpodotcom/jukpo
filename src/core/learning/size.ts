@@ -1,13 +1,8 @@
 /**
  * Size: when a part of a Space is too big or too small, and what a split or merge would do to the levels before the
- * learner says yes. Pure; it writes nothing and asks no model.
- *
- * Hides: the thresholds (in `Rules`), who an idea's neighbour is, how dismissed offers are remembered (a key and a
- * time, offered again after `offerSnoozeDays`), what the learner's own "Too big" and "Too small" come to (`asked`),
- * and how levels after a change are worked out: by `levelsOf` over the key points the idea would have.
- *
- * Callers may rely on: `offers` lists nothing for a Space that is not live or is read-only, nothing for a frozen idea,
- * and never the same offer twice. A preview's levels are what `learningOf` will say once the change is written.
+ * learner says yes. Pure; hides the thresholds (`Rules`), neighbours and how dismissed offers are snoozed. Callers may
+ * rely on: `offers` lists nothing for a Space that is not live or is read-only, nothing for a frozen idea, and never
+ * the same offer twice; a preview's levels are what `learningOf` will say once the change is written.
  */
 import { dayOf } from "../record/calendar";
 import { isObject } from "../record/schema";

@@ -1,12 +1,8 @@
 /**
  * The shell port in the main process: the clipboard, the system browser and file manager, the folder picker, and where
- * the record is kept.
- *
- * Every operation is fixed. A link is chosen by provider id from the core's table of guides (https only), never taken
- * from the renderer; the folder picker's answer stays here, and the renderer is told only what the choice will do.
- *
- * Callers may rely on: a cancelled picker changes nothing, the record is only ever moved at the next start
- * (places.ts), and the answer's folders are for display (the home folder written "~").
+ * the record is kept. Every operation is fixed: a link is chosen by provider id from the core's table (https only), and
+ * the folder picker's answer stays here. A cancelled picker changes nothing, the record is only moved at the next start
+ * (places.ts), and the answer's folders are for display.
  */
 import { mkdir, rmdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";

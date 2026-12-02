@@ -1,11 +1,8 @@
 /**
  * What Start's row says and offers for what the core says Start can offer (`Chosen`): its eyebrow, one sentence saying
- * exactly what the primary button does, the primary way in and the quiet single-part ways beside it. What each way
- * offers is the core's (`sittings.chosen`), read here as given.
- *
- * The sentence must stay true to what `sittings.begin` runs for the primary's intent: "both" asks what is ready first,
- * then gives the lesson, and ends at "a full visit", where Keep going offers more. It never goes on to practice by
- * itself, so practice is a sentence of its own, or a quiet way in beside a lesson.
+ * exactly what the primary button does, the primary way in and the quiet ways beside it. What each way offers is the
+ * core's (`sittings.chosen`). The sentence must stay true to what `sittings.begin` runs for the primary's intent; it
+ * never goes on to practice by itself, so practice is a sentence of its own, or a quiet way in beside a lesson.
  */
 import type { Chosen, Intent } from "../../../core";
 

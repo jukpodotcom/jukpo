@@ -1,12 +1,8 @@
 /**
- * Lesson reading: where the learner is in an idea's lesson and where each press takes them, from the first words
- * streamed while it is written to the end of its cards. Pure and synchronous: study.ts says what is on screen, this
- * says where to go (a `Walk`, `Begun` or `Moved`), and walk.ts draws it.
- *
- * The reading of a lesson still being written is kept per idea in memory only (a quit before it is kept loses it). The
- * learner is never pulled back or moved by news alone, and Next never passes what is written. A card counts as read
- * only when it was on screen in the words kept; cards read as written come back at the next Next for the quick check
- * they did not have, in the order read. Only an opener that asks for something is a step of its own.
+ * Lesson reading: where the learner is in an idea's lesson and where each press takes them, from the first streamed
+ * words to the last card. Pure; study.ts says what is on screen, this says where to go, walk.ts draws it. Kept per idea
+ * in memory only. The learner is never moved by news alone, Next never passes what is written, and a card counts as
+ * read only when it was on screen in the words kept.
  */
 import {
   forward,

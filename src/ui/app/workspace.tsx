@@ -1,11 +1,8 @@
 /**
- * How UI state flows. The core is the source of truth: `createWorkspace` (core/workspace/workspace.ts) holds the
- * record's Spaces, the sidebar, the route and the appearance, and every change is an intent on the object that owns it.
- * This file is the whole of React's side of that: a context carrying the workspace, `useSnapshot`, and `useStore` for
- * any of the core's own stores, so there is no Redux and no second copy.
- *
- * A component's own `useState` holds only what no one else needs and the core should not remember (an open menu, text
- * being typed, a drag). Anything that survives a restart, or that two screens must agree on, is the workspace's.
+ * How UI state flows: the core is the source of truth (`createWorkspace`), and this file is the whole of React's side
+ * of it: a context carrying the workspace, `useSnapshot`, and `useStore`, so there is no Redux and no second copy.
+ * A component's own `useState` holds only what no one else needs (an open menu, text being typed); anything that
+ * survives a restart, or that two screens must agree on, is the workspace's.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../../core";

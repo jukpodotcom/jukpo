@@ -1,11 +1,8 @@
 /**
- * The split and merge offer card: what a Space is offered from the learner's evidence (an idea that may be two, or one
- * that could join its neighbour), one row each, with "Look at it" (asks for the plan; nothing changes until the learner
- * says yes in the dialog) and "Not now" (not offered again on this device for 30 days). When to offer, and the plan,
- * are the core's. The splits/ folder also holds the dialog (ProposalDialog).
- *
- * Mounted on the Space page (every offer) and the idea page (`only`: that idea's). Titles come from the Space as it is;
- * no number from the rules is said in them, as a learner may change the numbers.
+ * The split and merge offer card: what a Space is offered from the learner's evidence, one row each, with "Look at it"
+ * (nothing changes until the learner says yes in the dialog) and "Not now" (not offered again on this device for 30
+ * days). When to offer, and the plan, are the core's. Mounted on the Space page (every offer) and the idea page
+ * (`only`). No number from the rules is said in titles, as a learner may change the numbers.
  */
 import { Scissors } from "lucide-react";
 import { ideaIn, type IdeaId, type Offer, type SpaceId, type SpaceView } from "../../core";

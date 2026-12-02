@@ -1,14 +1,8 @@
 /**
- * The model's thinking, quiet: a small button ("Show thinking") by a wait's status that opens a collapsible panel
- * streaming the thoughts as plain text. Once the thinking is over (`settled`, given only where the thoughts outlive the
- * wait) the button reads "Thought for 12 s", by the core's clock and never the window's.
- *
- * It shows nothing unless there is thought text (the main process sends none unless the learner allows it). Thoughts
- * are shown as text nodes only, never Markdown or HTML, so nothing a model thinks can draw anything. A closed panel is
- * still mounted but hidden, so it is neither seen, read aloud nor focused, and can ease shut. Whether it is open is
- * kept on this device (the appearance file).
- *
- * Adapted from Beautiful UI's ThinkingState (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
+ * The model's thinking, quiet: a button by a wait's status that opens a collapsible panel streaming the thoughts as
+ * plain text; once `settled` it reads "Thought for 12 s", by the core's clock. Shows nothing unless there is thought
+ * text, and never renders it as Markdown or HTML. Whether the panel is open is kept on this device (the appearance
+ * file). Adapted from Beautiful UI's ThinkingState (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
 import { Brain, ChevronDown } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";

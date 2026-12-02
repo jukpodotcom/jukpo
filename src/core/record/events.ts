@@ -1,11 +1,8 @@
 /**
  * The event catalogue: every change to a Space and every act of the learner is one of these lines in a device's own
- * log, and a Space's state is the replay of all its events (replay.ts). One declaration per kind gives both the
- * TypeScript type and the check that guards the disk.
- *
- * `parseLine` never throws: it answers an `event` it knows, an `unknown` kind or version (kept, not applied; read-only
- * if it may have changed the structure) or a `skip` (that line only). An `Event` is whole and never edited; a later
- * event changes what it said. Compatibility rules for older readers: docs/decisions/0003-the-learning-record.md.
+ * log. One declaration per kind gives both the TypeScript type and the check that guards the disk. `parseLine` never
+ * throws: it answers an `event`, an `unknown` kind or version (kept, not applied) or a `skip` (that line only). An
+ * `Event` is never edited; compatibility rules for older readers: docs/decisions/0003-the-learning-record.md.
  */
 import type { SpaceId } from "../ids";
 import {

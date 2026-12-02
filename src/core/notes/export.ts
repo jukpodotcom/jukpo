@@ -1,9 +1,8 @@
 /**
  * Exporting notes as a folder of Markdown files Obsidian can open: one Space's, one note's, or every Space's. Apart
- * from `readExported`, pure: it says what the files are called and what they hold, and the platform picks the folder
- * and writes them. Hides how a title becomes a name every file system accepts and stays unique whatever the case
- * (export-names.ts). The notes' text is written as it is, even when its recall is due, so what Obsidian opens is
- * exactly what the record holds.
+ * from `readExported`, pure: it says what files are called and hold, and the platform picks the folder and writes
+ * them. Hides how a title becomes a name every file system accepts and stays unique (export-names.ts). Notes are
+ * written as they are, even when recall is due.
  */
 import { collisionKey, safeName } from "./export-names";
 import type { ExportFile } from "../port";

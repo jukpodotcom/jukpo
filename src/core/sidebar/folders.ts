@@ -1,10 +1,8 @@
 /**
  * Folders: how a learner groups Spaces in the sidebar, one level deep, kept per device and not part of the record.
- * Owns every rule about them: the stored shape, the order, where a Space can move and what a drop means. Immutable:
- * a function returns the state it was given when nothing changes.
- *
- * The state is never asked to be consistent: a Space that is gone, or names a folder that is gone, simply has no
- * folder, so no deletion has to repair it. A Space not here yet (still syncing) keeps its folder until it arrives.
+ * Owns every rule about them: shape, order, where a Space can move. Immutable: a function returns the state it was
+ * given when nothing changes. The state is never asked to be consistent: a gone Space or folder simply has none, and a
+ * Space still syncing keeps its folder.
  */
 import type { FolderId } from "../ids";
 import { orderFolders, plain, type SortId } from "./order";

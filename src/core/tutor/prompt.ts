@@ -1,14 +1,8 @@
 /**
- * What the tutor is asked, and how: one idea's lesson, the learner's note and highlights, and either "explain it
- * simpler" or a question, about the idea or a selected passage.
- *
- * Hides: the two prompts and their marker phrases, and that everything the learner wrote and the lesson travel as one
- * JSON value in the user message, never in the instructions. The tutor never grades: no prompt here asks for a mark, a
- * level or a verdict.
- *
- * Callers may rely on: `request` always returns the same two parts; a reply is read as plain, trimmed, non-empty text
- * (an
- * empty one is refused with a sentence).
+ * What the tutor is asked: one idea's lesson, the learner's note and highlights, and "explain it simpler" or a
+ * question. Everything the learner wrote travels as one JSON value in the user message, never in the instructions, and
+ * no prompt asks for a mark or verdict. Callers may rely on: `request` always returns the same two parts; a reply is
+ * plain, trimmed, non-empty text, and an empty one is refused with a sentence.
  */
 import type { ChatMessage } from "../port";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";

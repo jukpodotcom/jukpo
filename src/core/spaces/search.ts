@@ -1,12 +1,8 @@
 /**
  * Search: finding, ranking and labelling every Space, area, idea and note for the window's search (Ctrl/Cmd+K). Pure.
- *
- * Hides what a match is (every typed word is in the name or the path, ignoring case and accents), how matches rank
- * (name above path; ties keep the sidebar's order, so a list is stable), and that folding keeps the text's length, so
- * a position found in the folded text is the same in the text drawn.
- *
- * Callers may rely on: a note is found by its text and listed with a snippet; one whose idea's recall is due
- * (notes/notes-cover.ts) is still found, and says so (`due`) so its snippet is drawn covered.
+ * Hides what a match is (every typed word is in the name or path, ignoring case and accents) and how matches rank
+ * (name above path; ties keep the sidebar's order). Callers may rely on: a note is found by its text; one whose recall
+ * is due is still found and says so (`due`) so its snippet is drawn covered.
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import { folderTitleOf, type Folders } from "../sidebar/folders";

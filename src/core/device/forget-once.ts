@@ -1,11 +1,8 @@
 /**
- * When forgetting what this device keeps for erased Spaces is done, and what is said when it fails. Which Spaces may
- * be forgotten at all is the record's to say. Callers may rely on:
- * - the returned function never rejects, so it may run unawaited;
- * - a Space is removed once per session; a call for one being removed waits for that removal instead of starting a
- *   second, and a failed removal leaves its Spaces to be tried again;
- * - a failure is said (`say`) once per Space, then retried silently;
- * - `remove` is called at once, in the caller's turn, so it can order its work with the caller's.
+ * When forgetting what this device keeps for erased Spaces is done, and what is said when it fails. Which Spaces may be
+ * forgotten is the record's to say. Callers may rely on: the returned function never rejects; a Space is removed once
+ * per session, a call for one being removed waits for that removal, and a failure is said once per Space then retried
+ * silently; `remove` is called at once, in the caller's turn.
  */
 export function forgetOnce(
   remove: (spaces: ReadonlySet<string>) => Promise<void>,

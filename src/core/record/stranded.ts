@@ -1,10 +1,7 @@
 /**
- * A Space stranded by an erasure elsewhere: its folder has events but its beginning never arrives, most likely because
- * another device erased the Space that made it (a split). It cannot converge, so the learner is told, once per Space,
- * after it has stayed so for `after` (sync has had its chance); nothing is erased by guess.
- *
- * `check` is cheap and never throws; it says true at most once per Space, and for at most one Space per call (another
- * is told of at a later read).
+ * A Space stranded by an erasure elsewhere: its folder has events but its beginning never arrives, so it cannot
+ * converge. The learner is told once per Space, after it has stayed so for `after`; nothing is erased by guess. `check`
+ * is cheap, never throws, and says true at most once per Space and for at most one Space per call.
  */
 import type { SpaceId } from "../ids";
 import type { SpaceEntry } from "./record";

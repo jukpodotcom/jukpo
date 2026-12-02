@@ -1,11 +1,7 @@
 /**
- * The work beside the learner's in Spaces, which no page waits for: a Space's big picture (its overview) and the
- * bridges proposed between an opened area's ideas and other Spaces' ideas.
- *
- * Hides that a big picture is one job per Space and written only if the Space still has none, and that bridges need
- * Prepare ahead and come only from the core's shortlist.
- *
- * Callers may rely on: neither throws or reports a failure; forgetting the Space ends its big picture's job.
+ * The work beside the learner's in Spaces, which no page waits for: a Space's big picture and the bridges proposed
+ * between an opened area's ideas and other Spaces'. Hides that a big picture is one job per Space, written only if the
+ * Space still has none, and that bridges need Prepare ahead. Callers may rely on: neither throws or reports a failure.
  */
 import { shortlist, type Drafting } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";

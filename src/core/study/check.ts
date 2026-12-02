@@ -1,10 +1,7 @@
 /**
- * The independent check of a lesson: another reading of a fact's or procedure's lesson against its key points, once per
- * lesson, its verdict written in the record. What follows a failure is the lesson cache's policy.
- *
- * The check is always prepared ahead, whoever asked for the lesson. One check runs per idea at a time; a second ask is
- * told it did not fail. A check that could not be made is not written but retried after a pause (`retry`). `run` never
- * throws, and once its Space is forgotten a check writes nothing.
+ * The independent check of a lesson, once per lesson, its verdict written in the record; what follows a failure is the
+ * lesson cache's policy. One check runs per idea at a time; a check that could not be made is retried after a pause.
+ * `run` never throws, and once its Space is forgotten a check writes nothing.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { ideaIn, type IdeaView } from "../record/replay";

@@ -1,11 +1,7 @@
 /**
- * Practice: what to ask next on an idea, and when to offer the lesson again, for free study, a sitting's question and
- * "I already know this". Pure and synchronous: the same arguments give the same answer.
- *
- * A round never runs out: a question not yet asked comes first, then the bank is gone round again, longest ago first,
- * never the one just asked while another can be. Misses in a row offer the lesson again and never end anything; an
- * answer the model is still to read neither breaks nor extends the row. `ask` says `write` when the bank is short of a
- * question that upkeep would write, and `nothing` when writing could not give one either.
+ * Practice: what to ask next on an idea and when to offer the lesson again. Pure. A round never runs out: unasked
+ * questions first, then the bank again, longest ago first, never the one just asked. Misses in a row offer the lesson
+ * again and never end anything. `ask` says `write` when upkeep would write a question, `nothing` when it could not.
  */
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { SpaceLearning } from "../learning";

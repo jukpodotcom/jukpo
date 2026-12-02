@@ -1,10 +1,7 @@
 /**
- * Shape checks that are also types: a `Schema<T>` narrows an unknown value to `T`, and `Infer` gives the type back, so
- * an event's TypeScript type and the check that guards the disk are one declaration. `isObject` is the core's one test
- * of a plain object, for any value it did not make.
- *
- * A check looks only at the fields it declares: a field a newer Jukpo added is allowed, and an optional field added
- * later does not change a kind's version (see events.ts).
+ * Shape checks that are also types: a `Schema<T>` narrows an unknown value to `T`, so an event's type and the check
+ * that guards the disk are one declaration. `isObject` is the core's one test of a plain object. A check looks only at
+ * its declared fields, so a field a newer Jukpo added is allowed (see events.ts).
  */
 import { isId, type Id } from "../ids";
 import { isHash, type Hash } from "./sha256";

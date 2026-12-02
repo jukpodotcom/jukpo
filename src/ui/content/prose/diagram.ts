@@ -1,10 +1,8 @@
 /**
  * Drawing a Mermaid diagram as a safe SVG string, in the app's colours. Mermaid is a large chunk fetched on the first
- * diagram; its renders are taken one at a time (it keeps global state), with a time limit, and what it produces is
- * sanitised (`svg.ts`).
- *
- * Callers may rely on `drawDiagram` resolving with an SVG string safe to put in the page, or rejecting (a source that
- * is not drawn, does not parse, takes too long, or yields nothing), when they show the source instead.
+ * diagram; its renders are taken one at a time (it keeps global state), with a time limit, and sanitised (`svg.ts`).
+ * Callers may rely on `drawDiagram` resolving with an SVG string safe to put in the page, or rejecting, when they show
+ * the source instead.
  */
 import { cleanDiagram, diagramProblem } from "../../../core";
 import { DIAGRAM_ID, sanitizeSvg } from "./svg";

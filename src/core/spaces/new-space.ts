@@ -1,10 +1,7 @@
 /**
- * A Space's areas, sketched by the model: the New space page (a line becomes a Space, or a question about which part of
- * a whole discipline to start with) and the areas of a Space that has none.
- *
- * Hides the page's generation (a late reply is ignored), that a line is asked about once, that Try again repeats the
- * failed request, and that a Space is written in one change only once the whole reply has passed. Either way, the
- * Space's big picture is started once it is written.
+ * A Space's areas, sketched by the model: the New space page (a line becomes a Space, or a question about which part
+ * of a discipline to start with) and the areas of a Space that has none. Hides that a late reply is ignored, that Try
+ * again repeats the failed request, and that a Space is written in one change only once the whole reply has passed.
  */
 import type { Drafting } from "../drafting";
 import { sameKey } from "../record/names";

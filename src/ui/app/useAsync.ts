@@ -1,13 +1,8 @@
 /**
  * An async read as a component's state: the one place that drops an answer nobody is waiting for, and never shows one
- * thing's value as another's.
- *
- * `key` names what is read: a value belongs to the key it was read for, so a new key shows null until its own answer
- * arrives. `refresh` says when the same thing would answer differently; the value stays shown while it is read again.
- * An answer that comes after the component has gone, or after a newer read was asked for, is dropped.
- *
- * Callers may rely on: the value is null until the first answer for its key; a failed read leaves it as it was and is
- * told to `failed`; `set` replaces the value for the key shown and is stable while the key is.
+ * key's value as another's. A new `key` shows null until its own answer arrives; `refresh` re-reads while the value
+ * stays. Callers may rely on: a failed read leaves the value as it was and is told to `failed`; `set` is stable while
+ * the key is.
  */
 import { useCallback, useEffect, useState, type DependencyList, type Dispatch, type SetStateAction } from "react";
 
