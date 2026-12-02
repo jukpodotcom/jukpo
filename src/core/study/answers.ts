@@ -2,22 +2,10 @@
  * Answers: recording one answer with the device's claim of whether it counts, and reading back what a typed answer (or
  * a pick's reason) came to.
  *
- * Hides how the claim is made: the same rule replay applies (learning/cold.ts) run on each key point's place on the gap
- * table as the record stands, plus what only this device knows and the caller says in `practice` (notes were open, it
- * is a re-ask, it was asked in or right after the lesson). The claim is not final: replay works out again every reason
- * the record knows and keeps only the device's own, so two devices cannot both be right about the same day. What the
- * caller gets back is what to tell the learner now.
- *
- * What a caller may rely on: `answer` writes exactly one attempt event, and returns its id with the claim and, for
- * practice, the reason when the rule has one. `counts` is "cold" when at least one of the question's key points would
- * take it as cold evidence. `feedback` is the answer as the record has it now, so drawing it again after the model's
- * late grade shows that grade, and `pending` until a model has read it; `unmarked` is a typed answer of this device's
- * practice that no model has read and the learner has not marked (they left before the grader gave up), so that it is
- * offered for marking and not stranded.
- *
- * Also hidden: how an answer's grades come to its feedback (the learner's mark beside the model's, the model's quote
- * checked against the learner's words, the mark replay settled on, the must-haves not ticked, the cards that teach each
- * point) and that a pick given with a reason waits for the model, though code has settled the pick.
+ * The claim is not final: replay works out again every reason the record knows and keeps only the device's own, so two
+ * devices cannot both be right about the same day. `answer` writes exactly one attempt event. `feedback` is the answer
+ * as the record has it now, `pending` until a model has read it. `unmarked` finds a typed answer no model read and the
+ * learner did not mark, so it is offered for marking and not stranded.
  */
 import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
@@ -47,16 +35,10 @@ export interface Answered {
   readonly why: ColdWhy | null;
 }
 
-/**
- * How the record classes an answer: a grader reads a typed answer; a code checks every other (a fill too), so it counts
- * as a tap does.
- */
+/** How the record classes an answer: a grader reads a typed one; code checks every other (a fill too), as for a tap. */
 const evidenceForm = (question: Question): "tap" | "typed" => (question.form === "typed" ? "typed" : "tap");
 
-/**
- * What a question would count for if answered now, and when it would count again: the tag before an answer, and the
- * claim in it.
- */
+/** What a question would count for if answered now, and when it would count again: the claim in the tag. */
 interface Claim extends Answered {
   /** For practice: when the rule would take a cold answer again (ms), when it can say. */
   readonly again: number | null;
@@ -148,10 +130,7 @@ export interface PointResult {
   readonly id: KeyPointId;
   readonly text: string;
   readonly learner: Mark | null;
-  /**
-   * The model's reading: its mark, the learner's words that earned it, what was missing and what to look at (`missing`
-   * reads an older `error` too).
-   */
+  /** The model's reading: its mark, the learner's words that earned it, what was missing and what to look at. */
   readonly model: {
     readonly mark: Mark | "untested";
     readonly quote?: string;
@@ -167,16 +146,11 @@ export interface PointResult {
   readonly quoteOk: boolean;
   readonly confirmed: boolean;
   /**
-   * The learner said "I did say that" of this key point's part of the answer, and the record has not settled it since
-   * (a disputed point is never graded again, so it stays noted): what the feedback shows as noted, so it is the same on
-   * any screen that draws the answer. `feedback` always says; only a hand-made result (a stand-in host) may leave it
-   * out, meaning not disputed.
+   * The learner said "I did say that" and the record has not settled it since, so the feedback shows it as noted on
+   * any screen. Left out (a hand-made result) means not disputed.
    */
   readonly disputed?: boolean;
-  /**
-   * "I did say that" is offered (the core's `disputable`): something is held against the learner, or their mark and the
-   * grader's disagree; never once disputed.
-   */
+  /** "I did say that" is offered: something is held against the learner, or their mark and the grader's disagree. */
   readonly disputable: boolean;
   readonly mark: Mark | null;
   readonly missed: string[];
@@ -190,10 +164,7 @@ export interface MarkPoint {
   readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
 }
 
-/**
- * What a whole answer came to, from its word: "right" (Right or Mostly correct), "partly" (Somewhat correct) or "wrong"
- * (Incorrect). The one reading of the word as a verdict, for what the answer counts as and the tone it is drawn in.
- */
+/** What a whole answer came to, from its word: the one reading of the word as a verdict. */
 type Verdict = "right" | "partly" | "wrong";
 export const VERDICT: Readonly<Record<OverallWord, Verdict>> = {
   Right: "right",
@@ -202,10 +173,7 @@ export const VERDICT: Readonly<Record<OverallWord, Verdict>> = {
   Incorrect: "wrong",
 };
 
-/**
- * What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the
- * overall word and its verdict.
- */
+/** What an answer came to: each key point, whether the model is still to read it, its summary, and the overall word. */
 interface Feedback {
   readonly typed: PointResult[];
   readonly pending: boolean;
@@ -235,8 +203,8 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, c
     const e = k.evidence.find((a) => a.id === attempt);
     if (!e) continue;
     const learner = learnerMark(e.grades, k.id);
-    // The model's reading that stands (a later grade replaces an earlier: `modelReading`), else its word that the
-    // answer left the point out.
+    // The model's reading that stands (a later grade replaces an earlier), else its word that the answer left the
+    // point out.
     const reading = modelReading(e, k.id);
     const shown = reading?.grade ?? e.grades.findLast((x) => x.by.kind === "model" && x.points[k.id] !== undefined);
     const m = shown?.points[k.id];
@@ -250,8 +218,7 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, c
           ...(m.tip ? { tip: m.tip } : {}),
         }
       : null;
-    // Typed words (or a reason given with a pick, though code has settled the pick) wait for the model until it has
-    // read them.
+    // A pick given with a reason waits for the model too, though code has settled the pick.
     if (waitsForModel(e)) pending = true;
     const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
     typed.push({
@@ -274,9 +241,8 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, c
 }
 
 /**
- * A typed answer this device gave in free practice that no model has read and the learner has not marked (they left the
- * question before the grader gave up, so the marks were never offered), with what it was claimed to count for; null if
- * none. Key points are looked at in order, and within the first that has one, its newest such answer is taken.
+ * A typed answer this device gave in free practice that no model has read and the learner has not marked, with what it
+ * was claimed to count for; null if none. The newest such answer of the first key point that has one.
  */
 export function unmarked(
   view: IdeaView,

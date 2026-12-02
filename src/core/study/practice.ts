@@ -1,36 +1,11 @@
 /**
- * Practice: what to ask next on an idea, and when to offer the lesson again, for free study,
- * a sitting's question and "I already know this". Pure and synchronous, the
- * counterpart of reading.ts: study.ts says what the record and the round say
- * (`PracticeAt`, the round's `Answers`), this says what comes next (`Asked`,
- * `offersLesson`, `KnowRun`, `KnowNext`, `RunResult`), and study.ts draws it
- * and writes what an answer counts for.
+ * Practice: what to ask next on an idea, and when to offer the lesson again, for free study, a sitting's question and
+ * "I already know this". Pure and synchronous: the same arguments give the same answer.
  *
- * Hides:
- * - which points are asked: a sitting's own, else the idea's ready points
- *   (most at risk first), else every point; the most at risk point decides
- *   whether the answer must be typed or is the transfer case it is owed;
- * - that a round never runs out: a question not yet asked this session comes
- *   first (so what the top-up brings is taken as it lands), and once the bank
- *   has all been asked the round goes round it again, the question asked
- *   longest ago first, never the one just asked while another can be; a
- *   sitting's re-ask is never the question the point was last answered with;
- * - that misses in a row (`lessonOfferMisses`) offer the lesson again, never
- *   end anything: the row is the end of the round's answers in the order given,
- *   an answer the model is still to read neither breaking nor extending it, so
- *   a grade that lands late counts where its answer was given;
- * - what "I already know this" asks (a question for each key point, then one
- *   unseen transfer case, without which it asks nothing) and how its run ends
- *   (passed when the idea is Holding or Mastered, still read while one of its
- *   answers waits for the model, else missed at the first key point it missed).
- *
- * What a caller may rely on:
- * - the same arguments give the same answer; nothing here reads the record or
- *   the clock, writes, waits, or keeps anything between calls;
- * - `ask` says `write` when the points have no question to give and the bank
- *   is short of one (upkeep would write it: `eligibility`), `nothing` when
- *   writing could not give one either; otherwise it gives one, `again` when it was
- *   asked before in this session. A round ends only when the learner leaves.
+ * A round never runs out: a question not yet asked comes first, then the bank is gone round again, longest ago first,
+ * never the one just asked while another can be. Misses in a row offer the lesson again and never end anything; an
+ * answer the model is still to read neither breaks nor extends the row. `ask` says `write` when the bank is short of a
+ * question that upkeep would write, and `nothing` when writing could not give one either.
  */
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { SpaceLearning } from "../learning";
@@ -92,10 +67,8 @@ export function offersLesson(answers: Answers, rules: Rules): boolean {
 function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { points: KeyPointId[]; choice: Choice } {
   const standing = at.learning.ideas.get(at.view.id);
   const ready = at.learning.ready.filter((x) => x.idea === at.view.id).map((x) => x.point);
-  // A sitting names the points; free study asks the ready ones, else all.
   const points = at.sit ? [...at.sit.points] : ready.length > 0 ? ready : at.view.keyPoints.map((k) => k.id);
-  // The most at risk point decides (`ready` is in that order): the transfer case its idea is owed, else its forced
-  // typed answer.
+  // The most at risk point decides (`ready` is in that order) what its idea is owed.
   const first = standing?.points.find((p) => p.id === points[0]);
   const isReady = points[0] !== undefined && ready.includes(points[0]);
   const owed = !isReady ? undefined : first?.needsTransfer ? "transfer" : first?.needsTyped ? "typed" : undefined;
@@ -106,21 +79,18 @@ function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { point
 export function ask(at: PracticeAt): Asked {
   const { points, choice } = pointsToAsk(at);
   const point = at.view.keyPoints.find((k) => k.id === points[0]);
-  // None to give: the bank says whether writing would give one.
   const none = (): Asked =>
     point && eligibility(point, at.now, at.rules) === "needs-writing" ? { to: "write" } : { to: "nothing" };
-  // Never asked here, whatever the round: the question the point was last answered with, for a re-ask (a new form).
+  // A re-ask is never the question the point was last answered with.
   const never: QuestionId[] = [];
   if (at.sit?.practice === "reAsk") {
     const last = point?.evidence.filter((a) => !a.cancelled).at(-1);
     if (last) never.push(last.question);
   }
-  // A question not yet asked this round first: new ones the top-up brings are taken as they land.
   const fresh = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude: [...never, ...at.asked] });
   if (fresh) return { to: "question", question: fresh, again: false };
   if (at.asked.size === 0) return none();
-  // Round the bank again: the question asked longest ago that may be asked, never the one just asked while another can
-  // be.
+  // Round the bank again: the question asked longest ago, never the one just asked while another can be.
   const order = [...at.asked];
   const last = order.at(-1);
   const only = (q: QuestionId) =>
@@ -138,22 +108,20 @@ export function ask(at: PracticeAt): Asked {
 }
 
 /**
- * "I already know this": a question for each key point (a tap where there is one, so it is settled at once) and one
- * transfer case, all never answered by their key point: an answer to a question answered before can never count toward
- * passing a run (learning/evidence.ts `passedRun`), however long ago, so such a question is not offered.
+ * "I already know this": a question for each key point and one transfer case, all never answered by their key point,
+ * since such an answer can never count toward passing a run (learning/evidence.ts `passedRun`).
  */
 export function knowRun(view: Pick<IdeaView, "keyPoints">, rules: Rules, now: number): KnowRun {
   const questions: Question[] = [];
   for (const k of view.keyPoints) {
     const q = nextQuestion(view, [k.id], now, rules, { unanswered: true, exclude: questions.map((x) => x.id) });
-    // A run with a key point it cannot ask, or no transfer case, could never be passed: right after the lesson is
-    // written, the rest of the bank (the transfer cases with it) is still being written.
+    // A run with a key point it cannot ask, or no transfer case, could never be passed: the rest of the bank is
+    // still being written.
     if (!q) return { to: "wait" };
     questions.push(q);
   }
   const transfer = view.keyPoints.map(unusedTransfer).find((q) => q !== null) ?? null;
   if (!transfer) return { to: "wait" };
-  // The transfer case ends the run, so it is never empty; the default is never used.
   const [first = transfer, ...rest] = [...questions, transfer];
   return { to: "run", questions: [first, ...rest] };
 }
@@ -180,7 +148,7 @@ export function runResult(
     )
   )
     return { result: "reading" };
-  // Not passed: the run's answers count as any others do, and the lesson opens at the first key point the run missed.
+  // Not passed: the lesson opens at the first key point the run missed.
   let first: KeyPointId | null = null;
   for (const id of attempts) {
     for (const k of view.keyPoints) {

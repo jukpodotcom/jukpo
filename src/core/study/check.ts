@@ -1,17 +1,10 @@
 /**
- * The independent check of a lesson: another reading of a fact's or a procedure's lesson against its key points, once
- * per lesson, its verdict written in the record (a failure freezes the idea; what follows is the lesson cache's
- * policy).
+ * The independent check of a lesson: another reading of a fact's or procedure's lesson against its key points, once per
+ * lesson, its verdict written in the record. What follows a failure is the lesson cache's policy.
  *
- * Hides: which lessons are checked (a fact's or a procedure's, never checked, and only the lesson the idea shows, not
- * one still arriving); that the check is always prepared ahead, whoever asked for the lesson (it waits for Prepare
- * ahead, and its calls never go first); that one check runs per idea at a time (the lesson's job and its upkeep both
- * ask: the second is told it did not fail); and that a check that could not be made is not written but asked for again
- * after a pause (`retry`, which the caller keeps across a restart).
- *
- * What a caller may rely on: `run` never throws, and says whether the check failed (false for one not made); `due`
- * reads the state alone; once its Space is forgotten (or its job stopped) a check writes nothing and does not wait out
- * a pause.
+ * The check is always prepared ahead, whoever asked for the lesson. One check runs per idea at a time; a second ask is
+ * told it did not fail. A check that could not be made is not written but retried after a pause (`retry`). `run` never
+ * throws, and once its Space is forgotten a check writes nothing.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { ideaIn, type IdeaView } from "../record/replay";
@@ -105,9 +98,8 @@ export function createChecks(deps: ChecksDeps): Checks {
       await deps.changed();
       return !value.verdict.ok;
     } catch {
-      // Ended (its Space went): nothing is written, and nothing waits.
+      // Ended (its Space went): nothing is written.
       if (ended()) return false;
-      // A check that could not be made is not written; it is asked for again after a pause.
       deps.retry.failed(ideaId);
       return false;
     } finally {
