@@ -12,13 +12,18 @@
  * read), cannot take a path or a hash out of one, and cannot pass a hash where
  * an id is wanted.
  */
-import type { Hash } from "./sha256";
+import { isHash, type Hash } from "./sha256";
 
 declare const lessonBrand: unique symbol;
 export type LessonId = Hash & { readonly [lessonBrand]: true };
 
 /** Record-side only: the lesson whose file has this hash. */
-export const lessonId = (file: Hash): LessonId => file as LessonId;
+export function lessonId(file: Hash): LessonId {
+  if (!isLessonId(file)) throw new Error(`A lesson's id is the hash of its file, not "${file}"`);
+  return file;
+}
+
+const isLessonId = (file: Hash): file is LessonId => isHash(file);
 
 /** Record-side only: the hash of the lesson's file (what events carry and `readContent` looks for). */
 export const fileOf = (lesson: LessonId): Hash => lesson;

@@ -107,12 +107,12 @@ const envelope = obj({ id: id("e"), kind: str, v: count, h: hlc, dev: id("d"), a
 /** What every line carries. `map: true` says the event may change a Space's structure (or the bridges'). */
 export type Envelope = Infer<typeof envelope>;
 
-const modelRef = obj({ provider: oneOf(...Object.values(RECORD_PROVIDER)), model: str });
+export const modelRef = obj({ provider: oneOf(...Object.values(RECORD_PROVIDER)), model: str });
 export type ModelRef = Infer<typeof modelRef>;
 const by = oneOf("learner", "model");
 export type By = Infer<typeof by>;
-const spaceKind = oneOf("knowledge", "skill");
-const ideaKind = oneOf(...IDEA_KINDS);
+export const spaceKind = oneOf("knowledge", "skill");
+export const ideaKind = oneOf(...IDEA_KINDS);
 export type IdeaKind = Infer<typeof ideaKind>;
 const keyPlaces = arr(obj({ keyPoint: id("k"), pos }));
 const opener = oneOf(...OPENERS);
@@ -197,7 +197,8 @@ const STRUCTURAL = {
   // which would show an archived Space as live, opens it read-only instead.
   "space.archive": obj({ space: id("s") }),
   "space.unarchive": obj({ space: id("s") }),
-  // One event makes every successor (its id and first fields) as it retires the source, so a crash cannot leave a retired source with no successor.
+  // One event makes every successor (its id and first fields) as it retires the source, so a crash cannot leave a
+  // retired source with no successor.
   "space.split": obj({
     from: id("s"),
     into: arr(obj({ space: id("s"), title: str, areas: arr(id("a")) }, { spaceKind })),
@@ -215,7 +216,8 @@ const STRUCTURAL = {
   }),
   "area.merge": obj({ from: arr(id("a")), into: id("a"), ideas: arr(obj({ idea: id("i"), pos })) }),
   // Ideas.
-  // `space` (optional, added without a new version) says which Space the idea is made in, for an idea whose area has not arrived.
+  // `space` (optional, added without a new version) says which Space the idea is made in, for an idea whose area has
+  // not arrived.
   "idea.create": obj(
     { idea: id("i"), area: id("a"), pos, title: str, ideaKind, afterThis: str, by },
     { sampleQuestion: str, space: id("s") },
@@ -246,7 +248,8 @@ const STRUCTURAL = {
   "lesson.set": obj(lessonFields, { told: arr(id("e")) }),
   "question.add": obj({ question, by: modelRef }, { lesson: hash }),
   "question.retire": obj({ question: id("q"), why: oneOf("spent", "disputed", "reported", "flagged") }),
-  // A lesson with everything written beside it, as one line (see the opening comment); the criteria, items and questions carry the lesson's `file`.
+  // A lesson with everything written beside it, as one line (see the opening comment); the criteria, items and
+  // questions carry the lesson's `file`.
   "teaching.set": obj(
     {
       ...lessonFields,
@@ -298,7 +301,9 @@ const ACTS = {
   ),
   open: obj({ idea: id("i") }),
   read: obj({ idea: id("i"), lesson: hash, card: id("c") }),
-  /** The independent check's verdict on a lesson, written once per lesson. `ok: false` freezes the idea (see replay). */
+  /**
+   * The independent check's verdict on a lesson, written once per lesson. `ok: false` freezes the idea (see replay).
+   */
   checked: obj(
     { idea: id("i"), lesson: hash, by: modelRef, ok: bool, independent: bool },
     { keyPoints: arr(id("k")), why: str },
@@ -306,13 +311,19 @@ const ACTS = {
   mastered: obj({ idea: id("i"), on: bool }),
   take: obj({ idea: id("i"), text: str }),
   tick: obj({ item: id("x"), on: bool }),
-  /** `place`: which appearance of the words in the card's text (see `HighlightPlace`). A reader that predates it ignores it and draws the words' first appearance. */
+  /**
+   * `place`: which appearance of the words in the card's text (see `HighlightPlace`). A reader that predates it ignores
+   * it and draws the words' first appearance.
+   */
   highlight: obj(
     { idea: id("i"), lesson: hash, card: id("c"), quote: str },
     { note: str, place: obj({ n: count, before: str, after: str }) },
   ),
   unhighlight: obj({ highlight: id("e") }),
-  /** What is written beside a highlight from now on, replacing what it was made with (`""`: nothing). Later than the highlight: an older reader ignores it and shows the words it was made with. */
+  /**
+   * What is written beside a highlight from now on, replacing what it was made with (`""`: nothing). Later than the
+   * highlight: an older reader ignores it and shows the words it was made with.
+   */
   margin: obj({ highlight: id("e"), note: str }),
   size: obj({ idea: id("i"), says: oneOf("tooBig", "tooSmall") }),
 } as const;
@@ -327,6 +338,9 @@ export type EventOf<K extends Kind> = Envelope & { kind: K; v: typeof CURRENT_VE
 export type Event = { [K in Kind]: EventOf<K> }[Kind];
 /** An event before it has an envelope: what a writer says. The core adds the id, clock and device. */
 export type Draft = { [K in Kind]: { kind: K } & Infer<Bodies[K]> }[Kind];
+
+/** Whether `x` has the fields its kind declares. */
+export const isDraft = (x: { kind: string }): x is Draft => bodyOf(x.kind)?.check(x) ?? false;
 
 export const isStructuralKind = (kind: Kind): kind is StructuralKind => Object.hasOwn(STRUCTURAL, kind);
 
@@ -352,9 +366,19 @@ const SKIP: Parsed = { kind: "skip" };
 const part = obj({ id: id("e"), kind: str, v: count, h: hlc }, { map: yes });
 const batch = obj({ events: arr(part) });
 
-/** The fields kind `kind` declares, if this app knows it. An own property only: a kind named like one every object inherits (`constructor`) is a kind this app does not know. */
-const bodyOf = (kind: string): Schema<unknown> | undefined =>
-  Object.hasOwn(BODIES, kind) ? (BODIES as Record<string, Schema<unknown>>)[kind] : undefined;
+/**
+ * The fields kind `kind` declares, if this app knows it. An own property only: a kind named like one every object
+ * inherits (`constructor`) is a kind this app does not know.
+ */
+const BODY_SCHEMAS: ReadonlyMap<string, Schema<unknown>> = new Map(Object.entries(BODIES));
+const bodyOf = (kind: string): Schema<unknown> | undefined => BODY_SCHEMAS.get(kind);
+
+/** Whether `raw` is an event of a kind and version this app knows, with its kind's fields. */
+const isEvent = (raw: Envelope): raw is Event => raw.v === CURRENT_VERSION && (bodyOf(raw.kind)?.check(raw) ?? false);
+
+/** A batch line whose version is current and whose parts have each passed their kind's check (`parseLine`). */
+const isCheckedBatch = (raw: Envelope & { events: unknown[] }): raw is Batch =>
+  raw.kind === "batch" && raw.v === CURRENT_VERSION;
 
 export function parseLine(line: string): Parsed {
   let raw: unknown;
@@ -375,12 +399,10 @@ export function parseLine(line: string): Parsed {
       if (!body || p.v > CURRENT_VERSION) known = false;
       else if (p.v !== CURRENT_VERSION || !body.check(p)) return SKIP;
     }
-    return known ? { kind: "event", event: raw as Batch } : unknown;
+    return known && isCheckedBatch(raw) ? { kind: "event", event: raw } : unknown;
   }
-  const body = bodyOf(raw.kind);
-  if (!body || raw.v > CURRENT_VERSION) return unknown;
-  if (raw.v !== CURRENT_VERSION || !body.check(raw)) return SKIP;
-  return { kind: "event", event: raw as Event };
+  if (!bodyOf(raw.kind) || raw.v > CURRENT_VERSION) return unknown;
+  return isEvent(raw) ? { kind: "event", event: raw } : SKIP;
 }
 
 /**
@@ -389,13 +411,15 @@ export function parseLine(line: string): Parsed {
  * makes a copy of the line one line), structural if any part is.
  */
 export function pack(events: readonly Event[]): Line {
-  if (events.length === 1) return events[0]!;
-  const first = events[0]!;
-  const last = events[events.length - 1]!;
-  const parts = events.map(
-    (e) =>
-      Object.fromEntries(Object.entries(e).filter(([field]) => !(SHARED as readonly string[]).includes(field))) as Part,
-  );
+  const [first, ...others] = events;
+  const last = others.at(-1) ?? first;
+  if (first === undefined || last === undefined) throw new Error("pack needs at least one event");
+  if (others.length === 0) return first;
+  const parts = events.map((e): Part => {
+    const part: Part = { ...e };
+    for (const field of SHARED) Reflect.deleteProperty(part, field);
+    return part;
+  });
   return {
     id: last.id,
     kind: "batch",
@@ -409,7 +433,9 @@ export function pack(events: readonly Event[]): Line {
   };
 }
 
-/** The order of every event, on every device: by `h[0]`, then `h[1]`, then `dev`, then `id`. Nothing else orders events. */
+/**
+ * The order of every event, on every device: by `h[0]`, then `h[1]`, then `dev`, then `id`. Nothing else orders events.
+ */
 export function compareEvents(a: Stamp, b: Stamp): number {
   return (
     a.h[0] - b.h[0] ||
@@ -430,11 +456,11 @@ export type SingleEvent = Exclude<Event, EventOf<"teaching.set">>;
 /**
  * The single changes a line makes, in order, each as the event of its own kind that says it. A batch is its parts, each
  * with the batch's device, time and offset: the events as they were made. A `teaching.set` has this event's envelope
- * (one id, one place in the order): its `lesson.set`, then its criteria, the checklist items it removes and adds, and its
- * questions, as the lines of one change said them before it was one line. Any other event is itself.
+ * (one id, one place in the order): its `lesson.set`, then its criteria, the checklist items it removes and adds, and
+ * its questions, as the lines of one change said them before it was one line. Any other event is itself.
  */
 export function unpack(e: Line): SingleEvent[] {
-  if (e.kind === "batch") return e.events.flatMap((p) => unpack({ ...p, dev: e.dev, at: e.at, tz: e.tz } as Event));
+  if (e.kind === "batch") return e.events.flatMap((p) => unpack({ ...p, dev: e.dev, at: e.at, tz: e.tz }));
   if (e.kind !== "teaching.set") return [e];
   const env = { id: e.id, v: e.v, h: e.h, dev: e.dev, at: e.at, tz: e.tz, map: true as const };
   const lesson = e.file;

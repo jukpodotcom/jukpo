@@ -18,7 +18,10 @@ import type { SpaceEntry } from "./record";
 export const STRANDED_AFTER = 10 * 60_000;
 
 interface StrandedWatch {
-  /** The Space list as just read, whether the record holds any erased Space, and now: true if a Space is to be told of now. */
+  /**
+   * The Space list as just read, whether the record holds any erased Space, and now: true if a Space is to be told of
+   * now.
+   */
   check(spaces: readonly Pick<SpaceEntry, "id" | "status">[], erased: boolean, now: number): boolean;
 }
 

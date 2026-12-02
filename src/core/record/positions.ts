@@ -64,20 +64,21 @@ export function spread(count: number): Pos[] {
 }
 
 /**
- * Room for `count` new siblings at `index` (0 to n) among siblings whose positions are `order`, as replay orders them (by
- * position, then id): the new ones' positions, in order, and the siblings (by index) that must move, with where to. A sibling
- * after the gap that ties with the one before it (two devices made the same position) sorts by its id, so no position puts a
- * new one between them: it moves up, after the new ones, before the next sibling that does not tie.
+ * Room for `count` new siblings at `index` (0 to n) among siblings whose positions are `order`, as replay orders them
+ * (by position, then id): the new ones' positions, in order, and the siblings (by index) that must move, with where to.
+ * A sibling after the gap that ties with the one before it (two devices made the same position) sorts by its id, so no
+ * position puts a new one between them: it moves up, after the new ones, before the next sibling that does not tie.
  */
 export function makeRoom(
   order: readonly Pos[],
   index: number,
   count = 1,
 ): { slots: Pos[]; moves: { index: number; pos: Pos }[] } {
-  const lo = index > 0 ? order[index - 1]! : null;
+  const lo = index > 0 ? (order[index - 1] ?? null) : null;
   let next = index;
-  while (lo !== null && next < order.length && order[next]! <= lo) next++;
-  const hi = next < order.length ? order[next]! : null;
+  let at = order[next];
+  while (lo !== null && at !== undefined && at <= lo) at = order[++next];
+  const hi = at ?? null;
   let last = lo;
   const slots = Array.from({ length: count }, () => (last = between(last, hi)));
   const moves = Array.from({ length: next - index }, (_, i) => ({ index: index + i, pos: (last = between(last, hi)) }));

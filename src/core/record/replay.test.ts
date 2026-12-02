@@ -141,12 +141,16 @@ describe("repair: Unsorted", () => {
     expect(make([space(), idea(I1, A3, "m"), area(A3, "a", { h: 2 })]).areas.map((a) => a.id)).toEqual([A3]);
   });
 
-  it("ideaIn finds an idea in whichever area it sits, Unsorted included, and nothing for an id the Space does not show", () => {
-    const s = make([space(), area(), idea(I1), idea(I2, A3, "n")]);
-    expect(ideaIn(s, I1)?.title).toBe("Idea");
-    expect(ideaIn(s, I2)).toBe(s.areas.find((a) => a.id === "unsorted")?.ideas[0]);
-    expect(ideaIn(s, I3)).toBeUndefined();
-  });
+  it(
+    "ideaIn finds an idea in whichever area it sits, Unsorted included, and nothing " +
+      "for an id the Space does not show",
+    () => {
+      const s = make([space(), area(), idea(I1), idea(I2, A3, "n")]);
+      expect(ideaIn(s, I1)?.title).toBe("Idea");
+      expect(ideaIn(s, I2)).toBe(s.areas.find((a) => a.id === "unsorted")?.ideas[0]);
+      expect(ideaIn(s, I3)).toBeUndefined();
+    },
+  );
 
   it("placeOf gives an idea's area, and the area's title for a breadcrumb only when it is not Unsorted", () => {
     const s = make([space(), area(), idea(I1), idea(I2, A3, "n")]);
@@ -290,29 +294,32 @@ describe("splits and merges", () => {
     expect(make([...base(), areaSplit]).areas.map((a) => a.id)).toEqual([A2]);
   });
 
-  it("a successor chain is followed 16 steps at most; a loop is ignored; one that ends nowhere ends in Unsorted", () => {
-    const chain = (n: number): Event[] => {
-      const out: Event[] = [space(), area(tid("a", 100)), idea(I1, tid("a", 100))];
-      for (let k = 0; k < n; k++)
-        out.push(
-          area(tid("a", 101 + k), "m", { h: 2 }),
-          ev({ kind: "area.merge", from: [tid("a", 100 + k)], into: tid("a", 101 + k), ideas: [] }, { h: 10 + k }),
-        );
-      return out;
-    };
-    expect(make(chain(10)).areas.map((a) => a.id)).toEqual([tid("a", 110)]);
-    expect(make(chain(20)).areas.map((a) => a.id)).toEqual([tid("a", 120), "unsorted"]);
-    const loop = make([
-      space(),
-      area(A1),
-      area(A2, "n", { h: 2 }),
-      idea(I1, A1),
-      ev({ kind: "area.merge", from: [A1], into: A2, ideas: [] }, { h: 10 }),
-      ev({ kind: "area.merge", from: [A2], into: A1, ideas: [] }, { h: 11 }),
-    ]);
-    // the later merge would close a loop, so it is ignored and nothing vanishes
-    expect(loop.areas.map((a) => a.id)).toEqual([A2]);
-  });
+  it(
+    "a successor chain is followed 16 steps at most; a loop is ignored; one that ends " + "nowhere ends in Unsorted",
+    () => {
+      const chain = (n: number): Event[] => {
+        const out: Event[] = [space(), area(tid("a", 100)), idea(I1, tid("a", 100))];
+        for (let k = 0; k < n; k++)
+          out.push(
+            area(tid("a", 101 + k), "m", { h: 2 }),
+            ev({ kind: "area.merge", from: [tid("a", 100 + k)], into: tid("a", 101 + k), ideas: [] }, { h: 10 + k }),
+          );
+        return out;
+      };
+      expect(make(chain(10)).areas.map((a) => a.id)).toEqual([tid("a", 110)]);
+      expect(make(chain(20)).areas.map((a) => a.id)).toEqual([tid("a", 120), "unsorted"]);
+      const loop = make([
+        space(),
+        area(A1),
+        area(A2, "n", { h: 2 }),
+        idea(I1, A1),
+        ev({ kind: "area.merge", from: [A1], into: A2, ideas: [] }, { h: 10 }),
+        ev({ kind: "area.merge", from: [A2], into: A1, ideas: [] }, { h: 11 }),
+      ]);
+      // the later merge would close a loop, so it is ignored and nothing vanishes
+      expect(loop.areas.map((a) => a.id)).toEqual([A2]);
+    },
+  );
 
   it("an idea made by a split inherits its source's lesson, marked stale, with no copy, until its own is set", () => {
     const lesson = (idea: typeof I1, h: number, file: string) =>
@@ -325,54 +332,65 @@ describe("splits and merges", () => {
     expect(ideas(own)[0]?.lesson).toMatchObject({ id: f2, stale: false });
   });
 
-  it("a lesson's folder is found by its id: the source's for a split part's inherited lesson, and still after the state or the lesson is copied", () => {
-    const lesson = (idea: typeof I1, h: number, file: string) =>
-      ev({ kind: "lesson.set", idea, file, opener: "hook", cards: [], by: { provider: "openai", model: "m" } }, { h });
-    const f1 = "a".repeat(32),
-      f2 = "b".repeat(32);
-    const s = make([...base(), lesson(I1, 6, f1), split(), lesson(I2, 11, f2)]);
-    const [part1, part2] = ideas(s);
-    expect(part1!.lesson!.id).toBe(f2);
-    expect(lessonHomes(s, part1!.lesson!.id)).toEqual([I2]);
-    // the other part shows its source's lesson: the source's folder, not its own
-    expect(part2!.lesson).toMatchObject({ id: f1, stale: true });
-    expect(lessonHomes(s, part2!.lesson!.id)).toEqual([I1]);
-    // a copy of the state, or of the lesson, loses nothing: the answer hangs on the id, not on any object
-    const copy = structuredClone({ ...part2!.lesson! });
-    expect(lessonHomes({ ...s }, copy.id)).toEqual([I1]);
-    expect(lessonHomes(s, "c".repeat(32) as never)).toEqual([]);
-  });
+  it(
+    "a lesson's folder is found by its id: the source's for a split part's inherited " +
+      "lesson, and still after the state or the lesson is copied",
+    () => {
+      const lesson = (idea: typeof I1, h: number, file: string) =>
+        ev(
+          { kind: "lesson.set", idea, file, opener: "hook", cards: [], by: { provider: "openai", model: "m" } },
+          { h },
+        );
+      const f1 = "a".repeat(32),
+        f2 = "b".repeat(32);
+      const s = make([...base(), lesson(I1, 6, f1), split(), lesson(I2, 11, f2)]);
+      const [part1, part2] = ideas(s);
+      expect(part1!.lesson!.id).toBe(f2);
+      expect(lessonHomes(s, part1!.lesson!.id)).toEqual([I2]);
+      // the other part shows its source's lesson: the source's folder, not its own
+      expect(part2!.lesson).toMatchObject({ id: f1, stale: true });
+      expect(lessonHomes(s, part2!.lesson!.id)).toEqual([I1]);
+      // a copy of the state, or of the lesson, loses nothing: the answer hangs on the id, not on any object
+      const copy = structuredClone({ ...part2!.lesson! });
+      expect(lessonHomes({ ...s }, copy.id)).toEqual([I1]);
+      expect(lessonHomes(s, "c".repeat(32) as never)).toEqual([]);
+    },
+  );
 
-  it("a Space split gives each named area its new Space, in the listed order, and the source's others follow the first", () => {
-    const S2 = tid("s", 2),
-      S3 = tid("s", 3);
-    const events = [
-      space(),
-      area(A1, "a"),
-      area(A2, "b", { h: 2 }),
-      area(A3, "c", { h: 2 }),
-      idea(I1, A1),
-      idea(I2, A2, "m", { h: 3 }),
-      idea(I3, A3, "m", { h: 3 }),
-    ];
-    const splitS = ev(
-      {
-        kind: "space.split",
-        from: S,
-        into: [
-          { space: S2, title: "Part one", areas: [A1] },
-          { space: S3, title: "Part two", areas: [A2, A3] },
-        ],
-      },
-      { h: 10 },
-    );
-    const all = [...events, splitS];
-    expect(replay(parsedOf(all), S)).toMatchObject({ status: "retired", successor: S2 });
-    expect(replay(parsedOf(all), S2).areas.map((a) => a.id)).toEqual([A1]);
-    expect(replay(parsedOf(all), S3).areas.map((a) => a.id)).toEqual([A2, A3]);
-    const late = [...all, area(tid("a", 9), "z", { dev: "b", h: 5 }, "late")];
-    expect(replay(parsedOf(late), S2).areas.map((a) => a.title)).toEqual(["Area", "late"]);
-  });
+  it(
+    "a Space split gives each named area its new Space, in the listed order, and the " +
+      "source's others follow the first",
+    () => {
+      const S2 = tid("s", 2),
+        S3 = tid("s", 3);
+      const events = [
+        space(),
+        area(A1, "a"),
+        area(A2, "b", { h: 2 }),
+        area(A3, "c", { h: 2 }),
+        idea(I1, A1),
+        idea(I2, A2, "m", { h: 3 }),
+        idea(I3, A3, "m", { h: 3 }),
+      ];
+      const splitS = ev(
+        {
+          kind: "space.split",
+          from: S,
+          into: [
+            { space: S2, title: "Part one", areas: [A1] },
+            { space: S3, title: "Part two", areas: [A2, A3] },
+          ],
+        },
+        { h: 10 },
+      );
+      const all = [...events, splitS];
+      expect(replay(parsedOf(all), S)).toMatchObject({ status: "retired", successor: S2 });
+      expect(replay(parsedOf(all), S2).areas.map((a) => a.id)).toEqual([A1]);
+      expect(replay(parsedOf(all), S3).areas.map((a) => a.id)).toEqual([A2, A3]);
+      const late = [...all, area(tid("a", 9), "z", { dev: "b", h: 5 }, "late")];
+      expect(replay(parsedOf(late), S2).areas.map((a) => a.title)).toEqual(["Area", "late"]);
+    },
+  );
 });
 
 describe("builds-on", () => {
@@ -411,19 +429,23 @@ describe("evidence and the cold rule", () => {
     );
   const counts = (s: SpaceState) => ideas(s)[0]?.keyPoints[0]?.evidence.map((e) => [e.id, e.counts]);
 
-  it("of two cold attempts on one key point within 16 hours the later in the order is practice, whichever device's arrive first", () => {
-    const first = attempt("a1", 100 * H),
-      second = attempt("b1", 110 * H);
-    expect(counts(make([...base(), first, second]))).toEqual([
-      [tid("e", "a1"), "cold"],
-      [tid("e", "b1"), "practice"],
-    ]);
-    expect(counts(make([...base(), second, first]))).toEqual([
-      [tid("e", "a1"), "cold"],
-      [tid("e", "b1"), "practice"],
-    ]);
-    expect(counts(make([...base(), first, attempt("b2", 117 * H)]))?.map((c) => c[1])).toEqual(["cold", "cold"]);
-  });
+  it(
+    "of two cold attempts on one key point within 16 hours the later in the order is " +
+      "practice, whichever device's arrive first",
+    () => {
+      const first = attempt("a1", 100 * H),
+        second = attempt("b1", 110 * H);
+      expect(counts(make([...base(), first, second]))).toEqual([
+        [tid("e", "a1"), "cold"],
+        [tid("e", "b1"), "practice"],
+      ]);
+      expect(counts(make([...base(), second, first]))).toEqual([
+        [tid("e", "a1"), "cold"],
+        [tid("e", "b1"), "practice"],
+      ]);
+      expect(counts(make([...base(), first, attempt("b2", 117 * H)]))?.map((c) => c[1])).toEqual(["cold", "cold"]);
+    },
+  );
 
   it("is per key point, and a practice claim stays practice", () => {
     const s = make([
@@ -477,19 +499,23 @@ describe("what is read", () => {
     expect(replay(parsed, S).title).toBe("T");
   });
 
-  it("an unknown kind with map: true makes the Space read-only; without it, it is only ignored; a newer version counts as unknown", () => {
-    const env = { id: tid("e", "u1"), v: 1, h: [5, 0], dev: tid("d", "a"), at: 5, tz: 0 };
-    const unknownStructural = parseLine(JSON.stringify({ ...env, kind: "idea.explode", map: true, idea: I1 }));
-    const unknownEvidence = parseLine(JSON.stringify({ ...env, kind: "telemetry", n: 1 }));
-    const newer = parseLine(JSON.stringify({ ...env, kind: "idea.set", v: 2, map: true, idea: I1, set: {} }));
-    const base1 = parsedOf(base());
-    expect(unknownStructural).toEqual({ kind: "unknown", structural: true });
-    expect(unknownEvidence).toEqual({ kind: "unknown", structural: false });
-    expect(newer).toEqual({ kind: "unknown", structural: true });
-    expect(replay([...base1, unknownStructural], S).readOnly).toBe(true);
-    expect(replay([...base1, newer], S).readOnly).toBe(true);
-    expect(replay([...base1, unknownEvidence], S).readOnly).toBe(false);
-  });
+  it(
+    "an unknown kind with map: true makes the Space read-only; without it, it is only " +
+      "ignored; a newer version counts as unknown",
+    () => {
+      const env = { id: tid("e", "u1"), v: 1, h: [5, 0], dev: tid("d", "a"), at: 5, tz: 0 };
+      const unknownStructural = parseLine(JSON.stringify({ ...env, kind: "idea.explode", map: true, idea: I1 }));
+      const unknownEvidence = parseLine(JSON.stringify({ ...env, kind: "telemetry", n: 1 }));
+      const newer = parseLine(JSON.stringify({ ...env, kind: "idea.set", v: 2, map: true, idea: I1, set: {} }));
+      const base1 = parsedOf(base());
+      expect(unknownStructural).toEqual({ kind: "unknown", structural: true });
+      expect(unknownEvidence).toEqual({ kind: "unknown", structural: false });
+      expect(newer).toEqual({ kind: "unknown", structural: true });
+      expect(replay([...base1, unknownStructural], S).readOnly).toBe(true);
+      expect(replay([...base1, newer], S).readOnly).toBe(true);
+      expect(replay([...base1, unknownEvidence], S).readOnly).toBe(false);
+    },
+  );
 
   it("a line that is not JSON, not an envelope, or a known kind with the wrong shape is skipped", () => {
     const good = JSON.parse(line({ kind: "idea.set", idea: I1, set: { title: "x" } }));
@@ -507,28 +533,31 @@ describe("retirements that cannot stand", () => {
   const areaMerge = (from: (typeof A1)[], into: typeof A1, h: number, dev = "a") =>
     ev({ kind: "area.merge", from, into, ideas: [] }, { h, dev });
 
-  it("a retirement that would close a successor loop is ignored, the later in the order first, so nothing vanishes", () => {
-    const s = make([
-      space(),
-      area(A1),
-      area(A2, "n", { h: 2 }),
-      idea(I1, A1),
-      idea(I2, A2, "m", { h: 3 }),
-      areaMerge([A1], A2, 10),
-      areaMerge([A2], A1, 11, "b"),
-    ]);
-    expect(s.areas.map((a) => [a.id, a.ideas.length])).toEqual([[A2, 2]]);
-    const flipped = make([
-      space(),
-      area(A1),
-      area(A2, "n", { h: 2 }),
-      idea(I1, A1),
-      idea(I2, A2, "m", { h: 3 }),
-      areaMerge([A1], A2, 11),
-      areaMerge([A2], A1, 10, "b"),
-    ]);
-    expect(flipped.areas.map((a) => [a.id, a.ideas.length])).toEqual([[A1, 2]]);
-  });
+  it(
+    "a retirement that would close a successor loop is ignored, the later in the " + "order first, so nothing vanishes",
+    () => {
+      const s = make([
+        space(),
+        area(A1),
+        area(A2, "n", { h: 2 }),
+        idea(I1, A1),
+        idea(I2, A2, "m", { h: 3 }),
+        areaMerge([A1], A2, 10),
+        areaMerge([A2], A1, 11, "b"),
+      ]);
+      expect(s.areas.map((a) => [a.id, a.ideas.length])).toEqual([[A2, 2]]);
+      const flipped = make([
+        space(),
+        area(A1),
+        area(A2, "n", { h: 2 }),
+        idea(I1, A1),
+        idea(I2, A2, "m", { h: 3 }),
+        areaMerge([A1], A2, 11),
+        areaMerge([A2], A1, 10, "b"),
+      ]);
+      expect(flipped.areas.map((a) => [a.id, a.ideas.length])).toEqual([[A1, 2]]);
+    },
+  );
 
   it("a merge of a thing into itself retires nothing", () => {
     const s = make([space(), area(A1), idea(I1, A1), areaMerge([A1], A1, 10)]);
@@ -554,31 +583,34 @@ describe("retirements that cannot stand", () => {
     expect([replay(parsedOf(all), S).status, replay(parsedOf(all), S2).status].sort()).toEqual(["live", "retired"]);
   });
 
-  it("a merge into something deleted concurrently does not retire its sources: ideas, areas and Spaces stay live", () => {
-    const ia = [...base(), idea(I2, A1, "n", { h: 5 }), kp(K2, I2, "m", { h: 5 })];
-    const m = make([
-      ...ia,
-      ev({ kind: "idea.merge", from: [I1], into: I2, keyPoints: [{ keyPoint: K1, pos: "a" }] }, { h: 10 }),
-      ev({ kind: "idea.delete", idea: I2 }, { h: 9, dev: "b" }),
-    ]);
-    expect(ideas(m).map((i) => i.id)).toEqual([I1]);
-    expect(ideas(m)[0]?.keyPoints.map((k) => k.id)).toContain(K1);
-    const a = make([
-      space(),
-      area(A1),
-      area(A2, "n", { h: 2 }),
-      idea(I1, A1),
-      areaMerge([A1], A2, 10),
-      ev({ kind: "area.delete", area: A2 }, { h: 9, dev: "b" }),
-    ]);
-    expect(a.areas.map((x) => x.id)).toEqual([A1]);
-    const S2 = tid("s", 2);
-    const spaces = [
-      ...base(),
-      ev({ kind: "space.create", space: S2, title: "Y" }, { h: 1 }),
-      ev({ kind: "space.merge", from: [S], into: S2 }, { h: 10 }),
-      ev({ kind: "space.delete", space: S2 }, { h: 9, dev: "b" }),
-    ];
-    expect(replay(parsedOf(spaces), S).status).toBe("live");
-  });
+  it(
+    "a merge into something deleted concurrently does not retire its sources: ideas, " + "areas and Spaces stay live",
+    () => {
+      const ia = [...base(), idea(I2, A1, "n", { h: 5 }), kp(K2, I2, "m", { h: 5 })];
+      const m = make([
+        ...ia,
+        ev({ kind: "idea.merge", from: [I1], into: I2, keyPoints: [{ keyPoint: K1, pos: "a" }] }, { h: 10 }),
+        ev({ kind: "idea.delete", idea: I2 }, { h: 9, dev: "b" }),
+      ]);
+      expect(ideas(m).map((i) => i.id)).toEqual([I1]);
+      expect(ideas(m)[0]?.keyPoints.map((k) => k.id)).toContain(K1);
+      const a = make([
+        space(),
+        area(A1),
+        area(A2, "n", { h: 2 }),
+        idea(I1, A1),
+        areaMerge([A1], A2, 10),
+        ev({ kind: "area.delete", area: A2 }, { h: 9, dev: "b" }),
+      ]);
+      expect(a.areas.map((x) => x.id)).toEqual([A1]);
+      const S2 = tid("s", 2);
+      const spaces = [
+        ...base(),
+        ev({ kind: "space.create", space: S2, title: "Y" }, { h: 1 }),
+        ev({ kind: "space.merge", from: [S], into: S2 }, { h: 10 }),
+        ev({ kind: "space.delete", space: S2 }, { h: 9, dev: "b" }),
+      ];
+      expect(replay(parsedOf(spaces), S).status).toBe("live");
+    },
+  );
 });

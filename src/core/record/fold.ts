@@ -22,13 +22,17 @@
  * moves, even across a fold dropped and read afresh. Nothing here reads a file
  * or a clock.
  */
-import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
+import type { EventId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";
+import { either, id, nul, obj, str, type Schema } from "./schema";
 import { compareEvents, unpack, type By, type EventOf, type Parsed, type SingleEvent, type Stamp } from "./events";
 
 const later = (a: Stamp, b: Stamp) => compareEvents(a, b) > 0;
 
-/** Every fold's versions come from this one count: a scope read afresh (after an erasure, record.ts) never repeats one its dropped fold had. */
+/**
+ * Every fold's versions come from this one count: a scope read afresh (after an erasure, record.ts) never repeats one
+ * its dropped fold had.
+ */
 let versions = 0;
 
 interface Reg {
@@ -45,28 +49,48 @@ export class Entity {
   deleted: Stamp | null = null;
   /** Set by `Fold.settle`, never by an event directly: the retirement that stands, if any. */
   retired: { s: Stamp; into: string[]; merge: boolean } | null = null;
-  /** The split that made this (a successor), if one did: when that split lost, an empty successor is hidden (see replay). */
+  /**
+   * The split that made this (a successor), if one did: when that split lost, an empty successor is hidden (see
+   * replay).
+   */
   via: EventId | null = null;
   readonly fields = new Map<string, Reg>();
-  /** A placement made by a split or merge that stands (set by `Fold.settle`), competing with `place` as any later write does. */
+  /**
+   * A placement made by a split or merge that stands (set by `Fold.settle`), competing with `place` as any later write
+   * does.
+   */
   moved: Reg | null = null;
-  get<T>(field: string): T | undefined {
+  /** What `field` holds now, if it is a `kind`; a standing split or merge's placement is a later write of `place`. */
+  get<T>(field: string, kind: Schema<T>): T | undefined {
     const reg = this.fields.get(field);
-    if (field === "place" && this.moved && (!reg || later(this.moved.s, reg.s))) return this.moved.v as T;
-    return reg?.v as T | undefined;
+    const value = field === "place" && this.moved && (!reg || later(this.moved.s, reg.s)) ? this.moved.v : reg?.v;
+    return kind.check(value) ? value : undefined;
+  }
+  /** What the entity's own `field` register holds, whatever a split or merge placed; if it is a `kind`. */
+  own<T>(field: string, kind: Schema<T>): T | undefined {
+    const value = this.fields.get(field)?.v;
+    return kind.check(value) ? value : undefined;
   }
 }
 
-/** The value of every `place` register: where a thing is, as its parent and a position. A null parent means "where my origin is" (a thing made by a split). */
+/**
+ * The value of every `place` register: where a thing is, as its parent and a position. A null parent means "where my
+ * origin is" (a thing made by a split).
+ */
 export type PlaceIn<P extends string> = {
   parent: P | null;
   pos: string;
-  /** For an idea: the Space it was made or placed in (or whose log said so), where it shows if its area is not here. */ space?: SpaceId;
+  /**
+   * For an idea: the Space it was made or placed in (or whose log said so), where it shows if its area is not here.
+   */
+  space?: SpaceId;
 };
+
+export const placeIn: Schema<PlaceIn<string>> = obj({ parent: either(str, nul), pos: str }, { space: id("s") });
 
 export class Fold {
   readonly entities = new Map<string, Entity>();
-  readonly lessons = new Map<IdeaId, EventOf<"lesson.set">[]>();
+  readonly lessons = new Map<string, EventOf<"lesson.set">[]>();
   readonly questions = new Map<QuestionId, EventOf<"question.add">>();
   readonly retiredQuestions = new Map<QuestionId, EventOf<"question.retire">>();
   readonly attempts = new Map<EventId, EventOf<"attempt">>();
@@ -81,7 +105,10 @@ export class Fold {
   /** The latest `margin` of each highlight: the words beside it now. */
   readonly margins = new Map<EventId, EventOf<"margin">>();
   /** `space.merge` events: the sources each target reads. */
-  /** Every pair of Spaces a `space.split` or `space.merge` links, whether or not the retirement stands: a Space's lineage is its connected component. */
+  /**
+   * Every pair of Spaces a `space.split` or `space.merge` links, whether or not the retirement stands: a Space's
+   * lineage is its connected component.
+   */
   private readonly links = new Map<SpaceId, Set<SpaceId>>();
   /** `space.split` events: the successors each source was split into. */
   private readonly retirements: {
@@ -97,7 +124,10 @@ export class Fold {
   private readonly logged = new Set<SpaceId>();
   private settledAt = -1;
   readonly splitInto = new Map<SpaceId, Set<SpaceId>>();
-  /** Every Space each Space was split or merged into, by any event, whether or not the retirement stands: what reads its logs. */
+  /**
+   * Every Space each Space was split or merged into, by any event, whether or not the retirement stands: what reads its
+   * logs.
+   */
   private readonly named = new Map<SpaceId, Set<SpaceId>>();
   /** An event of a kind or version this app does not know, with `map: true`, was seen: the Space is read-only. */
   unknownStructural = false;
@@ -119,7 +149,8 @@ export class Fold {
       return changed;
     }
     const e = parsed.event;
-    // Every copy of an event marks the log it was read from, so what a Space "has in its own log" does not depend on which copy came first.
+    // Every copy of an event marks the log it was read from, so what a Space "has in its own log" does not depend on
+    // which copy came first.
     const newLog = parsed.log !== undefined && !this.logged.has(parsed.log);
     if (parsed.log) this.logged.add(parsed.log);
     if (this.seen.has(e.id)) {
@@ -212,15 +243,16 @@ export class Fold {
     // Only a merge gives way to a deletion: a split is never undone because one successor was deleted.
     for (const [id, r] of [...standing]) if (r.merge && endsDeleted(r.into)) standing.delete(id);
     for (const [id, e] of this.entities) {
-      e.retired = standing.get(id)
-        ? { s: standing.get(id)!.s, into: standing.get(id)!.into, merge: standing.get(id)!.merge }
+      const standingRetirement = standing.get(id);
+      e.retired = standingRetirement
+        ? { s: standingRetirement.s, into: standingRetirement.into, merge: standingRetirement.merge }
         : null;
       e.moved = null;
     }
     this.standingEvents = new Set([...standing.values()].map((r) => r.s.id));
     for (const r of standing.values()) {
       for (const m of r.moves) {
-        const e = this.entities.get(m.id)!;
+        const e = this.ent(m.id);
         if (!e.moved || later(r.s, e.moved.s)) e.moved = { s: r.s, v: { parent: m.parent, pos: m.pos } };
       }
     }
@@ -230,11 +262,14 @@ export class Fold {
     return this.standingEvents.has(event);
   }
 
-  /** The entities merged, directly or through others, into `target` (after `settle`): what deleting `target` must delete with it. */
+  /**
+   * The entities merged, directly or through others, into `target` (after `settle`): what deleting `target` must delete
+   * with it.
+   */
   mergedInto(target: string): string[] {
     const out = new Set<string>();
-    for (const queue = [target]; queue.length > 0;) {
-      const cur = queue.pop()!;
+    const queue = [target];
+    for (let cur = queue.pop(); cur !== undefined; cur = queue.pop()) {
       for (const [id, e] of this.entities) {
         if (e.retired?.merge && e.retired.into[0] === cur && !out.has(id) && id !== target) {
           out.add(id);
@@ -268,7 +303,8 @@ export class Fold {
         return this.changes(e.space, e.set, e);
       case "space.delete":
         return this.del(e.space, e);
-      // The register is true while archived, null once unarchived; when it was archived is the register's own place in the order.
+      // The register is true while archived, null once unarchived; when it was archived is the register's own place in
+      // the order.
       case "space.archive":
         return this.set(e.space, "archived", true, e);
       case "space.unarchive":
@@ -494,7 +530,10 @@ export class Fold {
     this.named.set(from, (this.named.get(from) ?? new Set()).add(into));
   }
 
-  /** The Spaces `space` was split or merged into by any event in the fold, standing or not: each reads its logs, so it cannot be erased before them. */
+  /**
+   * The Spaces `space` was split or merged into by any event in the fold, standing or not: each reads its logs, so it
+   * cannot be erased before them.
+   */
   successorsOf(space: SpaceId): SpaceId[] {
     return [...(this.named.get(space) ?? [])];
   }
@@ -515,8 +554,9 @@ export class Fold {
    */
   lineageOf(space: SpaceId): SpaceId[] {
     const out = new Set<SpaceId>();
-    for (const queue = [space]; queue.length > 0;) {
-      for (const next of this.links.get(queue.pop()!) ?? []) {
+    const queue = [space];
+    for (let cur = queue.pop(); cur !== undefined; cur = queue.pop()) {
+      for (const next of this.links.get(cur) ?? []) {
         if (next !== space && !out.has(next)) {
           out.add(next);
           queue.push(next);

@@ -72,26 +72,32 @@ describe("History's page", () => {
     expect(timelineOf(entries, { ...ALL, day: "2026-10-01" })).toEqual({ months: [], more: false, any: false });
   });
 
-  it("pages by days that had something, never cutting a day in two: exactly a page has no more, one day over has", () => {
-    const span = (count: number) =>
-      Array.from({ length: count }, (_, i) => [
-        line(`2026-10-${String(i + 1).padStart(2, "0")}`, 9),
-        line(`2026-10-${String(i + 1).padStart(2, "0")}`, 10),
-      ]).flat();
-    const exactly = timelineOf(span(HISTORY_PAGE_DAYS), ALL);
-    expect(days(exactly)).toHaveLength(HISTORY_PAGE_DAYS);
-    expect(exactly.more).toBe(false);
-    const over = timelineOf(span(HISTORY_PAGE_DAYS + 1), ALL);
-    expect(days(over)).toHaveLength(HISTORY_PAGE_DAYS);
-    expect(over.more).toBe(true);
-    expect(days(over)[0]).toBe(`2026-10-${HISTORY_PAGE_DAYS + 1}`);
-    expect(over.months[0]!.days.every((d) => d.entries.length === 2)).toBe(true);
-    const both = timelineOf(span(HISTORY_PAGE_DAYS + 1), { ...ALL, pages: 2 });
-    expect(days(both)).toHaveLength(HISTORY_PAGE_DAYS + 1);
-    expect(both.more).toBe(false);
-    // Days with nothing between them do not count toward a page.
-    expect(days(timelineOf([line("2026-01-01", 9), line("2026-11-01", 9)], ALL))).toEqual(["2026-11-01", "2026-01-01"]);
-  });
+  it(
+    "pages by days that had something, never cutting a day in two: exactly a page has " + "no more, one day over has",
+    () => {
+      const span = (count: number) =>
+        Array.from({ length: count }, (_, i) => [
+          line(`2026-10-${String(i + 1).padStart(2, "0")}`, 9),
+          line(`2026-10-${String(i + 1).padStart(2, "0")}`, 10),
+        ]).flat();
+      const exactly = timelineOf(span(HISTORY_PAGE_DAYS), ALL);
+      expect(days(exactly)).toHaveLength(HISTORY_PAGE_DAYS);
+      expect(exactly.more).toBe(false);
+      const over = timelineOf(span(HISTORY_PAGE_DAYS + 1), ALL);
+      expect(days(over)).toHaveLength(HISTORY_PAGE_DAYS);
+      expect(over.more).toBe(true);
+      expect(days(over)[0]).toBe(`2026-10-${HISTORY_PAGE_DAYS + 1}`);
+      expect(over.months[0]!.days.every((d) => d.entries.length === 2)).toBe(true);
+      const both = timelineOf(span(HISTORY_PAGE_DAYS + 1), { ...ALL, pages: 2 });
+      expect(days(both)).toHaveLength(HISTORY_PAGE_DAYS + 1);
+      expect(both.more).toBe(false);
+      // Days with nothing between them do not count toward a page.
+      expect(days(timelineOf([line("2026-01-01", 9), line("2026-11-01", 9)], ALL))).toEqual([
+        "2026-11-01",
+        "2026-01-01",
+      ]);
+    },
+  );
 
   it("heads each month where it begins, newest first, across a year's end", () => {
     const t = timelineOf(

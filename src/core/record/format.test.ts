@@ -130,26 +130,38 @@ describe("a batch", () => {
     expect(pack(events.slice(0, 1))).toBe(events[0]);
   });
 
-  it("is whole or nothing: a part of a kind or version this app does not know makes it unknown, a damaged part skips it", () => {
-    const [first, ...rest] = line.events;
-    expect(
-      parseLine(
-        JSON.stringify({ ...line, events: [first, ...rest, { ...first, id: tid("e", "new"), kind: "notYetKnown" }] }),
-      ),
-    ).toEqual({ kind: "unknown", structural: true });
-    expect(parseLine(JSON.stringify({ ...line, events: [{ ...first, v: 2 }, ...rest] }))).toEqual({
-      kind: "unknown",
-      structural: true,
-    });
-    expect(parseLine(JSON.stringify({ ...line, events: [{ ...first, title: 7 }, ...rest] }))).toEqual({ kind: "skip" });
-    expect(parseLine(JSON.stringify({ ...line, events: [{ ...first, h: "now" }, ...rest] }))).toEqual({ kind: "skip" });
-  });
+  it(
+    "is whole or nothing: a part of a kind or version this app does not know makes it " +
+      "unknown, a damaged part skips it",
+    () => {
+      const [first, ...rest] = line.events;
+      expect(
+        parseLine(
+          JSON.stringify({ ...line, events: [first, ...rest, { ...first, id: tid("e", "new"), kind: "notYetKnown" }] }),
+        ),
+      ).toEqual({ kind: "unknown", structural: true });
+      expect(parseLine(JSON.stringify({ ...line, events: [{ ...first, v: 2 }, ...rest] }))).toEqual({
+        kind: "unknown",
+        structural: true,
+      });
+      expect(parseLine(JSON.stringify({ ...line, events: [{ ...first, title: 7 }, ...rest] }))).toEqual({
+        kind: "skip",
+      });
+      expect(parseLine(JSON.stringify({ ...line, events: [{ ...first, h: "now" }, ...rest] }))).toEqual({
+        kind: "skip",
+      });
+    },
+  );
 
-  it("is structural if any part is, so a reader that predates batches opens the Space read-only; one of acts only it ignores", () => {
-    expect(parseLine(JSON.stringify({ ...line, v: 2 }))).toEqual({ kind: "unknown", structural: true });
-    const acts = pack([ev({ kind: "open", idea: I1 }, { h: 5 }), ev({ kind: "open", idea: I1 }, { h: [5, 1] })]);
-    expect(parseLine(JSON.stringify({ ...acts, v: 2 }))).toEqual({ kind: "unknown", structural: false });
-  });
+  it(
+    "is structural if any part is, so a reader that predates batches opens the Space " +
+      "read-only; one of acts only it ignores",
+    () => {
+      expect(parseLine(JSON.stringify({ ...line, v: 2 }))).toEqual({ kind: "unknown", structural: true });
+      const acts = pack([ev({ kind: "open", idea: I1 }, { h: 5 }), ev({ kind: "open", idea: I1 }, { h: [5, 1] })]);
+      expect(parseLine(JSON.stringify({ ...acts, v: 2 }))).toEqual({ kind: "unknown", structural: false });
+    },
+  );
 });
 
 describe("a tap option's side", () => {

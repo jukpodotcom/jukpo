@@ -36,6 +36,7 @@ import {
   compareHlc,
   CURRENT_VERSION,
   type Draft,
+  type Envelope,
   type Event,
   type Hlc,
   isStructuralKind,
@@ -65,9 +66,9 @@ const logDir = (home: string) => (home === "" ? "log" : `${home}/log`);
 export const logPath = (home: string, dev: DeviceId, month: string) => `${logDir(home)}/${dev}/${month}.jsonl`;
 
 /**
- * Every log file in `home`, as `files` lists them. Only a folder named by a device id is a device's, and only a file named
- * `<month>.jsonl` in it is a log: anything else there (a sync tool's folder, a stray file) is never read as one, by any reader
- * of the record. Erasure alone looks further (`everyFileOfLogs`).
+ * Every log file in `home`, as `files` lists them. Only a folder named by a device id is a device's, and only a file
+ * named `<month>.jsonl` in it is a log: anything else there (a sync tool's folder, a stray file) is never read as one,
+ * by any reader of the record. Erasure alone looks further (`everyFileOfLogs`).
  */
 export async function* logFiles<E extends { name: string; kind: "file" | "dir" }>(
   files: { list(path: string): Promise<E[]> },
@@ -85,8 +86,9 @@ export async function* logFiles<E extends { name: string; kind: "file" | "dir" }
 }
 
 /**
- * Every file anywhere under `home`'s log folder, whatever its folder or name: what erasure reads for a newer Jukpo's line, which stops it (never to find it gone). A newer Jukpo may lay its
- * logs out in a way `logFiles` does not recognise, and Delete forever cannot be undone, so nothing there goes unread before it.
+ * Every file anywhere under `home`'s log folder, whatever its folder or name: what erasure reads for a newer Jukpo's
+ * line, which stops it (never to find it gone). A newer Jukpo may lay its logs out in a way `logFiles` does not
+ * recognise, and Delete forever cannot be undone, so nothing there goes unread before it.
  */
 export async function* everyFileOfLogs(
   files: { list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]> },
@@ -117,7 +119,10 @@ class LogFolder {
     this.home = homeOf(space);
   }
 
-  /** Reads what changed and hands every parsed line to `sink`, an event marked with this folder's Space as the log it was read from. */
+  /**
+   * Reads what changed and hands every parsed line to `sink`, an event marked with this folder's Space as the log it
+   * was read from.
+   */
   async refresh(sink: (line: Parsed) => void): Promise<void> {
     const files = this.files;
     for await (const { path, entry } of logFiles(files, this.home)) {
@@ -140,7 +145,10 @@ class LogFolder {
 }
 
 interface ScopeOptions {
-  /** The Space whose replay set this is, if it is a Space's (its lineage's folders are read too); none for the record's own log. */
+  /**
+   * The Space whose replay set this is, if it is a Space's (its lineage's folders are read too); none for the record's
+   * own log.
+   */
   space?: SpaceId;
   /** Which Spaces name this one in their lineage, for a Space whose own log does not say (see `refresh`). */
   discover?: (space: SpaceId) => Promise<SpaceId[]>;
@@ -165,7 +173,10 @@ export class Scope {
   private readonly asked = new Set<SpaceId>();
   private listing = "";
 
-  /** Names a Space this one is known to come from, for a Space whose own log does not exist yet or does not say (a successor found in its source's split). */
+  /**
+   * Names a Space this one is known to come from, for a Space whose own log does not exist yet or does not say (a
+   * successor found in its source's split).
+   */
   seed(source: SpaceId): boolean {
     const had = this.seeds.has(source);
     this.seeds.add(source);
@@ -212,14 +223,16 @@ export class Scope {
     for (;;) {
       for (const member of unread()) this.folders.set(homeOf(member), new LogFolder(this.port.record, member));
       for (const folder of this.folders.values()) await folder.refresh(sink);
-      // Read again only if what was read names a folder not yet read (a lineage found), not once more for every folder just added.
+      // Read again only if what was read names a folder not yet read (a lineage found), not once more for every folder
+      // just added.
       let learned = unread().length > 0;
       if (discover && this.options.discover && space) {
         const lacking = [space, ...this.fold.lineageOf(space)].filter(
           (member) => !this.fold.entities.get(member)?.created,
         );
         if (lacking.length > 0) {
-          // Asked once per member until the list of Spaces changes: a Space that cannot be placed yet does not make every read look at all the others.
+          // Asked once per member until the list of Spaces changes: a Space that cannot be placed yet does not make
+          // every read look at all the others.
           const listing = (await this.port.record.list(SPACES_FOLDER)).map((e) => `${e.name}:${e.modified}`).join(",");
           if (listing !== this.listing) {
             this.listing = listing;
@@ -236,7 +249,9 @@ export class Scope {
     }
   }
 
-  /** Devices whose clock, as their events show it, is more than 24 hours ahead of `now`: "<device>'s clock is ahead". */
+  /**
+   * Devices whose clock, as their events show it, is more than 24 hours ahead of `now`: "<device>'s clock is ahead".
+   */
   devicesAhead(now: number): DeviceId[] {
     return [...this.maxByDevice].filter(([, h]) => h[0] > now + DAY).map(([dev]) => dev);
   }
@@ -295,9 +310,9 @@ export class Scope {
       const events: Event[] = [];
       for (const draft of drafts) {
         // After the batch's last, or else after the last this device wrote anywhere: never below it, in any Space.
-        const floor = events.length > 0 ? events[events.length - 1]!.h : this.identity.floor;
+        const floor = events.at(-1)?.h ?? this.identity.floor;
         const h = scopes.map((s) => s.nextHlc(now, floor)).reduce((a, b) => (compareHlc(a, b) >= 0 ? a : b));
-        const envelope = {
+        const envelope: Omit<Envelope, "kind" | "v"> & { v: typeof CURRENT_VERSION } = {
           id: newId("e", this.port.random),
           v: CURRENT_VERSION,
           h,
@@ -306,7 +321,7 @@ export class Scope {
           tz: this.port.clock.utcOffset(now),
           ...(isStructuralKind(draft.kind) ? { map: true } : {}),
         };
-        events.push({ ...envelope, ...draft } as Event);
+        events.push({ ...envelope, ...draft });
       }
       const line = pack(events);
       if (
@@ -332,7 +347,10 @@ export class Scope {
   }
 }
 
-/** Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown lines kept: what this log adds to any replay set it is in. */
+/**
+ * Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown
+ * lines kept: what this log adds to any replay set it is in.
+ */
 export async function readLines(files: LogReads, space: SpaceId): Promise<Parsed[]> {
   const out: Parsed[] = [];
   await new LogFolder(files, space).refresh((line) => out.push(line));
@@ -353,7 +371,8 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
       }
     }
   }
-  // Unpacked first: a batch's parts each keep their own place in the order (the sort is stable, so a teaching's keep theirs).
+  // Unpacked first: a batch's parts each keep their own place in the order (the sort is stable, so a teaching's keep
+  // theirs).
   return [...out.values()].flatMap(unpack).sort(compareEvents);
 }
 

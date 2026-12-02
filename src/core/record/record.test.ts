@@ -61,22 +61,26 @@ describe("opening the record", () => {
     expect(port.record.calls.filter((c) => c.op === "write" && c.path === ".stignore")).toHaveLength(1);
   });
 
-  it("a marker is made only on a first run: this device never wrote, and the folder is empty; anything else is refused and nothing is made", async () => {
-    // a folder with something in it, and no marker (a sync folder not yet mounted shows an empty or foreign folder)
-    const foreign = fakePort({ "hello.txt": "hi" });
-    await expect(openRecord(foreign)).rejects.toMatchObject({ code: "missing" });
-    expect(foreign.record.paths()).toEqual(["hello.txt"]);
-    expect(foreign.record.calls).toEqual([]);
-    // a device that has written before, finding the marker gone from an empty folder
-    const port = fakePort();
-    const record = await openRecord(port);
-    await record.createSpace({ title: "Mine" });
-    const gone = fakePort({}, { device: port.device });
-    await expect(openRecord(gone)).rejects.toMatchObject({ code: "missing" });
-    expect(gone.record.paths()).toEqual([]);
-    // a device that never wrote, on an empty folder: a first run
-    expect((await openRecord(fakePort())).id).toMatch(/^r_/);
-  });
+  it(
+    "a marker is made only on a first run: this device never wrote, and the folder is " +
+      "empty; anything else is refused and nothing is made",
+    async () => {
+      // a folder with something in it, and no marker (a sync folder not yet mounted shows an empty or foreign folder)
+      const foreign = fakePort({ "hello.txt": "hi" });
+      await expect(openRecord(foreign)).rejects.toMatchObject({ code: "missing" });
+      expect(foreign.record.paths()).toEqual(["hello.txt"]);
+      expect(foreign.record.calls).toEqual([]);
+      // a device that has written before, finding the marker gone from an empty folder
+      const port = fakePort();
+      const record = await openRecord(port);
+      await record.createSpace({ title: "Mine" });
+      const gone = fakePort({}, { device: port.device });
+      await expect(openRecord(gone)).rejects.toMatchObject({ code: "missing" });
+      expect(gone.record.paths()).toEqual([]);
+      // a device that never wrote, on an empty folder: a first run
+      expect((await openRecord(fakePort())).id).toMatch(/^r_/);
+    },
+  );
 
   it("a record in a newer format opens read-only: nothing in it is written", async () => {
     const port = fakePort({ "jukpo-record.json": JSON.stringify({ format: 2, id: "r_000000000001", created: 1 }) });
@@ -103,18 +107,21 @@ describe("a Space is a log of events and its state is their replay", () => {
     expect(lines.every((l) => l.map === true && l.v === 1)).toBe(true);
   });
 
-  it("reads back what was written: areas, ideas and key points in order, with each placed where it was asked", async () => {
-    const record = await openRecord(fakePort());
-    const { space, area, idea } = await oneSpace(record);
-    const second = await space.addIdea(area, { title: "Second", kind: "fact" });
-    const first = await space.addIdea(area, { title: "First", kind: "fact", at: "first" });
-    const between = await space.addIdea(area, { title: "Between", kind: "fact", at: { after: first } });
-    expect(ideas(await space.state()).map((i) => i.id)).toEqual([first, between, idea, second]);
-    await space.moveIdea(second, area, "first");
-    expect(ideas(await space.state())[0]?.id).toBe(second);
-    const k2 = await space.addKeyPoint(idea, "Second point", { at: "first" });
-    expect((await space.state()).areas[0]?.ideas.find((i) => i.id === idea)?.keyPoints.map((k) => k.id)[0]).toBe(k2);
-  });
+  it(
+    "reads back what was written: areas, ideas and key points in order, with each " + "placed where it was asked",
+    async () => {
+      const record = await openRecord(fakePort());
+      const { space, area, idea } = await oneSpace(record);
+      const second = await space.addIdea(area, { title: "Second", kind: "fact" });
+      const first = await space.addIdea(area, { title: "First", kind: "fact", at: "first" });
+      const between = await space.addIdea(area, { title: "Between", kind: "fact", at: { after: first } });
+      expect(ideas(await space.state()).map((i) => i.id)).toEqual([first, between, idea, second]);
+      await space.moveIdea(second, area, "first");
+      expect(ideas(await space.state())[0]?.id).toBe(second);
+      const k2 = await space.addKeyPoint(idea, "Second point", { at: "first" });
+      expect((await space.state()).areas[0]?.ideas.find((i) => i.id === idea)?.keyPoints.map((k) => k.id)[0]).toBe(k2);
+    },
+  );
 
   it("creating a Space lists it; its icon and colour are set; a rename is one event and moves no file", async () => {
     const port = fakePort();
@@ -136,7 +143,8 @@ describe("a Space is a log of events and its state is their replay", () => {
     const before = port.record.text(path)!;
     port.record.put(
       path,
-      `${before}{"id":"e_00000000000a","kind":"idea.set","v":1,"h":[1,0],"dev":"${record.device}","at":1,"tz":0,"idea":"nope","set":{}}\n{ torn`,
+      `${before}{"id":"e_00000000000a","kind":"idea.set","v":1,"h":[1,0],"dev":"${record.device}","at":1,"tz":0,` +
+        `"idea":"nope","set":{}}\n{ torn`,
     );
     const again = await openRecord(port);
     expect(ideas(await again.space(id).state())).toHaveLength(1);
@@ -147,42 +155,46 @@ describe("a Space is a log of events and its state is their replay", () => {
     expect((await again.space(id).state()).title).toBe("After the torn line");
   });
 
-  it("a change of several events is written whole or not at all: any prefix of its write shows none of it, and the retry writes it", async () => {
-    const areas = [{ title: "Control" }, { title: "Judgement" }];
-    const setUp = async () => {
-      const port = fakePort();
-      const record = await openRecord(port);
-      return { port, record, id: await record.createSpace({ title: "Stoicism" }) };
-    };
-    // What the change appends, cut nowhere.
-    const whole = await setUp();
-    let text = "";
-    const appendWhole = whole.port.record.appendText.bind(whole.port.record);
-    whole.port.record.appendText = async (path, t) => ((text = t), appendWhole(path, t));
-    await whole.record.space(whole.id).addAreas(areas, { ifEmpty: true, contexts: ["work"] });
-    expect(text).not.toBe("");
-    // Cut anywhere short of the line's end: a crash part-way, or a sync tool that has copied that much so far.
-    for (let cut = 1; cut < text.trimEnd().length; cut++) {
-      const { port, record, id } = await setUp();
-      const append = port.record.appendText.bind(port.record);
-      port.record.appendText = async (path, t) => {
-        await append(path, t.slice(0, cut));
-        throw new Error(`EIO: appendText ${path}`);
+  it(
+    "a change of several events is written whole or not at all: any prefix of its " +
+      "write shows none of it, and the retry writes it",
+    async () => {
+      const areas = [{ title: "Control" }, { title: "Judgement" }];
+      const setUp = async () => {
+        const port = fakePort();
+        const record = await openRecord(port);
+        return { port, record, id: await record.createSpace({ title: "Stoicism" }) };
       };
-      await expect(record.space(id).addAreas(areas, { ifEmpty: true, contexts: ["work"] })).rejects.toThrow(/EIO/);
-      port.record.appendText = append;
-      const reopened = await openRecord(port);
-      const torn = await reopened.space(id).state();
-      expect({ cut, areas: torn.areas.length, contexts: torn.contexts }).toEqual({ cut, areas: 0, contexts: [] });
-      expect(await reopened.space(id).addAreas(areas, { ifEmpty: true, contexts: ["work"] })).toHaveLength(2);
-      const retried = await (await openRecord(port)).space(id).state();
-      expect({ cut, areas: retried.areas.map((a) => a.title), contexts: retried.contexts }).toEqual({
-        cut,
-        areas: ["Control", "Judgement"],
-        contexts: ["work"],
-      });
-    }
-  });
+      // What the change appends, cut nowhere.
+      const whole = await setUp();
+      let text = "";
+      const appendWhole = whole.port.record.appendText.bind(whole.port.record);
+      whole.port.record.appendText = async (path, t) => ((text = t), appendWhole(path, t));
+      await whole.record.space(whole.id).addAreas(areas, { ifEmpty: true, contexts: ["work"] });
+      expect(text).not.toBe("");
+      // Cut anywhere short of the line's end: a crash part-way, or a sync tool that has copied that much so far.
+      for (let cut = 1; cut < text.trimEnd().length; cut++) {
+        const { port, record, id } = await setUp();
+        const append = port.record.appendText.bind(port.record);
+        port.record.appendText = async (path, t) => {
+          await append(path, t.slice(0, cut));
+          throw new Error(`EIO: appendText ${path}`);
+        };
+        await expect(record.space(id).addAreas(areas, { ifEmpty: true, contexts: ["work"] })).rejects.toThrow(/EIO/);
+        port.record.appendText = append;
+        const reopened = await openRecord(port);
+        const torn = await reopened.space(id).state();
+        expect({ cut, areas: torn.areas.length, contexts: torn.contexts }).toEqual({ cut, areas: 0, contexts: [] });
+        expect(await reopened.space(id).addAreas(areas, { ifEmpty: true, contexts: ["work"] })).toHaveLength(2);
+        const retried = await (await openRecord(port)).space(id).state();
+        expect({ cut, areas: retried.areas.map((a) => a.title), contexts: retried.contexts }).toEqual({
+          cut,
+          areas: ["Control", "Judgement"],
+          contexts: ["work"],
+        });
+      }
+    },
+  );
 });
 
 describe("the API's edits", () => {
@@ -271,78 +283,88 @@ describe("the API's edits", () => {
     await expect(space.margin(tid("e", 999) as never, "x")).rejects.toMatchObject({ code: "not-found" });
   });
 
-  it("the same words beside a highlight again write nothing, and a highlight taken off cannot be written beside", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { space, idea } = await oneSpace(record);
-    const h = await space.highlight({
-      idea,
-      lesson: lessonId("b".repeat(32)),
-      card: tid("c", 2),
-      quote: "a line",
-      note: "made",
-    });
-    const before = port.record.calls.length;
-    await space.margin(h, "made");
-    expect(port.record.calls.length).toBe(before);
-    await space.unhighlight(h);
-    await expect(space.margin(h, "later")).rejects.toMatchObject({ code: "not-found" });
-    expect(ideas(await space.state())[0]?.highlights).toEqual([]);
-  });
+  it(
+    "the same words beside a highlight again write nothing, and a highlight taken off " + "cannot be written beside",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { space, idea } = await oneSpace(record);
+      const h = await space.highlight({
+        idea,
+        lesson: lessonId("b".repeat(32)),
+        card: tid("c", 2),
+        quote: "a line",
+        note: "made",
+      });
+      const before = port.record.calls.length;
+      await space.margin(h, "made");
+      expect(port.record.calls.length).toBe(before);
+      await space.unhighlight(h);
+      await expect(space.margin(h, "later")).rejects.toMatchObject({ code: "not-found" });
+      expect(ideas(await space.state())[0]?.highlights).toEqual([]);
+    },
+  );
 
-  it("a margin line carries no map: a reader that does not know it ignores it, and the Space stays editable", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, space, idea } = await oneSpace(record);
-    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
-    await space.margin(h, "beside");
-    const lines = logPaths(port.record)
-      .flatMap((p) => port.record.text(p)!.trim().split("\n"))
-      .map((l) => JSON.parse(l) as Record<string, unknown>);
-    const margin = lines.find((l) => l["kind"] === "margin")!;
-    expect(margin["map"]).toBeUndefined();
-    // What an older reader sees: a valid envelope of a kind it lacks.
-    expect(parseLine(JSON.stringify({ ...margin, kind: "notYetKnown" }))).toEqual({
-      kind: "unknown",
-      structural: false,
-    });
-    expect((await space.state()).readOnly).toBe(false);
-    expect(id).toBeTruthy();
-  });
+  it(
+    "a margin line carries no map: a reader that does not know it ignores it, and the " + "Space stays editable",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, space, idea } = await oneSpace(record);
+      const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
+      await space.margin(h, "beside");
+      const lines = logPaths(port.record)
+        .flatMap((p) => port.record.text(p)!.trim().split("\n"))
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
+      const margin = lines.find((l) => l["kind"] === "margin")!;
+      expect(margin["map"]).toBeUndefined();
+      // What an older reader sees: a valid envelope of a kind it lacks.
+      expect(parseLine(JSON.stringify({ ...margin, kind: "notYetKnown" }))).toEqual({
+        kind: "unknown",
+        structural: false,
+      });
+      expect((await space.state()).readOnly).toBe(false);
+      expect(id).toBeTruthy();
+    },
+  );
 });
 
 describe("no record file is ever rewritten", () => {
-  it("every call the core makes to the record is an append, or a write that expected the file absent, or (a note only) unchanged", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, space, idea, kp, area } = await oneSpace(record);
-    await space.setLesson(idea, {
-      opener: { kind: "hook", text: "Hello" },
-      cards: [{ text: "Card", keyPoints: [kp] }],
-      by: model,
-    });
-    await space.setOverview("# Overview", model);
-    const note = await space.startNote({ idea });
-    await space.writeNote({ idea }, `${note.text}more`, note);
-    const [a, b] = await space.splitIdea(idea, [
-      { title: "A", keyPoints: [kp] },
-      { title: "B", keyPoints: [] },
-    ]);
-    await space.mergeIdeas([a!], b!);
-    await space.mergeAreas([area], area);
-    await record.archiveSpace(id);
-    await record.spaces();
-    for (const call of port.record.calls) {
-      if (call.op === "erase") throw new Error("nothing here erases");
-      if (call.op === "append") expect(call.path).toMatch(/\/log\/d_[0-9a-z]{12}\/\d{4}-\d{2}\.jsonl$|^log\//);
-      else if (call.expect === "absent")
-        expect(call.path).toMatch(/lessons\/|overview\/|notes\/|jukpo-record\.json|^\.stignore$/);
-      else expect(call.path).toMatch(/\/notes\//);
-    }
-    expect(port.record.calls.some((c) => c.op === "write" && c.expect !== "absent" && c.written)).toBe(true);
-    // The port has no remove and no unconditional write, so nothing else could have changed a record file.
-    expect(Object.keys(port.record).filter((k) => ["remove", "exists"].includes(k))).toEqual([]);
-  });
+  it(
+    "every call the core makes to the record is an append, or a write that expected " +
+      "the file absent, or (a note only) unchanged",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, space, idea, kp, area } = await oneSpace(record);
+      await space.setLesson(idea, {
+        opener: { kind: "hook", text: "Hello" },
+        cards: [{ text: "Card", keyPoints: [kp] }],
+        by: model,
+      });
+      await space.setOverview("# Overview", model);
+      const note = await space.startNote({ idea });
+      await space.writeNote({ idea }, `${note.text}more`, note);
+      const [a, b] = await space.splitIdea(idea, [
+        { title: "A", keyPoints: [kp] },
+        { title: "B", keyPoints: [] },
+      ]);
+      await space.mergeIdeas([a!], b!);
+      await space.mergeAreas([area], area);
+      await record.archiveSpace(id);
+      await record.spaces();
+      for (const call of port.record.calls) {
+        if (call.op === "erase") throw new Error("nothing here erases");
+        if (call.op === "append") expect(call.path).toMatch(/\/log\/d_[0-9a-z]{12}\/\d{4}-\d{2}\.jsonl$|^log\//);
+        else if (call.expect === "absent")
+          expect(call.path).toMatch(/lessons\/|overview\/|notes\/|jukpo-record\.json|^\.stignore$/);
+        else expect(call.path).toMatch(/\/notes\//);
+      }
+      expect(port.record.calls.some((c) => c.op === "write" && c.expect !== "absent" && c.written)).toBe(true);
+      // The port has no remove and no unconditional write, so nothing else could have changed a record file.
+      expect(Object.keys(port.record).filter((k) => ["remove", "exists"].includes(k))).toEqual([]);
+    },
+  );
 });
 
 describe("two devices", () => {
@@ -367,78 +389,85 @@ describe("two devices", () => {
     ).toEqual(["From a", "From b"]);
   });
 
-  it("a sibling added after one of two that tie (each device made the first) goes right after it, for areas, ideas, key points and splits", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const ra = await a.open();
-    const id = await ra.createSpace({ title: "Ties" });
-    sim.syncAll();
-    const sa = ra.space(id);
-    const sb = (await b.open()).space(id);
-    // each device adds the first of a kind of sibling: equal positions, ordered by id
-    await sa.addArea({ title: "from a" });
-    await sb.addArea({ title: "from b" });
-    sim.syncAll();
-    const [first, second] = (await sa.state()).areas.map((x) => x.id as AreaId);
-    await sa.addArea({ title: "between", at: { after: first! } });
-    expect((await sa.state()).areas.map((x) => x.id)).toEqual([first, expect.any(String), second]);
-    sim.syncAll();
-    await sa.addIdea(first!, { title: "i from a", kind: "fact" });
-    await sb.addIdea(first!, { title: "i from b", kind: "fact" });
-    sim.syncAll();
-    const [i1, i2] = (await sa.state()).areas[0]!.ideas.map((x) => x.id);
-    await sa.addIdea(first!, { title: "i between", kind: "fact", at: { after: i1! } });
-    expect((await sa.state()).areas[0]!.ideas.map((x) => x.id)).toEqual([i1, expect.any(String), i2]);
-    sim.syncAll();
-    await sa.addKeyPoint(i1!, "k from a");
-    await sb.addKeyPoint(i1!, "k from b");
-    sim.syncAll();
-    const [k1, k2] = ideas(await sa.state())
-      .find((x) => x.id === i1)!
-      .keyPoints.map((x) => x.id);
-    await sa.addKeyPoint(i1!, "k between", { at: { after: k1! } });
-    expect(
-      ideas(await sa.state())
+  it(
+    "a sibling added after one of two that tie (each device made the first) goes " +
+      "right after it, for areas, ideas, key points and splits",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const ra = await a.open();
+      const id = await ra.createSpace({ title: "Ties" });
+      sim.syncAll();
+      const sa = ra.space(id);
+      const sb = (await b.open()).space(id);
+      // each device adds the first of a kind of sibling: equal positions, ordered by id
+      await sa.addArea({ title: "from a" });
+      await sb.addArea({ title: "from b" });
+      sim.syncAll();
+      const [first, second] = (await sa.state()).areas.map((x) => x.id as AreaId);
+      await sa.addArea({ title: "between", at: { after: first! } });
+      expect((await sa.state()).areas.map((x) => x.id)).toEqual([first, expect.any(String), second]);
+      sim.syncAll();
+      await sa.addIdea(first!, { title: "i from a", kind: "fact" });
+      await sb.addIdea(first!, { title: "i from b", kind: "fact" });
+      sim.syncAll();
+      const [i1, i2] = (await sa.state()).areas[0]!.ideas.map((x) => x.id);
+      await sa.addIdea(first!, { title: "i between", kind: "fact", at: { after: i1! } });
+      expect((await sa.state()).areas[0]!.ideas.map((x) => x.id)).toEqual([i1, expect.any(String), i2]);
+      sim.syncAll();
+      await sa.addKeyPoint(i1!, "k from a");
+      await sb.addKeyPoint(i1!, "k from b");
+      sim.syncAll();
+      const [k1, k2] = ideas(await sa.state())
         .find((x) => x.id === i1)!
-        .keyPoints.map((x) => x.id),
-    ).toEqual([k1, expect.any(String), k2]);
-    // a split of the first of two tied ideas puts its parts in its place, before the other
-    sim.syncAll();
-    await sb.addIdea(second!, { title: "j from b", kind: "fact" });
-    await sa.addIdea(second!, { title: "j from a", kind: "fact" });
-    sim.syncAll();
-    const [j1, j2] = (await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id);
-    const parts = await sa.splitIdea(j1!, [
-      { title: "p1", keyPoints: [] },
-      { title: "p2", keyPoints: [] },
-    ]);
-    expect((await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id)).toEqual([...parts, j2]);
-    sim.syncAll();
-    expect(await sb.state()).toEqual(await sa.state());
-  });
+        .keyPoints.map((x) => x.id);
+      await sa.addKeyPoint(i1!, "k between", { at: { after: k1! } });
+      expect(
+        ideas(await sa.state())
+          .find((x) => x.id === i1)!
+          .keyPoints.map((x) => x.id),
+      ).toEqual([k1, expect.any(String), k2]);
+      // a split of the first of two tied ideas puts its parts in its place, before the other
+      sim.syncAll();
+      await sb.addIdea(second!, { title: "j from b", kind: "fact" });
+      await sa.addIdea(second!, { title: "j from a", kind: "fact" });
+      sim.syncAll();
+      const [j1, j2] = (await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id);
+      const parts = await sa.splitIdea(j1!, [
+        { title: "p1", keyPoints: [] },
+        { title: "p2", keyPoints: [] },
+      ]);
+      expect((await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id)).toEqual([...parts, j2]);
+      sim.syncAll();
+      expect(await sb.state()).toEqual(await sa.state());
+    },
+  );
 
-  it("of margins written on two devices, the later in the order wins on both, even with one device's clock behind", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const { id, space, idea } = await oneSpace(await a.open());
-    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
-    sim.syncAll();
-    const sb = (await b.open()).space(id);
-    await sb.state();
-    // b's clock is a day behind: its margin, written first, is earlier in the order; a's, written after, wins.
-    b.skew = -86_400_000;
-    await sb.margin(h, "from b");
-    sim.advance(1000);
-    await space.margin(h, "from a");
-    sim.syncAll();
-    expect(ideas(await space.state())[0]?.highlights[0]?.note).toBe("from a");
-    expect(ideas(await sb.state())[0]?.highlights[0]?.note).toBe("from a");
-    // b, having seen a's, writes after it: its clock is moved past what it saw, so its newer words win.
-    await sb.margin(h, "b again");
-    sim.syncAll();
-    expect(ideas(await space.state())[0]?.highlights[0]?.note).toBe("b again");
-    expect(await space.state()).toEqual(await sb.state());
-  });
+  it(
+    "of margins written on two devices, the later in the order wins on both, even " + "with one device's clock behind",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const { id, space, idea } = await oneSpace(await a.open());
+      const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
+      sim.syncAll();
+      const sb = (await b.open()).space(id);
+      await sb.state();
+      // b's clock is a day behind: its margin, written first, is earlier in the order; a's, written after, wins.
+      b.skew = -86_400_000;
+      await sb.margin(h, "from b");
+      sim.advance(1000);
+      await space.margin(h, "from a");
+      sim.syncAll();
+      expect(ideas(await space.state())[0]?.highlights[0]?.note).toBe("from a");
+      expect(ideas(await sb.state())[0]?.highlights[0]?.note).toBe("from a");
+      // b, having seen a's, writes after it: its clock is moved past what it saw, so its newer words win.
+      await sb.margin(h, "b again");
+      sim.syncAll();
+      expect(ideas(await space.state())[0]?.highlights[0]?.note).toBe("b again");
+      expect(await space.state()).toEqual(await sb.state());
+    },
+  );
 
   it("a delete on one device wins over an edit on another, whichever arrives first", async () => {
     const sim = new Simulation(2);
@@ -467,25 +496,29 @@ describe("two devices", () => {
     expect(ideas(await sb.state())).toEqual([]);
   });
 
-  it("a split on one device and a key point added on another that had not seen it: the key point follows the first part", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const { id, space, idea, kp } = await oneSpace(await a.open());
-    sim.syncAll();
-    const sb = (await b.open()).space(id);
-    await sb.state();
-    const [first, second] = await space.splitIdea(idea, [
-      { title: "One", keyPoints: [kp] },
-      { title: "Two", keyPoints: [] },
-    ]);
-    sim.advance(1000);
-    const late = await sb.addKeyPoint(idea, "late");
-    sim.syncAll();
-    const state = await space.state();
-    expect(state).toEqual(await sb.state());
-    expect(ideas(state).map((i) => i.id)).toEqual([first, second]);
-    expect(ideas(state)[0]?.keyPoints.map((k) => k.id)).toContain(late);
-  });
+  it(
+    "a split on one device and a key point added on another that had not seen it: the " +
+      "key point follows the first part",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const { id, space, idea, kp } = await oneSpace(await a.open());
+      sim.syncAll();
+      const sb = (await b.open()).space(id);
+      await sb.state();
+      const [first, second] = await space.splitIdea(idea, [
+        { title: "One", keyPoints: [kp] },
+        { title: "Two", keyPoints: [] },
+      ]);
+      sim.advance(1000);
+      const late = await sb.addKeyPoint(idea, "late");
+      sim.syncAll();
+      const state = await space.state();
+      expect(state).toEqual(await sb.state());
+      expect(ideas(state).map((i) => i.id)).toEqual([first, second]);
+      expect(ideas(state)[0]?.keyPoints.map((k) => k.id)).toContain(late);
+    },
+  );
 
   it("a delivery cut in the middle of a line shows what arrived whole, and the rest when it comes", async () => {
     const sim = new Simulation(2);
@@ -536,41 +569,45 @@ describe("the clock", () => {
     expect(id).toBeTruthy();
   });
 
-  it("a clock a year ahead: state converges and no other device's clock is moved, though its edits win until real time passes them", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const { id, space, idea } = await oneSpace(await a.open());
-    sim.syncAll();
-    const sb = (await b.open()).space(id);
-    await sb.state();
-    b.skew = YEAR;
-    await sb.set(idea, { title: "from the future" });
-    sim.advance(60_000);
-    sim.syncAll();
-    await space.set(idea, { title: "from the present" });
-    sim.syncAll();
-    // a's new event is not adopted past b's far-future one: it is ordered by its own clock, before b's
-    const ownLines = a.record
-      .text(
-        logPaths(a.record).find((p) =>
-          p.includes((a.port.device.text("device.json") ?? "").match(/d_[0-9a-z]{12}/)![0]),
-        )!,
-      )!
-      .trim()
-      .split("\n");
-    const lastH = (JSON.parse(ownLines[ownLines.length - 1]!) as { h: [number, number] }).h;
-    expect(lastH[0]).toBeLessThan(sim.time + 86_400_000);
-    const state = await space.state();
-    expect(state).toEqual(await sb.state());
-    expect(ideas(state)[0]?.title).toBe("from the future");
-    const entry = (await (await a.open()).spaces())[0]!;
-    expect(entry.clockAhead).toHaveLength(1);
-    // real time passes it:
-    sim.advance(YEAR + 2 * 86_400_000);
-    await space.set(idea, { title: "now it wins" });
-    sim.syncAll();
-    expect(ideas(await sb.state())[0]?.title).toBe("now it wins");
-  });
+  it(
+    "a clock a year ahead: state converges and no other device's clock is moved, " +
+      "though its edits win until real time passes them",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const { id, space, idea } = await oneSpace(await a.open());
+      sim.syncAll();
+      const sb = (await b.open()).space(id);
+      await sb.state();
+      b.skew = YEAR;
+      await sb.set(idea, { title: "from the future" });
+      sim.advance(60_000);
+      sim.syncAll();
+      await space.set(idea, { title: "from the present" });
+      sim.syncAll();
+      // a's new event is not adopted past b's far-future one: it is ordered by its own clock, before b's
+      const ownLines = a.record
+        .text(
+          logPaths(a.record).find((p) =>
+            p.includes((a.port.device.text("device.json") ?? "").match(/d_[0-9a-z]{12}/)![0]),
+          )!,
+        )!
+        .trim()
+        .split("\n");
+      const lastH = (JSON.parse(ownLines[ownLines.length - 1]!) as { h: [number, number] }).h;
+      expect(lastH[0]).toBeLessThan(sim.time + 86_400_000);
+      const state = await space.state();
+      expect(state).toEqual(await sb.state());
+      expect(ideas(state)[0]?.title).toBe("from the future");
+      const entry = (await (await a.open()).spaces())[0]!;
+      expect(entry.clockAhead).toHaveLength(1);
+      // real time passes it:
+      sim.advance(YEAR + 2 * 86_400_000);
+      await space.set(idea, { title: "now it wins" });
+      sim.syncAll();
+      expect(ideas(await sb.state())[0]?.title).toBe("now it wins");
+    },
+  );
 });
 
 describe("devices", () => {
@@ -607,53 +644,62 @@ describe("devices", () => {
     expect(ra.deviceNotice()).toBe("clone");
   });
 
-  it("a clone writing under the same id while running is noticed: the next write goes under a new id, and the old events stay valid", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const ra = await a.open();
-    const { id, space } = await oneSpace(ra);
-    // b is a restored copy of a's device folder, on the same machine id, with its own record copy.
-    for (const p of a.device.paths()) b.device.store.set(p, a.device.store.get(p)!);
-    Object.assign(b.port, { machine: async () => "machine-0" });
-    sim.syncAll();
-    const rb = await b.open();
-    expect(rb.device).toBe(ra.device);
-    await rb.space(id).set(rb.space(id).id, { title: "written by the clone" });
-    sim.advance(1000);
-    sim.syncAll();
-    const old = ra.device;
-    await space.set(space.id, { title: "a writes next" });
-    expect(ra.device).not.toBe(old);
-    expect(ra.deviceNotice()).toBe("clone");
-    // the first to notice gives its id up, which leaves the other the only writer under the old one
-    sim.advance(1000);
-    await rb.space(id).set(rb.space(id).id, { title: "b carries on" });
-    expect(rb.device).toBe(old);
-    sim.syncAll();
-    const state = await space.state();
-    expect(state).toEqual(await rb.space(id).state());
-  });
+  it(
+    "a clone writing under the same id while running is noticed: the next write goes " +
+      "under a new id, and the old events stay valid",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const ra = await a.open();
+      const { id, space } = await oneSpace(ra);
+      // b is a restored copy of a's device folder, on the same machine id, with its own record copy.
+      for (const p of a.device.paths()) b.device.store.set(p, a.device.store.get(p)!);
+      Object.assign(b.port, { machine: async () => "machine-0" });
+      sim.syncAll();
+      const rb = await b.open();
+      expect(rb.device).toBe(ra.device);
+      await rb.space(id).set(rb.space(id).id, { title: "written by the clone" });
+      sim.advance(1000);
+      sim.syncAll();
+      const old = ra.device;
+      await space.set(space.id, { title: "a writes next" });
+      expect(ra.device).not.toBe(old);
+      expect(ra.deviceNotice()).toBe("clone");
+      // the first to notice gives its id up, which leaves the other the only writer under the old one
+      sim.advance(1000);
+      await rb.space(id).set(rb.space(id).id, { title: "b carries on" });
+      expect(rb.device).toBe(old);
+      sim.syncAll();
+      const state = await space.state();
+      expect(state).toEqual(await rb.space(id).state());
+    },
+  );
 
-  it("a device never writes below what it wrote last, in any Space: one that adopted a clock ahead is not its own clone after a restart", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    b.skew = 3_600_000; // b's clock is an hour ahead
-    const ra = await a.open();
-    const one = await oneSpace(ra);
-    const two = await ra.createSpace({ title: "Unrelated" });
-    sim.syncAll();
-    const rb = await b.open();
-    await rb.space(one.id).set(one.idea, { title: "from an hour ahead" });
-    sim.syncAll();
-    // a writes after b's event in the first Space (adopting b's clock), then in the second, which has seen nothing of b's.
-    await one.space.set(one.idea, { title: "after it" });
-    await ra.space(two).addArea({ title: "elsewhere" });
-    const before = ra.device;
-    const again = await a.restart();
-    await again.space(one.id).set(one.idea, { title: "after a restart" });
-    expect(again.device).toBe(before);
-    expect(again.deviceNotice()).toBeNull();
-  });
+  it(
+    "a device never writes below what it wrote last, in any Space: one that adopted a " +
+      "clock ahead is not its own clone after a restart",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      b.skew = 3_600_000; // b's clock is an hour ahead
+      const ra = await a.open();
+      const one = await oneSpace(ra);
+      const two = await ra.createSpace({ title: "Unrelated" });
+      sim.syncAll();
+      const rb = await b.open();
+      await rb.space(one.id).set(one.idea, { title: "from an hour ahead" });
+      sim.syncAll();
+      // a writes after b's event in the first Space (adopting b's clock), then in the second, which has seen nothing of
+      // b's.
+      await one.space.set(one.idea, { title: "after it" });
+      await ra.space(two).addArea({ title: "elsewhere" });
+      const before = ra.device;
+      const again = await a.restart();
+      await again.space(one.id).set(one.idea, { title: "after a restart" });
+      expect(again.device).toBe(before);
+      expect(again.deviceNotice()).toBeNull();
+    },
+  );
 });
 
 describe("generated content", () => {
@@ -692,95 +738,111 @@ describe("generated content", () => {
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
   });
 
-  it("a lesson written again with its criteria, checklist and questions is all or none: every torn prefix of the write shows the old lesson whole or the new one whole", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, space, idea, kp } = await oneSpace(record);
-    const teaching = (word: string) => ({
-      lesson: { opener: { kind: "problem" as const, text: word }, cards: [{ text: word, keyPoints: [kp] }], by: model },
-      criteria: [{ keyPoint: kp, mustHaves: [`${word} must`], wrongs: [{ text: `${word} wrong`, why: "because" }] }],
-      checklist: [`${word} item`],
-      questions: [
-        {
+  it(
+    "a lesson written again with its criteria, checklist and questions is all or " +
+      "none: every torn prefix of the write shows the old lesson whole or the new one " +
+      "whole",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, space, idea, kp } = await oneSpace(record);
+      const teaching = (word: string) => ({
+        lesson: {
+          opener: { kind: "problem" as const, text: word },
+          cards: [{ text: word, keyPoints: [kp] }],
           by: model,
-          questions: [
-            {
-              form: "typed" as const,
-              keyPoints: [kp],
-              type: "recall" as const,
-              prompt: `${word}?`,
-              reference: word,
-              taughtBy: { card: 0, sentence: word },
-            },
-          ],
         },
-      ],
-    });
-    await space.setTeaching(idea, teaching("old"));
-    const [log] = logPaths(port.record);
-    const before = port.record.text(log!)!;
-    await space.setTeaching(idea, teaching("new"));
-    const written = port.record.text(log!)!.slice(before.length);
-    const shown = (text: string) => {
-      const lines = text
-        .split("\n")
-        .filter((l) => l.trim() !== "")
-        .map((l) => ({ ...parseLine(l), log: id }) as Parsed);
-      return ideas(replay(lines, id)).find((i) => i.id === idea)!;
-    };
-    const old = shown(before);
-    const next = shown(before + written);
-    expect(next.lesson?.id).not.toBe(old.lesson?.id);
-    for (let cut = 0; cut < written.length; cut++) {
-      const got = shown(before + written.slice(0, cut));
-      // A line whole but for its newline is the event whole: only then does the new lesson show, with everything beside it.
-      expect(got, `torn after ${cut} of ${written.length}`).toEqual(
-        written.slice(0, cut).trim() === written.trim() ? next : old,
-      );
-    }
-  });
-
-  it("teaching expecting no lesson writes nothing when another device's lesson arrives while its file is written", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, idea, kp } = await oneSpace(record);
-    const other = await openRecord(fakePort({}, { record: port.record, seed: 2, machine: "machine-2" }));
-    const teaching = (text: string) => ({
-      lesson: { opener: { kind: "problem" as const, text }, cards: [{ text, keyPoints: [kp] }], by: model },
-      criteria: [],
-      checklist: [],
-      questions: [],
-    });
-    const write = port.record.writeText.bind(port.record);
-    let theirs: Promise<unknown> | null = null;
-    port.record.writeText = async (path, text, expect) => {
-      if (theirs === null && path.includes("/lessons/"))
-        await (theirs = other.space(id).setTeaching(idea, teaching("Theirs.")));
-      return write(path, text, expect);
-    };
-    expect(await record.space(id).setTeaching(idea, teaching("Mine."), { expect: null })).toBeNull();
-    const shown = (await record.space(id).state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
-    expect(shown.lesson?.id).toBe(await theirs);
-  });
-
-  it("an overview whose file could not be put in place is not named: the change throws and writes no event", async () => {
-    class Losing extends FakeRecordFiles {
-      override async writeText(
-        path: string,
-        text: string,
-        expect: Parameters<FakeRecordFiles["writeText"]>[2],
-      ): Promise<boolean> {
-        return path.includes("/overview/") ? false : super.writeText(path, text, expect);
+        criteria: [{ keyPoint: kp, mustHaves: [`${word} must`], wrongs: [{ text: `${word} wrong`, why: "because" }] }],
+        checklist: [`${word} item`],
+        questions: [
+          {
+            by: model,
+            questions: [
+              {
+                form: "typed" as const,
+                keyPoints: [kp],
+                type: "recall" as const,
+                prompt: `${word}?`,
+                reference: word,
+                taughtBy: { card: 0, sentence: word },
+              },
+            ],
+          },
+        ],
+      });
+      await space.setTeaching(idea, teaching("old"));
+      const [log] = logPaths(port.record);
+      const before = port.record.text(log!)!;
+      await space.setTeaching(idea, teaching("new"));
+      const written = port.record.text(log!)!.slice(before.length);
+      const shown = (text: string) => {
+        const lines = text
+          .split("\n")
+          .filter((l) => l.trim() !== "")
+          .map((l) => ({ ...parseLine(l), log: id }) as Parsed);
+        return ideas(replay(lines, id)).find((i) => i.id === idea)!;
+      };
+      const old = shown(before);
+      const next = shown(before + written);
+      expect(next.lesson?.id).not.toBe(old.lesson?.id);
+      for (let cut = 0; cut < written.length; cut++) {
+        const got = shown(before + written.slice(0, cut));
+        // A line whole but for its newline is the event whole: only then does the new lesson show, with everything
+        // beside it.
+        expect(got, `torn after ${cut} of ${written.length}`).toEqual(
+          written.slice(0, cut).trim() === written.trim() ? next : old,
+        );
       }
-    }
-    const port = fakePort({}, { record: new Losing() });
-    const record = await openRecord(port);
-    const { space } = await oneSpace(record);
-    const appends = port.record.calls.filter((c) => c.op === "append").length;
-    await expect(space.setOverview("# Overview\n", model)).rejects.toBeInstanceOf(RecordError);
-    expect(port.record.calls.filter((c) => c.op === "append").length).toBe(appends);
-    expect((await space.state()).overview).toBeNull();
-  });
+    },
+  );
+
+  it(
+    "teaching expecting no lesson writes nothing when another device's lesson arrives " + "while its file is written",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, idea, kp } = await oneSpace(record);
+      const other = await openRecord(fakePort({}, { record: port.record, seed: 2, machine: "machine-2" }));
+      const teaching = (text: string) => ({
+        lesson: { opener: { kind: "problem" as const, text }, cards: [{ text, keyPoints: [kp] }], by: model },
+        criteria: [],
+        checklist: [],
+        questions: [],
+      });
+      const write = port.record.writeText.bind(port.record);
+      let theirs: Promise<unknown> | null = null;
+      port.record.writeText = async (path, text, expect) => {
+        if (theirs === null && path.includes("/lessons/"))
+          await (theirs = other.space(id).setTeaching(idea, teaching("Theirs.")));
+        return write(path, text, expect);
+      };
+      expect(await record.space(id).setTeaching(idea, teaching("Mine."), { expect: null })).toBeNull();
+      const shown = (await record.space(id).state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
+      expect(shown.lesson?.id).toBe(await theirs);
+    },
+  );
+
+  it(
+    "an overview whose file could not be put in place is not named: the change throws " + "and writes no event",
+    async () => {
+      class Losing extends FakeRecordFiles {
+        override async writeText(
+          path: string,
+          text: string,
+          expect: Parameters<FakeRecordFiles["writeText"]>[2],
+        ): Promise<boolean> {
+          return path.includes("/overview/") ? false : super.writeText(path, text, expect);
+        }
+      }
+      const port = fakePort({}, { record: new Losing() });
+      const record = await openRecord(port);
+      const { space } = await oneSpace(record);
+      const appends = port.record.calls.filter((c) => c.op === "append").length;
+      await expect(space.setOverview("# Overview\n", model)).rejects.toBeInstanceOf(RecordError);
+      expect(port.record.calls.filter((c) => c.op === "append").length).toBe(appends);
+      expect((await space.state()).overview).toBeNull();
+    },
+  );
 
   it("a split part that shows its source's lesson reads it from the source's folder", async () => {
     const record = await openRecord(fakePort());
@@ -802,43 +864,51 @@ describe("generated content", () => {
       });
   });
 
-  it("a device with the event but not the file shows the previous lesson, syncing; and the new one when the file arrives", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const { id, space, idea, kp } = await oneSpace(await a.open());
-    const first = await space.setLesson(idea, { opener: { kind: "hook", text: "one" }, cards: [], by: model });
-    sim.syncAll();
-    const second = await space.setLesson(idea, {
-      opener: { kind: "hook", text: "two" },
-      cards: [{ text: "c", keyPoints: [kp] }],
-      by: model,
-    });
-    for (const p of a.record.paths()) if (!p.includes(second)) sim.deliver(a, b, p);
-    const sb = (await b.open()).space(id);
-    expect(await sb.lesson(idea)).toMatchObject({ id: first, syncing: true, opener: { text: "one" } });
-    sim.syncAll();
-    expect(await sb.lesson(idea)).toMatchObject({ id: second, syncing: false });
-  });
+  it(
+    "a device with the event but not the file shows the previous lesson, syncing; and " +
+      "the new one when the file arrives",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const { id, space, idea, kp } = await oneSpace(await a.open());
+      const first = await space.setLesson(idea, { opener: { kind: "hook", text: "one" }, cards: [], by: model });
+      sim.syncAll();
+      const second = await space.setLesson(idea, {
+        opener: { kind: "hook", text: "two" },
+        cards: [{ text: "c", keyPoints: [kp] }],
+        by: model,
+      });
+      for (const p of a.record.paths()) if (!p.includes(second)) sim.deliver(a, b, p);
+      const sb = (await b.open()).space(id);
+      expect(await sb.lesson(idea)).toMatchObject({ id: first, syncing: true, opener: { text: "one" } });
+      sim.syncAll();
+      expect(await sb.lesson(idea)).toMatchObject({ id: second, syncing: false });
+    },
+  );
 
-  it("a file whose bytes do not match its name is set aside in damaged/ and read as absent; writing the same content again replaces it", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, space, idea } = await oneSpace(record);
-    const file = await space.setLesson(idea, { opener: { kind: "hook", text: "real" }, cards: [], by: model });
-    const path = `spaces/${id}/lessons/${idea}/${file}.md`;
-    const real = port.record.text(path)!;
-    port.record.put(path, "damaged bytes");
-    expect(await space.lesson(idea)).toBeNull();
-    expect(port.device.paths().filter((p) => p.startsWith("damaged/"))).toHaveLength(1);
-    // reading it again does not set another copy aside
-    expect(await space.lesson(idea)).toBeNull();
-    expect(port.device.paths().filter((p) => p.startsWith("damaged/"))).toHaveLength(1);
-    // regenerating the same bytes puts the right ones back under the same name
-    const { writeContent } = await import("../content/content");
-    expect(await writeContent(port, `spaces/${id}/lessons/${idea}`, real)).toBe(file);
-    expect(port.record.text(path)).toBe(real);
-    expect(await space.lesson(idea)).toMatchObject({ id: file });
-  });
+  it(
+    "a file whose bytes do not match its name is set aside in damaged/ and read as " +
+      "absent; writing the same content again replaces it",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, space, idea } = await oneSpace(record);
+      const file = await space.setLesson(idea, { opener: { kind: "hook", text: "real" }, cards: [], by: model });
+      const path = `spaces/${id}/lessons/${idea}/${file}.md`;
+      const real = port.record.text(path)!;
+      port.record.put(path, "damaged bytes");
+      expect(await space.lesson(idea)).toBeNull();
+      expect(port.device.paths().filter((p) => p.startsWith("damaged/"))).toHaveLength(1);
+      // reading it again does not set another copy aside
+      expect(await space.lesson(idea)).toBeNull();
+      expect(port.device.paths().filter((p) => p.startsWith("damaged/"))).toHaveLength(1);
+      // regenerating the same bytes puts the right ones back under the same name
+      const { writeContent } = await import("../content/content");
+      expect(await writeContent(port, `spaces/${id}/lessons/${idea}`, real)).toBe(file);
+      expect(port.record.text(path)).toBe(real);
+      expect(await space.lesson(idea)).toMatchObject({ id: file });
+    },
+  );
 
   it("an overview is the same, under overview/", async () => {
     const port = fakePort();
@@ -849,58 +919,66 @@ describe("generated content", () => {
     expect(await space.overview()).toBe("# The big picture");
   });
 
-  it("questions are events: a key point's bank is its added, unretired questions, and each carries the ids the core made", async () => {
-    const record = await openRecord(fakePort());
-    const { space, kp } = await oneSpace(record);
-    const q1 = await space.addQuestion(
-      {
-        form: "tap",
-        shape: "choose",
-        type: "recall",
-        prompt: "Which?",
-        keyPoints: [kp],
-        taughtBy: { sentence: "s" },
-        options: [{ text: "a" }, { text: "b" }],
-        key: [1],
-      },
-      model,
-    );
-    const q2 = await space.addQuestion(
-      {
-        form: "typed",
-        type: "apply",
-        prompt: "Say it",
-        reference: "ref",
-        keyPoints: [kp],
-        taughtBy: { sentence: "s" },
-      },
-      model,
-    );
-    const bank = (await space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank;
-    expect(bank.map((q) => q.id)).toEqual([q1, q2]);
-    const tap = bank[0]!;
-    expect(tap.form === "tap" && tap.key).toEqual([tap.form === "tap" ? tap.options[1]!.id : ""]);
-    await space.retireQuestion(q1, "spent");
-    expect((await space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.map((q) => q.id)).toEqual([q2]);
-  });
+  it(
+    "questions are events: a key point's bank is its added, unretired questions, and " +
+      "each carries the ids the core made",
+    async () => {
+      const record = await openRecord(fakePort());
+      const { space, kp } = await oneSpace(record);
+      const q1 = await space.addQuestion(
+        {
+          form: "tap",
+          shape: "choose",
+          type: "recall",
+          prompt: "Which?",
+          keyPoints: [kp],
+          taughtBy: { sentence: "s" },
+          options: [{ text: "a" }, { text: "b" }],
+          key: [1],
+        },
+        model,
+      );
+      const q2 = await space.addQuestion(
+        {
+          form: "typed",
+          type: "apply",
+          prompt: "Say it",
+          reference: "ref",
+          keyPoints: [kp],
+          taughtBy: { sentence: "s" },
+        },
+        model,
+      );
+      const bank = (await space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank;
+      expect(bank.map((q) => q.id)).toEqual([q1, q2]);
+      const tap = bank[0]!;
+      expect(tap.form === "tap" && tap.key).toEqual([tap.form === "tap" ? tap.options[1]!.id : ""]);
+      await space.retireQuestion(q1, "spent");
+      expect((await space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.map((q) => q.id)).toEqual([q2]);
+    },
+  );
 });
 
 describe("notes", () => {
-  it("a note is created with its title, written only if unchanged since read, and a change that arrived is refused, not overwritten", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, space, idea } = await oneSpace(record);
-    const note = await space.startNote({ idea });
-    expect(note.text).toBe("# Dichotomy\n\n");
-    expect(await space.writeNote({ idea }, "# Dichotomy\n\nmine", note)).toBe(true);
-    // the same stale read again is refused
-    expect(await space.writeNote({ idea }, "overwrite", note)).toBe(false);
-    // a sync tool changes the file under an editor that has already read it
-    const read = await space.readNote({ idea });
-    port.record.put(`spaces/${id}/notes/ideas/${idea}.md`, "# Dichotomy\n\nfrom another device");
-    expect(await space.writeNote({ idea }, "mine again", read)).toBe(false);
-    expect((await space.readNote({ idea })).text).toBe("# Dichotomy\n\nfrom another device");
-  });
+  it(
+    "a note is created with its title, written only if unchanged since read, and a " +
+      "change that arrived is refused, not overwritten",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, space, idea } = await oneSpace(record);
+      const note = await space.startNote({ idea });
+      expect(note.text).toBe("# Dichotomy\n\n");
+      expect(await space.writeNote({ idea }, "# Dichotomy\n\nmine", note)).toBe(true);
+      // the same stale read again is refused
+      expect(await space.writeNote({ idea }, "overwrite", note)).toBe(false);
+      // a sync tool changes the file under an editor that has already read it
+      const read = await space.readNote({ idea });
+      port.record.put(`spaces/${id}/notes/ideas/${idea}.md`, "# Dichotomy\n\nfrom another device");
+      expect(await space.writeNote({ idea }, "mine again", read)).toBe(false);
+      expect((await space.readNote({ idea })).text).toBe("# Dichotomy\n\nfrom another device");
+    },
+  );
 
   it("conflict copies a sync tool leaves are returned with the note, never merged", async () => {
     const port = fakePort();
@@ -915,219 +993,250 @@ describe("notes", () => {
     expect(note.text).toBe("# Dichotomy\n\n");
   });
 
-  it("a split copies the note to each new idea, a merge appends each part under its title, and a note outlives its idea", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { id, space, idea, kp } = await oneSpace(record);
-    const note = await space.startNote({ idea });
-    await space.writeNote({ idea }, `${note.text}source words`, note);
-    const [one, two] = await space.splitIdea(idea, [
-      { title: "One", keyPoints: [kp] },
-      { title: "Two", keyPoints: [] },
-    ]);
-    expect((await space.readNote({ idea: one! })).text).toContain("source words");
-    expect((await space.readNote({ idea: two! })).text).toContain("source words");
-    const into = await space.startNote({ idea: one! });
-    await space.writeNote({ idea: one! }, `${into.text}\nonly one`, into);
-    await space.mergeIdeas([two!], one!);
-    const merged = (await space.readNote({ idea: one! })).text;
-    expect(merged).toContain("only one");
-    expect(merged).toContain("## Two");
-    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([one]);
-    expect((await space.removedNotes()).map((n) => n.idea).sort()).toEqual([idea, two!].sort());
-    void id;
-  });
+  it(
+    "a split copies the note to each new idea, a merge appends each part under its " +
+      "title, and a note outlives its idea",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { id, space, idea, kp } = await oneSpace(record);
+      const note = await space.startNote({ idea });
+      await space.writeNote({ idea }, `${note.text}source words`, note);
+      const [one, two] = await space.splitIdea(idea, [
+        { title: "One", keyPoints: [kp] },
+        { title: "Two", keyPoints: [] },
+      ]);
+      expect((await space.readNote({ idea: one! })).text).toContain("source words");
+      expect((await space.readNote({ idea: two! })).text).toContain("source words");
+      const into = await space.startNote({ idea: one! });
+      await space.writeNote({ idea: one! }, `${into.text}\nonly one`, into);
+      await space.mergeIdeas([two!], one!);
+      const merged = (await space.readNote({ idea: one! })).text;
+      expect(merged).toContain("only one");
+      expect(merged).toContain("## Two");
+      expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([one]);
+      expect((await space.removedNotes()).map((n) => n.idea).sort()).toEqual([idea, two!].sort());
+      void id;
+    },
+  );
 
-  it("an idea made by a split shows its source's note, read-only, until the copy arrives or it has its own", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const { id, space, idea, kp } = await oneSpace(await a.open());
-    const note = await space.startNote({ idea });
-    await space.writeNote({ idea }, `${note.text}precious`, note);
-    const [one] = await space.splitIdea(idea, [{ title: "One", keyPoints: [kp] }]);
-    // b receives the log and the source's note, but not the copy
-    for (const p of a.record.paths()) if (!p.includes(`${one}.md`)) sim.deliver(a, b, p);
-    const sb = (await b.open()).space(id);
-    expect(await sb.readNote({ idea: one! })).toMatchObject({
-      inherited: true,
-      text: expect.stringContaining("precious"),
-    });
-  });
+  it(
+    "an idea made by a split shows its source's note, read-only, until the copy " + "arrives or it has its own",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const { id, space, idea, kp } = await oneSpace(await a.open());
+      const note = await space.startNote({ idea });
+      await space.writeNote({ idea }, `${note.text}precious`, note);
+      const [one] = await space.splitIdea(idea, [{ title: "One", keyPoints: [kp] }]);
+      // b receives the log and the source's note, but not the copy
+      for (const p of a.record.paths()) if (!p.includes(`${one}.md`)) sim.deliver(a, b, p);
+      const sb = (await b.open()).space(id);
+      expect(await sb.readNote({ idea: one! })).toMatchObject({
+        inherited: true,
+        text: expect.stringContaining("precious"),
+      });
+    },
+  );
 
-  it("a split or merge whose notes cannot be written is still written, and says so by answering: what the notes show follows from the record", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { space, idea, kp } = await oneSpace(record);
-    const note = await space.startNote({ idea });
-    await space.writeNote({ idea }, `${note.text}source words`, note);
-    const [one, two] = await space.splitIdea(idea, [
-      { title: "One", keyPoints: [kp] },
-      { title: "Two", keyPoints: [] },
-    ]);
-    const write = port.record.writeText.bind(port.record);
-    port.record.writeText = async (path, text, expect) => {
-      if (path.includes("/notes/")) throw new Error("disk full");
-      return write(path, text, expect);
-    };
-    const [three, four] = await space.splitIdea(one!, [
-      { title: "Three", keyPoints: [kp] },
-      { title: "Four", keyPoints: [] },
-    ]);
-    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four, two]);
-    // the copy that failed is not needed to read it: a split idea shows its source's note until it has its own
-    expect(await space.readNote({ idea: four! })).toMatchObject({
-      inherited: true,
-      text: expect.stringContaining("source words"),
-    });
-    await expect(space.mergeIdeas([two!], three!)).resolves.toBeUndefined();
-    expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four]);
-    // the merged idea's note, not appended, stays among the removed ones
-    expect((await space.removedNotes()).map((n) => n.idea)).toContain(two);
-  });
+  it(
+    "a split or merge whose notes cannot be written is still written, and says so by " +
+      "answering: what the notes show follows from the record",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { space, idea, kp } = await oneSpace(record);
+      const note = await space.startNote({ idea });
+      await space.writeNote({ idea }, `${note.text}source words`, note);
+      const [one, two] = await space.splitIdea(idea, [
+        { title: "One", keyPoints: [kp] },
+        { title: "Two", keyPoints: [] },
+      ]);
+      const write = port.record.writeText.bind(port.record);
+      port.record.writeText = async (path, text, expect) => {
+        if (path.includes("/notes/")) throw new Error("disk full");
+        return write(path, text, expect);
+      };
+      const [three, four] = await space.splitIdea(one!, [
+        { title: "Three", keyPoints: [kp] },
+        { title: "Four", keyPoints: [] },
+      ]);
+      expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four, two]);
+      // the copy that failed is not needed to read it: a split idea shows its source's note until it has its own
+      expect(await space.readNote({ idea: four! })).toMatchObject({
+        inherited: true,
+        text: expect.stringContaining("source words"),
+      });
+      await expect(space.mergeIdeas([two!], three!)).resolves.toBeUndefined();
+      expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four]);
+      // the merged idea's note, not appended, stays among the removed ones
+      expect((await space.removedNotes()).map((n) => n.idea)).toContain(two);
+    },
+  );
 });
 
 describe("Spaces: splits, merges, deletion", () => {
-  it("a split retires the source, which stays and is read by each new Space; the new Spaces hold the named areas with their ideas and evidence", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const id = await record.createSpace({ title: "Big" });
-    const space = record.space(id);
-    const a1 = await space.addArea({ title: "One" });
-    const a2 = await space.addArea({ title: "Two" });
-    const i1 = await space.addIdea(a1, { title: "I1", kind: "fact" });
-    await space.addIdea(a2, { title: "I2", kind: "fact" });
-    const k1 = await space.addKeyPoint(i1, "k1");
-    const [s1, s2] = await record.splitSpace(id, [
-      { title: "Part one", areas: [a1] },
-      { title: "Part two", areas: [a2] },
-    ]);
-    const list = await record.spaces();
-    expect(list.find((e) => e.id === id)).toMatchObject({ status: "retired", successor: s1 });
-    expect((await record.space(s1!).state()).areas.map((a) => a.title)).toEqual(["One"]);
-    expect(ideas(await record.space(s2!).state()).map((i) => i.title)).toEqual(["I2"]);
-    await expect(space.addArea({ title: "late" })).rejects.toMatchObject({ code: "read-only" });
-    // evidence logged in the source before the split is still the key point's
-    expect(ideas(await record.space(s1!).state())[0]?.keyPoints.map((k) => k.id)).toEqual([k1]);
-    expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`)).length).toBeGreaterThan(0);
-  });
+  it(
+    "a split retires the source, which stays and is read by each new Space; the new " +
+      "Spaces hold the named areas with their ideas and evidence",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const id = await record.createSpace({ title: "Big" });
+      const space = record.space(id);
+      const a1 = await space.addArea({ title: "One" });
+      const a2 = await space.addArea({ title: "Two" });
+      const i1 = await space.addIdea(a1, { title: "I1", kind: "fact" });
+      await space.addIdea(a2, { title: "I2", kind: "fact" });
+      const k1 = await space.addKeyPoint(i1, "k1");
+      const [s1, s2] = await record.splitSpace(id, [
+        { title: "Part one", areas: [a1] },
+        { title: "Part two", areas: [a2] },
+      ]);
+      const list = await record.spaces();
+      expect(list.find((e) => e.id === id)).toMatchObject({ status: "retired", successor: s1 });
+      expect((await record.space(s1!).state()).areas.map((a) => a.title)).toEqual(["One"]);
+      expect(ideas(await record.space(s2!).state()).map((i) => i.title)).toEqual(["I2"]);
+      await expect(space.addArea({ title: "late" })).rejects.toMatchObject({ code: "read-only" });
+      // evidence logged in the source before the split is still the key point's
+      expect(ideas(await record.space(s1!).state())[0]?.keyPoints.map((k) => k.id)).toEqual([k1]);
+      expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`)).length).toBeGreaterThan(0);
+    },
+  );
 
-  it("a split is one event: the successors exist from it, with no folder until their first write, and a restart finds them", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const id = await record.createSpace({ title: "Big" });
-    const area = await record.space(id).addArea({ title: "One" });
-    const area2 = await record.space(id).addArea({ title: "Two" });
-    const before = port.record.paths().length;
-    const [s1, s2] = await record.splitSpace(id, [
-      { title: "Part one", areas: [area] },
-      { title: "Part two", areas: [area2] },
-    ]);
-    expect(port.record.paths()).toHaveLength(before); // one more line in the source's log, no new file
-    expect(port.record.paths().some((p) => p.startsWith(`spaces/${s1}/`))).toBe(false);
-    const again = await openRecord(port);
-    expect(
-      (await again.spaces())
-        .filter((e) => e.status === "live")
-        .map((e) => [e.id, e.title])
-        .sort(),
-    ).toEqual(
-      [
-        [s1, "Part one"],
-        [s2, "Part two"],
-      ].sort(),
-    );
-    await again.space(s1!).addArea({ title: "first write" });
-    expect(port.record.paths().some((p) => p.startsWith(`spaces/${s1}/log/`))).toBe(true);
-  });
+  it(
+    "a split is one event: the successors exist from it, with no folder until their " +
+      "first write, and a restart finds them",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const id = await record.createSpace({ title: "Big" });
+      const area = await record.space(id).addArea({ title: "One" });
+      const area2 = await record.space(id).addArea({ title: "Two" });
+      const before = port.record.paths().length;
+      const [s1, s2] = await record.splitSpace(id, [
+        { title: "Part one", areas: [area] },
+        { title: "Part two", areas: [area2] },
+      ]);
+      expect(port.record.paths()).toHaveLength(before); // one more line in the source's log, no new file
+      expect(port.record.paths().some((p) => p.startsWith(`spaces/${s1}/`))).toBe(false);
+      const again = await openRecord(port);
+      expect(
+        (await again.spaces())
+          .filter((e) => e.status === "live")
+          .map((e) => [e.id, e.title])
+          .sort(),
+      ).toEqual(
+        [
+          [s1, "Part one"],
+          [s2, "Part two"],
+        ].sort(),
+      );
+      await again.space(s1!).addArea({ title: "first write" });
+      expect(port.record.paths().some((p) => p.startsWith(`spaces/${s1}/log/`))).toBe(true);
+    },
+  );
 
-  it("an event written in one part of a split about a thing that ends up in the other lands there, on every device", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const ra = await a.open();
-    const id = await ra.createSpace({ title: "Big" });
-    const area = await ra.space(id).addArea({ title: "One" });
-    const area2 = await ra.space(id).addArea({ title: "Two" });
-    const idea = await ra.space(id).addIdea(area, { title: "In one", kind: "fact" });
-    const [p1, p2] = await ra.splitSpace(id, [
-      { title: "P1", areas: [area] },
-      { title: "P2", areas: [area2] },
-    ]);
-    sim.syncAll();
-    const rb = await b.open();
-    await rb.spaces();
-    // a lesson event that sits in P2's log, about an idea that lives in P1 (the API refuses to write it; a sync can bring it)
-    const file = hashText(`<!-- jukpo:opener hook -->\nstranded?\n`);
-    b.record.put(`spaces/${id}/lessons/${idea}/${file}.md`, `<!-- jukpo:opener hook -->\nstranded?\n`);
-    const path = `spaces/${p2}/log/${rb.device}/2026-11.jsonl`;
-    const event = {
-      id: tid("e", "strand"),
-      v: 1,
-      h: [sim.time + 9, 0],
-      dev: rb.device,
-      at: sim.time,
-      tz: 0,
-      map: true,
-      kind: "lesson.set",
-      idea,
-      file,
-      opener: "hook",
-      cards: [],
-      by: model,
-    };
-    b.record.put(path, `${b.record.text(path) ?? ""}${JSON.stringify(event)}\n`);
+  it(
+    "an event written in one part of a split about a thing that ends up in the other " + "lands there, on every device",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const ra = await a.open();
+      const id = await ra.createSpace({ title: "Big" });
+      const area = await ra.space(id).addArea({ title: "One" });
+      const area2 = await ra.space(id).addArea({ title: "Two" });
+      const idea = await ra.space(id).addIdea(area, { title: "In one", kind: "fact" });
+      const [p1, p2] = await ra.splitSpace(id, [
+        { title: "P1", areas: [area] },
+        { title: "P2", areas: [area2] },
+      ]);
+      sim.syncAll();
+      const rb = await b.open();
+      await rb.spaces();
+      // a lesson event that sits in P2's log, about an idea that lives in P1 (the API refuses to write it; a sync can
+      // bring it)
+      const file = hashText(`<!-- jukpo:opener hook -->\nstranded?\n`);
+      b.record.put(`spaces/${id}/lessons/${idea}/${file}.md`, `<!-- jukpo:opener hook -->\nstranded?\n`);
+      const path = `spaces/${p2}/log/${rb.device}/2026-11.jsonl`;
+      const event = {
+        id: tid("e", "strand"),
+        v: 1,
+        h: [sim.time + 9, 0],
+        dev: rb.device,
+        at: sim.time,
+        tz: 0,
+        map: true,
+        kind: "lesson.set",
+        idea,
+        file,
+        opener: "hook",
+        cards: [],
+        by: model,
+      };
+      b.record.put(path, `${b.record.text(path) ?? ""}${JSON.stringify(event)}\n`);
 
-    sim.syncAll();
-    for (const r of [ra, rb]) {
-      expect(ideas(await r.space(p1!).state())[0]?.lesson).not.toBeNull();
-      expect(await r.space(p1!).lesson(idea)).toMatchObject({ opener: { text: "stranded?" } });
-      expect(ideas(await r.space(p2!).state())).toEqual([]);
-    }
-  });
+      sim.syncAll();
+      for (const r of [ra, rb]) {
+        expect(ideas(await r.space(p1!).state())[0]?.lesson).not.toBeNull();
+        expect(await r.space(p1!).lesson(idea)).toMatchObject({ opener: { text: "stranded?" } });
+        expect(ideas(await r.space(p2!).state())).toEqual([]);
+      }
+    },
+  );
 
-  it("a merge is one event with one id in the target's log and each source's; the target reads the sources, which are retired", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const a = await record.createSpace({ title: "A" });
-    const b = await record.createSpace({ title: "B" });
-    const area = await record.space(a).addArea({ title: "from a" });
-    await record.space(b).addArea({ title: "from b" });
-    await record.mergeSpaces([a], b);
-    const lines = (id: string) =>
-      port.record
-        .text(`spaces/${id}/log/${record.device}/${new Date(port.time.now).toISOString().slice(0, 7)}.jsonl`)!
-        .split("\n")
-        .filter((l) => l.includes("space.merge"));
-    expect(lines(a)).toHaveLength(1);
-    expect(lines(a)).toEqual(lines(b));
-    expect((await record.space(b).state()).areas.map((x) => x.title).sort()).toEqual(["from a", "from b"]);
-    expect((await record.spaces()).find((e) => e.id === a)).toMatchObject({ status: "retired", successor: b });
-    expect(area).toBeTruthy();
-  });
+  it(
+    "a merge is one event with one id in the target's log and each source's; the " +
+      "target reads the sources, which are retired",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const a = await record.createSpace({ title: "A" });
+      const b = await record.createSpace({ title: "B" });
+      const area = await record.space(a).addArea({ title: "from a" });
+      await record.space(b).addArea({ title: "from b" });
+      await record.mergeSpaces([a], b);
+      const lines = (id: string) =>
+        port.record
+          .text(`spaces/${id}/log/${record.device}/${new Date(port.time.now).toISOString().slice(0, 7)}.jsonl`)!
+          .split("\n")
+          .filter((l) => l.includes("space.merge"));
+      expect(lines(a)).toHaveLength(1);
+      expect(lines(a)).toEqual(lines(b));
+      expect((await record.space(b).state()).areas.map((x) => x.title).sort()).toEqual(["from a", "from b"]);
+      expect((await record.spaces()).find((e) => e.id === a)).toMatchObject({ status: "retired", successor: b });
+      expect(area).toBeTruthy();
+    },
+  );
 
-  it("a delete hides the Space on every device as it arrives, keeps its folder, and sets aside what a device wrote after it, without deleting anything", async () => {
-    const sim = new Simulation(2);
-    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-    const ra = await a.open();
-    const { id } = await oneSpace(ra);
-    sim.syncAll();
-    const rb = await b.open();
-    await rb.space(id).state();
-    sim.advance(1000);
-    putLegacyDelete(a.record, id, sim.time);
-    sim.advance(1000);
-    // b has not seen the delete and keeps working
-    await rb.space(id).addArea({ title: "written after the delete" });
-    sim.syncAll();
-    const entry = (await ra.spaces()).find((e) => e.id === id)!;
-    expect(entry.status).toBe("deleted");
-    expect(entry.keptAside).toMatchObject({ events: 1, firstTime: true, devices: [rb.device] });
-    expect((await ra.spaces()).find((e) => e.id === id)!.keptAside?.firstTime).toBe(false);
-    const aside = a.device.paths().filter((p) => p.startsWith(`orphans/${id}/`));
-    expect(aside).toHaveLength(1);
-    expect(a.device.text(aside[0]!)).toContain("written after the delete");
-    expect(a.record.paths().some((p) => p.startsWith(`spaces/${id}/log/`))).toBe(true);
-    await expect(ra.space(id).addArea({ title: "x" })).rejects.toBeInstanceOf(RecordError);
-  });
+  it(
+    "a delete hides the Space on every device as it arrives, keeps its folder, and " +
+      "sets aside what a device wrote after it, without deleting anything",
+    async () => {
+      const sim = new Simulation(2);
+      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+      const ra = await a.open();
+      const { id } = await oneSpace(ra);
+      sim.syncAll();
+      const rb = await b.open();
+      await rb.space(id).state();
+      sim.advance(1000);
+      putLegacyDelete(a.record, id, sim.time);
+      sim.advance(1000);
+      // b has not seen the delete and keeps working
+      await rb.space(id).addArea({ title: "written after the delete" });
+      sim.syncAll();
+      const entry = (await ra.spaces()).find((e) => e.id === id)!;
+      expect(entry.status).toBe("deleted");
+      expect(entry.keptAside).toMatchObject({ events: 1, firstTime: true, devices: [rb.device] });
+      expect((await ra.spaces()).find((e) => e.id === id)!.keptAside?.firstTime).toBe(false);
+      const aside = a.device.paths().filter((p) => p.startsWith(`orphans/${id}/`));
+      expect(aside).toHaveLength(1);
+      expect(a.device.text(aside[0]!)).toContain("written after the delete");
+      expect(a.record.paths().some((p) => p.startsWith(`spaces/${id}/log/`))).toBe(true);
+      await expect(ra.space(id).addArea({ title: "x" })).rejects.toBeInstanceOf(RecordError);
+    },
+  );
 });
 
 describe("a Space's lineage", () => {
@@ -1219,7 +1328,10 @@ describe("a Space's lineage", () => {
   });
 });
 
-/** An idea made by a device whose area never reached this one: the event written straight into a Space's log, as a sync would bring it. */
+/**
+ * An idea made by a device whose area never reached this one: the event written straight into a Space's log, as a sync
+ * would bring it.
+ */
 function orphanIdea(d: SimDevice, r: LearningRecord, log: SpaceId, space: SpaceId | undefined, title: string) {
   const path = `spaces/${log}/log/${r.device}/2026-11.jsonl`;
   const event = {
@@ -1305,27 +1417,31 @@ describe("deleting what others were split or merged into", () => {
     expect(space).toBeTruthy();
   });
 
-  it("(a record from before the Archive) a deleted merge target and the sources deleted with it stay deleted, a month later too", async () => {
-    const sim = new Simulation(1);
-    const record = await sim.devices[0]!.open();
-    const { id, space, area, idea } = await oneSpace(record);
-    const y = await record.createSpace({ title: "Y" });
-    const area2 = await space.addArea({ title: "Second" });
-    const idea2 = await space.addIdea(area2, { title: "two", kind: "fact" });
-    await space.mergeIdeas([idea], idea2);
-    await space.mergeAreas([area], area2);
-    await record.mergeSpaces([id], y);
-    sim.advance(30 * 86_400_000);
-    // What the app wrote then: a delete for the target and one for each source it saw merged into it.
-    putLegacyDelete(sim.devices[0]!.record, y, sim.time);
-    putLegacyDelete(sim.devices[0]!.record, id, sim.time);
-    expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([
-      ["Stoicism", "deleted"],
-      ["Y", "deleted"],
-    ]);
-    const again = await sim.devices[0]!.restart();
-    expect((await again.spaces()).every((e) => e.status === "deleted")).toBe(true);
-  });
+  it(
+    "(a record from before the Archive) a deleted merge target and the sources " +
+      "deleted with it stay deleted, a month later too",
+    async () => {
+      const sim = new Simulation(1);
+      const record = await sim.devices[0]!.open();
+      const { id, space, area, idea } = await oneSpace(record);
+      const y = await record.createSpace({ title: "Y" });
+      const area2 = await space.addArea({ title: "Second" });
+      const idea2 = await space.addIdea(area2, { title: "two", kind: "fact" });
+      await space.mergeIdeas([idea], idea2);
+      await space.mergeAreas([area], area2);
+      await record.mergeSpaces([id], y);
+      sim.advance(30 * 86_400_000);
+      // What the app wrote then: a delete for the target and one for each source it saw merged into it.
+      putLegacyDelete(sim.devices[0]!.record, y, sim.time);
+      putLegacyDelete(sim.devices[0]!.record, id, sim.time);
+      expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([
+        ["Stoicism", "deleted"],
+        ["Y", "deleted"],
+      ]);
+      const again = await sim.devices[0]!.restart();
+      expect((await again.spaces()).every((e) => e.status === "deleted")).toBe(true);
+    },
+  );
 
   it("deleting an idea or area others were merged into deletes them too", async () => {
     const record = await openRecord(fakePort());
@@ -1574,62 +1690,72 @@ describe("merging into itself", () => {
 });
 
 describe("bridges", () => {
-  it("live between ideas in different Spaces, shown while both ideas are live, and one per pair (the earlier)", async () => {
-    const record = await openRecord(fakePort());
-    const a = await oneSpace(record);
-    const second = await record.createSpace({ title: "Other" });
-    const area = await record.space(second).addArea({ title: "x" });
-    const idea = await record.space(second).addIdea(area, { title: "Other idea", kind: "fact" });
-    const first = await record.addBridge([idea, a.idea], "Both are about control", "model");
-    await record.addBridge([a.idea, idea], "A duplicate");
-    expect(await (await record.read()).bridges()).toMatchObject([
-      { id: first, sentence: "Both are about control", state: "suggested", by: "model" },
-    ]);
-    await record.setBridge(first, { state: "kept" });
-    expect((await (await record.read()).bridges())[0]?.state).toBe("kept");
-    await record.space(second).remove(idea);
-    expect(await (await record.read()).bridges()).toEqual([]);
-  });
+  it(
+    "live between ideas in different Spaces, shown while both ideas are live, and one " + "per pair (the earlier)",
+    async () => {
+      const record = await openRecord(fakePort());
+      const a = await oneSpace(record);
+      const second = await record.createSpace({ title: "Other" });
+      const area = await record.space(second).addArea({ title: "x" });
+      const idea = await record.space(second).addIdea(area, { title: "Other idea", kind: "fact" });
+      const first = await record.addBridge([idea, a.idea], "Both are about control", "model");
+      await record.addBridge([a.idea, idea], "A duplicate");
+      expect(await (await record.read()).bridges()).toMatchObject([
+        { id: first, sentence: "Both are about control", state: "suggested", by: "model" },
+      ]);
+      await record.setBridge(first, { state: "kept" });
+      expect((await (await record.read()).bridges())[0]?.state).toBe("kept");
+      await record.space(second).remove(idea);
+      expect(await (await record.read()).bridges()).toEqual([]);
+    },
+  );
 
-  it("bridgesOf a Space lists those with one end among its ideas, from either side, with the other end found", async () => {
-    const record = await openRecord(fakePort());
-    const a = await oneSpace(record);
-    const second = await record.createSpace({ title: "Other" });
-    const area = await record.space(second).addArea({ title: "x" });
-    const idea = await record.space(second).addIdea(area, { title: "Other idea", kind: "fact" });
-    const near = await record.space(a.id).addIdea(a.area, { title: "Near", kind: "fact" });
-    const across = await record.addBridge([idea, a.idea], "Both are about control", "model");
-    await record.addBridge([a.idea, near], "Within one Space");
-    expect(await (await record.read()).bridgesOf(await record.space(a.id).state())).toEqual([
-      {
-        id: across,
-        sentence: "Both are about control",
-        state: "suggested",
-        by: "model",
-        mine: a.idea,
-        other: { idea, title: "Other idea", space: second, spaceTitle: "Other" },
-      },
-    ]);
-    expect(await (await record.read()).bridgesOf(await record.space(second).state())).toMatchObject([
-      { id: across, mine: idea, other: { idea: a.idea, title: "Dichotomy", space: a.id, spaceTitle: "Stoicism" } },
-    ]);
-    await record.archiveSpace(second);
-    expect(await (await record.read()).bridgesOf(await record.space(a.id).state())).toEqual([]);
-  });
+  it(
+    "bridgesOf a Space lists those with one end among its ideas, from either side, " + "with the other end found",
+    async () => {
+      const record = await openRecord(fakePort());
+      const a = await oneSpace(record);
+      const second = await record.createSpace({ title: "Other" });
+      const area = await record.space(second).addArea({ title: "x" });
+      const idea = await record.space(second).addIdea(area, { title: "Other idea", kind: "fact" });
+      const near = await record.space(a.id).addIdea(a.area, { title: "Near", kind: "fact" });
+      const across = await record.addBridge([idea, a.idea], "Both are about control", "model");
+      await record.addBridge([a.idea, near], "Within one Space");
+      expect(await (await record.read()).bridgesOf(await record.space(a.id).state())).toEqual([
+        {
+          id: across,
+          sentence: "Both are about control",
+          state: "suggested",
+          by: "model",
+          mine: a.idea,
+          other: { idea, title: "Other idea", space: second, spaceTitle: "Other" },
+        },
+      ]);
+      expect(await (await record.read()).bridgesOf(await record.space(second).state())).toMatchObject([
+        { id: across, mine: idea, other: { idea: a.idea, title: "Dichotomy", space: a.id, spaceTitle: "Stoicism" } },
+      ]);
+      await record.archiveSpace(second);
+      expect(await (await record.read()).bridgesOf(await record.space(a.id).state())).toEqual([]);
+    },
+  );
 
-  it("bridgesOf takes a Space's ends from the state it is given: an idea added since, and its bridges, are not among them", async () => {
-    const record = await openRecord(fakePort());
-    const a = await oneSpace(record);
-    const second = await record.createSpace({ title: "Other" });
-    const idea = await record
-      .space(second)
-      .addIdea(await record.space(second).addArea({ title: "x" }), { title: "Other idea", kind: "fact" });
-    const across = await record.addBridge([idea, a.idea], "Both are about control");
-    const read = await record.space(a.id).state();
-    const late = await record.space(a.id).addIdea(a.area, { title: "Arrived late", kind: "fact" });
-    await record.addBridge([late, idea], "Both arrived");
-    expect((await (await record.read()).bridgesOf(read)).map((b) => [b.id, b.mine])).toEqual([[across, a.idea]]);
-  });
+  it(
+    "bridgesOf takes a Space's ends from the state it is given: an idea added since, " +
+      "and its bridges, are not among them",
+    async () => {
+      const record = await openRecord(fakePort());
+      const a = await oneSpace(record);
+      const second = await record.createSpace({ title: "Other" });
+      const idea = await record
+        .space(second)
+        .addIdea(await record.space(second).addArea({ title: "x" }), { title: "Other idea", kind: "fact" });
+      const across = await record.addBridge([idea, a.idea], "Both are about control");
+      const read = await record.space(a.id).state();
+      const late = await record.space(a.id).addIdea(a.area, { title: "Arrived late", kind: "fact" });
+      await record.addBridge([late, idea], "Both arrived");
+      expect((await (await record.read()).bridgesOf(read)).map((b) => [b.id, b.mine])).toEqual([[across, a.idea]]);
+    },
+  );
 });
 
 describe("what is unknown", () => {
@@ -1675,74 +1801,85 @@ describe("splitting and merging Spaces that cannot be changed", () => {
     map: true,
   });
 
-  it("an archived Space, or one made by a newer Jukpo, is neither split, merged, nor merged into: nothing is written", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const archived = await oneSpace(record);
-    const live = await oneSpace(record);
-    const fromNewer = await oneSpace(record);
-    await record.archiveSpace(archived.id);
-    port.record.put(`spaces/${fromNewer.id}/log/d_00000000zzzz/2026-11.jsonl`, `${newer}\n`);
-    const before = port.record.calls.length;
-    for (const source of [archived, fromNewer]) {
-      await expect(record.splitSpace(source.id, [{ title: "P", areas: [source.area] }])).rejects.toMatchObject({
-        code: "read-only",
-      });
-      await expect(record.mergeSpaces([source.id], live.id)).rejects.toMatchObject({ code: "read-only" });
-      await expect(record.mergeSpaces([live.id], source.id)).rejects.toMatchObject({ code: "read-only" });
-    }
-    expect(port.record.calls.length).toBe(before);
-    expect((await record.spaces()).map((e) => [e.id, e.status]).sort()).toEqual(
-      [
-        [archived.id, "archived"],
-        [live.id, "live"],
-        [fromNewer.id, "live"],
-      ].sort(),
-    );
-  });
-
-  it("a Space archived on another device at any read before the split or merge is written is not split, merged, or merged into: nothing is written", async () => {
-    for (const which of ["split", "merged", "merged into"] as const) {
-      // The archive arrives as the Space's log is listed the nth time: each read the call makes, in turn, up to the write.
-      for (let nth = 1; ; nth++) {
-        const port = fakePort();
-        const record = await openRecord(port);
-        const source = await oneSpace(record);
-        const target = await oneSpace(record);
-        const archived = which === "merged into" ? target.id : source.id;
-        const appended = () => port.record.calls.filter((c) => c.op === "append").length;
-        const before = appended();
-        const list = port.record.list.bind(port.record);
-        let seen = 0;
-        let arrivedAt: number | null = null;
-        port.record.list = async (path) => {
-          if (path === `spaces/${archived}/log` && ++seen === nth) {
-            port.record.put(
-              `spaces/${archived}/log/d_00000000zzzz/2026-11.jsonl`,
-              `${JSON.stringify(ev({ kind: "space.archive", space: archived }, { h: 9_999_999_999_998, dev: "zzzz" }))}\n`,
-            );
-            arrivedAt = appended();
-          }
-          return list(path);
-        };
-        const call =
-          which === "split"
-            ? record.splitSpace(source.id, [{ title: "P", areas: [source.area] }])
-            : record.mergeSpaces([source.id], target.id);
-        const outcome = await call.then(
-          () => "written",
-          (e: unknown) => e,
-        );
-        if (arrivedAt !== before) break; // it arrived after the write, or not at all: every read before the write is covered
-        expect(outcome, `${which}, read ${nth}`).toMatchObject({ code: "read-only" });
-        expect(appended(), `${which}, read ${nth}`).toBe(before);
+  it(
+    "an archived Space, or one made by a newer Jukpo, is neither split, merged, nor " +
+      "merged into: nothing is written",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const archived = await oneSpace(record);
+      const live = await oneSpace(record);
+      const fromNewer = await oneSpace(record);
+      await record.archiveSpace(archived.id);
+      port.record.put(`spaces/${fromNewer.id}/log/d_00000000zzzz/2026-11.jsonl`, `${newer}\n`);
+      const before = port.record.calls.length;
+      for (const source of [archived, fromNewer]) {
+        await expect(record.splitSpace(source.id, [{ title: "P", areas: [source.area] }])).rejects.toMatchObject({
+          code: "read-only",
+        });
+        await expect(record.mergeSpaces([source.id], live.id)).rejects.toMatchObject({ code: "read-only" });
+        await expect(record.mergeSpaces([live.id], source.id)).rejects.toMatchObject({ code: "read-only" });
       }
-    }
-  });
+      expect(port.record.calls.length).toBe(before);
+      expect((await record.spaces()).map((e) => [e.id, e.status]).sort()).toEqual(
+        [
+          [archived.id, "archived"],
+          [live.id, "live"],
+          [fromNewer.id, "live"],
+        ].sort(),
+      );
+    },
+  );
+
+  it(
+    "a Space archived on another device at any read before the split or merge is " +
+      "written is not split, merged, or merged into: nothing is written",
+    async () => {
+      for (const which of ["split", "merged", "merged into"] as const) {
+        // The archive arrives as the Space's log is listed the nth time: each read the call makes, in turn, up to the
+        // write.
+        for (let nth = 1; ; nth++) {
+          const port = fakePort();
+          const record = await openRecord(port);
+          const source = await oneSpace(record);
+          const target = await oneSpace(record);
+          const archived = which === "merged into" ? target.id : source.id;
+          const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+          const before = appended();
+          const list = port.record.list.bind(port.record);
+          let seen = 0;
+          let arrivedAt: number | null = null;
+          const archive = ev({ kind: "space.archive", space: archived }, { h: 9_999_999_999_998, dev: "zzzz" });
+          port.record.list = async (path) => {
+            if (path === `spaces/${archived}/log` && ++seen === nth) {
+              port.record.put(`spaces/${archived}/log/d_00000000zzzz/2026-11.jsonl`, `${JSON.stringify(archive)}\n`);
+              arrivedAt = appended();
+            }
+            return list(path);
+          };
+          const call =
+            which === "split"
+              ? record.splitSpace(source.id, [{ title: "P", areas: [source.area] }])
+              : record.mergeSpaces([source.id], target.id);
+          const outcome = await call.then(
+            () => "written",
+            (e: unknown) => e,
+          );
+          // it arrived after the write, or not at all: every read before the write is covered
+          if (arrivedAt !== before) break;
+          expect(outcome, `${which}, read ${nth}`).toMatchObject({ code: "read-only" });
+          expect(appended(), `${which}, read ${nth}`).toBe(before);
+        }
+      }
+    },
+  );
 });
 
 describe("an edit decided from the Space as it is when written", () => {
-  /** Runs `edit` once for each read it makes of `log` (a folder of logs), with `line` arriving at that read; answers each outcome and whether it appended. */
+  /**
+   * Runs `edit` once for each read it makes of `log` (a folder of logs), with `line` arriving at that read; answers
+   * each outcome and whether it appended.
+   */
   async function atEveryRead(
     log: (s: OneSpace) => string,
     line: (s: OneSpace) => string,
@@ -1769,7 +1906,8 @@ describe("an edit decided from the Space as it is when written", () => {
         () => "written",
         (e: unknown) => e,
       );
-      if (arrivedAt !== before) return out; // it arrived after the write, or not at all: every read before the write is covered
+      // it arrived after the write, or not at all: every read before the write is covered
+      if (arrivedAt !== before) return out;
       out.push({ outcome, appended: appended() !== before });
     }
   }
@@ -1804,50 +1942,58 @@ describe("an edit decided from the Space as it is when written", () => {
     },
   );
 
-  it("a bridge, when the bridges' log gets a line of a newer Jukpo at any read before it is written, is refused: nothing is written", async () => {
-    const newer = JSON.stringify({
-      id: "e_00000000zzzy",
-      v: 1,
-      h: [9_999_999_999_999, 0],
-      dev: "d_00000000zzzz",
-      at: 1,
-      tz: 0,
-      kind: "bridge.explode",
-      map: true,
-    });
-    const runs = await atEveryRead(
-      () => "log",
-      () => newer,
-      (record, s) => record.addBridge([s.idea, tid("i", 9)], "both"),
-    );
-    expect(runs.length).toBeGreaterThan(0);
-    for (const [n, run] of runs.entries())
-      expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
-  });
+  it(
+    "a bridge, when the bridges' log gets a line of a newer Jukpo at any read before " +
+      "it is written, is refused: nothing is written",
+    async () => {
+      const newer = JSON.stringify({
+        id: "e_00000000zzzy",
+        v: 1,
+        h: [9_999_999_999_999, 0],
+        dev: "d_00000000zzzz",
+        at: 1,
+        tz: 0,
+        kind: "bridge.explode",
+        map: true,
+      });
+      const runs = await atEveryRead(
+        () => "log",
+        () => newer,
+        (record, s) => record.addBridge([s.idea, tid("i", 9)], "both"),
+      );
+      expect(runs.length).toBeGreaterThan(0);
+      for (const [n, run] of runs.entries())
+        expect(run, `read ${n + 1}`).toMatchObject({ outcome: { code: "read-only" }, appended: false });
+    },
+  );
 
-  it("a split that keeps a name or a line worked out before it changed writes nothing, so it cannot undo the rename", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const { space, area, idea, kp } = await oneSpace(record);
-    const appended = () => port.record.calls.filter((c) => c.op === "append").length;
-    await space.set(idea, { title: "Renamed" });
-    await space.set(area, { afterThis: "A new line" });
-    const before = appended();
-    const keepsIdea = (title: string) => ({ expect: { [idea]: [kp] }, keeps: { [idea]: { title, afterThis: "" } } });
-    await expect(
-      space.splitIdea(idea, [{ title: "Dichotomy", keyPoints: [kp] }], keepsIdea("Dichotomy")),
-    ).rejects.toMatchObject({ code: "stale" });
-    await expect(
-      space.splitArea(area, [{ title: "Control", ideas: [idea] }], {
-        keeps: { [area]: { title: "Control", afterThis: "" } },
-      }),
-    ).rejects.toMatchObject({ code: "stale" });
-    expect(appended()).toBe(before);
-    // worked out from what it holds now, it is written
-    const [part] = await space.splitIdea(idea, [{ title: "Renamed", keyPoints: [kp] }], keepsIdea("Renamed"));
-    expect(ideas(await space.state()).map((i) => i.title)).toEqual(["Renamed"]);
-    expect(part).toBeDefined();
-  });
+  it(
+    "a split that keeps a name or a line worked out before it changed writes nothing, " +
+      "so it cannot undo the rename",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const { space, area, idea, kp } = await oneSpace(record);
+      const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+      await space.set(idea, { title: "Renamed" });
+      await space.set(area, { afterThis: "A new line" });
+      const before = appended();
+      const keepsIdea = (title: string) => ({ expect: { [idea]: [kp] }, keeps: { [idea]: { title, afterThis: "" } } });
+      await expect(
+        space.splitIdea(idea, [{ title: "Dichotomy", keyPoints: [kp] }], keepsIdea("Dichotomy")),
+      ).rejects.toMatchObject({ code: "stale" });
+      await expect(
+        space.splitArea(area, [{ title: "Control", ideas: [idea] }], {
+          keeps: { [area]: { title: "Control", afterThis: "" } },
+        }),
+      ).rejects.toMatchObject({ code: "stale" });
+      expect(appended()).toBe(before);
+      // worked out from what it holds now, it is written
+      const [part] = await space.splitIdea(idea, [{ title: "Renamed", keyPoints: [kp] }], keepsIdea("Renamed"));
+      expect(ideas(await space.state()).map((i) => i.title)).toEqual(["Renamed"]);
+      expect(part).toBeDefined();
+    },
+  );
 });
 
 describe("a question of a shape a reader does not know", () => {
@@ -1866,17 +2012,21 @@ describe("a question of a shape a reader does not know", () => {
     });
   const base = { id: "q_00000000zzzz", keyPoints: ["k_000000000001"], type: "recall", taughtBy: { sentence: "s" } };
 
-  it("is read when this app knows the shape, and is skipped (not a read-only Space) when it does not: what an older app does with a sort, a label or a fill", () => {
-    const fill = { ...base, form: "fill", prompt: "[[1]]", gaps: [{ kind: "text", accepted: ["a"] }] };
-    expect(parseLine(line(fill)).kind).toBe("event");
-    expect(parseLine(line({ ...fill, gaps: [{ kind: "text" }] })).kind).toBe("skip");
-    expect(parseLine(line({ ...base, form: "tap", shape: "zigzag", prompt: "p", options: [], key: [] })).kind).toBe(
-      "skip",
-    );
-    expect(parseLine(line({ ...base, form: "tap", shape: "sort", prompt: "p", options: [], key: [] })).kind).toBe(
-      "event",
-    );
-  });
+  it(
+    "is read when this app knows the shape, and is skipped (not a read-only Space) " +
+      "when it does not: what an older app does with a sort, a label or a fill",
+    () => {
+      const fill = { ...base, form: "fill", prompt: "[[1]]", gaps: [{ kind: "text", accepted: ["a"] }] };
+      expect(parseLine(line(fill)).kind).toBe("event");
+      expect(parseLine(line({ ...fill, gaps: [{ kind: "text" }] })).kind).toBe("skip");
+      expect(parseLine(line({ ...base, form: "tap", shape: "zigzag", prompt: "p", options: [], key: [] })).kind).toBe(
+        "skip",
+      );
+      expect(parseLine(line({ ...base, form: "tap", shape: "sort", prompt: "p", options: [], key: [] })).kind).toBe(
+        "event",
+      );
+    },
+  );
 });
 
 describe("a Space's times, for the sidebar's sort", () => {

@@ -15,12 +15,12 @@
  * granted: another device that has the marker but not yet the archive event
  * erases its copy all the same.
  *
- * A Space reads every log of its lineage, not only those of the Spaces it came from: an edit made on a device that had not
- * yet seen a split can put an area in one part while an idea in it was written to the other part's log. So whether a Space
- * that stays reads a log is judged the one way that matters, its state with and without it, whole (an archived Space's
- * content too, which unarchiving brings back), after each folder the erasure removes, since it may stop between two. It is
- * judged under the app's own learning rules, not this device's `rules.json`: the port cannot read the device's files, and
- * the record and the port must decide alike.
+ * A Space reads every log of its lineage, not only those of the Spaces it came from: an edit made on a device that had
+ * not yet seen a split can put an area in one part while an idea in it was written to the other part's log. So whether
+ * a Space that stays reads a log is judged the one way that matters, its state with and without it, whole (an archived
+ * Space's content too, which unarchiving brings back), after each folder the erasure removes, since it may stop between
+ * two. It is judged under the app's own learning rules, not this device's `rules.json`: the port cannot read the
+ * device's files, and the record and the port must decide alike.
  *
  * When in doubt it does not erase: a marker whose bytes are not exactly a
  * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
@@ -58,6 +58,7 @@
  * marker by hand.
  */
 import { Fold } from "./fold";
+import { bool } from "./schema";
 import { parseLine, type Parsed } from "./events";
 import { isId, type SpaceId } from "../ids";
 import { everyFileOfLogs, logFiles, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
@@ -69,12 +70,18 @@ import { isFrozen, RECORD_MARKER } from "./record-marker";
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";
 export const markerPath = (space: SpaceId): string => `${ERASED_FOLDER}/${space}.json`;
-/** The same bytes on every device, so two devices erasing at once write one file, not a sync conflict. No title: a marker says only that the Space is gone. */
+/**
+ * The same bytes on every device, so two devices erasing at once write one file, not a sync conflict. No title: a
+ * marker says only that the Space is gone.
+ */
 export const markerText = (space: SpaceId): string => `${JSON.stringify({ format: 1, space })}\n`;
 /** Whether `text` is a marker for `space`: exactly its bytes, nothing torn or foreign. */
 export const isMarker = (space: SpaceId, text: string | null): boolean => text === markerText(space);
 
-/** Every file under `erased/` named for a Space, with its text (null if it went before it was read): a Space is erased only where `isMarker` says so. */
+/**
+ * Every file under `erased/` named for a Space, with its text (null if it went before it was read): a Space is erased
+ * only where `isMarker` says so.
+ */
 export async function markerFiles(files: LogReads): Promise<{ space: SpaceId; text: string | null }[]> {
   const out: { space: SpaceId; text: string | null }[] = [];
   for (const e of await files.list(ERASED_FOLDER)) {
@@ -89,8 +96,8 @@ export async function markerFiles(files: LogReads): Promise<{ space: SpaceId; te
  * - "marker": anything under `erased/` (only `eraseSpace` makes one);
  * - "unsafe": a path not spelt as a record path (record-path.ts), which the file system could read as another; a name a
  *   file system may read as another (a trailing dot or space, which Windows drops; ":" or "~", a stream or an 8.3 short
- *   name), or a folder under `spaces/` that is not exactly a Space's id, or `spaces` or `erased` spelt in other case: each
- *   could reach a folder the checks below would not recognise;
+ *   name), or a folder under `spaces/` that is not exactly a Space's id, or `spaces` or `erased` spelt in other case:
+ *   each could reach a folder the checks below would not recognise;
  * - "space": the Space whose folder it is in (the caller refuses it if that Space has a marker file).
  */
 export function writeGuard(
@@ -100,12 +107,11 @@ export function writeGuard(
   if (path === "") return null;
   const parts = path.split("/");
   if (parts.some((p) => /[. ]$/.test(p) || /[:~]/.test(p))) return { kind: "unsafe" };
-  const top = parts[0]!;
+  const [top = "", space = ""] = parts;
   if (top.toLowerCase() === ERASED_FOLDER) return { kind: "marker" };
   if (top.toLowerCase() !== SPACES_FOLDER) return null;
   if (top !== SPACES_FOLDER) return { kind: "unsafe" };
   if (parts.length === 1) return null;
-  const space = parts[1]!;
   return isId("s", space) ? { kind: "space", space } : { kind: "unsafe" };
 }
 
@@ -125,33 +131,34 @@ export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseChe
   fold.settle();
   // Its create need not be here: a split's part is made by an event in its source's log.
   const e = fold.entities.get(space);
-  const gone = !!e && (e.deleted !== null || e.retired !== null || e.get<boolean | null>("archived") === true);
+  const gone = !!e && (e.deleted !== null || e.retired !== null || e.get("archived", bool) === true);
   return { gone, newer: fold.unknownStructural, successors: fold.successorsOf(space) };
 }
 
 /** What Delete forever of a Space takes, and what stops it. */
 export interface ErasePlan {
   /**
-   * The folders it erases, in the order the port must be asked: the Space's, then those of its lineage split or merged away
-   * into Spaces that go too or are gone, each one the port would mark when its turn comes.
+   * The folders it erases, in the order the port must be asked: the Space's, then those of its lineage split or merged
+   * away into Spaces that go too or are gone, each one the port would mark when its turn comes.
    */
   readonly ids: readonly SpaceId[];
   /**
-   * The Spaces that stay yet read the logs of `ids`: what it was split or merged into, then any whose state would change once
-   * the first of them is gone, or the first two, and so on to all. Nothing is erased while there is one.
+   * The Spaces that stay yet read the logs of `ids`: what it was split or merged into, then any whose state would
+   * change once the first of them is gone, or the first two, and so on to all. Nothing is erased while there is one.
    */
   readonly readers: readonly SpaceId[];
 }
 
 /**
- * What erasing `space` would take, from the record's files as they are now: one read of every Space's logs and the markers.
- * Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too or
- * gone, and only if the port would mark each when its turn comes (`markRefusal`, and no marker file there that is not a
- * marker, nor a folder), so the port never refuses one after a folder is gone; one that is live, archived, waiting, made by a newer
- * Jukpo or without a folder is never taken, and is a reader if its state would change. The port removes the folders one
- * at a time and may be stopped between two, so a Space that stays is judged after each, not only after the last: two
- * folders that cancel out together may not when one is gone. The logs that stay are folded first in every fold compared,
- * so they meet every shared thing in the same order and equal states serialise alike.
+ * What erasing `space` would take, from the record's files as they are now: one read of every Space's logs and the
+ * markers. Spaces of its lineage split or merged away go with it once everything they were split or merged into is
+ * going too or gone, and only if the port would mark each when its turn comes (`markRefusal`, and no marker file there
+ * that is not a marker, nor a folder), so the port never refuses one after a folder is gone; one that is live,
+ * archived, waiting, made by a newer Jukpo or without a folder is never taken, and is a reader if its state would
+ * change. The port removes the folders one at a time and may be stopped between two, so a Space that stays is judged
+ * after each, not only after the last: two folders that cancel out together may not when one is gone. The logs that
+ * stay are folded first in every fold compared, so they meet every shared thing in the same order and equal states
+ * serialise alike.
  */
 export async function erasePlan(files: LogReads, space: SpaceId): Promise<ErasePlan> {
   const markers = await markerFiles(files);
@@ -201,8 +208,8 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
   const staying = lineage.filter((m) => !ids.includes(m));
   const all = foldOf([...staying, ...ids]);
   const afterEach = ids.map((_, k) => foldOf([...staying, ...ids.slice(k + 1)]));
-  // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be judged
-  // now, so it is a reader until it can.
+  // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be
+  // judged now, so it is a reader until it can.
   const readers = staying.filter((m) => {
     const now = whole(all, m, DEFAULT_RULES);
     if (now.status === "waiting") return true;
@@ -212,7 +219,10 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
   return { ids, readers };
 }
 
-/** What an adapter gives the rule: its own reads, a write that fails if the file is there, and the removal of one folder. */
+/**
+ * What an adapter gives the rule: its own reads, a write that fails if the file is there, and the removal of one
+ * folder.
+ */
 interface EraseOps extends LogReads {
   /** Writes the file only if nothing is there (true if it wrote). */
   writeAbsent(path: string, text: string): Promise<boolean>;
@@ -224,15 +234,17 @@ type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKE
 
 /**
  * Why the port would not mark `space`, its marker file not there, by its own logs (gone by the logs its readers read,
- * `logFiles`; a newer Jukpo's line in any file under them, `everyFileOfLogs`) and whether `marked` says each Space it was split or merged into has its marker; null if it would, once no Space that stays
- * reads it (`erasePlan`). Asked by the port of the Space it is to erase, and by the plan of each Space it takes along.
+ * `logFiles`; a newer Jukpo's line in any file under them, `everyFileOfLogs`) and whether `marked` says each Space it
+ * was split or merged into has its marker; null if it would, once no Space that stays reads it (`erasePlan`). Asked by
+ * the port of the Space it is to erase, and by the plan of each Space it takes along.
  */
 async function markRefusal(
   files: LogReads,
   space: SpaceId,
   marked: (s: SpaceId) => Promise<boolean>,
 ): Promise<EraseRefusal | null> {
-  // Gone, and into what, is what the Space's readers see (`logFiles`); every other file under its logs may only stop it.
+  // Gone, and into what, is what the Space's readers see (`logFiles`); every other file under its logs may only stop
+  // it.
   const read: string[] = [];
   for await (const { path } of logFiles(files, spaceHome(space))) read.push((await files.readText(path)) ?? "");
   const check = eraseCheck(space, read);
@@ -266,7 +278,8 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
     const refused = await markRefusal(ops, space, async (s) => isMarker(s, await ops.readText(markerPath(s))));
     if (refused) throw new EraseRefused(refused, space);
     if ((await erasePlan(ops, space)).readers.length > 0) throw new EraseRefused("STILL_READ", space);
-    // A write that lost found a file that came in between (another device's marker, or something torn): only a marker erases.
+    // A write that lost found a file that came in between (another device's marker, or something torn): only a marker
+    // erases.
     if (
       !(await ops.writeAbsent(markerPath(space), markerText(space))) &&
       !isMarker(space, await ops.readText(markerPath(space)))

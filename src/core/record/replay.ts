@@ -30,7 +30,8 @@
  *   events, whichever device's answers arrive first; a reported error cancels
  *   only that answer; its `survived` (the gap since the point's last read or
  *   answer) is worked out in the same pass;
- * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or whose answers a model credited without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
+ * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or whose answers a
+ * model credited without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
  *
  * - a lesson is shown by an opaque `LessonId` (lesson-id.ts), the same on every
  *   device; which idea's folder holds its file (a split's part shows its
@@ -55,7 +56,7 @@ import type {
   WrongId,
   ChecklistId,
 } from "../ids";
-import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
+import { compareEvents, ideaKind, modelRef, spaceKind, type EventOf, type Parsed, type Stamp } from "./events";
 import type {
   AttemptAnswer,
   AttemptCounts,
@@ -70,13 +71,22 @@ import type {
 } from "../types";
 import { cleanNote } from "./note";
 import { fallbackColour } from "./colour";
-import { Entity, Fold, type PlaceIn } from "./fold";
+import { Entity, Fold, placeIn } from "./fold";
+import { nth } from "./nth";
+import { withPrefix } from "./entity-id";
+import { arr, bool, hash, id as idSchema, obj, oneOf, str } from "./schema";
 import type { Hash } from "./sha256";
 import { lessonId, type LessonId } from "./lesson-id";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";
 import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../learning/cold";
 import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
 import type { Track } from "../learning/schedule";
+
+const lessonOrNull = (file: Hash | undefined): LessonId | null => (file === undefined ? null : lessonId(file));
+const successorOf = (space: string | undefined): SpaceId | null =>
+  space === undefined ? null : withPrefix("s", space);
+const overview = obj({ file: hash, by: modelRef });
+const progress = obj({ lesson: hash, card: idSchema("c") });
 
 const MAX_STEPS = 16;
 
@@ -97,24 +107,38 @@ export interface AttemptView {
   readonly guessing: boolean;
   /** After the cold rule (learning/cold.ts): the device's claim, corrected for this key point. */
   readonly counts: AttemptCounts;
-  /** What the answer says of this key point, worked out once here (learning/evidence.ts): null while no grade names it. */
+  /**
+   * What the answer says of this key point, worked out once here (learning/evidence.ts): null while no grade names it.
+   */
   readonly outcome: Outcome | null;
   /** The lesson its idea showed when it was given had been blamed by then: on hold, it counts for nothing. */
   readonly frozen: boolean;
   readonly claimed: AttemptCounts;
   /** Why it is practice, when the rule says: the device's reason, or the rule's own. */
   readonly why: ColdWhy | null;
-  /** The kind of question it answered (a transfer case counts toward Holding); null if the question is not in the record. */
+  /**
+   * The kind of question it answered (a transfer case counts toward Holding); null if the question is not in the
+   * record.
+   */
   readonly type: Question["type"] | null;
   /** A reported error: the answer counts for nothing. */
   readonly cancelled: boolean;
-  /** The learner said "I did say that" of this key point's part of the answer (a dispute naming no key point, an older one, is of every key point it names); a disputed point is never graded again, so it stays noted. */
+  /**
+   * The learner said "I did say that" of this key point's part of the answer (a dispute naming no key point, an older
+   * one, is of every key point it names); a disputed point is never graded again, so it stays noted.
+   */
   readonly disputed: boolean;
-  /** The gap this recall survived (learning/schedule.ts): ms since the key point's last exposure before it, or null if it had none. */
+  /**
+   * The gap this recall survived (learning/schedule.ts): ms since the key point's last exposure before it, or null if
+   * it had none.
+   */
   readonly survived: number | null;
   /** The attempt's own grades, then later model grades, in the order of events. */
   readonly grades: Grade[];
-  /** The lesson the answered question was written with (its must-haves and wrong answers are those of this lesson), or null if it names none. */
+  /**
+   * The lesson the answered question was written with (its must-haves and wrong answers are those of this lesson), or
+   * null if it names none.
+   */
   readonly questionLesson: LessonId | null;
 }
 
@@ -130,18 +154,25 @@ interface CriterionView {
 }
 
 /**
- * Whose folder holds each lesson's file, by lesson: the ideas it was written for (more than one only when two wrote the same words),
- * which a split's part shows the lesson of. Kept on the state itself under a key only record/ imports, so it goes wherever a copy of
- * the state or of one of its lessons goes and depends on no object's identity. Callers have the id, not this.
+ * Whose folder holds each lesson's file, by lesson: the ideas it was written for (more than one only when two wrote the
+ * same words), which a split's part shows the lesson of. Kept on the state itself under a key only record/ imports, so
+ * it goes wherever a copy of the state or of one of its lessons goes and depends on no object's identity. Callers have
+ * the id, not this.
  */
 export const LESSON_HOMES: unique symbol = Symbol("lessonHomes");
 
-/** The ideas whose `lessons/<idea>/` folders may hold the file of a lesson of this state; empty if the state shows no such lesson. */
+/**
+ * The ideas whose `lessons/<idea>/` folders may hold the file of a lesson of this state; empty if the state shows no
+ * such lesson.
+ */
 export const lessonHomes = (state: SpaceState, lesson: LessonId): readonly IdeaId[] =>
   state[LESSON_HOMES].get(lesson) ?? [];
 
 export interface LessonRef {
-  /** The lesson's identity: what progress, checks, highlights and a lesson's questions name. Its folder is `lessonHome`'s. */
+  /**
+   * The lesson's identity: what progress, checks, highlights and a lesson's questions name. Its folder is
+   * `lessonHome`'s.
+   */
   readonly id: LessonId;
   readonly opener: Opener;
   readonly cards: { readonly card: CardId; readonly keyPoints: KeyPointId[] }[];
@@ -176,12 +207,21 @@ export interface KeyPointView {
   readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
   /** The key point's added, unretired questions. */
   readonly bank: Question[];
-  /** The bank's questions the learner said were not taught, while no lesson has answered it: not asked until one does (their answers' evidence would be on a point the lesson had not taught). */
+  /**
+   * The bank's questions the learner said were not taught, while no lesson has answered it: not asked until one does
+   * (their answers' evidence would be on a point the lesson had not taught).
+   */
   readonly held: readonly QuestionId[];
-  /** Every context any question of the key point has had, active or not (retired, or of an older lesson): a new transfer case avoids them all. */
+  /**
+   * Every context any question of the key point has had, active or not (retired, or of an older lesson): a new transfer
+   * case avoids them all.
+   */
   readonly contextsSeen: string[];
   readonly evidence: AttemptView[];
-  /** When a card that teaches this key point was first read, on any device; null if none was. The clock of its first return. */
+  /**
+   * When a card that teaches this key point was first read, on any device; null if none was. The clock of its first
+   * return.
+   */
   readonly readAt: number | null;
   /** Where the point stands on the gap table after its evidence (learning/schedule.ts). */
   readonly track: Track;
@@ -205,8 +245,9 @@ export interface IdeaView {
   /** Every card read, first read of each (lesson, card) only, in the order of events. */
   readonly cardReads: CardRead[];
   /**
-   * Its evidence is on hold until it shows a new lesson: the lesson it shows (its own, or inherited from the idea it was split from)
-   * was blamed by a report of an error or "not taught" on a card or on no question, or by a failed independent check of it.
+   * Its evidence is on hold until it shows a new lesson: the lesson it shows (its own, or inherited from the idea it
+   * was split from) was blamed by a report of an error or "not taught" on a card or on no question, or by a failed
+   * independent check of it.
    */
   readonly frozen: boolean;
   /** When each "I already know this" run of the idea that passed ended (ms). */
@@ -235,10 +276,10 @@ export interface IdeaView {
     readonly note?: string;
   }[];
   /**
-   * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson, and of "not
-   * taught" anywhere (a question's prompt comes with it), that no lesson of the idea says it was written to answer (`told` on
-   * `lesson.set`; a lesson written before that was recorded answers the reports made before it). A rewrite is written from these. A
-   * reported question is not one: it is replaced, and the lesson is not blamed.
+   * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson,
+   * and of "not taught" anywhere (a question's prompt comes with it), that no lesson of the idea says it was written to
+   * answer (`told` on `lesson.set`; a lesson written before that was recorded answers the reports made before it). A
+   * rewrite is written from these. A reported question is not one: it is replaced, and the lesson is not blamed.
    */
   readonly complaints: {
     readonly id: EventId;
@@ -249,7 +290,10 @@ export interface IdeaView {
   }[];
 }
 
-/** The id of the area a Space derives for the ideas in no live area (shown as Unsorted). Never an `AreaId`, which has its prefix. */
+/**
+ * The id of the area a Space derives for the ideas in no live area (shown as Unsorted). Never an `AreaId`, which has
+ * its prefix.
+ */
 export const UNSORTED = "unsorted";
 
 export interface AreaView {
@@ -264,11 +308,15 @@ export interface AreaView {
 export interface SpaceState {
   readonly id: SpaceId;
   /**
-   * "waiting": its create has not arrived. "retired": split or merged away (read-only). "hidden": made by a split that lost, with nothing in it yet.
-   * "archived": in the Archive (read-only, until it is unarchived or deleted forever). "deleted": deleted before the Archive existed (final).
+   * "waiting": its create has not arrived. "retired": split or merged away (read-only). "hidden": made by a split that
+   * lost, with nothing in it yet. "archived": in the Archive (read-only, until it is unarchived or deleted forever).
+   * "deleted": deleted before the Archive existed (final).
    */
   readonly status: "live" | "archived" | "deleted" | "retired" | "waiting" | "hidden";
-  /** When an "archived" Space was archived, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms, never behind what its writer had seen). Null otherwise. */
+  /**
+   * When an "archived" Space was archived, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms,
+   * never behind what its writer had seen). Null otherwise.
+   */
   readonly archivedAt: number | null;
   /** Where a retired Space went. */
   readonly successor: SpaceId | null;
@@ -280,24 +328,30 @@ export interface SpaceState {
   readonly colour: string | null;
   readonly contexts: string[];
   readonly overview: { readonly file: Hash; readonly by: ModelRef } | null;
-  /** When the Space was made, in the event order's own time (ms; the same on every device); null while it is "waiting". */
+  /**
+   * When the Space was made, in the event order's own time (ms; the same on every device); null while it is "waiting".
+   */
   readonly created: number | null;
   /**
-   * When the latest answer on one of the key points it shows was given (ms), or null if none was: a Space's "modified" is this, else
-   * `created`. A split's parts each count their own points' answers, wherever they were written.
+   * When the latest answer on one of the key points it shows was given (ms), or null if none was: a Space's "modified"
+   * is this, else `created`. A split's parts each count their own points' answers, wherever they were written.
    */
   readonly lastActivity: number | null;
   readonly areas: AreaView[];
   /**
-   * Every must-have and wrong answer of the Space's key points by id, whether it is active now or not (an older lesson's stays for the answers that
-   * name it). A key point's `mustHaves` and `wrongs` are the active ones; this is for reading an answer against the criteria it was made under.
+   * Every must-have and wrong answer of the Space's key points by id, whether it is active now or not (an older
+   * lesson's stays for the answers that name it). A key point's `mustHaves` and `wrongs` are the active ones; this is
+   * for reading an answer against the criteria it was made under.
    */
   readonly criteria: Readonly<Record<string, CriterionView>>;
   /** Where each lesson shown is kept: see `LESSON_HOMES`. */
   readonly [LESSON_HOMES]: ReadonlyMap<LessonId, readonly IdeaId[]>;
 }
 
-/** Where an idea sits: the idea, its area (Unsorted included), and that area's title for a breadcrumb, null for Unsorted (no area the learner made). */
+/**
+ * Where an idea sits: the idea, its area (Unsorted included), and that area's title for a breadcrumb, null for Unsorted
+ * (no area the learner made).
+ */
 export interface IdeaPlace {
   readonly idea: IdeaView;
   readonly area: AreaView;
@@ -312,7 +366,9 @@ export function placeOf(state: SpaceState, id: string): IdeaPlace | null {
   return null;
 }
 
-/** The idea of the Space with this id, in whichever area it sits (Unsorted included); undefined if the Space shows none. */
+/**
+ * The idea of the Space with this id, in whichever area it sits (Unsorted included); undefined if the Space shows none.
+ */
 export const ideaIn = (state: SpaceState, id: string): IdeaView | undefined => placeOf(state, id)?.idea;
 
 // ---- the function ----------------------------------------------------------------------
@@ -347,15 +403,18 @@ function lookups(fold: Fold) {
     return null;
   };
 
-  /** Where `id` is placed: its parent and position; a thing made by a split and not yet placed takes its origin's parent. */
+  /**
+   * Where `id` is placed: its parent and position; a thing made by a split and not yet placed takes its origin's
+   * parent.
+   */
   const placeOf = (id: string): { parent: string | null; pos: string } | null => {
-    const own = get(id)?.get<PlaceIn<string>>("place");
+    const own = get(id)?.get("place", placeIn);
     if (!own) return null;
     if (own.parent !== null) return own;
     const seen = new Set<string>([id]);
     for (let cur = get(id)?.origin ?? null, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      const theirs = get(cur)?.get<PlaceIn<string>>("place");
+      const theirs = get(cur)?.get("place", placeIn);
       if (!theirs) return null;
       if (theirs.parent !== null) return { parent: theirs.parent, pos: own.pos };
       cur = get(cur)?.origin ?? null;
@@ -383,11 +442,12 @@ export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
       const area = resolve(parent);
       if (area !== null) return home(area, depth + 1);
       if (parent !== null && get(parent)?.created) return home(parent, depth + 1);
-      const hint = (e.fields.get("place")?.v as PlaceIn<string> | undefined)?.space;
+      const hint = e.own("place", placeIn)?.space;
       return hint ? resolve(hint) : space;
     }
     if (parent === null) return null;
-    return home(resolve(parent) ?? parent, depth + 1); // key points and checklist items: their idea; must-haves and wrong answers: their key point
+    // key points and checklist items: their idea; must-haves and wrong answers: their key point
+    return home(resolve(parent) ?? parent, depth + 1);
   };
   return home(id) === space;
 }
@@ -402,18 +462,22 @@ const empty = (base: Shell): SpaceState => ({
   [LESSON_HOMES]: new Map(),
 });
 
-/** The Space as the learner sees it: only a live Space shows its areas (an archived one shows nothing until it is unarchived). */
+/**
+ * The Space as the learner sees it: only a live Space shows its areas (an archived one shows nothing until it is
+ * unarchived).
+ */
 export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   const base = head(fold, root);
   return base.status === "live" ? body(fold, root, rules, base) : empty(base);
 }
 
 /**
- * Everything the Space holds that the learner can see again: a live Space's view, and an archived one's areas, ideas, key points,
- * evidence and criteria as unarchiving would bring them back (its status stays "archived"). Other Spaces are as `view` shows them:
- * a retired one lives on in its successors, and one deleted before the Archive existed never comes back. What erasing must leave
- * unchanged in every Space that stays. A "waiting" Space is empty here too, though it may show much once its create arrives: so
- * equal readings of one say nothing, and the erase check refuses while a Space that stays is waiting (erase.ts, `erasePlan`).
+ * Everything the Space holds that the learner can see again: a live Space's view, and an archived one's areas, ideas,
+ * key points, evidence and criteria as unarchiving would bring them back (its status stays "archived"). Other Spaces
+ * are as `view` shows them: a retired one lives on in its successors, and one deleted before the Archive existed never
+ * comes back. What erasing must leave unchanged in every Space that stays. A "waiting" Space is empty here too, though
+ * it may show much once its create arrives: so equal readings of one say nothing, and the erase check refuses while a
+ * Space that stays is waiting (erase.ts, `erasePlan`).
  */
 export function whole(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   const base = head(fold, root);
@@ -424,7 +488,7 @@ export function whole(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
 function head(fold: Fold, root: SpaceId): Shell {
   fold.settle();
   const rootEntity = fold.entities.get(root);
-  const text = (field: string) => rootEntity?.get<string>(field) ?? "";
+  const text = (field: string) => rootEntity?.get(field, str) ?? "";
 
   const archivedReg = rootEntity?.fields.get("archived");
   const archived = archivedReg?.v === true ? archivedReg.s.h[0] : null;
@@ -443,15 +507,16 @@ function head(fold: Fold, root: SpaceId): Shell {
     id: root,
     status,
     archivedAt: status === "archived" ? archived : status === "deleted" ? deletedAt : null,
-    successor: status === "retired" ? ((rootEntity?.retired?.into[0] as SpaceId | undefined) ?? null) : null,
+    successor: status === "retired" ? successorOf(rootEntity?.retired?.into[0]) : null,
     readOnly: fold.unknownStructural,
     title: text("title"),
-    kind: rootEntity?.get<"knowledge" | "skill">("kind") ?? "knowledge",
-    icon: rootEntity?.get<string>("icon") ?? null,
-    // A Space nobody coloured (made before new ones were given one) shows a hue fixed by its id, not the one shared default.
-    colour: rootEntity?.get<string>("colour") ?? fallbackColour(root),
-    contexts: rootEntity?.get<string[]>("contexts") ?? [],
-    overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
+    kind: rootEntity?.get("kind", spaceKind) ?? "knowledge",
+    icon: rootEntity?.get("icon", str) ?? null,
+    // A Space nobody coloured (made before new ones were given one) shows a hue fixed by its id, not the one shared
+    // default.
+    colour: rootEntity?.get("colour", str) ?? fallbackColour(root),
+    contexts: rootEntity?.get("contexts", arr(str)) ?? [],
+    overview: rootEntity?.get("overview", overview) ?? null,
     created: rootEntity?.created?.h[0] ?? null,
   };
 }
@@ -460,14 +525,15 @@ function head(fold: Fold, root: SpaceId): Shell {
 function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState {
   const { get, resolve, placeOf } = lookups(fold);
   const rootEntity = get(root);
-  const text = (id: string, field: string, fallback = "") => get(id)?.get<string>(field) ?? fallback;
+  const text = (id: string, field: string, fallback = "") => get(id)?.get(field, str) ?? fallback;
 
   const cancelled = new Set<EventId>();
   for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
 
   // ---- the banks
-  // A question is out of its bank once retired, once enough of its answers were disputed ("I did say that"), or once a model credited too many of
-  // them with words the answer does not hold (the quote check): derived here, from the record, so devices agree after sync.
+  // A question is out of its bank once retired, once enough of its answers were disputed ("I did say that"), or once a
+  // model credited too many of them with words the answer does not hold (the quote check): derived here, from the
+  // record, so devices agree after sync.
   const disputedOn = new Map<QuestionId, number>();
   const flaggedOn = new Map<QuestionId, number>();
   const bump = (m: Map<QuestionId, number>, q: QuestionId) => m.set(q, (m.get(q) ?? 0) + 1);
@@ -483,7 +549,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     )
       bump(flaggedOn, a.question);
   }
-  // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
+  // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see
+  // `keyPointView`).
   const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
   const contexts = new Map<string, string[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
@@ -528,14 +595,16 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       ideasIn.set(area, [...(ideasIn.get(area) ?? []), { id, pos: home.pos }]);
     } else {
       // No live area: Unsorted, in the Space the dead area was in, or this one if no area ever arrived.
-      // The dead area's Space; with no area ever here, the Space the idea was made or placed in (named by the event, else the log that held it), followed through merges and splits.
+      // The dead area's Space; with no area ever here, the Space the idea was made or placed in (named by the event,
+      // else the log that held it), followed through merges and splits.
       const dead = home.parent !== null ? get(home.parent) : undefined;
-      const hint = get(id)?.fields.get("place")?.v as PlaceIn<string> | undefined;
-      const spaceOfDead = dead?.created
-        ? resolve(placeOf(home.parent as string)?.parent)
-        : hint?.space
-          ? resolve(hint.space)
-          : root;
+      const hint = get(id)?.own("place", placeIn);
+      const spaceOfDead =
+        dead?.created && home.parent !== null
+          ? resolve(placeOf(home.parent)?.parent)
+          : hint?.space
+            ? resolve(hint.space)
+            : root;
       if (spaceOfDead !== root) continue;
       unsorted.push({ id, pos: home.pos });
     }
@@ -553,7 +622,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   const liveKeyPoints = new Set<string>();
   for (const [id, e] of fold.entities) {
     if (!isLive(e)) continue;
-    const place = e.get<PlaceIn<string>>("place");
+    const place = e.get("place", placeIn);
     if (!place) continue;
     if (id.startsWith("k_")) {
       const idea = resolve(place.parent);
@@ -568,7 +637,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   }
   for (const [id, e] of fold.entities) {
     if (!isLive(e)) continue;
-    const place = e.get<PlaceIn<string>>("place");
+    const place = e.get("place", placeIn);
     if (!place || place.parent === null || !liveKeyPoints.has(place.parent)) continue;
     if (id.startsWith("m_")) attach(mustHavesIn, id, place.parent, place.pos);
     else if (id.startsWith("w_")) attach(wrongsIn, id, place.parent, place.pos);
@@ -580,17 +649,19 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   const types = new Map<QuestionId, Question["type"]>();
   for (const e of fold.questions.values()) types.set(e.question.id, e.question.type);
 
-  // Frozen: each blaming event (a report on a card or on no question, or a failed check) blames the lesson its named idea showed at
-  // that point in the order. An idea is frozen while the lesson it shows now, its own or inherited, is a blamed one; an answer
-  // is frozen if the lesson its idea showed when it was given had already been blamed by then. Evidence before a blame stays.
+  // Frozen: each blaming event (a report on a card or on no question, or a failed check) blames the lesson its named
+  // idea showed at that point in the order. An idea is frozen while the lesson it shows now, its own or inherited, is a
+  // blamed one; an answer is frozen if the lesson its idea showed when it was given had already been blamed by then.
+  // Evidence before a blame stays.
   const lessonsBefore = (idea: string, before?: Stamp): EventOf<"lesson.set"> | null => {
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      const own = [...(fold.lessons.get(cur as IdeaId) ?? [])]
+      const own = [...(fold.lessons.get(cur) ?? [])]
         .filter((l) => !before || compareEvents(l, before) < 0)
         .sort(compareEvents);
-      if (own.length > 0) return own[own.length - 1]!;
+      const newest = own.at(-1);
+      if (newest) return newest;
       cur = get(cur)?.origin ?? null;
     }
     return null;
@@ -605,21 +676,24 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   for (const r of fold.reports)
     if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) blame(r.idea, r);
   for (const c of fold.checks) if (!c.ok) blame(c.idea, c, c.lesson);
-  const isFrozen = (idea: string) => blamed.has(lessonsBefore(idea)?.id as EventId);
+  const isFrozen = (idea: string) => {
+    const shown = lessonsBefore(idea);
+    return shown !== null && blamed.has(shown.id);
+  };
   const frozenAt = (idea: string, at: Stamp) => {
     const shown = lessonsBefore(idea, at);
     const by = shown ? blamed.get(shown.id) : undefined;
     return by !== undefined && compareEvents(by, at) < 0;
   };
 
-  // When each key point was exposed by a read: the first read of each card that teaches it, in the lesson the read names (its own,
-  // or the one a split idea inherited), sorted by time. The earliest is when it was first read.
+  // When each key point was exposed by a read: the first read of each card that teaches it, in the lesson the read
+  // names (its own, or the one a split idea inherited), sorted by time. The earliest is when it was first read.
   const firstReads = new Map<string, Map<string, number>>();
   const lessonFile = (idea: string, file: Hash): EventOf<"lesson.set"> | undefined => {
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      const found = (fold.lessons.get(cur as IdeaId) ?? []).find((l) => l.file === file);
+      const found = (fold.lessons.get(cur) ?? []).find((l) => l.file === file);
       if (found) return found;
       cur = get(cur)?.origin ?? null;
     }
@@ -677,18 +751,19 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     if (a.via === "knowIt" && a.sitting) runs.set(a.sitting, [...(runs.get(a.sitting) ?? []), a]);
   const passedRuns = new Map<string, number[]>();
   for (const members of runs.values()) {
-    const idea = resolve(members[0]!.idea);
-    const points = idea === null ? [] : (kpsIn.get(idea) ?? []).map((k) => k.id as KeyPointId);
+    const idea = resolve(nth(members, 0).idea);
+    const points = idea === null ? [] : (kpsIn.get(idea) ?? []).map((k) => withPrefix("k", k.id));
     const answersOf: RunAnswer[] = members.map((a) => ({
       transfer: types.get(a.question) === "transfer",
       cancelled: cancelled.has(a.id),
       frozen: frozenAt(a.idea, a),
       guessing: a.guessing === true,
       seenBefore: seenAtOf.get(a.id) !== null,
-      outcomes: new Map([...rawOf.get(a.id)!].map(([kp, r]) => [kp, r.outcome])),
+      outcomes: new Map([...(rawOf.get(a.id) ?? [])].map(([kp, r]) => [kp, r.outcome])),
     }));
     if (idea === null || !passedRun(answersOf, points)) continue;
-    const last = members[members.length - 1]!;
+    const last = members.at(-1);
+    if (last === undefined) continue;
     const ord = sortedAttempts.indexOf(last) + 0.5;
     for (const kp of points) {
       const list = raw.get(kp) ?? [];
@@ -723,6 +798,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     list.forEach((r, i) => {
       if ("passed" in r) return;
       const a = r.a;
+      const verdict = nth(verdicts, i);
+      if (verdict === null) throw new Error(`The answer ${a.id} has no verdict`);
       views.push({
         id: a.id,
         at: a.at,
@@ -735,17 +812,17 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
         via: a.via,
         sitting: a.sitting ?? null,
         guessing: a.guessing === true,
-        counts: verdicts[i]!.counts,
+        counts: verdict.counts,
         claimed: a.counts,
-        why: verdicts[i]!.why ?? null,
+        why: verdict.why ?? null,
         type: types.get(a.question) ?? null,
         cancelled: cancelled.has(a.id),
         frozen: r.frozen,
         disputed: r.disputed,
         grades: r.grades,
         outcome: r.outcome,
-        survived: survived[i]!,
-        questionLesson: (fold.questions.get(a.question)?.lesson as LessonId | undefined) ?? null,
+        survived: nth(survived, i),
+        questionLesson: lessonOrNull(fold.questions.get(a.question)?.lesson),
       });
     });
     evidence.set(kp, views);
@@ -775,7 +852,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      for (const l of fold.lessons.get(cur as IdeaId) ?? [])
+      for (const l of fold.lessons.get(cur) ?? [])
         if (l.told ? l.told.includes(r.id) : compareEvents(l, r) > 0) return true;
       cur = get(cur)?.origin ?? null;
     }
@@ -847,20 +924,20 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const held =
       (kpsIn.get(id)?.length ?? 0) +
       (itemsIn.get(id)?.length ?? 0) +
-      (fold.lessons.get(id as IdeaId)?.length ?? 0) +
+      (fold.lessons.get(id)?.length ?? 0) +
       (highlights.get(id)?.length ?? 0) +
       (reports.get(id)?.length ?? 0);
     if (lostAndEmpty(id, held)) hiddenIdeas.add(id);
   }
 
   // ---- builds-on: acyclic, in the order of events
-  const edges: { idea: string; on: string; at: Entity }[] = [];
+  const edges: { idea: string; on: string; at: Stamp }[] = [];
   for (const [key, e] of fold.entities) {
     const cut = key.indexOf(">");
-    if (cut > 0 && e.get<boolean>("on") === true)
-      edges.push({ idea: key.slice(0, cut), on: key.slice(cut + 1), at: e });
+    const reg = e.fields.get("on");
+    if (cut > 0 && reg?.v === true) edges.push({ idea: key.slice(0, cut), on: key.slice(cut + 1), at: reg.s });
   }
-  edges.sort((a, b) => compareEvents(a.at.fields.get("on")!.s, b.at.fields.get("on")!.s));
+  edges.sort((a, b) => compareEvents(a.at, b.at));
   const accepted = new Map<string, string[]>();
   const reaches = (from: string, to: string, seen = new Set<string>()): boolean => {
     if (from === to) return true;
@@ -896,10 +973,11 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     return ref;
   };
   const lessonsOf = (idea: string): { latest: LessonRef | null; earlier: LessonRef[] } => {
-    const own = [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents);
-    if (own.length > 0)
+    const own = [...(fold.lessons.get(idea) ?? [])].sort(compareEvents);
+    const newest = own.at(-1);
+    if (newest)
       return {
-        latest: lessonRef(own[own.length - 1]!, false),
+        latest: lessonRef(newest, false),
         earlier: own
           .slice(0, -1)
           .reverse()
@@ -909,10 +987,11 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const seen = new Set<string>([idea]);
     for (let cur = get(idea)?.origin ?? null, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      const theirs = [...(fold.lessons.get(cur as IdeaId) ?? [])].sort(compareEvents);
-      if (theirs.length > 0)
+      const theirs = [...(fold.lessons.get(cur) ?? [])].sort(compareEvents);
+      const newest = theirs.at(-1);
+      if (newest)
         return {
-          latest: lessonRef(theirs[theirs.length - 1]!, true),
+          latest: lessonRef(newest, true),
           earlier: theirs
             .slice(0, -1)
             .reverse()
@@ -930,18 +1009,19 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   );
 
   // ---- put it together
-  // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one written with none belongs to every lesson.
+  // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one
+  // written with none belongs to every lesson.
   const keyPointView = (id: string, shown: LessonId | null): KeyPointView => {
     const active = (tag: string | undefined) => tag === undefined || tag === shown;
     return {
-      id: id as KeyPointId,
+      id: withPrefix("k", id),
       text: text(id, "text"),
       mustHaves: sorted(mustHavesIn, id)
-        .filter((m) => active(get(m.id)?.get<string>("lesson")))
-        .map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
+        .filter((m) => active(get(m.id)?.get("lesson", str)))
+        .map((m) => ({ id: withPrefix("m", m.id), text: text(m.id, "text") })),
       wrongs: sorted(wrongsIn, id)
-        .filter((w) => active(get(w.id)?.get<string>("lesson")))
-        .map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
+        .filter((w) => active(get(w.id)?.get("lesson", str)))
+        .map((w) => ({ id: withPrefix("w", w.id), text: text(w.id, "text"), why: text(w.id, "why") })),
       bank: (banks.get(id) ?? []).filter((b) => active(b.lesson)).map((b) => b.question),
       held: (banks.get(id) ?? []).filter((b) => active(b.lesson) && held.has(b.question.id)).map((b) => b.question.id),
       contextsSeen: contexts.get(id) ?? [],
@@ -950,43 +1030,48 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       track: tracks.get(id) ?? foldPoint([], readsOf(id), rules).track,
     };
   };
-  /** Opened by the learner, or made by a split of an idea that was: a part of something begun has begun, so it is not New. */
+  /**
+   * Opened by the learner, or made by a split of an idea that was: a part of something begun has begun, so it is not
+   * New.
+   */
   const openedOf = (idea: string): boolean => {
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      const own = get(cur)?.get<boolean>("opened");
+      const own = get(cur)?.get("opened", bool);
       if (own !== undefined) return own;
       cur = get(cur)?.origin ?? null;
     }
     return false;
   };
   const ideaView = (id: string): IdeaView => {
-    const e = get(id)!;
+    const e = get(id);
+    if (!e) throw new Error(`The idea ${id} is not in the fold`);
     const { latest, earlier } = lessonsOf(id);
+    const progressOf = e.get("progress", progress);
     return {
-      id: id as IdeaId,
+      id: withPrefix("i", id),
       title: text(id, "title"),
-      kind: e.get<IdeaKind>("kind") ?? "concept",
+      kind: e.get("kind", ideaKind) ?? "concept",
       afterThis: text(id, "afterThis"),
-      sampleQuestion: e.get<string>("sampleQuestion") ?? null,
+      sampleQuestion: e.get("sampleQuestion", str) ?? null,
       by: e.by,
       keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id, latest?.id ?? null)),
       checklist: sorted(itemsIn, id).map((x) => ({
-        id: x.id as ChecklistId,
+        id: withPrefix("x", x.id),
         text: text(x.id, "text"),
-        ticked: get(x.id)?.get<boolean>("ticked") ?? false,
+        ticked: get(x.id)?.get("ticked", bool) ?? false,
       })),
-      buildsOn: (accepted.get(id) ?? []) as IdeaId[],
-      buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
+      buildsOn: (accepted.get(id) ?? []).map((idea) => withPrefix("i", idea)),
+      buildsOnElsewhere: (elsewhere.get(id) ?? []).map((idea) => withPrefix("i", idea)),
       opened: openedOf(id),
-      mastered: e.get<boolean>("mastered") ?? false,
+      mastered: e.get("mastered", bool) ?? false,
       cardReads: cardReads.get(id) ?? [],
       frozen: isFrozen(id),
       passedRuns: passedRuns.get(id) ?? [],
-      progress: e.get<{ lesson: LessonId; card: CardId }>("progress") ?? null,
-      take: e.get<string>("take") ?? null,
-      size: e.get<"tooBig" | "tooSmall">("size") ?? null,
+      progress: progressOf ? { lesson: lessonId(progressOf.lesson), card: progressOf.card } : null,
+      take: e.get("take", str) ?? null,
+      size: e.get("size", oneOf("tooBig", "tooSmall")) ?? null,
       lesson: latest,
       earlierLessons: earlier,
       highlights: highlights.get(id) ?? [],
@@ -1001,7 +1086,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       .map((i) => ideaView(i.id));
   const areas: AreaView[] = areaIds
     .map((a) => ({
-      id: a.id as AreaId,
+      id: withPrefix("a", a.id),
       title: text(a.id, "title"),
       afterThis: text(a.id, "afterThis"),
       by: get(a.id)?.by ?? null,
@@ -1012,7 +1097,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   if (lonely.length > 0) areas.push({ id: UNSORTED, title: "Unsorted", afterThis: "", by: null, ideas: lonely });
   if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root))
     return empty({ ...base, status: "hidden" });
-  // Only the points shown: the fold holds the whole lineage's answers, and a split part's are not its sibling's activity.
+  // Only the points shown: the fold holds the whole lineage's answers, and a split part's are not its sibling's
+  // activity.
   let lastActivity: number | null = null;
   for (const area of areas)
     for (const idea of area.ideas)
@@ -1021,14 +1107,14 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   const criteria: Record<string, CriterionView> = {};
   for (const [id, e] of fold.entities) {
     const kind = id.startsWith("m_") ? "mustHave" : id.startsWith("w_") ? "wrong" : null;
-    const parent = kind ? e.get<PlaceIn<string>>("place")?.parent : null;
+    const parent = kind ? e.get("place", placeIn)?.parent : null;
     if (!kind || !e.created || !parent || !liveKeyPoints.has(parent)) continue;
     criteria[id] = {
       kind,
-      keyPoint: parent as KeyPointId,
+      keyPoint: withPrefix("k", parent),
       text: text(id, "text"),
       why: kind === "wrong" ? text(id, "why") : null,
-      lesson: (e.get<string>("lesson") as LessonId | undefined) ?? null,
+      lesson: lessonOrNull(e.get("lesson", hash)),
     };
   }
   return { ...base, lastActivity, areas, criteria, [LESSON_HOMES]: lessonHomesOf };

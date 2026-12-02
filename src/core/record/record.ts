@@ -19,7 +19,8 @@
  *   record.id, record.device, record.readOnly, record.deviceNotice()
  *   const reading = await record.read()                // one pass: every Space's logs read once
  *   reading.spaces, reading.token                      // SpaceEntry[]; equal tokens mean nothing new
- *   await reading.state(id) / notes(id) / bridges() / bridgesOf(state) / activity(space?)  // from that pass, nothing read again
+ *   await reading.state(id) / notes(id) / bridges() / bridgesOf(state) / activity(space?)
+ *                                                      // from that pass, nothing read again
  *   await record.spaces()                              // (await record.read()).spaces
  *   await record.createSpace({ title, kind?, icon?, colour? })      // -> SpaceId
  *   await record.splitSpace(id, [{ title, areas }])    // -> SpaceId[]
@@ -90,8 +91,8 @@
  * `remove(id)` for the rest, so a field change is one method whatever it
  * changes (overloaded by the kind of id, so a change is typed per entity). Each
  * says what the learner or the model meant and returns what it made. Every id is
- * checked to be one this Space has, so a stray id writes nothing. Replay's rules work per field and per placement, so the unit of
- * change that matters is the intent ("move this key point"), and an intent is
+ * checked to be one this Space has, so a stray id writes nothing. Replay's rules work per field and per placement, so
+ * the unit of change that matters is the intent ("move this key point"), and an intent is
  * exactly what the method says. A method can compute what only the module can
  * (where "after this one" is among the siblings as they are now, which key
  * points a split carries, which note to copy) and returns precise types
@@ -143,8 +144,14 @@ import { removeAll } from "../device/forget-once";
 import { erasePlan, isMarker, markerFiles } from "./erase";
 import { UNSORTED, view, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
+import { hasPrefix } from "./entity-id";
+import { nth } from "./nth";
+import { id as idSchema, oneOf, pair, str } from "./schema";
 import { FORMAT, isFrozen, parseMarker, RECORD_MARKER } from "./record-marker";
 import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
+
+const bridgeEnds = pair(idSchema("i"), idSchema("i"));
+const bridgeState = oneOf("suggested", "kept", "dismissed");
 
 interface NewSpace {
   title: string;
@@ -172,16 +179,25 @@ export interface SpaceEntry {
   readonly lastActivity: number | null;
   /** Devices whose clock is more than 24 hours ahead: "<device>'s clock is ahead". */
   readonly clockAhead: DeviceId[];
-  /** For a Space in the Archive ("archived", or "deleted" before it existed): when (its event's `h[0]`, ms). Null otherwise. */
+  /**
+   * For a Space in the Archive ("archived", or "deleted" before it existed): when (its event's `h[0]`, ms). Null
+   * otherwise.
+   */
   readonly archivedAt: number | null;
   /**
-   * Another Space that is not erased still reads this one's logs (it was split or merged into it): it cannot be erased yet,
-   * so it is not listed in the Archive.
+   * Another Space that is not erased still reads this one's logs (it was split or merged into it): it cannot be erased
+   * yet, so it is not listed in the Archive.
    */
   readonly stillRead: boolean;
-  /** Part of it came from, or went to, another Space by a split or merge: that part stays in the other Space's folder while any Space of its lineage is left. */
+  /**
+   * Part of it came from, or went to, another Space by a split or merge: that part stays in the other Space's folder
+   * while any Space of its lineage is left.
+   */
   readonly sharesHistory: boolean;
-  /** A deleted Space that a device wrote to without having seen the delete: those events are kept aside, on this device, not applied. */
+  /**
+   * A deleted Space that a device wrote to without having seen the delete: those events are kept aside, on this device,
+   * not applied.
+   */
   readonly keptAside: { devices: DeviceId[]; events: number; firstTime: boolean } | null;
 }
 
@@ -193,7 +209,10 @@ export interface BridgeView {
   readonly by: By | null;
 }
 
-/** A bridge as one Space sees it: from one of its ideas to an idea in another live Space, that end found (its title and Space). */
+/**
+ * A bridge as one Space sees it: from one of its ideas to an idea in another live Space, that end found (its title and
+ * Space).
+ */
 export interface SpaceBridge {
   readonly id: BridgeId;
   readonly sentence: string;
@@ -211,38 +230,40 @@ export interface SpaceBridge {
 }
 
 /**
- * One reading of the record: the Spaces listed, and each one's logs read from disk once, in the record's queue, with the bridges.
- * What it answers is that reading, with what this device wrote since (it is folded in as written); nothing is read from disk again,
- * but a Space erased since is read afresh. Another device's changes arriving by sync are the next reading's.
+ * One reading of the record: the Spaces listed, and each one's logs read from disk once, in the record's queue, with
+ * the bridges. What it answers is that reading, with what this device wrote since (it is folded in as written); nothing
+ * is read from disk again, but a Space erased since is read afresh. Another device's changes arriving by sync are the
+ * next reading's.
  */
 export interface Reading {
   /**
-   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
-   * mean nothing new. It is local to this device and says nothing about the record's content, so it is never part of a Space's
-   * entry (two devices with the same events would differ); a screen only compares it with the last one it saw. It is of the same
-   * moment as `spaces`.
+   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges):
+   * equal tokens mean nothing new. It is local to this device and says nothing about the record's content, so it is
+   * never part of a Space's entry (two devices with the same events would differ); a screen only compares it with the
+   * last one it saw. It is of the same moment as `spaces`.
    */
   readonly token: string;
   readonly spaces: readonly SpaceEntry[];
   /**
-   * A Space's state; one this reading did not list is read now, as its handle's `state()` would. Each Space folds its own scope:
-   * where Spaces share logs (a split or merge), a write through one is in the others' states only from the next reading.
+   * A Space's state; one this reading did not list is read now, as its handle's `state()` would. Each Space folds its
+   * own scope: where Spaces share logs (a split or merge), a write through one is in the others' states only from the
+   * next reading.
    */
   state(id: SpaceId): Promise<SpaceState>;
   /** A Space's notes, as its handle's `notes()` lists them, against `state(id)`. */
   notes(id: SpaceId): Promise<NoteCard[]>;
   /**
-   * How many answers and changes (History's lines) each day had across the live Spaces and the archived ones (they can come
-   * back), or in `space` alone, oldest first: what the activity grids draw. An erased Space's days are gone with it. A day is
-   * the writer's own (their offset from UTC). Each Space's days are kept until its logs change.
+   * How many answers and changes (History's lines) each day had across the live Spaces and the archived ones (they can
+   * come back), or in `space` alone, oldest first: what the activity grids draw. An erased Space's days are gone with
+   * it. A day is the writer's own (their offset from UTC). Each Space's days are kept until its logs change.
    */
   activity(space?: SpaceId): Promise<ActivityDay[]>;
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
   /**
-   * The bridges with one end among the ideas of `state`, a Space as the caller read it, each with its other end found (dismissed
-   * ones included): what the Space's page lists. Its ends are taken from `state`, not read again, so a page drawn from `state` and
-   * these bridges is one reading of its Space, whatever arrived meanwhile.
+   * The bridges with one end among the ideas of `state`, a Space as the caller read it, each with its other end found
+   * (dismissed ones included): what the Space's page lists. Its ends are taken from `state`, not read again, so a page
+   * drawn from `state` and these bridges is one reading of its Space, whatever arrived meanwhile.
    */
   bridgesOf(state: SpaceState): Promise<SpaceBridge[]>;
 }
@@ -264,7 +285,10 @@ export interface LearningRecord {
   spaces(): Promise<SpaceEntry[]>;
   space(id: SpaceId): SpaceHandle;
   createSpace(space: NewSpace): Promise<SpaceId>;
-  /** Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its descendants read it; the notes of the ideas that move, and the notebook, are copied to the Space that takes them. */
+  /**
+   * Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its
+   * descendants read it; the notes of the ideas that move, and the notebook, are copied to the Space that takes them.
+   */
   splitSpace(
     source: SpaceId,
     parts: { title: string; areas: AreaId[] }[],
@@ -272,29 +296,37 @@ export interface LearningRecord {
   ): Promise<SpaceId[]>;
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
-  /** Archives a live Space: hidden and read-only on every device as the event arrives, kept whole until it is unarchived or deleted forever. */
+  /**
+   * Archives a live Space: hidden and read-only on every device as the event arrives, kept whole until it is unarchived
+   * or deleted forever.
+   */
   archiveSpace(id: SpaceId): Promise<void>;
   /** Takes a Space out of the Archive, as it was. */
   unarchiveSpace(id: SpaceId): Promise<void>;
   /**
-   * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive existed). Its folder goes, and with it every
-   * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
-   * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
-   * whatever it wrote there meanwhile. Returns the Spaces erased: what this device kept for them (`forgetKeptAside`, unsent
-   * answers, unsaved notes) may be forgotten. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
-   * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
+   * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive
+   * existed). Its folder goes, and with it every log, lesson, overview, note and highlight in it; so do the folders of
+   * Spaces split or merged into it that no Space left still reads. A record-wide marker goes first for each, so every
+   * other device erases its copy when it syncs, and drops whatever it wrote there meanwhile. Returns the Spaces erased:
+   * what this device kept for them (`forgetKeptAside`, unsent answers, unsaved notes) may be forgotten. Refuses
+   * ("read-only"), touching nothing, a Space that is not archived, and one whose logs a Space that stays still reads
+   * (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
   /**
-   * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back). Says
-   * `erased`, every Space erased from the record on any device (never listed, never written to again), and `forgettable`, those
-   * whose leftovers on this device (kept-aside lines, unsent answers, unsaved notes, its sidebar entry) may be forgotten: all of
-   * them, or none on a record made by a newer Jukpo, which is left exactly as it is (its `erased` still says what is gone, so a
-   * Space stranded by an erasure is told of there too). Both are every such Space on every call, not only new ones: forgetting
-   * each once is the caller's (device/forget-once.ts). The app calls it at start and when it reads the record again.
+   * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought
+   * back). Says `erased`, every Space erased from the record on any device (never listed, never written to again), and
+   * `forgettable`, those whose leftovers on this device (kept-aside lines, unsent answers, unsaved notes, its sidebar
+   * entry) may be forgotten: all of them, or none on a record made by a newer Jukpo, which is left exactly as it is
+   * (its `erased` still says what is gone, so a Space stranded by an erasure is told of there too). Both are every such
+   * Space on every call, not only new ones: forgetting each once is the caller's (device/forget-once.ts). The app calls
+   * it at start and when it reads the record again.
    */
   sweep(): Promise<{ readonly erased: ReadonlySet<SpaceId>; readonly forgettable: ReadonlySet<SpaceId> }>;
-  /** Removes the lines this device kept aside for these erased Spaces (`SpaceEntry.keptAside`); tries every one, and rejects if any failed. */
+  /**
+   * Removes the lines this device kept aside for these erased Spaces (`SpaceEntry.keptAside`); tries every one, and
+   * rejects if any failed.
+   */
   forgetKeptAside(spaces: ReadonlySet<string>): Promise<void>;
 
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
@@ -309,8 +341,8 @@ async function loadRules(port: Port): Promise<Rules> {
 }
 
 /**
- * The record's marker (and a `.stignore` keeping `.tmp` from syncing): made once, only on a first run (this device has never
- * written, and the folder is empty); left alone if it does not parse; a newer
+ * The record's marker (and a `.stignore` keeping `.tmp` from syncing): made once, only on a first run (this device has
+ * never written, and the folder is empty); left alone if it does not parse; a newer
  * format freezes the record. A folder with no marker that is not a first run
  * is refused, not filled: a sync folder that has not arrived, or a wrong
  * folder, must never look like a learner with no Spaces.
@@ -322,7 +354,8 @@ async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordI
       if (identity.hasWritten || (await port.record.list("")).length > 0) {
         throw new RecordError(
           "missing",
-          `the record has no ${RECORD_MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`,
+          `the record has no ${RECORD_MARKER}: it may not have synced yet, or this is the wrong folder. ` +
+            "Nothing was made",
         );
       }
       const id = newId("r", port.random);
@@ -388,9 +421,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     if (refused) throw refused;
   };
   /**
-   * `sid` as its scope holds it now, if it may be changed; else `guard`'s refusal. A change asks it of every Space it writes
-   * to in its plan, after the append's own read, just before the first line (`Scope.append`): another device's archive may
-   * arrive after any earlier look.
+   * `sid` as its scope holds it now, if it may be changed; else `guard`'s refusal. A change asks it of every Space it
+   * writes to in its plan, after the append's own read, just before the first line (`Scope.append`): another device's
+   * archive may arrive after any earlier look.
    */
   const writable = (sid: SpaceId): SpaceState => {
     const state = view(ctx.scope(sid).fold, sid, rules);
@@ -399,7 +432,10 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
   const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
 
-  /** Copies events written to a deleted Space after its delete to this device's `orphans/`, once, and says what was found. */
+  /**
+   * Copies events written to a deleted Space after its delete to this device's `orphans/`, once, and says what was
+   * found.
+   */
   async function setAside(sid: SpaceId): Promise<SpaceEntry["keptAside"]> {
     const fold = ctx.scope(sid).fold;
     const had = asideChecked.get(sid);
@@ -439,14 +475,16 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const dirs = await port.record.list(SPACES_FOLDER);
     const gone = await erased();
     const all = new Set(
-      dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId),
+      dirs.flatMap((d) => (d.kind === "dir" && isId("s", d.name) && !gone.has(d.name) ? [d.name] : [])),
     );
-    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a Space's
-    // fold teaches is read again (a successor found, or told its source after it was read), never every Space once more.
+    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a
+    // Space's fold teaches is read again (a successor found, or told its source after it was read), never every Space
+    // once more.
     const waiting = [...all];
     const read = new Set<SpaceId>();
     for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
-      const fold = await ctx.serial(async () => (await ctx.scope(id!).refresh(), ctx.scope(id!).fold));
+      const scope = ctx.scope(id);
+      const fold = await ctx.serial(async () => (await scope.refresh(), scope.fold));
       read.add(id);
       for (const [from, successors] of fold.splitInto) {
         for (const successor of successors) {
@@ -466,7 +504,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       const ids = [...all].sort();
       const scopesRead = new Map(ids.map((sid) => [sid, ctx.scope(sid)] as const));
       const token = [
-        ...ids.map((sid) => `${sid}:${scopesRead.get(sid)!.fold.version}`),
+        ...[...scopesRead].map(([sid, scope]) => `${sid}:${scope.fold.version}`),
         `bridges:${ctx.bridgeScope.fold.version}`,
       ].join(",");
       const entries: SpaceEntry[] = [];
@@ -504,9 +542,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const damagedMarkers = new Set<string>();
 
   /**
-   * The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace` makes one.
-   * Only a file that is exactly a marker counts; a torn, empty or foreign one erases nothing (and the adapter still refuses
-   * writes into that Space's folder), and is copied to `damaged/` once for a person to look at.
+   * The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace`
+   * makes one. Only a file that is exactly a marker counts; a torn, empty or foreign one erases nothing (and the
+   * adapter still refuses writes into that Space's folder), and is copied to `damaged/` once for a person to look at.
    */
   async function erased(): Promise<Set<SpaceId>> {
     const out = new Set<SpaceId>();
@@ -522,8 +560,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   }
 
   /**
-   * Erases the folders of `ids` (markers first: the port's rule). Every scope is read afresh afterwards: a fold never forgets an
-   * event, so the folds that read the erased folders are dropped instead.
+   * Erases the folders of `ids` (markers first: the port's rule). Every scope is read afresh afterwards: a fold never
+   * forgets an event, so the folds that read the erased folders are dropped instead.
    */
   async function eraseFolders(ids: readonly SpaceId[]): Promise<void> {
     try {
@@ -541,8 +579,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
   /**
-   * What a reading answers, from the scopes it read (`scopesRead`): a Space's state is its fold's now, so what this device wrote
-   * since is in it and nothing is read from disk; a scope dropped since (an erasure) is read afresh. Every method runs in the queue.
+   * What a reading answers, from the scopes it read (`scopesRead`): a Space's state is its fold's now, so what this
+   * device wrote since is in it and nothing is read from disk; a scope dropped since (an erasure) is read afresh. Every
+   * method runs in the queue.
    */
   function reading(token: string, spaces: readonly SpaceEntry[], scopesRead: ReadonlyMap<SpaceId, Scope>): Reading {
     /** In the queue: the scope of `sid`, as read by this reading or, if it was not (or was dropped since), read now. */
@@ -552,12 +591,18 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return scope;
     };
     const readScopes = new Set(scopesRead.values());
-    /** In the queue: reads `scope` only if this reading did not (a source or sibling a split Space's notes look at, say). */
+    /**
+     * In the queue: reads `scope` only if this reading did not (a source or sibling a split Space's notes look at,
+     * say).
+     */
     const fresh = async (scope: Scope): Promise<void> => {
       if (!readScopes.has(scope)) await scope.refresh();
     };
     const stateOf = async (sid: SpaceId): Promise<SpaceState> => (await scopeOf(sid), opened(sid).held());
-    /** In the queue: every live Space but `except`, with its state, in the order of `spaces`: what a bridge's ends are looked for in. */
+    /**
+     * In the queue: every live Space but `except`, with its state, in the order of `spaces`: what a bridge's ends are
+     * looked for in.
+     */
     const liveStates = async (except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> => {
       const out: { entry: SpaceEntry; state: SpaceState }[] = [];
       for (const entry of spaces.filter((x) => x.status === "live" && x.id !== except))
@@ -570,7 +615,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       state: (sid) => ctx.serial(() => stateOf(sid)),
       notes: (sid) => ctx.serial(async () => (await scopeOf(sid), opened(sid).heldNotes(fresh))),
       async activity(only) {
-        // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
+        // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed
+        // reads no log.
         const lists: ActivityDay[][] = [];
         for (const e of spaces.filter(
           (s) =>
@@ -591,18 +637,17 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       },
       bridges: () =>
         ctx.serial(async () =>
-          bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string)))),
+          bridgesAmong(new Set<string>((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id)))),
         ),
       bridgesOf: (state) =>
         ctx.serial(async () => {
-          const mine = new Set(ideasOf(state).map((i) => i.id as string));
+          const mine = new Set<string>(ideasOf(state).map((i) => i.id));
           const others = await liveStates(state.id);
           // The other end, in another live Space (one shown by two is the later's in the list).
           const elsewhere = new Map(
             others.flatMap(({ entry, state: theirs }) =>
               ideasOf(theirs).map(
-                (i) =>
-                  [i.id as string, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const,
+                (i) => [i.id, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const,
               ),
             ),
           );
@@ -620,25 +665,30 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     };
   }
 
-  /** In the queue: the bridges whose two ends are both among `live`, one per pair of ideas, from the bridges as last read. */
+  /**
+   * In the queue: the bridges whose two ends are both among `live`, one per pair of ideas, from the bridges as last
+   * read.
+   */
   const bridgesAmong = (live: ReadonlySet<string>): BridgeView[] => {
     const fold = ctx.bridgeScope.fold;
     const seen = new Set<string>();
     const out: BridgeView[] = [];
-    const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
+    const all = [...fold.entities].flatMap(([bid, e]) =>
+      hasPrefix("b", bid) && e.created && !e.deleted ? [{ bid, e, created: e.created }] : [],
+    );
     // Two bridges on one pair: the earlier in the order is the bridge.
-    all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
-    for (const [bid, e] of all) {
-      const ends = e.get<[IdeaId, IdeaId]>("ends");
+    all.sort((a, b) => compareEvents(a.created, b.created));
+    for (const { bid, e } of all) {
+      const ends = e.get("ends", bridgeEnds);
       if (!ends || !live.has(ends[0]) || !live.has(ends[1])) continue;
       const pair = `${ends[0]}|${ends[1]}`;
       if (seen.has(pair)) continue;
       seen.add(pair);
       out.push({
-        id: bid as BridgeId,
+        id: bid,
         ends,
-        sentence: e.get<string>("sentence") ?? "",
-        state: e.get<BridgeView["state"]>("state") ?? "suggested",
+        sentence: e.get("sentence", str) ?? "",
+        state: e.get("state", bridgeState) ?? "suggested",
         by: e.by,
       });
     }
@@ -712,7 +762,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
             kind: "area.create" as const,
             area: mk("a"),
             space: sid,
-            pos: places[i]!,
+            pos: nth(places, i),
             title: a.title,
             afterThis: a.afterThis ?? "",
             by: a.by ?? ("learner" as const),
@@ -732,7 +782,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
           const { kind, areas } = writable(source);
           // Only the areas the plan placed: if another device added, removed or deleted one since, nothing is written.
           if (opts?.expect) {
-            const now = areas.filter((a) => a.id !== UNSORTED).map((a) => a.id as string);
+            const now: string[] = areas.filter((a) => a.id !== UNSORTED).map((a) => a.id);
             if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a)))
               throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
           }
@@ -740,13 +790,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
             {
               kind: "space.split",
               from: source,
-              into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })),
+              into: parts.map((p, i) => ({ space: nth(into, i), title: p.title, spaceKind: kind, areas: p.areas })),
             },
           ];
         });
         for (const id of into) ctx.scope(id).seed(source);
       });
-      // The notes follow (each new Space copies what it was given, see space.ts); a copy cut short is made again at the next read of that Space's notes.
+      // The notes follow (each new Space copies what it was given, see space.ts); a copy cut short is made again at the
+      // next read of that Space's notes.
       for (const id of into)
         await space(id)
           .readNote(SPACE_NOTEBOOK)
@@ -758,8 +809,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       guard();
       const from = listed.filter((s) => s !== target); // a Space is never merged into itself
       if (from.length === 0) return;
-      // One event, one id, in the target's log and in each source's. The target's copy is written first, so a crash leaves
-      // a source still live (and read by the target too), never a source retired with nothing reading it.
+      // One event, one id, in the target's log and in each source's. The target's copy is written first, so a crash
+      // leaves a source still live (and read by the target too), never a source retired with nothing reading it.
       await ctx.serial(async () => {
         await ctx.refreshAll();
         await ctx.scope(target).append(
@@ -772,7 +823,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       });
     },
 
-    // A Space's own handle refuses every change once it is not live, so the Archive's two events are written here, each checked against the Space as it is now.
+    // A Space's own handle refuses every change once it is not live, so the Archive's two events are written here, each
+    // checked against the Space as it is now.
     archiveSpace: (sid) => toggleArchive(sid, "live", "space.archive"),
     unarchiveSpace: (sid) => toggleArchive(sid, "archived", "space.unarchive"),
 
@@ -783,7 +835,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const scope = ctx.scope(sid);
         await scope.refresh();
         guard(view(scope.fold, sid, rules), "erase");
-        // The port's own rule (erase.ts), asked first so a refusal names the Spaces that still read it and erases nothing.
+        // The port's own rule (erase.ts), asked first so a refusal names the Spaces that still read it and erases
+        // nothing.
         const { ids, readers } = await erasePlan(port.record, sid);
         if (readers.length > 0)
           throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`, readers);
@@ -797,9 +850,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return ctx.serial(async () => {
         const gone = await erased();
         if (gone.size > 0) {
-          const here = (await port.record.list(SPACES_FOLDER))
-            .filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId))
-            .map((d) => d.name as SpaceId);
+          const here = (await port.record.list(SPACES_FOLDER)).flatMap((d) =>
+            d.kind === "dir" && isId("s", d.name) && gone.has(d.name) ? [d.name] : [],
+          );
           if (here.length > 0) await eraseFolders(here);
         }
         return { erased: gone, forgettable: gone };

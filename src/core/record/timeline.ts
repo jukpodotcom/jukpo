@@ -54,7 +54,8 @@ const shows = (show: HistoryShow, e: HistoryEntry): boolean =>
 export function timelineOf(entries: readonly HistoryEntry[], ask: TimelineAsk): Timeline {
   const seen = new Set<string>();
   const once = entries.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
-  // Oldest first, as groupByDay expects (it reverses): by when, then by id, so the order never depends on which Space was read first.
+  // Oldest first, as groupByDay expects (it reverses): by when, then by id, so the order never depends on which Space
+  // was read first.
   const ordered = once
     .filter((e) => shows(ask.show, e) && (ask.day === null || e.day === ask.day))
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

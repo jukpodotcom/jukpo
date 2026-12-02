@@ -144,18 +144,21 @@ describe("criteria and questions belong to their lesson", () => {
     expect(p.bank.map((x) => x.prompt)).toEqual(["q2"]);
   });
 
-  it("two devices preparing one idea: whichever lesson.set wins shows its own criteria and bank, with no doubling", () => {
-    const a = [lesson(F1, { dev: "a", h: 10 }), must(1, F1, { dev: "a", h: 10 }), q(1, F1, { dev: "a", h: 10 })];
-    const b = [lesson(F2, { dev: "b", h: 11 }), must(2, F2, { dev: "b", h: 11 }), q(2, F2, { dev: "b", h: 11 })];
-    for (const events of [
-      [...base(), ...a, ...b],
-      [...base(), ...b, ...a],
-    ]) {
-      const p = point(events);
-      expect(p.mustHaves.map((m) => m.text)).toEqual(["must 2"]);
-      expect(p.bank.map((x) => x.prompt)).toEqual(["q2"]);
-    }
-  });
+  it(
+    "two devices preparing one idea: whichever lesson.set wins shows its own criteria " + "and bank, with no doubling",
+    () => {
+      const a = [lesson(F1, { dev: "a", h: 10 }), must(1, F1, { dev: "a", h: 10 }), q(1, F1, { dev: "a", h: 10 })];
+      const b = [lesson(F2, { dev: "b", h: 11 }), must(2, F2, { dev: "b", h: 11 }), q(2, F2, { dev: "b", h: 11 })];
+      for (const events of [
+        [...base(), ...a, ...b],
+        [...base(), ...b, ...a],
+      ]) {
+        const p = point(events);
+        expect(p.mustHaves.map((m) => m.text)).toEqual(["must 2"]);
+        expect(p.bank.map((x) => x.prompt)).toEqual(["q2"]);
+      }
+    },
+  );
 
   it("an answer to an old question stays readable after a regeneration", () => {
     const answer = ev(
