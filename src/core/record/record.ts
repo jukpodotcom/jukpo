@@ -1,124 +1,45 @@
 /**
- * The record/ folder owns the learning record on disk and what it means: the
- * event catalogue and its checks (events, schema), the logs and their clock
- * (log, calendar), the fold and replay that turn events into a Space (fold,
- * replay, positions), one Space's changes (space), the hash that names a
- * generated file (sha256), the one line a learner adds to a report (note),
- * erasure (erase) and a Space it stranded (stranded), the open record's shared
- * queue (context), what a Space's colour is (colour), and readings of it
- * (history, home). The rest of the core opens the record through this
- * module and changes a Space through its handle.
+ * The learning record: the one module the UI uses to open the record, list, create, split, merge, archive and delete
+ * Spaces, hold the bridges between them, and (through a `SpaceHandle`, space.ts) read and change one Space.
  *
- * The learning record: the one module the UI uses to open the record, list,
- * create, split, merge and delete Spaces, hold the bridges between them, and
- * (through a `SpaceHandle`, space.ts) read and change one Space.
+ * What it hides, each one decision in one place:
+ * - The event log: every change is an event appended to this device's own file, a Space's state is the replay of all
+ *   devices' events, and everything about their order (ids, clock, positions between siblings, versions). A caller
+ *   holds ids of things, never events, clocks or paths, and never decides where a new sibling goes beyond "first",
+ *   "last" or "after this one".
+ * - Sync: other devices' events arrive as files and reads fold in what changed. Replay converges, so there are no
+ *   conflicts for a caller to merge. That does not promise every intent lands: a change worked out from what a Space
+ *   held (a split of these areas, an order of this list) throws `RecordError("stale")` and writes nothing if another
+ *   device has changed that since, and a change to a Space another device archived, deleted, split or merged away is
+ *   refused once this device has read that.
+ * - Which files may be written and how: logs are only appended, generated content is written once under its hash, and
+ *   a note is written again only if unchanged since it was read. The one repair is a generated file whose bytes do not
+ *   match its name, set aside and replaced only while it is still exactly that file (content.ts).
+ * - Identity: this device's id, and the notice that it changed (a copied device folder, a clone writing as this one).
+ * - Erasure: which folders "Delete forever" takes, the record-wide markers that make every device do the same, and
+ *   where the lines this device kept aside for them are (erase.ts holds the rule, which the port applies too). Which
+ *   erased Spaces this device may forget its leftovers for is said by `sweep()` and `eraseSpace()`, and is none on a
+ *   record made by a newer Jukpo. The forgetting is the caller's to run, so a removal that fails or hangs never holds
+ *   up a read of the record.
  *
- * The interface, written first
- * ----------------------------
- *   const record = await openRecord(port);
- *   record.id, record.device, record.readOnly, record.deviceNotice()
- *   const reading = await record.read()                // one pass: every Space's logs read once
- *   reading.spaces, reading.token                      // SpaceEntry[]; equal tokens mean nothing new
- *   await reading.state(id) / notes(id) / bridges() / bridgesOf(state) / activity(space?)
- *                                                      // from that pass, nothing read again
- *   await record.spaces()                              // (await record.read()).spaces
- *   await record.createSpace({ title, kind?, icon?, colour? })      // -> SpaceId
- *   await record.splitSpace(id, [{ title, areas }])    // -> SpaceId[]
- *   await record.mergeSpaces(from, into)
- *   await record.archiveSpace(id) / unarchiveSpace(id) // the Archive
- *   await record.eraseSpace(id)                        // Delete forever: -> the SpaceIds whose folders went
- *   await record.sweep()                               // what other devices erased: -> { erased, forgettable }
- *   await record.forgetKeptAside(spaces)               // the lines this device kept aside for erased Spaces
- *   const space = record.space(id)                     // a handle; nothing read yet
- *   await space.state()                                // SpaceState: areas > ideas > key points, evidence, lessons
- *   await space.addIdea(area, { title, kind })         // -> IdeaId
- *   await space.set(id, { title })                     // one method for every field change, typed by the kind of id
- *   await space.remove(id)
- *   await space.moveKeyPoint(kp, idea, { after: other })
- *   await space.splitIdea(idea, [{ title, keyPoints }])
- *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
- *   await record.addBridge / setBridge / deleteBridge
+ * What a caller may rely on: nothing here throws for a missing, torn or unreadable part of the record (such lines and
+ * files are skipped, and never overwritten but by that repair). A Space that cannot be changed (archived, deleted,
+ * retired, waiting for its first event, or made by a newer Jukpo) says so in its state, and its edits, splits and
+ * merges throw `RecordError("read-only")` (`"not-found"` while it waits). A record whose marker is damaged does not
+ * open (`RecordError("damaged")`) and nothing is written to it.
  *
- * What it hides (each is one decision in one place):
- * - the event log: that every change is an event appended to this device's own
- *   file, that a Space's state is the replay of all devices' events, and
- *   everything about their order (ids, the hybrid clock, positions between
- *   siblings, versions). A caller holds ids of things, never events, clocks or
- *   paths, and never decides where a new sibling goes beyond "first", "last"
- *   or "after this one";
- * - sync: other devices' events arrive as files; reads fold in what changed.
- *   Replay converges: whatever order events arrive in, every device folds them
- *   into the same valid Space by replay's rules (replay.ts), so there are no
- *   conflicts for a caller to merge. That is not a promise that every intent
- *   lands: a change worked out from what a Space held (a split of these areas,
- *   an order of this list) throws `RecordError("stale")` and writes nothing if
- *   another device has changed that since, and a change to a Space another
- *   device archived, deleted, split or merged away is refused once this device
- *   has read that (below);
- * - which files may be written and how: logs are only appended, generated
- *   content is written once under its hash, and a note is written again only
- *   if unchanged since it was read (the port gives the core no other way:
- *   port.ts). One repair is the exception: a generated file whose bytes do not
- *   match its name is set aside and replaced by the right bytes, only while it
- *   is still exactly that file (content.ts);
- * - identity: this device's id, and the notice that it changed (a copied device
- *   folder, a clone writing as this device);
- * - erasure: which folders "Delete forever" takes (the Space's, and those of
- *   Spaces split or merged into it that nothing left reads), the record-wide
- *   markers that make every device do the same, and where the lines this device
- *   kept aside for them are (erase.ts holds the rule, which the port applies
- *   too, so a renderer that asks the port directly gets the same answer). Which
- *   erased Spaces this device may forget its leftovers for is said here, by
- *   `sweep()` and `eraseSpace()`: none on a record made by a newer Jukpo. The
- *   forgetting is the caller's to run, one owner's files each (these lines are
- *   `forgetKeptAside`; unsent answers and unsaved notes are their owners'), so
- *   a removal that fails or hangs never holds up a read of the record.
+ * Design it twice. Chosen: intent methods on a Space handle where an intent means more than one event or needs what
+ * only this module knows (`addIdea`, `moveKeyPoint`, `splitIdea`, `recordAttempt`), and `set(id, change)` /
+ * `remove(id)` for the rest. Replay's rules work per field and per placement, so the unit of change that matters is
+ * the intent, and a method can compute what only the module can (where "after this one" is now) and return precise
+ * types. Rejected: one `edit(change: Edit)` union, which is the same list of intents spelled as data with one return
+ * type, and a draft the caller edits and the core diffs, which cannot tell a split or merge from a delete and some
+ * creates and cannot say where a sibling goes without exposing positions.
  *
- * What a caller may rely on: nothing here throws for a missing, torn or
- * unreadable part of the record (such lines and files are skipped, and never
- * overwritten but by that repair); a Space that cannot be changed (archived,
- * deleted, retired, waiting for its first event, or made by a newer Jukpo)
- * says so in its state, and its edits, splits and merges throw
- * `RecordError("read-only")` (`"not-found"` while it waits); a record whose
- * marker is damaged does not open (`RecordError("damaged")`) and nothing is
- * written to it.
- *
- * Design it twice
- * ---------------
- * Chosen: **intent methods** on a Space handle, kept where an intent means more
- * than one event or needs what only the module knows (`addIdea`, `moveKeyPoint`,
- * `splitIdea`, `recordAttempt`, lessons, notes), and `set(id, change)` /
- * `remove(id)` for the rest, so a field change is one method whatever it
- * changes (overloaded by the kind of id, so a change is typed per entity). Each
- * says what the learner or the model meant and returns what it made. Every id is
- * checked to be one this Space has, so a stray id writes nothing. Replay's rules work per field and per placement, so
- * the unit of change that matters is the intent ("move this key point"), and an intent is
- * exactly what the method says. A method can compute what only the module can
- * (where "after this one" is among the siblings as they are now, which key
- * points a split carries, which note to copy) and returns precise types
- * (`addIdea` an `IdeaId`, `recordAttempt` an `EventId`).
- *
- * Rejected: **one typed edit function**, `space.edit(change: Edit)` with `Edit`
- * a union (`{ op: "addIdea", ... } | { op: "moveKeyPoint", ... }`), or its
- * cousin, the first version's draft the caller edits and the core diffs. The
- * union is the same list of intents spelled as data plus a switch: no smaller to
- * learn, and one return type for every intent (so a created id comes back as
- * `unknown` or needs a type table). The draft-and-diff cannot tell a split or a
- * merge from a delete and some creates (successors, and what follows them, are
- * lost), cannot say where a sibling goes without exposing positions, and makes
- * a caller reason about the whole map to change one field.
- *
- * Reads are one method, `state()`, for the same reason from the other side: the
- * caller wants the Space, not a query language over events.
- *
- * What is read across Spaces (the list, its change token, the bridges, the
- * activity, every Space's state for Home and search) comes from one `read()`, a
- * `Reading`: each Space's logs are read from disk once per reading, however many
- * of those a window draws. Chosen over each method reading for itself (the
- * first version: a window's refresh read every Space fifteen times) and over a
- * cache kept between readings, which would have to guess when sync made it
- * stale; a reading is as fresh as the call that made it, and the caller decides
- * when to make the next (the window: when it is focused, and each minute).
+ * What is read across Spaces (the list, its change token, the bridges, the activity, every Space's state) comes from
+ * one `read()`, a `Reading`: each Space's logs are read once per reading, however many a window draws. Chosen over
+ * each method reading for itself (a refresh once read every Space fifteen times) and over a cache between readings,
+ * which would have to guess when sync made it stale; the caller decides when to read again.
  */
 import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";
@@ -237,33 +158,28 @@ export interface SpaceBridge {
  */
 export interface Reading {
   /**
-   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges):
-   * equal tokens mean nothing new. It is local to this device and says nothing about the record's content, so it is
-   * never part of a Space's entry (two devices with the same events would differ); a screen only compares it with the
-   * last one it saw. It is of the same moment as `spaces`.
+   * Differs whenever anything this device has read of the record changed: equal tokens mean nothing new. It is local
+   * to this device, so it is never part of a Space's entry; a screen only compares it with the last one it saw.
    */
   readonly token: string;
   readonly spaces: readonly SpaceEntry[];
   /**
-   * A Space's state; one this reading did not list is read now, as its handle's `state()` would. Each Space folds its
-   * own scope: where Spaces share logs (a split or merge), a write through one is in the others' states only from the
-   * next reading.
+   * A Space's state; one this reading did not list is read now. Where Spaces share logs (a split or merge), a write
+   * through one is in the others' states only from the next reading.
    */
   state(id: SpaceId): Promise<SpaceState>;
   /** A Space's notes, as its handle's `notes()` lists them, against `state(id)`. */
   notes(id: SpaceId): Promise<NoteCard[]>;
   /**
-   * How many answers and changes (History's lines) each day had across the live Spaces and the archived ones (they can
-   * come back), or in `space` alone, oldest first: what the activity grids draw. An erased Space's days are gone with
-   * it. A day is the writer's own (their offset from UTC). Each Space's days are kept until its logs change.
+   * How many answers and changes each day had across the live and archived Spaces, or in `space` alone, oldest first,
+   * by the writer's own day. An erased Space's days are gone with it.
    */
   activity(space?: SpaceId): Promise<ActivityDay[]>;
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
   /**
-   * The bridges with one end among the ideas of `state`, a Space as the caller read it, each with its other end found
-   * (dismissed ones included): what the Space's page lists. Its ends are taken from `state`, not read again, so a page
-   * drawn from `state` and these bridges is one reading of its Space, whatever arrived meanwhile.
+   * The bridges with one end among the ideas of `state` (dismissed ones included), each with its other end found. Ends
+   * are taken from `state`, not read again, so a page drawn from both is one reading of its Space.
    */
   bridgesOf(state: SpaceState): Promise<SpaceBridge[]>;
 }
@@ -304,23 +220,19 @@ export interface LearningRecord {
   /** Takes a Space out of the Archive, as it was. */
   unarchiveSpace(id: SpaceId): Promise<void>;
   /**
-   * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive
-   * existed). Its folder goes, and with it every log, lesson, overview, note and highlight in it; so do the folders of
-   * Spaces split or merged into it that no Space left still reads. A record-wide marker goes first for each, so every
-   * other device erases its copy when it syncs, and drops whatever it wrote there meanwhile. Returns the Spaces erased:
-   * what this device kept for them (`forgetKeptAside`, unsent answers, unsaved notes) may be forgotten. Refuses
-   * ("read-only"), touching nothing, a Space that is not archived, and one whose logs a Space that stays still reads
-   * (it would change): a Space it was split or merged into, or any other of its lineage.
+   * Delete forever, the only way anything is erased: an archived Space (or one deleted before the Archive existed), its
+   * folder and every log, lesson, note and highlight in it, and the folders of Spaces split or merged into it that no
+   * Space left still reads. A record-wide marker goes first for each, so every other device erases its copy when it
+   * syncs. Returns the Spaces erased, whose leftovers on this device may be forgotten. Refuses ("read-only"), touching
+   * nothing, a Space that is not archived or one whose logs a Space that stays still reads.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
   /**
    * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought
-   * back). Says `erased`, every Space erased from the record on any device (never listed, never written to again), and
-   * `forgettable`, those whose leftovers on this device (kept-aside lines, unsent answers, unsaved notes, its sidebar
-   * entry) may be forgotten: all of them, or none on a record made by a newer Jukpo, which is left exactly as it is
-   * (its `erased` still says what is gone, so a Space stranded by an erasure is told of there too). Both are every such
-   * Space on every call, not only new ones: forgetting each once is the caller's (device/forget-once.ts). The app calls
-   * it at start and when it reads the record again.
+   * back). `erased` is every Space erased on any device (never listed or written to again); `forgettable` is those
+   * whose leftovers on this device may be forgotten: all of them, or none on a record made by a newer Jukpo, which is
+   * left exactly as it is. Both are every such Space on every call, so forgetting each once is the caller's
+   * (device/forget-once.ts).
    */
   sweep(): Promise<{ readonly erased: ReadonlySet<SpaceId>; readonly forgettable: ReadonlySet<SpaceId> }>;
   /**
@@ -342,10 +254,8 @@ async function loadRules(port: Port): Promise<Rules> {
 
 /**
  * The record's marker (and a `.stignore` keeping `.tmp` from syncing): made once, only on a first run (this device has
- * never written, and the folder is empty); left alone if it does not parse; a newer
- * format freezes the record. A folder with no marker that is not a first run
- * is refused, not filled: a sync folder that has not arrived, or a wrong
- * folder, must never look like a learner with no Spaces.
+ * never written, and the folder is empty). A folder with no marker that is not a first run is refused, not filled,
+ * so a sync folder that has not arrived, or a wrong folder, never looks like a learner with no Spaces.
  */
 async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordId; frozen: boolean }> {
   for (let tries = 0; tries < 3; tries++) {
@@ -464,12 +374,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   }
 
   /**
-   * Every Space: those with a folder, and the successors of a split, which
-   * have none until their first write. A successor is found in its source's
-   * fold (and told where it came from, so it reads the source's logs). Each
-   * Space's scope is refreshed once (again only if a pass learns of a new
-   * member); its entry, its state and the token are then taken together in one
-   * job of the queue, from what was read, so they are of one moment.
+   * Every Space: those with a folder, and the successors of a split, which have none until their first write and are
+   * found in their source's fold. Entry, state and token are taken together in one job of the queue, so they are of
+   * one moment.
    */
   async function read(): Promise<Reading> {
     const dirs = await port.record.list(SPACES_FOLDER);
@@ -542,9 +449,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const damagedMarkers = new Set<string>();
 
   /**
-   * The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace`
-   * makes one. Only a file that is exactly a marker counts; a torn, empty or foreign one erases nothing (and the
-   * adapter still refuses writes into that Space's folder), and is copied to `damaged/` once for a person to look at.
+   * The record's markers: the Spaces erased on any device. Read, never written, here (only the port's `eraseSpace`
+   * makes one). A torn, empty or foreign file erases nothing and is copied to `damaged/` once.
    */
   async function erased(): Promise<Set<SpaceId>> {
     const out = new Set<SpaceId>();
@@ -579,9 +485,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
   /**
-   * What a reading answers, from the scopes it read (`scopesRead`): a Space's state is its fold's now, so what this
-   * device wrote since is in it and nothing is read from disk; a scope dropped since (an erasure) is read afresh. Every
-   * method runs in the queue.
+   * What a reading answers, from the scopes it read: what this device wrote since is in them and nothing is read from
+   * disk, but a scope dropped since (an erasure) is read afresh. Every method runs in the queue.
    */
   function reading(token: string, spaces: readonly SpaceEntry[], scopesRead: ReadonlyMap<SpaceId, Scope>): Reading {
     /** In the queue: the scope of `sid`, as read by this reading or, if it was not (or was dropped since), read now. */
@@ -599,10 +504,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       if (!readScopes.has(scope)) await scope.refresh();
     };
     const stateOf = async (sid: SpaceId): Promise<SpaceState> => (await scopeOf(sid), opened(sid).held());
-    /**
-     * In the queue: every live Space but `except`, with its state, in the order of `spaces`: what a bridge's ends are
-     * looked for in.
-     */
+    /** In the queue: every live Space but `except`, with its state, in the order of `spaces`. */
     const liveStates = async (except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> => {
       const out: { entry: SpaceEntry; state: SpaceState }[] = [];
       for (const entry of spaces.filter((x) => x.status === "live" && x.id !== except))

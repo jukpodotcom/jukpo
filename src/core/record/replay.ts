@@ -1,47 +1,26 @@
 /**
- * Replay: from a Space's events to the Space as the learner sees it. It is a
- * pure function of the set of events (`replay(events, space, rules)`): not of
- * their order of arrival, not of which device replays them, not of the clock
- * on the wall. Two devices holding the same events show the same Space.
- * `view` is that Space; `whole` is what it holds whether shown or not (an
- * archived Space's content, which comes back when it is unarchived).
+ * Replay: from a Space's events to the Space as the learner sees it. It is a pure function of the set of events
+ * (`replay(events, space, rules)`), not of their order of arrival, which device replays them, or the wall clock, so two
+ * devices holding the same events show the same Space. `view` is that Space; `whole` is what it holds whether shown or
+ * not (an archived Space's content, which comes back when it is unarchived).
  *
- * The raw fold (fold.ts) says what the events said; this file repairs it into
- * something that is always valid, as derived state that is never written:
- * - a thing placed in a retired parent follows the successor (an idea in a
- *   split area goes to the split's first area, in a merged one to the target);
- * - an idea whose area is deleted, missing or never created goes to
- *   **Unsorted**, a derived area shown last, only while it has ideas;
- * - a key point whose idea is gone goes with it (its evidence stays in the
- *   log); a must-have or wrong answer goes with its key point;
- * - a successor chain is followed at most 16 steps and never through an id
- *   twice, and one that does not end at a live entity ends in Unsorted;
- * - siblings with one position order by id; a builds-on that would close a
- *   cycle is ignored (the later in the order first), one to a gone idea is
- *   not shown, one to an idea elsewhere is listed apart;
- * - an idea is **frozen** while the lesson it shows (its own newest, or the
- *   one inherited from the idea it was split from) was blamed: by a report on
- *   a card or on no question, or by a failed independent check of that very
- *   lesson, made while the named idea showed it; the cards' first
- *   read times and each lesson's check are derived the same way;
- * - an attempt's `counts` is its device's claim, corrected per key point by
- *   learning/cold.ts, from every fact the record holds (readiness, the cold
- *   window, a tap seen in 21 days, guessing, a frozen idea), in the order of
- *   events, whichever device's answers arrive first; a reported error cancels
- *   only that answer; its `survived` (the gap since the point's last read or
- *   answer) is worked out in the same pass;
- * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or whose answers a
- * model credited without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
+ * It repairs the raw fold (fold.ts) into something always valid, as derived state that is never written:
+ * - a thing placed in a retired parent follows the successor; one whose chain does not end at a live entity (or runs
+ *   past 16 steps), or an idea whose area is gone or never arrived, ends in **Unsorted**, a derived area shown last;
+ * - a key point whose idea is gone goes with it (its evidence stays in the log), and so do its must-haves and wrongs;
+ * - siblings with one position order by id, and a builds-on that would close a cycle is ignored (the later loses);
+ * - an idea is **frozen** while the lesson it shows was blamed, by a report or a failed independent check made while
+ *   the named idea showed that lesson;
+ * - an attempt's `counts` is its device's claim corrected per key point by learning/cold.ts, in the order of events,
+ *   whichever device's answers arrive first, and a reported error cancels only that answer;
+ * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or credited by a
+ *   model without words they hold on `retireQuoteFails`, is out of its bank, as if retired;
+ * - a lesson is shown by an opaque `LessonId` (lesson-id.ts), the same on every device; which idea's folder holds its
+ *   file stays here, in `lessonHomes`.
  *
- * - a lesson is shown by an opaque `LessonId` (lesson-id.ts), the same on every
- *   device; which idea's folder holds its file (a split's part shows its
- *   source's lesson) stays here, in `lessonHomes`, for the record's own reading.
- *
- * What a caller may rely on: every live idea is in a live area or Unsorted,
- * every live area is in the Space, no key point is in two ideas, every list is
- * totally ordered, and nothing shown is uneditable. Replay repairs, never
- * refuses. What is not here: levels, readiness and the rest of the learning
- * rules, which are derived from this evidence by rules that live with the app.
+ * What a caller may rely on: every live idea is in a live area or Unsorted, every live area is in the Space, no key
+ * point is in two ideas, every list is totally ordered, and nothing shown is uneditable. Replay repairs, never refuses.
+ * Levels, readiness and the rest of the learning rules are derived from this evidence elsewhere.
  */
 import type {
   AreaId,
@@ -152,12 +131,10 @@ interface CriterionView {
   /** The lesson it was written with, or null (it belongs to every lesson). */
   readonly lesson: LessonId | null;
 }
-
 /**
  * Whose folder holds each lesson's file, by lesson: the ideas it was written for (more than one only when two wrote the
- * same words), which a split's part shows the lesson of. Kept on the state itself under a key only record/ imports, so
- * it goes wherever a copy of the state or of one of its lessons goes and depends on no object's identity. Callers have
- * the id, not this.
+ * same words), and which a split's part shows the lesson of. Kept on the state under a key only record/ imports, so it
+ * goes wherever a copy of the state goes. Callers have the id, not this.
  */
 export const LESSON_HOMES: unique symbol = Symbol("lessonHomes");
 
@@ -245,9 +222,8 @@ export interface IdeaView {
   /** Every card read, first read of each (lesson, card) only, in the order of events. */
   readonly cardReads: CardRead[];
   /**
-   * Its evidence is on hold until it shows a new lesson: the lesson it shows (its own, or inherited from the idea it
-   * was split from) was blamed by a report of an error or "not taught" on a card or on no question, or by a failed
-   * independent check of it.
+   * Its evidence is on hold until it shows a new lesson: the one it shows was blamed by a report of an error or "not
+   * taught", or by a failed independent check.
    */
   readonly frozen: boolean;
   /** When each "I already know this" run of the idea that passed ended (ms). */
@@ -276,10 +252,9 @@ export interface IdeaView {
     readonly note?: string;
   }[];
   /**
-   * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson,
-   * and of "not taught" anywhere (a question's prompt comes with it), that no lesson of the idea says it was written to
-   * answer (`told` on `lesson.set`; a lesson written before that was recorded answers the reports made before it). A
-   * rewrite is written from these. A reported question is not one: it is replaced, and the lesson is not blamed.
+   * What the lesson shown now has been told and has not yet answered: reports of an error on a card or the lesson, and
+   * of "not taught" anywhere, that no lesson says it was written to answer (`told` on `lesson.set`; an older lesson
+   * answers the reports made before it). A rewrite is written from these. A reported question is replaced instead.
    */
   readonly complaints: {
     readonly id: EventId;
@@ -328,20 +303,14 @@ export interface SpaceState {
   readonly colour: string | null;
   readonly contexts: string[];
   readonly overview: { readonly file: Hash; readonly by: ModelRef } | null;
-  /**
-   * When the Space was made, in the event order's own time (ms; the same on every device); null while it is "waiting".
-   */
+  /** When the Space was made, in the event order's own time (ms; the same on every device); null while "waiting". */
   readonly created: number | null;
-  /**
-   * When the latest answer on one of the key points it shows was given (ms), or null if none was: a Space's "modified"
-   * is this, else `created`. A split's parts each count their own points' answers, wherever they were written.
-   */
+  /** When the latest answer on a key point it shows was given (ms), or null: its "modified" is this, else `created`. */
   readonly lastActivity: number | null;
   readonly areas: AreaView[];
   /**
-   * Every must-have and wrong answer of the Space's key points by id, whether it is active now or not (an older
-   * lesson's stays for the answers that name it). A key point's `mustHaves` and `wrongs` are the active ones; this is
-   * for reading an answer against the criteria it was made under.
+   * Every must-have and wrong answer of the Space's key points, active or not, so an answer is read against the
+   * criteria it was made under.
    */
   readonly criteria: Readonly<Record<string, CriterionView>>;
   /** Where each lesson shown is kept: see `LESSON_HOMES`. */
@@ -433,11 +402,7 @@ function lookups(fold: Fold) {
   return { get, resolve, placeOf };
 }
 
-/**
- * Whether `id` is a thing of `space` now: its home Space, by its placement
- * (a deleted or moved-away thing still has one), is `space`. A thing of a
- * sibling in the lineage is not. What the API checks before it changes anything.
- */
+/** Whether `id` is a thing of `space` now, by its placement (a deleted or moved-away thing still has one). */
 export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
   fold.settle();
   const { get, resolve, placeOf } = lookups(fold);
@@ -481,12 +446,9 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
 }
 
 /**
- * Everything the Space holds that the learner can see again: a live Space's view, and an archived one's areas, ideas,
- * key points, evidence and criteria as unarchiving would bring them back (its status stays "archived"). Other Spaces
- * are as `view` shows them: a retired one lives on in its successors, and one deleted before the Archive existed never
- * comes back. What erasing must leave unchanged in every Space that stays. A "waiting" Space is empty here too, though
- * it may show much once its create arrives: so equal readings of one say nothing, and the erase check refuses while a
- * Space that stays is waiting (erase.ts, `erasePlan`).
+ * Everything the Space holds that the learner can see again: a live Space's view, and an archived one's content as
+ * unarchiving would bring it back. What erasing must leave unchanged in every Space that stays. A "waiting" Space is
+ * empty here though it may show much once its create arrives, so the erase check refuses while one stays (erase.ts).
  */
 export function whole(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   const base = head(fold, root);
@@ -540,9 +502,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
 
   // ---- the banks
-  // A question is out of its bank once retired, once enough of its answers were disputed ("I did say that"), or once a
-  // model credited too many of them with words the answer does not hold (the quote check): derived here, from the
-  // record, so devices agree after sync.
+  // A question is out of its bank once retired, or once enough of its answers were disputed or credited by a model
+  // without the words they hold (the quote check): derived here, so devices agree after sync.
   const disputedOn = new Map<QuestionId, number>();
   const flaggedOn = new Map<QuestionId, number>();
   const bump = (m: Map<QuestionId, number>, q: QuestionId) => m.set(q, (m.get(q) ?? 0) + 1);
@@ -695,8 +656,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     return by !== undefined && compareEvents(by, at) < 0;
   };
 
-  // When each key point was exposed by a read: the first read of each card that teaches it, in the lesson the read
-  // names (its own, or the one a split idea inherited), sorted by time. The earliest is when it was first read.
+  // When each key point was first exposed: the first read of each card that teaches it, in the lesson the read names.
   const firstReads = new Map<string, Map<string, number>>();
   const lessonFile = (idea: string, file: Hash): EventOf<"lesson.set"> | undefined => {
     const seen = new Set<string>();
@@ -1039,10 +999,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       track: tracks.get(id) ?? foldPoint([], readsOf(id), rules).track,
     };
   };
-  /**
-   * Opened by the learner, or made by a split of an idea that was: a part of something begun has begun, so it is not
-   * New.
-   */
+  /** Opened by the learner, or made by a split of an idea that was: a part of something begun has begun. */
   const openedOf = (idea: string): boolean => {
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {

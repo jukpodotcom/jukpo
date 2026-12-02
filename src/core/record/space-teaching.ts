@@ -169,14 +169,12 @@ export interface SpaceTeaching {
   retireQuestion(question: QuestionId, why: "spent" | "disputed" | "reported" | "flagged"): Promise<void>;
 
   /**
-   * Writes a lesson with everything written beside it, as one change: all of it or none. The lesson's file first, then,
-   * in one append, `lesson.set`; the must-haves and wrong answers of each key point named in `criteria`; the checklist
-   * (an item already there with the same words stays, with its tick); the questions. The criteria and questions are
-   * written with the lesson's hash, so they are active only while the idea shows this lesson: a regeneration deletes
-   * and retires nothing, and two devices writing a lesson each show one lesson's set, never both. Cards and wrong
-   * answers are named by their place in the lists given, and get their ids here. With `expect` (the lesson the idea has
-   * now, or null for none) it writes nothing and answers null if the idea's lesson is not that one any more: two
-   * windows preparing one idea write one lesson. Otherwise answers the lesson.
+   * Writes a lesson with everything written beside it as one change, all of it or none: the lesson's file first, then
+   * one append of `lesson.set`, the must-haves and wrong answers named in `criteria`, the checklist (an
+   * item already there with the same words stays, with its tick) and the questions. These carry the lesson's hash, so
+   * they are active only while the idea shows this lesson: a regeneration deletes and retires nothing. Cards and wrong
+   * answers are named by place and get their ids here. With `expect` (the idea's lesson now, or null) it writes nothing
+   * and answers null if the idea's lesson is not that one any more, so two windows preparing one idea write one lesson.
    */
   setTeaching(idea: IdeaId, teaching: Teaching, opts?: { expect?: LessonId | null }): Promise<LessonId | null>;
   /**

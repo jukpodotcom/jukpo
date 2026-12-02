@@ -1,12 +1,10 @@
 /**
- * How a path into the record's files is spelt: names joined by "/", none of them empty, "." or "..", and none holding a
- * "\"; "" is the record's root. The core builds every record path this way (port.ts), and the bridge and the adapter
- * refuse any other spelling.
+ * How a path into the record's files is spelt: names joined by "/", none empty, "." or "..", none holding a "\"; ""
+ * is the root. The core builds every record path this way (port.ts), and the bridge and the adapter refuse any other.
  *
- * Hides: why there is one spelling. Each rule on a record path (the erasure rule's `writeGuard`, erase.ts) reads it
- * name by name, and so must the file system that carries it out: a "\" is a separator on Windows and part of a name
- * elsewhere, and a ".." undoes whatever name came before it, so a path spelt otherwise could name one file to the rule
- * and another on disk.
+ * There is one spelling because every rule on a path (`writeGuard`, erase.ts) reads it name by name, and so must the
+ * file system: a "\" is a separator on Windows and ".." undoes the name before it, so another spelling could name one
+ * file to the rule and another on disk.
  */
 
 /** Whether `path` is a record path, spelt the one way (see above). */
