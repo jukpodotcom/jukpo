@@ -2,8 +2,10 @@
  * Whatever step an idea's study session is at, below the idea's head (or a past step looked at again from the plan
  * rail, over it: `Looked`): the waiting screen, an opener that asks for something, a card and its checks, the
  * wrap-up (Explain it, the quick questions on what it missed, the lesson's end), the lesson read through, practice
- * (and the lesson offered again after misses in a row), "I already know this". Drawn the same on the idea page and in a sitting's
- * lesson; the host gives the idea's title, kind and highlights. Each step takes the session's intents itself (`useWorkspace`), and
+ * (and the lesson offered again after misses in a row), "I already know this". Drawn the same on the idea page and in a
+ * sitting's
+ * lesson; the host gives the idea's title, kind and highlights. Each step takes the session's intents itself
+ * (`useWorkspace`), and
  * its ways out from the session's host (`useWaysOut`, `Leave`): nothing about the host is handed down.
  *
  * Hides: which component draws which step kind (one each, in this folder, given only what it draws). The head step
@@ -50,12 +52,10 @@ export function StepBody({
     void ws.study.saveTake(text);
   };
   // The next idea is offered where a round ends (a practice round with nothing left), as the quiet way on.
-  const upNext = session.next ? (
-    <Button
-      variant="quiet"
-      onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: session.next!.idea })}
-    >
-      Next: {session.next.title}
+  const { next } = session;
+  const upNext = next ? (
+    <Button variant="quiet" onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: next.idea })}>
+      Next: {next.title}
     </Button>
   ) : null;
   // A past step looked at from the plan rail is drawn in place of the step, which waits underneath as it was.

@@ -40,7 +40,8 @@ import { Changed, TaskEditor } from "./TaskEditor";
 const readTasks = () => Promise.all([core.models.settings.tiers(), core.models.settings.taskSettings()]);
 
 /**
- * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above) moves.
+ * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above)
+ * moves.
  * `run` makes a change and resolves with why it could not be made, or null once it was.
  */
 function useTasks(version: number) {
@@ -191,7 +192,8 @@ function TaskLine({
   onReset(): void;
 }) {
   const { task } = row;
-  // A task that follows another's instructions is changed only by its own model; its instructions are changed on the other's row.
+  // A task that follows another's instructions is changed only by its own model; its instructions are changed on the
+  // other's row.
   const changed = row.modelChanged || (row.instructionsChanged && !row.follows);
   const menu = taskModelMenu(statuses, tiers, task.id);
   const all = [...menu.tiers, ...menu.providers.flatMap((p) => p.choices)];

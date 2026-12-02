@@ -4,7 +4,8 @@
  * diagnostics page (an unpackaged app started with JUKPO_DIAGNOSTICS=1), never in
  * a normal window. It does what a host does: keeps the text, the ticks and the
  * marks, and shows the feedback, with a button to stand in for the model's late
- * grade. Its question is a sample, and it reads the marks the way the record does (the core's `readAnswer`). Nothing is written.
+ * grade. Its question is a sample, and it reads the marks the way the record does (the core's `readAnswer`). Nothing is
+ * written.
  */
 import { useState } from "react";
 import {
@@ -14,7 +15,6 @@ import {
   readAnswer,
   type Grade,
   type KeyPointId,
-  type Mark,
   type MustHaveId,
 } from "../../../core";
 import { Button } from "../../components/Button";
@@ -23,8 +23,8 @@ import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "../../learn/Se
 import { TypedFeedback, type PointFeedback } from "../../learn/TypedFeedback";
 import { TypedQuestion } from "../../learn/TypedQuestion";
 
-const k = (n: string) => `k_${n.padStart(12, "0")}` as KeyPointId;
-const m = (n: string) => `m_${n.padStart(12, "0")}` as MustHaveId;
+const k = (n: string): KeyPointId => `k_${n.padStart(12, "0")}`;
+const m = (n: string): MustHaveId => `m_${n.padStart(12, "0")}`;
 
 /** What a harness asks: its words, and the question's key points and reference. */
 export interface TypedSample {
@@ -65,7 +65,8 @@ const CODE: TypedSample = {
   title: "Write code",
   prompt: "Write `owner(ring, key)`: return the first node clockwise from `key` on a sorted list of node positions.",
   reference:
-    "def owner(ring, key):\n    for node in ring:\n        if node >= key:\n            return node\n    return ring[0]",
+    "def owner(ring, key):\n    for node in ring:\n        if node >= key:\n            return " +
+    "node\n    return ring[0]",
   language: "python",
   points: [
     {
@@ -100,7 +101,8 @@ export function TypedHarness({ sample = TEXT }: { sample?: TypedSample }) {
     );
 
   const feedback: PointFeedback[] = POINTS.map((p) => {
-    const learner = (grade?.points[p.id]?.mark as Mark | undefined) ?? null;
+    const marked = grade?.points[p.id]?.mark;
+    const learner = marked === undefined || marked === "untested" ? null : marked;
     const said = model === "disagrees" ? "notYet" : learner;
     const mod: PointFeedback["model"] =
       model === "pending" || model === "later" || !said

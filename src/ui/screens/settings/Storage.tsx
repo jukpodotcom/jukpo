@@ -45,7 +45,10 @@ export function Storage() {
   return (
     <Card
       title="Storage"
-      help="Your learning record is kept in one folder. Choose another: it is used the next time Jukpo starts. The old folder is left as it was."
+      help={
+        "Your learning record is kept in one folder. Choose another: it is used the next time Jukpo " +
+        "starts. The old folder is left as it was."
+      }
     >
       <SettingRow title="Folder in use" help={<span data-testid="record-folder">{info?.inUse ?? "…"}</span>}>
         <Button onClick={() => void shell.openRecordFolder().catch((e: unknown) => setError(learnerMessage(e)))}>
@@ -59,14 +62,20 @@ export function Storage() {
       {info?.fixedBy && (
         <SettingRow
           title="Set by JUKPO_HOME"
-          help={`The record's place is fixed by the ${info.fixedBy} environment variable, so it cannot be changed here.`}
+          help={
+            `The record's place is fixed by the ${info.fixedBy} environment variable, ` +
+            "so it cannot be changed here."
+          }
           id="fixed"
         />
       )}
       {info?.problem && (
         <SettingRow
           title="Only a folder that holds a record"
-          help="The record cannot be opened, so there is nothing to copy. Choose a folder that already holds your record, once it has finished syncing."
+          help={
+            "The record cannot be opened, so there is nothing to copy. Choose a folder that already " +
+            "holds your record, once it has finished syncing."
+          }
         />
       )}
       {info?.next && (

@@ -16,6 +16,7 @@ import {
   findNotes,
   recent,
   type FoundText,
+  type IdeaId,
   type NoteRow,
   type NotesSpace,
   type ReadLately,
@@ -36,7 +37,9 @@ import { SEARCH_ID, searchMounted } from "./search";
 
 type View = "space" | "recent";
 
-/** Drawn again only when what it is given changes (the page gives it the notes a beat behind the editor's keystrokes). */
+/**
+ * Drawn again only when what it is given changes (the page gives it the notes a beat behind the editor's keystrokes).
+ */
 export const NoteList = memo(function NoteList({
   spaces,
   entries,
@@ -55,7 +58,7 @@ export const NoteList = memo(function NoteList({
   /** Null: the list is the whole page (a narrow window). */
   width: number | null;
   onOpen(space: SpaceId, note: string): void;
-  onStart(space: SpaceId, idea: string): void;
+  onStart(space: SpaceId, idea: IdeaId): void;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SpaceId | null>(null);
@@ -87,18 +90,22 @@ export const NoteList = memo(function NoteList({
     if (!next.delete(id)) next.add(id);
     return next;
   };
-  const row = (r: NoteRow, second: ReactNode = <Line row={r} />) => (
-    <Row
-      key={`${r.space}:${r.key}`}
-      row={r}
-      space={spaces.find((s) => s.id === r.space)!}
-      colour={colour(r.space)}
-      now={now}
-      selected={isShown(r)}
-      onOpen={() => onOpen(r.space, r.key)}
-      second={second}
-    />
-  );
+  const row = (r: NoteRow, second: ReactNode = <Line row={r} />) => {
+    const space = spaces.find((s) => s.id === r.space);
+    if (!space) return null;
+    return (
+      <Row
+        key={`${r.space}:${r.key}`}
+        row={r}
+        space={space}
+        colour={colour(r.space)}
+        now={now}
+        selected={isShown(r)}
+        onOpen={() => onOpen(r.space, r.key)}
+        second={second}
+      />
+    );
+  };
 
   return (
     <section
@@ -108,7 +115,12 @@ export const NoteList = memo(function NoteList({
       className={cx("flex min-h-0 shrink-0 flex-col", width === null ? "flex-1" : "border-r border-line")}
     >
       <div className="flex shrink-0 flex-col gap-2 border-b border-line px-3 pb-2.5 pt-3">
-        <label className="flex h-8 items-center gap-2 rounded-control border border-edge/60 bg-input px-2.5 focus-within:border-ring">
+        <label
+          className={cx(
+            "flex h-8 items-center gap-2 rounded-control border border-edge/60",
+            "bg-input px-2.5 focus-within:border-ring",
+          )}
+        >
           <Search className="size-3.5 shrink-0 text-faint" aria-hidden />
           <input
             id={SEARCH_ID}
@@ -120,7 +132,10 @@ export const NoteList = memo(function NoteList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))}
-            className="min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
+            className={cx(
+              "min-w-0 flex-1 bg-transparent text-small outline-none",
+              "placeholder:text-faint [&::-webkit-search-cancel-button]:hidden",
+            )}
           />
           {query ? (
             <Button variant="quiet" icon aria-label="Clear the search" onClick={() => setQuery("")}>
@@ -141,7 +156,10 @@ export const NoteList = memo(function NoteList({
               <button
                 type="button"
                 data-testid="notes-filter"
-                className="flex h-6 min-w-0 items-center gap-1 rounded-chip px-1.5 text-small text-soft hover:bg-hover hover:text-ink data-[state=open]:bg-hover"
+                className={cx(
+                  "flex h-6 min-w-0 items-center gap-1 rounded-chip px-1.5 text-small",
+                  "text-soft hover:bg-hover hover:text-ink data-[state=open]:bg-hover",
+                )}
               >
                 <span className="truncate">
                   {on ? (spaces.find((s) => s.id === on)?.title ?? ALL_NOTES.allSpaces) : ALL_NOTES.allSpaces}
@@ -152,7 +170,7 @@ export const NoteList = memo(function NoteList({
             <DropdownMenu.Content align="start">
               <DropdownMenu.RadioGroup
                 value={on ?? ""}
-                onValueChange={(v) => setFilter(v === "" ? null : (v as SpaceId))}
+                onValueChange={(v) => setFilter(spaces.find((s) => s.id === v)?.id ?? null)}
               >
                 <DropdownMenu.RadioItem value="">{ALL_NOTES.allSpaces}</DropdownMenu.RadioItem>
                 {spaces.map((s) => (
@@ -283,7 +301,10 @@ export const NoteList = memo(function NoteList({
                           type="button"
                           aria-expanded={unfoldedWithout.has(s.space)}
                           onClick={() => setUnfoldedWithout(flip(unfoldedWithout, s.space))}
-                          className="flex h-7 items-center gap-1 rounded-chip px-2.5 text-tiny text-faint hover:bg-hover hover:text-ink"
+                          className={cx(
+                            "flex h-7 items-center gap-1 rounded-chip px-2.5 text-tiny text-faint",
+                            "hover:bg-hover hover:text-ink",
+                          )}
                         >
                           {ALL_NOTES.without(s.without.length)}
                           {unfoldedWithout.has(s.space) ? (
@@ -294,7 +315,8 @@ export const NoteList = memo(function NoteList({
                         </button>
                         {unfoldedWithout.has(s.space) &&
                           s.without.map((w) => {
-                            const space = spaces.find((x) => x.id === s.space)!;
+                            const space = spaces.find((x) => x.id === s.space);
+                            if (!space) return null;
                             return (
                               <div
                                 key={w.idea}
@@ -360,7 +382,10 @@ const Line = ({ row }: { row: NoteRow }) =>
     </Covered>
   ) : null;
 
-/** A note's row: what it is, the Due chip, when it was written; under it, `second` (phrasing content only: it is inside a button). */
+/**
+ * A note's row: what it is, the Due chip, when it was written; under it, `second` (phrasing content only: it is inside
+ * a button).
+ */
 function Row({
   row,
   space,
@@ -407,7 +432,10 @@ function Row({
           {row.due && (
             <span
               data-testid="due-chip"
-              className="inline-flex h-4.5 shrink-0 items-center rounded-chip bg-hover px-1.5 text-tiny font-medium text-soft"
+              className={cx(
+                "inline-flex h-4.5 shrink-0 items-center rounded-chip bg-hover px-1.5",
+                "text-tiny font-medium text-soft",
+              )}
             >
               {ALL_NOTES.dueChip}
             </span>

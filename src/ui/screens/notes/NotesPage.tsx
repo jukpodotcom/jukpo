@@ -38,7 +38,8 @@ import { Empty } from "./Empty";
 import { dropSearch, searchVisit } from "./search";
 
 /**
- * Below this width of the page the list or the note is shown, not both: the window below about 860 px with the sidebar at
+ * Below this width of the page the list or the note is shown, not both: the window below about 860 px with the sidebar
+ * at
  * its usual width. It is the page that is measured, as it is the page that must hold two columns (a wider sidebar, or a
  * hidden one, moves it), so a 1024 px window keeps two.
  */
@@ -49,30 +50,23 @@ const WIDE_LIST = 900;
 export function NotesPage() {
   const ws = useWorkspace();
   const snap = useSnapshot();
-  const route = snap.route as NotesRoute;
+  const route: NotesRoute = snap.route.page === "notes" ? snap.route : { page: "notes" };
   const read = useNotesPage();
   const ids = useMemo(() => read?.spaces.map((s) => s.entry.id) ?? [], [read]);
   const books = useNotebooks(ids);
   const spaces: NotesSpace[] = useMemo(() => {
     const cards = new Map(books.map((b) => [b.space, b.view.cards]));
     // A Space the window no longer lists (its notebook gone with it) is not drawn, though this reading still has it.
-    return (read?.spaces ?? []).flatMap((s) =>
-      cards.has(s.entry.id)
-        ? [
-            {
-              id: s.entry.id,
-              title: s.state.title,
-              state: s.state,
-              learning: s.learning,
-              cards: cards.get(s.entry.id)!,
-            },
-          ]
-        : [],
-    );
+    return (read?.spaces ?? []).flatMap((s) => {
+      const bookCards = cards.get(s.entry.id);
+      if (!bookCards) return [];
+      return [{ id: s.entry.id, title: s.state.title, state: s.state, learning: s.learning, cards: bookCards }];
+    });
   }, [read, books]);
   const entries = useMemo(() => new Map((read?.spaces ?? []).map((s) => [s.entry.id, s.entry])), [read]);
   const loading = read === null || books.some((b) => b.view.status === "loading");
-  // What was read lately changes only as a notebook reads (it says so: `books`) or as time passes (`minute`): one function
+  // What was read lately changes only as a notebook reads (it says so: `books`) or as time passes (`minute`): one
+  // function
   // until then, so the list's work is not redone for nothing.
   const minute = useNow(true, 60_000);
   const readLately = useCallback(
@@ -88,8 +82,10 @@ export function NotesPage() {
   const width = useWidth(box);
   const narrow = width !== null && width < TWO_COLUMNS;
 
-  // The note shown when none was asked for: the one most recently written, as the page's choice (two columns only). Chosen
-  // once the notes are read and kept while the learner has not chosen another, for as long as it is still a written note:
+  // The note shown when none was asked for: the one most recently written, as the page's choice (two columns only).
+  // Chosen
+  // once the notes are read and kept while the learner has not chosen another, for as long as it is still a written
+  // note:
   // one gone (its Space archived on another device, say) gives way to the newest left (adjusting state while rendering,
   // as React advises, not in an effect).
   const now = useNow(false);
@@ -106,11 +102,13 @@ export function NotesPage() {
   }
   const shown = route.open ?? auto;
   const shownSpace = shown ? spaces.find((s) => s.id === shown.space) : undefined;
+  const shownEntry = shown ? entries.get(shown.space) : undefined;
   const book = shown ? books.find((b) => b.space === shown.space) : undefined;
 
-  // Ctrl/Cmd+Shift+F (the shell's key) while this page is shown: one column with a note open shows the list, whose field
+  // Ctrl/Cmd+Shift+F (the shell's key) while this page is shown: one column with a note open shows the list, whose
+  // field
   // takes the cursor. The visit is the page's mounting, so the request ends with it.
-  const onAsk = useRef(() => undefined as void);
+  const onAsk = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     onAsk.current = () => {
       if (narrow && route.open) ws.navigation.go({ page: "notes" });
@@ -123,10 +121,10 @@ export function NotesPage() {
     [ws],
   );
   const start = useCallback(
-    (space: SpaceId, idea: string) =>
+    (space: SpaceId, idea: IdeaId) =>
       void ws.notes
         .notebook(space)
-        .add(idea as IdeaId)
+        .add(idea)
         .then(() => open(space, idea)),
     [ws, open],
   );
@@ -170,11 +168,11 @@ export function NotesPage() {
               />
             )}
             {(!narrow || route.open) &&
-              (shown && shownSpace && book ? (
+              (shown && shownSpace && shownEntry && book ? (
                 <NotePane
                   key={`${shown.space}:${shown.note}`}
                   space={shownSpace}
-                  entry={entries.get(shown.space)!}
+                  entry={shownEntry}
                   spaces={spaces}
                   notebook={book.notebook}
                   view={book.view}
@@ -204,7 +202,9 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+    const observer = new ResizeObserver((observed) => {
+      for (const entry of observed) setWidth(entry.contentRect.width);
+    });
     observer.observe(el);
     setWidth(el.getBoundingClientRect().width);
     return () => observer.disconnect();

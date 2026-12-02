@@ -27,6 +27,7 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
   const [folder, setFolder] = useState(true);
   const here = proposal && proposal.space === space ? proposal : null;
   const kind = here?.offer.kind;
+  const merge = here?.merge;
   const busy = here?.phase === "drafting" || here?.phase === "writing";
   return (
     <Dialog
@@ -77,10 +78,10 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
                   </li>
                 ))}
               </ol>
-              {here.merge?.lowers && (
+              {merge?.lowers && (
                 <p role="note" data-testid="proposal-lowers" className="text-body text-soft">
-                  “{here.merge.into}” is {LEVEL_WORDS[here.merge.before]} now. With this key point joined it would show{" "}
-                  {LEVEL_WORDS[here.merge.after]} until the key point has been asked alongside the others.
+                  “{merge.into}” is {LEVEL_WORDS[merge.before]} now. With this key point joined it would show{" "}
+                  {LEVEL_WORDS[merge.after]} until the key point has been asked alongside the others.
                 </p>
               )}
               {here.offer.kind === "splitSpace" && (

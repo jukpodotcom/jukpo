@@ -4,6 +4,7 @@
  * in full, which highlights belong to a card, and the ways out of a step, which
  * the session's host decides (the idea page, or a sitting's lesson).
  */
+import { cx } from "../../../components/cx";
 import { Clock } from "lucide-react";
 import type { IdeaSession, IdeaView } from "../../../../core";
 import { Button } from "../../../components/Button";
@@ -34,7 +35,10 @@ export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
 export const marksOn = (all: IdeaView["highlights"], lesson: string, card: string) =>
   all.filter((h) => h.lesson === lesson && h.card === card);
 
-/** The first guess, pinned above the cards and Explain it; folded once feedback takes over so it remains context, not a competing answer. */
+/**
+ * The first guess, pinned above the cards and Explain it; folded once feedback takes over so it remains context, not a
+ * competing answer.
+ */
 export function PinnedGuess({ guess, folded = false }: { guess: string; folded?: boolean }) {
   if (!guess.trim()) return null;
   if (folded)
@@ -51,7 +55,10 @@ export function PinnedGuess({ guess, folded = false }: { guess: string; folded?:
     <p
       data-testid="guess-pin"
       title={guess}
-      className="flex items-baseline gap-2 truncate rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft"
+      className={cx(
+        "flex items-baseline gap-2 truncate rounded-control border border-line",
+        "bg-card px-3.5 py-1.5 text-small text-soft",
+      )}
     >
       <span className="shrink-0 text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.label}</span>
       <span className="truncate">{guess}</span>
@@ -59,7 +66,10 @@ export function PinnedGuess({ guess, folded = false }: { guess: string; folded?:
   );
 }
 
-/** A wait, said in full: the work mark and what (shimmering: the one wait line the learner reads) is happening (with its one clock, if `clock`), then (muted) how long and what to do meanwhile. */
+/**
+ * A wait, said in full: the work mark and what (shimmering: the one wait line the learner reads) is happening (with its
+ * one clock, if `clock`), then (muted) how long and what to do meanwhile.
+ */
 export function Waiting({ what, hint, clock }: { what: string; hint?: string; clock?: boolean }) {
   return (
     <div role="status" className="flex flex-col gap-0.5">
@@ -76,7 +86,8 @@ export function Waiting({ what, hint, clock }: { what: string; hint?: string; cl
 }
 
 /**
- * Where a step's ways out go, by the session's host: on the idea page, to the idea's head and to its Space; in a sitting's lesson
+ * Where a step's ways out go, by the session's host: on the idea page, to the idea's head and to its Space; in a
+ * sitting's lesson
  * (`IdeaSession.sitting`), both stop the sitting for now, with its close.
  */
 export function useWaysOut(): { readonly inSitting: boolean; toHead(): void; toSpace(): void } {

@@ -19,6 +19,7 @@
  * pointer is still selecting, after Escape, when the selection goes), how the keyboard reaches it (Tab from the
  * selection, arrows along it), and the polite announcements.
  */
+import { cx } from "../../components/cx";
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
 import {
   createContext,
@@ -36,7 +37,6 @@ import {
   ABOUT_SELECTION,
   passageOf,
   type AboutSelection,
-  type CardId,
   type EventId,
   type HighlightPlace,
   type IdeaView,
@@ -46,10 +46,14 @@ import {
 } from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
 import { activate, highlightOf, highlightOnPage, selectionNow, type Quoted } from "../../content/selection";
+import { isIdOf } from "../../ids";
 import { useAnchored } from "./anchored";
 import { NoteBeside } from "./NoteBeside";
 
-/** Asks about `passage`; `from` is the card it was selected in, when it was in one, so the tutor can show where it came from. */
+/**
+ * Asks about `passage`; `from` is the card it was selected in, when it was in one, so the tutor can show where it came
+ * from.
+ */
 type Ask = (what: AboutSelection, passage: string, from: Quoted | null) => void;
 
 /** What the toolbar is by. `at` is where the words were when it opened, for a highlight not drawn yet. */
@@ -64,7 +68,9 @@ type Showing =
   | { kind: "highlight"; id: EventId; at: DOMRect | null; focus: boolean }
   | { kind: "note"; id: EventId; at: DOMRect | null; note: MarginNote };
 
-/** Where Tab and the arrows are the text's own (the note's editor, a box): the toolbar is not reached by Tab from there. */
+/**
+ * Where Tab and the arrows are the text's own (the note's editor, a box): the toolbar is not reached by Tab from there.
+ */
 const editing = () => !!document.activeElement?.closest("[contenteditable='true'], textarea, input");
 
 const Offer = createContext<(ask: Ask | null) => void>(() => undefined);
@@ -219,8 +225,8 @@ function Toolbar({
     const up = () => setPointerDown(false);
     const click = (e: MouseEvent) => {
       const id = highlightOf(e.target);
-      if (id === null || !window.getSelection()?.isCollapsed) return;
-      setShowing({ kind: "highlight", id: id as EventId, at: null, focus: false });
+      if (!isIdOf("e", id) || !window.getSelection()?.isCollapsed) return;
+      setShowing({ kind: "highlight", id, at: null, focus: false });
     };
     const key = (e: KeyboardEvent) => {
       const s = now.current;
@@ -246,9 +252,9 @@ function Toolbar({
       }
       // A highlight reached with Tab opens with Enter or Space, its toolbar focused.
       const on = highlightOf(document.activeElement);
-      if ((e.key === "Enter" || e.key === " ") && on !== null && !inside(document.activeElement)) {
+      if ((e.key === "Enter" || e.key === " ") && isIdOf("e", on) && !inside(document.activeElement)) {
         e.preventDefault();
-        setShowing({ kind: "highlight", id: on as EventId, at: null, focus: true });
+        setShowing({ kind: "highlight", id: on, at: null, focus: true });
         return;
       }
       // From the selected words, Tab goes into the toolbar.
@@ -296,7 +302,10 @@ function Toolbar({
     if (gone && known.current.has(showing.id)) setShowing(null);
   }, [gone, showing]);
 
-  /** The note box on highlight `id`, its words the session's: taken as it opens, so what it saves goes to this Space whatever is shown by then. */
+  /**
+   * The note box on highlight `id`, its words the session's: taken as it opens, so what it saves goes to this Space
+   * whatever is shown by then.
+   */
   const noteOn = (id: EventId, at: DOMRect | null): Showing => ({
     kind: "note",
     id,
@@ -306,14 +315,9 @@ function Toolbar({
 
   const highlight = async (note: boolean) => {
     const s = now.current;
-    if (s?.kind !== "selection" || !s.highlight) return;
+    if (s?.kind !== "selection" || !s.highlight || !isIdOf("c", s.highlight.card)) return;
     const keyboard = bar.current?.contains(document.activeElement) ?? false;
-    const id = await study.highlight(
-      s.highlight.card as CardId,
-      s.highlight.quote,
-      undefined,
-      s.highlight.place ?? undefined,
-    );
+    const id = await study.highlight(s.highlight.card, s.highlight.quote, undefined, s.highlight.place ?? undefined);
     window.getSelection()?.removeAllRanges();
     if (id === null) return setShowing(null);
     setAnnounce(note ? "Highlighted. Write your note." : "Highlighted.");
@@ -398,8 +402,11 @@ function sayWhat(highlight: boolean, ask: boolean, tab: boolean, keys: string): 
     ...(highlight ? ["Highlight", "note"] : []),
     ...(ask ? [ABOUT_SELECTION.ask.toLowerCase(), ABOUT_SELECTION.explain.toLowerCase()] : []),
   ];
-  const list = ways.length > 1 ? `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)}` : ways[0]!;
-  return `${list[0]!.toUpperCase()}${list.slice(1)}: the selected words.${tab ? " Tab goes to the toolbar." : ""}${ask ? ` ${keys} asks about them.` : ""}`;
+  const list = ways.length > 1 ? `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)}` : (ways[0] ?? "");
+  const capitalised = `${list.charAt(0).toUpperCase()}${list.slice(1)}`;
+  const tabHint = tab ? " Tab goes to the toolbar." : "";
+  const askHint = ask ? ` ${keys} asks about them.` : "";
+  return `${capitalised}: the selected words.${tabHint}${askHint}`;
 }
 
 /** The toolbar: above the words, or under them when there is no room above; arrows move along it. */
@@ -433,7 +440,8 @@ function Bar({
       onKeyDown={(e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
         const buttons = [...e.currentTarget.querySelectorAll("button")];
-        const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const active = document.activeElement;
+        const at = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
         buttons[(at + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length]?.focus();
         e.preventDefault();
       }}
@@ -459,7 +467,11 @@ function Tool({
       type="button"
       title={title}
       onClick={onClick}
-      className="inline-flex h-6 items-center gap-1.5 rounded-chip px-2 text-small text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+      className={cx(
+        "inline-flex h-6 items-center gap-1.5 rounded-chip px-2 text-small",
+        "text-ink hover:bg-hover focus-visible:outline-2",
+        "focus-visible:outline-ring",
+      )}
     >
       <Icon className="size-3.5 text-faint" aria-hidden /> {label}
     </button>

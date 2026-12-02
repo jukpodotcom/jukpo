@@ -70,7 +70,9 @@ function Row({
 }) {
   const Icon = PROVIDER_ICONS[status.id];
   const checking = providers.asking.has(status.id) && status.enabled;
-  const line = checking ? { text: "Checking…", tone: "muted" as Tone, detail: null } : statusLine(status);
+  const line: ReturnType<typeof statusLine> = checking
+    ? { text: "Checking…", tone: "muted", detail: null }
+    : statusLine(status);
   const error = providers.errors[status.id];
   return (
     <div data-provider={status.id} data-state={status.enabled ? status.state : "off"}>
@@ -161,47 +163,53 @@ function PlanSteps({ plan, status, providers }: { plan: PlanId; status: Provider
       {advice && <p>{advice}</p>}
       {steps.length > 0 && (
         <ol className="list-decimal space-y-3 pl-5 marker:text-faint">
-          {steps.map((step, i) => (
-            <li key={i}>
-              <p>{step.text}</p>
-              {step.command && (
-                <div className="mt-2 flex items-start gap-2">
-                  <code
-                    data-testid="install-command"
-                    className="min-w-0 flex-1 select-text break-all rounded-control border border-line bg-recessed px-2.5 py-2 font-mono text-tiny"
+          {steps.map((step, i) => {
+            const { command } = step;
+            return (
+              <li key={i}>
+                <p>{step.text}</p>
+                {command && (
+                  <div className="mt-2 flex items-start gap-2">
+                    <code
+                      data-testid="install-command"
+                      className={cx(
+                        "min-w-0 flex-1 select-text break-all rounded-control border",
+                        "border-line bg-recessed px-2.5 py-2 font-mono text-tiny",
+                      )}
+                    >
+                      {command}
+                    </code>
+                    <Button
+                      onClick={() =>
+                        void attempt(
+                          () => shell.copyInstallCommand(plan),
+                          () => setCopied(command),
+                        )
+                      }
+                      aria-label="Copy the install command"
+                    >
+                      {copied === command ? (
+                        <Check className="size-3.5 text-sage-ink" />
+                      ) : (
+                        <Copy className="size-3.5" />
+                      )}
+                      {copied === command ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                )}
+                {step.guide && (
+                  <button
+                    type="button"
+                    onClick={() => void attempt(() => shell.openGuide(plan))}
+                    className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline"
                   >
-                    {step.command}
-                  </code>
-                  <Button
-                    onClick={() =>
-                      void attempt(
-                        () => shell.copyInstallCommand(plan),
-                        () => setCopied(step.command!),
-                      )
-                    }
-                    aria-label="Copy the install command"
-                  >
-                    {copied === step.command ? (
-                      <Check className="size-3.5 text-sage-ink" />
-                    ) : (
-                      <Copy className="size-3.5" />
-                    )}
-                    {copied === step.command ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-              )}
-              {step.guide && (
-                <button
-                  type="button"
-                  onClick={() => void attempt(() => shell.openGuide(plan))}
-                  className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline"
-                >
-                  {showLink(step.guide)}
-                  <ExternalLink className="size-3.5" />
-                </button>
-              )}
-            </li>
-          ))}
+                    {showLink(step.guide)}
+                    <ExternalLink className="size-3.5" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
       {trouble && (

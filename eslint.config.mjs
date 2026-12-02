@@ -92,16 +92,12 @@ export const corePurityRules = {
  * shrinks; a file outside it is held to every rule now.
  */
 const STILL_TO_FIX = [
-  "src/ui/*.{ts,tsx}",
   "src/ui/app/**",
   "src/ui/components/**",
   "src/ui/content/**",
   "src/ui/learn/**",
   "src/ui/notes/**",
-  "src/ui/screens/**",
   "src/ui/shell/**",
-  "src/ui/splits/**",
-  "src/ui/style/**",
   "tests/drag/**",
   "tests/e2e/**",
   "tests/packaged/**",

@@ -14,14 +14,17 @@
 import { useMemo } from "react";
 import { createPortal } from "react-dom";
 import type { AreaView, IdeaId, KeptCamera, SpaceView } from "../../../../core";
+import { isIdOf } from "../../../ids";
 import { GraphCanvas } from "./GraphCanvas";
 import { useGraphToolbar } from "./GraphToolbar";
 import { Inspector } from "./Inspector";
 import { spaceGraph } from "./graphModel";
 
 /**
- * `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because
- * the graph owns what they filter. `kept` is the camera the graph was left with, put back only on the picture it was set on
+ * `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here,
+ * because
+ * the graph owns what they filter. `kept` is the camera the graph was left with, put back only on the picture it was
+ * set on
  * (an area opened since, say, is a new picture, fitted afresh); `onCamera` is told each one as it moves.
  */
 export function SpaceGraph({
@@ -43,7 +46,14 @@ export function SpaceGraph({
 }) {
   const { state, learning } = view;
   const model = useMemo(() => spaceGraph({ state, learning, bridges: view.bridges }), [state, learning, view.bridges]);
-  const toolbar = useGraphToolbar({ model, plural: "Areas", singular: "area", onPick: (id) => onSelect(id as IdeaId) });
+  const toolbar = useGraphToolbar({
+    model,
+    plural: "Areas",
+    singular: "area",
+    onPick: (id) => {
+      if (isIdOf("i", id)) onSelect(id);
+    },
+  });
 
   return (
     <div className="flex h-full min-h-0">
@@ -60,7 +70,7 @@ export function SpaceGraph({
             mode={{
               kind: "ideas",
               selected,
-              choose: (id) => onSelect(id as IdeaId | null),
+              choose: (id) => onSelect(isIdOf("i", id) ? id : null),
               tools: toolbar.tools,
               memory: { camera: kept, keep: onCamera },
             }}

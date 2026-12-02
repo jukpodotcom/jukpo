@@ -40,38 +40,46 @@ async function world() {
 }
 
 describe("a Space as a graph", () => {
-  it("has the areas as groups (the empty one too), the ideas as nodes, builds-on as links, and a stub for each live bridge to another Space", async () => {
-    const w = await world();
-    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
-    expect(model.groups.map((g) => g.title)).toEqual(["Light reactions", "Calvin cycle", "Not opened yet"]);
-    expect(model.nodes.map((n) => n.title)).toEqual(["Proton gradient", "ATP synthase", "Carbon fixation"]);
-    expect(model.links).toEqual([{ source: w.ids.b, target: w.ids.a, kind: "builds" }]);
-    // The dismissed bridge is not drawn; the others leave their own idea, labelled with the other Space.
-    expect(model.stubs.map((s) => [s.idea, s.label, s.state])).toEqual([
-      [w.ids.a, "Cell energy", "suggested"],
-      [w.ids.c, "Cell energy", "kept"],
-    ]);
-  });
+  it(
+    "has the areas as groups (the empty one too), the ideas as nodes, builds-on as links, and a " +
+      "stub for each live bridge to another Space",
+    async () => {
+      const w = await world();
+      const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
+      expect(model.groups.map((g) => g.title)).toEqual(["Light reactions", "Calvin cycle", "Not opened yet"]);
+      expect(model.nodes.map((n) => n.title)).toEqual(["Proton gradient", "ATP synthase", "Carbon fixation"]);
+      expect(model.links).toEqual([{ source: w.ids.b, target: w.ids.a, kind: "builds" }]);
+      // The dismissed bridge is not drawn; the others leave their own idea, labelled with the other Space.
+      expect(model.stubs.map((s) => [s.idea, s.label, s.state])).toEqual([
+        [w.ids.a, "Cell energy", "suggested"],
+        [w.ids.c, "Cell energy", "kept"],
+      ]);
+    },
+  );
 
-  it("does not lay out again, nor move the camera, when the Space is read again with the same structure: the signature is what decides", async () => {
-    const w = await world();
-    const first = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
-    // A bridge kept, a rename, a key point: new objects, the same picture.
-    await w.space.set(w.ids.light, { title: "Light" });
-    await w.space.addKeyPoint(w.ids.a as never, "another");
-    const again = spaceGraph({
-      state: await w.space.state(),
-      learning: UNSTUDIED,
-      bridges: [{ ...w.bridges[0]!, state: "kept" }, ...w.bridges.slice(1)],
-    });
-    expect(again).not.toBe(first);
-    expect(signatureOf(again)).toBe(signatureOf(first));
-    // An idea added, or one moved to another area, is a different picture.
-    await w.space.addIdea(w.ids.calvin, { title: "New", kind: "fact" });
-    expect(signatureOf(spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges }))).not.toBe(
-      signatureOf(first),
-    );
-  });
+  it(
+    "does not lay out again, nor move the camera, when the Space is read again with the same " +
+      "structure: the signature is what decides",
+    async () => {
+      const w = await world();
+      const first = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
+      // A bridge kept, a rename, a key point: new objects, the same picture.
+      await w.space.set(w.ids.light, { title: "Light" });
+      await w.space.addKeyPoint(w.ids.a as never, "another");
+      const again = spaceGraph({
+        state: await w.space.state(),
+        learning: UNSTUDIED,
+        bridges: [{ ...w.bridges[0]!, state: "kept" }, ...w.bridges.slice(1)],
+      });
+      expect(again).not.toBe(first);
+      expect(signatureOf(again)).toBe(signatureOf(first));
+      // An idea added, or one moved to another area, is a different picture.
+      await w.space.addIdea(w.ids.calvin, { title: "New", kind: "fact" });
+      expect(
+        signatureOf(spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges })),
+      ).not.toBe(signatureOf(first));
+    },
+  );
 
   it("lays out the same each time for a Space, and the area not opened yet is not drawn", async () => {
     const w = await world();
@@ -109,13 +117,17 @@ describe("a Space as a graph", () => {
     expect([...searchIdeas(model, "(proton)", new Set())]).toEqual([w.ids.a]);
   });
 
-  it("finds only ideas the area filter keeps, so the count, the highlights and Enter agree with what is shown", async () => {
-    const w = await world();
-    const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
-    // "f" starts "Follow" (Proton gradient's sentence) and "fixation"; with only the Calvin cycle shown, only the latter is found.
-    expect([...searchIdeas(model, "f", new Set())].sort()).toEqual([w.ids.a, w.ids.c].sort());
-    expect([...searchIdeas(model, "f", new Set([w.ids.calvin]))]).toEqual([w.ids.c]);
-  });
+  it(
+    "finds only ideas the area filter keeps, so the count, the highlights and Enter agree with " + "what is shown",
+    async () => {
+      const w = await world();
+      const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
+      // "f" starts "Follow" (Proton gradient's sentence) and "fixation"; with only the Calvin cycle shown, only the
+      // latter is found.
+      expect([...searchIdeas(model, "f", new Set())].sort()).toEqual([w.ids.a, w.ids.c].sort());
+      expect([...searchIdeas(model, "f", new Set([w.ids.calvin]))]).toEqual([w.ids.c]);
+    },
+  );
 
   it("dims what the area filter and the search leave out, and nothing when neither is used", async () => {
     const w = await world();

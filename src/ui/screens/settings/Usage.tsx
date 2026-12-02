@@ -12,7 +12,10 @@ export function UsageCard() {
     <Card
       sub
       title="Usage"
-      help="How much of each plan’s limits is used, as each provider you use reports it. Read without sending anything to the model, when you open it."
+      help={
+        "How much of each plan’s limits is used, as each provider you use reports it. Read without " +
+        "sending anything to the model, when you open it."
+      }
     >
       <SettingRow title="Plan usage" help="Each limit, how much of it is used, and when it resets.">
         <UsagePopover side="bottom">

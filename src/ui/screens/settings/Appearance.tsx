@@ -1,4 +1,7 @@
-/** Appearance: theme, text size, content width and reduce motion. Each change is applied at once (the app sets the attributes the theme reads) and remembered by the workspace. */
+/**
+ * Appearance: theme, text size, content width and reduce motion. Each change is applied at once (the app sets the
+ * attributes the theme reads) and remembered by the workspace.
+ */
 import { resolveMotion, TEXT_SIZES, THEMES, WIDTHS, WINDOW_BUTTONS } from "../../../core";
 import { usePlatform } from "../../app/core";
 import { useSystemReducesMotion } from "../../app/systemMotion";
@@ -12,6 +15,7 @@ export function Appearance() {
   const systemReduces = useSystemReducesMotion();
   const platform = usePlatform();
   const reduced = resolveMotion(appearance.reduceMotion, systemReduces);
+  const leavesNote = reduced ? " Off while Reduce motion is on." : "";
   return (
     <Card title="Appearance" help="How Jukpo looks.">
       <SettingRow title="Theme" help="System follows your computer.">
@@ -50,7 +54,10 @@ export function Appearance() {
       </SettingRow>
       <SettingRow
         title="Model activity"
-        help="A small pill at the foot of the page says what the model is doing, and is quiet when nothing runs; click it for everything running, waiting and just finished."
+        help={
+          "A small pill at the foot of the page says what the model is doing, and is quiet when " +
+          "nothing runs; click it for everything running, waiting and just finished."
+        }
       >
         <Switch
           label="Show the model’s activity"
@@ -60,7 +67,7 @@ export function Appearance() {
       </SettingRow>
       <SettingRow
         title="Falling leaves"
-        help={`A few leaves fall in the activity bar when work finishes.${reduced ? " Off while Reduce motion is on." : ""}`}
+        help={`A few leaves fall in the activity bar when work finishes.${leavesNote}`}
       >
         <Switch
           label="Falling leaves"
@@ -71,7 +78,11 @@ export function Appearance() {
       {platform === "linux" && (
         <SettingRow
           title="Window buttons"
-          help="Who draws the minimise, maximise and close buttons. “System” leaves them to your desktop, which some don’t draw; “Jukpo’s own” puts them in a bar at the top of the window. Takes effect the next time Jukpo starts."
+          help={
+            "Who draws the minimise, maximise and close buttons. “System” leaves them to your desktop, " +
+            "which some don’t draw; “Jukpo’s own” puts them in a bar at the top of the window. Takes " +
+            "effect the next time Jukpo starts."
+          }
         >
           <Segmented
             label="Window buttons"

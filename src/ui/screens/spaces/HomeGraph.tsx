@@ -4,7 +4,8 @@
  * by Space, the camera and the inspector.
  */
 import { useMemo, useState } from "react";
-import type { IdeaId, SpaceId } from "../../../core";
+import type { IdeaId } from "../../../core";
+import { isIdOf } from "../../ids";
 import { Frame } from "../../components/Page";
 import { GraphCanvas } from "./graph/GraphCanvas";
 import { useGraphToolbar } from "./graph/GraphToolbar";
@@ -20,18 +21,24 @@ export function useHomeGraph(home: HomeData) {
   return useMemo(() => homeGraph(home), [home.spaces, home.bridges]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** The full graph: every Space's ideas, a finder, a filter by Space, the camera, and the inspector for the idea chosen (its Space's own: bridges are kept or dismissed there). */
+/**
+ * The full graph: every Space's ideas, a finder, a filter by Space, the camera, and the inspector for the idea chosen
+ * (its Space's own: bridges are kept or dismissed there).
+ */
 export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) {
   const ws = useWorkspace();
   const model = useHomeGraph(home);
   const [selected, setSelected] = useState<IdeaId | null>(null);
-  const space = (model.nodes.find((n) => n.id === selected)?.group ?? null) as SpaceId | null;
+  const group = model.nodes.find((n) => n.id === selected)?.group;
+  const space = isIdOf("s", group) ? group : null;
   const view = useSpaceView(space);
   const toolbar = useGraphToolbar({
     model,
     plural: "Spaces",
     singular: "Space",
-    onPick: (id) => setSelected(id as IdeaId),
+    onPick: (id) => {
+      if (isIdOf("i", id)) setSelected(id);
+    },
   });
 
   return (
@@ -53,7 +60,12 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
           <GraphCanvas
             graph={model}
             aspect={1.5}
-            mode={{ kind: "ideas", selected, choose: (id) => setSelected(id as IdeaId | null), tools: toolbar.tools }}
+            mode={{
+              kind: "ideas",
+              selected,
+              choose: (id) => setSelected(isIdOf("i", id) ? id : null),
+              tools: toolbar.tools,
+            }}
           />
         </div>
         {view && space && selected && (

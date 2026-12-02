@@ -25,7 +25,11 @@ function Fixed({ label, text, testId }: { label: string; text: string; testId: s
       <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{label}</p>
       <pre
         data-testid={testId}
-        className="mt-1.5 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-control border border-line bg-recessed px-2.5 py-2 font-mono text-small text-soft"
+        className={cx(
+          "mt-1.5 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-control",
+          "border border-line bg-recessed px-2.5 py-2 font-mono text-small",
+          "text-soft",
+        )}
       >
         {text}
       </pre>

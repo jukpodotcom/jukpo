@@ -117,7 +117,8 @@ export function PlanRail({
   const has = dots.length > 0;
   const [open, setOpen] = useState(false);
 
-  // Alt+↑/↓ from anywhere on the page: along the steps that can be shown. A code box keeps the keys (they move its lines).
+  // Alt+↑/↓ from anywhere on the page: along the steps that can be shown. A code box keeps the keys (they move its
+  // lines).
   useEffect(() => {
     if (!has) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -138,8 +139,8 @@ export function PlanRail({
     return () => window.removeEventListener("keydown", onKey);
   }, [has, study]);
 
-  if (!has) return <>{children}</>;
-  const stop = dots.find((d) => d.shown) ?? dots.find((d) => d.state === "here") ?? dots[0]!;
+  const stop = dots.find((d) => d.shown) ?? dots.find((d) => d.state === "here") ?? dots[0];
+  if (!has || !stop) return <>{children}</>;
   // Where the learner is, as the line says it: the first dot of the idea under way, in a sitting.
   const walk = plan ? PLAN.walks[plan.walk] : PLAN.walks.sitting;
   const inner = plan ? planRows(plan, walk, false).filter((r): r is DotRow => r.type === "dot") : dots;
@@ -149,7 +150,8 @@ export function PlanRail({
   const onRailKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey) return;
     const all = [...(box.current?.querySelectorAll<HTMLButtonElement>("button[data-dot]") ?? [])];
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const active = document.activeElement;
+    const at = active instanceof HTMLButtonElement ? all.indexOf(active) : -1;
     const to =
       e.key === "ArrowUp"
         ? at - 1
@@ -195,7 +197,9 @@ export function PlanRail({
             if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
           }}
           className={cx(
-            "sticky top-3 max-h-[calc(100vh-8rem)] overflow-hidden rounded-panel border py-1.5 transition-[width,background-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
+            "sticky top-3 max-h-[calc(100vh-8rem)] overflow-hidden rounded-panel border py-1.5",
+            "transition-[width,background-color,box-shadow] duration-150 ease-out",
+            "motion-reduce:transition-none",
             open ? "w-72 overflow-y-auto border-line bg-card shadow-card" : "w-6 border-transparent",
           )}
         >
@@ -207,7 +211,8 @@ export function PlanRail({
                     key={`h${i}`}
                     aria-hidden
                     className={cx(
-                      "flex h-5 items-end whitespace-nowrap pr-3 text-eyebrow font-semibold uppercase tracking-wide text-faint",
+                      "flex h-5 items-end whitespace-nowrap pr-3 text-eyebrow font-semibold uppercase",
+                      "tracking-wide text-faint",
                       r.sub ? "pl-9" : "pl-7",
                       names,
                     )}
@@ -231,7 +236,8 @@ export function PlanRail({
               }
               return (
                 <li key={r.key ?? `d${i}`}>
-                  {/* A link: the rail is navigation among steps, apart from the step's own buttons ("Explain it", "Done"). */}
+                  {/* A link: the rail is navigation among steps, apart from the step's own buttons
+                     ("Explain it", "Done"). */}
                   <button
                     type="button"
                     role="link"
@@ -244,7 +250,8 @@ export function PlanRail({
                     title={r.name}
                     onClick={() => press(r)}
                     className={cx(
-                      "flex h-6 w-full items-center rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex h-6 w-full items-center rounded-control text-left outline-none focus-visible:ring-2",
+                      "focus-visible:ring-ring",
                       r.visitable ? "cursor-pointer hover:bg-hover" : "cursor-default",
                     )}
                   >
@@ -273,7 +280,10 @@ export function PlanRail({
   );
 }
 
-/** A step's dot: filled in the text colour where the learner is, filled quietly when done, hollow ahead; a ring round the one on screen. */
+/**
+ * A step's dot: filled in the text colour where the learner is, filled quietly when done, hollow ahead; a ring round
+ * the one on screen.
+ */
 function Dot({ state, shown }: { state: PlanDot["state"]; shown: boolean }) {
   return (
     <span

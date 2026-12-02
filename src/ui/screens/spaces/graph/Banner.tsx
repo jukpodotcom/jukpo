@@ -18,7 +18,8 @@ export function Banner({
   height: number;
   expandLabel: string;
   onExpand(): void;
-  /** Showing the full view: the button moves to the bottom right, out of the way of the view's own controls. */ expanded?: boolean;
+  /** Showing the full view: the button moves to the bottom right, out of the way of the view's own controls. */
+  expanded?: boolean;
   children: ReactNode;
 }) {
   return (

@@ -10,9 +10,11 @@
  * activity, whose days open History at that day. A fresh record has none of
  * these and says how to begin. The banner opens the full graph (`HomeGraph.tsx`).
  */
+import { cx } from "../../components/cx";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { activityWords, historyRoute, ideaIn, plural, spaceCounts, type SpaceId } from "../../../core";
+import { activityWords, historyRoute, ideaIn, plural, spaceCounts } from "../../../core";
+import { isIdOf } from "../../ids";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { EmptyState } from "../../components/Marks";
@@ -33,8 +35,11 @@ const SHOWN = 6;
 export const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
 
 /** "Sunday 22 November". */
-export const dateLine = (d: Date) =>
-  `${d.toLocaleDateString("en-GB", { weekday: "long" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "long" })}`;
+export const dateLine = (d: Date) => {
+  const weekday = d.toLocaleDateString("en-GB", { weekday: "long" });
+  const month = d.toLocaleDateString("en-GB", { month: "long" });
+  return `${weekday} ${d.getDate()} ${month}`;
+};
 
 export function Home() {
   const snap = useSnapshot();
@@ -85,7 +90,10 @@ export function Home() {
       {empty && (
         <EmptyState
           heading="Make your first space"
-          hint="A space is one thing you want to learn. Say what it is and Jukpo drafts its areas, which you can change."
+          hint={
+            "A space is one thing you want to learn. Say what it is and Jukpo drafts its areas, which " +
+            "you can change."
+          }
           height={280}
           testId="home-empty"
         >
@@ -101,7 +109,8 @@ export function Home() {
 
 function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHome>>; onExpand(): void }) {
   const ws = useWorkspace();
-  // Read through the subscription, so a folder renamed or a Space moved redraws its row whatever redraws (or does not redraw) this component's parent.
+  // Read through the subscription, so a folder renamed or a Space moved redraws its row whatever redraws (or does not
+  // redraw) this component's parent.
   const { folders } = useSnapshot().sidebar;
   const [all, setAll] = useState(false);
   const rows = all ? home.spaces : home.spaces.slice(0, SHOWN);
@@ -109,6 +118,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
   const graph = useHomeGraph(home);
   const answers = home.activity.reduce((n, c) => n + c.answers, 0);
   const changes = home.activity.reduce((n, c) => n + c.changes, 0);
+  const days = `${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}`;
 
   return (
     <>
@@ -116,7 +126,12 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
         <GraphCanvas
           graph={graph}
           aspect={2.6}
-          mode={{ kind: "groups", choose: (space) => ws.navigation.go({ page: "space", space: space as SpaceId }) }}
+          mode={{
+            kind: "groups",
+            choose: (space) => {
+              if (isIdOf("s", space)) ws.navigation.go({ page: "space", space });
+            },
+          }}
         />
       </Banner>
 
@@ -196,7 +211,10 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             <button
               type="button"
               onClick={() => setAll(!all)}
-              className="flex h-9.5 w-full items-center justify-center text-small text-faint hover:bg-hover hover:text-ink"
+              className={cx(
+                "flex h-9.5 w-full items-center justify-center text-small text-faint",
+                "hover:bg-hover hover:text-ink",
+              )}
             >
               {all ? "Show fewer" : `Show all ${home.spaces.length} spaces`}
             </button>
@@ -217,7 +235,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
         <ActivityGrid
           days={home.activity}
           today={home.today}
-          label={`${activityWords({ answers, changes })} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}: pick a day to see it in History`}
+          label={`${activityWords({ answers, changes })} on ${days}: pick a day to see it in History`}
           onPick={(day) => ws.navigation.go(historyRoute(null, day))}
         />
       </section>

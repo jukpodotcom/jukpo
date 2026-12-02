@@ -8,6 +8,7 @@
  * whose own undo it leaves alone. The time is the workspace's (the rules'), the
  * timer the window's: the core has no clock that wakes it.
  */
+import { cx } from "../../components/cx";
 import { Undo2, X } from "lucide-react";
 import { useEffect } from "react";
 import { Button, Keycap } from "../../components/Button";
@@ -48,7 +49,11 @@ export function UndoToast() {
       role="status"
       aria-live="polite"
       data-testid="undo-toast"
-      className="fixed bottom-4 left-1/2 z-30 flex max-w-[min(480px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-panel border border-line bg-card py-2.5 pl-4 pr-2.5 text-body shadow-float"
+      className={cx(
+        "fixed bottom-4 left-1/2 z-30 flex max-w-[min(480px,calc(100vw-2rem))]",
+        "-translate-x-1/2 items-center gap-3 rounded-panel border border-line",
+        "bg-card py-2.5 pl-4 pr-2.5 text-body shadow-float",
+      )}
     >
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium text-ink">“{pending.title}” archived</div>

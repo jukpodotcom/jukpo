@@ -68,7 +68,10 @@ const ICONS: Record<HistoryKind, typeof Plus> = {
 };
 const CHOICES = HISTORY_SHOWS.map((id) => ({ id, label: HISTORY.shows[id] }));
 
-/** Where History was left when one of its rows opened an idea, by the route it was left at; taken by the visit that comes back to that route. */
+/**
+ * Where History was left when one of its rows opened an idea, by the route it was left at; taken by the visit that
+ * comes back to that route.
+ */
 const left = new Map<string, { pages: number; top: number }>();
 const keyOf = (r: HistoryRoute) => `${r.space ?? "all"}|${r.day ?? ""}|${r.show}`;
 
@@ -150,7 +153,10 @@ function Body({ route }: { route: HistoryRoute }) {
             {route.day && (
               <span
                 data-testid="history-day"
-                className="inline-flex h-6 items-center gap-1 rounded-chip border border-edge pl-2 pr-0.5 text-small text-ink"
+                className={cx(
+                  "inline-flex h-6 items-center gap-1 rounded-chip border border-edge",
+                  "pl-2 pr-0.5 text-small text-ink",
+                )}
               >
                 {longDay(route.day)}
                 <button
@@ -158,7 +164,10 @@ function Body({ route }: { route: HistoryRoute }) {
                   aria-label={HISTORY.showEveryDay}
                   title={HISTORY.showEveryDay}
                   onClick={() => go({ day: null })}
-                  className="flex size-5 items-center justify-center rounded-chip text-faint hover:bg-hover hover:text-ink"
+                  className={cx(
+                    "flex size-5 items-center justify-center rounded-chip text-faint",
+                    "hover:bg-hover hover:text-ink",
+                  )}
                 >
                   <X className="size-3" />
                 </button>
@@ -201,7 +210,10 @@ function Body({ route }: { route: HistoryRoute }) {
   );
 }
 
-/** The months, newest first, each with its days: the day on the left, its lines on a rule beside it. `spaces` is set across Spaces, to show each line's. */
+/**
+ * The months, newest first, each with its days: the day on the left, its lines on a rule beside it. `spaces` is set
+ * across Spaces, to show each line's.
+ */
 function Lines({
   timeline,
   spaces,
@@ -215,7 +227,12 @@ function Lines({
     <div data-testid="history" className="flex flex-col">
       {timeline.months.map((m) => (
         <section key={m.month} data-month={m.month} aria-label={monthName(m.month)} className="flex flex-col">
-          <h2 className="border-b border-line pb-1.5 pt-4 text-eyebrow font-semibold uppercase tracking-wide text-faint">
+          <h2
+            className={cx(
+              "border-b border-line pb-1.5 pt-4 text-eyebrow font-semibold uppercase",
+              "tracking-wide text-faint",
+            )}
+          >
             {monthName(m.month)}
           </h2>
           {m.days.map((d) => (
@@ -229,7 +246,7 @@ function Lines({
                       className="absolute -left-[25px] top-[7px] size-2 rounded-full border border-soft bg-page"
                     />
                     {e.answer ? (
-                      <AnswerRow e={e} space={spaces?.get(e.space)} onOpen={onOpen} />
+                      <AnswerRow e={e} answer={e.answer} space={spaces?.get(e.space)} onOpen={onOpen} />
                     ) : (
                       <ChangeRow e={e} space={spaces?.get(e.space)} />
                     )}
@@ -246,7 +263,10 @@ function Lines({
 
 type Look = { readonly title: string; readonly icon: string | null; readonly colour: string | null } | undefined;
 
-/** The Space a line is in, across Spaces: its tile and name, narrow, and the first thing on the row to give up room (the idea is what the row is about). */
+/**
+ * The Space a line is in, across Spaces: its tile and name, narrow, and the first thing on the row to give up room (the
+ * idea is what the row is about).
+ */
 function Where({ space }: { space: Look }) {
   if (!space) return null;
   return (
@@ -278,10 +298,19 @@ function ChangeRow({ e, space }: { e: HistoryEntry; space: Look }) {
 /** Words longer than this, or of more than one line, are cut to their first line until "more". */
 const SHORT = 140;
 
-function AnswerRow({ e, space, onOpen }: { e: HistoryEntry; space: Look; onOpen(e: HistoryEntry): void }) {
-  const a = e.answer!;
+function AnswerRow({
+  e,
+  answer: a,
+  space,
+  onOpen,
+}: {
+  e: HistoryEntry;
+  answer: NonNullable<HistoryEntry["answer"]>;
+  space: Look;
+  onOpen(e: HistoryEntry): void;
+}) {
   const [whole, setWhole] = useState(false);
-  const first = a.words.split("\n")[0]!;
+  const first = a.words.split("\n")[0] ?? "";
   const long = a.words.includes("\n") || a.words.length > SHORT;
   const head = (
     <>
@@ -307,7 +336,10 @@ function AnswerRow({ e, space, onOpen }: { e: HistoryEntry; space: Look; onOpen(
             type="button"
             onClick={() => onOpen(e)}
             aria-label={`${a.title} · ${a.asked}${a.result ? ` · ${a.result}` : ""} · ${timeOf(e)}`}
-            className="-mx-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-control px-1.5 text-left text-body hover:bg-hover focus-visible:outline-2"
+            className={cx(
+              "-mx-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-control px-1.5",
+              "text-left text-body hover:bg-hover focus-visible:outline-2",
+            )}
           >
             {head}
           </button>

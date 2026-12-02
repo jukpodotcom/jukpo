@@ -103,7 +103,8 @@ export function Looked({
                 <summary className="cursor-pointer select-none text-faint">{PLAN.firstAnswer}</summary>
                 <div className="mt-2 overflow-hidden rounded-control border border-line">
                   {typedWords}
-                  {/* The first answer is a past one: the session reports on the question asked again below it, so it carries no reports. */}
+                  {/* The first answer is a past one: the session reports on the question asked again
+                     below it, so it carries no reports. */}
                   <AskView ask={answered} rules={rules} head={{ activity: "practice", tag: true }} />
                 </div>
               </details>

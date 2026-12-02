@@ -1,6 +1,7 @@
 /**
  * Model work, in Settings › Model: how many calls run at once on this device and whether Jukpo
- * prepares ahead (`PREPARE_AHEAD`'s words, which the activity pill's switch uses too). What a valid setting is, and the defaults, are the core's (model-work-settings);
+ * prepares ahead (`PREPARE_AHEAD`'s words, which the activity pill's switch uses too). What a valid setting is, and the
+ * defaults, are the core's (model-work-settings);
  * reading it and hearing changes made elsewhere (the activity pill's switch) is `useWorkSettings`.
  * This is disabled until the device's settings are read, and a failed change keeps the old one and says why.
  */
@@ -22,7 +23,10 @@ export function WorkCard() {
     <Card title="Model work" help="These choices apply only on this device.">
       <SettingRow
         title="Model calls at once"
-        help="2 is light and frugal; 4 is recommended and balanced; 6 prepares more ahead but uses more memory and provider quota."
+        help={
+          "2 is light and frugal; 4 is recommended and balanced; 6 prepares more ahead but uses more " +
+          "memory and provider quota."
+        }
       >
         <select
           aria-label="Model calls at once"

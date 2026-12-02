@@ -30,6 +30,18 @@ import { Lucide } from "./Lucide";
 import { hueCss, SpaceTile } from "./SpaceTile";
 
 const COLUMNS = 11;
+const ICON_STEP_BY_KEY: Readonly<Record<string, number>> = {
+  ArrowRight: 1,
+  ArrowLeft: -1,
+  ArrowDown: COLUMNS,
+  ArrowUp: -COLUMNS,
+};
+const HUE_STEP_BY_KEY: Readonly<Record<string, number>> = {
+  ArrowRight: 10,
+  ArrowDown: 10,
+  ArrowLeft: -10,
+  ArrowUp: -10,
+};
 const CELL = 36;
 const VIEW = 300;
 
@@ -58,7 +70,8 @@ function IconGrid({
   const focusAfter = useRef(false);
   const at = Math.min(active, Math.max(0, icons.length - 1));
   const rows = Math.ceil(icons.length / COLUMNS);
-  // The scroll position as the browser holds it: a list that has become shorter pulls it back before the scroll event says so.
+  // The scroll position as the browser holds it: a list that has become shorter pulls it back before the scroll event
+  // says so.
   const seen = Math.min(top, Math.max(0, rows * CELL - VIEW));
   const first = Math.max(0, Math.floor(seen / CELL) - 2);
   const last = Math.min(rows, Math.ceil((seen + VIEW) / CELL) + 2);
@@ -81,9 +94,7 @@ function IconGrid({
   });
 
   const walk = (e: KeyboardEvent<HTMLElement>) => {
-    const by = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS } as Record<string, number>)[
-      e.key
-    ];
+    const by = ICON_STEP_BY_KEY[e.key];
     const to =
       e.key === "Home"
         ? 0
@@ -118,7 +129,8 @@ function IconGrid({
     >
       <div style={{ height: rows * CELL, position: "relative" }}>
         {drawn.map((index) => {
-          const i = icons[index]!;
+          const i = icons[index];
+          if (!i) return null;
           const on = i.id === chosen;
           return (
             <button
@@ -154,7 +166,10 @@ function IconGrid({
   );
 }
 
-/** `returnFocus` finds what takes the focus when the dialog closes: the menu that opened it is gone, so the tile or row of the Space does. */
+/**
+ * `returnFocus` finds what takes the focus when the dialog closes: the menu that opened it is gone, so the tile or row
+ * of the Space does.
+ */
 export function StyleDialog({
   space,
   onClose,
@@ -195,10 +210,13 @@ function Chooser({ space }: { space: SpaceId }) {
   const style = styleOf(entry);
   const colour = hueCss(style.hue);
   const choose = (degrees: number) => void ws.spaces.setStyle(space, { colour: colourOfHue(degrees) });
-  // The ring is one radio group and one tab stop: the chosen hue. The arrows go round it moving the focus (a choice is written to the record, so one is made with Space or Enter, not by passing over a hue); Home and End go to the top and the last.
+  // The ring is one radio group and one tab stop: the chosen hue. The arrows go round it moving the focus (a choice is
+  // written to the record, so one is made with Space or Enter, not by passing over a hue); Home and End go to the top
+  // and the last.
   const onRing = (e: KeyboardEvent<HTMLElement>) => {
-    const by = ({ ArrowRight: 10, ArrowDown: 10, ArrowLeft: -10, ArrowUp: -10 } as Record<string, number>)[e.key];
-    const at = Number((document.activeElement as HTMLElement | null)?.dataset["hueChoice"] ?? style.hue);
+    const by = HUE_STEP_BY_KEY[e.key];
+    const active = document.activeElement;
+    const at = Number((active instanceof HTMLElement ? active.dataset["hueChoice"] : undefined) ?? style.hue);
     const next = e.key === "Home" ? 0 : e.key === "End" ? 350 : by === undefined ? null : (at + by + 360) % 360;
     if (next === null) return;
     e.preventDefault();

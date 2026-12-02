@@ -71,7 +71,10 @@ export function Recall({ step, rules }: { step: StepOf<"recall">; rules: IdeaSes
   );
 }
 
-/** The lesson's completion card. The result and next idea are information; Continue/Done is primary, practice is secondary, and review/back are quiet ways away. */
+/**
+ * The lesson's completion card. The result and next idea are information; Continue/Done is primary, practice is
+ * secondary, and review/back are quiet ways away.
+ */
 export function End({
   step,
   session,

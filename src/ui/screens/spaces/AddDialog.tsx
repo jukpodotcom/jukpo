@@ -38,13 +38,22 @@ export function AddDialog({
   subtitle: string;
   limits: { readonly name: number; readonly line: number };
   cancel: string;
-  /** Where the focus goes when it closes with nothing added (what opened it: a button, or the menu an item of which did). */
+  /**
+   * Where the focus goes when it closes with nothing added (what opened it: a button, or the menu an item of which
+   * did).
+   */
   returnTo: RefObject<HTMLElement | null>;
-  /** Puts the focus on what was added (or on its draft), once the dialog has let go of it: while it is open the dialog keeps the focus. */
+  /**
+   * Puts the focus on what was added (or on its draft), once the dialog has let go of it: while it is open the dialog
+   * keeps the focus.
+   */
   afterAdd?(): void;
   /** Adds it: answers why not (shown, and the dialog stays) or null (it was added, and the dialog closes). */
   onAdd(name: string, line: string): Promise<string | null> | string | null;
-  /** `added`: the dialog closes because something was added, so the page puts the focus on it instead of on what opened this. */
+  /**
+   * `added`: the dialog closes because something was added, so the page puts the focus on it instead of on what opened
+   * this.
+   */
   onClose(added: boolean): void;
 }) {
   const [added, setAdded] = useState(false);
@@ -57,7 +66,8 @@ export function AddDialog({
       done={null}
       top={96}
       className="w-[460px] max-w-[calc(100vw-2rem)]"
-      // Nothing added: back to what opened it. Something added: `afterAdd` puts the focus on it, and the dialog leaves it there.
+      // Nothing added: back to what opened it. Something added: `afterAdd` puts the focus on it, and the dialog leaves
+      // it there.
       returnFocus={() => {
         if (!added) return returnTo.current;
         setAdded(false);

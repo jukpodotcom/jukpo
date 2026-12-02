@@ -36,7 +36,10 @@ export function offerSentence(view: View, offer: Offer): string {
         : `You keep getting parts of “${title}” partly right. It may be two ideas.`;
     }
     case "mergeIdea":
-      return `“${ideaTitle(view, offer.idea)}” is one key point you know well. It could join “${ideaTitle(view, offer.into)}”.`;
+      return (
+        `“${ideaTitle(view, offer.idea)}” is one key point you know well. ` +
+        `It could join “${ideaTitle(view, offer.into)}”.`
+      );
   }
 }
 

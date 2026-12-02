@@ -42,6 +42,7 @@ import {
   placeOf,
   plural,
 } from "../../../core";
+import { isIdOf } from "../../ids";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Marks";
 import { cx } from "../../components/cx";
@@ -92,7 +93,7 @@ export function NotePane({
   const idea = place?.idea;
   const areaTitle = place?.areaTitle ?? null;
   const due = card
-    ? dueCover(card, card.kind === "idea" && readLately(space.id, card.key as never))
+    ? dueCover(card, card.kind === "idea" && isIdOf("i", card.key) && readLately(space.id, card.key))
     : idea
       ? isDue(space, idea.id, readLately)
       : false;
@@ -102,8 +103,10 @@ export function NotePane({
   const now = useNow(true, 60_000);
   const title = noteTitle(view, note, space.state);
 
-  // Which note the notebook shows: the learner's choice counts as read, and gets the cursor (NoteView), unless it is covered;
-  // the page's does not until touched, even if the panel had the learner on that note (this page is a view of its own: `anew`).
+  // Which note the notebook shows: the learner's choice counts as read, and gets the cursor (NoteView), unless it is
+  // covered;
+  // the page's does not until touched, even if the panel had the learner on that note (this page is a view of its own:
+  // `anew`).
   // Choosing the note the page had picked (its row) is choosing it, as for any other.
   useEffect(() => {
     if (chosen && !due) notebook.show(note);
@@ -112,7 +115,8 @@ export function NotePane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notebook, note, chosen]);
 
-  // On screen (after the notebook is told which note: the one shown before must not count). Shown by the learner's choice
+  // On screen (after the notebook is told which note: the one shown before must not count). Shown by the learner's
+  // choice
   // while it is on screen: the next note covers again, as the panel's next question does.
   const { covered, show } = useShownNote(notebook, due ? note : null);
 
@@ -354,7 +358,8 @@ export function NotePane({
                 {ALL_NOTES.startRecall}
               </Button>
             )}
-            {/* The learner chose it: it counts as read (the panel's Show notes), and stays shown while it is on screen. */}
+            {/* The learner chose it: it counts as read (the panel's Show notes), and stays shown while
+               it is on screen. */}
             <Button onClick={show}>{ALL_NOTES.showNotes}</Button>
           </NoteCover>
         )}
@@ -364,7 +369,8 @@ export function NotePane({
 }
 
 /**
- * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the whole page).
+ * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the
+ * whole page).
  * Covered (a due idea's), its words are not read out anywhere, Quote's name included.
  */
 function Passage({
@@ -468,7 +474,12 @@ function SpaceKept({
               <span className="font-medium">{g.title}</span>
               {g.area && <span className="text-tiny text-faint">{g.area}</span>}
               {g.due && (
-                <span className="inline-flex h-4.5 items-center rounded-chip bg-hover px-1.5 text-tiny font-medium text-soft">
+                <span
+                  className={cx(
+                    "inline-flex h-4.5 items-center rounded-chip bg-hover px-1.5 text-tiny",
+                    "font-medium text-soft",
+                  )}
+                >
                   {ALL_NOTES.dueChip}
                 </span>
               )}
