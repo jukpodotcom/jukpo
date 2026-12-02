@@ -23,7 +23,7 @@ export const menuPort = window.jukpo.menu;
  */
 export const modelSettings: Pick<
   Port["models"],
-  "providers" | "setProvider" | "signIn" | "setTier" | "showThinking" | "setShowThinking"
+  "providers" | "checkProviders" | "setProvider" | "signIn" | "setTier" | "showThinking" | "setShowThinking"
 > = window.jukpo.models;
 
 /**

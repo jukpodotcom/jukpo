@@ -38,7 +38,7 @@ describe.skipIf(!mode)("live", () => {
       limits: { check: 90_000, reply: 120_000 },
     });
     try {
-      const list: ProviderStatus[] = await models.providers(true);
+      const list: ProviderStatus[] = await models.checkProviders();
       for (const p of list)
         console.log(
           `LIVE ${p.id}: ${p.state}${p.account ? ` (${p.account})` : ""}` +
