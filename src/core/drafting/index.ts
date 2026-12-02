@@ -1,33 +1,17 @@
 /**
- * Drafting: asking a model for the first shape of a Space, an area's ideas, an idea the learner names and
- * the bridges between ideas, and getting typed drafts back.
+ * Drafting: asking a model for the first shape of a Space, an area's ideas, an idea the learner names, splits and the
+ * bridges between ideas, and getting typed drafts back. The one place that knows what the model is asked and how it
+ * must answer; the UI and the workspace see only `Drafting`, the drafts and `ModelError`.
  *
- * This directory is the one place that knows what the model is asked and how
- * it must answer: every prompt, every reply's schema, the preview of a reply
- * still streaming, and the checks a finished reply passes. Drafting by
- * idea kind can replace it without touching the
- * UI or the workspace, which see only `Drafting`, the drafts, and `ModelError`.
+ * Hides tiers and that a reply is never trusted: `result` resolves with a validated draft or rejects with a
+ * `ModelError` (`INVALID` with a sentence for the learner, or the provider's own code). Nothing here writes the record.
  *
- * Hides: tiers (Standard drafts a Space, an area and an added idea; Fast judges bridges),
- * and that a reply is never trusted: `result` resolves
- * with a validated draft or rejects with a `ModelError` (code `INVALID` and a
- * sentence for the learner when the reply was not what was asked for, the
- * provider's own code otherwise). Nothing here writes the record; that is
- * `../spaces/spaces.ts`, after `result` has resolved.
+ * Callers may rely on: `stop()` is safe at any moment and ends the reply with `STOPPED`; `onPartial` is called only
+ * when the reply grew, and never after `result` has settled.
  *
- * What a caller may rely on: `stop()` is safe at any moment, and ends the
- * reply with `STOPPED`; `onPartial` is called with what the reply has said so
- * far, only when it grew, and never after `result` has settled.
- *
- * Design it twice
- * ---------------
- * Chosen: one function per draft (nine), each returning `{ result, stop }`, with
- * a typed preview callback for a draft shown as it comes, because the drafts
- * differ in input and output and share only streaming and failure
- * (`models/streamed.ts`). Rejected: one generic `draft(kind, input)`
- * with a registry of kinds. It would be one entry point to learn, but its
- * types would be a union the caller must narrow, and drafting by idea kind (new
- * kinds of idea) would still edit every registered kind.
+ * Design it twice: one function per draft, each returning `{ result, stop }`, because the drafts differ in input and
+ * output and share only streaming and failure (`models/streamed.ts`). Rejected: one generic `draft(kind, input)` over a
+ * registry of kinds, whose types would be a union every caller must narrow.
  */
 import { ModelError, NEAR, Refusal, onThoughts, type Asking, type Work } from "../models/models";
 import { streamed, type StreamedOptions } from "../models/streamed";
@@ -105,12 +89,12 @@ export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "./spli
 export { OVERVIEW_MARKER } from "./overview";
 export { AREA_NAMED, REDRAFT_MARKER } from "./ideas";
 
-/** A draft under way. */
 interface Drafted<T> {
   readonly result: Promise<T>;
   stop(): void;
 }
 
+/** `onThinking` hears what the model has thought so far, if the learner allows it (see `onThoughts`). */
 export interface Drafting {
   /** A title and areas for what the learner wants to learn (Standard tier). */
   space(
@@ -118,64 +102,36 @@ export interface Drafting {
     onPartial: (draft: SpacePreview) => void,
     onThinking?: (thoughts: string) => void,
   ): Drafted<SpaceDraft>;
-  /**
-   * The same request when the line may be too broad: the reply is a plan, or (only if `asking.mayAsk`) a question with
-   * 2 to 4 focused Spaces to start with. `asking.from` is the line a picked part came from.
-   */
+  /** As `space`, but a line that may be too broad can get a question of 2 to 4 focused Spaces (if `asking.mayAsk`). */
   spaceOrAsk(
     goal: string,
     asking: SpaceAsking,
     onPartial: (draft: SpacePreview) => void,
     onThinking?: (thoughts: string) => void,
   ): Drafted<SpaceReply>;
-  /**
-   * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the
-   * size test are redrafted once, in a second call; what is still refused is dropped. For an area the learner named
-   * (`named`), the draft also carries its name tidied, if the reply fixed it.
-   */
+  /** The ideas of one area (Standard tier). Ideas refused by the size test are redrafted once, then dropped. */
   ideas(
     input: IdeasInput,
     onPartial: (ideas: readonly IdeaDraft[]) => void,
     onThinking?: (thoughts: string) => void,
   ): Drafted<IdeasDraft>;
-  /**
-   * One idea the learner named, in an area (Standard tier): its key points and the rest, drafted within the Space and
-   * the area. The title is the learner's, or their name with its spelling, capitals and spacing fixed (`tidy.ts`). A
-   * draft the size test refuses is asked for once more with the reasons; refused again, it fails with `INVALID` and a
-   * sentence for the learner.
-   */
+  /** One idea the learner named (Standard tier). Refused twice by the size test, it fails with `INVALID`. */
   idea(
     input: IdeaInput,
     onPartial: (idea: IdeaDraft) => void,
     onThinking?: (thoughts: string) => void,
   ): Drafted<IdeaDraft>;
-  /**
-   * (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see
-   * `onThoughts`.)
-   */
-  /**
-   * The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading
-   * (Standard tier), as `work` (none: asked for, as part of making the Space).
-   */
+  /** The Space's big picture, with the model that wrote it (Standard tier). Without `work`, it is asked for. */
   overview(input: OverviewInput, work?: Work): Drafted<OverviewDraft & { readonly by: ModelRef }>;
-  /**
-   * How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each
-   * exactly once, shown before the learner says yes.
-   */
+  /** A plan placing each key point, idea or area exactly once (Standard tier), shown before the learner says yes. */
   splitIdea(input: IdeaSplitInput): Drafted<IdeaSplitPlan>;
   splitArea(input: AreaSplitInput): Drafted<AreaSplitPlan>;
   splitSpace(input: SpaceSplitInput): Drafted<SpaceSplitPlan>;
-  /**
-   * The bridges the model chooses among the shortlisted pairs (Fast tier), as `work` (prepared ahead, in the Space on
-   * screen, if none is given). Asks nothing, and costs nothing, for no pairs.
-   */
+  /** The bridges the model chooses among the shortlisted pairs (Fast tier). Asks nothing for no pairs. */
   bridges(pairs: readonly Candidate[], work?: Work): Drafted<BridgeDraft[]>;
 }
 
-/**
- * A Space's request offers icons from the catalogue: it is asked for once the shortlist is in hand, and a stop before
- * then asks nothing.
- */
+/** A Space's request offers catalogue icons, so it waits for the shortlist; an earlier stop asks nothing. */
 function withIcons<T>(start: (icons: IconShortlist) => Drafted<T>): Drafted<T> {
   let stopped = false;
   let current: Drafted<T> | null = null;
@@ -194,7 +150,6 @@ function withIcons<T>(start: (icons: IconShortlist) => Drafted<T>): Drafted<T> {
 }
 
 export function createDrafting(models: Asking): Drafting {
-  /** A draft: the value of one streamed reply, read by the task's checks. */
   const draft = <T, P = never>(
     task: TaskId,
     request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] },
@@ -203,7 +158,6 @@ export function createDrafting(models: Asking): Drafting {
     const reply = streamed(models, task, request, options);
     return { result: reply.result.then(({ value }) => value), stop: reply.stop };
   };
-  /** The model's thinking, for a caller that listens to it. */
   const thinking = (onThinking: ((thoughts: string) => void) | undefined) =>
     onThinking ? { onStatus: onThoughts(onThinking) } : {};
 
@@ -238,8 +192,7 @@ export function createDrafting(models: Asking): Drafting {
         });
         current = first;
         const screened = await first.result;
-        // One redraft for the ideas the size test (or a title the Space has) refused. If it fails the refused ideas are
-        // simply dropped, but a stop is the learner's and ends it all.
+        // One redraft for refused ideas. If it fails they are dropped, but a stop ends it all.
         const refused = refusedOf(screened);
         let replacements: Replacements = [];
         if (refused.length > 0) {
@@ -264,9 +217,8 @@ export function createDrafting(models: Asking): Drafting {
     idea(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;
-      // The second ask is the last: a draft it brings that the size test refuses is no draft, and the caller gets
-      // INVALID with why
-      // (the model work feed still shows the call answered: the refusal is the task's, not the call's).
+      // The second ask is the last: a draft it brings that the size test refuses is INVALID. The model work feed still
+      // shows the call answered, since the refusal is the task's, not the call's.
       const ask = (refused: readonly string[]) => {
         const read = (t: string) => {
           const got = screenIdea(t, input);
@@ -286,7 +238,6 @@ export function createDrafting(models: Asking): Drafting {
       const result = (async () => {
         const first = await ask([]);
         if ("draft" in first) return first.draft;
-        // The one second ask, as an area's redraft: the reasons go back as data.
         if (stopped) throw new ModelError("STOPPED", "Stopped.");
         const second = await ask(first.refused);
         if ("draft" in second) return second.draft;
@@ -294,7 +245,7 @@ export function createDrafting(models: Asking): Drafting {
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
-    // The learner's work, not automatic: the big picture is part of making the Space (`spaces.ts`).
+    // Part of making the Space, so the learner's work unless a caller says otherwise.
     overview: (input, work) =>
       draft(OVERVIEW_TASK, overviewRequest(input), {
         about: { name: input.space },
@@ -326,7 +277,7 @@ export function createDrafting(models: Asking): Drafting {
   };
 }
 
-/** Drafting's rows of the task table, in Settings' order (the core's entry assembles the table). */
+/** In Settings' order. */
 export const DRAFTING_ROWS: readonly TaskInfo[] = [
   ...SPACE_ROWS,
   ...IDEAS_ROWS,

@@ -1,18 +1,14 @@
 /**
- * Drafting one idea the learner named: the learner gives an idea's name (and, if they like, a line on what it
- * is) in an area, and the model drafts the rest of it, within the Space's goal and that area: its kind, what
- * holding it lets the learner do, a sample question, its key points and which ideas it builds on.
+ * Drafting one idea the learner named: the model drafts the rest of it (kind, what it lets the learner do, a sample
+ * question, key points, what it builds on) within the Space's goal and the area.
  *
- * Hides: the prompt, the reply's shape (`{"idea": {"name", "kind", "afterThis", "sampleQuestion", "keyPoints",
- * "buildsOn"}}`), the preview of a reply still being written, and that the reply is judged by the same size
- * test as an area's ideas (`reasonsFor` in `ideas.ts`, one place). A reply the size test refuses is asked
- * for once more, with the reasons; the caller (`index.ts`) does that, as it does an area's redraft.
+ * Hides the prompt, the reply's shape, the preview of a reply still being written, and that the reply is judged by the
+ * same size test as an area's ideas (`reasonsFor`, ideas.ts). A reply that fails it is asked for once more, with the
+ * reasons, by the caller (`index.ts`).
  *
- * What a caller may rely on: the draft's title is the learner's name as given (cleaned to one line), or that name with
- * its spelling, capitals and spacing fixed by the reply's "name" (`tidied` in `tidy.ts` decides; anything more than a
- * tidy is ignored): a learner's own idea is never renamed. Its `buildsOn` names only ideas the Space already has (the
- * learner's idea is one idea, so nothing in the reply but those can be built on). The learner's words are data
- * in the user message, never instructions.
+ * Callers may rely on: the draft's title is the learner's name (one line), or that name tidied (`tidied`, tidy.ts), so
+ * a learner's idea is never renamed; `buildsOn` names only ideas the Space already has; the learner's words reach the
+ * model as data, never instructions.
  */
 import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
@@ -28,23 +24,19 @@ declare module "../models/tasks" {
     [IDEA_TASK]: true;
   }
 }
-/** Words only this prompt has: what a fake model matches on. */
+/** Words only this prompt has, for a fake model to match on. */
 export const IDEA_MARKER = "The learner named this idea themselves.";
-/** The longest name and line the learner may give (the same as a drafted idea's title and statement). */
 export const MAX_IDEA_NAME = 100;
 export const MAX_IDEA_LINE = 300;
 
-/** What the request needs: the Space, the area the idea goes in, and the learner's words. */
 export interface IdeaInput {
   readonly space: string;
   readonly area: { readonly title: string; readonly afterThis: string };
-  /** The area's ideas already there, so the new one does not repeat them. */
   readonly siblings: readonly string[];
-  /** Titles of every idea the Space has, the only ones the new idea may build on. */
+  /** Every idea the Space has: the only ones the new idea may build on. */
   readonly known: readonly string[];
-  /** The learner's name for the idea. */
   readonly title: string;
-  /** The learner's line on what it is; "" when they gave none. */
+  /** "" when they gave none. */
   readonly about: string;
 }
 
@@ -94,7 +86,7 @@ export const IDEA_ROWS: readonly TaskInfo[] = [
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };
 
-/** The request; `refused` are the reasons code gave for the first draft, when this is the one second ask. */
+/** `refused` are the reasons code gave for the first draft, when this is the second ask. */
 export function ideaRequest(input: IdeaInput, refused: readonly string[] = []): Request {
   const j = (text: string) => JSON.stringify(text);
   const siblings =
@@ -127,10 +119,7 @@ export function previewIdea(text: string, title: string): IdeaDraft {
   };
 }
 
-/**
- * The finished reply read and judged: the draft, or the reasons the size test refuses it, or (a `Refusal`) why it is
- * not a reply at all.
- */
+/** The draft, or the reasons the size test refuses it, or (a `Refusal`) why the reply is not one at all. */
 export function screenIdea(
   text: string,
   input: Pick<IdeaInput, "title" | "known">,
@@ -160,9 +149,7 @@ export function screenIdea(
   };
 }
 
-/** The learner's name as kept: one line, trimmed, at most the limit. */
 const cleanName = (title: string): string => line(title, MAX_IDEA_NAME);
 
-/** What the learner reads when the second draft is refused too. */
 export const tooBig = (title: string): string =>
   `The model could not draft “${cleanName(title)}” as one small idea. A narrower name may help.`;

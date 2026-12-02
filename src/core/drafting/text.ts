@@ -1,24 +1,21 @@
 /**
- * Small helpers every draft shares: how a model's string is cleaned, and how a
- * list is read from a value that may not be one. Kept apart so each draft's
- * file is about its own shape.
+ * How a model's string is cleaned and a list read from a value that may not be one, shared by every draft.
  *
- * What a caller may rely on: nothing here throws, and a cleaned string is
- * trimmed, on one line where asked, and never longer than the limit.
+ * Callers may rely on: nothing here throws, and a cleaned string is trimmed, on one line where asked, and never
+ * longer than the limit.
  */
 import { isObject } from "../record/schema";
 
-/** A string cleaned for a title: one line, trimmed, at most `max` characters; "" for anything that is not a string. */
+/** One line, trimmed, at most `max` characters; "" for anything that is not a string. */
 export function line(value: unknown, max: number): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 
-/** A string cleaned for a sentence or two: trimmed, at most `max` characters. */
 export function sentence(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-/** The items of `value` if it is a list of objects (anything else is nothing, and a lone object is a list of one). */
+/** The objects in `value`: anything else is nothing, and a lone object is a list of one. */
 export function objects(value: unknown): Record<string, unknown>[] {
   const list = Array.isArray(value) ? value : value && typeof value === "object" ? [value] : [];
   return list.filter(
@@ -26,7 +23,7 @@ export function objects(value: unknown): Record<string, unknown>[] {
   );
 }
 
-/** The strings of `value` if it is a list (a lone string is a list of one), cleaned, without blanks or repeats. */
+/** The strings in `value` (a lone string is a list of one), cleaned, without blanks or repeats. */
 export function strings(value: unknown, max: number, limit: number): string[] {
   const list = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
   const out: string[] = [];
@@ -38,5 +35,4 @@ export function strings(value: unknown, max: number, limit: number): string[] {
   return out;
 }
 
-/** `value` as an object, or null. */
 export const asObject = (value: unknown): Record<string, unknown> | null => (isObject(value) ? value : null);

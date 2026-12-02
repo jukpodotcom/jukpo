@@ -1,34 +1,15 @@
 /**
- * Splits and merges: the offers a Space makes, the proposal the learner reads,
- * and what happens on yes. One store of work in progress that the workspace
- * holds and the UI draws, like `spaces.ts`.
+ * Splits and merges: the offers a Space makes, the proposal the learner reads, and what happens on yes. One store of
+ * work in progress that the workspace holds and the UI draws, like `spaces.ts`.
  *
- * Hides:
- * - that **the model proposes and the learner says yes**: `propose` drafts a
- *   plan (or, for a merge, works one out with no model) and only shows it;
- *   nothing is written until `accept`. A stopped, failed or refused plan writes
- *   nothing;
- * - that the plan names things by their place and this module turns it into ids;
- * - that the record's own `splitIdea`, `mergeIdeas`, `splitArea` and
- *   `splitSpace` move evidence, schedule and bank with the key points (and
- *   notes follow), so nothing here copies or recomputes any of it, and levels
- *   are recomputed by `learningOf` from the points each idea now has. The
- *   proposal says, from `size.ts`, what each level will be, and whether a merge
- *   lowers one, before the learner accepts;
- * - that what the learner wrote is kept: the first part of a split of an idea
- *   or area the learner made keeps their title and words, as the proposal showed
- *   them; renamed or reworded elsewhere since, the proposal is stale and nothing is written;
- * - that new ideas' lessons are regenerated, prepared ahead (`regenerate`,
- *   a seam: the old text stays readable, marked stale, until the new one
- *   arrives), and a new Space may be put in a folder named for the old one
- *   (`folder`, the window's own business);
- * - which offers were dismissed: `offers.json` in the device folder, for 30 days.
+ * Hides that the model proposes and the learner says yes (nothing is written until `accept`), that the plan names
+ * things by place and this module turns it into ids, that the record moves evidence, schedule and bank with the key
+ * points (so nothing here copies them), that the first part of a split of the learner's own idea or area keeps their
+ * words (a proposal gone stale writes nothing), and which offers were dismissed (`offers.json`, 30 days).
  *
- * What a caller may rely on: no method throws; a failure is in the state and
- * the record is as it was; one proposal at a time; `accept` of a proposal that
- * is not ready does nothing, and nor do `cancel` and `propose` while a yes is
- * being written: the write cannot be stopped, so its proposal stays until it
- * says how it went.
+ * Callers may rely on: no method throws; a failure is in the state and the record is as it was; there is one proposal
+ * at a time; `accept` of a proposal that is not ready does nothing, and nor do `cancel` and `propose` while a yes is
+ * being written, since that write cannot be stopped.
  */
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Drafting } from "../drafting";
@@ -60,9 +41,8 @@ const DISMISSED = DEVICE_FILES.offers;
 /** One part of a proposal, in words the learner reads. */
 interface ProposalPart {
   readonly title: string;
-  /** The key points, ideas or areas that go into it, as the learner knows them. */
   readonly items: readonly string[];
-  /** The level an idea part will show at once; null for areas and Spaces. */
+  /** Null for areas and Spaces. */
   readonly level: Level | null;
 }
 
@@ -70,10 +50,9 @@ interface Proposal {
   readonly space: SpaceId;
   readonly offer: Proposable;
   readonly phase: "drafting" | "ready" | "writing" | "failed";
-  /** What is being divided or joined: the idea's, area's or Space's title. */
   readonly subject: string;
   readonly parts: readonly ProposalPart[];
-  /** A merge: the idea it joins, and whether its level goes down (said before the learner accepts). */
+  /** For a merge: the idea it joins, and whether its level goes down. */
   readonly merge: {
     readonly into: string;
     readonly before: Level;
@@ -85,27 +64,20 @@ interface Proposal {
 
 export interface SplitsState {
   readonly proposal: Proposal | null;
-  /** Something to tell once: a split that was written, or one that could not be. */
   readonly notice: string | null;
 }
 
 export interface SplitsApi {
   state(): SplitsState;
   subscribe(listener: () => void): () => void;
-  /** Reads `offers.json`; before it, nothing is dismissed. */
   load(): Promise<void>;
-  /** The offers a Space stands at now (dismissed ones left out). */
   offers(state: SpaceState): Offer[];
-  /** Shows the plan for an offer: drafts it (a split) or works it out (a merge). Nothing is written. */
+  /** Shows the plan for an offer. Nothing is written. */
   propose(space: SpaceId, offer: Proposable): Promise<void>;
-  /** The learner says yes. `folder`: for a Space split, put the new Spaces in a folder named for the old one. */
+  /** `folder`: for a Space split, put the new Spaces in a folder named for the old one. */
   accept(options?: { folder?: boolean }): Promise<void>;
-  /**
-   * Ends the draft or closes the proposal; nothing is written. While a yes is being written it does nothing (see
-   * above).
-   */
+  /** Ends the draft or closes the proposal. Does nothing while a yes is being written. */
   cancel(): void;
-  /** Not now: the offer is not made again for 30 days. */
   dismiss(offer: Offer): Promise<void>;
   dismissNotice(): void;
 }
@@ -116,31 +88,21 @@ interface SplitsDeps {
   device: DeviceFiles;
   now(): number;
   utcOffset(at: number): number;
-  /** The record changed: read it again. */
   changed(): Promise<void>;
-  /**
-   * New ideas (or an idea that took points) whose lesson should be written again, prepared ahead; the saved text stays
-   * readable and stale until then. Asked for after the change is written, never waited on. Not wired until lessons
-   * exist.
-   */
+  /** Ideas whose lesson should be written again; the saved text stays readable, marked stale. Never waited on. */
   regenerate?(space: SpaceId, ideas: readonly IdeaId[]): void;
-  /** A new folder named `name` holding these Spaces, after the old Space's place. */
   folder?(name: string, spaces: readonly SpaceId[]): void;
 }
 
 const STALE = "This changed on another device. Ask again?";
 
 const GONE = "That is no longer there, or can no longer be changed, so nothing was changed.";
-/** The record's refusals, in the learner's words. */
 const REFUSED: Refusals = { stale: STALE, "not-found": GONE, "read-only": GONE };
 
-/**
- * Whether a Space can be offered "Split this Space": it has more than one area the learner can see as a part (Unsorted
- * is not one).
- */
+/** Whether a Space can be offered "Split this Space": it has more than one real area (Unsorted is not one). */
 export const canSplitSpace = (state: SpaceState): boolean => state.areas.filter(isRealArea).length > 1;
 
-/** The entry at `at`; the plans this reads were checked against their lists, so a miss is a bug, not a case. */
+/** Plans were checked against their lists, so a miss is a bug, not a case. */
 function entryAt<T>(list: readonly T[], at: number): T {
   const entry = list[at];
   if (entry === undefined) throw new Error(`No entry ${at} among ${list.length}.`);
@@ -151,17 +113,12 @@ const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n)
 
 const isRealArea = (area: AreaView): area is AreaView & { readonly id: AreaId } => area.id !== UNSORTED;
 
-/**
- * What `accept` writes, worked out when the proposal was made: names and ids only. It writes the change, and resolves
- * with what only adds to it (`commit`'s follow: a sentence for the learner on what it could not do, or null), which
- * can fail without undoing the change.
- */
+/** What `accept` writes, worked out when the proposal was made. Resolves with `commit`'s `follow`, which may fail. */
 type Writer = (options: { folder?: boolean }) => Promise<() => Promise<string | null>>;
 
 const LINKS_LOST = "The order the new ideas build on one another could not be saved.";
 const STYLE_LOST = "The colour and icon could not be copied to the new Spaces.";
 const DONE = "Done. Nothing you answered was lost.";
-/** A change with nothing added to it. */
 const NOTHING_MORE = async (): Promise<null> => null;
 
 export function createSplits(deps: SplitsDeps): SplitsApi {
@@ -169,7 +126,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
   let dismissed: Dismissed = {};
   let stop: (() => void) | null = null;
   let writer: Writer | null = null;
-  /** The generation of the proposal: a reply that comes after it was cancelled is ignored. */
+  /** A reply that comes after the proposal was cancelled is ignored. */
   let epoch = 0;
   const listeners = new Set<() => void>();
   const set = (change: Partial<SplitsState>) => {
@@ -222,7 +179,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         if (!live()) return;
         const groups: KeyPointId[][] = plan.parts.map((p) => pickAt(idea.keyPoints, p.points).map((k) => k.id));
         const levels = splitLevels(idea, groups, r, now);
-        // The idea's own words are the learner's if they wrote it: the first part keeps them.
+        // The first part keeps the words of an idea the learner wrote.
         const mine1 = idea.by === "learner";
         const named = plan.parts.map((p, i) => ({ ...p, title: i === 0 && mine1 ? idea.title : p.title }));
         const parts: ProposalPart[] = named.map((p, i) => ({
@@ -244,9 +201,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
               ...(mine1 ? { keeps: { [idea.id]: { title: idea.title, afterThis: idea.afterThis } } } : {}),
             },
           );
-          // Each part builds on the one before it (the order the points are best learned in). If a link cannot be
-          // written the split stands (undoing it is not possible), and the learner is told rather than shown a finished
-          // split.
+          // Each part builds on the one before it. A link that cannot be written leaves the split standing, and the
+          // learner is told.
           return async () => {
             let linksLost = false;
             for (const [i, id] of ids.entries()) {
@@ -335,7 +291,6 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         return;
       }
 
-      // splitSpace
       const areas = current.areas.filter(isRealArea);
       opening = base(space, offer, current.title);
       set({ proposal: opening });
@@ -352,7 +307,6 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
           plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id) })),
           { expect: areas.map((a) => a.id) },
         );
-        // The new Spaces take the old one's colour and icon.
         return async () => {
           let styleLost = false;
           for (const id of made) {
@@ -396,7 +350,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       return () => void listeners.delete(listener);
     },
     async load() {
-      // A file that cannot be read is no dismissals: offers are made again, which costs nothing.
+      // An unreadable file means no dismissals: offers are made again, which costs nothing.
       dismissed = parseDismissed(await deps.device.readText(DISMISSED).catch(() => null));
     },
     offers(space) {
@@ -411,8 +365,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const write = writer;
       if (!p || p.phase !== "ready" || !write) return;
       set({ proposal: { ...p, phase: "writing" } });
-      // Once written, what fails after it is said beside "Done", never as a failed split to try again (that would split
-      // twice).
+      // What fails after the write is said beside "Done", never as a failed split to try again (it would split twice).
       const saved = await commit(() => write(options), deps.changed, { words: REFUSED, follow: (more) => more() });
       if ("refused" in saved) return set({ proposal: { ...p, phase: "failed", error: saved.refused } });
       writer = null;
@@ -430,7 +383,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const r = rules();
       if (!r) return;
       dismissed = dismiss(dismissed, offer, deps.now(), r);
-      // Remembering is a courtesy: a device that cannot write offers.json asks again next time.
+      // A device that cannot write offers.json just asks again next time.
       await deps.device.writeText(DISMISSED, serializeDismissed(dismissed)).catch(() => undefined);
       await deps.changed();
     },
