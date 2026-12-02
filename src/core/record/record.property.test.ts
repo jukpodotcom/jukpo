@@ -256,7 +256,7 @@ async function run(sim: Simulation, op: Op, step: number) {
         break;
       case 18:
         if (idea && idea.keyPoints.length > 0)
-          await space.outline.splitIdea(idea.id, [
+          await space.outline.reshape.splitIdea(idea.id, [
             { title: `${text}a`, keyPoints: idea.keyPoints.slice(0, 1).map((k) => k.id) },
             { title: `${text}b`, keyPoints: idea.keyPoints.slice(1).map((k) => k.id) },
           ]);
@@ -265,13 +265,13 @@ async function run(sim: Simulation, op: Op, step: number) {
         if (ideas.length >= 2) {
           const into = pick(ideas, op.c)!;
           const from = ideas.find((i) => i.id !== into.id)!;
-          await space.outline.mergeIdeas([from.id], into.id);
+          await space.outline.reshape.mergeIdeas([from.id], into.id);
         }
         break;
       case 20: {
         const a1 = area && state.areas.find((a) => a.id === area);
         if (a1 && a1.ideas.length > 0)
-          await space.outline.splitArea(a1.id as AreaId, [
+          await space.outline.reshape.splitArea(a1.id as AreaId, [
             { title: `${text}a`, ideas: a1.ideas.slice(0, 1).map((i) => i.id) },
             { title: `${text}b`, ideas: a1.ideas.slice(1).map((i) => i.id) },
           ]);
@@ -279,7 +279,7 @@ async function run(sim: Simulation, op: Op, step: number) {
       }
       case 21:
         if (areas.length >= 2)
-          await space.outline.mergeAreas([areas[op.b % areas.length]!], areas[op.c % areas.length]!);
+          await space.outline.reshape.mergeAreas([areas[op.b % areas.length]!], areas[op.c % areas.length]!);
         break;
       case 22:
         if (keyPoint) await space.outline.addMustHave(keyPoint.id, text);

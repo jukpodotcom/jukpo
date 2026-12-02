@@ -81,10 +81,10 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
       const tidiedProblem = done.title !== title ? newIdeaProblem(before, done.title) : null;
       if (tidiedProblem) return (failed({ code: "RECORD", message: tidiedProblem }), null);
       show(job, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
-      // Only now does anything reach the record. `unique` re-checks the name inside the record's queue; once written,
+      // Only now does anything reach the record, which re-checks the name inside its queue; once written,
       // the idea is the learner's, whatever follows.
       const saved = await commit(
-        () => space.outline.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }),
+        () => space.outline.batch.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }]),
         deps.changed,
       );
       if ("refused" in saved) return (failed(saved.refused), null);

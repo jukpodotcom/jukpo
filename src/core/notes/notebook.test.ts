@@ -260,7 +260,7 @@ describe("a Space's notebook", () => {
     await t.nb.add(t.a);
     t.nb.edit(t.a, "# Dichotomy\n\nsource words");
     await t.nb.save(t.a);
-    const [one] = (await t.space.outline.splitIdea(t.a, [{ title: "Split one", keyPoints: [] }])) ?? [];
+    const [one] = (await t.space.outline.reshape.splitIdea(t.a, [{ title: "Split one", keyPoints: [] }])) ?? [];
     // On a device that has the split but not the copied file: only the source's file is there.
     t.port.record.put(t.path(t.a), "# Dichotomy\n\nsource words");
     await t.port.record.list("");

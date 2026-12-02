@@ -73,7 +73,7 @@ async function world(script: (request: CompleteRequest) => readonly string[] | E
     afterThis: "Explain light capture.",
     by: "model",
   });
-  await space.outline.addIdeas(light, [
+  await space.outline.batch.addIdeas(light, [
     {
       title: "Photosystem II",
       kind: "concept",
@@ -350,11 +350,11 @@ describe("adding an idea", () => {
         const ideas = (await areaOf(w, w.light)).ideas.map((i) => i.id);
         if (change === "remove") await w.space.outline.remove(w.light);
         else if (change === "split")
-          await w.space.outline.splitArea(w.light, [
+          await w.space.outline.reshape.splitArea(w.light, [
             { title: "A", ideas },
             { title: "B", ideas: [] },
           ]);
-        else await w.space.outline.mergeAreas([w.light], other);
+        else await w.space.outline.reshape.mergeAreas([w.light], other);
         go();
         expect(await going, change).toBeNull();
         expect(w.work.state().adding[w.light], change).toMatchObject({
@@ -601,8 +601,8 @@ describe("a name the Space comes to have while the learner's waits: the record's
     const keep = w.work.keepName(id);
     await Promise.all([
       keep,
-      w.space.outline
-        .addIdeas(w.light, [{ title: "Why leafs are grene", kind: "fact", keyPoints: [] }], { unique: true })
+      w.space.outline.batch
+        .addIdeas(w.light, [{ title: "Why leafs are grene", kind: "fact", keyPoints: [] }])
         .catch(() => null),
     ]);
     expect(

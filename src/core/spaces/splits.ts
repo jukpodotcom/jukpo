@@ -188,7 +188,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
           level: entryAt(levels, i),
         }));
         writer = async () => {
-          const ids = await handle.outline.splitIdea(
+          const ids = await handle.outline.reshape.splitIdea(
             idea.id,
             named.map((p, i) => ({
               title: p.title,
@@ -225,7 +225,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const level = mergeLevels(small, into, r, now);
         opening = base(space, offer, small.title);
         writer = async () => {
-          await handle.outline.mergeIdeas([small.id], into.id, {
+          await handle.outline.reshape.mergeIdeas([small.id], into.id, {
             expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) },
           });
           return async () => (deps.regenerate?.(space, [into.id]), null);
@@ -263,7 +263,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const mine1 = area.by === "learner";
         const named = plan.parts.map((p, i) => ({ ...p, title: i === 0 && mine1 ? area.title : p.title }));
         writer = async () => {
-          await handle.outline.splitArea(
+          await handle.outline.reshape.splitArea(
             offer.area,
             named.map((p, i) => ({
               title: p.title,

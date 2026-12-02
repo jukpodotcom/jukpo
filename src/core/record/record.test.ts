@@ -170,7 +170,7 @@ describe("a Space is a log of events and its state is their replay", () => {
       let text = "";
       const appendWhole = whole.port.record.appendText.bind(whole.port.record);
       whole.port.record.appendText = async (path, t) => ((text = t), appendWhole(path, t));
-      await whole.record.space(whole.id).outline.addAreas(areas, { ifEmpty: true, contexts: ["work"] });
+      await whole.record.space(whole.id).outline.batch.fillSpace(areas, ["work"]);
       expect(text).not.toBe("");
       // Cut anywhere short of the line's end: a crash part-way, or a sync tool that has copied that much so far.
       for (let cut = 1; cut < text.trimEnd().length; cut++) {
@@ -180,14 +180,12 @@ describe("a Space is a log of events and its state is their replay", () => {
           await append(path, t.slice(0, cut));
           throw new Error(`EIO: appendText ${path}`);
         };
-        await expect(record.space(id).outline.addAreas(areas, { ifEmpty: true, contexts: ["work"] })).rejects.toThrow(
-          /EIO/,
-        );
+        await expect(record.space(id).outline.batch.fillSpace(areas, ["work"])).rejects.toThrow(/EIO/);
         port.record.appendText = append;
         const reopened = await openRecord(port);
         const torn = await reopened.space(id).state();
         expect({ cut, areas: torn.areas.length, contexts: torn.contexts }).toEqual({ cut, areas: 0, contexts: [] });
-        expect(await reopened.space(id).outline.addAreas(areas, { ifEmpty: true, contexts: ["work"] })).toHaveLength(2);
+        expect(await reopened.space(id).outline.batch.fillSpace(areas, ["work"])).toHaveLength(2);
         const retried = await (await openRecord(port)).space(id).state();
         expect({ cut, areas: retried.areas.map((a) => a.title), contexts: retried.contexts }).toEqual({
           cut,
@@ -362,12 +360,12 @@ describe("no record file is ever rewritten", () => {
       await space.teaching.setOverview("# Overview", model);
       const note = await space.notes.start({ idea });
       await space.notes.write({ idea }, `${note.text}more`, note);
-      const [a, b] = await space.outline.splitIdea(idea, [
+      const [a, b] = await space.outline.reshape.splitIdea(idea, [
         { title: "A", keyPoints: [kp] },
         { title: "B", keyPoints: [] },
       ]);
-      await space.outline.mergeIdeas([a!], b!);
-      await space.outline.mergeAreas([area], area);
+      await space.outline.reshape.mergeIdeas([a!], b!);
+      await space.outline.reshape.mergeAreas([area], area);
       await record.archiveSpace(id);
       await record.spaces();
       for (const call of port.record.calls) {
@@ -450,7 +448,7 @@ describe("two devices", () => {
       await sa.outline.addIdea(second!, { title: "j from a", kind: "fact" });
       sim.syncAll();
       const [j1, j2] = (await sa.state()).areas.find((x) => x.id === second)!.ideas.map((x) => x.id);
-      const parts = await sa.outline.splitIdea(j1!, [
+      const parts = await sa.outline.reshape.splitIdea(j1!, [
         { title: "p1", keyPoints: [] },
         { title: "p2", keyPoints: [] },
       ]);
@@ -528,7 +526,7 @@ describe("two devices", () => {
       sim.syncAll();
       const sb = (await b.open()).space(id);
       await sb.state();
-      const [first, second] = await space.outline.splitIdea(idea, [
+      const [first, second] = await space.outline.reshape.splitIdea(idea, [
         { title: "One", keyPoints: [kp] },
         { title: "Two", keyPoints: [] },
       ]);
@@ -874,7 +872,7 @@ describe("generated content", () => {
       cards: [{ text: "Up to us.", keyPoints: [kp] }],
       by: model,
     });
-    const [one, two] = await space.outline.splitIdea(idea, [
+    const [one, two] = await space.outline.reshape.splitIdea(idea, [
       { title: "One", keyPoints: [kp] },
       { title: "Two", keyPoints: [] },
     ]);
@@ -1032,7 +1030,7 @@ describe("notes", () => {
       const { id, space, idea, kp } = await oneSpace(record);
       const note = await space.notes.start({ idea });
       await space.notes.write({ idea }, `${note.text}source words`, note);
-      const [one, two] = await space.outline.splitIdea(idea, [
+      const [one, two] = await space.outline.reshape.splitIdea(idea, [
         { title: "One", keyPoints: [kp] },
         { title: "Two", keyPoints: [] },
       ]);
@@ -1040,7 +1038,7 @@ describe("notes", () => {
       expect((await space.notes.read({ idea: two! })).text).toContain("source words");
       const into = await space.notes.start({ idea: one! });
       await space.notes.write({ idea: one! }, `${into.text}\nonly one`, into);
-      await space.outline.mergeIdeas([two!], one!);
+      await space.outline.reshape.mergeIdeas([two!], one!);
       const merged = (await space.notes.read({ idea: one! })).text;
       expect(merged).toContain("only one");
       expect(merged).toContain("## Two");
@@ -1058,7 +1056,7 @@ describe("notes", () => {
       const { id, space, idea, kp } = await oneSpace(await a.open());
       const note = await space.notes.start({ idea });
       await space.notes.write({ idea }, `${note.text}precious`, note);
-      const [one] = await space.outline.splitIdea(idea, [{ title: "One", keyPoints: [kp] }]);
+      const [one] = await space.outline.reshape.splitIdea(idea, [{ title: "One", keyPoints: [kp] }]);
       // b receives the log and the source's note, but not the copy
       for (const p of a.record.paths()) if (!p.includes(`${one}.md`)) sim.deliver(a, b, p);
       const sb = (await b.open()).space(id);
@@ -1078,7 +1076,7 @@ describe("notes", () => {
       const { space, idea, kp } = await oneSpace(record);
       const note = await space.notes.start({ idea });
       await space.notes.write({ idea }, `${note.text}source words`, note);
-      const [one, two] = await space.outline.splitIdea(idea, [
+      const [one, two] = await space.outline.reshape.splitIdea(idea, [
         { title: "One", keyPoints: [kp] },
         { title: "Two", keyPoints: [] },
       ]);
@@ -1087,7 +1085,7 @@ describe("notes", () => {
         if (path.includes("/notes/")) throw new Error("disk full");
         return write(path, text, expect);
       };
-      const [three, four] = await space.outline.splitIdea(one!, [
+      const [three, four] = await space.outline.reshape.splitIdea(one!, [
         { title: "Three", keyPoints: [kp] },
         { title: "Four", keyPoints: [] },
       ]);
@@ -1097,7 +1095,7 @@ describe("notes", () => {
         inherited: true,
         text: expect.stringContaining("source words"),
       });
-      await expect(space.outline.mergeIdeas([two!], three!)).resolves.toBeUndefined();
+      await expect(space.outline.reshape.mergeIdeas([two!], three!)).resolves.toBeUndefined();
       expect((await space.state()).areas[0]!.ideas.map((i) => i.id)).toEqual([three, four]);
       // the merged idea's note, not appended, stays among the removed ones
       expect((await space.notes.removed()).map((n) => n.idea)).toContain(two);
@@ -1416,13 +1414,13 @@ describe("deleting what others were split or merged into", () => {
   it("a split idea or area is not undone by deleting one part", async () => {
     const record = await openRecord(fakePort());
     const { space, area, idea, kp } = await oneSpace(record);
-    const [n1, n2] = await space.outline.splitIdea(idea, [
+    const [n1, n2] = await space.outline.reshape.splitIdea(idea, [
       { title: "n1", keyPoints: [kp] },
       { title: "n2", keyPoints: [] },
     ]);
     await space.outline.remove(n1!);
     expect(ideas(await space.state()).map((i) => i.title)).toEqual(["n2"]);
-    const [a1, a2] = await space.outline.splitArea(area, [
+    const [a1, a2] = await space.outline.reshape.splitArea(area, [
       { title: "a1", ideas: [n2!] },
       { title: "a2", ideas: [] },
     ]);
@@ -1457,8 +1455,8 @@ describe("deleting what others were split or merged into", () => {
       const y = await record.createSpace({ title: "Y" });
       const area2 = await space.outline.addArea({ title: "Second" });
       const idea2 = await space.outline.addIdea(area2, { title: "two", kind: "fact" });
-      await space.outline.mergeIdeas([idea], idea2);
-      await space.outline.mergeAreas([area], area2);
+      await space.outline.reshape.mergeIdeas([idea], idea2);
+      await space.outline.reshape.mergeAreas([area], area2);
       await record.mergeSpaces([id], y);
       sim.advance(30 * 86_400_000);
       // What the app wrote then: a delete for the target and one for each source it saw merged into it.
@@ -1477,11 +1475,11 @@ describe("deleting what others were split or merged into", () => {
     const record = await openRecord(fakePort());
     const { space, area, idea } = await oneSpace(record);
     const target = await space.outline.addIdea(area, { title: "target", kind: "fact" });
-    await space.outline.mergeIdeas([idea], target);
+    await space.outline.reshape.mergeIdeas([idea], target);
     await space.outline.remove(target);
     expect(ideas(await space.state())).toEqual([]);
     const a2 = await space.outline.addArea({ title: "A2" });
-    await space.outline.mergeAreas([area], a2);
+    await space.outline.reshape.mergeAreas([area], a2);
     await space.outline.remove(a2);
     expect((await space.state()).areas).toEqual([]);
   });
@@ -1495,7 +1493,7 @@ describe("deleting what others were split or merged into", () => {
     sim.syncAll();
     const rb = await b.open();
     await rb.spaces();
-    await ra.space(id).outline.mergeAreas([area], second);
+    await ra.space(id).outline.reshape.mergeAreas([area], second);
     sim.advance(1000);
     await rb.space(id).outline.remove(second); // b has not seen the merge
     sim.syncAll();
@@ -1581,11 +1579,11 @@ describe("what hidden depends on", () => {
     const j = await sp.outline.addIdea(area, { title: "j", kind: "fact" });
     sim.syncAll();
     const rb = await b.open();
-    await sp.outline.splitIdea(i, [
+    await sp.outline.reshape.splitIdea(i, [
       { title: "w1", keyPoints: [] },
       { title: "w2", keyPoints: [] },
     ]);
-    const [l1, l2] = await rb.space(id).outline.splitIdea(i, [
+    const [l1, l2] = await rb.space(id).outline.reshape.splitIdea(i, [
       { title: "l1", keyPoints: [] },
       { title: "l2", keyPoints: [] },
     ]);
@@ -1706,11 +1704,11 @@ describe("merging into itself", () => {
     const record = await openRecord(fakePort());
     const { id, space, area, idea, kp } = await oneSpace(record);
     const other = await space.outline.addIdea(area, { title: "Other", kind: "fact" });
-    await space.outline.mergeIdeas([idea, other], other);
+    await space.outline.reshape.mergeIdeas([idea, other], other);
     expect(ideas(await space.state()).map((i) => i.id)).toEqual([other]);
     expect(ideas(await space.state())[0]?.keyPoints.map((k) => k.id)).toEqual([kp]);
     const second = await space.outline.addArea({ title: "Second" });
-    await space.outline.mergeAreas([area, second], second);
+    await space.outline.reshape.mergeAreas([area, second], second);
     expect((await space.state()).areas.map((a) => a.id)).toEqual([second]);
     const y = await record.createSpace({ title: "Y" });
     await record.mergeSpaces([id, y], y);
@@ -2015,16 +2013,20 @@ describe("an edit decided from the Space as it is when written", () => {
       const before = appended();
       const keepsIdea = (title: string) => ({ expect: { [idea]: [kp] }, keeps: { [idea]: { title, afterThis: "" } } });
       await expect(
-        space.outline.splitIdea(idea, [{ title: "Dichotomy", keyPoints: [kp] }], keepsIdea("Dichotomy")),
+        space.outline.reshape.splitIdea(idea, [{ title: "Dichotomy", keyPoints: [kp] }], keepsIdea("Dichotomy")),
       ).rejects.toMatchObject({ code: "stale" });
       await expect(
-        space.outline.splitArea(area, [{ title: "Control", ideas: [idea] }], {
+        space.outline.reshape.splitArea(area, [{ title: "Control", ideas: [idea] }], {
           keeps: { [area]: { title: "Control", afterThis: "" } },
         }),
       ).rejects.toMatchObject({ code: "stale" });
       expect(appended()).toBe(before);
       // worked out from what it holds now, it is written
-      const [part] = await space.outline.splitIdea(idea, [{ title: "Renamed", keyPoints: [kp] }], keepsIdea("Renamed"));
+      const [part] = await space.outline.reshape.splitIdea(
+        idea,
+        [{ title: "Renamed", keyPoints: [kp] }],
+        keepsIdea("Renamed"),
+      );
       expect(ideas(await space.state()).map((i) => i.title)).toEqual(["Renamed"]);
       expect(part).toBeDefined();
     },

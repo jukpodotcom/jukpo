@@ -40,7 +40,7 @@ describe("a split then a merge", () => {
         const record = await openRecord(port);
         const id = await record.createSpace({ title: "S" });
         const space = record.space(id);
-        const [area] = (await space.outline.addAreas([{ title: "A" }]))!;
+        const [area] = (await space.outline.batch.addAreas([{ title: "A" }]))!;
         const idea = await space.outline.addIdea(area!, { title: "I", kind: "concept" });
         const kps: KeyPointId[] = [];
         for (let n = 0; n < s.points; n++) kps.push(await space.outline.addKeyPoint(idea, `P${n}`));
@@ -88,7 +88,7 @@ describe("a split then a merge", () => {
         const right = kps.filter((_, n) => !s.split[n]);
         fc.pre(left.length > 0 && right.length > 0);
         const promised = splitLevels(before[0]!, [left, right], record.rules, port.time.now);
-        const [a, b] = await space.outline.splitIdea(idea, [
+        const [a, b] = await space.outline.reshape.splitIdea(idea, [
           { title: "L", keyPoints: left },
           { title: "R", keyPoints: right },
         ]);
@@ -100,7 +100,7 @@ describe("a split then a merge", () => {
         // And back: a merge of the second into the first.
         const [ia, ib] = [split.find((i) => i.id === a)!, split.find((i) => i.id === b)!];
         const said = mergeLevels(ib, ia, record.rules, port.time.now);
-        await space.outline.mergeIdeas([b!], a!);
+        await space.outline.reshape.mergeIdeas([b!], a!);
         const merged = await ideasOf();
         expect(evidenceOf(merged)).toEqual(want);
         const after = learningOf(await space.state(), record.rules, port.time.now);

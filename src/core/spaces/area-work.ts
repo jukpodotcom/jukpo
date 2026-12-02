@@ -111,14 +111,14 @@ export function createAreaWork(
       if (!store.live(job)) return;
       show(job, { phase: "writing", ideas: done.ideas, error: null });
 
-      // Only now does anything reach the record. `ifEmpty` and `unique` are checked inside its queue (a taken name
-      // fails the area, and Try again drafts around it); the tidied name is taken only if no other area has it.
+      // Only now does anything reach the record, which checks inside its queue that the area is empty and the names
+      // free (a taken name fails the area, and Try again drafts around it); the tidied name is taken only if no other
+      // area has it.
       const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
       const saved = await commit(
         () =>
-          space.outline.addIdeas(areaId, model(done.ideas), {
-            ifEmpty: true,
-            unique: true,
+          space.outline.batch.fillArea(areaId, {
+            ideas: model(done.ideas),
             backlinks: done.backlinks,
             ...(done.tidied !== null ? { areaTitle: done.tidied } : {}),
           }),
@@ -180,11 +180,7 @@ export function createAreaWork(
       );
       if (problem) return { problem };
       const saved = await commit(
-        () =>
-          space.outline.addArea(
-            { title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" },
-            { unique: true },
-          ),
+        () => space.outline.addArea({ title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" }),
         deps.changed,
         {
           follow: (area) => {

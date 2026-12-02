@@ -256,12 +256,12 @@ export function createNewSpace(
         const done = await draft.result;
         if (!store.live(job)) return;
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });
-        // `ifEmpty`: another window may have given the Space areas while this drafted.
+        // Another window may have given the Space areas while this drafted: then nothing is written.
         const saved = await commit(
           () =>
-            space.outline.addAreas(
+            space.outline.batch.fillSpace(
               done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })),
-              { ifEmpty: true, contexts: done.contexts },
+              done.contexts,
             ),
           deps.changed,
         );

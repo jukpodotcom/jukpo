@@ -182,7 +182,7 @@ export async function writeLesson(
     if (value.kind === "split") {
       // Only a first lesson can say several ideas (a regeneration is never offered it).
       await write(() =>
-        handle.outline.splitIdea(
+        handle.outline.reshape.splitIdea(
           ideaId,
           value.parts.map((p) => ({
             title: p.title,

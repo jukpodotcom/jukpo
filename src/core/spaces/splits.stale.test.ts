@@ -33,7 +33,7 @@ async function two(reply: string) {
   });
   const sid = await ra.createSpace({ title: "S" });
   const sa = ra.space(sid);
-  const [area] = (await sa.outline.addAreas([{ title: "A" }]))!;
+  const [area] = (await sa.outline.batch.addAreas([{ title: "A" }]))!;
   const idea = await sa.outline.addIdea(area!, { title: "Big", kind: "concept" });
   const kps: KeyPointId[] = [];
   for (let i = 0; i < 5; i++) kps.push(await sa.outline.addKeyPoint(idea, `P${i}`));
@@ -99,7 +99,7 @@ describe("a proposal that went stale is refused, not applied", () => {
   it("the idea was merged away", async () => {
     const x = await two(plan);
     await x.splits.propose(x.sid, idea(x));
-    await x.later(() => x.sb.outline.mergeIdeas([x.idea], x.other));
+    await x.later(() => x.sb.outline.reshape.mergeIdeas([x.idea], x.other));
     await refused(x, await x.shape());
   });
   it("a merge whose target was deleted", async () => {
@@ -124,7 +124,7 @@ describe("a proposal that went stale is refused, not applied", () => {
       }),
     );
     for (let i = 0; i < 4; i++) await x.sa.outline.addIdea(x.area, { title: `M${i}`, kind: "fact" });
-    const [z] = (await x.sa.outline.addAreas([{ title: "Z" }]))!;
+    const [z] = (await x.sa.outline.batch.addAreas([{ title: "Z" }]))!;
     await x.splits.propose(x.sid, { kind: "splitArea", area: x.area });
     expect(x.splits.state().proposal?.phase).toBe("ready");
     await x.later(() => x.sb.outline.moveIdea(x.idea, z!));
@@ -139,7 +139,7 @@ describe("a proposal that went stale is refused, not applied", () => {
         ],
       }),
     );
-    const more = (await x.sa.outline.addAreas([{ title: "B" }, { title: "C" }, { title: "D" }]))!;
+    const more = (await x.sa.outline.batch.addAreas([{ title: "B" }, { title: "C" }, { title: "D" }]))!;
     await x.splits.propose(x.sid, { kind: "splitSpace", space: x.sid });
     expect(x.splits.state().proposal?.phase).toBe("ready");
     await x.later(() => x.sb.outline.remove(more[0]!));

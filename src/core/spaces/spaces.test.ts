@@ -418,7 +418,7 @@ describe("opening an area", () => {
   const otherSpace = async (record: Awaited<ReturnType<typeof world>>["record"]) => {
     const id = await record.createSpace({ title: "Cell energy", areas: [{ title: "Transport" }] });
     const [area] = (await record.space(id).state()).areas;
-    await record.space(id).outline.addIdeas(area!.id as AreaId, [
+    await record.space(id).outline.batch.addIdeas(area!.id as AreaId, [
       {
         title: "Proton pumps",
         kind: "concept",
@@ -579,7 +579,7 @@ describe("writes are all or nothing", () => {
     const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
     ids = [id, area];
     const other = () =>
-      w.record.space(id).outline.addIdeas(area, [{ title: "Theirs", kind: "fact", keyPoints: ["a", "b"] }]);
+      w.record.space(id).outline.batch.addIdeas(area, [{ title: "Theirs", kind: "fact", keyPoints: ["a", "b"] }]);
     await w.work.openArea(id, area);
     await settle();
     const ideas = (await w.record.space(id).state()).areas[0]!.ideas;
@@ -606,14 +606,12 @@ describe("addIdeas and createSpace in the record", () => {
       expect(appends).toBe(1);
       const [a] = (await record.space(id).state()).areas;
       appends = 0;
-      const made = await record.space(id).outline.addIdeas(
-        a!.id as AreaId,
-        [
+      const made = await record.space(id).outline.batch.fillArea(a!.id as AreaId, {
+        ideas: [
           { title: "One", kind: "fact", keyPoints: ["1a", "1b"] },
           { title: "Two", kind: "concept", keyPoints: ["2a", "2b"], buildsOn: ["One", "Nothing", "Two"] },
         ],
-        { ifEmpty: true },
-      );
+      });
       expect(appends).toBe(1);
       expect(made).toHaveLength(2);
       const ideas = (await record.space(id).state()).areas[0]!.ideas;
@@ -624,7 +622,7 @@ describe("addIdeas and createSpace in the record", () => {
       expect(
         await record
           .space(id)
-          .outline.addIdeas(a!.id as AreaId, [{ title: "Three", kind: "fact", keyPoints: [] }], { ifEmpty: true }),
+          .outline.batch.fillArea(a!.id as AreaId, { ideas: [{ title: "Three", kind: "fact", keyPoints: [] }] }),
       ).toBeNull();
       expect((await record.space(id).state()).areas[0]!.ideas).toHaveLength(2);
     },
@@ -638,7 +636,7 @@ describe("addIdeas and createSpace in the record", () => {
       const record = await openRecord(port);
       const id = await record.createSpace({ title: "S", areas: [{ title: "A" }, { title: "B" }] });
       const [a, b] = (await record.space(id).state()).areas;
-      await record.space(id).outline.addIdeas(b!.id as AreaId, [
+      await record.space(id).outline.batch.addIdeas(b!.id as AreaId, [
         { title: "Old", kind: "procedure", afterThis: "Do it.", keyPoints: ["x", "y"] },
         { title: "Other", kind: "fact", keyPoints: ["x", "y"] },
       ]);
@@ -646,16 +644,14 @@ describe("addIdeas and createSpace in the record", () => {
       let appends = 0;
       const real = port.record.appendText.bind(port.record);
       port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
-      const made = await record
-        .space(id)
-        .outline.addIdeas(a!.id as AreaId, [{ title: "New", kind: "concept", keyPoints: ["1", "2"] }], {
-          ifEmpty: true,
-          backlinks: [
-            { from: "Old", to: "New" },
-            { from: "Nobody", to: "New" },
-            { from: "Old", to: "Nothing" },
-          ],
-        });
+      const made = await record.space(id).outline.batch.fillArea(a!.id as AreaId, {
+        ideas: [{ title: "New", kind: "concept", keyPoints: ["1", "2"] }],
+        backlinks: [
+          { from: "Old", to: "New" },
+          { from: "Nobody", to: "New" },
+          { from: "Old", to: "Nothing" },
+        ],
+      });
       expect(appends).toBe(1);
       const state = await record.space(id).state();
       const old = state.areas[1]!.ideas.find((i) => i.title === "Old")!;
@@ -665,12 +661,10 @@ describe("addIdeas and createSpace in the record", () => {
       // Not written at all when the area was not empty: no backlink either.
       appends = 0;
       expect(
-        await record
-          .space(id)
-          .outline.addIdeas(a!.id as AreaId, [{ title: "Again", kind: "fact", keyPoints: ["1", "2"] }], {
-            ifEmpty: true,
-            backlinks: [{ from: "Other", to: "Again" }],
-          }),
+        await record.space(id).outline.batch.fillArea(a!.id as AreaId, {
+          ideas: [{ title: "Again", kind: "fact", keyPoints: ["1", "2"] }],
+          backlinks: [{ from: "Other", to: "Again" }],
+        }),
       ).toBeNull();
       expect(appends).toBe(0);
       expect((await record.space(id).state()).areas[1]!.ideas.find((i) => i.title === "Other")!.buildsOn).toEqual([]);
@@ -680,7 +674,7 @@ describe("addIdeas and createSpace in the record", () => {
 
 describe("areas of a Space, written in one change", () => {
   it(
-    "addAreas writes all of them in one append, in order after the last, or none when ifEmpty " + "finds areas",
+    "fillSpace writes all of them in one append, in order after the last, or none when it " + "finds areas",
     async () => {
       const port = fakePort();
       const record = await openRecord(port);
@@ -690,9 +684,11 @@ describe("areas of a Space, written in one change", () => {
       port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
       const ids = await record
         .space(id)
-        .outline.addAreas([{ title: "One", by: "model" }, { title: "Two", afterThis: "Say it." }, { title: "Three" }], {
-          ifEmpty: true,
-        });
+        .outline.batch.fillSpace([
+          { title: "One", by: "model" },
+          { title: "Two", afterThis: "Say it." },
+          { title: "Three" },
+        ]);
       expect(appends).toBe(1);
       expect(ids).toHaveLength(3);
       expect((await record.space(id).state()).areas.map((a) => [a.title, a.afterThis, a.by])).toEqual([
@@ -701,9 +697,9 @@ describe("areas of a Space, written in one change", () => {
         ["Three", "", "learner"],
       ]);
       appends = 0;
-      expect(await record.space(id).outline.addAreas([{ title: "Late" }], { ifEmpty: true })).toBeNull();
+      expect(await record.space(id).outline.batch.fillSpace([{ title: "Late" }])).toBeNull();
       expect(appends).toBe(0);
-      await record.space(id).outline.addAreas([{ title: "Four" }]);
+      await record.space(id).outline.batch.addAreas([{ title: "Four" }]);
       expect((await record.space(id).state()).areas.map((a) => a.title)).toEqual(["One", "Two", "Three", "Four"]);
     },
   );
@@ -787,7 +783,7 @@ describe("an idea's name is its own in its Space: what builds on what is said by
       const [water, wind] = (await w.record.space(id).state()).areas;
       const [pump] = (await w.record
         .space(id)
-        .outline.addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
+        .outline.batch.addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
       await w.work.openArea(id, wind!.id as AreaId);
       // The redraft was asked to replace it, naming the idea the Space has.
       expect(w.port.models.requests.find((r) => r.task === "area.redraft")!.messages[0]!.content).toContain(
@@ -818,7 +814,7 @@ describe("an idea's name is its own in its Space: what builds on what is said by
       while (w.port.models.requests.length === 0) await w.settle();
       await w.record
         .space(id)
-        .outline.addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
+        .outline.batch.addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
       go();
       await opening;
       expect(w.work.state().opening[wind!.id]).toMatchObject({

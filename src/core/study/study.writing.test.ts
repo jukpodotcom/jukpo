@@ -545,7 +545,7 @@ describe("reading the lesson as it is written", () => {
       await w.study.lesson.startCards();
       const kp = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.id;
       const kp2 = await w.space.outline.addKeyPoint(w.idea, "Another point");
-      await w.space.outline.splitIdea(w.idea, [
+      await w.space.outline.reshape.splitIdea(w.idea, [
         { title: "A", kind: "fact", afterThis: "a", keyPoints: [kp] },
         { title: "B", kind: "fact", afterThis: "b", keyPoints: [kp2] },
       ]);
