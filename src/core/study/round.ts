@@ -1,18 +1,10 @@
 /**
- * The practice round of the idea on screen, for as long as its session lasts: the questions the session has put to the
- * learner and in what order, the round's answers in the order given (whose misses in a row practice.ts judges), the key
- * point missed last, the answers whose grade is still to land, and the one top-up a round asks for.
+ * The practice round of the idea on screen, for as long as its session lasts: the questions asked and their order, the
+ * answers given (whose misses in a row practice.ts judges), and the one top-up a round asks for.
  *
- * Hides: that the order is a set kept in the order asked, the question asked last at its end (practice.ts goes round it
- * longest ago first); that an answer not known yet (typed words, or a pick's reason, the model still to read them) is
- * answered, neither right nor a miss, until its grade lands, and then counts once, in the place it was given, whatever
- * was answered since; that Practice pressed again, or "Keep practising", begins the answers counted again (a grade that
- * lands later for one given before counts in none), and Practice pressed again the top-up too, but keeps what was asked
- * and what is still to be graded; and that only the upkeep the round asked for last takes the line "more are being
- * written" down (a round before it may still be in flight).
- *
- * What a caller may rely on: one round per session (screen.ts makes it with the session's work); nothing here reads or
- * writes the record or the screen.
+ * An answer not known yet (the model still to read it) is neither right nor a miss until its grade lands, and then
+ * counts once, in the place it was given. Practice pressed again begins the answers and the top-up again, but keeps
+ * what was asked and what is still to be graded.
  */
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { Rules } from "../learning/rules";
@@ -60,10 +52,7 @@ export interface Round {
   topUp(): (() => boolean) | null;
 }
 
-/**
- * One answer the round counts, in the order given: right, a miss, or not known yet (`null`, its `attempt` to be
- * graded).
- */
+/** One answer the round counts: right, a miss, or not known yet (`null`, its `attempt` to be graded). */
 interface Given {
   readonly question: Question;
   readonly attempt: EventId | null;

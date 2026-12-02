@@ -1,29 +1,13 @@
 /**
- * Sittings: Start (Learn, Review or Practise, and Both), and the visit that follows, as one session the sitting page
- * draws (`state()`) and drives with intents. The page decides nothing: which Space, what Start offers, what comes next,
- * what stuck and what "that's a full visit" offers are all here (and in `learning/sitting.ts`, which this runs).
+ * Sittings: Start (Learn, Review, Practise or Both) and the visit that follows, as one session the sitting page draws
+ * (`state()`) and drives with intents. The page decides nothing; the planning is learning/sitting.ts, which this runs.
  *
- * Hides: that a sitting has no plan, only a next step (the planner's `Visit`), asked again after every answer from the
- * record as it stands and from what the sitting has done (which the `Visit` keeps); that its questions and lessons are
- * the idea session of `study.ts`, driven item by item, so a question or a lesson card here is the one the idea page
- * draws and writes the same evidence (with this sitting's id); that a sitting has no length: it runs until the learner
- * stops, and when a full visit is done it says so and waits for Keep going or Finish; that what the sitting has done so
- * far is kept as its plan (`plan`: each of its steps, the one under way last, never a count of what is to come); that
- * the big picture is shown once per device and Space when the record has it at that Space's first Start (if not, it is
- * asked for in the background, for the next Start: a sitting never waits on a model); that the model's reading of typed
- * answers is asked for at the close, in the background, and the close says "still being read" until it is done; and
- * that leaving the page ends the sitting without a word.
- *
- * What a caller may rely on:
- * - `state()` is null when no sitting is under way; otherwise one
- *   `SittingState`, a new object after every change, and `subscribe` is told;
- * - no intent throws: a failure is `state().error`, and what was answered is
- *   in the record;
- * - Stop ends the sitting with its close at any point, and nothing the learner
- *   did is lost; a close that cannot be read is `error` on the closing step, and
- *   Try again or Stop reads it again; the next Start plans again from the record,
- *   and goes on with the half-read lesson;
- * - an intent made after the sitting ended does nothing.
+ * A sitting has no plan and no length, only a next step asked again after every answer; it runs until the learner
+ * stops. Its questions and lessons are the idea session of study.ts, so they write the same evidence with this
+ * sitting's id. A sitting never waits on a model: the big picture is shown once per device and Space, and typed answers
+ * are graded in the background after the close. No intent throws: a failure is `state().error`, and what was answered
+ * is in the record. Stop ends the sitting at any point with its close; an intent made after the sitting ended does
+ * nothing.
  */
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
@@ -93,17 +77,11 @@ export interface SittingState {
   readonly title: string;
   readonly intent: Intent;
   readonly step: SittingStep;
-  /**
-   * What the sitting has done, in order, the step under way last; more always follows, as a sitting has no length.
-   * Empty at the close.
-   */
+  /** What the sitting has done, in order, the step under way last; empty at the close. */
   readonly plan: readonly SittingPart[];
   /** Something went wrong, for the error state; null if not. */
   readonly error: string | null;
-  /**
-   * The step is an idea's (a question, or a lesson), which the idea session draws: its plan is the one under the
-   * sitting's step.
-   */
+  /** The step is an idea's, which the idea session draws: its plan is the one under the sitting's step. */
   readonly ideaUnderWay: boolean;
   /** A sentence to say on the step shown, until the learner moves on: a report's acknowledgement. */
   readonly notice: Notice | null;
@@ -123,10 +101,7 @@ export interface BeginOptions {
 export interface Chosen {
   readonly space: SpaceId;
   readonly title: string;
-  /**
-   * What Learn would give: the half-finished idea's lesson (`continued`), else the next new idea's; null when there is
-   * none.
-   */
+  /** What Learn would give: the half-finished idea's lesson (`continued`), else the next new idea's. */
   readonly learn: { readonly idea: IdeaId; readonly title: string; readonly continued: boolean } | null;
   /** Something is ready to review. */
   readonly review: boolean;
@@ -143,10 +118,8 @@ export interface Sittings {
   chosen(space: SpaceId): Promise<Chosen | null>;
   /**
    * Starts a sitting; false (and nothing started) if no Space has anything to do for the intent. Resolves once its
-   * first step is shown, which may wait on a model (a first lesson being written); `accepted` is told the Space as soon
-   * as the sitting is under way, before that, so its page can open at once and show the wait itself. A Start that a
-   * later Start or a leave overtook while it was planning does nothing (`accepted` is not told), and says true: what
-   * the learner asked for last is what they get.
+   * first step is shown, which may wait on a model; `accepted` is told the Space as soon as the sitting is under way so
+   * its page can open at once. A Start overtaken by a later Start or a leave does nothing and says true.
    */
   begin(options: BeginOptions, accepted?: (space: SpaceId) => void): Promise<boolean>;
   /** The learner is done with this step: on to the next. */
@@ -157,10 +130,7 @@ export interface Sittings {
   stop(): Promise<void>;
   /** The page was left: the sitting ends, with nothing more said. */
   leave(): Promise<void>;
-  /**
-   * "This wasn't taught" or "Report an error" on the question the sitting is at (`about`: the question and its answer):
-   * once the report is written the question is over, and the visit goes on to its next step, with the report's notice.
-   */
+  /** "This wasn't taught" or "Report an error" on the question the sitting is at: once written the visit goes on. */
   report(
     what: "notTaught" | "error",
     note: string,
@@ -182,11 +152,7 @@ interface SittingsDeps {
   utcOffset(at: number): number;
   random: RandomPort;
   device: DeviceFiles;
-  /**
-   * The idea session a visit drives, item by item: it opens a question or a lesson (`sitting`), presses Next and
-   * reports on the question on screen for the learner, watches the step drawn (`state`, `subscribe`), and leaves
-   * it.
-   */
+  /** The idea session a visit drives, item by item. */
   study: Pick<Study, "state" | "subscribe" | "sitting" | "next" | "objections" | "leave">;
   /** The Space's big picture is written if it has none (and the model is there). */
   ensureOverview(space: SpaceId): Promise<void>;
@@ -222,14 +188,9 @@ interface Running {
   item: Item | null;
   /** The lesson item has begun (its first step has shown), so a return to the head means it is over. */
   lessonShown: boolean;
-  /**
-   * The lesson item's idea session could not start its lesson: Try again starts it again rather than planning the step
-   * anew.
-   */
+  /** The lesson item's idea session could not start its lesson: Try again starts it again rather than planning anew. */
   lessonFailed: boolean;
-  /**
-   * Where the close is: not asked for (null), being read, failed to read (Try again or Stop reads it again), or shown.
-   */
+  /** Where the close is: not asked for (null), being read, failed to read, or shown. */
   closing: "reading" | "failed" | "shown" | null;
   /** A press that moves the visit on (Next, Keep going) is under way: a second press is not a second one. */
   busy: boolean;
@@ -257,8 +218,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
   /** Live, and not closing: nothing may replace the close, or a step after Stop. */
   const going = (g: number): boolean => run !== null && run.gen === g && run.closing === null;
   /**
-   * A Stop (or the page being left) came while a step was being opened: what it opened is ended again. Only the
-   * sitting's own idea session: by now the learner may have opened another idea, which is not the sitting's to close.
+   * A Stop (or the page being left) came while a step was being opened: what it opened is ended again, if it is the
+   * sitting's own idea session.
    */
   const endedMeanwhile = async (r: Running): Promise<void> => {
     if ((run === null || (run.gen === r.gen && run.closing !== null)) && deps.study.state()?.sitting === r.id)
@@ -301,10 +262,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     return Math.floor((now + offset) / DAY) * DAY - offset;
   };
 
-  /**
-   * Opens the lesson item's idea session at its lesson. A lesson that could not be started (its idea could not be read)
-   * is the sitting's error, as a question that could not be loaded is: Try again opens it again.
-   */
+  /** Opens the lesson item's idea session at its lesson; one that could not be started is the sitting's error. */
   const openLesson = async (r: Running, idea: IdeaId): Promise<void> => {
     await deps.study.sitting.lesson(r.space, idea, r.id);
     if (!going(r.gen)) return endedMeanwhile(r);
@@ -399,8 +357,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           error: null,
           plan: begun({ kind: item.kind, idea: title(item.idea) }),
         });
-        // Publishing tells the page's listeners, which may leave or stop: the idea session is opened only for a sitting
-        // still going.
+        // Publishing tells listeners, which may leave or stop: open the idea session only for a sitting still going.
         if (!going(g)) return;
         await openLesson(r, item.idea);
         return;
@@ -424,10 +381,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     }
   };
 
-  /**
-   * A line of where a half-read lesson was left: the first sentence of the card before the one it goes on at (which is
-   * shown below it). Null at the first card.
-   */
+  /** A line of where a half-read lesson was left: the first sentence of the card before the one it goes on at. */
   const recapOf = async (r: Running, state: SpaceState, idea: IdeaId): Promise<string | null> => {
     const view = ideaIn(state, idea);
     // A lesson that cannot be read gives no recap.
@@ -457,8 +411,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
   };
 
   /**
-   * Stop: what was on screen ends and the close is read and shown. A close that could not be read is the sitting's
-   * error, and this, called again (Try again, or Stop), reads it again; a close being read or shown is not read twice.
+   * Stop: what was on screen ends and the close is read and shown. A close that could not be read is read again by a
+   * second call.
    */
   const finish = async (g: number): Promise<void> => {
     const r = run;
@@ -469,8 +423,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       if (first) {
         r.item = null;
         publish({ step: { kind: "closing" }, error: null, plan: begun(null) });
-        // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts, asked
-        // for, and the learner does not wait for it.
+        // What was on screen ends; the model's reading starts, and the learner does not wait for it.
         await deps.study.leave();
         if (!live(g)) return;
       } else publish({ error: null });
@@ -511,7 +464,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       return;
     const step = s.step;
     if (step.kind === "head") {
-      // The lesson is over (its wrap-up done, or reported): the visit goes on, and the idea is not offered again in it.
+      // The lesson is over: the visit goes on, and the idea is not offered again in it.
       if (r.lessonShown) {
         r.visit.done(item);
         r.lessonShown = false;
@@ -593,8 +546,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     },
 
     async begin(options, accepted) {
-      // Reserved before anything is awaited: a Start or a leave that comes while this one is ending the last sitting or
-      // planning takes a later number, and this one then does nothing.
+      // Reserved before anything is awaited: a Start or a leave that comes meanwhile takes a later number.
       const g = ++gen;
       let r: Running;
       try {
@@ -640,8 +592,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
         for (const l of listeners) l();
         accepted?.(found.id);
         if (!live(g)) return true;
-        // A Space's first Start shows its big picture if the record has it. If not, it is asked for again (the
-        // learner's work, as when the Space was made) and shown at the next Start: a sitting never waits on a model.
+        // A Space's first Start shows its big picture if the record has it; if not, it is asked for and shown at the
+        // next.
         if (!(await overviews()).has(found.id)) {
           if (found.state.overview) r.overviewToShow = true;
           // Writing the overview is asked for ahead of the next sitting; if it fails, the sitting starts without.
@@ -661,8 +613,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       const item = r?.item;
       if (!r || !item || r.closing !== null || r.busy) return;
       const g = r.gen;
-      // Claimed before the first await, and held until the move is made (`await` on every return): a double press moves
-      // the visit on once.
+      // Claimed before the first await, so a double press moves the visit on once.
       r.busy = true;
       try {
         switch (item.kind) {
@@ -708,13 +659,12 @@ export function createSittings(deps: SittingsDeps): Sittings {
       )
         return;
       const g = r.gen;
-      // Claimed as Next is: a press of Next while the report is written does not move the visit on a second time.
+      // Claimed as Next is: Next while the report is written does not move the visit on twice.
       r.busy = true;
       try {
         const notice = await deps.study.objections.report(what, "question", note, about);
         if (!notice) return;
-        // The question is gone from the screen (and, reported as wrong, from the bank): its step is over, as after
-        // Next.
+        // The question is gone from the screen: its step is over, as after Next.
         r.visit.done(item, []);
         await advance(g);
         // Said on the step that came up in its place, as the idea page says it at its head.

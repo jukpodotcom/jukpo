@@ -1,27 +1,12 @@
 /**
- * The question on screen in a study session, as one turn: what may change it,
- * and when. One answer at a time is given to it: a second press while the
- * first is being written would write a second attempt. An answer's later
- * steps (its write, the draft's clearing, the record read again, the model's
- * late grade) can finish after the screen has moved on, to another question,
- * another step or another idea; they must then change nothing on screen.
+ * The question on screen in a study session, as one turn. An answer's later steps (write, draft clearing, late grade)
+ * can finish after the screen has moved on; they must then change nothing on screen.
  *
- * Hides: that the screen's moves are counted, which count a ticket was taken
- * at, and which stages of the showing are answered or under way.
- *
- * What a caller may rely on:
- * - a `Ticket` is taken for what is on screen now; after the next `moved()` it
- *   is stale for good (a move is never undone, so a ticket cannot come alive
- *   again when the same question is shown once more);
- * - `answer` runs at most one answer per showing and stage (a typed answer is
- *   sent, then marked: two stages): a press while one is under way does
- *   nothing and resolves at once. Once the run says it `wrote`, that stage of
- *   the showing stays claimed for good, even if what follows fails: what the
- *   record holds is never given twice. An answer that failed before it was
- *   written can be given again. A move to another showing frees its question
- *   for an answer at once;
- * - the session says `moved()` whenever it puts another step on screen or ends,
- *   and changes a question on screen only through a live ticket.
+ * - A `Ticket` is stale for good after the next `moved()`, so it cannot come alive when the same question is shown
+ *   again.
+ * - `answer` runs at most one answer per showing and stage; a press while one is under way does nothing. Once the run
+ *   says it `wrote`, that stage stays claimed even if what follows fails, so the record never gets a second attempt.
+ * - The session says `moved()` whenever it puts another step on screen or ends.
  */
 
 /** Taken for the question on screen; `live` while it is still that showing. */

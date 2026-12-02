@@ -1,16 +1,9 @@
 /**
  * Highlights and their margin notes, made on the card on screen.
  *
- * Hides: which card counts as on screen (the step's, a reading's, or one looked at again), how long a quote and a note
- * may be (longer is cut, not refused), that the same words at the same place with nothing new beside them are the
- * highlight already there rather than a second one, and the words of a highlight's note box until they are written
- * (note-saver.ts), kept by Space and highlight for as long as they are not, whatever the box or the page does.
- *
- * What a caller may rely on: a highlight is written to the Space it was made in, whatever is open by the time it is
- * written. A margin note's words are the session's, not the box's: a box put away with words its save could not write
- * (or is still writing) leaves them here, the next box opened on that highlight holds them and says they are not saved,
- * and `saveMargins` (the window going) tries every one again. A box whose words are all written is forgotten once it is
- * put away, so the next one starts from what the record holds.
+ * A highlight is written to the Space it was made in, whatever is open by the time it is written. A margin note's words
+ * are the session's, not the box's: words a box could not save stay here for the next box on that highlight, and
+ * `saveMargins` (the window going) tries every one again. A box whose words are all written is forgotten once put away.
  */
 import type { CardId, EventId, SpaceId } from "../ids";
 import { ideaIn } from "../record/replay";
@@ -23,7 +16,7 @@ import type { StudyDeps } from "./study";
 export const MAX_QUOTE = 600;
 export const MAX_MARGIN_NOTE = 1000;
 
-/** A highlight's note box, as the session keeps it (`StudyHighlights.marginNote`). */
+/** A highlight's note box, as the session keeps it. */
 export interface MarginNote {
   /** The words in the box. */
   text(): string;
@@ -40,25 +33,19 @@ export interface MarginNote {
 /** Highlights and margin notes on the card on screen (`Study.highlights`). */
 export interface StudyHighlights {
   /**
-   * Highlights a passage of the card on screen, with a margin note if the learner wrote one, at `place` (which
-   * appearance of the words; none: the first). Kept with the idea and the lesson it was made on. Says which highlight
-   * holds the words (the one already there, if the same words at the same place are highlighted with nothing beside
-   * them), or null if nothing was kept (no card on screen, no words, or the write failed: the page's error says so).
+   * Highlights a passage of the card on screen at `place` (which appearance of the words; none: the first). Says which
+   * highlight holds the words (the one already there, if the same words at the same place carry no new note), or null
+   * if nothing was kept.
    */
   add(card: CardId, quote: string, note?: string, place?: HighlightPlace): Promise<EventId | null>;
   /** Takes a highlight (or margin note) off. */
   remove(highlight: EventId): Promise<void>;
   /**
-   * The note box of a highlight of `space`, whose words the record holds as `saved`: it holds the words a box put away
-   * before could not write, if there are any (they stay the session's, kept by Space and highlight), else `saved`. Its
-   * saves go to `space` whichever idea is on screen by then (a box closing as the learner leaves saves too); longer is
-   * cut, like a margin note made with the highlight.
+   * The note box of a highlight of `space`, whose words the record holds as `saved`: it holds the words an earlier box
+   * could not write, if any, else `saved`. Saves go to `space` whichever idea is on screen by then.
    */
   marginNote(space: SpaceId, highlight: EventId, saved: string): MarginNote;
-  /**
-   * Tries again to write every margin note's words not saved yet (the window is going); resolves when every try is
-   * done.
-   */
+  /** Tries again to write every margin note not saved yet (the window is going). */
   saveMargins(): Promise<void>;
 }
 
@@ -72,7 +59,6 @@ export function createHighlighting(screen: Screen, deps: Pick<StudyDeps, "record
       const handle = deps.record()?.space(space);
       if (!handle) return false;
       try {
-        // Nothing changed is nothing written (the record decides, in one step with the write).
         await handle.evidence.margin(highlight, note.trim().slice(0, MAX_MARGIN_NOTE));
         await deps.changed();
         return true;
@@ -88,7 +74,6 @@ export function createHighlighting(screen: Screen, deps: Pick<StudyDeps, "record
     add: (card, quote, note, place) =>
       intent(async (c) => {
         const step = c.s.step;
-        // A card looked at again is a card on screen.
         const look = c.s.look?.kind === "card" ? c.s.look : null;
         const lesson = look ? look.lesson : step.kind === "card" || step.kind === "reading" ? step.lesson : null;
         const there = look
@@ -99,13 +84,11 @@ export function createHighlighting(screen: Screen, deps: Pick<StudyDeps, "record
               ? step.cards.some((x) => x.id === card)
               : false;
         const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
-        // The Space it is made in, taken now: another idea may be open by the time it is written.
+        // Taken now: another idea may be open by the time it is written.
         const handle = spaceOf();
         if (!handle || !lesson || !there || words === "") return null;
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
-        // The same words at the same place are already highlighted: with nothing new to write beside them, that
-        // highlight is the one. In one lesson the text is the same, so the appearance alone says the place; one without
-        // a place is at the first.
+        // The same words at the same place are already highlighted: with no new note, that highlight is the one.
         const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
         const same = margin
           ? undefined
@@ -131,7 +114,6 @@ export function createHighlighting(screen: Screen, deps: Pick<StudyDeps, "record
       const kept = notes.get(key);
       if (kept && kept.state() !== "saved") return kept;
       const listeners = new Set<() => void>();
-      // Written and put away: nothing of it is the session's any more.
       const forget = () => {
         if (saver.state() === "saved" && listeners.size === 0 && notes.get(key) === box) notes.delete(key);
       };
