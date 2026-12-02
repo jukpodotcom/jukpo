@@ -85,13 +85,17 @@ describe("the bridge shortlist", () => {
     for (let i = 1; i < pairs.length; i++) expect(pairs[i - 1]!.score).toBeGreaterThanOrEqual(pairs[i]!.score);
   });
 
-  it("never pairs ideas inside one Space, even when they are alike (Root hairs is like Active transport, but is in Plants' other area)", async () => {
-    const w = await build(WORLD);
-    const pairs = await w.list("Plants", "Light reactions");
-    expect(pairs.some((p) => p.b.id === w.ids["Root hairs"])).toBe(false);
-    const inCells = await w.list("Cells", "Cell transport");
-    expect(inCells.every((p) => p.a.spaceTitle === "Cells" && p.b.spaceTitle === "Plants")).toBe(true);
-  });
+  it(
+    "never pairs ideas inside one Space, even when they are alike (Root hairs is like Active transport, but is in " +
+      "Plants' other area)",
+    async () => {
+      const w = await build(WORLD);
+      const pairs = await w.list("Plants", "Light reactions");
+      expect(pairs.some((p) => p.b.id === w.ids["Root hairs"])).toBe(false);
+      const inCells = await w.list("Cells", "Cell transport");
+      expect(inCells.every((p) => p.a.spaceTitle === "Cells" && p.b.spaceTitle === "Plants")).toBe(true);
+    },
+  );
 
   it("is empty with no other Space, so no model is asked", async () => {
     const w = await build({ Plants: WORLD["Plants"]! });

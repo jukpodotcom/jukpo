@@ -7,12 +7,13 @@ import type { KeyPointId } from "../ids";
 export const CONTEXTS = ["a kitchen", "a bus ride", "a garden", "an office", "a hospital", "a school"];
 
 /** The sentence card n (1 to 3) is taught by. */
-export const sentenceOf = (n: number): string =>
-  [
-    "Chlorophyll absorbs red and blue light best.",
-    "Water molecules are split to replace lost electrons.",
-    "Protons flow back through the enzyme to make ATP.",
-  ][n - 1]!;
+const SENTENCES = [
+  "Chlorophyll absorbs red and blue light best.",
+  "Water molecules are split to replace lost electrons.",
+  "Protons flow back through the enzyme to make ATP.",
+];
+
+export const sentenceOf = (n: number): string => SENTENCES[n - 1] ?? "";
 
 export interface Changes {
   [path: string]: unknown;
@@ -67,7 +68,7 @@ export function lessonReply(
 /** One question of a bank reply. */
 export function question(n: number, i: number, over: Record<string, unknown> = {}) {
   const types = ["recall", "apply", "tellApart", "spotError", "recall", "apply"];
-  const type = types[i % types.length]!;
+  const type = types[i % types.length] ?? "recall";
   const base = { points: [`P${n}`], type, context: CONTEXTS[i % CONTEXTS.length], taughtBy: sentenceOf(n) };
   return i % 2 === 0
     ? { ...base, form: "tap", ...choose(n, `Practice ${n}.${i}: which is true?`), ...over }
@@ -95,31 +96,39 @@ export const whole = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** A full bank reply, more than a first bank asks for (a model may write more): 6 practice and a transfer per key point, and one whole-idea question. */
+/**
+ * A full bank reply, more than a first bank asks for (a model may write more): 6 practice and a transfer per key point,
+ * and one whole-idea question.
+ */
 export function bankReply(
-  over: { questions?: unknown[]; drop?: (q: Record<string, unknown>) => boolean; request?: string } = {},
+  over: {
+    questions?: Record<string, unknown>[];
+    drop?: (q: Record<string, unknown>) => boolean;
+    request?: string;
+  } = {},
 ): string {
-  const questions =
-    over.questions ??
-    [1, 2, 3]
-      .flatMap((n) => [...Array.from({ length: 6 }, (_, i) => question(n, i)), transfer(n)])
-      .concat([whole() as never]);
+  const { drop } = over;
+  const questions: Record<string, unknown>[] = over.questions ?? [
+    ...[1, 2, 3].flatMap((n) => [...Array.from({ length: 6 }, (_, i) => question(n, i)), transfer(n)]),
+    whole(),
+  ];
   return JSON.stringify({
-    questions: [
-      ...(over.drop ? (questions as Record<string, unknown>[]).filter((q) => !over.drop!(q)) : questions),
-      ...fairVersions(over.request ?? ""),
-    ],
+    questions: [...(drop ? questions.filter((q) => !drop(q)) : questions), ...fairVersions(over.request ?? "")],
   });
 }
 
-/** A fair version of each missed question a bank `request` labels (M1, …), on the first key point, as a model answers it. */
+/**
+ * A fair version of each missed question a bank `request` labels (M1, …), on the first key point, as a model answers
+ * it.
+ */
 const fairVersions = (request: string) =>
   [...request.matchAll(/^- (M\d+): /gm)].map((m, i) =>
     question(1, 8 + i, { prompt: `Fair ${m[1]}: which is true?`, replaces: m[1] }),
   );
 
 /**
- * A first bank reply, as the prompt asks for one: `practice` per key point (a tap and a typed, of different types), no transfer
+ * A first bank reply, as the prompt asks for one: `practice` per key point (a tap and a typed, of different types), no
+ * transfer
  * case, and the whole-idea question; with the `request` it answers, a fair version of each missed question it labels.
  */
 export function firstBankReply(practice = 2, request = ""): string {
@@ -145,15 +154,19 @@ export const refillReply = (n: number, practice: number, withTransfer: boolean, 
     ],
   });
 
-/** A refill reply with what a refill request's text asks for each key point it labels (P1, P2, …), as a model would answer it. */
+/**
+ * A refill reply with what a refill request's text asks for each key point it labels (P1, P2, …), as a model would
+ * answer it.
+ */
 export function refillAnswer(request: string, tag = ""): string {
   const asked = [...request.matchAll(/P(\d+) needs (\d+) practice questions?( and one transfer question)?/g)];
   return JSON.stringify({
-    questions: asked.flatMap(
-      (m) =>
-        (JSON.parse(refillReply(Number(m[1]), Number(m[2]), m[3] !== undefined, tag)) as { questions: unknown[] })
-          .questions,
-    ),
+    questions: asked.flatMap((m) => {
+      const reply: { questions: unknown[] } = JSON.parse(
+        refillReply(Number(m[1]), Number(m[2]), m[3] !== undefined, tag),
+      );
+      return reply.questions;
+    }),
   });
 }
 

@@ -119,8 +119,8 @@ export interface Drafting {
     onThinking?: (thoughts: string) => void,
   ): Drafted<SpaceDraft>;
   /**
-   * The same request when the line may be too broad: the reply is a plan, or (only if `asking.mayAsk`) a question with 2 to 4 focused
-   * Spaces to start with. `asking.from` is the line a picked part came from.
+   * The same request when the line may be too broad: the reply is a plan, or (only if `asking.mayAsk`) a question with
+   * 2 to 4 focused Spaces to start with. `asking.from` is the line a picked part came from.
    */
   spaceOrAsk(
     goal: string,
@@ -129,9 +129,9 @@ export interface Drafting {
     onThinking?: (thoughts: string) => void,
   ): Drafted<SpaceReply>;
   /**
-   * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the size test are
-   * redrafted once, in a second call; what is still refused is dropped. For an area the learner named (`named`), the draft also
-   * carries its name tidied, if the reply fixed it.
+   * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the
+   * size test are redrafted once, in a second call; what is still refused is dropped. For an area the learner named
+   * (`named`), the draft also carries its name tidied, if the reply fixed it.
    */
   ideas(
     input: IdeasInput,
@@ -139,27 +139,43 @@ export interface Drafting {
     onThinking?: (thoughts: string) => void,
   ): Drafted<IdeasDraft>;
   /**
-   * One idea the learner named, in an area (Standard tier): its key points and the rest, drafted within the Space and the area.
-   * The title is the learner's, or their name with its spelling, capitals and spacing fixed (`tidy.ts`). A draft the size test refuses is asked for once more with the reasons; refused again, it fails
-   * with `INVALID` and a sentence for the learner.
+   * One idea the learner named, in an area (Standard tier): its key points and the rest, drafted within the Space and
+   * the area. The title is the learner's, or their name with its spelling, capitals and spacing fixed (`tidy.ts`). A
+   * draft the size test refuses is asked for once more with the reasons; refused again, it fails with `INVALID` and a
+   * sentence for the learner.
    */
   idea(
     input: IdeaInput,
     onPartial: (idea: IdeaDraft) => void,
     onThinking?: (thoughts: string) => void,
   ): Drafted<IdeaDraft>;
-  /** (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see `onThoughts`.) */
-  /** The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading (Standard tier), as `work` (none: asked for, as part of making the Space). */
+  /**
+   * (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see
+   * `onThoughts`.)
+   */
+  /**
+   * The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading
+   * (Standard tier), as `work` (none: asked for, as part of making the Space).
+   */
   overview(input: OverviewInput, work?: Work): Drafted<OverviewDraft & { readonly by: ModelRef }>;
-  /** How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each exactly once, shown before the learner says yes. */
+  /**
+   * How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each
+   * exactly once, shown before the learner says yes.
+   */
   splitIdea(input: IdeaSplitInput): Drafted<IdeaSplitPlan>;
   splitArea(input: AreaSplitInput): Drafted<AreaSplitPlan>;
   splitSpace(input: SpaceSplitInput): Drafted<SpaceSplitPlan>;
-  /** The bridges the model chooses among the shortlisted pairs (Fast tier), as `work` (prepared ahead, in the Space on screen, if none is given). Asks nothing, and costs nothing, for no pairs. */
+  /**
+   * The bridges the model chooses among the shortlisted pairs (Fast tier), as `work` (prepared ahead, in the Space on
+   * screen, if none is given). Asks nothing, and costs nothing, for no pairs.
+   */
   bridges(pairs: readonly Candidate[], work?: Work): Drafted<BridgeDraft[]>;
 }
 
-/** A Space's request offers icons from the catalogue: it is asked for once the shortlist is in hand, and a stop before then asks nothing. */
+/**
+ * A Space's request offers icons from the catalogue: it is asked for once the shortlist is in hand, and a stop before
+ * then asks nothing.
+ */
 function withIcons<T>(start: (icons: IconShortlist) => Drafted<T>): Drafted<T> {
   let stopped = false;
   let current: Drafted<T> | null = null;
@@ -222,7 +238,8 @@ export function createDrafting(models: Asking): Drafting {
         });
         current = first;
         const screened = await first.result;
-        // One redraft for the ideas the size test (or a title the Space has) refused. If it fails the refused ideas are simply dropped, but a stop is the learner's and ends it all.
+        // One redraft for the ideas the size test (or a title the Space has) refused. If it fails the refused ideas are
+        // simply dropped, but a stop is the learner's and ends it all.
         const refused = refusedOf(screened);
         let replacements: Replacements = [];
         if (refused.length > 0) {
@@ -247,7 +264,8 @@ export function createDrafting(models: Asking): Drafting {
     idea(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;
-      // The second ask is the last: a draft it brings that the size test refuses is no draft, and the caller gets INVALID with why
+      // The second ask is the last: a draft it brings that the size test refuses is no draft, and the caller gets
+      // INVALID with why
       // (the model work feed still shows the call answered: the refusal is the task's, not the call's).
       const ask = (refused: readonly string[]) => {
         const read = (t: string) => {
