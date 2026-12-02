@@ -69,61 +69,29 @@ export interface SpaceOutline {
   /**
    * Changes one thing, named by its id; what may change depends on what it is. An idea's change also carries the
    * learner's acts on it (opened, mastered, a take, a size, a card read). Throws `not-found` for an id that is not in
-   * this Space; for one deleted elsewhere it does nothing harmful. With `unique`, an area or idea is renamed only to a
-   * name no other one has now (names.ts), else this throws `taken`.
+   * this Space; for one deleted elsewhere it does nothing harmful. A title set here is not checked against the others.
    */
   set(space: SpaceId, change: SpaceChange): Promise<void>;
-  set(area: AreaId, change: AreaChange, opts?: { unique?: boolean }): Promise<void>;
-  set(idea: IdeaId, change: IdeaChange, opts?: { unique?: boolean }): Promise<void>;
+  set(area: AreaId, change: AreaChange): Promise<void>;
+  set(idea: IdeaId, change: IdeaChange): Promise<void>;
   set(keyPoint: KeyPointId, change: KeyPointChange): Promise<void>;
   set(mustHave: MustHaveId, change: MustHaveChange): Promise<void>;
   set(wrong: WrongId, change: WrongChange): Promise<void>;
   set(item: ChecklistId, change: ChecklistChange): Promise<void>;
+  /** Renames an area or idea to a name no other one has now (names.ts), else throws `taken` and writes nothing. */
+  rename(id: AreaId | IdeaId, title: string): Promise<void>;
   /**
    * Deletes an area, idea, key point, must-have, wrong answer or checklist item (and, for an area or idea, what was
    * merged into it). A delete is final.
    */
   remove(id: AreaId | IdeaId | KeyPointId | MustHaveId | WrongId | ChecklistId): Promise<void>;
 
-  /**
-   * Adds an area. With `unique`, throws `taken`, and writes nothing, if the Space has an area of that name now
-   * (names.ts, inside the record's queue).
-   */
-  addArea(
-    area: { title: string; afterThis?: string; by?: By; at?: Placement },
-    opts?: { unique?: boolean },
-  ): Promise<AreaId>;
-  /**
-   * Adds areas, in order after the last, as one change: all or none. With `ifEmpty` the Space must have no areas *now*,
-   * inside the record's queue, else nothing is written and this answers null (another window or device gave it areas
-   * first). `contexts` (the settings the question bank draws on) are saved in the same change.
-   */
-  addAreas(
-    areas: { title: string; afterThis?: string; by?: By }[],
-    opts?: { ifEmpty?: boolean; contexts?: readonly string[] },
-  ): Promise<AreaId[] | null>;
+  /** Adds an area; throws `taken`, and writes nothing, if the Space has an area of that name now (names.ts). */
+  addArea(area: { title: string; afterThis?: string; by?: By; at?: Placement }): Promise<AreaId>;
   addIdea(
     area: AreaId,
     idea: { title: string; kind: IdeaKind; afterThis?: string; sampleQuestion?: string; by?: By; at?: Placement },
   ): Promise<IdeaId>;
-  /**
-   * Adds drafted ideas to an area, with their key points and what they build on (titles of earlier ideas in this list
-   * or ideas the Space has; a title that names nothing is left out), as one change, all or none. With `ifEmpty` the
-   * area must have no ideas *now*, else nothing is written and this answers null. Otherwise answers the ideas' ids. The
-   * area must be live *now*, else this throws `not-found`. With `unique`, a title the Space already has throws `taken`
-   * and writes nothing. `backlinks` make an idea the Space already has build on one of the new ideas, in the same
-   * change. `areaTitle` renames the area first, unless another area has that name now (then the area keeps its own).
-   */
-  addIdeas(
-    area: AreaId,
-    ideas: NewIdea[],
-    opts?: {
-      ifEmpty?: boolean;
-      unique?: boolean;
-      backlinks?: readonly { from: string; to: string }[];
-      areaTitle?: string;
-    },
-  ): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   /** Adds a must-have, a wrong answer or a checklist item after the last. */
   addMustHave(keyPoint: KeyPointId, text: string): Promise<MustHaveId>;
@@ -134,6 +102,40 @@ export interface SpaceOutline {
   moveArea(area: AreaId, at: Placement): Promise<void>;
   moveIdea(idea: IdeaId, area: AreaId, at?: Placement): Promise<void>;
   moveKeyPoint(keyPoint: KeyPointId, idea: IdeaId, at?: Placement): Promise<void>;
+
+  readonly batch: OutlineBatch;
+  readonly reshape: OutlineReshape;
+}
+
+/**
+ * Writes of many things as one change, all or none, as a model drafts them. Areas go after the last area, ideas after
+ * the area's last idea; ideas come with their key points and what they build on (a title that names nothing is left
+ * out), and an idea's title the Space already has throws `taken`.
+ */
+export interface OutlineBatch {
+  addAreas(areas: { title: string; afterThis?: string; by?: By }[]): Promise<AreaId[]>;
+  /** Throws `not-found` unless the area is live now. */
+  addIdeas(area: AreaId, ideas: NewIdea[]): Promise<IdeaId[]>;
+  /**
+   * The first areas of a Space and the `contexts` its question bank draws on, or null and nothing written if the Space
+   * has areas now (another window or device gave it some first).
+   */
+  fillSpace(
+    areas: { title: string; afterThis?: string; by?: By }[],
+    contexts?: readonly string[],
+  ): Promise<AreaId[] | null>;
+  /**
+   * The first ideas of an area, or null and nothing written if it has ideas now or is gone. `backlinks` make an idea
+   * the Space has build on a new one (by titles); `areaTitle` renames the area first, unless another area has it now.
+   */
+  fillArea(
+    area: AreaId,
+    draft: { ideas: NewIdea[]; backlinks?: readonly { from: string; to: string }[]; areaTitle?: string },
+  ): Promise<IdeaId[] | null>;
+}
+
+/** Splits and merges of areas and ideas: what they hold moves with them, and an idea's note is copied or appended. */
+export interface OutlineReshape {
   /**
    * Splits an area into new ones, each taking the listed ideas (in that order); ideas not listed follow the first new
    * area.
@@ -271,7 +273,7 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
 
   const pick = (from: Record<string, unknown>, keys: readonly string[]) =>
     Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
-  const setThing = (target: string, c: Record<string, unknown>, unique: boolean): Promise<void> => {
+  const setThing = (target: string, c: Record<string, unknown>): Promise<void> => {
     if (hasPrefix("s", target)) {
       if (target !== id) return Promise.reject(new RecordError("not-found", `${target} is not this Space`));
       return emit([], () => [
@@ -279,14 +281,10 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
       ]);
     }
     if (hasPrefix("a", target)) {
-      return emit([target], (_fold, state) => {
-        if (unique && typeof c["title"] === "string") free(areaNameTaken(state, c["title"], target));
-        return [checked({ kind: "area.set", area: target, set: pick(c, ["title", "afterThis"]) })];
-      });
+      return emit([target], () => [checked({ kind: "area.set", area: target, set: pick(c, ["title", "afterThis"]) })]);
     }
     if (hasPrefix("i", target)) {
-      return emit([target], (_fold, state) => {
-        if (unique && typeof c["title"] === "string") free(ideaNameTaken(state, c["title"], target));
+      return emit([target], () => {
         const drafts: Draft[] = [];
         const own = pick(c, ["title", "kind", "afterThis", "sampleQuestion"]);
         if (Object.keys(own).length > 0) drafts.push(checked({ kind: "idea.set", idea: target, set: own }));
@@ -310,50 +308,66 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
     if (hasPrefix("x", target)) return emit([target], () => [{ kind: "tick", item: target, on: c["ticked"] === true }]);
     return Promise.reject(new RecordError("invalid", `${target} cannot be changed`));
   };
-  return {
-    set: (target: string, changes: object, { unique = false }: { unique?: boolean } = {}) =>
-      setThing(target, { ...changes }, unique),
-    remove: (target) => {
-      const deletion = (x: string): Draft | null =>
-        hasPrefix("a", x)
-          ? { kind: "area.delete", area: x }
-          : hasPrefix("i", x)
-            ? { kind: "idea.delete", idea: x }
-            : hasPrefix("k", x)
-              ? { kind: "keyPoint.delete", keyPoint: x }
-              : hasPrefix("m", x)
-                ? { kind: "mustHave.delete", mustHave: x }
-                : hasPrefix("w", x)
-                  ? { kind: "wrong.delete", wrong: x }
-                  : hasPrefix("x", x)
-                    ? { kind: "checklist.delete", item: x }
-                    : null;
-      if (deletion(target) === null) return Promise.reject(new RecordError("invalid", `${target} cannot be removed`));
-      // Deleting what others were merged into deletes them too, so that a merge target deleted later does not bring
-      // them back.
-      return emit([target], (fold) =>
-        [target, ...(hasPrefix("a", target) || hasPrefix("i", target) ? fold.mergedInto(target) : [])].flatMap(
-          (x) => deletion(x) ?? [],
-        ),
-      );
-    },
-    addArea: ({ title, afterThis = "", by = "learner", at }, { unique = false } = {}) => {
-      const area = mk("a");
-      return change((state, fold) => {
-        if (unique) free(areaNameTaken(state, title));
-        const { pos, moves } = placeAmong(fold, areaOrder(state), at);
-        return {
-          drafts: [{ kind: "area.create", area, space: id, pos, title, afterThis, by }, ...placeAreas(moves)],
-          result: area,
-        };
-      });
-    },
-    moveArea: (area, at) =>
+  /** Areas after the last, as one change. */
+  const newAreas = (state: SpaceState, fold: Fold, areas: { title: string; afterThis?: string; by?: By }[]) => {
+    const ids = areas.map(() => mk("a"));
+    const places = after(fold, areaOrder(state), areas.length);
+    const drafts: Draft[] = areas.map((a, n) => ({
+      kind: "area.create" as const,
+      area: nth(ids, n),
+      space: id,
+      pos: nth(places, n),
+      title: a.title,
+      afterThis: a.afterThis ?? "",
+      by: a.by ?? "learner",
+    }));
+    return { drafts, result: ids };
+  };
+  /** Drafted ideas after the area's last, as one change, `areaTitle` first unless another area has that name now. */
+  const newIdeas = (
+    state: SpaceState,
+    fold: Fold,
+    area: AreaId,
+    {
+      ideas,
+      backlinks = [],
+      areaTitle,
+    }: { ideas: NewIdea[]; backlinks?: readonly { from: string; to: string }[]; areaTitle?: string },
+  ) => {
+    // An area removed, split or merged away while the ideas were drafted is still known to the fold, but is not
+    // live: nothing goes into it.
+    if (!findArea(state, area)) throw new RecordError("not-found", `${area} is no longer in this Space`);
+    for (const idea of ideas) free(ideaNameTaken(state, idea.title));
+    const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
+    const rename: Draft[] =
+      areaTitle !== undefined && areaNameTaken(state, areaTitle, area) === null
+        ? [{ kind: "area.set", area, set: { title: areaTitle } }]
+        : [];
+    return { drafts: [...rename, ...drafts], result: ids };
+  };
+  const batch: OutlineBatch = {
+    addAreas: (areas) => change((state, fold) => newAreas(state, fold, areas)),
+    fillSpace: (areas, contexts = []) =>
+      change((state, fold) => {
+        if (state.areas.length > 0) return { drafts: [], result: null };
+        const { drafts, result } = newAreas(state, fold, areas);
+        if (contexts.length > 0) drafts.push({ kind: "space.set", space: id, set: { contexts: [...contexts] } });
+        return { drafts, result };
+      }),
+    addIdeas: (area, ideas) =>
       change((state, fold) => {
         need(fold, area);
-        const { pos, moves } = placeAmong(fold, areaOrder(state), at, area);
-        return { drafts: [{ kind: "area.place", area, space: id, pos }, ...placeAreas(moves)], result: undefined };
+        return newIdeas(state, fold, area, { ideas });
       }),
+    fillArea: (area, draft) =>
+      change((state, fold) => {
+        need(fold, area);
+        // The area must be there and empty now: another device may have opened it, or removed it.
+        if ((findArea(state, area)?.ideas.length ?? 1) > 0) return { drafts: [], result: null };
+        return newIdeas(state, fold, area, draft);
+      }),
+  };
+  const reshape: OutlineReshape = {
     splitArea: (area, parts, opts) => {
       const areas = parts.map(() => mk("a"));
       return change((state, fold) => {
@@ -400,75 +414,6 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
         };
       }),
 
-    addIdea: (area, { title, kind, afterThis = "", sampleQuestion, by = "learner", at }) => {
-      const idea = mk("i");
-      return change((state, fold) => {
-        need(fold, area);
-        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at);
-        return {
-          drafts: [
-            {
-              kind: "idea.create",
-              idea,
-              area,
-              space: id,
-              pos,
-              title,
-              ideaKind: kind,
-              afterThis,
-              ...(sampleQuestion !== undefined ? { sampleQuestion } : {}),
-              by,
-            },
-            ...placeIdeas(area, moves),
-          ],
-          result: idea,
-        };
-      });
-    },
-    addAreas: (areas, { ifEmpty = false, contexts } = {}) =>
-      change((state, fold) => {
-        if (ifEmpty && state.areas.length > 0) return { drafts: [], result: null };
-        const ids = areas.map(() => mk("a"));
-        const places = after(fold, areaOrder(state), areas.length);
-        const drafts: Draft[] = areas.map((a, n) => ({
-          kind: "area.create" as const,
-          area: nth(ids, n),
-          space: id,
-          pos: nth(places, n),
-          title: a.title,
-          afterThis: a.afterThis ?? "",
-          by: a.by ?? "learner",
-        }));
-        if (contexts && contexts.length > 0)
-          drafts.push({ kind: "space.set", space: id, set: { contexts: [...contexts] } });
-        return { drafts, result: ids };
-      }),
-    addIdeas: (area, ideas, { ifEmpty = false, unique = false, backlinks = [], areaTitle } = {}) =>
-      change((state, fold) => {
-        need(fold, area);
-        // The area must be there and empty now: another device may have opened it, or removed it.
-        if (ifEmpty && (findArea(state, area)?.ideas.length ?? 1) > 0) return { drafts: [], result: null };
-        // An area removed, split or merged away while the ideas were drafted is still known to the fold, but is not
-        // live: nothing goes into it.
-        if (!findArea(state, area)) throw new RecordError("not-found", `${area} is no longer in this Space`);
-        if (unique) for (const idea of ideas) free(ideaNameTaken(state, idea.title));
-        const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
-        // A tidied name another area has now is a duplicate: the area keeps its own.
-        const rename: Draft[] =
-          areaTitle !== undefined && areaNameTaken(state, areaTitle, area) === null
-            ? [{ kind: "area.set", area, set: { title: areaTitle } }]
-            : [];
-        return { drafts: [...rename, ...drafts], result: ids };
-      }),
-    moveIdea: (idea, area, at) =>
-      change((state, fold) => {
-        need(fold, idea, area);
-        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at, idea);
-        return {
-          drafts: [{ kind: "idea.place", idea, area, space: id, pos }, ...placeIdeas(area, moves)],
-          result: undefined,
-        };
-      }),
     splitIdea: (idea, parts, opts) => {
       const ideas = parts.map(() => mk("i"));
       return change((state, fold) => {
@@ -529,6 +474,91 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
               { idea: into, title: title(into) },
               sources.map((idea) => ({ idea, title: title(idea) })),
             ),
+        };
+      }),
+  };
+  return {
+    set: (target: string, changes: object) => setThing(target, { ...changes }),
+    rename: (target, title) =>
+      emit([target], (_fold, state) =>
+        hasPrefix("a", target)
+          ? (free(areaNameTaken(state, title, target)), [{ kind: "area.set", area: target, set: { title } }])
+          : (free(ideaNameTaken(state, title, target)), [{ kind: "idea.set", idea: target, set: { title } }]),
+      ),
+    remove: (target) => {
+      const deletion = (x: string): Draft | null =>
+        hasPrefix("a", x)
+          ? { kind: "area.delete", area: x }
+          : hasPrefix("i", x)
+            ? { kind: "idea.delete", idea: x }
+            : hasPrefix("k", x)
+              ? { kind: "keyPoint.delete", keyPoint: x }
+              : hasPrefix("m", x)
+                ? { kind: "mustHave.delete", mustHave: x }
+                : hasPrefix("w", x)
+                  ? { kind: "wrong.delete", wrong: x }
+                  : hasPrefix("x", x)
+                    ? { kind: "checklist.delete", item: x }
+                    : null;
+      if (deletion(target) === null) return Promise.reject(new RecordError("invalid", `${target} cannot be removed`));
+      // Deleting what others were merged into deletes them too, so that a merge target deleted later does not bring
+      // them back.
+      return emit([target], (fold) =>
+        [target, ...(hasPrefix("a", target) || hasPrefix("i", target) ? fold.mergedInto(target) : [])].flatMap(
+          (x) => deletion(x) ?? [],
+        ),
+      );
+    },
+    addArea: ({ title, afterThis = "", by = "learner", at }) => {
+      const area = mk("a");
+      return change((state, fold) => {
+        free(areaNameTaken(state, title));
+        const { pos, moves } = placeAmong(fold, areaOrder(state), at);
+        return {
+          drafts: [{ kind: "area.create", area, space: id, pos, title, afterThis, by }, ...placeAreas(moves)],
+          result: area,
+        };
+      });
+    },
+    moveArea: (area, at) =>
+      change((state, fold) => {
+        need(fold, area);
+        const { pos, moves } = placeAmong(fold, areaOrder(state), at, area);
+        return { drafts: [{ kind: "area.place", area, space: id, pos }, ...placeAreas(moves)], result: undefined };
+      }),
+
+    addIdea: (area, { title, kind, afterThis = "", sampleQuestion, by = "learner", at }) => {
+      const idea = mk("i");
+      return change((state, fold) => {
+        need(fold, area);
+        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at);
+        return {
+          drafts: [
+            {
+              kind: "idea.create",
+              idea,
+              area,
+              space: id,
+              pos,
+              title,
+              ideaKind: kind,
+              afterThis,
+              ...(sampleQuestion !== undefined ? { sampleQuestion } : {}),
+              by,
+            },
+            ...placeIdeas(area, moves),
+          ],
+          result: idea,
+        };
+      });
+    },
+    moveIdea: (idea, area, at) =>
+      change((state, fold) => {
+        need(fold, idea, area);
+        const { pos, moves } = placeAmong(fold, ideaOrder(state, area), at, idea);
+        return {
+          drafts: [{ kind: "idea.place", idea, area, space: id, pos }, ...placeIdeas(area, moves)],
+          result: undefined,
         };
       }),
     setBuildsOn: (idea, on, value = true) => emit([idea], () => [{ kind: "buildsOn.set", idea, on, value }]),
@@ -616,5 +646,7 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
         ),
       );
     },
+    batch,
+    reshape,
   };
 }

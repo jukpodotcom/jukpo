@@ -7,7 +7,7 @@
  */
 import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE } from "../drafting";
 import { line } from "../drafting/text";
-import { isId, type AreaId, type IdeaId } from "../ids";
+import type { AreaId, IdeaId } from "../ids";
 import { areaNameTaken, ideaNameTaken } from "../record/names";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
@@ -49,16 +49,9 @@ export function createNames(
       const record = deps.record();
       if (!had || !record) return;
       const space = record.space(had.space);
-      const saved = await commit(
-        () =>
-          isId("a", id)
-            ? space.outline.set(id, { title: had.learner }, { unique: true })
-            : space.outline.set(id, { title: had.learner }, { unique: true }),
-        deps.changed,
-        {
-          follow: () => (store.put("tidied", id, null), null),
-        },
-      );
+      const saved = await commit(() => space.outline.rename(id, had.learner), deps.changed, {
+        follow: () => (store.put("tidied", id, null), null),
+      });
       if ("refused" in saved) store.put("tidied", id, { ...had, problem: saved.refused.message });
       else if (saved.warning !== null) store.set({ notice: saved.warning });
     },

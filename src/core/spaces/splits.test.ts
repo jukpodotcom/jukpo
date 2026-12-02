@@ -47,7 +47,7 @@ const ideasOf = (s: SpaceState) => s.areas.flatMap((a) => a.ideas);
 async function seeded(w: World, n = 5, marks: ("gotIt" | "partly" | "notYet")[] = []) {
   const id = await w.record.createSpace({ title: "Chemistry", icon: "flask", colour: "teal" });
   const space = w.record.space(id);
-  const [area] = (await space.outline.addAreas([{ title: "Bonds" }]))!;
+  const [area] = (await space.outline.batch.addAreas([{ title: "Bonds" }]))!;
   const idea = await space.outline.addIdea(area!, {
     title: "Bonding",
     kind: "concept",
@@ -235,7 +235,7 @@ describe("an area split", () => {
       const w = await world(() => reply);
       const id = await w.record.createSpace({ title: "S" });
       const space = w.record.space(id);
-      const [area] = (await space.outline.addAreas([{ title: "Mine", afterThis: "Mine words" }]))!;
+      const [area] = (await space.outline.batch.addAreas([{ title: "Mine", afterThis: "Mine words" }]))!;
       const ideas: IdeaId[] = [];
       for (let i = 1; i <= 7; i++) ideas.push(await space.outline.addIdea(area!, { title: `Idea ${i}`, kind: "fact" }));
       await w.splits.propose(id, { kind: "splitArea", area: area! });
@@ -265,7 +265,7 @@ describe("a Space split", () => {
       const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
       const other = await w.record.createSpace({ title: "Elsewhere" });
       const space = w.record.space(id);
-      const areas = (await space.outline.addAreas([
+      const areas = (await space.outline.batch.addAreas([
         { title: "a1" },
         { title: "a2" },
         { title: "a3" },
@@ -275,7 +275,7 @@ describe("a Space split", () => {
       const last = await space.outline.addIdea(areas[3]!, { title: "Last", kind: "fact" });
       const otherIdea = await w.record
         .space(other)
-        .outline.addIdea((await w.record.space(other).outline.addAreas([{ title: "o" }]))![0]!, {
+        .outline.addIdea((await w.record.space(other).outline.batch.addAreas([{ title: "o" }]))![0]!, {
           title: "Far",
           kind: "fact",
         });
@@ -323,7 +323,7 @@ describe("a Space split", () => {
       const w = await world(() => reply);
       const id = await w.record.createSpace({ title: "Big" });
       const space = w.record.space(id);
-      const areas = (await space.outline.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }]))!;
+      const areas = (await space.outline.batch.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }]))!;
       const made: IdeaId[] = [];
       for (const a of areas) {
         const idea = await space.outline.addIdea(a, { title: `I of ${a}`, kind: "fact" });
@@ -395,7 +395,7 @@ describe("the notes of a Space split", () => {
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big" });
     const space = w.record.space(id);
-    const areas = (await space.outline.addAreas([
+    const areas = (await space.outline.batch.addAreas([
       { title: "a1" },
       { title: "a2" },
       { title: "a3" },
@@ -522,7 +522,7 @@ describe("what is added to a split that was written", () => {
     });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
-    await w.record.space(id).outline.addAreas([{ title: "a1" }, { title: "a2" }]);
+    await w.record.space(id).outline.batch.addAreas([{ title: "a1" }, { title: "a2" }]);
     await w.splits.propose(id, { kind: "splitSpace", space: id });
     failingAfterSplit(w, '"colour"');
     await w.splits.accept();

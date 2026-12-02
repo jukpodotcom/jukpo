@@ -198,7 +198,7 @@ describe("Spaces", () => {
         const [area] = (await rec.space(id).state()).areas;
         const [i] = (await rec
           .space(id)
-          .outline.addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
+          .outline.batch.addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
         return { id, idea: i! };
       };
       const plants = await make("Plants", "Proton gradient");

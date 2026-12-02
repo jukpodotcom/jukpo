@@ -15,7 +15,7 @@ async function world() {
   const record = await openRecord(port);
   const id = await record.createSpace({ title: "S" });
   const space = record.space(id);
-  const [area] = (await space.outline.addAreas([{ title: "A" }]))!;
+  const [area] = (await space.outline.batch.addAreas([{ title: "A" }]))!;
   return { port, record, space, area: area!, state: () => space.state() };
 }
 type W = Awaited<ReturnType<typeof world>>;
@@ -219,7 +219,7 @@ describe("a split of an area or a Space is never offered for its size", () => {
   it("40 ideas in an area and 40 areas in a Space offer nothing", async () => {
     const w = await world();
     for (let n = 0; n < 40; n++) await w.space.outline.addIdea(w.area, { title: `i${n}`, kind: "fact" });
-    await w.space.outline.addAreas(Array.from({ length: 40 }, (_, n) => ({ title: `a${n}` })));
+    await w.space.outline.batch.addAreas(Array.from({ length: 40 }, (_, n) => ({ title: `a${n}` })));
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
   });
 
