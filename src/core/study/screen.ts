@@ -1,10 +1,7 @@
 /**
- * The session on screen: the one `IdeaSession` the idea page draws, and who may change it. study.ts and the modules it
- * is made of all change the page through this object; nothing here writes the record.
- *
- * Hides the generation and turn counters that stop work outliving its session or its question from reaching the next
- * page. Callers may rely on: `live(g)` is false and `publish(g, ...)` does nothing once the session has moved on;
- * `start` ends nothing itself, the caller closes the session first.
+ * The session on screen: the one `IdeaSession` the idea page draws, and who may change it; nothing here writes the
+ * record. Hides the generation and turn counters that keep work from outliving its session. Callers may rely on:
+ * `live(g)` is false and `publish(g, ...)` does nothing once the session has moved on; `start` ends nothing itself.
  */
 import { learnerMessage } from "../learner-message";
 import type { EventId, IdeaId, SittingId, SpaceId } from "../ids";

@@ -1,9 +1,7 @@
 /**
- * A fill question as the parts of a step card, before and after the answer: the head, the prompt with a box where each
- * gap stands (a cloze) or boxes after it (a number, a short answer), the "Mostly guessing" tick, and the foot. It only
- * presents: the entries come in and go out through `onChange`, and what was right comes from the core (`FillResult`).
- * Once answered each box shows what was typed, marked, and a wrong one says what was accepted in words next to the
- * box, so nothing rests on colour alone.
+ * A fill question as the parts of a step card: the prompt with a box where each gap stands (a cloze) or boxes after it,
+ * the "Mostly guessing" tick, and the foot. It only presents: entries go out through `onChange`, and what was right
+ * comes from the core (`FillResult`). A wrong box says what was accepted in words, so nothing rests on colour alone.
  */
 import { useId, type ReactNode } from "react";
 import { promptParts, unreadableGaps, type FillQuestion, type FillResult } from "../../core";

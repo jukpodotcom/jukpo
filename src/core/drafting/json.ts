@@ -1,11 +1,8 @@
 /**
- * Reading JSON out of a model's reply: whole once it has ended, and in part while it is still being written.
- *
- * Hides that a streamed reply is not yet JSON (it ends mid-string or mid-key) and that a model sometimes wraps its
- * answer in a code fence or a sentence.
- *
- * Callers may rely on: neither function throws or checks the shape; `partialJson` never has a key whose value has not
- * started. A partial value is only for showing: the reply is read whole, and validated, before anything is written.
+ * Reading JSON out of a model's reply: whole once it has ended, and in part while it is still being written. Hides
+ * that a streamed reply is not yet JSON and that a model sometimes wraps its answer in a code fence or a sentence.
+ * Callers may rely on: neither function throws or checks the shape; a partial value is only for showing, never for
+ * writing.
  */
 
 /** The whole text as JSON, or the first `{` to the last `}`. `undefined` if there is none. */

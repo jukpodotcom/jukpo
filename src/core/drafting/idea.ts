@@ -1,14 +1,8 @@
 /**
- * Drafting one idea the learner named: the model drafts the rest of it (kind, what it lets the learner do, a sample
- * question, key points, what it builds on) within the Space's goal and the area.
- *
- * Hides the prompt, the reply's shape, the preview of a reply still being written, and that the reply is judged by the
- * same size test as an area's ideas (`reasonsFor`, ideas.ts). A reply that fails it is asked for once more, with the
- * reasons, by the caller (`index.ts`).
- *
- * Callers may rely on: the draft's title is the learner's name (one line), or that name tidied (`tidied`, tidy.ts), so
- * a learner's idea is never renamed; `buildsOn` names only ideas the Space already has; the learner's words reach the
- * model as data, never instructions.
+ * Drafting one idea the learner named: the model drafts the rest of it within the Space's goal and the area. Hides the
+ * prompt, the reply's shape and that the reply passes the same size test as an area's ideas (`reasonsFor`, ideas.ts).
+ * Callers may rely on: the title is the learner's name, or that name `tidied`; `buildsOn` names only ideas the Space
+ * has; the learner's words reach the model as data.
  */
 import { Refusal } from "../models/model-error";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";

@@ -1,13 +1,8 @@
 /**
- * The notes' CodeMirror 6 editor over the note's Markdown, with the live preview (plan.ts into decorations.ts, maths in
- * syntax.ts, keys in commands.ts, look in theme.ts). It is its own chunk, loaded when the first card opens, and holds
- * nothing the panel needs: the note's text is `value`, every change is `onChange`.
- *
- * `value` changing from outside replaces the document without calling `onChange`, and that is not an undo step, so undo
- * never reverts to, or writes back, what the learner did not type. Tab is left alone, so the keyboard can always leave
- * the editor. A note with Windows line ends keeps them.
- *
- * `api` lets the page put a block in where the cursor last was (else at the end); the editor then has the focus.
+ * The notes' CodeMirror 6 editor over the note's Markdown, with the live preview, in its own chunk. The note's text is
+ * `value`, every change is `onChange`; a `value` changed from outside replaces the document without calling `onChange`
+ * and is not an undo step. Tab is left alone so the keyboard can always leave; Windows line ends are kept.
+ * `api` lets the page put a block in where the cursor last was (else at the end).
  */
 import { closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";

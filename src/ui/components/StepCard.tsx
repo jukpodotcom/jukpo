@@ -1,8 +1,6 @@
 /**
- * The step card: one card for one step of learning (a lesson card, a question, what an answer earned), in parts ruled
- * by hairlines: the head, the body parts, and the foot (the way on, then the quiet actions at the right). Its look and
- * spacing are hidden here, so every step on every surface reads the same way.
- *
+ * The step card: one card for one step of learning, in parts ruled by hairlines: the head, the body parts, and the
+ * foot. Its look and spacing are hidden here, so every step on every surface reads the same way.
  * Callers may rely on: a part that renders nothing leaves no rule; the foot is always last and holds at most one
  * primary button.
  */

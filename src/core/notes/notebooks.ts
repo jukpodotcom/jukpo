@@ -1,12 +1,8 @@
 /**
- * The notebooks of the window: one per Space, made when first asked for and kept while the window and the Space live,
- * so the panel finds its drafts as they were. Hides how closing saves (typed text goes to the device folder first, as
- * a reload gives no time) and that a Space gone from the record takes its notebook with it while what was typed in it
- * is rescued.
- *
- * The rescue owns a gone Space's unsaved text: it goes to the device folder before anything can fail, and is removed
- * only once `rescue.keep` has kept it, so no failure loses the only copy. A draft is given to a rescue at most once a
- * session. A Space the learner erased here is not rescued (`discard`). `get` throws only when the record is not open.
+ * The notebooks of the window: one per Space, made when first asked for and kept while the window and the Space live.
+ * Hides how closing saves (typed text goes to the device folder first) and that a Space gone from the record takes its
+ * notebook with it while its unsaved text is rescued, once per session, and removed only after `rescue.keep` has kept
+ * it. `get` throws only when the record is not open.
  */
 import type { SpaceId } from "../ids";
 import type { LearningRecord } from "../record/record";

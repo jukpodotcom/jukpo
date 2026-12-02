@@ -1,10 +1,8 @@
 /**
- * A choice: one option of several, as rows with a radio (a radio group underneath, so the arrow keys move and Space
- * chooses). It only presents: the question and its layout come in, the chosen option id goes out through `onChange`,
- * and the verdicts come from the core (`result.marks`).
- *
- * Where a pick is the answer (`onPick`: a single choice with no reason asked), a click, Enter or Space answers with it;
- * the arrow keys only move the choice, so a keyboard learner is never answered for by passing over an option.
+ * A choice: one option of several, as rows with a radio group underneath, so the arrow keys move and Space chooses. It
+ * only presents: the chosen option id goes out through `onChange`, and the verdicts come from the core
+ * (`result.marks`). Where a pick is the answer (`onPick`), a click, Enter or Space answers; the arrow keys only move
+ * the choice, so a keyboard learner is never answered for by passing over an option.
  */
 import type { DraftAnswer, OptionId, TapLayout, TapQuestion, TapResult } from "../../core";
 import { ANSWERED } from "../app/words";

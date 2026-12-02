@@ -1,9 +1,7 @@
 /**
- * What the tutor reads of the record for one idea: its key points, the lesson as read, the learner's note and their
- * highlights. Read only.
- *
- * Hides where each comes from, and that a note holding only its title line is no note. Callers may rely on: null when
- * the idea is not in the Space; a missing lesson or note reads as null, never an error.
+ * What the tutor reads of the record for one idea: key points, the lesson as read, the learner's note and highlights.
+ * Read only. A note holding only its title line is no note. Callers may rely on: null when the idea is not in the
+ * Space; a missing lesson or note reads as null, never an error.
  */
 import type { IdeaId } from "../ids";
 import { bodyOf } from "../notes/note-text";

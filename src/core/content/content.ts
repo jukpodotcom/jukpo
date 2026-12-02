@@ -1,10 +1,8 @@
 /**
  * Generated lessons and overviews, kept as Markdown files named by the hash of their bytes and written once, so two
- * devices writing the same content write the same file and a sync has nothing to merge
- * (docs/decisions/0003-the-learning-record.md).
- *
- * Callers may rely on: `writeContent` returns only once the bytes are under their hash, or throws so no event names
- * them; `readContent` reads a file whose bytes do not match its name as absent, so the caller regenerates it.
+ * devices writing the same content write the same file (docs/decisions/0003-the-learning-record.md). Callers may rely
+ * on: `writeContent` returns only once the bytes are under their hash, or throws; `readContent` reads a file whose
+ * bytes do not match its name as absent, so the caller regenerates it.
  */
 import { hashText, type Hash } from "../record/sha256";
 import { RecordError } from "../record/context";

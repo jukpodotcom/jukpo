@@ -1,12 +1,8 @@
 /**
  * How names are told apart, and which names a Space keeps to one: the one rule the record enforces when it writes, and
- * every other place (drafts that drop a repeat, the dialog that warns before asking) only follows.
- *
- * Hides: the matching (case and spacing do not make a second name), that an idea's name is unique in its Space (what
- * builds on what is said by name) while an area's is unique among its areas, and the words that say a name is taken.
- *
- * What a caller may rely on: the record checks these inside its queue, against the Space as it is on disk then, for an
- * area added and an area or idea renamed (`RecordError("taken")`, in these words); a check made before is only advice.
+ * that drafts and dialogs only follow. Hides the matching (case and spacing do not make a second name) and that an
+ * idea's name is unique in its Space while an area's is unique among its areas. The record checks inside its queue, so
+ * a check made before is only advice (`RecordError("taken")`).
  */
 import { UNSORTED, type SpaceState } from "./replay";
 

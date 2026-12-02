@@ -1,12 +1,8 @@
 /**
  * The learning record: the one module the UI uses to open the record, list, create, split, merge, archive and delete
- * Spaces, and (through a `SpaceHandle`, space.ts) read and change one Space. It hides the event log, sync and file
- * rules (docs/decisions/0003-the-learning-record.md): a caller holds ids, never events, clocks or paths.
- *
- * Callers may rely on: nothing throws for a missing, torn or unreadable part of the record; a Space that cannot be
- * changed says so in its state and its edits throw `RecordError("read-only")`; a change worked out from a Space that
- * another device has since changed throws `"stale"` and writes nothing. Why intents, and why one `read()` per
- * refresh: docs/decisions/0005-intents-and-sessions.md.
+ * Spaces, and (through a `SpaceHandle`, space.ts) read and change one. It hides the event log, sync and file rules; a
+ * caller holds ids, never events, clocks or paths. Callers may rely on: nothing throws for a missing or torn part; a
+ * Space that cannot be changed throws `RecordError("read-only")`; a stale change throws `"stale"` and writes nothing.
  */
 import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";

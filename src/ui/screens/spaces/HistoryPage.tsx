@@ -1,12 +1,8 @@
 /**
- * History's page (the route `{ page: "history" }`): one Space's, opened from its page, or every Space's, opened from
- * Home. A switch (All · Answers · Changes) and the activity grid, whose days pick one day to show alone, then the
- * lines, newest first, a page of days at a time. An answer is a row of its own, never coloured by the result, with no
- * score. A row whose idea can be opened opens it, and that idea's page offers Back to here: the filter is the route's,
- * and the page count and scroll are kept here for that one return.
- *
- * What each line says, which lines a page holds and where months begin are the core's (history.ts, timeline.ts); this
- * only sets them out.
+ * History's page (route `{ page: "history" }`): one Space's, or every Space's, with a filter (All · Answers · Changes)
+ * and the activity grid, then the lines newest first. An answer is a row of its own with no score and no result colour.
+ * What each line says, which lines a page holds and where months begin are the core's (history.ts, timeline.ts); the
+ * filter is the route's, and the page count and scroll are kept here for the return from an idea.
  */
 import {
   Archive,

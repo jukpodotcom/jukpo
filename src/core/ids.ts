@@ -1,9 +1,8 @@
 /**
- * Ids: a prefix, "_", then 12 random lowercase base-32 characters ("i_7k2m9x4qh8c3"). What a caller may rely on:
- * - An id is never made from a name or a time, so renaming moves no file, and a collision is negligible.
- * - Lowercase and a small alphabet keep it safe as a file name on case-insensitive systems; `isId` refuses the wrong
- *   kind, and every id that becomes part of a path is checked with it first.
- * - Ids are unique across the whole record, so an idea keeps its id if it moves to another Space.
+ * Ids: a prefix, "_", then 12 random lowercase base-32 characters ("i_7k2m9x4qh8c3"), never made from a name or a time,
+ * so renaming moves no file. Lowercase keeps it safe as a file name on case-insensitive systems; `isId` refuses the
+ * wrong kind, and every id that becomes part of a path is checked with it. Ids are unique across the record, so an idea
+ * keeps its id when it moves Space.
  */
 import type { RandomPort } from "./port";
 

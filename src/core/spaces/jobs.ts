@@ -1,12 +1,8 @@
 /**
  * The Spaces' work in progress as one store (spaces.ts): the state the UI draws, who hears it change, and the jobs
- * under way, one live job per kind and area or Space.
- *
- * Hides that a job changes the state only while it is live: ending it, putting its display away, or beginning a new
- * job of the same kind and key makes it not live, and work that settles later changes nothing. A job's model request
- * is started through `ask` and stopped when the job ends.
- *
- * Callers may rely on: `end` is safe on any job at any moment, and `forget` ends every job of a Space.
+ * under way, one live job per kind and key. Hides that a job changes the state only while live: ending it or beginning
+ * a new one of the same kind and key makes work that settles later change nothing. Callers may rely on: `end` is safe
+ * at any moment; `forget` ends every job of a Space.
  */
 import type { IdeaDraft, SpaceQuestion } from "../drafting";
 import type { SpaceId } from "../ids";

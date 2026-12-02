@@ -1,13 +1,8 @@
 /**
- * What a learner can say against a question beyond "I did say that" (the Space's own `dispute`): "This wasn't taught"
- * and "Report an error", each with an optional one-line note that is only ever data (`cleanNote`).
- *
- * Hides: what each does to the record. "Not taught" cancels the answer and keeps the question, since the lesson is what
- * should change; "error" retires the question. A report on a card or lesson is written alone, and replay freezes the
- * idea's evidence until a new lesson is shown.
- *
- * Callers may rely on: each call writes only what is said above; a question already retired gets the report and no
- * second retirement.
+ * What a learner can say against a question beyond "I did say that": "This wasn't taught" and "Report an error", each
+ * with an optional note that is only ever data (`cleanNote`). "Not taught" cancels the answer and keeps the question;
+ * "error" retires it, and replay freezes the idea's evidence until a new lesson is shown. A question already retired
+ * gets the report and no second retirement.
  */
 import type { CardId, EventId, IdeaId, QuestionId } from "../ids";
 import { cleanNote } from "../record/note";

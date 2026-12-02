@@ -1,10 +1,8 @@
 /**
- * "Icon and colour": a hue ring (36 hues) and a searchable grid of every Lucide icon, for one Space. A choice is
- * applied at once (the tile in the dialog's head is the preview), and "Remove icon" gives the Space no icon again. The
- * hues and icons are the core's (`HUES`, `searchIcons`, `NO_ICON`).
- *
- * The icon grid is virtualised (about 2,000 icons, a screenful drawn); the grid and the ring are each one tab stop,
- * with the arrows walking them and Space or Enter choosing.
+ * "Icon and colour": a hue ring and a searchable grid of every Lucide icon, for one Space. A choice is applied at once
+ * and "Remove icon" gives the Space no icon. The hues and icons are the core's (`HUES`, `searchIcons`, `NO_ICON`).
+ * The icon grid is virtualised (about 2,000 icons); the grid and the ring are each one tab stop, walked with the
+ * arrows.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "../components/Button";

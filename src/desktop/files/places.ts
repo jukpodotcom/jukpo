@@ -1,11 +1,8 @@
 /**
- * Where the two folders are, and how the learner changes where the record is. Done before the core starts, because it
- * needs absolute paths, which the core never sees.
- *
- * Callers may rely on: never silently a fresh record (a chosen folder that is missing or an unreadable `settings.json`
- * is a reported `problem` and every record call fails); the record is never the device folder nor a folder holding it;
- * moving the record happens at the next start, by a checked copy, and the old record is kept; a failed move leaves the
- * current record in use with a notice that names no place on this computer.
+ * Where the two folders are, and how the learner changes where the record is, done before the core starts.
+ * Callers may rely on: never silently a fresh record (a missing chosen folder or unreadable `settings.json` is a
+ * reported `problem`); the record is never the device folder nor holds it; moving it happens at the next start by a
+ * checked copy that keeps the old one, and a failed move leaves the current record in use.
  */
 import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";

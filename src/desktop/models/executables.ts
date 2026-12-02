@@ -1,12 +1,8 @@
 /**
- * Finding a provider's CLI, and the folders its child processes need on their PATH. A desktop launch can have a shorter
- * PATH than a terminal, so the PATH is searched first, then the folders the CLI's own installers and common Node
- * version managers use; the first regular (off Windows, executable) file wins. Pure over its arguments, so a test gives
- * it folders of its own.
- *
- * Hides: the names and usual folders per CLI and platform. On Windows `.exe` is found before npm's `.cmd` shim; the
- * launcher turns a shim into `node <script>`, so no shell is ever used. `childPath` puts the CLI's own folder first,
- * because npm-installed CLIs are `#!/usr/bin/env node` scripts that need `node` beside them or on the PATH.
+ * Finding a provider's CLI, and the folders its child processes need on their PATH. The PATH is searched first, then
+ * the folders the CLI's own installers and common Node version managers use. Pure over its arguments.
+ * Hides the names and usual folders per CLI and platform; no shell is ever used (the launcher turns a Windows `.cmd`
+ * shim into `node <script>`), and `childPath` puts the CLI's own folder first so `node` is found beside it.
  */
 import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { posix, win32 } from "node:path";

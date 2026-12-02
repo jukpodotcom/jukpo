@@ -1,11 +1,8 @@
 /**
- * The models port in the main process: the one object main.ts hands to the bridge, which puts the providers (each
- * behind `Provider`) behind the core's `ModelsPort`. Nothing in models/ is the renderer's.
- *
- * Hides which provider answers, the settings and key store, the empty folder the CLIs work in, plan usage and one
- * deadline per call. Callers may rely on: nothing takes a command, a path or a URL from the renderer; every rejection
- * is a `Fault` with no absolute path; the API key is never returned; `shutdown()` ends every process and refuses
- * further work.
+ * The models port in the main process: the one object main.ts hands to the bridge, putting the providers (each behind
+ * `Provider`) behind the core's `ModelsPort`. Hides which provider answers, the settings and key store, and one
+ * deadline per call. Nothing takes a command, a path or a URL from the renderer; every rejection is a `Fault` with no
+ * absolute path; the API key is never returned; `shutdown()` ends every process and refuses further work.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

@@ -1,11 +1,8 @@
 /**
- * Customize by task: every task the app asks a model to do, grouped, each with where it runs, a menu to move it to
- * another tier or a model of its own, and an editor (`TaskEditor.tsx`) for its instructions. What the rows say, what
- * the menus offer and what is saved are the core's (customize.ts, models.ts); this file only lays them out and keeps
- * what is being typed.
- *
- * A model change is saved at once; instructions are saved with Save, and closing with unsaved text asks first. The
- * failure notice (`shell/CustomFailingNotice.tsx`) can open the list on a task.
+ * Customize by task: every task the app asks a model to do, grouped, each with where it runs and an editor
+ * (`TaskEditor.tsx`) for its instructions. What the rows say, the menus offer and is saved are the core's
+ * (customize.ts, models.ts); this file lays them out and keeps what is being typed. A model change is saved at once;
+ * instructions with Save, and closing with unsaved text asks first.
  */
 import { useCallback, useEffect, useState } from "react";
 import {

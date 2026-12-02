@@ -1,11 +1,8 @@
 /**
- * All notes, the page under Home that holds every note: the list (about 320 px; 272 in a narrower window) and the note
- * shown beside it, with no notes panel (the panel is for the note of what is on screen, and points here). Everything a
- * note is comes from its Space's notebook (core/notes/notebook.ts), the same session the panel draws, so a draft typed
- * here is there, and the reverse.
- *
- * When the page is too narrow for two columns it shows the list or the note, one at a time. With no note asked for, the
- * most recently written is shown as the page's choice, not the learner's, so nothing counts as read until touched.
+ * All notes, the page under Home that holds every note: the list and the note shown beside it, with no notes panel.
+ * Everything a note is comes from its Space's notebook (core/notes/notebook.ts), the same session the panel draws, so a
+ * draft typed here is there, and the reverse. A narrow window shows the list or the note, one at a time; with no note
+ * asked for, the most recent is shown as the page's choice, not the learner's, so nothing counts as read until touched.
  */
 import { X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";

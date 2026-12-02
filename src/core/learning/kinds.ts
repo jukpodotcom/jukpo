@@ -1,10 +1,7 @@
 /**
- * The kind of a question, for the label on its card ("Sort into groups", "Write code") and the words that explain it.
- *
- * Hides which fields make which kind, so no screen reads a shape, a `frame` or a type to find out. A plain question has
- * no kind: the activity it is asked in names it.
- *
- * Callers may rely on: `kindOf` and `varietyOf` are pure and total, and a question always has the same kind.
+ * The kind of a question, for the label on its card ("Sort into groups", "Write code"). Hides which fields make which
+ * kind, so no screen reads a shape, `frame` or type. A plain question has no kind. Callers may rely on: `kindOf` and
+ * `varietyOf` are pure and total, and a question always has the same kind.
  */
 import type { FillGap, Question, TapQuestion } from "../types";
 

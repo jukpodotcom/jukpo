@@ -1,10 +1,8 @@
 /**
- * Drafting the ideas of an area: the model drafts its ideas, each with key points and what it builds on, and code
- * judges them by the size test.
- *
- * Hides the prompts, the reply's shape and the size test (`screenIdeas`, `redraftRequest`, `finishIdeas`). Callers may
- * rely on: `finishIdeas` returns ideas with distinct titles that each pass the size test, or says why not; a `buildsOn`
- * or backlink that names nothing known or would close a cycle is dropped; the caller turns titles into ids.
+ * Drafting the ideas of an area: the model drafts them with key points and what each builds on, and code judges them
+ * by the size test. Hides the prompts, the reply's shape and the test. Callers may rely on: `finishIdeas` returns
+ * ideas with distinct titles that each pass the test, or says why not; a `buildsOn` or backlink that names nothing
+ * known or would close a cycle is dropped.
  */
 import { IDEA_KINDS, type IdeaKind } from "../types";
 import { Refusal } from "../models/model-error";

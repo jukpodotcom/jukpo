@@ -1,12 +1,8 @@
 /**
  * The 30-minute rule's data: when a note was last open, and what that means for an answer. Pure. An answer counts as
- * cold only if the learner has not looked at that idea's material within the rules' window (`notesMinutes`): its note
- * counts while its card is open, and the Space notebook counts for every idea in the Space. Closing the panel before
- * answering does not undo having read.
- *
- * Device-local, so what was read on another device is not known here, and no event is written. Hides that an open
- * card is read "now" however long ago it was written down (a start settles a card a crash left open to its last
- * heartbeat), and that the window is strict. The window is always given from the rules, never copied here.
+ * cold only if the learner has not looked at that idea's material within the rules' window (`notesMinutes`), which is
+ * always given by the rules. Device-local, so no event is written. Hides that an open card is read "now" however long
+ * ago it was written down.
  */
 import type { IdeaId, SpaceId } from "../ids";
 

@@ -1,11 +1,9 @@
 /**
  * The note's Markdown as a syntax tree: CommonMark and GitHub's additions from CodeMirror's Markdown language, fenced
- * code parsed in its own language (each loaded on first use), and one extension of our own: maths.
- *
- * Maths (`$…$` inline, `$$…$$` inline or as a block) is parsed here into `InlineMath` and `BlockMath` nodes, not found
- * by a pattern, so a `$` inside code or an escape (`\$`) is never maths. The rules are `inlineMathEnd`'s, shared with
- * the lessons. A block that is not closed ends at the next blank line, so a stray `$$` does not swallow the rest of the
- * note while it is being typed.
+ * code in its own language (loaded on first use), and one extension of our own: maths.
+ * Maths is parsed into `InlineMath` and `BlockMath` nodes, so a `$` inside code or an escape is never maths; the rules
+ * are `inlineMathEnd`'s, shared with the lessons. An unclosed block ends at the next blank line, so a stray `$$`
+ * swallows nothing.
  */
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";

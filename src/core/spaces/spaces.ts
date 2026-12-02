@@ -1,14 +1,8 @@
 /**
  * The Spaces' model work the learner waits on (making a Space, opening an area, adding an area or idea), as one store
- * of work in progress that the workspace holds and the UI draws. This module is its face; each workflow has its own
- * module and takes only what it needs of `WorkDeps`.
- *
- * Hides that a draft is never the record: a Space, an area's ideas or an added idea is written only after the whole
- * reply has been validated, so a stopped or failed draft writes nothing.
- *
- * Callers may rely on: no method throws; a failure is in the state (`error`, with the model's code so the UI can link
- * to Settings when no model is chosen) and the record is as it was; `stop` is safe at any moment; an area has at most
- * one job at a time, and at most one idea is added at a time.
+ * the workspace holds and the UI draws. Hides that a draft is never the record: it is written only after the whole
+ * reply is validated. Callers may rely on: no method throws; a failure is in the state and the record is as it was;
+ * `stop` is safe at any moment; an area has at most one job at a time.
  */
 import type { Drafting } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";

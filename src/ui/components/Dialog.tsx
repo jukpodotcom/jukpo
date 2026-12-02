@@ -1,11 +1,7 @@
 /**
- * The modal dialogs: Radix's, over a 30% scrim, with the panel look. `Dialog` has a title head with an optional
- * subtitle and a ghost "Done" (or "Close"); `PaletteDialog` is lighter, set 88 px from the window's top, its head
- * hidden but still read out, as the palette draws its own.
- *
- * Owns the scrim, where each kind sits, naming the dialog for screen readers, and the focus: a field marked
- * `data-autofocus` takes it when the dialog opens (otherwise Radix takes the first control), and when it closes it goes
- * back to what had it before, or to what `returnFocus` finds a turn later.
+ * The modal dialogs: Radix's, over a scrim, with the panel look. `Dialog` has a title head; `PaletteDialog` is lighter,
+ * with its head hidden but still read out. Owns the focus: a field marked `data-autofocus` takes it on open (else
+ * Radix's first control), and on close it goes back to what had it before, or to what `returnFocus` finds a turn later.
  */
 import * as D from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";

@@ -1,10 +1,8 @@
 /**
- * Model settings: the learner's choices of which model answers what. What the learner changed about each task on this
- * device is kept in the task settings file (task-settings.ts).
- *
- * Owns the one change to that file at a time and the rules a change must keep. Callers may rely on: every operation
- * rejects only with a `ModelError` (INVALID for a change the rules refuse), and changes apply in the order asked, each
- * to the file as it is then.
+ * Model settings: the learner's choices of which model answers what, kept in the task settings file (task-
+ * settings.ts). Owns the one change to that file at a time and the rules a change must keep. Callers may rely on:
+ * every operation rejects only with a `ModelError` (INVALID for a change the rules refuse), and changes apply in the
+ * order asked.
  */
 import type { DeviceFiles, ModelsPort, ProviderId, ProviderUsage, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";

@@ -1,9 +1,7 @@
 /**
- * The activity pill: what the model is doing, always there, floating centred above the foot of the main pane. Click or
- * Enter opens a list of what runs, waits, finished and failed, with the Prepare ahead switch. Never any prompt, reply
- * or thought.
- *
- * It floats over the pane's foot band so it covers nothing and nothing moves when it appears.
+ * The activity pill: what the model is doing, always there, floating over the pane's foot band so it covers nothing and
+ * nothing moves when it appears. Opens a list of what runs, waits, finished and failed, with the Prepare ahead switch.
+ * Never any prompt, reply or thought.
  * Adapted from Beautiful UI's TaskRows (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
 import * as Popover from "@radix-ui/react-popover";

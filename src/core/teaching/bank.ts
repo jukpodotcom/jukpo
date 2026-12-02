@@ -1,11 +1,8 @@
 /**
- * Writing an idea's question bank: the grid prompt, the shape of the reply, and the filters a finished reply passes.
- * The same rules serve a refill and a whole-idea question on its own.
- *
- * Hides the labels with their mapping back and why the first bank asks for only what a first practice needs (the
- * reply's length is the learner's wait). Callers may rely on: `readBank` and `readRefill` never throw; they return only
- * questions that passed every rule, ready for `Space.addQuestions`, or a `Refusal`. How many a point needs is
- * `learning/bank.ts`'s to say.
+ * Writing an idea's question bank: the grid prompt, the reply's shape and the filters a finished reply passes, for a
+ * refill and a whole-idea question alike. The first bank asks only for what a first practice needs, since the reply's
+ * length is the learner's wait. Callers may rely on: `readBank` and `readRefill` never throw; they return only
+ * questions that passed every rule, ready for `Space.addQuestions`, or a `Refusal`.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";

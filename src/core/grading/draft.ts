@@ -1,12 +1,8 @@
 /**
- * The unsent draft of a typed answer, and a lesson's first guess at its opening problem, kept in the device folder
- * (never synced). Neither is an answer or evidence, so neither reaches the record.
- *
- * Hides: the file names and shape, and that a draft belongs to one question and a guess to one lesson. Each names its
- * Space so `forgetSpaceDrafts` can find them after an erased Space's folder is gone.
- *
- * Callers may rely on: reads never throw and answer "" for no file, a foreign file, or one written for another question
- * or lesson; blank text removes the file; a failed write is not an error.
+ * The unsent draft of a typed answer and a lesson's first guess, kept in the device folder (never synced); neither is
+ * evidence. Hides file names and shape; each names its Space so `forgetSpaceDrafts` finds them once a Space is erased.
+ * Callers may rely on: reads never throw and answer "" for no file, a foreign file or another question; blank text
+ * removes the file; a failed write is not an error.
  */
 import type { DeviceFiles } from "../port";
 import { isId, type IdeaId, type QuestionId, type SpaceId } from "../ids";

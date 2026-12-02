@@ -1,12 +1,8 @@
 /**
  * A name the learner typed, tidied by the model that drafts it: spelling, capitals and spacing fixed, never reworded.
- * This module is what the model is told (`TIDY_RULE`) and the check that the reply kept to it (`tidied`).
- *
- * Hides what "the same name" means in code: equal but for spacing, hyphens and apostrophes, or the same number of
- * words each within a few typing slips of its pair (more slips allowed for longer words; a word of 1 or 2 letters must
- * stay as it was). A new, dropped or swapped word, or a translation, is not a tidy.
- *
- * Callers may rely on: `tidied` is pure and never throws; null always means "keep the learner's".
+ * Owns what the model is told (`TIDY_RULE`) and what "the same name" means in code (`tidied`): equal but for spacing,
+ * hyphens and apostrophes, or each word within a few typing slips of its pair. Callers may rely on: `tidied` is pure
+ * and never throws; null means "keep the learner's".
  */
 import { line } from "./text";
 

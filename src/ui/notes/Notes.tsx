@@ -1,12 +1,9 @@
 /**
- * The notes beside a Space's pages: the one thing a page mounts, as its `aside`. Closed, a slim rail on the right edge;
- * open, the panel at the width the learner left it. Ctrl+Shift+N opens or closes it from anywhere, the editor included.
- * The notes/ folder holds the open panel (NotesPanel), the shown note (NoteView) and the editor (editor/).
- *
- * Open or closed and the width are the workspace's (per device); what is shown and what counts as read are the
- * notebook session's (`useNotebook`). Neither the rail nor opening the panel counts as reading: only choosing a note
- * or putting the cursor in it does. It never closes by itself: while a question is answered it stays and its note is
- * covered.
+ * The notes beside a Space's pages: the one thing a page mounts, as its `aside`. Closed, a slim rail; open, the panel
+ * at the width the learner left it; Ctrl+Shift+N toggles it from anywhere. Open or closed and the width are the
+ * workspace's; what is shown and what counts as read are the notebook session's (`useNotebook`): neither the rail nor
+ * opening the panel counts as reading. It never closes by itself, so while a question is answered it stays and its note
+ * is covered.
  */
 import { NotebookPen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

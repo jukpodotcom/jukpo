@@ -1,14 +1,8 @@
 /**
  * The model work feed: every call the app makes to a language model, as the learner may see it, and the calls waiting
- * for a turn. One source for the status bar and its list, and the one place a call is put in words.
- *
- * Hides: how many finished calls are kept (`RECENT_KEPT`), the clock, that a stop is not a failure, and which calls the
- * learner waits for (`waitedFor`). It knows no task: each task's words are in its row (tasks.ts). An outcome is the
- * call's, not the task's: "done" means the model answered, so a reply the task then refuses fails on the task's page.
- *
- * Callers may rely on: no prompt, reply, thought or learner text is kept, only the names callers give; `view()` returns
- * the same object until a listener was told of a change (React's external store); nothing here throws, a listener
- * that does included.
+ * for a turn. One source for the status bar and its list. Callers may rely on: no prompt, reply, thought or learner
+ * text is kept; `view()` returns the same object until a listener was told of a change (React's external store);
+ * nothing here throws.
  */
 import type { IdeaId } from "../ids";
 import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";

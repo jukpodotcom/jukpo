@@ -1,11 +1,8 @@
 /**
  * The graph's layout: where every idea sits, worked out once by a force simulation (d3-force) run to rest before
- * anything is drawn. The forces and their strengths are hidden here.
- *
- * Callers may rely on the layout being a pure function of the groups, nodes and links and the seed (listing order does
- * not matter, and no clock, random number or screen size is read), so a Space looks the same every time. Every
- * coordinate is finite and rounded to two places; a group with no node of its own is left out. It serves a Space
- * (groups are its areas) and Home (groups are Spaces).
+ * anything is drawn; the forces are hidden here. Callers may rely on it being a pure function of the groups, nodes and
+ * links and the seed (no clock, random number or screen size), so a Space looks the same every time. Every coordinate
+ * is finite and rounded to two places; a group with no node is left out. It serves a Space (areas) and Home (Spaces).
  */
 import {
   forceCollide,

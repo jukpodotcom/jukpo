@@ -1,12 +1,8 @@
 /**
  * The bridge's one table of sections: the only place that knows which port methods cross the process boundary, under
- * which channel names, and what arguments each takes. The preload builds `window.jukpo` from it (`expose`), the main
- * process answers every entry and nothing else (serve.ts), and `checkArgs` validates every call from the renderer.
- *
- * Every port is a security boundary (AGENTS.md): fixed operations with typed, validated arguments, never a command, an
- * argument list or a URL chosen by the renderer. Each section's table must match its port interface, so a method added
- * to the port without validation is a compile error. Pure (no Node, no Electron), so the sandboxed preload can import
- * it.
+ * which channel names, and with what arguments. The preload builds `window.jukpo` from it, serve.ts answers it, and
+ * `checkArgs` validates every call. Each section must match its port interface, so a method added without validation is
+ * a compile error. Pure (no Node, no Electron), so the sandboxed preload can import it.
  */
 import { exportProblem } from "../core/notes/export-names";
 import { isId } from "../core/ids";

@@ -1,12 +1,8 @@
 /**
- * Where the learner was in each Space, for this session: the one memory of places inside Spaces. A place is an idea's
- * page and step, or a sitting under way; going into a Space from outside it returns there, while going to its page
- * from inside it is always one click away. Hides what counts as a place (a finished sitting and History are the
- * Space's page), that only a bare visit to a Space's page is an entry, and that a remembered place that is gone lands
- * on the Space's page. Callers may rely on:
- * - nothing is kept on disk, so a restart opens every Space on its page;
- * - `entering` says null unless there is somewhere other than the Space's page to go;
- * - `landing` never names an idea the Space does not have, and nothing here reads or writes the record.
+ * Where the learner was in each Space, for this session: an idea's page and step, or a sitting under way. Going into a
+ * Space from outside returns there; going to its page from inside is always one click away. Callers may rely on:
+ * nothing is kept on disk; `entering` says null unless there is somewhere other than the Space's page to go; `landing`
+ * never names an idea the Space does not have.
  */
 import type { IdeaId, QuestionId, SpaceId } from "../ids";
 import type { Intent } from "../learning/sitting";

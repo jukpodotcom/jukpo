@@ -1,10 +1,8 @@
 /**
- * Drafting: asking a model for the first shape of a Space, an area's ideas, an idea the learner names, splits and the
- * bridges between ideas, and getting typed drafts back. The UI and the workspace see only `Drafting`.
- *
- * Hides tiers and that a reply is never trusted: `result` resolves with a validated draft or rejects with a
- * `ModelError`. Nothing here writes the record. Callers may rely on: `stop()` is safe at any moment and ends the reply
- * with `STOPPED`; `onPartial` is never called after `result` has settled.
+ * Drafting: asking a model for the first shape of a Space, an area's ideas, an idea the learner names, splits and
+ * bridges, and getting typed drafts back. The UI and workspace see only `Drafting`. Callers may rely on: `result`
+ * resolves with a validated draft or rejects with a `ModelError`; `stop()` is safe at any moment; nothing here writes
+ * the record.
  */
 import { ModelError, NEAR, Refusal, onThoughts, type Asking, type Work } from "../models/models";
 import { streamed, type StreamedOptions } from "../models/streamed";

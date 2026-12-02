@@ -1,10 +1,8 @@
 /**
- * The tutor: "Explain it simpler" and "Ask anything" on one idea, or on a passage the learner selected. A reply is
- * streamed plain text; nothing it says is graded or kept in the record, and this module has no way to write it.
- *
- * Hides the prompts (prompt.ts), the Standard tier and the one state a screen draws (`state()`), one session per
- * window. Callers may rely on: no method throws; one reply at a time; `stop` is safe at any moment and leaves the text
- * so far; `state()` is a new object after every change and `subscribe` is told.
+ * The tutor: "Explain it simpler" and "Ask anything" on one idea or a selected passage. Replies are streamed plain
+ * text; nothing is graded or kept in the record, and this module cannot write it. Callers may rely on: no method
+ * throws; one reply at a time; `stop` is safe at any moment and leaves the text so far; `state()` is a new object after
+ * every change.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { onThoughts, toModelError, type Asking } from "../models/models";

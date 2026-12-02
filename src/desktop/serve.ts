@@ -1,10 +1,8 @@
 /**
  * The main process's end of the bridge: the one place that answers the renderer. `serve` registers a handler for every
- * method of a section of the bridge's table, and only those; each handler refuses a call that is not from the top frame
- * of the app's own page (or, for a window's own section, from that window), checks the arguments (`checkArgs`), and
- * only then calls the implementation. `heard` does the same for the close hand-over.
- *
- * Callers may rely on: an implementation is only ever called with arguments its port's types allow.
+ * method of a section of the bridge's table, and only those; each refuses a call not from the top frame of the app's
+ * own page, checks the arguments (`checkArgs`), and only then calls the implementation. `heard` does the same for the
+ * close hand-over. An implementation is only ever called with arguments its port's types allow.
  */
 import { ipcMain, type WebContents, type WebFrameMain } from "electron";
 import { isObject } from "../core/record/schema";

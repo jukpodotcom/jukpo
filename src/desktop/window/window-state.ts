@@ -1,11 +1,8 @@
 /**
- * The window's memory, for window.ts: where the window was, so the next start opens it the same. Responsible for when
- * the state is written (moves and resizes settle, then one write; the closing one at once) and whether this platform
- * can place a window at all. What the file says and how it is read is the core's (`reopen.ts`).
- *
- * Hides: that the file is in the device folder but not among the names the renderer may reach, that the size kept is
- * the window's normal one (not a maximised or full-screen one), and that a failed write is dropped. Pure of Electron:
- * everything it does to the window is a `WatchedWindow` call.
+ * The window's memory, for window.ts: when the state is written (moves and resizes settle, then one write; the closing
+ * one at once) and whether this platform can place a window at all. What the file says is the core's (`reopen.ts`).
+ * Hides that the file is in the device folder but not among the names the renderer may reach, that the size kept is the
+ * normal one (not maximised), and that a failed write is dropped. Pure of Electron (`WatchedWindow`).
  */
 import {
   parseWindow,

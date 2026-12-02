@@ -1,12 +1,8 @@
 /**
  * One Space of the learning record: its state, and every way to change it, in four parts: `outline`, `teaching`,
- * `evidence` and `notes`. Edits are intent methods and `set(id, change)`, each run in the record's queue
- * (docs/decisions/0005-intents-and-sessions.md).
- *
- * Callers may rely on: an edit never fails because of what another device did (replay repairs it); a Space that is not
- * live or was made by a newer Jukpo throws `RecordError("read-only")` and writes nothing, one waiting for its first
- * event throws "not-found"; an edit either throws and writes nothing or writes and answers; `state()` is the replay of
- * everything on disk now, the same object until something changes.
+ * `evidence` and `notes`, each edit run in the record's queue (docs/decisions/0005-intents-and-sessions.md).
+ * Callers may rely on: an edit never fails because of what another device did; a Space not live or from a newer Jukpo
+ * throws `RecordError("read-only")`; an edit either throws and writes nothing or writes and answers.
  */
 import type { Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";

@@ -1,12 +1,8 @@
 /**
- * The question on screen in a study session, as one turn. An answer's later steps (write, draft clearing, late grade)
- * can finish after the screen has moved on; they must then change nothing on screen.
- *
- * - A `Ticket` is stale for good after the next `moved()`, so it cannot come alive when the same question is shown
- *   again.
- * - `answer` runs at most one answer per showing and stage; a press while one is under way does nothing. Once the run
- *   says it `wrote`, that stage stays claimed even if what follows fails, so the record never gets a second attempt.
- * - The session says `moved()` whenever it puts another step on screen or ends.
+ * The question on screen in a study session, as one turn, so late steps of an answer (write, draft clearing, late
+ * grade) change nothing once the screen has moved on. A `Ticket` is stale for good after the next `moved()`; `answer`
+ * runs at most one answer per showing and stage, and once it `wrote`, that stage stays claimed even if what follows
+ * fails. The session says `moved()` whenever it puts another step on screen or ends.
  */
 
 /** Taken for the question on screen; `live` while it is still that showing. */

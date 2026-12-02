@@ -1,11 +1,9 @@
 /**
  * What the live preview does to a note, as plain data: given the editor's state, which ranges are hidden or styled,
- * which lines get a class, and which pieces are drawn in place of their source. Pure (no view, no DOM; tested in
- * plan.test.ts); `decorations.ts` turns it into CodeMirror decorations.
- *
- * The note is always its Markdown source: marks that only say how to draw are hidden except on the line the cursor is
- * on (or anywhere in a construct that spans lines, or under a selection). An editor without the focus shows no source.
- * Nothing here changes the document, so copying, find and undo see the source.
+ * which lines get a class, and which pieces are drawn in place of their source. Pure (no view, no DOM).
+ * The note is always its Markdown source: nothing here changes the document, so copying, find and undo see the source.
+ * Marks that only say how to draw are hidden except on the cursor's line, in a construct it is in, or under a
+ * selection.
  */
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";

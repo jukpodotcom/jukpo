@@ -1,12 +1,8 @@
 /**
- * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the
- * validated results that come back. It never writes the record: study/ does.
- *
- * Hides which tier answers, that a refused reply is `INVALID` and recovered from by the refusal's reason, and how many
- * calls a result took. Callers may rely on: every operation returns `{ result, stop }`; `result` resolves with what the
- * reader accepted or rejects with a `ModelError`; `stop()` is safe at any moment; `onPartial` is never called after
- * `result` has settled. One function per kind of request, as in drafting/
- * (docs/decisions/0005-intents-and-sessions.md).
+ * Teaching: what a model is asked for an idea's lesson, its questions and a lesson's independent check, and the
+ * validated results. It never writes the record: study/ does. Callers may rely on: every operation returns `{ result,
+ * stop }`; `result` resolves with what the reader accepted or rejects with a `ModelError`; `stop()` is safe at any
+ * moment; `onPartial` is never called after `result` settles.
  */
 import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";

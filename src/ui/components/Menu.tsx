@@ -1,10 +1,8 @@
 /**
- * Menus: Radix's dropdown menu (a button opens it) and context menu (a right click opens it), styled once. `menuKit`
- * styles both from one description, so a row's "…" menu and its right-click menu are the same items.
- *
- * A closing menu gives the focus back to its button only if nothing has taken it: an item that opened a dialog keeps it
- * there, because Radix's default would move it to the button, the dialog's trap would pull it back, and a key pressed
- * in between would be lost.
+ * Menus: Radix's dropdown menu and context menu, styled once from one description (`menuKit`), so a row's "…" menu and
+ * its right-click menu are the same items. A closing menu gives the focus back to its button only if nothing has taken
+ * it: an item that opened a dialog keeps it there, because Radix's default would fight the dialog's focus trap and lose
+ * a key.
  */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import * as Context from "@radix-ui/react-context-menu";

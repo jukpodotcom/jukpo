@@ -1,9 +1,7 @@
 /**
- * Levels: what level an idea is, and what each of its key points stands at. The one place that decides it.
- *
- * Hides the state machine. A level is a function of the key points' confirmed cold outcomes in the order they happened,
- * and of the gap each recall survived (schedule.ts), never of `now`; the thresholds are rules.ts's. Callers may rely
- * on: the result is pure in the idea, the rules and `now`, the level does not change with `now`, and a frozen idea
+ * Levels: what level an idea is and what each key point stands at; the one place that decides it. A level is a function
+ * of the confirmed cold outcomes in order and the gap each recall survived (schedule.ts), never of `now`. Callers may
+ * rely on: the result is pure in the idea, rules and `now`, the level does not change with `now`, and a frozen idea
  * shows the level it stood at.
  */
 import type { IdeaView } from "../record/replay";

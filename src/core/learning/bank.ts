@@ -1,10 +1,8 @@
 /**
- * The question bank, choosing: which question comes next for a key point, and when a key point's bank needs more.
- *
- * Hides a key point's weight and what it implies for bank size, what "seen" means, the choice of type and way of
- * asking, and `eligibility`, so Start, a sitting, practice and top-up never disagree on whether a point can be asked.
- * It reads replayed state and writes nothing. Callers may rely on: every function is pure; `nextQuestion` gives a
- * question of the bank (never a retired one) or null only if there is none.
+ * The question bank, choosing: which question comes next for a key point and when its bank needs more. Hides weights,
+ * what "seen" means and `eligibility`, so Start, a sitting, practice and top-up never disagree on whether a point can
+ * be asked. Callers may rely on: every function is pure; `nextQuestion` gives a question of the bank (never a retired
+ * one), or null only if there is none.
  */
 import type { KeyPointId, QuestionId } from "../ids";
 import type { KeyPointView, IdeaView, AttemptView } from "../record/replay";

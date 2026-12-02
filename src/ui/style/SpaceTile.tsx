@@ -1,9 +1,8 @@
 /**
  * A Space's look, drawn in one place so the sidebar row, Home, the page's head and the dialog agree: a tile (the icon
- * in the Space's colour on a tint of it, or its first letter), and in the sidebar (`xs`) a dot or the bare icon.
- * `hueCss` is the one place a hue becomes CSS, with the theme's `--hue-l` and `--hue-c`, so it repaints with the theme
- * and every hue has the weight the contrast test checks. The style/ folder also holds the Icon and colour dialog
- * (StyleDialog). Which icons and hues exist is the core's (look/style.ts, record/colour.ts).
+ * in the Space's colour on a tint of it, or its first letter), and a dot or bare icon in the sidebar (`xs`).
+ * `hueCss` is the one place a hue becomes CSS, so it repaints with the theme. Which icons and hues exist is the core's
+ * (look/style.ts, record/colour.ts).
  */
 import { styleOf } from "../../core";
 import { cx } from "../components/cx";

@@ -1,9 +1,7 @@
 /**
  * The names the learner gives the areas and ideas they add: their limits, which names a Space refuses, and putting
- * their own name back after a reply tidied it (drafting/tidy.ts).
- *
- * Which names a Space has is the record's rule (record/names.ts), checked again where it writes; the checks here only
- * say so before the model is asked. `tidied` is this window's, never written.
+ * their own name back after a reply tidied it (drafting/tidy.ts). Which names a Space has is the record's rule
+ * (record/names.ts), checked again where it writes; the checks here only say so before the model is asked.
  */
 import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE } from "../drafting";
 import { line } from "../drafting/text";

@@ -1,11 +1,8 @@
 /**
- * The New space page: what the learner wants to learn, in a composer with example chips; then a page that sketches the
- * Space and saves it itself, or, when the line names a whole discipline (Chemistry, Nursing), a question first: focused
- * Spaces to start with, or keep the broad line. If it fails, why, with Try again or a way back. There is no form: the
- * learner changes the Space afterwards, in the Space.
- *
- * What is shown is the work's state (`useWork().newSpace`), so a draft that arrives while the learner reads is never
- * lost to a re-render, and leaving the page does not stop it.
+ * The New space page: what the learner wants to learn, in a composer; then a page that sketches the Space and saves it
+ * itself, or, when the line names a whole discipline, a question first (focused Spaces, or keep the broad line). There
+ * is no form: the learner changes the Space afterwards. What is shown is the work's state (`useWork().newSpace`), so a
+ * draft that arrives while the learner reads is never lost, and leaving the page does not stop it.
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";

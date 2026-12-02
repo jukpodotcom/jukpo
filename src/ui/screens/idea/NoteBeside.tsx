@@ -1,11 +1,9 @@
 /**
- * The note beside a highlight: a small box under the highlighted words (over them when there is no room under), where
- * the learner writes what the words made them think.
- *
- * It saves as it is typed (after the notes' pause, `SAVE_AFTER_MS`), when the focus leaves it and when it closes;
- * "Saved" shows only once the words were written, and a failed save says so and is tried again at the next of those.
- * The words are the session's (`note`, from `Study.marginNote`), not the box's, so a box put away before they were
- * written leaves them there for the next box on that highlight. It holds no more than a note keeps (`MAX_MARGIN_NOTE`).
+ * The note beside a highlight: a small box under the highlighted words (over them when there is no room), where the
+ * learner writes what the words made them think. It saves as it is typed (`SAVE_AFTER_MS`), on blur and on close;
+ * "Saved" shows only once written, and a failed save says so and is tried again. The words are the session's (`note`,
+ * from `Study.marginNote`), not the box's, so a box put away before they were written leaves them for the next one. It
+ * holds at most `MAX_MARGIN_NOTE`.
  */
 import { cx } from "../../components/cx";
 import { useEffect, useRef, useSyncExternalStore } from "react";

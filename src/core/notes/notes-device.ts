@@ -1,12 +1,8 @@
 /**
  * What the notes keep on this device in `notes.json`: panel state, how each Space's page was left, when each note was
- * last open, and dismissed sync conflict copies. Per device, never in the record (a dismissed copy is still a file
- * there, only no longer shown here). It also keeps a Space's unsaved note text until its rescue has saved it in the
- * record; forgetting a Space never removes that text.
- *
- * Hides the files' shape and that reading never fails (a missing, torn or newer file is the defaults, field by field,
- * and keys an older Jukpo wrote are ignored). Writes happen in order, and a failed write is reported once while the
- * change still stands on screen.
+ * last open, dismissed sync conflict copies, and a Space's unsaved text until its rescue has saved it (forgetting a
+ * Space never removes that). Hides the file's shape and that reading never fails: a missing, torn or newer file is the
+ * defaults, field by field.
  */
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";

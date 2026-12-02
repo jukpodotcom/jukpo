@@ -1,9 +1,8 @@
 /**
  * What each page, and the search, reads of the record. Hides that every read but History's and the big picture's is
- * drawn from the one reading the window shows (listing.ts), so each Space's logs are read once; which Spaces a page
- * lists (one held for archive's Undo is on none); and the orders. A read is as of the minute it is asked, nothing is
- * kept between reads (a screen reads again when `revision` moves), and a read while the record is not open is empty,
- * never a failure. `allNotes` is the Spaces All notes holds, so "Everything" is what exporting everything writes.
+ * drawn from the one reading the window shows (listing.ts), which Spaces a page lists, and the orders. Callers may
+ * rely on: nothing is kept between reads (read again when `revision` moves); a read while the record is not open is
+ * empty, never a failure.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { learningOf, type SpaceLearning } from "../learning";

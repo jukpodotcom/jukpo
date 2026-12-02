@@ -1,10 +1,8 @@
 /**
  * What every part of the record shares while it is open: the port, this device's identity, the Spaces' scopes, and the
  * one queue that orders this device's work. Also `RecordError` (a code to branch on, words for a learner) and the one
- * rule for whether a write may happen (`writeRefusal`).
- *
- * Every call that reads or writes runs after the one before, so two edits at once cannot both decide where a new
- * sibling goes from the same stale list, and a read never sees half an operation.
+ * rule for whether a write may happen (`writeRefusal`). Every read or write runs after the one before, so two edits
+ * cannot decide from the same stale list.
  */
 import type { Identity } from "../device/device";
 import { Scope } from "./log";

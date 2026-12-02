@@ -1,10 +1,8 @@
 /**
  * Every call to a language model that is not a prompt: which model answers a task, the learner's settings for it, and
- * the feed of calls the status bar shows. What a model is asked lives with the work that asks it.
- *
- * Hides which model answers a task, the system prompt sent (the task's fixed contract always last) and the shape of a
- * failure. Callers may rely on: `ask` never throws, it returns a reply whose `result` rejects; `stop()` is safe at any
- * moment; no provider, key or address is visible here; no content reaches the feed.
+ * the feed of calls. Hides which model answers, the system prompt sent (the task's fixed contract always last) and the
+ * shape of a failure. Callers may rely on: `ask` never throws, its `result` rejects; `stop()` is safe at any moment;
+ * no provider, key or address is visible.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
 import type {

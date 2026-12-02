@@ -1,8 +1,7 @@
 /**
  * "Explain it simpler" and "Ask anything" on the idea page: two ways to ask the tutor about the idea, and its reply as
- * it streams. The reply is text to read (never graded, never kept); what it is built from is the core's.
- *
- * Folded by default, so it never competes with the step's one primary action.
+ * it streams. The reply is text to read (never graded, never kept); what it is built from is the core's. Folded by
+ * default, so it never competes with the step's one primary action.
  * Adapted from Beautiful UI's StreamingText, StreamText, PromptBar and ContextCards (MIT, © 2026 Shane Levine); see
  * THIRD_PARTY_NOTICES.md.
  */

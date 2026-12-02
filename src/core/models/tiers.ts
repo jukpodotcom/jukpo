@@ -1,12 +1,8 @@
 /**
- * "Which model does what": the three tiers, each a model of any provider that is on and available. Pure.
- *
- * Responsible for what Settings offers for a tier and how a saved choice reads. The rule "a tier with no model of its
- * own uses Standard's" is `models.ts`'s.
- *
- * Hides: that a model offered at several thinking levels is one entry with levels, which level choosing it picks (High,
- * else the middle one), and that a saved choice no provider offers any more stays visible, marked unavailable, so
- * nothing changes unseen.
+ * "Which model does what": the three tiers, each a model of any provider that is on and available. Pure. Hides that a
+ * model offered at several thinking levels is one entry with levels, and that a saved choice no provider offers any
+ * more stays visible, marked unavailable, so nothing changes unseen. The rule "a tier with no model uses Standard's"
+ * is models.ts's.
  */
 import type { ModelChoice, ModelInfo, ProviderId, ProviderStatus, Tier, Tiers } from "../port";
 import { providerMaker, providerName } from "./providers";

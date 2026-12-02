@@ -1,11 +1,8 @@
 /**
- * The sitting planner: what to do next in a visit, and how a visit is told when it closes. The service that runs a
- * sitting (`sittings.ts`) keeps one `Visit` and does what `next` says.
- *
- * Hides the plan, which is never made as a list: `next` is asked again after every answer from the record and what the
- * visit has done, so stopping costs nothing (docs/decisions/0005-intents-and-sessions.md). Callers may rely on:
- * everything here but a `Visit` is pure; `next` never says "close" (only the learner stops), gives the same step until
- * told `done`, and never gives a step twice; no number of the learning design is written here (see rules.ts).
+ * The sitting planner: what to do next in a visit, and how it is told when it closes. The plan is never a list: `next`
+ * is asked again after every answer, so stopping costs nothing (docs/decisions/0005-intents-and-sessions.md). Callers
+ * may rely on: everything but a `Visit` is pure; `next` never says "close", gives the same step until told `done`, and
+ * never gives a step twice.
  */
 import { plural } from "../counts";
 import type { IdeaId, KeyPointId, SittingId } from "../ids";

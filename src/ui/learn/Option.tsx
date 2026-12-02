@@ -1,11 +1,8 @@
 /**
- * One option of a tap question, as a row, before and after the answer. Every shape (choose, spot, order, match) draws
- * its options with this, so an option looks and reads the same everywhere. Once answered, the verdict is on the row
- * itself: the tone's icon, a border in the tone's colour, and a word at the right.
- *
- * What a row's verdict is comes from the core (`TapResult.marks`); the shapes only map it to an `OptionState`. The word
- * at the right also carries the verdict for screen readers (", right" or ", wrong"), so it never rests on colour or
- * the icon alone.
+ * One option of a tap question, as a row, before and after the answer; every shape (choose, spot, order, match) draws
+ * its options with this, so an option reads the same everywhere. What a row's verdict is comes from the core
+ * (`TapResult.marks`). Once answered, the verdict is on the row (icon, border colour and a word), and the word also
+ * says it to screen readers, so it never rests on colour alone.
  */
 import type { ReactNode } from "react";
 import { ToneIcon, TONE_COLOUR, type Tone } from "../components/Marks";

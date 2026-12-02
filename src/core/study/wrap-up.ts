@@ -1,10 +1,8 @@
 /**
- * The lesson's wrap-up: which key points get one quick question after the whole-idea question. Pure: the same arguments
- * give the same answer, and nothing here reads the record or the clock.
- *
- * The whole-idea answer stands in for a recall round, so only a point it got Partly or Not yet, or left out, is asked
- * again. Nothing is asked while marks are still to come, so the learner never waits; a miss the late grade shows is the
- * visit's to re-teach.
+ * The lesson's wrap-up: which key points get one quick question after the whole-idea question. Pure. The whole-idea
+ * answer stands in for a recall round, so only a point it got Partly or Not yet, or left out, is asked again. Nothing
+ * is asked while marks are still to come, so the learner never waits; a miss the late grade shows is the visit's to
+ * re-teach.
  */
 import type { KeyPointId, QuestionId } from "../ids";
 import { nextQuestion } from "../learning/bank";

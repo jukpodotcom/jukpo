@@ -1,10 +1,8 @@
 /**
- * The learner's own Markdown, the record's one mutable kind of file: `notes/space.md` is the Space's notebook and
- * `notes/ideas/<ideaId>.md` an idea's note. Plain Markdown with no front matter, so Obsidian opens the folder.
- *
- * Callers may rely on: a note is written only if it is still what the editor read, otherwise the write is refused and
- * nothing is lost; a sync tool's conflict copies come back with the note and are never merged; a note is never deleted
- * with its idea.
+ * The learner's own Markdown, the record's one mutable kind of file: `notes/space.md` and `notes/ideas/<ideaId>.md`,
+ * plain with no front matter so Obsidian opens the folder. Callers may rely on: a note is written only if it is still
+ * what the editor read, else the write is refused; a sync tool's conflict copies are never merged; a note is never
+ * deleted with its idea.
  */
 import { isId, type IdeaId } from "../ids";
 import type { DirEntry, Expect, Port } from "../port";

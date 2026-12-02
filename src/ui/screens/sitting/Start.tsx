@@ -1,9 +1,8 @@
 /**
  * Start: one recommended way into a visit, said in a sentence, with quiet ways into one part of it. The primary button
- * is the whole offer (`both`) when there is something to learn or review, else Practice; the sentence above it says
- * exactly what it will do. What to say for each case is `startOffer` (beside this); what each way offers is the core's
- * (`sittings.chosen`). A visit has no length: it runs until the learner stops. It is on a Space's page only, never on
- * Home, and shows nothing when the Space has nothing to do.
+ * is the whole offer (`both`) when there is something to learn or review, else Practice. What to say is `startOffer`;
+ * what each way offers is the core's (`sittings.chosen`). A visit has no length. It is on a Space's page only, and
+ * shows nothing when the Space has nothing to do.
  */
 import { useAsync } from "../../app/useAsync";
 import type { Chosen, Intent, SpaceId } from "../../../core";

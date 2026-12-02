@@ -1,11 +1,8 @@
 /**
- * The question on screen: putting one to the learner, reading it back from the step that holds it, and changing it
- * while it is still the one shown.
- *
- * A question's tag (what an answer would count for) is worked out in one place for both the tag shown and the claim
- * written (`deviceReason`). Device drafts are written and cleared one after another, so an older text cannot land
- * after a newer one or after the clear an answer made. `setAsk` changes the question only through a live ticket
- * (turns.ts), and a tag that cannot be worked out leaves the old one.
+ * The question on screen: putting one to the learner, reading it back from its step, and changing it while it is still
+ * the one shown. A tag (what an answer counts for) is worked out in one place (`deviceReason`). Device drafts are
+ * written and cleared in order, so an older text never lands after a newer one. `setAsk` acts only through a live
+ * ticket (turns.ts).
  */
 import { claim, markPointsOf, unmarked, type AnswerOptions } from "./answers";
 import { clearDraft, readDraft, writeDraft } from "../grading";

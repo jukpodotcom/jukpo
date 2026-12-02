@@ -1,14 +1,8 @@
 /**
- * The tasks: what a row of the task table holds, and the table those rows make. Pure. Every kind of request the app
- * sends a language model is a row, and its default system prompt is split in two: the **instructions** (role, style,
- * tone; a learner may replace them, task-settings.ts) and the **contract** (what the app relies on to read the reply;
- * never changed, so a custom prompt cannot break parsing or let the learner's data be read as instructions).
- *
- * The prompt modules own their rows beside their prompts, and the core's entry assembles the table, so models/ imports
- * no prompt module and adding a task is a row in the module that owns its prompt.
- *
- * Callers may rely on: the prompt sent is always the instructions, a blank line, then the contract (`assemble`); every
- * task's prompt is fixed text (nothing per call goes in it), which keeps prompt caching working.
+ * The task table: each kind of request the app sends a model is a row, whose system prompt is the **instructions** (a
+ * learner may replace them, task-settings.ts) then the **contract** (what the app relies on to read the reply; never
+ * changed). Prompt modules own their rows, so models/ imports none. Callers may rely on: the prompt is always
+ * instructions, a blank line, then the contract, and is fixed text, which keeps prompt caching working.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import type { Tier } from "../port";

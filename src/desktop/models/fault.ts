@@ -1,9 +1,7 @@
 /**
- * How the models adapter fails. A `Fault` is the one error that leaves this
- * folder on purpose: its message names a `ModelErrorCode` first ("SIGNED_OUT:
- * ...") so it survives the bridge, and says nothing the renderer must not
- * see: `excerpt` is how a CLI's own words (its stderr) become part of one,
- * with every absolute path in them reduced to "<path>".
+ * How the models adapter fails. A `Fault` is the one error that leaves this folder on purpose: its message names a
+ * `ModelErrorCode` first ("SIGNED_OUT: ...") so it survives the bridge, and says nothing the renderer must not see:
+ * `excerpt` turns a CLI's own words into part of one, with every absolute path reduced to "<path>".
  */
 import type { ModelErrorCode } from "../../core/port";
 

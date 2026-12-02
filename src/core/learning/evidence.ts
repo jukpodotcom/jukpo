@@ -1,11 +1,8 @@
 /**
- * Evidence: what one answer says about one key point, and whether that is settled. The one place that decides "is this
- * grade confirmed?", "did the answer leave this point out?", "is this quote in the answer?" and whether an "I already
- * know this" run passed.
- *
- * Hides how an answer's marks combine (a tap is confirmed at once; a typed answer waits for the model). Callers may
- * rely on: everything here is pure and never throws; an outcome's `mark` is what a level may use, only when
- * `confirmed`; its `timing` uses what is known even while a grade is pending.
+ * Evidence: what one answer says about one key point and whether that is settled; the one place that decides "is this
+ * grade confirmed?", "was the point left out?" and "is this quote in the answer?". A tap is confirmed at once; a typed
+ * answer waits for the model. Callers may rely on: everything is pure and never throws; an outcome's `mark` is usable
+ * by a level only when `confirmed`; its `timing` uses what is known even while a grade is pending.
  */
 import type { KeyPointId } from "../ids";
 import type { AttemptAnswer, Grade, Mark } from "../types";

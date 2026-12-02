@@ -1,10 +1,7 @@
 /**
- * The right-click menu of the window's text: what it offers for a click, as plain data. Electron draws no menu of its
- * own, so without this a selection cannot be copied with the mouse.
- *
+ * The right-click menu of the window's text, as plain data: Electron draws none of its own.
  * Callers may rely on: entries are fixed operations (roles, a spell-checker word, the misspelled word, one of the two
- * ways to ask); nothing carries a URL or a command from the page. The app's own menus cancel the browser's
- * contextmenu event, so this menu does not appear over them.
+ * ways to ask); nothing carries a URL or a command from the page. The app's own menus cancel the contextmenu event.
  */
 
 /** The parts of Electron's context-menu `params` this reads. */

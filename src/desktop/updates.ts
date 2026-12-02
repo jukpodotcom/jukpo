@@ -1,11 +1,9 @@
 /**
  * The updates port in the main process: decides whether this build may update itself, and keeps the status of one
- * updater (electron-updater against the project's GitHub releases).
- *
- * Updates are off unless the build is packaged, its installer can replace itself (only the AppImage on Linux), and the
- * build says its system's update trust is met (JUKPO_UPDATES). The renderer asks for three fixed things and names
- * nothing: where updates come from is the updater's own configuration, and a failure is reported as "failed" with no
- * cause, which could carry a path or an address. The updater arrives as `Updater`, so the rules are tested with a fake.
+ * updater (electron-updater against the project's GitHub releases). Updates are off unless the build is packaged, its
+ * installer can replace itself and JUKPO_UPDATES says trust is met. The renderer names nothing, and a failure is
+ * "failed" with no cause, which could carry a path or an address. The updater arrives as `Updater`, so the rules are
+ * tested with a fake.
  */
 import type { UpdateStatus, UpdatesOff, UpdatesPort } from "../core/port";
 

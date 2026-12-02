@@ -1,10 +1,8 @@
 /**
  * The record, and the one reading of it whose Space list the window shows, so each Space's logs are read once however
- * many screens draw it. Owns opening the record, reading again (`read`), and `act` (a change followed by that read).
- *
- * Callers may rely on: one reading is one publication (the list, its revision, the route's recovery, the sidebar and
- * any notice go out in one `set`); a reading overtaken by a later one publishes nothing; a removal of what another
- * device erased never holds up the list.
+ * many screens draw it. Owns opening the record, `read`, and `act` (a change then that read). Callers may rely on: one
+ * reading is one publication; a reading overtaken by a later one publishes nothing; a removal of what another device
+ * erased never holds up the list.
  */
 import type { SpaceId } from "../ids";
 import type { Port } from "../port";

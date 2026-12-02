@@ -1,12 +1,8 @@
 /**
- * What a typed answer earned: the whole answer's word and the grader's sentence, the question, one row per key point,
- * the learner's answer and a complete one (folded), one re-teach, and the foot. It is drawn the moment the answer is
- * sent, each point "Reading…" until the grader's mark lands; where the learner marked it themselves, their marks show
- * until the grader's, said to be provisional.
- *
- * It only presents. Whether marks agree, what the grader's reading counts as and whether "I did say that" is offered
- * are the core's (`confirmed`, `grader`, `disputable`); the whole answer's word is the core's `overallWord`, in the
- * tone of its `VERDICT`. A button with no handler is not shown.
+ * What a typed answer earned: the whole answer's word, one row per key point, the learner's answer and a complete one,
+ * and the foot, drawn the moment the answer is sent (each point "Reading…" until the grader's mark lands).
+ * It only presents: whether marks agree, what the grader's reading counts as and whether "I did say that" is offered
+ * are the core's (`confirmed`, `grader`, `disputable`, `overallWord`). A button with no handler is not shown.
  */
 import type { ReactNode } from "react";
 import { MARK_WORDS, overallWord, VERDICT, type KeyPointId, type Mark } from "../../core";

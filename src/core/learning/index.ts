@@ -1,12 +1,8 @@
 /**
- * Learning: how a Space's ideas stand, for every screen that says so. The one function a caller needs is
- * `learningOf(state, rules, now)`; the rules it applies are decided in `cold`, `evidence`, `levels` and `schedule`.
- *
- * Hides: which idea is next, the order the learner meets the ideas after it, the ranking of ready points, and the memo
- * (on state, rules and the minute, so a screen may ask on every render).
- *
- * Callers may rely on: the result is pure in its arguments (and in `now` only through its minute); nothing is written;
- * `ready` is never shown as a count; a Space that is not live has no ideas.
+ * Learning: how a Space's ideas stand, for every screen that says so, through `learningOf(state, rules, now)`. Hides
+ * which idea is next, the ranking of ready points and a memo (on state, rules and the minute). Callers may rely on: the
+ * result is pure in its arguments (in `now` only through its minute); nothing is written; `ready` is never shown as a
+ * count; a Space that is not live has no ideas.
  */
 import type { AreaId, IdeaId, KeyPointId } from "../ids";
 import type { SpaceState } from "../record/replay";

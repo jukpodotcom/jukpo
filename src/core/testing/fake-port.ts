@@ -1,10 +1,8 @@
 /**
- * An in-memory port for tests of the core, which the app never uses (with testkit and simulator in this folder).
- *
- * Hides that it keeps the port's promises as a real adapter does (no way to overwrite or remove; a conditional write
- * checks its expectation), so a test cannot pass on a fake that behaves better than a disk. Callers may rely on:
- * `calls` logs every change so a test can prove what was and was not written; `hold` pauses a change at its start so
- * two things meet in a known order; time and randomness are the test's (`time.now`, `seed`).
+ * An in-memory port for tests of the core, which the app never uses. It keeps the port's promises as a real adapter
+ * does (no overwrite or remove; a conditional write checks its expectation), so a test cannot pass on a kinder fake.
+ * `calls` logs every change, `hold` pauses one at its start, and time and randomness are the test's (`time.now`,
+ * `seed`).
  */
 import { byteLength, hashText } from "../record/sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";

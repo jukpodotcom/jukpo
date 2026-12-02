@@ -1,8 +1,6 @@
 /**
- * Model-written Markdown as a small tree the screen can draw: no HTML, no DOM, no React. Everything else is made inert
- * before anything is drawn: raw HTML arrives as text, a link keeps its words and loses its address, an image keeps its
- * description.
- *
+ * Model-written Markdown as a small tree the screen can draw: no HTML, no DOM, no React. Everything is made inert
+ * first: raw HTML arrives as text, a link keeps its words and loses its address, an image keeps its description.
  * `parse` never throws, and the tree has no field that can carry a URL or markup. Not shared with the notes' parser: a
  * note is edited live and a card read once, and they want different trees.
  */

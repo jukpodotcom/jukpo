@@ -1,10 +1,8 @@
 /**
- * The lesson read while it is being written: what of it may be shown now, where the learner is in it, and what that
- * reading counts for once the lesson is kept. Pure; reading.ts holds one `Draft` per idea and the page only draws it.
- *
- * The opener is shown as it streams but a card only once whole. A card counts as read only if the learner read those
- * very words (spacing aside), and a lesson set out again since is noticed rather than swapped silently. `forward` never
- * passes what is written, and `settle` never counts a card the learner did not have on screen.
+ * The lesson read while it is being written: what may be shown now, where the learner is and what that counts for once
+ * kept. Pure; reading.ts holds one `Draft` per idea. A card counts as read only if the learner read those very words,
+ * and a lesson set out again is noticed, not swapped silently. `forward` never passes what is written; `settle` never
+ * counts a card not on screen.
  */
 import type { LessonState } from "./lessons";
 import { lessonSoFar } from "../teaching";

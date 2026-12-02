@@ -1,7 +1,6 @@
 /**
  * Starting and ending child processes. The one place the adapter calls `spawn`: always with no shell, a working folder
- * given by the caller, and every process remembered so that `killAll` (at app quit) leaves none behind.
- *
+ * given by the caller, and every process remembered so `killAll` (at app quit) leaves none behind.
  * Callers may rely on: `start` rejects (FAILED, with the errno but no path) rather than returning a process that never
  * started; `kill()` is safe at any time; `exited` resolves once; after `killAll()` a later `start` rejects (STOPPED).
  */

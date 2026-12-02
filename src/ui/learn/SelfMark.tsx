@@ -1,10 +1,8 @@
 /**
- * Self-marking: after sending, the learner's own answer and a good one sit side by side, and under them each key point
- * with the must-haves the answer should have included. Nothing is ticked at the start: the learner compares and
- * decides. Each point says in words the mark its ticks work out to; "Change" opens the four marks for that point.
- *
- * It only presents. The ticks and chosen marks are the host's (`value`, `onChange`); the marks and the grade come from
- * the core (`selfMarks`, `selfGrade`). `onDone` gives the grade once every point has a mark.
+ * Self-marking: after sending, the learner's own answer and a good one sit side by side, with each key point and the
+ * must-haves it should have included. Nothing is ticked at the start: the learner compares and decides.
+ * It only presents: the ticks are the host's (`value`, `onChange`); the marks and grade come from the core
+ * (`selfMarks`, `selfGrade`). `onDone` gives the grade once every point has a mark.
  */
 import {
   MARK_WORDS,

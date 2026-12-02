@@ -1,14 +1,8 @@
 /**
  * The one small toolbar by selected words on the idea page, and by a highlight the learner presses: everything that can
- * be done with words on the page, in one place, never two bars at once.
- *
- * - Words selected: **Highlight** and **Note** (in a kept lesson's card), **Ask about this** and **Explain this
- *   simpler** (`content/selection.ts` says where). Highlight applies at once and the toolbar becomes that highlight's.
- * - A highlight pressed: **Note** (add or edit) and **Remove**. The note box saves as it is typed; its words are the
- *   study session's (`Study.marginNote`), so a box put away before they were saved opens again with them.
- *
- * Mounted once by the idea page (`SelectionTools`); the tutor panel, where shown, offers the two ways of asking
- * (`useOfferAsk`), so asking is offered exactly where the panel is.
+ * be done with words on the page, in one place, never two bars at once. Mounted once by the idea page
+ * (`SelectionTools`). A note's words are the study session's (`Study.marginNote`), so a box put away before they were
+ * saved opens again with them; the tutor panel, where shown, offers the two ways of asking (`useOfferAsk`).
  */
 import { cx } from "../../components/cx";
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";

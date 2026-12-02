@@ -1,14 +1,8 @@
 /**
- * The one gate between Mermaid's SVG and the page: a strict allow-list, applied to the text Mermaid produced, before it
- * is put in the document. DOMPurify runs as a private instance, so no hook of ours reaches anyone else's use of it.
- *
- * What passes: SVG elements and attributes of DOMPurify's SVG profile, plus Mermaid's own `<style>` kind (every rule
- * scoped to the diagram's id, plus `@keyframes`). What does not: scripts, `foreignObject`, images, links, animation,
- * event handlers, any `href` that leaves the picture, any attribute or CSS value that could fetch, and CSS escapes
- * (`\75rl` spells `url`).
- *
- * Callers may rely on the result being "" or an `<svg>` that, put in the page, loads nothing, runs nothing and styles
- * nothing outside itself.
+ * The one gate between Mermaid's SVG and the page: a strict allow-list (DOMPurify's SVG profile plus Mermaid's own
+ * scoped `<style>`), applied to the text Mermaid produced before it is put in the document.
+ * Callers may rely on the result being "" or an `<svg>` that loads nothing, runs nothing and styles nothing outside
+ * itself.
  */
 import createPurify from "dompurify";
 

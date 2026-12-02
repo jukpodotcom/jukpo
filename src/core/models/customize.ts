@@ -1,9 +1,7 @@
 /**
- * Customize by task: what Settings › Model shows for each task, and the choices its model menu offers. Pure.
- *
- * Hides: how a saved model is named, and that a task moved to a tier is shown as that tier, not as the model the tier
- * has today. Which model really answers is `resolveTask`'s (models.ts), used here so the list cannot say something the
- * app does not do.
+ * Customize by task: what Settings > Model shows for each task, and the choices its model menu offers. Pure. Hides how
+ * a saved model is named and that a task moved to a tier is shown as that tier, not as today's model. Which model
+ * really answers is `resolveTask`'s (models.ts), used here so the list cannot say what the app does not do.
  */
 import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";

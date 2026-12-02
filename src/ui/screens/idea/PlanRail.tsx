@@ -1,13 +1,8 @@
 /**
  * The plan rail: the walk's steps beside the step on screen (the idea page's and a sitting's), as dots on a hairline,
- * folded until hovered or focused, then folded again by a press so what it showed is not under it. A dot is done, here
- * or ahead, never right or wrong. In a sitting each of the sitting's steps is a group, the one under way holding its
- * idea's own steps. A narrow window shows a thin line of the same steps instead (a container query).
- *
- * The dots are links on purpose: a step is somewhere to go, and its name must not be taken for one of the step's own
- * buttons. Focus roves inside the rail (one Tab stop); Alt+↑/↓ works from anywhere on the page (`study.move`), except
- * inside a code box, where it moves lines. It decides nothing about the plan: which steps there are, which is here and
- * which can be shown are the core's (`session.plan`, `sitting.plan`).
+ * folded until hovered or focused. It decides nothing about the plan: which steps there are, which is here and which
+ * can be shown are the core's (`session.plan`, `sitting.plan`). The dots are links, focus roves inside the rail (one
+ * Tab stop), and Alt+↑/↓ works from anywhere except inside a code box.
  */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Plan, PlanDot, PlanWhat, SittingPart, Study } from "../../../core";

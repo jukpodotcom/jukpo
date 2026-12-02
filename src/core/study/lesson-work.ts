@@ -1,10 +1,8 @@
 /**
- * When lesson work is asked for outside an idea's session: the moments the window passes through, each one verb, and
- * the lesson work each starts. What an idea's session asks for itself is study.ts's.
- *
- * Settling is coalesced in place of a debounce (the core has no timer): one run per Space at a time, and asks made
- * while it runs become one more run. Every verb returns at once and never throws; `idle` resolves when no settling run
- * is left (for tests).
+ * When lesson work is asked for outside an idea's session: the moments the window passes through, each one verb. What a
+ * session asks for itself is study.ts's. Settling is coalesced, not debounced (the core has no timer): one run per
+ * Space, and asks made meanwhile become one more run. Every verb returns at once and never throws; `idle` resolves when
+ * no run is left.
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { Lessons } from "./lessons";

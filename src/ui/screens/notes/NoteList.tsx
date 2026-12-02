@@ -1,9 +1,7 @@
 /**
- * All notes' list: the search, the Space filter, By Space or Recent, and the rows. Typing in the search lists the notes
- * that hold it instead, grouped by note, with the lines and highlights that matched.
- *
- * What is listed and in what order is core/notes/all-notes.ts's; this draws it and keeps only what no one else needs
- * (the search typed, the filter, the tab, which Spaces are folded). The row shown has the sidebar's selected look.
+ * All notes' list: the search, the Space filter, By Space or Recent, and the rows; a search lists the notes that hold
+ * it, with the lines and highlights that matched. What is listed and in what order is core/notes/all-notes.ts's; this
+ * draws it and keeps only what no one else needs (the search typed, the filter, the tab, which Spaces are folded).
  */
 import { ChevronDown, ChevronRight, FileText, Highlighter, NotebookText, Search, X } from "lucide-react";
 import { memo, useMemo, useState, type ReactNode } from "react";

@@ -1,12 +1,8 @@
 /**
  * The independent check of a lesson: a second model, on another provider when one is on, reads the lesson against its
- * key points and says whether it is true. Choosing the model is models.ts's.
- *
- * Hides the prompt, the reply's shape and the labels, and that a reply that does not say is refused (a check that is
- * not understood is not a pass).
- *
- * Callers may rely on: `readCheck` never throws; a pass has no key points and no reason; a failure has a reason and
- * the key points it names (possibly none: the lesson as a whole).
+ * key points. Hides the prompt, reply shape and labels; a reply that does not say is refused, since not understood is
+ * not a pass. Callers may rely on: `readCheck` never throws; a pass has no key points and no reason; a failure has a
+ * reason and the key points it names (possibly none).
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { Refusal } from "../models/model-error";

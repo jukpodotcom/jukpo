@@ -1,8 +1,6 @@
 /**
- * KaTeX, for the notes editor and for model-written text. KaTeX, its styles and its chemistry notation (mhchem) are a
- * chunk fetched on the first formula, so the first screen does not carry them; a caller shows the source until
- * `loadKatex` resolves. The content/ folder also holds prose/, code/ and where inline maths ends (math.ts).
- *
+ * KaTeX, for the notes editor and for model-written text. KaTeX, its styles and mhchem are a chunk fetched on the first
+ * formula; a caller shows the source until `loadKatex` resolves.
  * Callers may rely on `renderMath` never throwing and never producing markup that runs anything (KaTeX is told not to
  * trust its input).
  */

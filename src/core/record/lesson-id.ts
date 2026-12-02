@@ -1,10 +1,7 @@
 /**
  * The identity of one written lesson, as every caller outside the record sees it: it can be kept, compared and handed
- * back to the record, nothing else. Only the record makes one (from a hash it wrote or read); a caller cannot take a
- * path or a hash out of it or pass a hash where an id is wanted.
- *
- * Its value is the hash of the lesson's file. Which idea's folder holds that file is replay's private knowledge
- * (`lessonHomes` in replay.ts).
+ * back, nothing else; a caller cannot take a path or a hash out of it. Its value is the hash of the lesson's file;
+ * which idea's folder holds that file is replay's private knowledge (`lessonHomes`).
  */
 import { isHash, type Hash } from "./sha256";
 

@@ -1,10 +1,8 @@
 /**
  * What a write of the learner's work in Spaces came to: refused, or written with anything missing said beside it.
- *
- * Hides that the record rejects a write only when nothing was written (record/space.ts), so what fails after the write
- * is a sentence beside the change, never a failure with Try again (that would write it twice).
- *
- * Callers may rely on: `commit` never throws, and `follow` runs after the write and before the record is read again.
+ * Hides that the record rejects a write only when nothing was written (record/space.ts), so what fails after is a
+ * sentence beside the change, never a Try again (that would write it twice). Callers may rely on: `commit` never
+ * throws; `follow` runs after the write and before the next read.
  */
 import { learnerMessage, workError, type Refusals, type WorkError } from "../learner-message";
 import { RecordError } from "../record/context";

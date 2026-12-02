@@ -1,11 +1,8 @@
 /**
  * The note picker at the top of the notes panel: the shown note's name, which opens a searchable list of every note the
- * Space can have (picker.ts says which, in what groups). Choosing a row shows that note, as the learner's own choice.
- * Its foot opens the shown note on All notes.
- *
- * The search field keeps the focus while the list is open; Up and Down move through the rows (wrapping), Enter chooses,
- * Escape closes and returns the focus to the trigger. The list is a combobox's listbox, so a screen reader hears the
- * active row as it moves.
+ * Space can have (picker.ts says which). Choosing a row shows that note as the learner's own choice.
+ * The search field keeps the focus while the list is open; the list is a combobox's listbox, so a screen reader hears
+ * the active row as it moves (Up and Down wrap, Enter chooses, Escape closes and returns the focus).
  */
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown, LibraryBig, Search } from "lucide-react";

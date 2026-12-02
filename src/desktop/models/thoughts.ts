@@ -1,10 +1,7 @@
 /**
  * What a reply's thoughts are while the call lasts, and when they may leave the main process at all.
- *
- * Hides: the rule that a thought is kept only when the learner allows it and the request does (never for the question
- * tasks), and the cap: only the last `THOUGHTS_CAP` characters are held. Callers may rely on: `add` and `text` do
- * nothing when thoughts are not allowed; the text is plain, as the provider sent it; nothing is written anywhere, and
- * `clear()` forgets it.
+ * A thought is kept only when the learner allows it and the request does (never for the question tasks), and only the
+ * last `THOUGHTS_CAP` characters are held. `add` and `text` do nothing when not allowed; nothing is written anywhere.
  */
 import { THOUGHTS_CAP } from "../../core/port";
 

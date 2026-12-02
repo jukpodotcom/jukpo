@@ -1,13 +1,8 @@
 /**
- * The device's call log: one line per model call, kept in the device folder so a change to the learner's waits can be
- * judged on numbers. The main process writes the lines; the diagnostics page reads them back as a summary per task.
- *
- * Hides: the line's shape (written and read here only), the file's name, that lines are only appended, and that the
- * older half is dropped past `CALL_LOG_CAP`.
- *
- * Callers may rely on: a line holds names, sizes, counts and times, never any of the prompt or the reply, and a name is
- * one word of visible ASCII so nothing can forge a second line or key; `parseCall` and `summarize` never throw (text
- * that is not a call is skipped); `add` never rejects; `read` gives "" for a log not written yet.
+ * The device's call log: one line per model call, in the device folder, so a change to the learner's waits can be
+ * judged on numbers. Hides the line's shape, the file's name, and that the older half is dropped past `CALL_LOG_CAP`.
+ * Callers may rely on: a line holds names, sizes, counts and times, never prompt or reply; `parseCall`, `summarize`
+ * and `add` never throw; `read` gives "" for a log not written yet.
  */
 import { DEVICE_FILES } from "../device/device-files";
 import { TIERS, type DeviceFiles, type ProviderId, type Tier } from "../port";

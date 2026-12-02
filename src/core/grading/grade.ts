@@ -1,10 +1,8 @@
 /**
- * Grading typed answers with a model: the prompt, and the check that a reply is fit to be written.
- *
- * Hides the prompt, the labels it uses instead of ids and the reply's shape. The learner's answer, the question and the
- * criteria go in as JSON strings: data, never instructions. Callers may rely on: `gradeAnswers` asks once for a batch
- * and resolves with one `Graded` per ask in order, or rejects with a `ModelError`; a reply that names an unknown label
- * or mark is refused whole; it never writes anything.
+ * Grading typed answers with a model: the prompt, and the check that a reply is fit to be written. The learner's
+ * answer, the question and the criteria go in as JSON strings, data and never instructions. Callers may rely on:
+ * `gradeAnswers` asks once for a batch and resolves with one `Graded` per ask in order, or rejects with a `ModelError`;
+ * a reply naming an unknown label or mark is refused whole; it writes nothing.
  */
 import type { KeyPointId, EventId } from "../ids";
 import { Refusal } from "../models/model-error";

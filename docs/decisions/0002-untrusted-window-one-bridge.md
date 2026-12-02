@@ -25,6 +25,9 @@ itself. Every method that crosses is listed, with its argument types, in one tab
 - Errors that cross carry a code and a relative path, never an absolute one.
 - The one address a person may type, an OpenAI-compatible base URL, is validated in the main process on every path
   (save, load, use) and only used to talk to that server.
+- Model text is drawn by React from a parsed tree, never as HTML. The one exception, Mermaid's SVG, passes a strict
+  allow-list (`ui/content/prose/svg.ts`): scripts, `foreignObject`, images, links, animation, event handlers, any
+  `href` that leaves the picture, anything in an attribute or CSS value that could fetch, and CSS escapes are removed.
 
 ## Consequences
 

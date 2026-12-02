@@ -1,10 +1,7 @@
 /**
- * The scheduler: which model calls start now and which wait. model-work.ts hands it every call once the model is
- * chosen; nothing else starts a call.
- *
- * Owns how many calls run at once, the learner's slot (work prepared ahead never makes the next thing the learner asks
- * for wait) and the waiting line's order. A running call is never stopped here. Callers may rely on: a call's `result`
- * settles once; `stop()` is safe at any moment and rejects with `STOPPED`.
+ * The scheduler: which model calls start now and which wait. Nothing else starts a call. Owns how many run at once,
+ * the learner's slot (work prepared ahead never makes the next thing the learner asks for wait) and the waiting order.
+ * Callers may rely on: a call's `result` settles once; `stop()` is safe at any moment and rejects with `STOPPED`.
  */
 import type { Completion, ProviderId } from "../port";
 import { ModelError } from "./model-error";

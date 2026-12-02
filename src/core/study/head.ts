@@ -1,9 +1,7 @@
 /**
- * The idea's head: what it offers when the learner is not in a walk, and where the idea stands beside it.
- *
- * The lesson comes first until some of it has been read, and again while the idea has no bank of its own. A lesson's
- * quick checks are not a bank. `headOf` is pure; `practise` is the one answer the head, the lesson's end and the lesson
- * read again all draw about offering Practice.
+ * The idea's head: what it offers when the learner is not in a walk. The lesson comes first until some of it has been
+ * read, and again while the idea has no bank of its own (a lesson's quick checks are not a bank). `headOf` is pure;
+ * `practise` is the one answer all three places draw about offering Practice.
  */
 import type { IdeaId } from "../ids";
 import { pointsShort } from "../learning/bank";

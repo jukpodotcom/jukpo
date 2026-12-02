@@ -1,11 +1,9 @@
 /**
- * The shown note, under the panel's header: the choices a sync left, then the whole note as the live-preview editor,
- * then what sits under it (an idea's highlights). Typing goes to the notebook (`edit`) and is saved after a pause and
- * when the editor loses the focus: the schedule is here, the rules are the core's. Drawn again (with `key`) for each
- * note, so leaving a note saves what was typed in it.
- *
- * A note the learner asked for (the notebook's `revealed` with `focus`) gets the cursor at its end once its editor has
- * loaded, each request once, even by a note drawn again after it was made.
+ * The shown note, under the panel's header: the choices a sync left, the whole note as the live-preview editor, then
+ * what sits under it (an idea's highlights). Typing goes to the notebook (`edit`) and is saved after a pause and on
+ * blur: the schedule is here, the rules are the core's. Drawn again (with `key`) for each note, so leaving a note saves
+ * it. A note the learner asked for (`revealed` with `focus`) gets the cursor at its end once its editor loads, once per
+ * request.
  */
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CardView, Notebook } from "../../core";

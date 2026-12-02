@@ -1,9 +1,8 @@
 /**
  * The sidebar's rows: a folder, a Space, and the dashed "Move out of folder" row. A Space row is a drag source; all
  * three are drop targets, and what a drop means is the core's (`dropOnto`). A row's "…" menu and its right-click menu
- * are the same items; the menu key (or Shift+F10) opens the right-click one, and "…" is shown whenever the row has
- * focus, so everything is reachable by keyboard. Rows are memoised on what they draw, so one change draws that row
- * only.
+ * are the same items, and "…" is shown whenever the row has focus, so everything is reachable by keyboard. Rows are
+ * memoised on what they draw.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Archive, ChevronDown, ChevronRight, FolderOutput, MoreHorizontal, Palette, Pencil } from "lucide-react";

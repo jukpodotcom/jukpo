@@ -1,10 +1,8 @@
 /**
- * The raw fold of a Space's events: what the events say, before any repair. It is a join of facts, so the same set of
- * events gives the same fold however it arrives, in pieces, late or twice. Nothing here reads a file or a clock.
- *
- * What the rest of the core may rely on: a register keeps the value of the latest event in the total order
- * (`compareEvents`); an entity stops for good once any delete is in; a repeated event id is dropped; `version` moves
- * with every change, so a reader can keep what it derived until it moves.
+ * The raw fold of a Space's events: what they say, before any repair, as a join of facts, so the same set of events
+ * gives the same fold however it arrives. Nothing here reads a file or a clock. A register keeps the latest event in
+ * the total order (`compareEvents`); an entity stops for good once any delete is in; a repeated event id is dropped;
+ * `version` moves with every change.
  */
 import type { EventId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";

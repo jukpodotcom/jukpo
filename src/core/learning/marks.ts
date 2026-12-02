@@ -1,12 +1,8 @@
 /**
- * Self-marking: from the must-haves a learner ticks after sending a typed answer to a mark for each key point, and from
- * a whole answer's marks to its one word.
- *
- * Hides: how ticks become a mark (the rules' `selfMark.mostly` share) and how marks become the word shown for the
- * answer. Which mark stands when the learner's and the model's disagree is decided in evidence.ts.
- *
- * Callers may rely on: both functions are pure and never throw; `markFromTicks` proposes nothing (null) for a key point
- * with no must-haves; `overallWord` ignores untested points and is null when none was tested.
+ * Self-marking: from the must-haves a learner ticks to a mark per key point, and from an answer's marks to its one
+ * word. Which mark stands when the learner's and the model's disagree is decided in evidence.ts. Callers may rely on:
+ * both functions are pure and never throw; `markFromTicks` gives null for a key point with no must-haves; `overallWord`
+ * ignores untested points and is null when none was tested.
  */
 import type { KeyPointId, MustHaveId } from "../ids";
 import type { Rules } from "./rules";

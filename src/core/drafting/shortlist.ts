@@ -1,12 +1,8 @@
 /**
  * The shortlist for bridges: which pairs of ideas, one in the area just opened and one in another Space, are worth
- * asking a model about. It is worked out here, free, so a Space with nothing alike costs no call.
- *
- * Hides how likeness is scored (shared words, rarer ones counting more) and the limits that keep a request small.
- *
- * Callers may rely on: the result is pure and ordered; every pair has one idea of the opened area and one of another
- * live Space, is not already a bridge in any state (a dismissed one is not asked again) or a builds-on; there are at
- * most `MAX_PAIRS`, at most 3 per new idea.
+ * asking a model about, worked out free so a Space with nothing alike costs no call. Hides how likeness is scored.
+ * Callers may rely on: the result is pure and ordered; no pair is already a bridge in any state or a builds-on; there
+ * are at most `MAX_PAIRS`, 3 per new idea.
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { BridgeView } from "../record/record";

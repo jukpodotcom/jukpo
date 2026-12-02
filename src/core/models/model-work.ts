@@ -1,10 +1,8 @@
 /**
- * Model work: when the calls to language models run, by this device's work settings, and the model work feed that
- * shows them. Asking a model (models.ts) hands every call here once its model is chosen.
- *
- * Owns the scheduler, the work settings file and what the feed hears of each call (never content). Callers may rely
- * on: a change of settings is kept, takes effect at once and is told to every `onSettings` listener; unreadable
- * settings leave the calls on the defaults; `reserve`'s release is safe to call once at any time.
+ * Model work: when calls to language models run, by this device's work settings, and the feed that shows them. Asking
+ * a model (models.ts) hands every call here once its model is chosen. Callers may rely on: a change of settings is
+ * kept, takes effect at once and is told to every listener; unreadable settings leave the defaults; `reserve`'s
+ * release is safe to call at any time.
  */
 import type { Completion, DeviceFiles, ModelChoice, Tier } from "../port";
 import { DEVICE_FILES } from "../device/device-files";

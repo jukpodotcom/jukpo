@@ -1,12 +1,8 @@
 /**
- * Writing one idea's lesson and its first bank: the work of one lesson job, from the lesson's prompt to the record.
- *
- * A first lesson is kept as soon as it passes, so the learner reads while its bank is written; a bank that fails leaves
- * it short for upkeep. A lesson written again is kept with its bank, all or none, so the one it replaces stays whole. A
- * lesson that passed is kept in memory (`Kept`) when what follows fails, so a retry does not pay for it again.
- *
- * Returns "written", "split" (the record now holds the parts) or "elsewhere" (another device already gave the idea a
- * lesson). Throws `Stopped` once the job is stopped, and writes nothing from then on, however late the stop came.
+ * Writing one idea's lesson and first bank: the work of one lesson job, from prompt to record. A first lesson is kept
+ * as soon as it passes; a lesson written again is kept with its bank, all or none. Returns "written", "split" or
+ * "elsewhere" (another device already gave the idea a lesson). Throws `Stopped` once the job is stopped, and writes
+ * nothing after.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { firstNeed, firstSizeOf, haveOf, refillAsk, weightOf } from "../learning/bank";

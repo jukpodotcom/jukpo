@@ -1,11 +1,8 @@
 /**
- * A Space's logs, read and appended: its replay set on disk, where events get their clock and their line and where the
- * fold is kept current without rereading what has not changed.
- *
- * Callers may rely on: a log file (`<home>/log/<device>/<yyyy-mm>.jsonl`) is only appended to, by the device it names;
- * `refresh` folds only events not seen and skips a torn last line until the rest arrives; `append` writes one change as
- * one line, ordered after every event this device could have seen, and a device's own events never go backwards.
- * Why: docs/decisions/0003-the-learning-record.md.
+ * A Space's logs, read and appended: where events get their clock and their line, and where the fold is kept current
+ * without rereading what has not changed. Callers may rely on: a log file is only appended to, by the device it names;
+ * `refresh` skips a torn last line until the rest arrives; `append` writes one change as one line, and a device's own
+ * events never go backwards. Why: docs/decisions/0003-the-learning-record.md.
  */
 import {
   compareEvents,

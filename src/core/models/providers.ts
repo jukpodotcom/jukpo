@@ -1,10 +1,8 @@
 /**
  * What Settings says about each model provider beyond its state: its name, how to install and sign in to it on this
- * computer, and how its state reads. Pure.
- *
- * Hides: the vendor's install command for each family of operating system, the install guide (the main process opens
- * it by provider, never by an address the renderer names), and which steps apply to which state and system. The list
- * of providers and their order are the core's (`PROVIDER_IDS`).
+ * computer, and how its state reads. Pure. Hides the vendor's install command per operating system and that the
+ * install guide is opened by provider, never by an address the renderer names. The list and order of providers are
+ * `PROVIDER_IDS`.
  */
 import type { PlanId, Platform, ProviderId, ProviderStatus } from "../port";
 

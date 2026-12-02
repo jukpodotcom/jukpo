@@ -1,10 +1,8 @@
 /**
- * An idea's mark: a filled centre inside a ring of four quarter bars, drawn in a 32-unit box. The lit bars (none for
- * New, four for Mastered) take the level's colour, amber when the idea is worth revisiting. "Next", the one idea to
- * work on, has an ink dot at the ring's edge (never a warm colour: it read as wrong).
- *
- * What an idea's level is, and which idea is next, is the core's (learning/); here are only the words and colours that
- * go with it, so the mark and the lists that carry its words say the same thing.
+ * An idea's mark: a filled centre inside a ring of four quarter bars; the lit bars take the level's colour, amber when
+ * the idea is worth revisiting, and "Next" has an ink dot (never a warm colour: it read as wrong).
+ * What a level is, and which idea is next, is the core's (learning/); here are only the words and colours that go with
+ * it.
  */
 import { placeOf, type IdeaId, type IdeaPlace, type Level, type SpaceLearning, type SpaceState } from "../../core";
 import { cardsLeft, LEVEL_WORDS, rememberedFor } from "../app/words";
