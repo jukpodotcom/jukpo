@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { plan, type Piece } from "./plan";
 import { markdownSupport } from "./syntax";
 
-/** The pieces for `doc` with the cursor at `at` ("|" in the text marks it); no cursor if there is none, and then the editor has no focus. */
+/**
+ * The pieces for `doc` with the cursor at `at` ("|" in the text marks it); no cursor if there is none, and then the
+ * editor has no focus.
+ */
 function pieces(source: string, focused = true): { doc: string; out: Piece[] } {
   const at = source.indexOf("|");
   const doc = source.replace("|", "");
@@ -107,20 +110,24 @@ describe("lists and tasks", () => {
     expect(pieces("- one\n- tw|o").out.filter((p) => p.kind === "bullet")).toHaveLength(1);
     expect(marks("1. a\n2. b\n|x", "cm-lp-number")).toEqual(["1.", "2."]);
   });
-  it("a task is a checkbox that says whether it is done, with its list mark hidden; its source shows on the active line", () => {
-    const t = pieces("- [ ] buy milk\n- [x] call\n|x");
-    expect(
-      t.out
-        .filter((p) => p.kind === "checkbox")
-        .map((p) => [text(t.doc, p as never), (p as { checked: boolean }).checked]),
-    ).toEqual([
-      ["[ ]", false],
-      ["[x]", true],
-    ]);
-    expect(t.out.filter((p) => p.kind === "hide").map((p) => text(t.doc, p as never))).toEqual(["- ", "- "]);
-    expect(t.out.filter((p) => p.kind === "line" && (p as { cls: string }).cls === "cm-lp-done")).toHaveLength(1);
-    expect(pieces("- [ ] buy| milk").out.filter((p) => p.kind === "checkbox")).toEqual([]);
-  });
+  it(
+    "a task is a checkbox that says whether it is done, with its list mark hidden; its source shows on the " +
+      "active line",
+    () => {
+      const t = pieces("- [ ] buy milk\n- [x] call\n|x");
+      expect(
+        t.out
+          .filter((p) => p.kind === "checkbox")
+          .map((p) => [text(t.doc, p as never), (p as { checked: boolean }).checked]),
+      ).toEqual([
+        ["[ ]", false],
+        ["[x]", true],
+      ]);
+      expect(t.out.filter((p) => p.kind === "hide").map((p) => text(t.doc, p as never))).toEqual(["- ", "- "]);
+      expect(t.out.filter((p) => p.kind === "line" && (p as { cls: string }).cls === "cm-lp-done")).toHaveLength(1);
+      expect(pieces("- [ ] buy| milk").out.filter((p) => p.kind === "checkbox")).toEqual([]);
+    },
+  );
 });
 
 describe("blockquotes and rules", () => {
@@ -138,17 +145,20 @@ describe("blockquotes and rules", () => {
 
 describe("fenced code", () => {
   const code = "```ts\nconst a = 1;\n```\n";
-  it("every line is a fence line, the first and last marked; the fences and info go unless the cursor is inside", () => {
-    expect(lines(`${code}|x`)).toEqual([
-      "cm-lp-fence cm-lp-fence-first",
-      "cm-lp-fence",
-      "cm-lp-fence cm-lp-fence-last",
-    ]);
-    expect(hidden(`${code}|x`)).toEqual(["```", "```"]);
-    expect(marks(`${code}|x`, "cm-lp-lang")).toEqual(["ts"]);
-    expect(hidden("```ts\nconst| a = 1;\n```\n")).toEqual([]);
-    expect(hidden("```ts\nconst a = 1;\n```|\n")).toEqual([]);
-  });
+  it(
+    "every line is a fence line, the first and last marked; the fences and info go unless the cursor " + "is inside",
+    () => {
+      expect(lines(`${code}|x`)).toEqual([
+        "cm-lp-fence cm-lp-fence-first",
+        "cm-lp-fence",
+        "cm-lp-fence cm-lp-fence-last",
+      ]);
+      expect(hidden(`${code}|x`)).toEqual(["```", "```"]);
+      expect(marks(`${code}|x`, "cm-lp-lang")).toEqual(["ts"]);
+      expect(hidden("```ts\nconst| a = 1;\n```\n")).toEqual([]);
+      expect(hidden("```ts\nconst a = 1;\n```|\n")).toEqual([]);
+    },
+  );
   it("nothing inside it is formatted: emphasis and maths in code stay text", () => {
     const { out } = pieces("```\n**not bold** $x$\n```\n|z");
     expect(out.some((p) => p.kind === "mark" && (p as { cls: string }).cls === "cm-lp-strong")).toBe(false);
@@ -166,22 +176,26 @@ describe("maths", () => {
     expect(on.out.filter((p) => p.kind === "math")).toEqual([]);
     expect(on.out.filter((p) => p.kind === "mark").map((p) => (p as { cls: string }).cls)).toContain("cm-lp-math-src");
   });
-  it("`$$…$$` is display maths, inline or as a block of lines; the block shows its source while the cursor is in it", () => {
-    expect(pieces("so $$a+b$$ ok\n|x").out.filter((p) => p.kind === "math")).toEqual([
-      expect.objectContaining({ tex: "a+b", display: true, block: false }),
-    ]);
-    const b = pieces("$$\n\\int_0^1 x\\,dx\n$$\n\n|x");
-    expect(b.out.filter((p) => p.kind === "math")).toEqual([
-      expect.objectContaining({ tex: "\\int_0^1 x\\,dx", display: true, block: true, from: 0, to: 20 }),
-    ]);
-    const inside = pieces("$$\n\\int_0^1| x\\,dx\n$$\n\nx");
-    expect(inside.out.filter((p) => p.kind === "math")).toEqual([]);
-    expect(inside.out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls)).toEqual([
-      "cm-lp-math-src",
-      "cm-lp-math-src",
-      "cm-lp-math-src",
-    ]);
-  });
+  it(
+    "`$$…$$` is display maths, inline or as a block of lines; the block shows its source while the cursor is in " +
+      "it",
+    () => {
+      expect(pieces("so $$a+b$$ ok\n|x").out.filter((p) => p.kind === "math")).toEqual([
+        expect.objectContaining({ tex: "a+b", display: true, block: false }),
+      ]);
+      const b = pieces("$$\n\\int_0^1 x\\,dx\n$$\n\n|x");
+      expect(b.out.filter((p) => p.kind === "math")).toEqual([
+        expect.objectContaining({ tex: "\\int_0^1 x\\,dx", display: true, block: true, from: 0, to: 20 }),
+      ]);
+      const inside = pieces("$$\n\\int_0^1| x\\,dx\n$$\n\nx");
+      expect(inside.out.filter((p) => p.kind === "math")).toEqual([]);
+      expect(inside.out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls)).toEqual([
+        "cm-lp-math-src",
+        "cm-lp-math-src",
+        "cm-lp-math-src",
+      ]);
+    },
+  );
   it("one-line `$$ x $$` is a block", () => {
     expect(pieces("$$ x^2 $$\n\n|y").out.filter((p) => p.kind === "math")).toEqual([
       expect.objectContaining({ tex: "x^2", block: true }),
@@ -196,7 +210,8 @@ describe("maths", () => {
 });
 
 describe("scope: a long note costs what is on screen", () => {
-  const long = `${Array.from({ length: 3000 }, (_, n) => `line ${n} with **bold** and [a link](https://x.y/${n})`).join("\n")}\n\n$$\nx^2\n$$\n\nend`;
+  const lines = Array.from({ length: 3000 }, (_, n) => `line ${n} with **bold** and [a link](https://x.y/${n})`);
+  const long = `${lines.join("\n")}\n\n$$\nx^2\n$$\n\nend`;
   const state = () => {
     const s = EditorState.create({ doc: long, extensions: [markdownSupport()], selection: { anchor: long.length } });
     ensureSyntaxTree(s, long.length, 20_000);

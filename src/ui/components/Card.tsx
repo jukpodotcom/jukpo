@@ -21,7 +21,10 @@ export function Panel({ children, className }: { children: ReactNode; className?
   );
 }
 
-/** What was typed in "Search settings": a Card shows only the rows that match it (all of them when its own title or help matches) and is gone when none do. */
+/**
+ * What was typed in "Search settings": a Card shows only the rows that match it (all of them when its own title or help
+ * matches) and is gone when none do.
+ */
 export const SettingsQuery = createContext("");
 
 const has = (q: string, ...parts: unknown[]) => parts.some((p) => typeof p === "string" && p.toLowerCase().includes(q));

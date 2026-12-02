@@ -56,7 +56,10 @@ export const readingOrder = (leaves: readonly string[]) => ({
 export const leafAt = (i: number): Record<string, string> => ({ [LEAF]: String(i) });
 const HIGHLIGHT = "data-highlight";
 
-/** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's; `n` is its place in the lesson, from 1. */
+/**
+ * Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's; `n` is its place in the
+ * lesson, from 1.
+ */
 export const highlightable = (card: string, n: number): Record<string, string> => ({
   [CARD]: card,
   [CARD_N]: String(n),
@@ -73,7 +76,10 @@ export interface Quoted {
 export const cardOnPage = (card: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[${CARD}="${CSS.escape(card)}"]`);
 
-/** Calls `change` whenever the page's elements change, so a caller can ask again whether a card is drawn; returns the stop. */
+/**
+ * Calls `change` whenever the page's elements change, so a caller can ask again whether a card is drawn; returns the
+ * stop.
+ */
 export function watchPage(change: () => void): () => void {
   const watch = new MutationObserver(change);
   watch.observe(document.body, { childList: true, subtree: true });
@@ -104,7 +110,10 @@ export function showQuoted(quoted: Quoted): void {
   unpaint = setTimeout(() => CSS.highlights.delete(QUOTED), SHOWN_MS);
 }
 
-/** Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written beside it. */
+/**
+ * Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written
+ * beside it.
+ */
 export function highlightPiece(
   id: string,
   first: boolean,
@@ -131,10 +140,14 @@ export function activate(id: string): () => void {
   return () => pieces.forEach((p) => p.removeAttribute("data-active"));
 }
 
-/** Where a highlight is drawn on the page now: its pieces' bounds, its first piece (to give the focus back to), or null if it is not drawn. */
+/**
+ * Where a highlight is drawn on the page now: its pieces' bounds, its first piece (to give the focus back to), or null
+ * if it is not drawn.
+ */
 export function highlightOnPage(id: string): { rect: DOMRect; first: HTMLElement } | null {
   const pieces = [...document.querySelectorAll<HTMLElement>(`mark[${HIGHLIGHT}="${CSS.escape(id)}"]`)];
-  if (pieces.length === 0) return null;
+  const [head] = pieces;
+  if (head === undefined) return null;
   const rects = pieces.flatMap((p) => [...p.getClientRects()]);
   const top = Math.min(...rects.map((r) => r.top));
   const bottom = Math.max(...rects.map((r) => r.bottom));
@@ -142,7 +155,7 @@ export function highlightOnPage(id: string): { rect: DOMRect; first: HTMLElement
   const right = Math.max(...rects.map((r) => r.right));
   return {
     rect: new DOMRect(left, top, right - left, bottom - top),
-    first: pieces.find((p) => p.tabIndex === 0) ?? pieces[0]!,
+    first: pieces.find((p) => p.tabIndex === 0) ?? head,
   };
 }
 
@@ -188,7 +201,8 @@ function textEnds(range: Range): [Text, Text] | null {
   let first: Text | null = null;
   let last: Text | null = null;
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    const t = n as Text;
+    if (!(n instanceof Text)) continue;
+    const t = n;
     if (!range.intersectsNode(t) || t.data.trim() === "") continue;
     if (t === range.startContainer && range.startOffset >= t.length) continue;
     if (t === range.endContainer && range.endOffset === 0) continue;
@@ -209,7 +223,10 @@ function leafOf(node: Text): { el: Element; leaf: number; leaves: readonly strin
   return null;
 }
 
-/** The selected words as a highlight keeps them, if they may be highlighted, with the card they are in and where in it they are. */
+/**
+ * The selected words as a highlight keeps them, if they may be highlighted, with the card they are in and where in it
+ * they are.
+ */
 function toHighlight(
   sel: Selection,
   range: Range,
@@ -218,15 +235,17 @@ function toHighlight(
   const [from, to] = [leafOf(ends[0]), leafOf(ends[1])];
   if (!from || !to || from.text !== to.text) return null;
   const home = from.text.closest(`[${CARD}]`);
-  if (!home || from.leaves.slice(from.leaf, to.leaf + 1).includes(UNMATCHED)) return null;
-  // The selection's own text, not the range's: it puts a break between blocks, so two paragraphs' words do not run together.
+  const card = home?.getAttribute(CARD);
+  if (card === null || card === undefined || from.leaves.slice(from.leaf, to.leaf + 1).includes(UNMATCHED)) return null;
+  // The selection's own text, not the range's: it puts a break between blocks, so two paragraphs' words do not run
+  // together.
   const quote = sel.toString().replace(/\s+/g, " ").trim();
   if (quote === "") return null;
   const before = document.createRange();
   before.selectNodeContents(from.el);
   before.setEnd(ends[0], range.startContainer === ends[0] ? range.startOffset : 0);
   return {
-    card: home.getAttribute(CARD)!,
+    card,
     quote,
     place: placeAt(from.leaves, { leaf: from.leaf, offset: before.toString().length }, quote),
   };
@@ -251,7 +270,7 @@ export function selectionNow(): {
   const text = home && ends[1].parentElement?.closest(`[${ASKABLE}]`) === home ? textOfRange(range) : "";
   const ask = text.trim() === "" ? null : text;
   const card = ask !== null ? home?.getAttribute(CARD) : null;
-  const from = card ? { card, n: Number(home!.getAttribute(CARD_N)), words: range.cloneRange() } : null;
+  const from = home && card ? { card, n: Number(home.getAttribute(CARD_N)), words: range.cloneRange() } : null;
   const highlight = toHighlight(sel, range, ends);
   if (ask === null && highlight === null) return null;
   return { rect: range.getBoundingClientRect(), ask, from, highlight };

@@ -29,7 +29,8 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
       description="Find a Space, an area, an idea or a note"
       className="w-[720px] max-w-[calc(100vw-2rem)]"
     >
-      {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and fresh results. */}
+      {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and
+          fresh results. */}
       <Palette onDone={() => onOpenChange(false)} />
     </PaletteDialog>
   );
@@ -38,14 +39,15 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
 function Palette({ onDone }: { onDone(): void }) {
   const ws = useWorkspace();
   const { spaces, revision } = useSnapshot();
-  // What is findable is read when the palette opens, so it is never older than the sidebar, and read again if the record is
-  // read again while it is open (it may have been opened a moment after the window).
+  // What is findable is read when the palette opens, so it is never older than the sidebar, and read again if the
+  // record is read again while it is open (it may have been opened a moment after the window).
   const [found] = useAsync(() => ws.pages.search(), [ws, revision]);
   // The notes take longer to read; the rest is there to use meanwhile.
   const [noteItems] = useAsync(() => ws.pages.searchNotes(), [ws, revision]);
   // Spaces, areas and ideas are read when the palette opens; until then there is nothing to act on.
   const ready = found !== null;
-  // An Enter pressed before they were read waits for them, and then opens the first result of the query as it is by then.
+  // An Enter pressed before they were read waits for them, and then opens the first result of the query as it is by
+  // then.
   const enterWaiting = useRef(false);
   const items = useMemo(() => [...(found ?? []), ...(noteItems ?? [])], [found, noteItems]);
   const [query, setQuery] = useState("");
@@ -72,7 +74,8 @@ function Palette({ onDone }: { onDone(): void }) {
     else box.querySelector<HTMLElement>(`[id="${optionId(at)}"]`)?.scrollIntoView({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, hits]);
-  // Results of the current query are worked out on every render from what has been read; Enter acts on those, never on an older query's.
+  // Results of the current query are worked out on every render from what has been read; Enter acts on those, never on
+  // an older query's.
   useEffect(() => {
     if (!ready || !enterWaiting.current) return;
     enterWaiting.current = false;
@@ -112,7 +115,8 @@ function Palette({ onDone }: { onDone(): void }) {
               // Tab walks the tabs (All, Spaces, Areas, Ideas); the focus stays in the field.
               e.preventDefault();
               const here = tabs.indexOf(tab);
-              setTab(tabs[(here + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length]!);
+              const next = tabs[(here + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length];
+              if (next !== undefined) setTab(next);
               setAt(0);
             }
           }}
@@ -182,7 +186,8 @@ function Palette({ onDone }: { onDone(): void }) {
                       ))}
                     </span>
                     {hit.snippet && (
-                      // A due idea's note: found, but its words covered (blurred, and not read out) as All notes covers them.
+                      // A due idea's note: found, but its words covered (blurred, and not read out) as All notes covers
+                      // them.
                       <span
                         data-testid="note-snippet"
                         data-covered={hit.item.due || undefined}

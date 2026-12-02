@@ -15,13 +15,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ExportScope, Notebook, NotebookView } from "../../core";
 import { useWorkspace } from "../app/workspace";
 import { Tooltip } from "../components/Tooltip";
+import { cx } from "../components/cx";
 
 const HEARTBEAT_MS = 60_000;
 
 /**
- * The shown note on screen. `cover` is what it is covered for (a question being answered, a recall that is due), or null when
- * nothing covers it; `show` is the learner's Show notes: the cover is lifted for that `cover` only (the next one covers again)
- * and the shown note counts as read.
+ * The shown note on screen. `cover` is what it is covered for (a question being answered, a recall that is due), or
+ * null when nothing covers it; `show` is the learner's Show notes: the cover is lifted for that `cover` only (the next
+ * one covers again) and the shown note counts as read.
  */
 export function useShownNote(notebook: Notebook, cover: string | null): { covered: boolean; show(): void } {
   const [shownFor, setShownFor] = useState<string | null>(null);
@@ -52,7 +53,10 @@ export function useShownNote(notebook: Notebook, cover: string | null): { covere
   };
 }
 
-/** The 30-minute rule's hint for the shown note (the notebook's `hint`): drawn where `place` is, the header's icon or the line under it, and nowhere if the notebook asks for the other. */
+/**
+ * The 30-minute rule's hint for the shown note (the notebook's `hint`): drawn where `place` is, the header's icon or
+ * the line under it, and nowhere if the notebook asks for the other.
+ */
 export function NoteHint({ mode, place }: { mode: NotebookView["hint"]; place: "icon" | "line" }) {
   const hint = useWorkspace().notes.readsHint();
   if (mode !== place) return null;
@@ -81,7 +85,10 @@ export function NoteHint({ mode, place }: { mode: NotebookView["hint"]; place: "
 /** What a covered note's own content takes: blurred, faint, and not selectable. */
 export const COVERED = "select-none opacity-40 blur-md motion-safe:transition-[filter,opacity]";
 
-/** Over a covered note: what is hidden, why in one line, and the ways to show it (`children`). Announced when it appears. */
+/**
+ * Over a covered note: what is hidden, why in one line, and the ways to show it (`children`). Announced when it
+ * appears.
+ */
 export function NoteCover({
   testId,
   title,
@@ -95,7 +102,12 @@ export function NoteCover({
 }) {
   return (
     <div role="status" data-testid={testId} className="absolute inset-0 flex items-start justify-center px-6 pt-[18vh]">
-      <div className="flex max-w-sm flex-col items-center gap-2 rounded-panel border border-line bg-card px-7 py-6 text-center shadow-float">
+      <div
+        className={cx(
+          "flex max-w-sm flex-col items-center gap-2 rounded-panel border border-line bg-card px-7 py-6",
+          "text-center shadow-float",
+        )}
+      >
         <EyeOff className="size-5 text-faint" aria-hidden />
         <p className="text-body font-semibold">{title}</p>
         <p className="text-small text-soft">{line}</p>

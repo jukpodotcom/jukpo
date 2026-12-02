@@ -63,7 +63,8 @@ export function FillAsk({
   const inline = parts.some((p) => typeof p !== "string");
   const set = (i: number, text: string) => onChange(question.gaps.map((_, j) => (j === i ? text : (value[j] ?? ""))));
   const box = (i: number) => {
-    const gap = question.gaps[i]!;
+    const gap = question.gaps[i];
+    if (gap === undefined) return null;
     const mark = result?.gaps[i];
     const name = question.gaps.length === 1 ? "Your answer" : `Gap ${i + 1} of ${question.gaps.length}`;
     const noteId = `${ids}-note-${i}`;

@@ -16,7 +16,7 @@ function useRead<T>(key: string, read: () => Promise<T>): T | null {
 /** `null` for no Space: nothing is read, and the answer is null. */
 export function useSpaceView(id: SpaceId | null): SpaceView | null {
   const ws = useWorkspace();
-  return useRead(`space:${id}`, () => (id ? ws.pages.space(id) : Promise.resolve(null))) as SpaceView | null;
+  return useRead<SpaceView | null>(`space:${id}`, () => (id ? ws.pages.space(id) : Promise.resolve(null)));
 }
 
 /** History's lines: one Space's, or every Space's (null). Only History's page reads them. */
@@ -42,7 +42,10 @@ export function useHome(): HomeView | null {
   return useRead("home", () => ws.pages.home());
 }
 
-/** All notes' Spaces (their notes are each Space's notebook's: see screens/notes/); null while read, and until the window has read the record. */
+/**
+ * All notes' Spaces (their notes are each Space's notebook's: see screens/notes/); null while read, and until the
+ * window has read the record.
+ */
 export function useNotesPage(): NotesPageRead | null {
   const ws = useWorkspace();
   return useRead("notes", () => ws.pages.notes());

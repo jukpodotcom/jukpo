@@ -18,7 +18,10 @@ import { Line } from "../content/prose/Prose";
 export interface TapProps {
   question: TapQuestion;
   layout: TapLayout;
-  /** The answer so far (see `startingAnswer`; `answerOf` says whether it is an answer yet). The component holds nothing of its own. */
+  /**
+   * The answer so far (see `startingAnswer`; `answerOf` says whether it is an answer yet). The component holds nothing
+   * of its own.
+   */
   value: DraftAnswer;
   onChange(value: DraftAnswer): void;
   /** Once answered: the options can no longer be changed, and each is marked. */

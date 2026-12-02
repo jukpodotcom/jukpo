@@ -24,7 +24,7 @@ const wrap =
           changes: [
             { from: range.from - n, to: range.from },
             { from: range.to, to: range.to + n },
-          ] as ChangeSpec,
+          ] satisfies ChangeSpec,
           range: EditorSelection.range(range.from - n, range.to - n),
         };
       }
@@ -32,7 +32,7 @@ const wrap =
         changes: [
           { from: range.from, insert: mark },
           { from: range.to, insert: mark },
-        ] as ChangeSpec,
+        ] satisfies ChangeSpec,
         range: EditorSelection.range(range.from + n, range.to + n),
       };
     });
@@ -76,14 +76,16 @@ export const noteKeymap: readonly KeyBinding[] = [
     run: (view) => {
       const line = view.state.doc.lineAt(view.state.selection.main.head);
       const m = /^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\])/.exec(line.text);
-      return m ? toggleTaskAt(view, line.from + line.text.indexOf(m[1]!)) : false;
+      const box = m?.[1];
+      return box === undefined ? false : toggleTaskAt(view, line.from + line.text.indexOf(box));
     },
   },
 ];
 
 /**
- * Puts `block` in on lines of its own, a blank line either side, where the cursor is (`at`, else the end of the note): after
- * the line it is on, so a line is never cut in two. The cursor goes to the line after it, and the change is one undo step.
+ * Puts `block` in on lines of its own, a blank line either side, where the cursor is (`at`, else the end of the note):
+ * after the line it is on, so a line is never cut in two. The cursor goes to the line after it, and the change is one
+ * undo step.
  */
 export function insertBlock(view: EditorView, block: string, at: number | null): void {
   const doc = view.state.doc;

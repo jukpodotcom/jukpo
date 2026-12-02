@@ -6,9 +6,9 @@
  *
  * KaTeX, for the notes editor and for model-written text.
  *
- * Hides: that KaTeX, its styles and its chemistry notation (mhchem: `\ce{…}` and `\pu{…}`) are a
- * chunk fetched on the first formula (the first screen does not carry them), and its options. A caller shows the source until
- * `loadKatex` resolves.
+ * Hides: that KaTeX, its styles and its chemistry notation (mhchem: `\ce{…}` and `\pu{…}`) are a chunk fetched on the
+ * first formula (the first screen does not carry them), and its options. A caller shows the source until `loadKatex`
+ * resolves.
  *
  * What a caller may rely on: `renderMath` never throws and never produces markup that
  * runs anything (KaTeX is told not to trust its input, and to ignore what it does not know).
@@ -19,7 +19,10 @@ export const MAX_TEX = 2000;
 
 type Katex = typeof import("katex").default;
 let katex: Promise<Katex> | null = null;
-/** KaTeX with mhchem registered (it is a macro table, no code is run from a formula) and its styles, fetched once, on the first formula. */
+/**
+ * KaTeX with mhchem registered (it is a macro table, no code is run from a formula) and its styles, fetched once, on
+ * the first formula.
+ */
 export const loadKatex = (): Promise<Katex> =>
   (katex ??= Promise.all([import("katex"), import("katex/contrib/mhchem"), import("katex/dist/katex.min.css")]).then(
     ([k]) => k.default,

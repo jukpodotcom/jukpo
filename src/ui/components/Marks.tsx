@@ -7,7 +7,10 @@ import { Check, Minus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "./cx";
 
-/** The two leaves, left sage and right peach, faint (half strength) so they sit quietly on the canvas; a Space passes its own colour. */
+/**
+ * The two leaves, left sage and right peach, faint (half strength) so they sit quietly on the canvas; a Space passes
+ * its own colour.
+ */
 export function Sprout({
   width = 64,
   left = "var(--sage)",
@@ -159,8 +162,9 @@ export function Elapsed() {
 }
 
 /**
- * The steps of work the model is doing: a filled circle for each (a check once done, a dot for the one under way, empty for those to come),
- * the one under way in full strength and with how long it has taken. `note` follows the step it names ("· 3 so far").
+ * The steps of work the model is doing: a filled circle for each (a check once done, a dot for the one under way, empty
+ * for those to come), the one under way in full strength and with how long it has taken. `note` follows the step it
+ * names ("· 3 so far").
  */
 export function Steps({
   labels,

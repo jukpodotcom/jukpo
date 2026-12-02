@@ -37,7 +37,10 @@ const external = Annotation.define<boolean>();
 
 /** What the page may do to the editor beyond its text. */
 export interface EditorApi {
-  /** Puts `block` in on lines of its own where the cursor is (or at the end, if it has not been in this note), and focuses. */
+  /**
+   * Puts `block` in on lines of its own where the cursor is (or at the end, if it has not been in this note), and
+   * focuses.
+   */
   insert(block: string): void;
   /** Puts the cursor at the end of the note, ready to go on writing. */
   focusEnd(): void;
@@ -92,7 +95,9 @@ export default function Editor({ value, label, onChange, onBlur, onFocus, autoFo
         focus: () => handlers.current.onFocus?.(),
       }),
     ];
-    const v = new EditorView({ parent: host.current!, state: EditorState.create({ doc: value, extensions }) });
+    const parent = host.current;
+    if (parent === null) return;
+    const v = new EditorView({ parent, state: EditorState.create({ doc: value, extensions }) });
     view.current = v;
     if (autoFocus) v.focus();
     const onIn = () => (visited.current = true);

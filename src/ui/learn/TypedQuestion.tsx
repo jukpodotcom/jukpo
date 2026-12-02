@@ -36,7 +36,10 @@ export function TypedQuestion({
   prompt: string;
   /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number;
   /** A line over the box ("Say which keys, and where they go"). */ hint?: string;
-  /** Set when the answer is code in this language: a code editor instead of the box for sentences. */ language?: string;
+  /**
+   * Set when the answer is code in this language: a code editor instead of the box for sentences.
+   */
+  language?: string;
   value: string;
   onChange(text: string): void;
   onSubmit(answer: { text: string; guessing: boolean }): void;

@@ -64,7 +64,10 @@ export const MathSyntax: MarkdownConfig = {
   ],
 };
 
-/** The Markdown language the editor uses: parser, GitHub's additions, maths, fenced code in its own language, and Markdown's own keys (Enter continues a list). */
+/**
+ * The Markdown language the editor uses: parser, GitHub's additions, maths, fenced code in its own language, and
+ * Markdown's own keys (Enter continues a list).
+ */
 export const markdownSupport = () =>
   markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [MathSyntax] });
 export { markdownLanguage };

@@ -1,10 +1,10 @@
 /**
- * "This wasn't taught" and "Report an error" as the quiet actions of a step, and the small form each opens in place of them:
- * one optional line ("What's wrong?" / "What was missing?"), Send and Cancel. Nothing is sent until Send; Send with the line empty
- * sends the report alone. The form is inline (the foot's own row), never a dialog.
+ * "This wasn't taught" and "Report an error" as the quiet actions of a step, and the small form each opens in place of
+ * them: one optional line ("What's wrong?" / "What was missing?"), Send and Cancel. Nothing is sent until Send; Send
+ * with the line empty sends the report alone. The form is inline (the foot's own row), never a dialog.
  *
- * It only presents: what a report does is the host's (`onSend`), and the words are the learner's, kept as plain text by the core
- * (`cleanNote` there; the field's limit here is the same number).
+ * It only presents: what a report does is the host's (`onSend`), and the words are the learner's, kept as plain text by
+ * the core (`cleanNote` there; the field's limit here is the same number).
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REPORT_NOTE_MAX } from "../../core";
@@ -75,7 +75,10 @@ export function ObjectionForm({
   );
 }
 
-/** The buttons for `objections`, or the form of the one the learner chose; `more` is whatever else the host puts in the row. */
+/**
+ * The buttons for `objections`, or the form of the one the learner chose; `more` is whatever else the host puts in the
+ * row.
+ */
 export function Objections({ objections, more }: { objections: readonly Objection[]; more?: ReactNode }) {
   const [open, setOpen] = useState<What | null>(null);
   // Closing the form without sending puts the focus back on the button that opened it.

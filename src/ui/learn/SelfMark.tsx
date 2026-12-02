@@ -69,13 +69,17 @@ export function SelfMark({
   rules: { selfMark: { mostly: number } };
   /** The head's note (the practice note). */ note?: ReactNode;
   /** The way out, at the foot. */ leave?: ReactNode;
-  /** More quiet words at the foot's right, before the grader's (a line that more questions are being written). */ quiet?: ReactNode;
+  /**
+   * More quiet words at the foot's right, before the grader's (a line that more questions are being written).
+   */
+  quiet?: ReactNode;
 }) {
   const [changing, setChanging] = useState<ReadonlySet<KeyPointId>>(new Set());
   const marks = selfMarks(points, value.ticked, value.chosen, rules);
   const grade = selfGrade(points, value.ticked, value.chosen, rules);
   const toggle = (id: MustHaveId) => {
-    const point = points.find((p) => p.mustHaves.some((m) => m.id === id))!;
+    const point = points.find((p) => p.mustHaves.some((m) => m.id === id));
+    if (!point) return;
     const ticked = value.ticked.includes(id) ? value.ticked.filter((t) => t !== id) : [...value.ticked, id];
     // Ticking again takes back a choice made over the old proposal: the new ticks propose afresh.
     const chosen = { ...value.chosen };
@@ -113,7 +117,8 @@ export function SelfMark({
         </div>
       )}
       {points.map((p, i) => {
-        const m = marks[i]!;
+        const m = marks[i];
+        if (!m) return null;
         // A point with nothing to tick has no proposal: the learner chooses, so the choices are open.
         const open = changing.has(p.id) || m.mark === null;
         return (
@@ -160,7 +165,7 @@ export function SelfMark({
               <div>
                 <Segmented
                   label={`Mark for ${p.text}`}
-                  value={m.mark ?? ("" as Mark)}
+                  value={m.mark}
                   choices={CHOICES}
                   onChange={(mark) => onChange({ ...value, chosen: { ...value.chosen, [p.id]: mark } })}
                 />

@@ -12,7 +12,10 @@ import { TextInput } from "../../components/Controls";
 import { cx } from "../../components/cx";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 
-/** `returnFocus` finds what takes the focus once the dialog has closed and the move is drawn (the moved Space's row, wherever the move put it), or null to leave it where it is. */
+/**
+ * `returnFocus` finds what takes the focus once the dialog has closed and the move is drawn (the moved Space's row,
+ * wherever the move put it), or null to leave it where it is.
+ */
 export function MoveDialog({
   space,
   returnFocus,
@@ -48,7 +51,10 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
   const [at, setAt] = useState(-1);
   const rows = useMemo(() => pickerRows(snap.sidebar.folders, space, query), [snap.sidebar.folders, space, query]);
   // The shaded row: the one chosen with the arrows, else the first that can be picked.
-  const selected = rows[at] && choosable(rows[at]!) ? at : stepRow(rows, -1, 1);
+  const atRow = rows[at];
+  const selected = atRow && choosable(atRow) ? at : stepRow(rows, -1, 1);
+
+  const selectedRow = rows[selected];
 
   const choose = (row: PickerRow) => {
     if (!choosable(row)) return;
@@ -71,9 +77,9 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setAt(stepRow(rows, selected, e.key === "ArrowDown" ? 1 : -1));
-          } else if (e.key === "Enter" && rows[selected]) {
+          } else if (e.key === "Enter" && selectedRow) {
             e.preventDefault();
-            choose(rows[selected]!);
+            choose(selectedRow);
           }
         }}
       />

@@ -23,6 +23,7 @@ import {
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { Home, LibraryBig, ListFilter, PanelLeftClose, Plus, Search, FolderPlus } from "lucide-react";
 import { Foot } from "./Foot";
@@ -36,7 +37,6 @@ import {
   MIN_WIDTH,
   type DropTarget,
   type FolderId,
-  type SortId,
   type SpaceId,
 } from "../../../core";
 import { Button } from "../../components/Button";
@@ -54,16 +54,28 @@ import { StyleDialog } from "../../style/StyleDialog";
 import { MoveDialog } from "./MoveDialog";
 import { FolderRow, MoveOutRow, SpaceRow } from "./Rows";
 
+const isSpaceId = (id: string): id is SpaceId => id.startsWith("s_");
+const isFolderId = (id: string): id is FolderId => id.startsWith("f_");
+
+/** The Space a dragged row's id (`space:<id>`) stands for. */
+function draggedSpace(id: UniqueIdentifier): SpaceId | null {
+  const space = String(id).slice(6);
+  return isSpaceId(space) ? space : null;
+}
+
 /** What a drop target's id says it is. */
 function targetOf(id: string): DropTarget {
-  if (id.startsWith("folder:")) return { kind: "folder", id: id.slice(7) as FolderId };
+  const folder = id.slice(7);
+  if (id.startsWith("folder:") && isFolderId(folder)) return { kind: "folder", id: folder };
   if (id.startsWith("space:")) return { kind: "space", id: id.slice(6) };
   return null; // Home, the heading, the move-out row: out of a folder
 }
 
 const navRow = "relative flex h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-body";
 
-/** `drop`: a Space dropped on it comes out of its folder (Home); All notes is no place for a Space, so takes no drop. */
+/**
+ * `drop`: a Space dropped on it comes out of its folder (Home); All notes is no place for a Space, so takes no drop.
+ */
 function Nav({
   id,
   label,
@@ -99,7 +111,10 @@ function Nav({
   );
 }
 
-/** The "Spaces" heading with its sort and + menus; it is a drop target (a Space dropped on it comes out of its folder). A component of its own because a drop target must be inside the drag context. */
+/**
+ * The "Spaces" heading with its sort and + menus; it is a drop target (a Space dropped on it comes out of its folder).
+ * A component of its own because a drop target must be inside the drag context.
+ */
 function Heading() {
   const ws = useWorkspace();
   const snap = useSnapshot();
@@ -124,7 +139,13 @@ function Heading() {
         </Tooltip>
         <DropdownMenu.Content align="start">
           <DropdownMenu.Label>Sort by</DropdownMenu.Label>
-          <DropdownMenu.RadioGroup value={snap.sidebar.sort} onValueChange={(v) => ws.sidebar.setSort(v as SortId)}>
+          <DropdownMenu.RadioGroup
+            value={snap.sidebar.sort}
+            onValueChange={(v) => {
+              const sort = SORTS.find((s) => s.id === v);
+              if (sort) ws.sidebar.setSort(sort.id);
+            }}
+          >
             {SORTS.map((s) => (
               <DropdownMenu.RadioItem key={s.id} value={s.id}>
                 {s.label}
@@ -171,7 +192,8 @@ export function Sidebar({
   const [dragging, setDragging] = useState<SpaceId | null>(null);
   const [moving, setMoving] = useState<SpaceId | null>(null);
   const [styling, setStyling] = useState<SpaceId | null>(null);
-  // Each Space row's own button, by Space, so the focus can go back to a row found by id: a rename or a move does not lose it.
+  // Each Space row's own button, by Space, so the focus can go back to a row found by id: a rename or a move does not
+  // lose it.
   const buttons = useRef(new Map<SpaceId, HTMLButtonElement>());
   const buttonRef = useCallback((id: SpaceId, button: HTMLButtonElement | null) => {
     if (button) buttons.current.set(id, button);
@@ -189,7 +211,7 @@ export function Sidebar({
   // On the New space page nothing in the sidebar is the current place (the + that opened it is pressed).
   const writing = useWork((w) => w.newSpace.open);
   const { route: current, editing } = snap;
-  const route = writing ? ({ page: "none" } as unknown as typeof current) : current;
+  const route = writing ? null : current;
   const platform = usePlatform();
   const dragged = snap.spaces.find((s) => s.id === dragging);
   const inFolder = dragging !== null && isInFolder(snap.sidebar.folders, dragging);
@@ -198,13 +220,15 @@ export function Sidebar({
     setMoving(id);
   }, []);
 
-  const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id).slice(6) as SpaceId);
+  const onDragStart = (e: DragStartEvent) => setDragging(draggedSpace(e.active.id));
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null);
-    if (e.over) ws.sidebar.drop(String(e.active.id).slice(6) as SpaceId, targetOf(String(e.over.id)));
+    const space = draggedSpace(e.active.id);
+    if (e.over && space) ws.sidebar.drop(space, targetOf(String(e.over.id)));
   };
 
-  // The width being dragged is the sidebar's own until the pointer is let go: only then does the workspace (and everything that reads it) hear of it.
+  // The width being dragged is the sidebar's own until the pointer is let go: only then does the workspace (and
+  // everything that reads it) hear of it.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const startResize = useCallback(
@@ -260,7 +284,7 @@ export function Sidebar({
             id="home"
             label={WORDS.home}
             icon={Home}
-            selected={route.page === "home"}
+            selected={route?.page === "home"}
             onClick={() => ws.navigation.go({ page: "home" })}
           />
           <Nav
@@ -268,8 +292,8 @@ export function Sidebar({
             label={WORDS.allNotes}
             icon={LibraryBig}
             drop={false}
-            selected={route.page === "notes"}
-            onClick={() => ws.navigation.go(route.page === "notes" ? route : { page: "notes" })}
+            selected={route?.page === "notes"}
+            onClick={() => ws.navigation.go(route?.page === "notes" ? route : { page: "notes" })}
           />
           <Heading />
           <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2">
@@ -291,7 +315,7 @@ export function Sidebar({
                   key={row.space.id}
                   space={row.space}
                   depth={row.folder ? 1 : 0}
-                  selected={route.page === "space" && route.space === row.space.id}
+                  selected={route?.page === "space" && route.space === row.space.id}
                   renaming={editing?.kind === "space" && editing.id === row.space.id}
                   onMove={onMove}
                   onStyle={onStyle}
@@ -304,7 +328,12 @@ export function Sidebar({
         </nav>
         <DragOverlay dropAnimation={null}>
           {dragged && (
-            <div className="flex h-7.5 items-center gap-2 rounded-control border border-line bg-card px-2 text-body shadow-float">
+            <div
+              className={cx(
+                "flex h-7.5 items-center gap-2 rounded-control border border-line bg-card px-2 text-body",
+                "shadow-float",
+              )}
+            >
               <SpaceTile space={dragged} size="xs" />
               {dragged.title}
             </div>
@@ -329,7 +358,11 @@ export function Sidebar({
             ws.sidebar.setWidth(width + (e.key === "ArrowRight" ? 16 : -16));
           }
         }}
-        className="group/grip absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:bg-transparent after:content-[''] hover:after:bg-edge focus-visible:after:bg-sage"
+        className={cx(
+          "group/grip absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize after:absolute after:inset-y-0",
+          "after:right-0 after:w-0.5 after:bg-transparent after:content-[''] hover:after:bg-edge",
+          "focus-visible:after:bg-sage",
+        )}
         onDoubleClick={() => ws.sidebar.setWidth(DEFAULT_WIDTH)}
       />
       <StyleDialog space={styling} onClose={() => setStyling(null)} returnFocus={row} />

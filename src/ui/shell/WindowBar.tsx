@@ -14,7 +14,9 @@ import { windowPort } from "../app/core";
 import { useAsync } from "../app/useAsync";
 
 const BUTTON =
-  "flex h-full w-9 items-center justify-center text-faint outline-none [-webkit-app-region:no-drag] hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2";
+  "flex h-full w-9 items-center justify-center text-faint outline-none [-webkit-app-region:no-drag] " +
+  "hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink focus-visible:outline-2 " +
+  "focus-visible:-outline-offset-2";
 
 export function WindowBar() {
   const [known, setMaximized] = useAsync(() => windowPort.isMaximized(), []);

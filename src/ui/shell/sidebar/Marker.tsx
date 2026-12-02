@@ -1,4 +1,7 @@
-/** The selected row's marker bar: 3 px, in the row's colour (the text colour for Home and Settings). It carries the selection where the fill alone is too faint (Paper). */
+/**
+ * The selected row's marker bar: 3 px, in the row's colour (the text colour for Home and Settings). It carries the
+ * selection where the fill alone is too faint (Paper).
+ */
 export const Marker = ({ colour }: { colour?: string }) => (
   <span
     aria-hidden

@@ -55,7 +55,10 @@ export interface AskProps {
   rules: IdeaSession["rules"];
   /** How it is headed. */
   head: AskHead;
-  /** What the host offers on the question being asked; none for a past one shown above it (only read: no reports, no foot of its own to act in). */
+  /**
+   * What the host offers on the question being asked; none for a past one shown above it (only read: no reports, no
+   * foot of its own to act in).
+   */
   actions?: AskActions;
 }
 

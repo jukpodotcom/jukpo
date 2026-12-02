@@ -23,9 +23,16 @@ export function Switch({
       checked={checked}
       onCheckedChange={onCheckedChange}
       aria-label={label}
-      className="flex h-5 w-[34px] shrink-0 items-center rounded-full border border-edge bg-input p-px transition-colors data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+      className={cx(
+        "flex h-5 w-[34px] shrink-0 items-center rounded-full border border-edge bg-input p-px",
+        "transition-colors data-[state=checked]:border-primary data-[state=checked]:bg-primary",
+      )}
     >
-      <S.Thumb className="block size-4 rounded-full bg-faint data-[state=checked]:ml-auto data-[state=checked]:bg-primary-ink" />
+      <S.Thumb
+        className={cx(
+          "block size-4 rounded-full bg-faint data-[state=checked]:ml-auto data-[state=checked]:bg-primary-ink",
+        )}
+      />
     </S.Root>
   );
 }
@@ -37,7 +44,8 @@ export function Segmented<T extends string>({
   choices,
   label,
 }: {
-  value: T;
+  /** Null: none chosen yet. */
+  value: T | null;
   onChange(value: T): void;
   choices: readonly { id: T; label: string }[];
   label: string;
@@ -45,8 +53,11 @@ export function Segmented<T extends string>({
   return (
     <G.Root
       type="single"
-      value={value}
-      onValueChange={(v) => v && onChange(v as T)}
+      value={value ?? ""}
+      onValueChange={(v) => {
+        const chosen = choices.find((c) => c.id === v);
+        if (chosen) onChange(chosen.id);
+      }}
       aria-label={label}
       className="inline-flex gap-0.5 rounded-menu bg-hover p-0.5"
     >
@@ -54,7 +65,10 @@ export function Segmented<T extends string>({
         <G.Item
           key={c.id}
           value={c.id}
-          className="h-5.5 rounded-chip px-[9px] text-small text-faint transition-colors hover:text-ink data-[state=on]:bg-card data-[state=on]:font-medium data-[state=on]:text-ink"
+          className={cx(
+            "h-5.5 rounded-chip px-[9px] text-small text-faint transition-colors hover:text-ink",
+            "data-[state=on]:bg-card data-[state=on]:font-medium data-[state=on]:text-ink",
+          )}
         >
           {c.label}
         </G.Item>
@@ -71,7 +85,8 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
     <input
       ref={ref}
       className={cx(
-        "h-8 w-full rounded-control border border-edge bg-input px-2.5 py-1.5 text-body text-ink outline-none placeholder:text-faint focus:border-ring",
+        "h-8 w-full rounded-control border border-edge bg-input px-2.5 py-1.5 text-body text-ink outline-none",
+        "placeholder:text-faint focus:border-ring",
         className,
       )}
       {...rest}
@@ -91,7 +106,8 @@ export const SelectButton = forwardRef<
       ref={ref}
       type={type}
       className={cx(
-        "flex h-8 max-w-full items-center gap-2 rounded-control border border-edge bg-input px-2.5 text-left text-body text-ink hover:bg-hover",
+        "flex h-8 max-w-full items-center gap-2 rounded-control border border-edge bg-input px-2.5 text-left",
+        "text-body text-ink hover:bg-hover",
         short ? "min-w-24" : "w-[300px]",
         className,
       )}
@@ -111,7 +127,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cx(
-        "w-full resize-none rounded-control border border-edge bg-input px-2.5 py-2 text-body text-ink outline-none placeholder:text-faint focus:border-ring",
+        "w-full resize-none rounded-control border border-edge bg-input px-2.5 py-2 text-body text-ink",
+        "outline-none placeholder:text-faint focus:border-ring",
         className,
       )}
       {...rest}

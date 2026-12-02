@@ -1,18 +1,16 @@
 /**
- * The open notes panel: a header with the note picker (the shown note's name;
- * the list of every note, and the way to All notes, which holds every Space's), whether it is saved, export and close; under it the
- * 30-minute line when it is due; then the one note shown, or, for an idea with
- * no note yet, what a note is for and a way to start one. Its state is the
- * Space's notebook session (core/notes/notebook.ts), not this component's, so drawing
- * it again on another page of the Space finds the note and the drafts as they
- * were.
+ * The open notes panel: a header with the note picker (the shown note's name; the list of every note, and the way to
+ * All notes, which holds every Space's), whether it is saved, export and close; under it the 30-minute line when it is
+ * due; then the one note shown, or, for an idea with no note yet, what a note is for and a way to start one. Its state
+ * is the Space's notebook session (core/notes/notebook.ts), not this component's, so drawing it again on another page
+ * of the Space finds the note and the drafts as they were.
  *
  * What is only React's: the shown note's life on screen (ShownNote's
  * `useShownNote`), and showing the page's idea when the page changes idea.
  */
 import { Check, Download, PanelRightClose } from "lucide-react";
 import { useEffect } from "react";
-import { SPACE_NOTEBOOK, ideaIn, noteTitle, type CardView, type IdeaId, type SpaceId } from "../../core";
+import { SPACE_NOTEBOOK, ideaIn, noteTitle, type CardView, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
@@ -42,7 +40,8 @@ export function NotesPanel({
   // Covered for this question; the next question has another key, so it covers them again.
   const { covered, show } = useShownNote(notebook, cover);
 
-  // A page about an idea shows that idea's note (or the offer to start one); it is the page's doing, so nothing counts until the learner touches it.
+  // A page about an idea shows that idea's note (or the offer to start one); it is the page's doing, so nothing counts
+  // until the learner touches it.
   useEffect(() => {
     if (idea) notebook.show(idea, { page: true });
   }, [idea, notebook]);
@@ -50,7 +49,7 @@ export function NotesPanel({
   const areas =
     spaceView?.state.areas.map((a) => ({
       title: a.title,
-      ideas: a.ideas.map((i) => ({ id: i.id as string, title: i.title })),
+      ideas: a.ideas.map((i) => ({ id: i.id, title: i.title })),
     })) ?? null;
   const card = view.cards.find((c) => c.key === view.current);
   const title = noteTitle(view, view.current, spaceView?.state ?? null);
@@ -120,7 +119,13 @@ export function NotesPanel({
           ) : (
             view.status === "ready" &&
             view.current !== SPACE_NOTEBOOK && (
-              <NoNote title={title} onStart={() => void ws.notes.add(space, view.current as IdeaId)} />
+              <NoNote
+                title={title}
+                onStart={() => {
+                  const started = spaceView && ideaIn(spaceView.state, view.current);
+                  if (started) void ws.notes.add(space, started.id);
+                }}
+              />
             )
           )}
         </div>

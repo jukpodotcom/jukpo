@@ -35,7 +35,11 @@ export function NotePicker({
   current: string;
   title: string;
   area: string | null;
-  /** The notes are covered (core/notes/notes-cover.ts): rows keep their names but not their words, so opening the list is not reading. */ covered: boolean;
+  /**
+   * The notes are covered (core/notes/notes-cover.ts): rows keep their names but not their words, so opening the list
+   * is not reading.
+   */
+  covered: boolean;
   onChoose(key: string): void;
   /** Opens the shown note on All notes. */ onOpenAll(): void;
 }) {
@@ -106,7 +110,10 @@ export function NotePicker({
               e.currentTarget.click();
             }
           }}
-          className="group flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control px-2 text-left hover:bg-hover data-[state=open]:bg-hover"
+          className={cx(
+            "group flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control px-2 text-left",
+            "hover:bg-hover data-[state=open]:bg-hover",
+          )}
         >
           <span className="min-w-0 truncate text-body font-semibold">{title}</span>
           {area && <span className="min-w-0 shrink-[100] truncate text-small text-faint">{area}</span>}
@@ -126,7 +133,11 @@ export function NotePicker({
             document.getElementById(`${id}-search`)?.focus();
           }}
           aria-label="Choose a note"
-          className="z-50 flex max-h-[min(440px,var(--radix-popover-content-available-height))] w-[min(340px,calc(100vw-16px))] flex-col overflow-hidden rounded-menu border border-line bg-page text-small text-ink shadow-float"
+          className={cx(
+            "z-50 flex max-h-[min(440px,var(--radix-popover-content-available-height))]",
+            "w-[min(340px,calc(100vw-16px))] flex-col overflow-hidden rounded-menu border border-line bg-page",
+            "text-small text-ink shadow-float",
+          )}
         >
           <label className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
             <Search className="size-3.5 shrink-0 text-faint" aria-hidden />
@@ -220,7 +231,10 @@ export function NotePicker({
               setOpen(false);
               onOpenAll();
             }}
-            className="flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-left text-small text-soft hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:outline-none"
+            className={cx(
+              "flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-left text-small text-soft",
+              "hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:outline-none",
+            )}
           >
             <LibraryBig className="size-3.5 shrink-0 text-faint" aria-hidden />
             Open in All notes

@@ -19,7 +19,10 @@ import { ToneIcon, TONE_COLOUR, type Tone } from "../components/Marks";
 import { cx } from "../components/cx";
 import { ANSWERED } from "../app/words";
 
-/** How a row is drawn: "idle" or "picked" while asking; once answered, a tone ("right", "wrong"), "missed" (the right answer, not picked) or "none" (neither). */
+/**
+ * How a row is drawn: "idle" or "picked" while asking; once answered, a tone ("right", "wrong"), "missed" (the right
+ * answer, not picked) or "none" (neither).
+ */
 export type OptionState = "idle" | "picked" | "right" | "wrong" | "missed" | "none";
 
 const answered = (s: OptionState) => s !== "idle" && s !== "picked";
@@ -35,7 +38,8 @@ export function optionClass(state: OptionState, interactive = true): string {
     state === "missed" && "border-dashed border-sage-ink text-ink",
     state === "none" && "border-line text-faint",
     interactive && !answered(state)
-      ? "cursor-pointer hover:bg-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]"
+      ? "cursor-pointer hover:bg-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 " +
+          "has-[:focus-visible]:outline-[var(--focus)]"
       : "cursor-default",
   );
 }

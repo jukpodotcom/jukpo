@@ -25,8 +25,11 @@ export function ReasonFeedback({
   pending: boolean;
   reading: boolean;
 }) {
-  const read = points.filter((p) => p.model && p.model.mark !== "untested");
-  const said = read.flatMap((p) => [p.model!.missing ?? p.model!.error, p.model!.tip].flatMap((t) => (t ? [t] : [])));
+  const said = points.flatMap((p) =>
+    p.model && p.model.mark !== "untested"
+      ? [p.model.missing ?? p.model.error, p.model.tip].flatMap((t) => (t ? [t] : []))
+      : [],
+  );
   return (
     <div data-testid="reason-feedback" className="flex flex-col gap-1.5">
       <Eyebrow>{ANSWERED.yourReason}</Eyebrow>

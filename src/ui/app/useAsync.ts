@@ -47,10 +47,14 @@ export function useAsync<T>(
     (next) =>
       setHeld((h) => ({
         key,
-        value:
-          typeof next === "function" ? (next as (prev: T | null) => T | null)(h.key === key ? h.value : null) : next,
+        value: isUpdater(next) ? next(h.key === key ? h.value : null) : next,
       })),
     [key],
   );
   return [held.key === key ? held.value : null, set];
+}
+
+/** Tells `setState(value)` from `setState(prev => next)`; a function is always an updater, as React treats it. */
+function isUpdater<T>(next: SetStateAction<T>): next is (prev: T) => T {
+  return typeof next === "function";
 }

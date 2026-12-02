@@ -1,3 +1,4 @@
+import { cx } from "../components/cx";
 /**
  * The "Mostly guessing" tick beside Submit. The host reads its value and
  * passes it as the attempt's `guessing` (a right answer that was a guess is
@@ -14,7 +15,11 @@ export function TapGuessing({
   disabled?: boolean;
 }) {
   return (
-    <label className="inline-flex cursor-pointer items-center gap-2 text-small text-soft has-[:disabled]:cursor-default">
+    <label
+      className={cx(
+        "inline-flex cursor-pointer items-center gap-2 text-small text-soft has-[:disabled]:cursor-default",
+      )}
+    >
       <input
         type="checkbox"
         checked={checked}

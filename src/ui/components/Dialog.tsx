@@ -34,12 +34,15 @@ export interface DialogProps extends Common {
   subtitle?: string;
   /** The word on the head's ghost button: "Done" (default) or "Close"; null for a form that has its own Cancel. */
   done?: "Done" | "Close" | null;
-  /** How far from the window's top it sits, in px (a list or a search that grows as it is used stays put); centred without it. */
+  /**
+   * How far from the window's top it sits, in px (a list or a search that grows as it is used stays put); centred
+   * without it.
+   */
   top?: number;
   /**
-   * What takes the focus once it has closed, found a turn later, once what closing changed is drawn (a Space's row after a
-   * move), for a dialog whose opener is gone (a menu) or is not where the focus belongs; null leaves the focus where it is.
-   * Without it, the focus goes back to what had it when the dialog opened.
+   * What takes the focus once it has closed, found a turn later, once what closing changed is drawn (a Space's row
+   * after a move), for a dialog whose opener is gone (a menu) or is not where the focus belongs; null leaves the focus
+   * where it is. Without it, the focus goes back to what had it when the dialog opened.
    */
   returnFocus?(): HTMLElement | null;
 }
@@ -77,7 +80,8 @@ export function Dialog({
       className={cx("rounded-panel p-5", top === undefined && "top-1/2 -translate-y-1/2", className)}
     >
       {children}
-      {/* Last in the document (the field a dialog opens on is the first thing to focus) and drawn at the head's right. */}
+      {/* Last in the document (the field a dialog opens on is the first thing to focus) and drawn at the head's
+          right. */}
       {done !== null && (
         <D.Close asChild>
           <Button variant="quiet" className="absolute right-3.5 top-4">
@@ -134,7 +138,8 @@ function Shell({ open, onOpenChange, head, description, style, onCloseAutoFocus,
             field.focus();
           }}
           className={cx(
-            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col border border-line bg-page text-ink shadow-float outline-none",
+            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col border border-line bg-page text-ink",
+            "shadow-float outline-none",
             className,
           )}
         >

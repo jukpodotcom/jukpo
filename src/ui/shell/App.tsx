@@ -4,9 +4,9 @@
  * usage (status/), the search palette (search/) and the notice that a changed
  * task keeps failing (CustomFailingNotice). The pages are `screens/`.
  *
- * The window: the sidebar and the main area. It starts the workspace, applies
- * the appearance to the document (the theme file reads only these attributes),
- * and listens for Ctrl/Cmd+K (search) and Ctrl/Cmd+Shift+F (All notes' search). How state flows is in app/workspace.tsx.
+ * The window: the sidebar and the main area. It starts the workspace, applies the appearance to the document (the theme
+ * file reads only these attributes), and listens for Ctrl/Cmd+K (search) and Ctrl/Cmd+Shift+F (All notes' search). How
+ * state flows is in app/workspace.tsx.
  *
  * Appearance reaches the page as `data-theme` (System already resolved against
  * the operating system's own setting, which only the window knows),
@@ -132,7 +132,8 @@ function Window() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Ctrl/Cmd+Shift+F from any page (All notes too; Ctrl+F stays find in a note): All notes shown, with the cursor in its search.
+  // Ctrl/Cmd+Shift+F from any page (All notes too; Ctrl+F stays find in a note): All notes shown, with the cursor in
+  // its search.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (
@@ -186,7 +187,10 @@ function Window() {
             {snap.notice && (
               <div
                 role="alert"
-                className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float"
+                className={cx(
+                  "fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3",
+                  "rounded-panel border border-line bg-card p-3 text-body shadow-float",
+                )}
               >
                 <span className="flex-1 text-danger">{snap.notice}</span>
                 <button type="button" className="text-faint hover:text-ink" onClick={() => workspace.dismissNotice()}>

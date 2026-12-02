@@ -54,7 +54,8 @@ const theme = EditorView.theme({
   ".cm-lp-math-src": { fontFamily: "var(--font-mono)", fontSize: "0.92em", color: "var(--soft)" },
   ".cm-lp-math": { display: "inline-block" },
   ".cm-lp-math-block": { display: "block", textAlign: "center", padding: "6px 0" },
-  // No vertical margin on the widget itself (CodeMirror measures a block widget without it); the gap is padding, the box is inside.
+  // No vertical margin on the widget itself (CodeMirror measures a block widget without it); the gap is padding, the
+  // box is inside.
   ".cm-lp-diagram": { display: "block", padding: "4px 0", cursor: "pointer" },
   ".cm-lp-diagram-box": {
     maxHeight: "28rem",

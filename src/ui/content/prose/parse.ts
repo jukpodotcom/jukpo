@@ -24,7 +24,7 @@
  * that can carry a URL or markup.
  */
 import MarkdownIt from "markdown-it";
-import type { Token } from "markdown-it";
+import type { StateBlock, Token } from "markdown-it";
 import { listed } from "../../../core";
 import { inlineMathEnd } from "../math";
 
@@ -70,9 +70,15 @@ md.inline.ruler.before("escape", "math_inline", (state, silent) => {
   return true;
 });
 
+/** The text of source line `n`, from its first non-space character; markdown-it keeps the three offsets in step. */
+function lineText(state: StateBlock, n: number): string {
+  const from = (state.bMarks[n] ?? 0) + (state.tShift[n] ?? 0);
+  return state.src.slice(from, state.eMarks[n]);
+}
+
 md.block.ruler.before("fence", "math_block", (state, start, end, silent) => {
-  const first = state.src.slice(state.bMarks[start]! + state.tShift[start]!, state.eMarks[start]!);
-  if (state.sCount[start]! - state.blkIndent >= 4 || !first.startsWith("$$")) return false;
+  const first = lineText(state, start);
+  if ((state.sCount[start] ?? 0) - state.blkIndent >= 4 || !first.startsWith("$$")) return false;
   const closeSame = first.indexOf("$$", 2);
   let last = start;
   let tex: string;
@@ -83,7 +89,7 @@ md.block.ruler.before("fence", "math_block", (state, start, end, silent) => {
     // Several lines, to the line that closes it; a blank line ends one that never is.
     const body = [first.slice(2)];
     for (let n = start + 1; n < end; n++) {
-      const text = state.src.slice(state.bMarks[n]! + state.tShift[n]!, state.eMarks[n]!);
+      const text = lineText(state, n);
       if (text.trim() === "") break;
       last = n;
       const at = text.indexOf("$$");
@@ -103,7 +109,10 @@ md.block.ruler.before("fence", "math_block", (state, start, end, silent) => {
   return true;
 });
 
-/** Adds running text to `out`, joined to the text before it: a passage a learner highlights may cross a line break, and is found only in one run. */
+/**
+ * Adds running text to `out`, joined to the text before it: a passage a learner highlights may cross a line break, and
+ * is found only in one run.
+ */
 function text(out: Inline[], v: string): void {
   const last = out[out.length - 1];
   if (last?.t === "text") out[out.length - 1] = { t: "text", v: last.v + v };
@@ -158,29 +167,21 @@ function inlines(tokens: readonly Token[]): Inline[] {
         if (t.children) out.push(...inlines(t.children));
     }
   }
-  while (stack.length > 0) {
-    const open = stack.pop()!;
+  for (let open = stack.pop(); open; open = stack.pop()) {
     open.out.push({ t: open.kind, c: out });
     out = open.out;
   }
   return out;
 }
 
-const CLOSE: Record<string, string> = {
-  blockquote_open: "blockquote_close",
-  bullet_list_open: "bullet_list_close",
-  ordered_list_open: "ordered_list_close",
-  list_item_open: "list_item_close",
-  table_open: "table_close",
-};
-
 /** The tokens from `i` (just after an opener) to its closer, and the index after the closer. */
 function span(tokens: readonly Token[], i: number, close: string, open: string): [readonly Token[], number] {
   let depth = 1;
   let j = i;
   for (; j < tokens.length; j++) {
-    if (tokens[j]!.type === open) depth++;
-    else if (tokens[j]!.type === close && --depth === 0) break;
+    const type = tokens[j]?.type;
+    if (type === open) depth++;
+    else if (type === close && --depth === 0) break;
   }
   return [tokens.slice(i, j), j + 1];
 }
@@ -188,7 +189,8 @@ function span(tokens: readonly Token[], i: number, close: string, open: string):
 function blocks(tokens: readonly Token[]): Block[] {
   const out: Block[] = [];
   for (let i = 0; i < tokens.length;) {
-    const t = tokens[i]!;
+    const t = tokens[i];
+    if (t === undefined) break;
     switch (t.type) {
       case "paragraph_open":
         out.push({ t: "p", c: inlines(tokens[i + 1]?.children ?? []) });
@@ -203,7 +205,7 @@ function blocks(tokens: readonly Token[]): Block[] {
         i += 3;
         break;
       case "fence": {
-        const lang = t.info.trim().split(/\s+/)[0]!.toLowerCase();
+        const lang = t.info.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
         out.push(
           lang === "mermaid"
             ? { t: "diagram", v: t.content.replace(/\n$/, "") }
@@ -225,7 +227,7 @@ function blocks(tokens: readonly Token[]): Block[] {
         i++;
         break;
       case "blockquote_open": {
-        const [inner, next] = span(tokens, i + 1, CLOSE["blockquote_open"]!, "blockquote_open");
+        const [inner, next] = span(tokens, i + 1, "blockquote_close", "blockquote_open");
         out.push({ t: "quote", c: blocks(inner) });
         i = next;
         break;
@@ -233,10 +235,10 @@ function blocks(tokens: readonly Token[]): Block[] {
       case "bullet_list_open":
       case "ordered_list_open": {
         const kind = t.type === "bullet_list_open" ? "ul" : "ol";
-        const [inner, next] = span(tokens, i + 1, CLOSE[t.type]!.replace("open", "close"), t.type);
+        const [inner, next] = span(tokens, i + 1, kind === "ul" ? "bullet_list_close" : "ordered_list_close", t.type);
         const items: Block[][] = [];
         for (let k = 0; k < inner.length;) {
-          if (inner[k]!.type !== "list_item_open") {
+          if (inner[k]?.type !== "list_item_open") {
             k++;
             continue;
           }
@@ -254,8 +256,7 @@ function blocks(tokens: readonly Token[]): Block[] {
         const rows: Inline[][][] = [];
         let row: Inline[][] | null = null;
         let inHead = false;
-        for (let k = 0; k < inner.length; k++) {
-          const c = inner[k]!;
+        for (const c of inner) {
           if (c.type === "thead_open") inHead = true;
           else if (c.type === "thead_close") inHead = false;
           else if (c.type === "tr_open") row = [];
@@ -288,7 +289,8 @@ const KEY_LABEL = /^key idea\s*:?\s*$/i;
 function italicOnly(b: Block): readonly Inline[] | null {
   if (b.t !== "p") return null;
   const marked = b.c.filter((n) => !(n.t === "text" && n.v.trim() === ""));
-  return marked.length === 1 && marked[0]!.t === "em" ? marked[0]!.c : null;
+  const [only] = marked;
+  return marked.length === 1 && only?.t === "em" ? only.c : null;
 }
 
 /** A quote that begins with a bold "Key idea:" as a key idea, the label taken off; anything else as it was. */

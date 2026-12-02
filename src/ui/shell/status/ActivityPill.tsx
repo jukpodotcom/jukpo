@@ -3,21 +3,17 @@
  * pill (this module), the Usage popover (UsagePanel) and what both read
  * (useModelWork, over the core's feed).
  *
- * The activity pill: what the model is doing, always there (quiet, "Nothing running", with a few leaves
- * three faint leaves fall behind it once when work ends, if `appearance.leaves` is on and motion is not reduced), floating centred a little above the foot of the main pane. A breathing dot,
- * the line ("Writing the lesson for Vnodes"), the phase in words and one
- * clock, the model, and "+N" for the other calls running or waiting. Click or
- * Enter opens the list upwards: what runs, each asked for or prepared ahead,
- * what waits (a line that unfolds into each waiting call, in the feed's words,
- * asked for or prepared ahead, with its Space when it is not the one on
- * screen), what just finished (✓) and what failed (its reason, and Try again
- * where the core can start the work again; a call that can say how far it is,
- * a lesson being written, shows a ring that fills as its cards come and says
- * "card 2 of about 4" beside its phase), and at its foot the Prepare ahead
- * switch (the same setting as Settings › Model › Model work,
- * `useWorkSettings`; words in `PREPARE_AHEAD`). When work the
- * learner waits for ends well, the pill says so briefly ("✓ Lesson ready ·
- * Vnodes") and fades. Never any prompt, reply or thought.
+ * The activity pill: what the model is doing, always there (quiet, "Nothing running", with a few leaves three faint
+ * leaves fall behind it once when work ends, if `appearance.leaves` is on and motion is not reduced), floating centred
+ * a little above the foot of the main pane. A breathing dot, the line ("Writing the lesson for Vnodes"), the phase in
+ * words and one clock, the model, and "+N" for the other calls running or waiting. Click or Enter opens the list
+ * upwards: what runs, each asked for or prepared ahead, what waits (a line that unfolds into each waiting call, in the
+ * feed's words, asked for or prepared ahead, with its Space when it is not the one on screen), what just finished (✓)
+ * and what failed (its reason, and Try again where the core can start the work again; a call that can say how far it
+ * is, a lesson being written, shows a ring that fills as its cards come and says "card 2 of about 4" beside its phase),
+ * and at its foot the Prepare ahead switch (the same setting as Settings › Model › Model work, `useWorkSettings`; words
+ * in `PREPARE_AHEAD`). When work the learner waits for ends well, the pill says so briefly ("✓ Lesson ready · Vnodes")
+ * and fades. Never any prompt, reply or thought.
  *
  * Room: it floats over the pane's foot, a band always there (theme.css
  * `.pane-foot`), which every page's end padding scrolls clear of, so the pill
@@ -79,7 +75,10 @@ const PHASE: Record<ModelCall["phase"], string> = {
   writing: "writing",
 };
 
-/** The call the pill names: the one for the idea on screen if any (what the learner waits for), else one asked for, else the longest running. */
+/**
+ * The call the pill names: the one for the idea on screen if any (what the learner waits for), else one asked for, else
+ * the longest running.
+ */
 const leading = (view: ActivityView, onScreen: IdeaId | undefined): ModelCall | null =>
   view.running.find((c) => onScreen !== undefined && c.about.idea === onScreen) ??
   view.running.find((c) => waitedFor(c, onScreen)) ??
@@ -96,8 +95,8 @@ export function ActivityPill() {
   const onScreen = "idea" in route ? route.idea : undefined;
   const view = useActivity();
   const [open, setOpen] = useState(false);
-  // Something the learner waits on finished ("Lesson ready", "Questions ready"): leaves fall once (`burst`), even while other work
-  // runs on. (Waiting for all work to stop meant they almost never fell: work prepared ahead rarely stops.)
+  // Something the learner waits on finished ("Lesson ready", "Questions ready"): leaves fall once (`burst`), even while
+  // other work runs on. (Waiting for all work to stop meant they almost never fell: work prepared ahead rarely stops.)
   const { note, burst } = useEndNote(onScreen);
   const working = view.running.length > 0;
   const shown = on;
@@ -120,7 +119,13 @@ export function ActivityPill() {
                 data-testid="activity-pill"
                 data-state-working={working ? "yes" : "no"}
                 aria-label="Model activity"
-                className="pointer-events-auto flex h-8 max-w-[min(640px,calc(100%-32px))] whitespace-nowrap animate-[pill-in_200ms_ease-out] items-center gap-2.5 relative isolate min-w-[176px] justify-center overflow-hidden rounded-full border border-line bg-card px-3.5 text-small shadow-float hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:bg-hover"
+                className={cx(
+                  "pointer-events-auto flex h-8 max-w-[min(640px,calc(100%-32px))] whitespace-nowrap",
+                  "animate-[pill-in_200ms_ease-out] items-center gap-2.5 relative isolate min-w-[176px]",
+                  "justify-center overflow-hidden rounded-full border border-line bg-card px-3.5 text-small",
+                  "shadow-float hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus",
+                  "data-[state=open]:bg-hover",
+                )}
               >
                 {leaves && !reduced && burst > 0 && <Leaves burst={burst} />}
                 {/* An ending the learner should hear of is said for its moment, even while other work runs on. */}
@@ -135,7 +140,10 @@ export function ActivityPill() {
                 collisionPadding={8}
                 data-testid="activity-list"
                 aria-label="Model activity"
-                className="z-50 flex max-h-[70vh] w-[460px] flex-col overflow-y-auto rounded-panel border border-line bg-card p-1.5 text-small shadow-float"
+                className={cx(
+                  "z-50 flex max-h-[70vh] w-[460px] flex-col overflow-y-auto rounded-panel border border-line",
+                  "bg-card p-1.5 text-small shadow-float",
+                )}
               >
                 <ActivityList
                   view={view}
@@ -164,37 +172,42 @@ const BURST = [
 ] as const;
 
 /**
- * Three faint leaves of the mark that fall once behind the pill's text when work ends (behind its "Lesson ready" too), then are gone: nothing moves
- * until the next ending. Pure CSS on transform and opacity; a new `burst` remounts them so each ending plays again.
+ * Three faint leaves of the mark that fall once behind the pill's text when work ends (behind its "Lesson ready" too),
+ * then are gone: nothing moves until the next ending. Pure CSS on transform and opacity; a new `burst` remounts them so
+ * each ending plays again.
  */
 function Leaves({ burst }: { burst: number }) {
   return (
     <span aria-hidden data-testid="pill-leaves" className="pointer-events-none absolute inset-0 -z-10">
-      {BURST.map((l, i) => (
-        <svg
-          key={`${burst}-${i}`}
-          data-testid="pill-leaf"
-          viewBox={l.tone === "coral" ? "34 2 23 33" : "17 4 23 33"}
-          className="pill-leaf"
-          style={
-            {
-              left: l.left,
-              "--delay": l.delay,
-              "--dx": l.dx,
-              "--r0": "-15deg",
-              "--r1": l.r1,
-              "--o": 0.3,
-            } as CSSProperties
-          }
-        >
-          <path fill={l.tone === "coral" ? "#ff9e7d" : "#8fc39a"} d={LEAF_PATH[l.tone]} />
-        </svg>
-      ))}
+      {BURST.map((l, i) => {
+        const leafStyle: CSSProperties & Record<`--${string}`, string | number> = {
+          left: l.left,
+          "--delay": l.delay,
+          "--dx": l.dx,
+          "--r0": "-15deg",
+          "--r1": l.r1,
+          "--o": 0.3,
+        };
+        return (
+          <svg
+            key={`${burst}-${i}`}
+            data-testid="pill-leaf"
+            viewBox={l.tone === "coral" ? "34 2 23 33" : "17 4 23 33"}
+            className="pill-leaf"
+            style={leafStyle}
+          >
+            <path fill={l.tone === "coral" ? "#ff9e7d" : "#8fc39a"} d={LEAF_PATH[l.tone]} />
+          </svg>
+        );
+      })}
     </span>
   );
 }
 
-/** The pill: the call running that it names, or "Nothing running" (what just finished is the list's, never shown here as running). */
+/**
+ * The pill: the call running that it names, or "Nothing running" (what just finished is the list's, never shown here as
+ * running).
+ */
 function Working({ view, onScreen, open }: { view: ActivityView; onScreen: IdeaId | undefined; open: boolean }) {
   const now = useNow(true);
   const { statuses } = useInUse();
@@ -369,7 +382,12 @@ function ActivityList({
                     <Button
                       variant="secondary"
                       className="h-6 px-2"
-                      onClick={() => void ws.lessons.ensure(call.about.space!, call.about.idea!).catch(() => undefined)}
+                      onClick={() => {
+                        const { space, idea } = call.about;
+                        if (space !== undefined && idea !== undefined) {
+                          void ws.lessons.ensure(space, idea).catch(() => undefined);
+                        }
+                      }}
                     >
                       Try again
                     </Button>
@@ -397,7 +415,10 @@ function ActivityList({
   );
 }
 
-/** "N more waiting for a turn", which unfolds into each waiting call: its line, whether it was asked for or is prepared ahead, and its Space if not the one on screen. */
+/**
+ * "N more waiting for a turn", which unfolds into each waiting call: its line, whether it was asked for or is prepared
+ * ahead, and its Space if not the one on screen.
+ */
 function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spaceOnScreen: SpaceId | undefined }) {
   const [open, setOpen] = useState(false);
   const spaces = useSnapshot().spaces;
@@ -415,7 +436,10 @@ function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spa
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-faint hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+        className={cx(
+          "flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-faint hover:bg-hover",
+          "hover:text-ink focus-visible:outline-2 focus-visible:outline-focus",
+        )}
       >
         <span aria-hidden className="flex w-3 shrink-0 justify-center">
           <span className="size-3 rounded-full border-2 border-dashed border-edge" />
@@ -511,9 +535,9 @@ const RING_R = 5;
 const RING_C = 2 * Math.PI * RING_R;
 
 /**
- * How far a call is: a 12 px ring, its track in the line colour and its arc in sage, filling clockwise from the top. When a card
- * comes the arc eases on over 300 ms (and jumps under Reduce motion, as every transition does). Hidden from screen readers: the
- * row's words say the same.
+ * How far a call is: a 12 px ring, its track in the line colour and its arc in sage, filling clockwise from the top.
+ * When a card comes the arc eases on over 300 ms (and jumps under Reduce motion, as every transition does). Hidden from
+ * screen readers: the row's words say the same.
  */
 function Ring({ done, of }: { done: number; of: number }) {
   const part = of > 0 ? Math.min(1, done / of) : 0;
@@ -543,8 +567,8 @@ function Ring({ done, of }: { done: number; of: number }) {
 }
 
 /**
- * Says each failure, and the start and end of what the learner waits for (`waitedFor`), once and politely; never the seconds,
- * and never work prepared ahead going well (prepare-ahead, upkeep, checks would be a steady stream).
+ * Says each failure, and the start and end of what the learner waits for (`waitedFor`), once and politely; never the
+ * seconds, and never work prepared ahead going well (prepare-ahead, upkeep, checks would be a steady stream).
  */
 function Announcer({ onScreen }: { onScreen: IdeaId | undefined }) {
   const [said, setSaid] = useState("");

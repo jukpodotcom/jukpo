@@ -58,7 +58,10 @@ export interface StepHead {
   context?: ReactNode;
 }
 
-/** The quiet actions of an answered question, in one row: the two ways to say the question was wrong, and any the host adds. */
+/**
+ * The quiet actions of an answered question, in one row: the two ways to say the question was wrong, and any the host
+ * adds.
+ */
 export function QuietActions({
   onNotTaught,
   onReport,
@@ -155,7 +158,8 @@ export function TapAsk({
         {question.diagram && (
           <div data-testid="label-diagram">
             <Prose text={fenced(numberedDiagram(question.diagram), "mermaid")} />
-            {/* The picture has no text of its own to a screen reader: its source, with the blanks numbered, says where each blank sits. */}
+            {/* The picture has no text of its own to a screen reader: its source, with the blanks numbered, says where
+            each blank sits. */}
             <p className="sr-only">{ANSWERED.diagramSource(numberedDiagram(question.diagram))}</p>
           </div>
         )}

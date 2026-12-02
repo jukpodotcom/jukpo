@@ -13,8 +13,8 @@ const SPACE = new Set([32, 9, 10, 13]);
 const isDigit = (c: number) => c >= 48 && c <= 57;
 
 /**
- * Where the inline maths that opens at `pos` (a `$`) ends (the index after its closing delimiter), or -1 if it is not maths.
- * `char(i)` is the character code at `i`, and `end` is where the line or inline run stops.
+ * Where the inline maths that opens at `pos` (a `$`) ends (the index after its closing delimiter), or -1 if it is not
+ * maths. `char(i)` is the character code at `i`, and `end` is where the line or inline run stops.
  */
 export function inlineMathEnd(char: (i: number) => number, pos: number, end: number): number {
   if (char(pos) !== DOLLAR) return -1;

@@ -42,14 +42,14 @@ interface Store<S> {
 }
 
 /**
- * One of the core's stores (the work in progress, the tutor, the study, the sittings, the splits) as React state, on its own
- * subscription: a streamed chunk redraws what shows that store, not the sidebar and the window.
- * Given `select`, only what it picks is watched: a component that needs one fact (is the form open) is drawn again only when
- * that fact changes. `select` must give the same value for the same state (a field of it, a boolean), never a new object.
+ * One of the core's stores (the work in progress, the tutor, the study, the sittings, the splits) as React state, on
+ * its own subscription: a streamed chunk redraws what shows that store, not the sidebar and the window. Given `select`,
+ * only what it picks is watched: a component that needs one fact (is the form open) is drawn again only when that fact
+ * changes. `select` must give the same value for the same state (a field of it, a boolean), never a new object.
  */
 export function useStore<S>(store: Store<S>): S;
 export function useStore<S, T>(store: Store<S>, select: (state: S) => T): T;
-export function useStore<S, T>(store: Store<S>, select: (state: S) => T = (state) => state as unknown as T): T {
+export function useStore<S>(store: Store<S>, select: (state: S) => unknown = (state) => state): unknown {
   return useSyncExternalStore(store.subscribe, () => select(store.state()));
 }
 

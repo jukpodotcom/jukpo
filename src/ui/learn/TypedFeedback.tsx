@@ -14,9 +14,10 @@
  * until the grader's, said to be provisional, and a mark of theirs the grader
  * read lower says so ("the lower counts"): that line exists only there.
  *
- * It only presents. Whether marks agree, what the grader's reading counts as and whether "I did say that" is offered are the
- * core's (from evidence: `confirmed`, `grader`, `disputable`); this draws what it is told, plus the whole answer's word from
- * the marks shown (the core's `overallWord`), in the tone of its verdict (the core's `VERDICT`). A button with no handler is not shown.
+ * It only presents. Whether marks agree, what the grader's reading counts as and whether "I did say that" is offered
+ * are the core's (from evidence: `confirmed`, `grader`, `disputable`); this draws what it is told, plus the whole
+ * answer's word from the marks shown (the core's `overallWord`), in the tone of its verdict (the core's `VERDICT`). A
+ * button with no handler is not shown.
  */
 import type { ReactNode } from "react";
 import { MARK_WORDS, overallWord, VERDICT, type KeyPointId, type Mark } from "../../core";
@@ -29,6 +30,7 @@ import { Line, Prose } from "../content/prose/Prose";
 import { fenced } from "../content/prose/fence";
 import { ANSWERED, WAITING } from "../app/words";
 import { QuietActions } from "./TapAsk";
+import { cx } from "../components/cx";
 
 export interface PointFeedback {
   id: KeyPointId;
@@ -39,13 +41,18 @@ export interface PointFeedback {
   model: { mark: Mark | "untested"; quote?: string; error?: string; missing?: string; tip?: string } | null;
   /** The quote is in the learner's text (the core's `quoteHolds`); a quote that is not is never shown as theirs. */
   quoteOk: boolean;
-  /** What the grader's reading counts as, its quote checked (the core's `grader`); null until it has marked the point. */
+  /**
+   * What the grader's reading counts as, its quote checked (the core's `grader`); null until it has marked the point.
+   */
   grader: Mark | null;
   /** The two marks agree, the model's stands alone, or code graded it (from evidence). */
   confirmed: boolean;
   /** "I did say that" is offered (the core's `disputable`). */
   disputable: boolean;
-  /** The learner said "I did say that" of this point and the record has not settled it since (from the session: the core's `disputed`). Absent: not disputed. */
+  /**
+   * The learner said "I did say that" of this point and the record has not settled it since (from the session: the
+   * core's `disputed`). Absent: not disputed.
+   */
   disputed?: boolean;
   /** The mark the point counts as now (from evidence). */
   mark: Mark | null;
@@ -57,7 +64,10 @@ export interface PointFeedback {
 
 const TONE: Record<Mark, Tone> = { gotIt: "right", mostly: "right", partly: "partly", notYet: "wrong" };
 
-/** What a point is shown as now: the grader's mark once it has read it (Left out when it says the answer did not get to it), else the learner's; null while neither is in. */
+/**
+ * What a point is shown as now: the grader's mark once it has read it (Left out when it says the answer did not get to
+ * it), else the learner's; null while neither is in.
+ */
 function shownMark(p: PointFeedback): Mark | "untested" | null {
   if (p.model?.mark === "untested") return p.learner ?? "untested";
   if (p.model) return p.mark ?? p.model.mark;
@@ -80,10 +90,12 @@ function Point({
   const disputed = p.disputed === true;
   const model = p.model && p.model.mark !== "untested" ? p.model : null;
   const shown = shownMark(p);
-  const showsQuote = model !== null && p.quoteOk && !!model.quote && model.mark !== "notYet";
-  // The grader credited words that are not the learner's: its reading counts for less than its mark said (the quote check).
-  const unquoted = model !== null && p.grader !== null && p.grader !== model.mark;
-  const differs = p.learner !== null && p.grader !== null && p.learner !== p.grader;
+  const quote = model !== null && p.quoteOk && model.mark !== "notYet" ? model.quote : null;
+  // The grader credited words that are not the learner's: its reading counts for less than its mark said (the quote
+  // check).
+  const unquoted = model !== null && p.grader !== null && p.grader !== model.mark ? p.grader : null;
+  const differs =
+    p.learner !== null && p.grader !== null && p.learner !== p.grader ? { learner: p.learner, grader: p.grader } : null;
   const disagrees = differs && !p.confirmed;
   if (shown === null)
     return (
@@ -115,16 +127,19 @@ function Point({
           <Line text={p.text} />
         </p>
         <div className="flex flex-col gap-1 text-small text-soft">
-          {showsQuote && <q className="text-soft">{p.model!.quote}</q>}
+          {quote && <q className="text-soft">{quote}</q>}
           {shown === "untested" && <p>{ANSWERED.leftOutLine}</p>}
           {model === null && p.learner !== null && <p className="text-faint">Your mark, for now.</p>}
-          {unquoted && <p>The grader did not show your own words for this, so it counts as {MARK_WORDS[p.grader!]}.</p>}
+          {unquoted !== null && (
+            <p>The grader did not show your own words for this, so it counts as {MARK_WORDS[unquoted]}.</p>
+          )}
           {shown !== "untested" && shown !== "gotIt" && p.missed.length > 0 && (
             <p data-testid="point-missing">{ANSWERED.missing(p.missed)}</p>
           )}
           {differs && (
             <p data-testid="differs" className="text-faint">
-              You said {MARK_WORDS[p.learner!]}; the grader read {MARK_WORDS[p.grader!]} {"\u2014"} the lower counts.
+              You said {MARK_WORDS[differs.learner]}; the grader read {MARK_WORDS[differs.grader]} {"\u2014"} the lower
+              counts.
               {disagrees && " We\u2019ll look at this again soon."}
             </p>
           )}
@@ -135,7 +150,8 @@ function Point({
           )}
         </div>
       </div>
-      {/* "I did say that" where something is held against the learner: by the grader alone, or where the two disagree. */}
+      {/* "I did say that" where something is held against the learner: by the grader alone, or where the two
+          disagree. */}
       <span>
         {onDispute && p.disputable && (
           <Button variant="quiet" onClick={() => onDispute(p.id)}>
@@ -150,7 +166,10 @@ function Point({
 /** Each thing once, in the order first met. */
 const once = (xs: readonly string[]) => [...new Set(xs)];
 
-/** The question, the learner's words and a complete answer, kept together; both answers are highlighted as code when the answer is code. */
+/**
+ * The question, the learner's words and a complete answer, kept together; both answers are highlighted as code when the
+ * answer is code.
+ */
 export interface CompareAnswers {
   prompt: string;
   yours: string;
@@ -193,7 +212,8 @@ export function TypedFeedback({
   const again = points.filter(needsReteach);
   const cards = once(again.flatMap((p) => p.reteach));
   const include = once(again.flatMap((p) => p.missed));
-  const code = compare?.language !== undefined;
+  const codeLanguage = compare?.language;
+  const code = codeLanguage !== undefined;
   return (
     <section data-testid="typed-feedback" aria-label="How you did" className="divide-y divide-line">
       <Part>
@@ -252,11 +272,16 @@ export function TypedFeedback({
           <summary className="cursor-pointer select-none px-5 py-3 text-small text-soft">
             {ANSWERED.compareAnswers}
           </summary>
-          <div className="grid grid-cols-1 divide-y divide-line border-t border-line md:grid-cols-2 md:divide-x md:divide-y-0">
+          <div
+            className={cx(
+              "grid grid-cols-1 divide-y divide-line border-t border-line md:grid-cols-2 md:divide-x",
+              "md:divide-y-0",
+            )}
+          >
             <div className="flex min-w-0 flex-col gap-1.5 bg-recessed px-5 py-4">
               <Eyebrow>{code ? ANSWERED.yourCode : ANSWERED.yourAnswer}</Eyebrow>
-              {code ? (
-                <Prose text={fenced(compare.yours, compare.language!)} />
+              {codeLanguage !== undefined ? (
+                <Prose text={fenced(compare.yours, codeLanguage)} />
               ) : (
                 <p data-testid="your-answer" className="whitespace-pre-wrap text-body">
                   {compare.yours}
@@ -265,8 +290,8 @@ export function TypedFeedback({
             </div>
             <div className="flex min-w-0 flex-col gap-1.5 px-5 py-4">
               <Eyebrow>{code ? ANSWERED.referenceCode : ANSWERED.completeAnswer}</Eyebrow>
-              {code ? (
-                <Prose text={fenced(compare.reference, compare.language!)} />
+              {codeLanguage !== undefined ? (
+                <Prose text={fenced(compare.reference, codeLanguage)} />
               ) : (
                 <div data-testid="good-answer" className="text-body">
                   <Prose text={compare.reference} />

@@ -16,11 +16,27 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { cx } from "./cx";
 
-type Kit = typeof Dropdown;
+type Kit = Pick<
+  typeof Dropdown,
+  | "Content"
+  | "Item"
+  | "ItemIndicator"
+  | "Label"
+  | "Portal"
+  | "RadioGroup"
+  | "RadioItem"
+  | "Root"
+  | "Separator"
+  | "Sub"
+  | "SubContent"
+  | "SubTrigger"
+  | "Trigger"
+>;
 
 const PANEL = "z-50 min-w-47 rounded-menu border border-line bg-page p-[3px] text-small text-ink shadow-float";
 const ITEM =
-  "flex h-7 cursor-default select-none items-center gap-2 rounded-chip px-2 outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
+  "flex h-7 cursor-default select-none items-center gap-2 rounded-chip px-2 outline-none " +
+  "data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
 const ICON = "flex size-3.5 shrink-0 items-center justify-center text-faint";
 
 /** Radix asks this once the menu is gone: the focus is on the page (nothing took it) or on what an item gave it to. */
@@ -116,4 +132,4 @@ function menuKit(P: Kit) {
 /** The menu a button opens. */
 export const DropdownMenu = menuKit(Dropdown);
 /** The menu a right click opens. The same parts; Radix's context menu has the same shape. */
-export const ContextMenu = menuKit(Context as unknown as Kit);
+export const ContextMenu = menuKit(Context);
