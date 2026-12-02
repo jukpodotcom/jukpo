@@ -1,24 +1,12 @@
 /**
- * What the models adapter keeps in the device folder, and nothing else:
+ * What the models adapter keeps in the device folder, and nothing else: `settings.json` under its `models` key (which
+ * providers are on, the OpenAI-compatible address, each tier's model), changed only through the file's one writer
+ * (files/settings.ts), and `secrets.json` (the API key and the origin it was saved for, readable only by its owner,
+ * written whole or not at all). Only the adapter reads the key; `hasKey` is all that leaves it.
  *
- * - `settings.json` under its `models` key: which providers are on, the
- *   OpenAI-compatible address, and each tier's model. The file also holds the
- *   record's place (places.ts), so a change here goes through the file's one
- *   writer (files/settings.ts), which keeps every other key and lands one
- *   change after another; a file that does not parse is left alone (a change
- *   then fails; reading gives the defaults).
- * - `secrets.json`: the API key and the origin it was saved for, in a file only its owner can read (0600 where
- *   the system has modes), written whole or not at all. The key is read only
- *   by the adapter's own code; `hasKey` is all that leaves it.
- *
- * Hides: the `models` value's format and secrets.json's, and their repair
- * (what is read is checked field by field, so a hand-edited or older file
- * yields defaults for what is wrong and keeps what is right), the API
- * address's policy (`checkedBaseUrl`: https anywhere, plain http only to this
- * computer), held on every path: an address read that fails it is the
- * default, one being saved that fails it is refused, so no other is ever used, serialisation of
- * the key's changes (one at a time), and that the `OPENAI_API_KEY` variable,
- * when set, is the key.
+ * Hides: both formats and their repair (a hand-edited or older file yields defaults for what is wrong), the API
+ * address's policy (`checkedBaseUrl`: https anywhere, plain http only to this computer), held on every path so no other
+ * address is ever used, the serialisation of the key's changes, and that `OPENAI_API_KEY`, when set, is the key.
  */
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -147,10 +135,9 @@ export interface Store {
   /** Applies `change` to the settings and saves them; one change at a time. */
   change(change: (current: ModelSettings) => ModelSettings): Promise<ModelSettings>;
   /**
-   * The OpenAI-compatible key for the API at `origin`, or null. A stored key
-   * belongs to the origin it was saved for and is given to no other, so
-   * pointing the address elsewhere cannot send it there; OPENAI_API_KEY from
-   * the environment is for https://api.openai.com only.
+   * The OpenAI-compatible key for the API at `origin`, or null. A stored key belongs to the origin it was saved for and
+   * is given to no other, so pointing the address elsewhere cannot send it there; OPENAI_API_KEY is for
+   * https://api.openai.com only.
    */
   key(origin: string): Promise<string | null>;
   hasKey(origin: string): Promise<boolean>;

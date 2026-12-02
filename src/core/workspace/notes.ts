@@ -1,13 +1,9 @@
 /**
- * The notes as the window works with them: the notes panel beside a Space's pages, each Space's notebook, exporting
- * them, and the rule that an answer counts only after the idea's material was read lately.
- *
- * Owns: the notebooks the window keeps (notes/notebooks), the panel's open state and width and All notes' first-visit
- * line (`snapshot().notesOpen`, `notesWidth`, `notesPageHint`, remembered on this device), and what an export writes.
- * Hides: that what was typed in a Space that sync took away is rescued into the record's folder (notes/rescued), named
- * for the learner's day, and the learner told once; that an export saves what was typed first and refuses to write a
- * file that would not hold it; and the window the rules name for a read to count (notes/reads). A caller may rely on:
- * no method throws; a failure is `snapshot().notice`.
+ * The notes as the window works with them: the panel, each Space's notebook, exporting, and the rule that an answer
+ * counts only after the idea's material was read lately. Panel state is remembered on this device. Hides that what was
+ * typed in a Space that sync took away is rescued into the record's folder and the learner told once, that an export
+ * saves what was typed first and refuses to write files that would not hold it, and the rules' reading window. No
+ * method throws; a failure is `snapshot().notice`.
  */
 import type { EventId, IdeaId, SpaceId } from "../ids";
 import type { Rules } from "../learning/rules";
@@ -27,47 +23,32 @@ import type { WindowState } from "./state";
 export type ExportScope = { readonly space: SpaceId; readonly note?: string } | "everything";
 
 export interface WindowNotes {
-  /**
-   * A Space's notebook (its notes panel's state), made when first asked for and kept while the window lives and the
-   * Space does.
-   */
+  /** A Space's notebook, made when first asked for and kept while the window and the Space live. */
   notebook(space: SpaceId): Notebook;
-  /** Opens or closes the notes panel, and remembers it. */
   setOpen(open: boolean): void;
-  /**
-   * Sets the panel's width (brought within its bounds) and remembers it: call it when a resize ends, not on every move.
-   */
+  /** Sets the panel's width (within its bounds) and remembers it: call it when a resize ends, not on every move. */
   setWidth(px: number): void;
   /** Makes an idea's note if it has none, opens the panel and brings the note into view. */
   add(space: SpaceId, idea: IdeaId): Promise<void>;
-  /**
-   * Takes a highlight off an idea of the Space (the notes panel lists them all, including those made on an earlier
-   * lesson).
-   */
+  /** Takes a highlight off an idea of the Space, including one made on an earlier lesson. */
   removeHighlight(space: SpaceId, highlight: EventId): Promise<void>;
   /**
-   * Writes notes as Markdown files into a folder the learner picks (one note, a Space's, or every Space's; an idea's
-   * highlights at the end of its file; what was typed saved first); where they went, or null if they cancelled, it
-   * failed, or what was typed in a note it takes could not be saved (then `notice` says).
+   * Writes notes as Markdown files into a folder the learner picks, what was typed saved first. Where they went, or
+   * null if they cancelled, it failed, or typed text could not be saved (`notice` says).
    */
   export(scope: ExportScope): Promise<string | null>;
   /**
-   * Whether an idea's material (its note, or its Space's notebook) was read within the rules' window, and until when:
-   * what an answer on the idea asks before it counts. Device-local; null if not.
+   * Whether an idea's material was read within the rules' window, and until when: what an answer asks before it counts.
+   * Device-local; null if not.
    */
   recentRead(space: SpaceId, idea: IdeaId): Recent | null;
-  /** The line that tells the learner the rule, with the window the rules name. */
   readsHint(): string;
-  /** All notes' first-visit line is dismissed, for good on this device. */
+  /** Dismisses All notes' first-visit line for good on this device. */
   dismissPageHint(): void;
-  /**
-   * Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or
-   * reloading).
-   */
+  /** Saves every note's unsaved text, and keeps in the device folder what could not be saved. */
   flush(): Promise<void>;
 }
 
-/** The notes the window calls, and the notebooks the rest of the workspace keeps in step with the record. */
 export interface NotesKeeper {
   readonly notes: WindowNotes;
   readonly notebooks: Notebooks;
@@ -79,26 +60,21 @@ export interface NotesDeps {
   readonly listing: Listing;
   readonly device: NotesDevice;
   readonly rules: () => Rules;
-  /** The device's reads changed (a note opened or closed): what an answer counts for may have too. */
+  /** A note was opened or closed, which may change what an answer counts for. */
   readonly readsChanged: () => void;
-  /** The Spaces All notes holds, in its order: what exporting everything writes (pages.ts). */
+  /** The Spaces All notes holds, in its order: what exporting everything writes. */
   readonly allNotes: () => Promise<SpaceId[]>;
 }
 
 export function createNotes({ port, state, listing, device, rules, readsChanged, allNotes }: NotesDeps): NotesKeeper {
   const { clock } = port;
   const named = (id: SpaceId) => listing.title(id) ?? "a Space";
-  // A notebook lists its notes from the reading shown (its Space's logs are not read again for them; the note files are
-  // listed fresh).
   const notebooks = createNotebooks({
     record: () => listing.record(),
     notes: async (space) => (await listing.reading())?.notes(space) ?? [],
     device,
     now: () => clock.now(),
-    // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
     readsChanged,
-    // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is
-    // named for the learner's day, as Home and History say it.
     rescue: {
       async keep(id, drafts) {
         const at = clock.now();
@@ -150,9 +126,8 @@ export function createNotes({ port, state, listing, device, rules, readsChanged,
       try {
         state.set({ notice: null });
         const spaces = scope === "everything" ? await allNotes() : [scope.space];
-        // What was typed is written first, so the files are what the learner sees; the notes are read from the record
-        // after. Text that could not be written (changed elsewhere, a failed save) in a note this export takes stops
-        // it: the files would not hold it.
+        // Typed text is written first, so the files are what the learner sees; text that could not be written stops
+        // the export, as the files would not hold it.
         const unsaved = (await notebooks.saveAll(spaces)).filter(
           (u) => scope === "everything" || scope.note === undefined || u.key === scope.note,
         );

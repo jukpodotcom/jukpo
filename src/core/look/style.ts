@@ -1,23 +1,13 @@
 /**
- * The look/ folder owns how a Space looks, for the Spaces' work and for the
- * drafting that proposes a look; this module is its face: a Space's icon and
- * colour, as the strings the record stores (`space.set` icon and colour are
- * plain strings), and the search of the icons.
+ * How a Space looks, as the strings the record stores: its icon and colour, and the search of the icons.
  *
- * Hides: the catalogue (every Lucide icon, by name and tags: `icon-catalog.ts`,
- * generated), what a stored icon means (a Lucide name; `"none"` is the learner's
- * choice of no icon; anything else a record holds, from a newer Jukpo or an
- * icon Lucide has dropped, is no icon), and which hue a new Space or a model's
- * choice gets (the hues themselves are the record's: record/colour.ts).
- * What the colours and the icons *look* like is the UI's: the core knows only ids.
+ * Hides the catalogue (every Lucide icon: `icon-catalog.ts`, generated), what a stored icon means (`"none"` is the
+ * learner's choice of no icon; anything the catalogue lacks is no icon), and which hue a new Space gets (the hues are
+ * the record's: record/colour.ts). What they look like is the UI's.
  *
- * What a caller may rely on: `styleOf` always answers synchronously (an icon or
- * null, and a hue). Once `whenIconsLoaded()` has resolved, an icon is one in the
- * catalogue; before, it is any stored name of a catalogue name's shape (lower-case
- * words joined by hyphens), which may not be in the catalogue (asked again once it
- * is loaded, such a name is null). `searchIcons` is a pure ranking, and
- * an empty query is the whole catalogue in its own order; `iconShortlist` waits for
- * the catalogue itself and answers a pure choice of candidates from words.
+ * Callers may rely on: `styleOf` always answers synchronously. Before `whenIconsLoaded()` resolves, an icon is any
+ * stored name of a catalogue name's shape; after, only one in the catalogue. `searchIcons` is a pure ranking, and
+ * `iconShortlist` waits for the catalogue.
  */
 
 import type { RandomPort } from "../port";
@@ -27,16 +17,12 @@ import { colourOfHue, hueOf, HUES } from "../record/colour";
 export interface IconEntry {
   readonly id: string;
   readonly label: string;
-  /** Other words that find it: "dna" is found by "genes". */
   readonly keywords: readonly string[];
 }
 
 const labelOf = (id: string) => id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/**
- * The icons offered first when nothing is searched: the ones a learner's subjects most often want (study, science,
- * language, music, making, places), before the rest of Lucide.
- */
+/** The icons offered first when nothing is searched: the ones a learner's subjects most often want. */
 const FEATURED: readonly string[] = [
   "layers",
   "book-open",
@@ -169,12 +155,7 @@ const FEATURED: readonly string[] = [
 let loaded: { readonly all: readonly IconEntry[]; readonly byId: ReadonlyMap<string, IconEntry> } | null = null;
 let loading: Promise<void> | null = null;
 
-/**
- * Loads the icon catalogue (every Lucide icon's name and tags: a table of about 2,000 rows, kept out of
- * the main bundle and read here, once, when first wanted). Resolves when `icons()` and `searchIcons`
- * can answer; asking again is the same promise. Until then `icons()` is empty and an icon
- * name is taken at its shape (a Lucide name is lower-case words joined by hyphens).
- */
+/** Loads the catalogue once, kept out of the main bundle until first wanted. Until it resolves, `icons()` is empty. */
 export function whenIconsLoaded(): Promise<void> {
   loading ??= import("./icon-catalog").then(({ ICON_CATALOG }) => {
     const all = ICON_CATALOG.map(([id, tags]) => ({
@@ -193,15 +174,10 @@ export function whenIconsLoaded(): Promise<void> {
 }
 export const iconsLoaded = (): boolean => loaded !== null;
 
-/**
- * Every Lucide icon: the featured ones first, in their order, then the rest alphabetically. Empty until
- * `whenIconsLoaded()` has resolved.
- */
+/** The featured icons first, then the rest alphabetically. Empty until `whenIconsLoaded()` has resolved. */
 export const icons = (): readonly IconEntry[] => loaded?.all ?? [];
 
-/**
- * What the record holds for "this Space has no icon": the learner took it off (a Space never given one holds nothing).
- */
+/** What the record holds when the learner took the icon off (a Space never given one holds nothing). */
 export const NO_ICON = "none";
 
 /** Names an earlier catalogue used that Lucide has since renamed. */
@@ -212,23 +188,15 @@ const RENAMED: Readonly<Record<string, string>> = {
   train: "train-front",
 };
 
-/**
- * The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have);
- * before the catalogue is loaded, any name of a catalogue name's shape.
- */
+/** A catalogue name, or null (nothing, "none", or anything this app does not have). */
 export function iconOf(stored: string | null | undefined): string | null {
   if (!stored) return null;
   const name = RENAMED[stored] ?? stored;
-  // Before the catalogue is loaded a name is judged by its shape; after, by the catalogue.
   if (!loaded) return name !== NO_ICON && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) ? name : null;
   return loaded.byId.has(name) ? name : null;
 }
 
-/**
- * The colour a new Space begins with when the model gave none: a hue among the least used by the
- * learner's live Spaces (`used`: their stored colours, `null` for none), ties broken at random.
- * An unset colour counts for nothing: it is not a hue anyone chose.
- */
+/** A hue among the least used by the learner's live Spaces, ties at random. An unset colour counts for nothing. */
 export function newSpaceColour(used: readonly (string | null)[], random: RandomPort): string {
   const count = new Map<number, number>(HUES.map((h) => [h, 0]));
   for (const c of used) if (c !== null) count.set(hueOf(c), (count.get(hueOf(c)) ?? 0) + 1);
@@ -239,34 +207,26 @@ export function newSpaceColour(used: readonly (string | null)[], random: RandomP
   return colourOfHue(chosen);
 }
 
-/**
- * A model's choice of hue: a whole number of degrees on a step of the ring (0 to 350, by 10), as a number or a numeral;
- * anything else is no choice (null).
- */
+/** A whole number of degrees on a step of the ring (0 to 350, by 10), as a number or numeral; else null. */
 export function chosenHue(proposed: unknown): number | null {
   const n = typeof proposed === "string" && /^\d{1,3}$/.test(proposed.trim()) ? Number(proposed) : proposed;
   return typeof n === "number" && Number.isInteger(n) && HUES.includes(n) ? n : null;
 }
 
 interface Style {
-  /** A catalogue name, or null: the Space has no icon (its tile shows its first letter). */
+  /** Null: the tile shows the Space's first letter. */
   readonly icon: string | null;
   /** Always `hue:<degrees>`. */
   readonly colour: string;
   readonly hue: number;
 }
 
-/** A Space's icon and colour as this app shows them. */
 export function styleOf(space: { readonly icon: string | null; readonly colour: string | null }): Style {
   const hue = hueOf(space.colour);
   return { icon: iconOf(space.icon), colour: colourOfHue(hue), hue };
 }
 
-/**
- * The icons that answer `query`: every word of it must start a word of the
- * icon's name or keywords, or be inside its name; a name match comes before a
- * keyword match, and an exact id before both. Ties keep the catalogue's order.
- */
+/** Name matches rank before keyword matches, and an exact id before both. Ties keep the catalogue's order. */
 export function searchIcons(query: string): readonly IconEntry[] {
   const words = query
     .toLowerCase()
@@ -334,18 +294,12 @@ const STOP = new Set([
   "using",
 ]);
 
-/**
- * Picks the icons that might suit some words; only `iconShortlist()` makes one, so it never picks from a catalogue not
- * yet loaded.
- */
+/** Only `iconShortlist()` makes one, so it never picks from a catalogue not yet loaded. */
 export type IconShortlist = (text: string, limit?: number) => readonly string[];
 
 /**
- * The shortlist of the icons that might suit some words (what a learner wrote, a drafted title), once the
- * catalogue is loaded (it is loaded if need be): up to `limit` catalogue names, best first. A word counts for
- * an icon when it is a whole part of the icon's name (most), starts one (more than a tag), or is one of its
- * tags; a plural is its singular. Nothing scores for words that match nothing, so the list can be empty; a
- * catalogue that cannot be loaded (a broken install) shortlists nothing, and a Space is made without an icon.
+ * Up to `limit` catalogue names, best first, for some words. May be empty: a catalogue that cannot be loaded
+ * shortlists nothing, and a Space is made without an icon.
  */
 export async function iconShortlist(): Promise<IconShortlist> {
   const all = await whenIconsLoaded().then(icons, () => []);
@@ -380,10 +334,7 @@ export async function iconShortlist(): Promise<IconShortlist> {
   };
 }
 
-/**
- * A model's choice of icon, kept only if it is one of the candidates it was offered (and in the catalogue); otherwise
- * null.
- */
+/** Kept only if it is one of the candidates the model was offered (and in the catalogue); else null. */
 export function chosenIcon(proposed: unknown, candidates: readonly string[]): string | null {
   if (typeof proposed !== "string") return null;
   const name = proposed.trim().toLowerCase();

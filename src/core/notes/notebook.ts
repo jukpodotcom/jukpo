@@ -1,41 +1,18 @@
 /**
- * A Space's notebook as the panel beside its pages shows it: one list of
- * notes (the Space notebook, then one per idea with a note, then "Notes from"
- * ideas that were removed), which one is shown, what the learner has typed
- * that is not saved yet, and everything that can go wrong with saving. One
- * session per Space, kept by the workspace while the window lives, so the
- * panel can be drawn again on another page of the Space and find its drafts
- * and the note it showed as they were.
- *
- * The rules it keeps, in one place:
- * - **A note is only ever written if it is still what was read** (notes.ts's
- *   expected write). When it is not, nothing is overwritten and the learner's
- *   text stays: the card is "changed elsewhere", with the other text beside it,
- *   and the learner chooses (`choose`): keep theirs written here, take the other
- *   device's, or keep both as two sections. No other way out writes anything.
- * - **Saving is the caller's schedule** (the core has no timers): the UI calls
- *   `edit` on every change and `save` after a pause and when the learner leaves.
- *   Saves go one at a time, so two saves of one note never race each other.
- * - **A re-read never loses a draft** (`refresh`, when the window gains the
- *   focus): a card with no draft shows the new text; a card with one, whose file
- *   changed, becomes "changed elsewhere" at once, before a save would find out.
- * - **A draft backed up stays backed up** until it is written or the learner drops it: `saveAll`, the checkpoint (the
- * panel   leaving, the window going, an export), puts every draft in the device folder before it writes any; a draft
- * that cannot   be written (changed elsewhere, a failed save) goes there as soon as that is known; the next session
- * restores them all.
- * - **Sync copies** (conflict files a sync tool left) are shown in the card until
- *   dismissed on this device; the learner keeps one, adds it to the note, or
- *   dismisses it. They are never merged.
- * - **One note is shown at a time** (`current`), and it may be an idea that has
- *   no note yet (the panel offers to start one).
- * - **Reading is recorded** (reads.ts): the shown note counts as read only while
- *   the panel is showing and only if the learner chose it themselves (picked it,
- *   asked for it from a search or "Add a note", or put the cursor in it). A note
- *   shown because it is the default, or because the page is about its idea, is
- *   not read until then. A heartbeat (`tick`) keeps the time near while it is.
- *
- * What a caller may rely on: no method throws; a failure is `error` in the view
- * (or a card's `save: "failed"`) and the draft is kept.
+ * A Space's notebook as the panel beside its pages shows it: the notes, which one is shown, what the learner has typed
+ * that is not saved yet, and everything that can go wrong with saving. One session per Space, kept while the window
+ * lives. Rules it keeps:
+ * - A note is only written if it is still what was read. If not, nothing is overwritten and the card is "changed
+ *   elsewhere", with the other text beside it, for the learner to `choose`.
+ * - Saving is the caller's schedule (the core has no timers): the UI calls `edit` on every change and `save` after a
+ *   pause. Saves go one at a time.
+ * - A re-read never loses a draft: a card with one, whose file changed, becomes "changed elsewhere" at once.
+ * - A draft backed up in the device folder stays there until written or dropped; `saveAll` backs up every draft before
+ *   it writes any, and the next session restores them.
+ * - Sync copies are shown in the card until dismissed on this device, and are never merged.
+ * - The shown note counts as read (reads.ts) only while the panel shows and only if the learner chose it; `tick` is
+ *   the heartbeat.
+ * No method throws: a failure is `error` in the view (or a card's `save: "failed"`) and the draft is kept.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
@@ -54,19 +31,16 @@ export interface CardView {
   readonly area: string | null;
   /** What the learner sees: their draft, or the note. */
   readonly text: string;
-  /** The first line of the body: a preview in the note picker; empty when nothing is written under the title. */
+  /** The first line of the body, for the note picker; empty when nothing is written under the title. */
   readonly firstLine: string;
   /** The text is another idea's, not yet this idea's own: editing makes it this one's. */
   readonly inherited: boolean;
-  /**
-   * When the note's file was last written, on any device (ms); null while it has none. A draft not yet saved does not
-   * move it.
-   */
+  /** When the note's file was last written, on any device (ms); null while it has none. A draft does not move it. */
   readonly edited: number | null;
-  /** The idea has key points ready to come back (the notebook: any idea of the Space has): see `NoteCard.ready`. */
+  /** See `NoteCard.ready`. */
   readonly ready: boolean;
   readonly save: "saved" | "unsaved" | "saving" | "failed";
-  /** The file's text when it changed under the learner's draft: the card offers the choice. Null otherwise. */
+  /** The file's text when it changed under the learner's draft, for the learner to choose against. Null otherwise. */
   readonly elsewhere: string | null;
   /** Conflict copies a sync tool left, not dismissed. */
   readonly copies: readonly { readonly name: string; readonly text: string }[];
@@ -76,21 +50,15 @@ export interface NotebookView {
   readonly status: "loading" | "ready" | "failed";
   readonly error: string | null;
   readonly cards: readonly CardView[];
-  /**
-   * The note shown: `SPACE_NOTEBOOK` or an idea's id, which may have no card yet (no note: the panel offers to start
-   * one).
-   */
+  /** The note shown: `SPACE_NOTEBOOK` or an idea's id, which may have no card yet (the panel offers to start one). */
   readonly current: string;
-  /** The 30-minute rule's line for the shown note: shown, shrunk to an icon, or not at all. */
+  /** The 30-minute rule's line for the shown note. */
   readonly hint: "line" | "icon" | null;
   /** The last time a note was asked for; `n` changes every time. */
   readonly revealed: {
     readonly key: string;
     readonly n: number;
-    /**
-     * The learner asked for it (picked it, a search result): its editor takes the focus. Otherwise the page did, and
-     * nothing moves.
-     */
+    /** The learner asked for it, so its editor takes the focus. Otherwise the page did, and nothing moves. */
     readonly focus: boolean;
   } | null;
 }
@@ -106,30 +74,25 @@ export interface Unsaved {
 export interface Notebook {
   snapshot(): NotebookView;
   subscribe(listener: () => void): () => void;
-  /** Reads the notes (again, if already read): see the module's rules on drafts. */
+  /** Reads the notes (again, if already read). */
   refresh(): Promise<void>;
   edit(key: string, text: string): void;
   /** Writes the card's draft if it has one and the file is as it was read. */
   save(key: string): Promise<void>;
   /**
-   * The checkpoint (the panel leaving, the window closing, an export): puts every card's draft in the device folder at
-   * once, before anything is waited for (a reload gives no time), then, after a read under way and what it restores
-   * from an earlier session, writes each as `save` does. A draft in the device folder stays there until it is written
-   * or the learner drops it, so the next session restores whatever this one did not finish. Answers the notes whose
-   * text is still not written after (changed elsewhere, or a save that failed): what anything that reads the files now
-   * would miss.
+   * The checkpoint (the panel leaving, the window closing, an export): backs every draft up in the device folder at
+   * once (a reload gives no time), then writes each as `save` does. Answers the notes whose text is still not written
+   * after, which anything reading the files now would miss.
    */
   saveAll(): Promise<Unsaved[]>;
-  /** Whether any card has text not yet written (for the window to ask before it goes). */
+  /** Whether any card has text not yet written. */
   unsaved(): boolean;
   /** Whether the panel is showing: the shown note counts as read only while it is. */
   setVisible(visible: boolean): void;
   /**
-   * Shows a note (`SPACE_NOTEBOOK` or an idea's id, with a note or not). The learner asked (picked it, a search result,
-   * Add a note): it counts as read and its editor takes the focus. With `{ page: true }` the page asked (an idea's page
-   * shows its own note): it is shown, and nothing counts or moves the focus until the learner touches it; the note
-   * already shown stays as the learner left it, unless `anew`: a page that is a view of its own (All notes' pick) shows
-   * it as the page's, whatever the panel had.
+   * Shows a note. The learner asked: it counts as read and its editor takes the focus. With `{ page: true }` the page
+   * asked: nothing counts or moves the focus until the learner touches it, and a note already shown stays as the
+   * learner left it, unless `anew`.
    */
   show(key: string, by?: { page: true; anew?: true }): void;
   /** The learner put the cursor in the shown note: it counts as chosen by them. */
@@ -138,19 +101,16 @@ export interface Notebook {
   add(idea: IdeaId): Promise<void>;
   choose(key: string, choice: Choice): Promise<void>;
   /**
-   * A sync copy becomes the note ("replace") or a section of it ("append"); either way it is dismissed, and the note is
+   * A sync copy becomes the note ("replace") or a section of it ("append"); either way it is dismissed and the note
    * saved.
    */
   keepCopy(key: string, name: string, how: "replace" | "append"): Promise<void>;
-  /** Every note's unsaved text, against what its note was (its Space is gone: notebooks.ts rescues it). */
+  /** Every note's unsaved text, against what its note was. */
   drafts(): Stash;
-  /**
-   * Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke
-   * redraws nothing there).
-   */
+  /** Which ideas have a card: the same object while that does not change, so a keystroke redraws nothing. */
   noted(): ReadonlySet<string>;
   dismissCopy(key: string, name: string): void;
-  /** The heartbeat of the note being read; the UI calls it about once a minute. */
+  /** The heartbeat of the note being read, about once a minute. */
   tick(): void;
 }
 
@@ -160,25 +120,15 @@ interface Entry {
   elsewhere: Note | null;
   saving: boolean;
   failed: boolean;
-  /**
-   * The draft is in the device folder (a checkpoint put it there, it came back from there, or it could not be written):
-   * it stays there until it is written or dropped.
-   */
+  /** The draft is in the device folder, where it stays until written or dropped. */
   backedUp: boolean;
-  /**
-   * The card's version is what the file is (false after a write whose re-read failed: it is read again before the next
-   * write).
-   */
+  /** False after a write whose re-read failed: the file is read again before the next write. */
   versionKnown: boolean;
 }
 
 /**
- * `list` is where the notes are listed from (the window's one reading of the record, so a refresh reads no Space
- * twice); the Space's handle by default.
- */
-/**
- * What the note `key` is called where it is shown: its card's title; for an idea with no note yet, the idea's (once the
- * Space is read); the Space notebook's; else "Note" (a note that is gone).
+ * What the note `key` is called where it is shown: its card's title, else the idea's, the notebook's, or "Note" for one
+ * that is gone.
  */
 export function noteTitle(view: NotebookView, key: string, state: SpaceState | null): string {
   return (
@@ -193,6 +143,7 @@ export function createNotebook(deps: {
   spaceId: SpaceId;
   device: NotesDevice;
   now: () => number;
+  /** Where the notes are listed from: the window's one reading of the record; the Space's handle by default. */
   list?: () => Promise<NoteCard[]>;
 }): Notebook {
   const { space, spaceId, device, now } = deps;
@@ -201,10 +152,7 @@ export function createNotebook(deps: {
   let status: NotebookView["status"] = "loading";
   let error: string | null = null;
   let current: string = SPACE_NOTEBOOK;
-  /**
-   * The learner chose the shown note themselves (picked, searched, cursor, typing). Only then is it read: a note shown
-   * by default or by the page is not.
-   */
+  /** The learner chose the shown note themselves. Only then is it read; a default or page-chosen note is not. */
   let chosen = false;
   let visible = false;
   let revealed: NotebookView["revealed"] = null;
@@ -265,32 +213,21 @@ export function createNotebook(deps: {
       }),
     );
 
-  /**
-   * What is being read now, for the 30-minute rule: the shown note, if the learner chose it and the panel shows,
-   * written down when that changes.
-   */
   function syncReads(): void {
     const next = new Set<string>();
     const e = entries.get(current);
-    // A notebook with only its title has nothing in it to have read.
     if (visible && chosen && e && !(current === SPACE_NOTEBOOK && bodyOf(textOf(e)) === "")) next.add(current);
     const fresh = [...next].filter((key) => !reading.has(key));
     const gone = [...reading].some((key) => !next.has(key));
     reading = next;
     if (fresh.length === 0 && !gone) return;
     device.update((d) => ({ ...d, reads: markOpen(d.reads, readKeys(), now()) }));
-    // The practice line has been "seen" once per opening, however many cards it opened.
     if (fresh.some((key) => hintMode(device.get().hintSeen, entries.get(key)?.card.ready ?? false) === "line"))
       device.update((d) => ({ ...d, hintSeen: d.hintSeen + 1 }));
   }
 
-  /** Runs one write at a time. */
   const enqueue = (run: () => Promise<void>): Promise<void> => (queue = queue.then(run, run));
 
-  /**
-   * Folds a fresh list into the entries: drafts are kept, and a file that changed under one is the learner's choice to
-   * make.
-   */
   function merge(cards: readonly NoteCard[]): void {
     const next = new Map<string, Entry>();
     for (const card of cards) {
@@ -309,7 +246,7 @@ export function createNotebook(deps: {
       }
       const changed = card.note.text !== had.card.note.text;
       if (had.draft !== null && changed) {
-        // What the draft was made against stays the base; the file's new text waits for the learner's choice.
+        // The draft's base stays; the file's new text waits for the learner's choice.
         had.elsewhere = card.note;
         had.card = { ...card, note: had.card.note };
       } else {
@@ -324,7 +261,6 @@ export function createNotebook(deps: {
     entries = next;
   }
 
-  /** The note as the file is now, or null if it cannot be read. */
   async function reread(e: Entry): Promise<Note | null> {
     try {
       return await space.notes.read(e.card.ref);
@@ -346,17 +282,15 @@ export function createNotebook(deps: {
         e.elsewhere = null;
         const mine = e.draft ?? text;
         if (fresh && fresh.text !== text && fresh.text !== mine) {
-          // A change landed between the write and the read: the other device's. What was written is the base, and the
-          // learner's text (the one just submitted, or what they typed since) stays theirs to keep: the card is
-          // "changed elsewhere".
+          // Another device's change landed between the write and the read: what was written is the base, and the
+          // learner's text stays theirs to keep.
           e.card = { ...e.card, note: { ...e.card.note, text, inherited: false } };
           e.versionKnown = false;
           e.draft = mine;
           e.elsewhere = fresh;
           return true;
         }
-        // The text just written is what is on disk: if it cannot be read back, that is the card's text and its version
-        // is read again later.
+        // If the write cannot be read back, the text just written is the card's, and its version is read again later.
         if (fresh) e.card = { ...e.card, note: fresh };
         else e.card = { ...e.card, note: { ...e.card.note, text, inherited: false } };
         e.versionKnown = fresh !== null;
@@ -380,11 +314,7 @@ export function createNotebook(deps: {
     }
   }
 
-  /**
-   * Writes the drafts the device folder holds, if that is not what is there already: each one backed up (by `saveAll`,
-   * or come back from there) or that cannot be written (changed elsewhere, a failed save), until it is written or
-   * dropped.
-   */
+  /** Writes the backed-up drafts to the device folder, if that is not what is there already. */
   function persist(): Promise<void> {
     for (const e of entries.values()) e.backedUp = e.draft !== null && (e.backedUp || e.elsewhere !== null || e.failed);
     const drafts = draftsOf((e) => e.backedUp);
@@ -405,10 +335,9 @@ export function createNotebook(deps: {
   }
 
   /**
-   * Puts back what an earlier session kept: the words, and a conflict if the note changed since they were written. A
-   * draft whose note is no longer listed (its file went, by sync) comes back as a rescued note: "Notes from" its title,
-   * against no file, so it is kept (and stashed) until the learner writes or drops it. Rejects, putting nothing back
-   * and leaving the stash as it is, if a gone note cannot be read; the next refresh tries again.
+   * Puts back what an earlier session kept, as a conflict if the note changed since. A draft whose note is no longer
+   * listed (its file went by sync) comes back as a "Notes from" note against no file. Rejects, putting nothing back,
+   * if a gone note cannot be read; the next refresh tries again.
    */
   async function restore(): Promise<string[]> {
     const back: string[] = [];
@@ -458,13 +387,11 @@ export function createNotebook(deps: {
       return () => void listeners.delete(listener);
     },
 
-    // In the queue with the saves: a list read before a save must not land after it and put old text back.
+    // Queued with the saves, so a list read before a save cannot land after it and put old text back.
     refresh: () =>
       enqueue(async () => {
         try {
           merge(await list());
-          // What was typed before the window went is written now, unless the note changed meanwhile (then it is a
-          // choice).
           if (!restored) for (const key of await restore()) void notebook.save(key);
           status = "ready";
           error = null;
@@ -488,16 +415,14 @@ export function createNotebook(deps: {
       const e = entries.get(key);
       if (!e) return;
       if (key === current) chosen = true;
-      // Typed back to the note (or to what the other device wrote): nothing of the learner's is left, and nothing to
-      // choose against. Not while a save is writing: the note is about to be what was sent, so text typed back to the
-      // old one is the learner's.
+      // Typed back to the note or to the other device's text, nothing of the learner's is left. Not while a save is
+      // writing: the note is about to change, so text typed back to the old one is still the learner's.
       e.draft = !e.saving && (text === e.card.note.text || text === e.elsewhere?.text) ? null : text;
       e.failed = false;
       if (e.draft === null && e.elsewhere) {
         e.card = { ...e.card, note: e.elsewhere };
         e.elsewhere = null;
       }
-      // Dropped: the device folder lets it go too.
       if (e.draft === null && e.backedUp) void persist();
       syncReads();
       emit();
@@ -526,7 +451,7 @@ export function createNotebook(deps: {
     saveAll: async () => {
       for (const e of entries.values()) if (e.draft !== null) e.backedUp = true;
       const backedUp = persist();
-      // After a read under way, and what it puts back from an earlier session: those are drafts too.
+      // Wait for a read under way: it may restore drafts too.
       await enqueue(async () => undefined);
       await Promise.all([...entries.keys()].map((k) => notebook.save(k)));
       await backedUp;
@@ -572,8 +497,7 @@ export function createNotebook(deps: {
           e.elsewhere = null;
         } else {
           e.draft = choice === "mine" ? e.draft : keepBoth(e.draft, theirs.text);
-          // Written against what the file is now (theirs), so a third change in the meantime is a new choice, never an
-          // overwrite.
+          // Written against theirs, so a third change meanwhile is a new choice, never an overwrite.
           await write(e, e.draft, theirs);
         }
         void persist();

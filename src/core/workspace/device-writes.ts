@@ -1,10 +1,7 @@
 /**
- * What the window remembers on this device (the sidebar, the appearance), written to the device folder.
- *
- * Owns: the order of those writes. Hides: that they go one at a time, each after the one before it, so a later choice
- * is never overwritten by an earlier one still being written. A caller may rely on: `write` never throws; a write that
- * fails is a notice (`fail`), not a lost change on screen, and the writes after it still go. `settled` resolves once
- * every write asked so far is done (the window closing waits for it).
+ * What the window remembers on this device, written to the device folder one at a time in order, so a later choice is
+ * never overwritten by an earlier write. `write` never throws: a failure is a notice (`fail`) and later writes still
+ * go. `settled` resolves once every write asked so far is done.
  */
 import type { Port } from "../port";
 

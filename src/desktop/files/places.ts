@@ -1,54 +1,23 @@
 /**
- * Where the two folders are, and how the learner changes where the record is.
- * This is the desktop adapter's job, done before the core starts, because it
+ * Where the two folders are, and how the learner changes where the record is. Done before the core starts, because it
  * needs absolute paths, which the core never sees.
  *
- * - The device folder is Electron's per-user data folder (`userData`): this
- *   device's own files, never synced.
- * - The record is, first match wins:
- *   1. `JUKPO_HOME/record` when JUKPO_HOME is set and non-empty (the device
- *      folder is then JUKPO_HOME itself); `settings.json` is ignored. Tests
- *      and Playwright's scratch home use this.
- *   2. the folder the learner chose, saved in the device folder's
- *      `settings.json` as `record.path`;
- *   3. on Linux, `$XDG_DATA_HOME/Jukpo/record`, else `~/.local/share/Jukpo/record`
- *      (the record is data, and `userData` is a configuration folder there);
- *      on macOS and Windows, `record/` inside `userData`, already the data folder.
- *   Never `userData` itself: that holds Chromium's own files.
+ * The device folder is Electron's per-user data folder (`userData`). The record is, first match wins:
+ * `JUKPO_HOME/record` (tests; `settings.json` is ignored), the folder the learner chose (`record.path` in
+ * `settings.json`), or the default place (`$XDG_DATA_HOME/Jukpo/record` on Linux, `record/` inside `userData`
+ * elsewhere), never `userData` itself. The record is never the device folder nor a folder holding it, judged by real
+ * places (links followed), because its adapter would reach the device folder's hidden files that the renderer must not.
  *
- * The record is never the device folder nor a folder holding it, judged by real places (links followed): the
- * record's adapter would otherwise reach the device folder's hidden files, which its own adapter keeps from the
- * renderer. The record inside the device folder is fine. Such a folder is refused when chosen and at start.
+ * Never silently a fresh record: if a chosen folder is missing or `settings.json` cannot be read or parsed,
+ * `preparePlaces` reports a `problem` (not a rejection, so the window still opens to say it) and every record call
+ * fails, rather than starting an empty record somewhere else. Only the default place may be created fresh.
  *
- * Never silently a fresh record. If the learner chose a folder and it is now
- * missing (an unplugged drive) or no longer holds a record, or `settings.json`
- * does not parse or cannot be read, `preparePlaces` reports a `problem` (not
- * a rejection, so the window still opens to say it) and the app refuses to
- * open the record (every record call fails with the problem's code), rather
- * than starting an empty one somewhere else. Only the default place, which
- * the learner never chose, may be created fresh.
- *
- * Moving the record happens at the NEXT START, before the core opens anything,
- * so no writer is running while files are copied. `requestRecordFolder` only
- * saves the request (`record.next`). At start, `preparePlaces` carries it out
- * by `planRecordMove`, the same read-only plan the preview shows:
- * a folder holding a record is used as it is (how a second device joins a
- * synced record); an empty or missing one receives a copy of the current
- * record, made in a hidden sibling, checked file by file against the original,
- * then renamed into place; any other folder gets a `Jukpo/` folder inside it,
- * treated the same way, refused if that `Jukpo/` holds other files. The old record is kept, nothing is merged or
- * deleted. If the move fails (or there is no record yet to move) the current record
- * stays in use and `notice` says why, by a code and fixed words, never a place
- * on this computer (the raw error goes to the main process's log); a request
- * that cannot be forgotten (settings.json cannot be written) stays saved for the next start.
- * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`: its place and a random id)
- * before it is made, and holds a file naming that id, so one left by a crashed move is removed at the next start
- * only once it proves to be that copy: the setting alone is never proof, as it may be stale or mistaken. One that
- * does not prove it is left alone, and forgotten. (An older version saved the place alone: that is removed only when
- * it is named as a copy and sits where the saved move would have made one.) One that cannot be removed stays saved
- * and is tried again at each start, which opens as usual meanwhile; no move is made until it is gone.
- * `settings.json` is changed only under its `record` key, through the file's
- * one writer (settings.ts), which keeps every other key.
+ * Moving the record happens at the NEXT START, before the core opens anything, so no writer runs while files are
+ * copied: `requestRecordFolder` only saves the request (`record.next`), and `planRecordMove` decides what it means. A
+ * copy is made in a hidden sibling, checked against the original, then renamed into place; the old record is kept. If
+ * the move fails the current record stays in use and `notice` says why in fixed words, never a place on this computer.
+ * A leftover sibling (saved as `record.staging`) is removed only once it proves to be a copy Jukpo made: the setting
+ * alone is never proof. `settings.json` is changed only under its `record` key, through settings.ts.
  */
 import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
@@ -158,10 +127,8 @@ function defaultRecord({ env, platform, home, userData }: Environment): string {
 }
 
 /**
- * The folders for this start, with the start's recovery done: a pending move carried out (or left, and said why), and
- * what a crash left in each folder's `.tmp` removed. Never rejects: what recovery cannot do is a `problem` or a
- * `notice`, so the window always opens to say it. Leftovers that cannot be removed stay (each write uses a fresh name
- * there).
+ * The folders for this start, with recovery done: a pending move carried out (or left, and said why), and what a crash
+ * left in each `.tmp` removed. Never rejects: what recovery cannot do is a `problem` or a `notice`.
  */
 export async function preparePlaces(where: Environment): Promise<Places> {
   const places = await locate(where);
@@ -211,8 +178,8 @@ async function locate(where: Environment): Promise<Places> {
   let current = saved ?? fallback;
   let notice: string | null = null;
 
-  // A crashed move's copy that cannot be removed must not stop the start: it stays saved, for the next start to try
-  // again, and no move is made meanwhile (a new copy would replace the one place it is saved).
+  // A crashed move's copy that cannot be removed must not stop the start: it stays saved, and no move is made
+  // meanwhile.
   const next = absolutePath(recordOf(settings)["next"]);
   const staging = stagingOf(recordOf(settings)["staging"]);
   const stuck =
@@ -305,9 +272,8 @@ const exists = (p: string) =>
     () => false,
   );
 /**
- * What `dir`'s marker says, read through the record's own port so it is judged as the record will judge it: a record
- * the core opens (`parseMarker`), a marker that does not parse, or none; any other failure to read it (a marker that
- * is a link: ESCAPE) throws.
+ * What `dir`'s marker says, read through the record's own port so it is judged as the record will judge it: a record,
+ * a marker that does not parse, or none; any other failure (a marker that is a link: ESCAPE) throws.
  */
 async function markerOf(dir: string): Promise<"record" | "damaged" | "none"> {
   const text = await createRecordFiles(dir).readText(RECORD_MARKER);
@@ -327,8 +293,7 @@ const inside = (outer: string, p: string) => {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
 /**
- * `p`'s real place, links followed; for a place not there yet, its nearest existing folder's real place with the rest
- * added.
+ * `p`'s real place, links followed; for a place not there yet, its nearest existing folder's real place plus the rest.
  */
 async function canonical(p: string): Promise<string> {
   try {
@@ -340,14 +305,14 @@ async function canonical(p: string): Promise<string> {
   }
 }
 /**
- * Whether `record` is `device` or holds it, by real places: then the record's adapter would reach the device folder's
- * hidden files.
+ * Whether `record` is `device` or holds it, by real places: the record's adapter would reach the device folder's hidden
+ * files.
  */
 const holdsDevice = async (device: string, record: string) => inside(await canonical(record), await canonical(device));
 
 /**
- * Every file under `dir` with a hash of its content, sorted, apart from the reserved ones (`isReserved`): to check a
- * copy against its original.
+ * Every file under `dir` with a hash of its content, sorted, apart from the reserved ones: to check a copy against its
+ * original.
  */
 async function signature(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
@@ -367,9 +332,8 @@ async function signature(dir: string, base = dir): Promise<string[]> {
 
 /**
  * Copies `from` to `to` (empty or missing) through a hidden sibling, checked against the original, so `to` is whole or
- * untouched. The sibling is saved as `record.staging` before it is made, made new (never a folder already there), and
- * given its `OWNER` file before anything is copied in; it is removed, with the key, however the copy ends. A crash in
- * between leaves it for the next start to remove once it proves to be this copy.
+ * untouched. The sibling is saved as `record.staging` before it is made and removed, with the key, however the copy
+ * ends; a crash leaves it for the next start to remove once it proves to be this copy.
  */
 async function copyInto(device: string, from: string, to: string): Promise<void> {
   await mkdir(dirname(to), { recursive: true });
@@ -392,10 +356,9 @@ async function copyInto(device: string, from: string, to: string): Promise<void>
 }
 
 /**
- * Removes the hidden sibling a copy was made in (already gone once renamed into place) if it proves to be one Jukpo
- * made, then forgets it. A folder that does not prove it is left as it is: a stale or mistaken setting never removes
- * anything. With an id, the proof is its name and the `OWNER` file in it naming that id; saved by an older version
- * (no id), its name and a place beside where the move to `next` would have made the record (`next` or `next/Jukpo`).
+ * Removes the hidden sibling a copy was made in if it proves to be one Jukpo made, then forgets it; a stale or mistaken
+ * setting never removes anything. The proof is its name and the `OWNER` file naming the saved id (or, saved by an
+ * older version without an id, a place beside where the move would have made the record).
  */
 async function removeStaging(device: string, staging: Staging, next: string | null): Promise<void> {
   if (await ownStaging(staging, next)) await rm(staging.path, { recursive: true, force: true });
@@ -421,10 +384,7 @@ async function ownStaging({ path, id }: Staging, next: string | null): Promise<b
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  /**
-   * EOCCUPIED, EDAMAGED, ENOTHING, ENESTED or EDEVICE; or the filesystem's code (EACCES, …) when a folder cannot be
-   * read.
-   */
+  /** EOCCUPIED, EDAMAGED, ENOTHING, ENESTED or EDEVICE; or the filesystem's code when a folder cannot be read. */
   readonly code: string;
   readonly message: string;
 }
@@ -439,17 +399,9 @@ export type MovePlan =
   | ({ readonly kind: "refuse"; readonly where: string } & MoveRefusal);
 
 /**
- * The one decision of what choosing `chosen` means, read-only, for the preview
- * and for the start that carries it out: a folder holding a record is used as
- * it is; an empty or missing one receives a copy of `current`; any other gets a
- * `Jukpo/` folder inside it, treated the same way (and that is the folder
- * named). A record is a marker the core opens (`parseMarker`): a folder whose
- * marker does not parse is refused, never used, so the switch saved at start
- * is never to a record that will not open. A copy is refused when `Jukpo/`
- * holds other files, when there is no sound record to copy, when the two
- * folders contain each other, when the folder is or holds `device` (EDEVICE), or when a folder cannot be read (by the
- * filesystem's code, or ESCAPE for a marker that is a link, which the record's
- * port would refuse; nothing thrown names a place).
+ * The one decision of what choosing `chosen` means, read-only, for the preview and for the start that carries it out.
+ * A folder whose marker does not parse is refused, so a saved switch is never to a record that will not open. Nothing
+ * thrown names a place.
  */
 export async function planRecordMove(device: string, current: string, chosen: string): Promise<MovePlan> {
   try {
@@ -500,10 +452,7 @@ export async function cancelRecordFolderRequest(device: string): Promise<void> {
   await changeRecord(device, without("next"));
 }
 
-/**
- * The folder chosen to be used from the next start, as saved, or null; null too when settings.json cannot be read or
- * does not parse (the start's problem says so).
- */
+/** The folder chosen to be used from the next start, as saved, or null (also when settings.json is unreadable). */
 export async function pendingRecordFolder(device: string): Promise<string | null> {
   const settings = await readSettings(device).catch(() => "damaged" as const);
   return settings === "damaged" ? null : absolutePath(recordOf(settings)["next"]);

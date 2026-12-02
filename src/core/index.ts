@@ -1,14 +1,7 @@
 /**
- * The core's public face, and the only part of the core the UI may import.
- *
- * The core holds the learning record and its rules. It reaches the outside
- * world only through the `Port` it is given (`createCore`), and everything
- * below is what the UI may rely on: the factories, the view types the UI
- * renders, and the pure helpers it shares with the core so that the two
- * cannot disagree (grading words, limits, ordering, search, appearance).
- * Every other module under `src/core/` is internal and may change freely.
- * The desktop side and tests import the modules they need directly; a name
- * is exported here only when the UI uses it.
+ * The core's public face, and the only part of the core the UI may import. Every other module under `src/core/` is
+ * internal and may change freely; a name is exported here only when the UI uses it (the desktop side and tests import
+ * what they need directly).
  */
 import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
@@ -24,10 +17,7 @@ export interface Core {
   homeSummary(): Promise<HomeSummary>;
   /** Opens the learning record, making it (and this device's id) if the folder is new. */
   openRecord(): Promise<LearningRecord>;
-  /**
-   * Language models: replies, the learner's settings for them, the work they do, and the diagnostics page's view
-   * (models/models.ts).
-   */
+  /** Language models: replies, the learner's settings for them, and the work they do (models/models.ts). */
   readonly models: Models;
 }
 

@@ -1,33 +1,12 @@
 /**
- * The device/ folder owns what this installation keeps about itself, never
- * synced: its identity (this module), the names of the files allowed in the
- * device folder (device-files), how the window looks (appearance) and what
- * About says about updating (updates). A device file about one subject (a
- * note's reads, a task's model) lives with that subject and is named here.
- *
- * This device's identity: the id its events are written under, and the check
- * that no other device is writing under it. One id must belong to one machine,
- * or two would write one log file and each overwrite the other's lines.
- *
- * Hides: `device.json` (`{ id, created, machine, lastWritten }`, in the device
- * folder, never synced) and how a copy is noticed. What a caller may rely on:
- * - `id` is stable across runs on one machine;
- * - at start, a `machine` that is not this machine's (the folder was restored
- *   or copied to another computer) makes a new id;
- * - while running, an event under this id that this device did not write (an
- *   id it has not issued, ordered after the `lastWritten` it started with), or
- *   a `lastWritten` on disk that is ahead of what this device wrote, means a
- *   clone is writing as it. The next write first makes a new id and writes
- *   under that from then on; events already written under the shared id stay
- *   valid, because the order (`h`, `dev`, `id`) is still total;
- * - `wrote` records that this device has ever written, so that a record that has gone
- *   missing is not mistaken for a first run;
- * - `lastWritten` is saved before the line is appended, so it is never behind
- *   anything this device has written; `floor` is it, and every event this
- *   device writes, in any Space, is ordered after it (log.ts), so what it
- *   wrote itself is never taken for a clone's after a restart;
- * - a `device.json` that does not parse is copied to `damaged/` and never
- *   overwritten in place; a new id is made.
+ * This device's identity: the id its events are written under, and the check that no other device writes under it
+ * (two would overwrite each other's log lines). Hides `device.json` and how a copy is noticed. Callers may rely on:
+ * - `id` is stable across runs on one machine, and a new machine (a copied folder) makes a new id at start;
+ * - an event under this id that this device did not write, or a `lastWritten` on disk ahead of its own, means a clone
+ *   is writing as it: the next write makes a new id first, and events already written stay valid (the order is total);
+ * - `wrote` keeps a record that has gone missing from being mistaken for a first run;
+ * - `lastWritten` is saved before the line is appended, so `floor` is never behind anything this device wrote;
+ * - a `device.json` that does not parse is copied to `damaged/`, never overwritten in place.
  */
 import { isId, newId, type DeviceId, type EventId } from "../ids";
 import { isObject } from "../record/schema";
@@ -42,10 +21,7 @@ interface DeviceFile {
   created: number;
   machine: string;
   lastWritten?: Hlc;
-  /**
-   * This device has appended to a record at some time (kept across a new id): a record that is gone is then not a first
-   * run.
-   */
+  /** This device has appended to a record at some time (kept across a new id). */
   wrote?: true;
   [more: string]: unknown;
 }
@@ -87,10 +63,7 @@ export class Identity {
   get hasWritten(): boolean {
     return this.file.wrote === true;
   }
-  /**
-   * The clock of the last event this device wrote, anywhere, under this id: the next must be after it. Null under a new
-   * id.
-   */
+  /** The clock of the last event this device wrote under this id: the next must be after it. Null under a new id. */
   get floor(): Hlc | null {
     return this.lastWritten;
   }
@@ -132,9 +105,8 @@ export class Identity {
   }
 
   /**
-   * Before appending lines whose last clock is `h`: saves `lastWritten`. False
-   * if a clone has been saving its own (the id is replaced, nothing saved):
-   * the caller makes its events again, under the new id.
+   * Before appending lines whose last clock is `h`: saves `lastWritten`. False if a clone was saving its own: the id is
+   * replaced and the caller makes its events again.
    */
   async willWrite(h: Hlc, ids: readonly EventId[]): Promise<boolean> {
     const onDisk = parse(await this.port.device.readText(FILE));

@@ -1,21 +1,10 @@
 /**
- * The testing/ folder holds what tests of the core use and the app never does:
- * this in-memory port, events built by hand (testkit) and several devices
- * sharing one record (simulator).
+ * An in-memory port for tests of the core, which the app never uses (with testkit and simulator in this folder).
  *
- * An in-memory port for tests of the core. Folders are implied by file paths.
- *
- * The record side keeps the port's promises as a real adapter does: it has no
- * way to overwrite or remove, and a conditional write checks its expectation.
- * It also keeps a log of every call (`calls`), so a test can prove what was
- * and was not written. Two devices sharing one synced record are two ports
- * built over the same `FakeRecordFiles` for `record` and different `device`
- * folders. A test can `hold` a change (an append, a write, a removal) at its
- * start, before it has any effect, and release it when it chooses: two things
- * at once, made to meet in a known order. Time and randomness are the test's: `time.now` is set by hand, and
- * `seed` makes the random bytes repeatable (different seeds give different ids).
- * Files are as a disk's are, so a test cannot pass on a fake that behaves better: a size is UTF-8 bytes, and a modified
- * time is the clock's at the write and moves for nothing else (two writes with the clock still share one).
+ * Hides that it keeps the port's promises as a real adapter does (no way to overwrite or remove; a conditional write
+ * checks its expectation), so a test cannot pass on a fake that behaves better than a disk. Callers may rely on:
+ * `calls` logs every change so a test can prove what was and was not written; `hold` pauses a change at its start so
+ * two things meet in a known order; time and randomness are the test's (`time.now`, `seed`).
  */
 import { byteLength, hashText } from "../record/sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";
@@ -61,10 +50,7 @@ class FakeFiles {
   protected readonly held: Held[] = [];
   constructor(private readonly now: () => number = () => 0) {}
 
-  /**
-   * Holds every `op` on a path `match` accepts, at its start and before it has any effect, until `release`. `reached`
-   * resolves when the first one is held. A gated promise, not a timer: what a test makes meet, meets.
-   */
+  /** Holds every `op` on a path `match` accepts until `release`; `reached` resolves when the first is held. */
   hold(op: Change, match: (path: string) => boolean = () => true): { reached: Promise<void>; release(): void } {
     let open!: () => void;
     let arrived!: () => void;
@@ -80,7 +66,6 @@ class FakeFiles {
       },
     };
   }
-  /** Waits while a `hold` covers this change. */
   protected async gate(op: Change, path: string): Promise<void> {
     for (const h of [...this.held]) {
       if (h.op !== op || !h.match(path)) continue;
@@ -89,10 +74,7 @@ class FakeFiles {
     }
   }
 
-  /**
-   * A change's modified time: the clock's, as a real file's is the system clock at the write, so two changes with the
-   * clock not moved share a time (a coarse disk does the same) and a file nobody writes keeps its time.
-   */
+  /** The clock's at the write, as a real file's is, so two changes with the clock not moved share a time. */
   protected touch(): number {
     return this.now();
   }
@@ -135,11 +117,9 @@ class FakeFiles {
     }
     return [...seen.values()].sort(byName);
   }
-  /** The stored text, for assertions. */
   text(path: string): string | null {
     return this.store.get(path)?.text ?? null;
   }
-  /** Paths of every file, sorted. */
   paths(): string[] {
     return [...this.store.keys()].sort();
   }
@@ -151,11 +131,8 @@ export type RecordCall =
   | { op: "erase"; space: string };
 
 export class FakeRecordFiles extends FakeFiles implements RecordFiles {
-  /** Every change attempted through the port, in order. */
   readonly calls: RecordCall[] = [];
-  /** Total calls to `readText`, for tests of how much is read. */
   reads = 0;
-  /** Every folder listed, in order, for tests of what is looked at. */
   readonly listed: string[] = [];
   override async list(path: string) {
     this.listed.push(path);
@@ -233,18 +210,14 @@ export class FakeDeviceFiles extends FakeFiles implements DeviceFiles {
   }
 }
 
-/**
- * A models port for tests: replies are the pieces `script` returns for a
- * request (default: one piece, "ok"), delivered one per turn of the event
- * loop so `stop()` can come between them. `requests` keeps every request.
- */
+/** Replies are the pieces `script` returns for a request (default "ok"), one per turn so `stop()` can come between. */
 export class FakeModels implements ModelsPort {
   readonly requests: CompleteRequest[] = [];
   readonly patches: { id: string; patch: ProviderPatch }[] = [];
   tierChoices: { -readonly [T in Tier]: ModelChoice | null } = { fast: null, standard: null, deep: null };
   statuses: ProviderStatus[] = [];
   script: (request: CompleteRequest) => readonly string[] | Error = () => ["ok"];
-  /** Statuses each reply reports before its first piece (what a model that thinks first would say). */
+  /** Statuses each reply reports before its first piece, as a model that thinks first would. */
   thinking: readonly ModelStatus[] = [];
   async providers() {
     return this.statuses;
@@ -266,11 +239,8 @@ export class FakeModels implements ModelsPort {
   async setTier(tier: Tier, choice: ModelChoice | null) {
     this.tierChoices[tier] = choice;
   }
-  /** What `usage` answers. */
   usages: ProviderUsage[] = [];
-  /** The providers `usage` was asked to read again. */
   readonly refreshed: string[] = [];
-  /** The providers in use each `usage` was told of. */
   readonly usageAsked: (readonly string[])[] = [];
   async usage(inUse: readonly string[], refresh?: string) {
     this.usageAsked.push(inUse);
@@ -307,14 +277,12 @@ export class FakeModels implements ModelsPort {
   }
 }
 
-/** The shell port with nothing behind it: it remembers what it was asked. */
 export class FakeShell implements ShellPort {
   readonly copied: string[] = [];
   readonly guides: string[] = [];
   opened = 0;
   platform: Platform = "linux";
   info: StorageInfo = { inUse: "/record", next: null, problem: null, notice: null, fixedBy: null };
-  /** What the next `chooseRecordFolder` answers; null is a cancelled picker. */
   choice: StorageInfo | null = null;
   async about(): Promise<AppInfo> {
     return { version: "0.0.0", platform: this.platform };
@@ -340,7 +308,6 @@ export class FakeShell implements ShellPort {
     this.opened++;
   }
   readonly exported: { folder: string; files: readonly { name: string; text: string }[] }[] = [];
-  /** Where the next `exportNotes` says it wrote; null is a cancelled picker. */
   exportTo: string | null = "~/exports";
   async exportNotes(folder: string, files: readonly { name: string; text: string }[]) {
     if (this.exportTo === null) return null;
@@ -368,7 +335,6 @@ export class FakeUpdates implements UpdatesPort {
   }
 }
 
-/** The window with nothing behind it: a system frame, and the buttons' operations counted. */
 export class FakeWindow implements WindowPort {
   frame_: "system" | "own" = "system";
   maximized = false;
@@ -379,7 +345,6 @@ export class FakeWindow implements WindowPort {
   beforeClose(handler: () => Promise<void>) {
     this.closers.push(handler);
   }
-  /** What the platform does as the window closes: runs what was registered to finish first. */
   async closing() {
     await Promise.all(this.closers.map((run) => run()));
   }
@@ -419,10 +384,8 @@ export class FakeMenu implements MenuPort {
 export interface FakeOptions {
   record?: FakeRecordFiles;
   device?: FakeDeviceFiles;
-  /** Time starts here; move it with `port.time.now`. */
   now?: number;
   seed?: number;
-  /** Minutes east of UTC. */
   utcOffset?: number;
   /** The machine this device runs on; give two devices different ones to look like two computers. */
   machine?: string;
@@ -443,7 +406,6 @@ export interface FakePort extends Port {
   readonly time: { now: number };
 }
 
-/** A small seeded generator (mulberry32) giving bytes. */
 function seededBytes(seed: number): (count: number) => Uint8Array {
   let a = seed >>> 0;
   const next = () => {

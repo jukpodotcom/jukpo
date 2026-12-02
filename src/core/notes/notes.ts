@@ -1,32 +1,15 @@
 /**
- * The notes/ folder owns the learner's own Markdown and everything about it:
- * the files (this module), their text (note-text), the notebook panel's session
- * (notebook) and the window's notebooks, one per Space (notebooks), what the
- * notes keep on this device (notes-device), when a note was last open (reads),
- * when the notes are covered (notes-cover), the first note an Explain it writes
- * (idea-note) and the export of a Space's notes (export, export-names).
+ * The learner's own Markdown, the record's one mutable kind of file: `notes/space.md` is the Space's notebook and
+ * `notes/ideas/<ideaId>.md` an idea's note. Plain Markdown with no front matter, so Obsidian opens the folder; Jukpo
+ * writes `# <title>` when it creates a note and never touches it again.
  *
- * Notes: the learner's own Markdown, the record's one mutable kind of file.
- * `notes/space.md` is the Space's notebook and `notes/ideas/<ideaId>.md` an
- * idea's note. Plain Markdown with no front matter, so Obsidian opens the
- * folder; Jukpo writes `# <title>` when it creates a note and never touches the
- * title again.
- *
- * Hides: paths, the expected write, conflict copies, and what a split or merge
- * does to notes. What a caller may rely on:
- * - a note is **written only if it is still what the editor read**: the
- *   `version` that came with the read (size, modified time and a hash of the
- *   text) goes back with the write, and if the file changed meanwhile (a sync arrived) the write is refused and nothing
- *   is lost; the editor reloads and shows the learner's unsaved text beside it;
- * - **conflict copies** a sync tool leaves (`<name> (conflicted copy …).md`,
- *   `<name>.sync-conflict-….md`) come back with the note, as they are. They
- *   are never merged: the learner keeps one or both by writing the text they want.
- *   The record's port cannot remove a file, so a copy is dismissed per device
- *   (notebook.ts keeps which, by the copy's name and hash);
- * - an idea made by a split shows its source's note, read-only (`inherited`),
- *   until it has a note of its own, so a split whose copies have not arrived
- *   loses nothing;
- * - a note is never deleted with its idea: `removedNotes` lists them.
+ * Hides paths, the expected write, conflict copies, and what a split or merge does to notes. Callers may rely on:
+ * - a note is written only if it is still what the editor read: the `version` from the read goes back with the write,
+ *   and if a sync changed the file meanwhile the write is refused and nothing is lost;
+ * - conflict copies a sync tool leaves come back with the note, as they are, and are never merged. The port cannot
+ *   remove a file, so a copy is dismissed per device (notebook.ts);
+ * - an idea made by a split shows its source's note, read-only (`inherited`), until it has one of its own;
+ * - a note is never deleted with its idea: it is listed as a removed note.
  */
 import { isId, type IdeaId } from "../ids";
 import type { DirEntry, Expect, Port } from "../port";
@@ -34,7 +17,7 @@ import { bodyOf, headingOf } from "./note-text";
 import { hashText } from "../record/sha256";
 
 /**
- * The Space notebook's `NoteRef`, and its key among a Space's notes (an idea's note is keyed by the idea's id, which
+ * The Space notebook's `NoteRef` and its key among a Space's notes (an idea's note is keyed by the idea's id, which
  * this never is).
  */
 export const SPACE_NOTEBOOK = "space";
@@ -73,11 +56,9 @@ const isConflictOf = (name: string, base: string) =>
   (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
 
 /**
- * Text already read, by file, kept while the file looks as it was (the same size and modified time, which a folder
- * listing says for free): a refresh that finds nothing changed reads no file. Per record, so another record never
- * shares it. The look can lie: a sync tool that preserves times can replace a note with other text of the same size,
- * and nothing the listing says tells. So an entry is trusted only for `TRUST_MS` after the file was read, and then read
- * again once: a stale note is never stale for long, and a refresh within the window still reads nothing.
+ * Text already read, by file, kept while the file looks as it was (same size and modified time), so a refresh that
+ * finds nothing changed reads no file. The look can lie (a sync tool that preserves times can swap in other text of
+ * the same size), so an entry is trusted only for `TRUST_MS` after it was read.
  */
 const TRUST_MS = 60_000;
 const known = new WeakMap<object, Map<string, { size: number; modified: number; text: string; readAt: number }>>();
@@ -96,8 +77,8 @@ async function textOf(port: Port, dir: string, entry: DirEntry): Promise<string 
 }
 
 /**
- * One note, from a listing of its folder taken before any of it is read (so a sync that lands meanwhile makes the
- * version older than the text, and the next write is refused: the safe side).
+ * One note, from a listing taken before any of it is read, so a sync landing meanwhile makes the next write refuse: the
+ * safe side.
  */
 async function noteIn(
   port: Port,
@@ -157,8 +138,8 @@ export async function copyNote(port: Port, home: string, from: IdeaId, to: IdeaI
 }
 
 /**
- * A merge's notes: each part, under its old idea's title, appended to the target's note by expected writes (re-read if
- * one is refused).
+ * A merge's notes: each part, under its old idea's title, appended to the target's note (re-read if a write is
+ * refused).
  */
 export async function mergeNotes(
   port: Port,
@@ -182,11 +163,8 @@ export async function mergeNotes(
 }
 
 /**
- * One note as the notes panel lists it. `key` is `SPACE_NOTEBOOK` or the idea's id, and
- * is what the panel names a card by. A Space's notebook is always listed (with
- * only its title line while it has no file); an idea is listed once it has a
- * note (its own file, or one it inherits from the idea it was split from);
- * "removed" notes belong to ideas no longer in the Space.
+ * One note as the notes panel lists it, named by `key` (`SPACE_NOTEBOOK` or the idea's id). A notebook is always
+ * listed; an idea once it has a note (its own or inherited); "removed" notes belong to ideas no longer in the Space.
  */
 export interface NoteCard {
   readonly key: string;
@@ -209,10 +187,7 @@ interface ListedIdea {
   readonly ready: boolean;
 }
 
-/**
- * Every note of a Space in the order the panel shows them: the notebook, then each idea's in area and idea order, then
- * the removed ones.
- */
+/** Every note of a Space in the panel's order: the notebook, then each idea's, then the removed ones. */
 export async function listNotes(
   port: Port,
   home: string,
@@ -220,12 +195,11 @@ export async function listNotes(
   ideas: readonly ListedIdea[],
   removed: readonly { idea: IdeaId; title: string }[],
 ): Promise<NoteCard[]> {
-  // Each folder is listed once, however many notes it holds.
   const [top, many] = await Promise.all([port.record.list(`${home}/notes`), port.record.list(`${home}/notes/ideas`)]);
   const files = new Set(ideaFiles(many));
   const notebook = await noteIn(port, home, SPACE_NOTEBOOK, top, null);
   const out: NoteCard[] = [
-    // No file yet: the notebook is offered with the title line a new note starts with, so its first write has one.
+    // With no file the notebook still starts with a title line, so its first write has one.
     {
       key: SPACE_NOTEBOOK,
       ref: SPACE_NOTEBOOK,
@@ -275,16 +249,14 @@ const ideaFiles = (listing: readonly DirEntry[]): IdeaId[] =>
     return isId("i", id) ? [id] : [];
   });
 
-/** Ideas that have a note file, for the caller to set against the live ideas: "Notes from removed ideas". */
+/** Ideas that have a note file, for the caller to set against the live ideas. */
 export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
   return ideaFiles(await port.record.list(`${home}/notes/ideas`));
 }
 
 /**
- * A Space split's notes for one new Space: each of the listed ideas' notes is copied to the new Space (the record
- * cannot move a file, so the old Space keeps its own, readable), and the old notebook is copied, headed "Copied from
- * the <Space> notebook when it was split on <day>.", so no note is lost or renamed. Only where the new Space has no
- * such note yet, so it can be run again.
+ * A Space split's notes for one new Space: the listed ideas' notes and the old notebook are copied (the record cannot
+ * move a file), so no note is lost. Only where the new Space has no such note yet, so it can be run again.
  */
 export async function copyNotesToSplitSpace(
   port: Port,

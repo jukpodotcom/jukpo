@@ -1,27 +1,15 @@
 /**
- * Starting and ending child processes. The one place the adapter calls
- * `spawn`: always with no shell (a program and an argument list, never a
- * command line), with a working folder given by the caller, and with every
- * process remembered so that `killAll` (at app quit) leaves none behind.
+ * Starting and ending child processes. The one place the adapter calls `spawn`: always with no shell (a program and an
+ * argument list, never a command line), a working folder given by the caller, and every process remembered so that
+ * `killAll` (at app quit) leaves none behind.
  *
- * Hides: Node's ChildProcess (a `Proc` is what the adapters see, which a
- * test's fake child also is), that a spawn failure arrives as an event, that a
- * process that ignores SIGTERM is killed for good two seconds later, and that
- * a broken pipe to a process that already left is not an error.
+ * Hides: Node's ChildProcess (a `Proc` is what the adapters see), that a spawn failure arrives as an event, that a
+ * process that ignores SIGTERM is killed for good two seconds later (on Windows `taskkill /T /F` ends the whole tree),
+ * and that a broken pipe to a process that already left is not an error. `killAll()` also closes the launcher for good:
+ * a spawn still under way is ended with the rest, and a later `start` rejects (STOPPED), so no child outlives quit.
  *
- * Ending a process: `kill()` asks (SIGTERM; on Windows `taskkill /T /F`, which
- * ends the whole tree, run without a shell) and insists with SIGKILL two
- * seconds later; `killAll()`, for quit, does both within a cap and resolves
- * only when nothing is left (or the cap has passed), so the insisting is never
- * left to a timer that quitting would cut short.
- *
- * `killAll()` also closes the launcher, for good: a spawn still under way is
- * waited for and its process ended with the rest, and a `start` asked after it
- * spawns nothing; both reject (STOPPED). So no child outlives quit.
- *
- * A caller may rely on: `start` rejects (FAILED, with the errno but no path)
- * rather than returning a process that never started; `kill()` is safe at any
- * time; `exited` resolves once, with the exit code.
+ * Callers may rely on: `start` rejects (FAILED, with the errno but no path) rather than returning a process that never
+ * started; `kill()` is safe at any time; `exited` resolves once, with the exit code.
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -83,12 +71,9 @@ export type SpawnFn = (
 ) => ChildProcess;
 
 /**
- * npm's Windows shim (`codex.cmd`) as the program and script it runs: the
- * shim ends in `"%dp0%\path\to\script.js" %*`, run by the `node.exe` beside
- * it if there is one, else the `node` on the PATH. Jukpo spawns that node
- * with that script directly (our fixed flags after it) rather than run the shim
- * through `cmd.exe`, so no command line is ever built or parsed by a shell.
- * Null for a shim that is not of that shape.
+ * npm's Windows shim (`codex.cmd`) as the program and script it runs. Jukpo spawns that node with that script directly
+ * rather than run the shim through `cmd.exe`, so no command line is ever built or parsed by a shell. Null for a shim
+ * not of that shape.
  */
 export function resolveShim(
   text: string,
@@ -245,8 +230,8 @@ export function killOnAbort(proc: Proc, signal: AbortSignal): () => void {
 }
 
 /**
- * Runs `program` to its end: writes `input` (if any) and closes its input,
- * returns what it wrote. Rejects with the signal's reason if `signal` aborts first.
+ * Runs `program` to its end: writes `input` (if any) and closes its input, returns what it wrote. Rejects with the
+ * signal's reason if it aborts first.
  */
 export async function runToEnd(
   launcher: Launcher,

@@ -1,8 +1,6 @@
 /**
- * The calendar month of a moment, "2026-11": which log file an event is
- * appended to ("a new month starts a new file"). Hides the civil-date
- * arithmetic, which the core cannot take from `Date` (time is the port's);
- * UTC, so every device names a month the same way.
+ * The calendar month of a moment, "2026-11": which log file an event is appended to. Civil-date arithmetic is done by
+ * hand because the core cannot read `Date` (time is the port's); UTC, so every device names a month the same way.
  */
 export function monthOf(at: number): string {
   return dayOf(at).slice(0, 7);

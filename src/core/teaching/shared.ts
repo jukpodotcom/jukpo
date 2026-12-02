@@ -1,20 +1,13 @@
 /**
  * What the lesson, the bank and the check share: how a model's labels become ids, how a sentence is found loosely in a
- * lesson, and how a tap question is read (its six shapes) into the form the record stores, how a fill question is read,
- * and which framings suit which kind of question.
+ * lesson, how tap and fill questions are read into the form the record stores, and which framings suit which question.
  *
- * Hides: the label scheme (key points are P1, P2, …; a key point's wrong
- * answers P1.W1, P1.W2, …; cards C1, C2, …), the loose match (case, spacing,
- * punctuation and Markdown ignored; a few changed words tolerated), and the
- * tap shapes and what each needs (`sort` and `label` as the bank's own kinds, and `choose` has one right option,
- * `order` stores its options in a scrambled order with `key` as the right
- * order, `match` stores the left column then the right column with `key`
- * naming each left option's partner, `spot` stores the steps with `key` naming
- * the wrong ones).
+ * Hides the label scheme (P1, P1.W1, C1), the loose match (case, spacing, punctuation and Markdown ignored; a few
+ * changed words tolerated), and what each tap shape stores (an `order`'s options scrambled with `key` as the right
+ * order, a `match`'s two columns with `key` naming partners, a `spot`'s steps with `key` naming the wrong ones).
  *
- * What a caller may rely on: nothing here throws; `readTap` returns a tap
- * question's parts or the reason it is not one, and a `ReplyError` is only
- * thrown by `label`, for a reply that names something that is not there.
+ * Callers may rely on: nothing here throws except `label`, with a `ReplyError`, for a reply that names something that
+ * is not there; `readTap` returns a tap question's parts or the reason it is not one.
  */
 import type { KeyPointId, OptionId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
@@ -25,13 +18,9 @@ import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../content/rich";
 import { Refusal } from "../models/model-error";
 
-/** A line of a question as the learner will see it: one line, in a form the renderer can show. */
 const shown = (value: unknown, max: number): string => repairMarkdown(line(value, max));
 
-/**
- * A reply that cannot be used: the whole reply is refused, with a sentence for the learner and, when its caller
- * recovers from it, a reason.
- */
+/** The whole reply is refused, with a sentence for the learner and, if the caller recovers from it, a reason. */
 export class ReplyError extends Error {
   constructor(
     message: string,
@@ -40,35 +29,28 @@ export class ReplyError extends Error {
     super(message);
   }
 
-  /** The refusal as a task's checks return it (`AskOptions.read`): the sentence, and the reason if it has one. */
   get refusal(): Refusal {
     return new Refusal(this.message, this.reason);
   }
 }
 
-/** One key point as a prompt shows it: its label, and what is written under it. */
 export interface PointInfo {
   readonly id: KeyPointId;
   readonly label: string;
   readonly text: string;
-  /**
-   * Its wrong answers in order: `P1.W1` is the first. Their text and why are what a wrong option's feedback is made
-   * from.
-   */
+  /** In order: `P1.W1` is the first. A wrong option's feedback is made from their text and why. */
   readonly wrongs: readonly { readonly text: string; readonly why: string }[];
 }
 
-/** A key point's label and text, with the `source` it was made from, so a caller never looks it up by position. */
+/** The `source` is kept so a caller never looks a key point up by position. */
 export type Labelled<Source> = PointInfo & { readonly source: Source };
 
-/** The key points of an idea, labelled in order (P1, P2, …). */
 export function labelled<
   Source extends { id: KeyPointId; text: string; wrongs?: readonly { text: string; why: string }[] },
 >(points: readonly Source[]): Labelled<Source>[] {
   return points.map((p, i) => ({ id: p.id, label: `P${i + 1}`, text: p.text, wrongs: p.wrongs ?? [], source: p }));
 }
 
-/** The point a label names (case and spacing ignored), or a refusal of the whole reply. */
 function label(value: unknown, points: readonly PointInfo[]): PointInfo {
   const text = typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() : "";
   const found = points.find((p) => p.label === text);
@@ -80,7 +62,7 @@ the idea does not have.`,
   return found;
 }
 
-/** The labels of `value` (a list or a lone string), each a key point of the idea; none, or a repeat, is a refusal. */
+/** `value` may be a list or a lone string; none, or a repeat, is a refusal. */
 export function labels(value: unknown, points: readonly PointInfo[]): PointInfo[] {
   const list = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
   const out: PointInfo[] = [];
@@ -92,7 +74,7 @@ export function labels(value: unknown, points: readonly PointInfo[]): PointInfo[
   return out;
 }
 
-/** A wrong answer named as "P1.W2": the key point's second. A name that is not there refuses the reply. */
+/** A name that is not there refuses the reply. */
 function wrongOf(value: unknown, among: readonly PointInfo[]): { ref: WrongRef; text: string; why: string } {
   const m = typeof value === "string" ? /^(P\d+)\.W(\d+)$/.exec(value.replace(/\s+/g, "").toUpperCase()) : null;
   const point = m ? among.find((p) => p.label === m[1]) : undefined;
@@ -114,18 +96,11 @@ const wordsOf = (text: string): string[] =>
     .replace(/[`*_~#>]/g, " ")
     .match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/**
- * A share of a sentence's words that must be found near each other for the sentence to be "in" the lesson when it is
- * not there word for word.
- */
+/** The share of a sentence's words that must be found near each other to count as "in" the lesson. */
 const LOOSE = 0.8;
 const LOOSE_MIN_WORDS = 4;
 
-/**
- * Whether `quoted` is in `text`: the same words in the same order ignoring case, spacing, punctuation and Markdown, or
- * (for a sentence of four words or more) at least four in five of its distinct words in one stretch of the text about
- * its length.
- */
+/** The same words in order, or (four words or more) four in five of them in one stretch about its length. */
 export function appearsIn(quoted: string, text: string): boolean {
   const need = wordsOf(quoted);
   if (need.length === 0) return false;
@@ -144,10 +119,8 @@ export function appearsIn(quoted: string, text: string): boolean {
   return false;
 }
 
-/** The words of a text as one key: case, spacing and punctuation do not make two. */
 export const wordKey = (text: string): string => wordsOf(text).join(" ");
 
-/** The same words, so two contexts or titles that differ only in case or spacing are one. */
 export const sameWords = (a: string, b: string): boolean => wordsOf(a).join(" ") === wordsOf(b).join(" ");
 
 // ---- tap questions -------------------------------------------------------------------------------------------
@@ -165,7 +138,6 @@ interface TapParts {
   readonly reason?: string;
 }
 
-/** How a model is to write a tap question: said once, shown in both the lesson's and the bank's prompts. */
 export const TAP_FORMS = `A tap question has a "shape". Each shape is written like this:
 - "choose": "options" has 3 or 4 items; exactly one is {"text": "...", "right": true}; every other is {"text": "...", \
 "wrong": "P1.W2"}, naming a wrong answer of the key point (P1.W2 is the second wrong answer written under P1) that the \
@@ -179,7 +151,6 @@ rest. At least one is wrong and at least one is right.
 A question's "prompt" may use any of what the app can show; an option, item or pair is one short line and takes only \
 inline \`code\`, **bold**, *italic* and $maths$ (no diagram, table or code fence).`;
 
-/** The three more ways of asking that the app checks by itself, said once for the lesson's checks and the bank. */
 export const SORT_FORM = `- sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", \
 "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 \
 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the \
@@ -201,10 +172,7 @@ B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, 
 
 export const FRAMES = ["predict", "teach", "cue"] as const;
 
-/**
- * Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and
- * cueing a recall are typed.
- */
+/** Predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
 export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
   if (question.form === "fill") return frame === "predict";
   if (question.form === "tap")
@@ -212,10 +180,7 @@ export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQues
   return question.language === undefined;
 }
 
-/**
- * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key
- * points whose wrong answers a "choose" option may name (the question's own).
- */
+/** A tap question's parts from `raw`, or why it is not one. `among` are the key points a "choose" may name. */
 export function readTap(
   raw: Record<string, unknown>,
   among: readonly PointInfo[],
@@ -224,10 +189,9 @@ export function readTap(
   if (!TAP_SHAPES.some((s) => s === raw["shape"])) return "no known shape";
   const read = readShape(raw, among);
   if (typeof read === "string") return read;
-  // Only the bank asks for a reason: a lesson's check is code-checked, one tap.
   const { reason, ...plain } = read;
   const tap: TapParts = allow === "bank" && reason !== undefined ? read : plain;
-  // The one rule for "does the key fit the shape" is the taps module's; options get stand-in ids only to be asked.
+  // Whether the key fits the shape is the taps module's rule; options get stand-in ids only to ask it.
   const standIn = (i: number): OptionId => `o_${String(i).padStart(12, "0")}`;
   const problem = validateTapQuestion({
     ...tap,
@@ -271,7 +235,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
     const items = textsOf(raw["items"]);
     if (items === null || items.length < MIN_OPTIONS || items.length > MAX_ITEMS)
       return "order needs 3 to 5 distinct steps";
-    // Scrambled by reversing: never the right order, and no randomness in the core. `key` is the right order.
+    // Reversed, so never the right order and no randomness in the core.
     const n = items.length;
     return {
       shape,
@@ -292,7 +256,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
       new Set(rights).size !== pairs.length
     )
       return "match needs 3 to 5 distinct pairs";
-    // The right column is shifted by one, so no right option sits level with its partner.
+    // Shifted by one, so no right option sits level with its partner.
     const n = pairs.length;
     const left = pairs.map((p) => ({ text: p.left, side: "left" as const }));
     const right = pairs.map((_, j) => ({ text: pairs[(j + 1) % n]?.right ?? "", side: "right" as const }));
@@ -310,7 +274,6 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
       return "spot needs 3 to 5 distinct steps";
     const key = items.flatMap((item, i) => (item["wrong"] === true || typeof item["wrong"] === "string" ? [i] : []));
     if (key.length === 0) return "spot needs at least one wrong step";
-    // A wrong step may name the misconception it expresses; its why is the feedback, as for a wrong "choose" option.
     const options = texts.map((text, i) => {
       const wrong = items[i]?.["wrong"];
       const named = typeof wrong === "string" ? wrongOf(wrong, among) : null;
@@ -323,10 +286,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
   return "no known shape";
 }
 
-/**
- * A sort: "groups" (2 to 4) and "items" with the group each belongs in. The items are stored spread across the groups
- * (the first of each group, then the second of each, and so on), so the written order never gives the groups away.
- */
+/** Items are stored spread across the groups, so the written order never gives the groups away. */
 function readSort(raw: Record<string, unknown>, prompt: string): TapParts | string {
   const groups = textsOf(raw["groups"]);
   if (groups === null || groups.length < SORT_GROUPS.min || groups.length > SORT_GROUPS.max)
@@ -360,11 +320,7 @@ function readSort(raw: Record<string, unknown>, prompt: string): TapParts | stri
   };
 }
 
-/**
- * A labelled diagram: "diagram" with `@1`, `@2`, … where the blanks are, "words" the words that go in them in that
- * order, and "extra" (up to 3) words that fit none. The core's validation (a drawable diagram that shows every blank)
- * is `readTap`'s.
- */
+/** Whether the diagram is drawable and shows every blank is `readTap`'s to check. */
 function readLabel(raw: Record<string, unknown>, prompt: string): TapParts | string {
   const diagram = typeof raw["diagram"] === "string" ? raw["diagram"].replace(/\r\n?/g, "\n").trim() : "";
   const words = textsOf(raw["words"]);
@@ -386,23 +342,18 @@ function readLabel(raw: Record<string, unknown>, prompt: string): TapParts | str
   };
 }
 
-/** The distinct, non-empty strings of a list of strings (case ignored), or null if there is a blank or a repeat. */
+/** Null if there is a blank or a repeat (case ignored). */
 function textsOf(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   const out = value.map((v) => shown(v, 300));
   return out.some((t) => t === "") || new Set(out.map((t) => t.toLowerCase())).size !== out.length ? null : out;
 }
 
-/** The `taughtBy` sentence of a raw question, trimmed; "" if none. */
 export const taughtSentence = (raw: Record<string, unknown>): string => sentence(raw["taughtBy"], 400);
 
 // ---- fill questions ------------------------------------------------------------------------------------------
 
-/**
- * A fill question's prompt and gaps from `raw`, or why it is not one. A text gap is {"accepted": ["...", ...]}; a
- * number gap is {"number": 4, "tolerance": 1, "unit": "km"} or a range {"min": 3, "max": 5, "unit": "km"}. The rules of
- * what can be asked are the fill module's; this only reads what the model wrote into them.
- */
+/** A fill question's prompt and gaps from `raw`, or why it is not one. What can be asked is the fill module's rule. */
 export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: FillGap[] } | string {
   const prompt = repairMarkdown(sentence(raw["prompt"], 500));
   if (prompt === "") return "no prompt";

@@ -1,9 +1,4 @@
-/**
- * What About says about updating, as words: one status in, one line and what
- * the buttons may do out. The rules live here so the page only draws them and a
- * test can read every sentence. Hides nothing of the platform: the status
- * arrives already decided by the main process.
- */
+/** What About says about updating, as words: one status in, one line and what the buttons may do out. */
 import type { UpdateStatus, UpdatesOff } from "../port";
 
 const OFF: Record<UpdatesOff, string> = {
@@ -21,10 +16,7 @@ interface UpdateLine {
   readonly checkDisabled: string | null;
   /** The version a restart would install, when there is one. */
   readonly restartTo: string | null;
-  /**
-   * True while the status will change by itself (a look or a download is under way), so the page should look again
-   * soon.
-   */
+  /** True while the status will change by itself, so the page should look again soon. */
   readonly moving: boolean;
 }
 

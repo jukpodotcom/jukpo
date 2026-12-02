@@ -1,24 +1,15 @@
 /**
- * Claude through the person's own Claude Code, so a Claude plan can teach.
- * Jukpo never handles a Claude credential: signing in runs Claude Code's own
- * `claude auth login`, and each reply runs `claude -p` with Jukpo's system
- * prompt in place of Claude Code's, no tools, no MCP servers, no skills, no
- * settings files and no saved session, in an empty folder of Jukpo's own.
- * Usage counts against whatever Claude Code is signed in with.
+ * Claude through the person's own Claude Code, so a Claude plan can teach. Jukpo never handles a Claude credential:
+ * signing in runs Claude Code's own `claude auth login`, and each reply runs `claude -p` with Jukpo's system prompt in
+ * place of Claude Code's, no tools, MCP servers, skills, settings files or saved session, in an empty folder of
+ * Jukpo's own. Usage counts against whatever Claude Code is signed in with.
  *
- * Hides: the command lines, the `stream-json` output, that the system prompt
- * goes in a file (a long one would not fit a Windows command line), and that
- * Claude Code has no command listing its models: they are offered by alias
- * (Sonnet, Opus, Haiku; Claude Code picks the latest of each), because naming
- * the model behind an alias would take a prompt, and a status check never
- * sends one.
+ * Hides: the command lines, the `stream-json` output, that the system prompt goes in a file (a long one would not fit a
+ * Windows command line), and that Claude Code cannot list its models: they are offered by alias, because naming the
+ * model behind an alias would take a prompt and a status check never sends one.
  *
- * Also hides how the plan's limits are read without a prompt: Claude Code
- * started with stream-json input and the same nothing-loaded flags is sent one
- * `get_usage` control request (with `skip_behaviors`, so it does not scan the
- * person's transcripts), its input left open until the answer's line comes,
- * then closed and the process ended; no message is ever written, so no turn starts. The answer's `rate_limits` give
- * each window's utilization (0-100) and reset time; it is null for a sign-in that has no plan limits.
+ * The plan's limits are read without a prompt: one `get_usage` control request (with `skip_behaviors`, so it does not
+ * scan transcripts) on an input left open until the answer comes; no message is written, so no turn starts.
  */
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
@@ -115,10 +106,7 @@ const WEEKLY: readonly (readonly [string, string | null])[] = [
   ["seven_day_sonnet", "Sonnet"],
 ];
 
-/**
- * `x` if it is an object, else an empty one: what the CLI's JSON says is read through it, so a wrong shape reads as
- * absent.
- */
+/** `x` if it is an object, else an empty one, so a wrong shape in the CLI's JSON reads as absent. */
 const obj = (x: unknown): Record<string, unknown> => (isObject(x) ? x : {});
 
 /** One window of `rate_limits`: its utilization (0-100) and its reset time (ISO 8601), either of which may be null. */
@@ -131,20 +119,15 @@ function windowOf(raw: unknown, minutes: number, scope: string | null): UsageWin
   return cleanWindow({ minutes, scope, usedPercent: used, resetsAt: Number.isFinite(resets) ? resets : null });
 }
 
-/**
- * What one `extra_usage` says: whether it is on. What was spent is left out: the CLI does not say in what unit it
- * counts (it may be cents), and a figure in the wrong unit would be a guess.
- */
+/** Whether one `extra_usage` is on. What was spent is left out: the CLI does not say in what unit it counts. */
 function extraFacts(raw: unknown): UsageFact[] {
   const enabled = obj(raw)["is_enabled"];
   return typeof enabled === "boolean" ? [{ label: "Extra usage", value: enabled ? "On" : "Off" }] : [];
 }
 
 /**
- * What Claude Code's answer to `get_usage` reports (its output, line by line): the plan (`subscription_type`), the
- * five-hour window, the weekly one, the weekly ones for a model family, the per-model weekly windows the server lists,
- * and whether extra usage is on. Null when there is no answer, or it says plan limits do not apply (an API key, signed
- * out).
+ * What Claude Code's `get_usage` answer reports; null when there is none or plan limits do not apply (an API key,
+ * signed out).
  */
 export function readingOf(output: string): PlanReading | null {
   for (const line of output.split("\n")) {
@@ -203,10 +186,7 @@ export function tokensOf(usage: unknown): Tokens {
   };
 }
 
-/**
- * One line of `--output-format stream-json`: a piece of text, a sign of life that is not text (a thinking delta or the
- * start of a thinking or tool block), the end, an error result, or nothing worth passing on.
- */
+/** One line of `--output-format stream-json`: a piece of text, a sign of life, the end, an error result, or nothing. */
 export function parseLine(line: string): Line {
   let event: unknown;
   try {
@@ -288,8 +268,7 @@ export function createClaude(env: Environment): Provider {
     async usage(signal) {
       const claude = env.find("claude");
       if (!claude) return null;
-      // Its input stays open while it answers (the answer needs a fetch), as an SDK host drives it; once the answer
-      // is read, or the deadline comes, its input is closed and it is ended.
+      // Its input stays open while it answers (the answer needs a fetch); once read, or at the deadline, it is closed.
       const proc = await env.launcher.start(claude, USAGE_ARGUMENTS, await env.workFolder());
       const stop = killOnAbort(proc, signal);
       let seen = "";

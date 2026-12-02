@@ -1,21 +1,10 @@
 /**
- * The right-click menu of the window's text: what it offers for a click, as
- * plain data. Electron draws no menu of its own, so without this a selection
- * cannot be copied with the mouse.
+ * The right-click menu of the window's text: what it offers for a click, as plain data. Electron draws no menu of its
+ * own, so without this a selection cannot be copied with the mouse.
  *
- * Hides: which entries a click earns and when each is enabled. Over an
- * editable field: spelling fixes and "Add to dictionary" for a misspelled word,
- * then Cut, Copy, Paste and Select All, each enabled as the field allows. Over
- * selected text that cannot be edited: Copy only. Anywhere else: nothing, so no
- * menu opens. Over selected text the page says may be asked about (`askable`):
- * "Ask about this" and "Explain this simpler" too, above Copy (and above Cut in
- * a field); choosing one tells the page, which asks about its own selection.
- *
- * What a caller may rely on: entries are fixed operations (roles, a word from
- * the spell checker, the misspelled word itself, one of the two ways to ask); nothing here carries a URL or
- * a command from the page, so there is no "Look up" or "Search". The app's own
- * menus (the sidebar's) cancel the browser's contextmenu event, and Chromium
- * then never reports it, so this menu does not appear over them.
+ * Callers may rely on: entries are fixed operations (roles, a spell-checker word, the misspelled word, one of the two
+ * ways to ask); nothing carries a URL or a command from the page. The app's own menus cancel the browser's
+ * contextmenu event, so this menu does not appear over them.
  */
 
 /** The parts of Electron's context-menu `params` this reads. */

@@ -1,26 +1,15 @@
 /**
- * The device folder's `settings.json`: the one module that reads and writes
- * the whole file. Two owners keep a key each in it (places.ts the record's
- * place under `record`, the models' store its `models`), and each changes it
- * only through `changeSettings`, so neither writes back a copy it read before
- * the other's change landed.
+ * The device folder's `settings.json`: the one module that reads and writes the whole file. Two owners keep a key each
+ * in it (places.ts, the models' store), and each changes it only through `changeSettings`, so neither writes back a
+ * copy it read before the other's change landed.
  *
- * Hides: the file's name and shape (`format: 1` and an object of keys), the
- * atomic write of the whole file, and the one queue of changes per file in
- * this process, found by the file's absolute path, so two callers that each
- * name the device folder share it.
+ * Hides: the file's name and shape, the atomic write of the whole file, and the one queue of changes per file in this
+ * process (found by absolute path).
  *
- * What a caller may rely on:
- * - `readSettings` gives the object (`{}` if the file is missing) or "damaged"
- *   (it does not parse, or is not an object); a file that cannot be read for
- *   another reason rejects with its code and no path ("EACCES: settings.json
- *   cannot be read"), since the failure may cross the bridge.
- * - `changeSettings` reads the file once every change asked before it has
- *   landed, applies `change`, and writes the result whole. A damaged file is
- *   left alone and it resolves false; a change that returns the object it was
- *   given writes nothing.
- * - Another process writing the file is not guarded against: a second Jukpo
- *   does not start (main.ts holds the single-instance lock).
+ * Callers may rely on: `readSettings` gives the object or "damaged", and rejects with a code and no path if the file
+ * cannot be read (the failure may cross the bridge); `changeSettings` applies `change` to the file as it is once
+ * earlier changes landed, leaves a damaged file alone (false), and writes nothing for a change that returns what it was
+ * given. Another process writing the file is not guarded against: main.ts holds the single-instance lock.
  */
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";

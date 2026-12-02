@@ -1,26 +1,11 @@
 /**
- * The question on screen: putting one to the learner, reading it back from the
- * step that holds it, and changing it while it is still the one shown.
+ * The question on screen: putting one to the learner, reading it back from the step that holds it, and changing it
+ * while it is still the one shown.
  *
- * Hides: that a question is laid out once for its showing (a tap's order); that
- * its tag, what an answer would count for, is worked out from the rules, the
- * record and the device's own reason for practice (the sitting's, a lesson
- * check's, a note or the lesson's cards on screen, "try again"), in one place
- * for both the tag shown and the claim written (`deviceReason`); that a typed
- * question's unsent words are kept on the device and read back after the writes
- * still under way; that an Ask sits in the step it belongs to (a card, Explain
- * it, a recall, practice, a run) or in a past question looked at again, and is
- * changed through a turn's ticket (turns.ts), never after the screen moved on.
- *
- * What a caller may rely on:
- * - `asking` always gives a blank Ask in the "asking" stage, with its draft;
- * - `setAsk(t, …)` changes the question only while `t` is still its showing;
- * - `askOf` is the question the page shows now: the one looked at, while a past
- *   step is, else the step's;
- * - the device's drafts are written and cleared one after another (`later`,
- *   `clearDraft`), so an older text cannot land after a newer one or after the
- *   clear that an answer made;
- * - a tag that cannot be worked out leaves the question's tag as it was.
+ * A question's tag (what an answer would count for) is worked out in one place for both the tag shown and the claim
+ * written (`deviceReason`). Device drafts are written and cleared one after another, so an older text cannot land
+ * after a newer one or after the clear an answer made. `setAsk` changes the question only through a live ticket
+ * (turns.ts), and a tag that cannot be worked out leaves the old one.
  */
 import { claim, markPointsOf, unmarked, type AnswerOptions } from "./answers";
 import { clearDraft, readDraft, writeDraft } from "../grading";
@@ -78,10 +63,7 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   let showings = 0;
   const later = (job: () => Promise<void>): Promise<void> => (drafts = drafts.then(job));
 
-  /**
-   * Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim
-   * written.
-   */
+  /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and the claim. */
   const deviceReason = (
     space: SpaceId,
     idea: IdeaId,
@@ -136,16 +118,13 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
       };
     if (isFill(question))
       return { ...UNANSWERED, shown: ++showings, form: "fill", question, tag, stage: "asking", fill: null };
-    // Asked again: the unsent words of the step's own question are not these. Otherwise, after the drafts still being
-    // written: a learner who leaves as they type and comes straight back finds every word.
+    // Asked again: the step's own unsent words are not these. Otherwise a learner who leaves mid-typing finds every
+    // word, since the draft is read after the writes still under way.
     const draft = again ? "" : await drafts.then(() => readDraft(deps.device, idea, question.id));
     return { ...UNANSWERED, shown: ++showings, form: "typed", question, tag, draft, markPoints: [], stage: "asking" };
   };
 
-  /**
-   * The typed answer this device sent in practice and the learner left unmarked (no model could read it): marking goes
-   * on where it stopped.
-   */
+  /** The typed answer this device sent in practice and the learner left unmarked: marking goes on where it stopped. */
   const unmarkedAsk = (view: IdeaView, device: string): Ask | null => {
     const u = unmarked(view, device);
     if (!u) return null;

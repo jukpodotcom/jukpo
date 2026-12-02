@@ -1,48 +1,19 @@
 /**
- * The workspace/ folder owns the one store the window draws (this module, which
- * wires the rest) and the objects the window calls on it: moving the window and
- * the sessions a page is (navigation), what each page and the search read
- * (pages), the notes panel, notebooks and exports (notes), renaming and
- * restyling a Space and keeping its bridges (space-edits), the Archive and its
- * Undo (archive), and the sidebar (sidebar). Behind them: the published
- * snapshot (state), the record's reading the window shows and reading it again
- * (listing), the device files the window remembers (device-writes), a tutor's
- * reply counted as read while on screen (tutor-reads), the route and where it
- * goes when its Space is gone (route), where the learner was in each Space this
- * session (places), and where the window finds itself again at launch (reopen).
- * The window always starts on Home.
- *
- * The workspace: what the window shows and every change the learner can make
- * to it, as one store the UI subscribes to. The core is the source of truth;
- * the UI keeps no copy of it.
- *
- * How state flows: a person does something in the window; the UI calls one
- * intent on the object that owns it (`navigation.go`, `sidebar.drop`,
- * `archive.undo`…); the intent changes the record or the device folder through
- * the port; the workspace replaces its snapshot with a new object and tells its
- * subscribers; the UI reads `snapshot()` (React: `useSyncExternalStore`) and
- * draws it. There is no second place state lives, so a screen cannot disagree
- * with the record.
+ * The one store the window draws, and the objects the window calls on it. The core is the source of truth and the UI
+ * keeps no copy: the UI calls an intent on the object that owns it, the intent changes the record or the device folder
+ * through the port, the workspace publishes a new snapshot, and the UI draws it, so a screen cannot disagree with the
+ * record. The window always starts on Home.
  *
  * Hides how its parts are wired, and:
- * - that the record may not open (a folder chosen for it is missing): the
- *   sidebar and Settings still work, so the learner can choose another folder;
- * - what follows from each reading of the record shown (listing.ts), one verb
- *   to each owner: what this device keeps for the Spaces the record says may be
- *   forgotten (sidebar/folders, and the files of notes/notes-device,
- *   grading/draft and the record's kept-aside lines, forgotten once each by
- *   device/forget-once and never waited for before the list is shown), the
- *   drafts, page state and notebook of a Space gone (spaces, study/lessons,
- *   spaces/space-view, notes/notebooks), the lesson work a changed record may
- *   owe (study/lesson-work), and the sessions on a route sync moved;
- * - that a Space erased here takes what this device keeps for it at once, not
- *   at the read after: a crash between leaves nothing behind;
- * - what the window waits for before it closes: what was typed is saved, an
- *   archiving still undoable is written, and the device files are written.
+ * - that the record may not open (a chosen folder is missing): the sidebar and Settings still work;
+ * - what follows from each reading of the record: what this device keeps for forgettable Spaces is forgotten once and
+ *   never waited for, a gone Space's drafts, page state and notebook go, and lesson work and routes are brought up to
+ *   date;
+ * - that a Space erased here takes what this device keeps for it at once, so a crash between leaves nothing behind;
+ * - what the window waits for before it closes: typed text saved, an undoable archiving written, device files written.
  *
- * What a caller may rely on: no method throws; a failure is `snapshot().notice`
- * and the change is not shown as made. A selected Space that is deleted, or
- * that sync takes away, is replaced by Home (route.ts).
+ * No method throws: a failure is `snapshot().notice` and the change is not shown as made. A selected Space that is
+ * deleted, or that sync takes away, is replaced by Home.
  */
 import { createDrafting } from "../drafting";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
@@ -89,20 +60,14 @@ export interface Workspace {
   start(): Promise<void>;
   refresh(): Promise<void>;
 
-  /**
-   * Going somewhere (a page, a search result, a due note's recall, Start) and what that opens and ends: see
-   * navigation.ts.
-   */
+  /** Going somewhere, and what that opens and ends: see navigation.ts. */
   readonly navigation: Navigation;
 
   /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
   readonly work: SpaceWorkApi;
   /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
   readonly lessons: Lessons;
-  /**
-   * Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without
-   * `accept`.
-   */
+  /** Offers of splits and merges: see splits.ts. Nothing is written without `accept`. */
   readonly splits: SplitsApi;
   /** The idea being studied, if an idea's page is open: see study.ts. */
   readonly study: Study;
@@ -114,10 +79,7 @@ export interface Workspace {
   readonly pages: Pages;
   /** The notes panel, each Space's notebook, exporting notes and the rule for a read to count: see notes.ts. */
   readonly notes: WindowNotes;
-  /**
-   * How each Space's page was left: folded areas and "Revisits only" (kept on this device), scroll, graph and camera
-   * (kept while the window lives).
-   */
+  /** How each Space's page was left: some kept on this device, some only while the window lives. */
   readonly spaceViews: SpaceViews;
   /** Renaming a Space, its icon and colour, and its bridges: see space-edits.ts. */
   readonly spaces: SpaceEdits;
@@ -132,9 +94,7 @@ export interface Workspace {
 
 const APPEARANCE = DEVICE_FILES.appearance;
 
-/**
- * `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens.
- */
+/** `models` is shared with Settings, so both see the same task settings. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   const win = createWindowState(
     {
@@ -164,7 +124,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     hidden: (id) => archiving.hidden(id),
     publish: (forgettable, change) => sidebar.forget(forgettable, change),
     swept(forgettable) {
-      // Unsaved notes are rescued, not forgotten (notebooks.ts: a Space erased here took them with it already).
+      // Unsaved notes are rescued, not forgotten.
       void notebooks.rescueStashes(forgettable);
       void forgetLeftovers(forgettable);
     },
@@ -178,17 +138,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     rules: () => rules,
     now: () => port.clock.now(),
     changed: () => listing.read(),
-    // A lesson cache that cannot be read starts empty: what it kept is only a guess at what to prepare.
+    // A cache that cannot be read starts empty: it is only a guess at what to prepare.
     memory: {
       read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null),
       write: (text) => port.device.writeText(DEVICE_FILES.lessons, text),
     },
   });
-  // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area
-  // written, a split.
   const lessonWork = createLessonWork(lessons);
-  // What this device keeps for an erased Space, each owner's files, forgotten once each per session; a failure is said
-  // once.
   const forgetLeftovers = forgetOnce(
     (gone) => {
       const record = listing.record();
@@ -217,7 +173,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     utcOffset: (at) => port.clock.utcOffset(at),
     changed: () => listing.read(),
     regenerate: (space, ideas) => lessonWork.ideasChanged(space, ideas),
-    // A Space split may put its new Spaces in a folder named for the old one.
     folder: (name, spaces) => sidebar.gather(name, spaces),
   });
   const spaceWork = createSpaceWork({
@@ -230,10 +185,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     areaWritten: (space, area) => lessonWork.areaWritten(space, area),
     shown: () => spaceIn(win.snapshot().route),
   });
-  // The model's reading of an answer is an event like any other: the screens read the record again when a batch is
-  // over.
+  // The model's reading of an answer is an event like any other: read the record again when a batch is over.
   grader.subscribe(() => {
-    // A read that fails leaves the screens as they were; the next change reads again.
+    // A failed read leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void listing.read().catch(() => undefined);
   });
   const tutor = createTutor(
@@ -325,8 +279,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     work: spaceWork,
     study,
     sittings,
-    // The lesson work learns which Space is now on screen, and which was, and a tutor's reply off screen stops being
-    // read.
     moved(from) {
       lessonWork.opened(spaceIn(win.snapshot().route), spaceIn(from));
       tutorReads.check();
@@ -342,21 +294,16 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   let starting: Promise<void> | null = null;
 
-  /** The rest of the snapshot for these parts: the Spaces sorted, the rows drawn, the Archive listed. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Pick<Snapshot, "spaces" | "rows" | "archive"> {
     const spaces = orderSpaces(archiving.shown(entries, parts.pendingArchive), parts.sidebar.sort);
     return { spaces, rows: rows(spaces, parts.sidebar), archive: archivedOf(entries, port.clock.now()) };
   }
 
-  /** What a reading shown changed, told to those who keep something per Space or per route. */
   function follow({ gone, live, changed, from, recovered }: Shown): void {
-    // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and
-    // its notebook.
     for (const id of gone) forgetDrafts(id);
     spaceViews.keepSpaces([...live]);
     notebooks.keepSpaces(live);
-    // The record changed (by sync, or here): the Space that was on screen may owe lesson work (a report from another
-    // device, say).
+    // The Space on screen may owe lesson work after a change from sync (a report from another device, say).
     if (changed) {
       const on = spaceIn(from);
       if (on) lessonWork.recordChanged(on);
@@ -366,25 +313,22 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   /**
-   * What this device keeps for Spaces erased here (their folder entries, kept-aside lines, unsaved notes, unsent
-   * answers), given only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per
-   * Space.
+   * Forgets what this device keeps for Spaces erased here, given only Spaces the record says may be forgotten. Never
+   * rejects: a failure is a notice, once per Space.
    */
   function forgetErased(gone: ReadonlySet<SpaceId>): Promise<void> {
     sidebar.forget(gone);
     return forgetLeftovers(gone);
   }
 
-  /** A Space that is going, or gone: the drafts under way in it end, so nothing they were doing is written to it. */
+  /** Ends the drafts under way in a Space that is going or gone, so nothing they do is written to it. */
   function forgetDrafts(id: SpaceId): void {
     spaceWork.forgetSpace(id);
     lessons.forgetSpace(id);
   }
 
-  /** Starts once: a second call (a remounted window) waits for the first. */
   async function begin(): Promise<void> {
-    // A sidebar, appearance or rules file that cannot be read is the default: nothing the learner wrote is lost by
-    // showing it.
+    // A device file that cannot be read is the default: nothing the learner wrote is lost by showing it.
     const stored = parseSidebar(await port.device.readText(DEVICE_FILES.sidebar).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
     // The rules come first: the device's reads are kept for the window they name.
@@ -397,7 +341,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       notesWidth: notesDevice.get().panelWidth,
       notesPageHint: !notesDevice.get().pageHintDismissed,
     });
-    // Reading it is optional: a shell that cannot say changes nothing.
     const moveNotice = await port.shell.storage().then(
       (s) => s.notice,
       () => null,
@@ -407,7 +350,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     try {
       const record = await listing.open();
       win.set({ readOnly: record.readOnly });
-      // Typed answers an earlier run left waiting for the model's reading.
       void grader.flush();
       await listing.read();
     } catch (e) {
@@ -415,8 +357,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     }
   }
 
-  // The window asks before it goes: what was typed (notes, and the words beside highlights) is saved first, and a
-  // delete still undoable is written.
   port.window.beforeClose(async () => {
     await Promise.all([notebooks.flush(), study.highlights.saveMargins(), archiving.archive.commit()]);
     await writes.settled();
@@ -435,7 +375,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       tutorReads.beat();
       try {
         await listing.read(false);
-        // Notes are files another device may have changed: the record's change token does not cover them.
+        // The record's change token does not cover notes, which another device may have changed.
         await notebooks.refresh();
       } catch (e) {
         win.fail(e);

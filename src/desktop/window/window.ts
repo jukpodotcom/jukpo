@@ -1,21 +1,12 @@
 /**
- * The window/ folder is the window: this module makes it and wires to it what it
- * does once made: its remembered size and place (window-state), the buttons of a
- * frameless window (window-controls), saving before it closes (closing) and its
- * right-click menu (context-menu), with its entries for asking about the selection when the page says it may be.
+ * The window: this module makes it and wires to it what it does once made: its remembered size and place
+ * (window-state), the frameless buttons (window-controls), saving before it closes (closing) and its right-click menu
+ * (context-menu).
  *
- * Hides: how the window is made (locked down: context isolation, no Node, the
- * sandbox), that it opens as it was left within the screens there are now (and is
- * given a place only on a platform that lets an app place windows), that it never
- * flashes at its normal size before being maximised, and the window's own sections
- * of the bridge: the close hand-over, the five button operations and the menu's one,
- * answered (through the bridge's server) only for this window's own top frame and
- * removed when it is gone.
- *
- * What a caller gives: everything decided elsewhere. main.ts, the composition
- * root, says which page to load and where the preload and icon are, the server that
- * answers the bridge (which knows who counts as the app's own page), and whether a
- * quit is under way.
+ * Hides: how the window is made (locked down: context isolation, no Node, the sandbox), and the window's own sections
+ * of the bridge (close hand-over, button operations, the menu's one), answered only for this window's own top frame and
+ * removed when it is gone. Everything else, such as the page to load and who counts as the app's own page, is given by
+ * main.ts.
  */
 import { app, BrowserWindow, Menu, screen } from "electron";
 import { ABOUT_SELECTION } from "../../core/tutor";
@@ -61,8 +52,7 @@ export async function openWindow({
   const placeable = canPlaceWindows(process.platform, process.env, app.commandLine.getSwitchValue("ozone-platform"));
   const start = startFrom(await memory.readText(WINDOW_FILE).catch(() => null), screens, placeable);
   const win = new BrowserWindow({
-    // "Jukpo's own" (Linux only, chosen in Settings): no system frame; the app's top bar is the drag region and draws
-    // the buttons.
+    // "Jukpo's own" (Linux only): no system frame; the app's top bar is the drag region and draws the buttons.
     ...(frame === "own" ? { frame: false } : {}),
     title: "Jukpo",
     width: start.width,
@@ -125,7 +115,7 @@ export async function openWindow({
   const own = win.webContents;
   const unhear = server.heard(CLOSE_DONE, () => closing.done(), own);
   win.setMenuBarVisibility(false);
-  // The buttons of a window with no system frame: five fixed operations, from this window's own top frame only.
+  // The buttons of a window with no system frame: fixed operations, from this window's own top frame only.
   const unserveWindow = server.serve("window", { calls: createWindowControls(win, frame) }, own);
   // Whether the page's selection may be asked about, which the right-click menu reads: one boolean, from the same frame
   // only.
@@ -139,7 +129,7 @@ export async function openWindow({
     unserveWindow();
     unserveMenu();
   });
-  // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
+  // Electron draws no right-click menu of its own; this is the one it gets.
   win.webContents.on("context-menu", (_event, params) => {
     const entries = contextMenuFor(params, askable);
     if (entries.length === 0) return;

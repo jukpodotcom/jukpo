@@ -1,18 +1,10 @@
 /**
- * What a learner changed about a task on this device: the model it runs on
- * and its instructions. Pure: the text of the device folder's `tasks.json`.
+ * What a learner changed about a task on this device: the model it runs on and its instructions. Pure: the text of the
+ * device folder's `tasks.json`.
  *
- * Per device, not in the record, for the same reasons as the tiers: the
- * providers and models a task can be moved to are this computer's (another
- * device may have none of them), and a learner's own prompt is private
- * working text, not learning data; nothing in it should sync to another
- * device or reach anywhere but the provider that answers.
- *
- * Hides the file's format and its repair. What is read is checked entry by
- * entry, so a hand-edited, older or newer file keeps what is right and drops
- * the rest: an unknown task, a tier or provider that does not exist, a model
- * with no name, instructions that are blank, too long or not plain text.
- * Reading never fails.
+ * Per device, not in the record: the models a task can move to are this computer's, and a learner's own prompt is
+ * private working text that must reach nowhere but the provider that answers. Hides the file's format and its repair:
+ * each entry is checked, so a hand-edited or older file keeps what is right and drops the rest. Reading never fails.
  */
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type Tier } from "../port";
 import type { TaskId, TaskTable } from "./tasks";

@@ -1,14 +1,7 @@
 /**
- * A simulator of several devices sharing one record by a sync tool, for tests.
- *
- * Each device has its own copy of the record's folder, its own device folder,
- * and its own clock (skewable, steppable, able to jump back or a year ahead).
- * Nothing moves between copies until `deliver` says so, and a delivery can be
- * whole files or a prefix of them (a torn last line included), in any order,
- * late or twice, as a sync tool's can; notes that differ on arrival leave a
- * conflict copy beside them, as such tools do. `syncAll` is full delivery.
- *
- * Not used by the app.
+ * Test support, not used by the app: several devices sharing one record by a sync tool. Each has its own copy of the
+ * record, device folder and clock. Nothing moves between copies until `deliver` says so, and a delivery can be whole
+ * files or a prefix (a torn last line included), in any order, late or twice, as a sync tool's can.
  */
 import { FakeDeviceFiles, FakeRecordFiles, fakePort, type FakePort } from "./fake-port";
 import { parseLine, type Parsed } from "../record/events";
@@ -21,7 +14,6 @@ export class SimDevice {
   readonly record: FakeRecordFiles;
   readonly device: FakeDeviceFiles;
   readonly port: FakePort;
-  /** Added to the true time to give this device's clock. */
   skew = 0;
   private opened: Promise<LearningRecord> | null = null;
   private conflicts = 0;
@@ -40,23 +32,20 @@ export class SimDevice {
     Object.defineProperty(this.port.time, "now", { get: () => sim.time + this.skew });
   }
 
-  /** The record as this device has opened it (once; the same object after). */
   open(): Promise<LearningRecord> {
     return (this.opened ??= openRecord(this.port));
   }
-  /** Closes and reopens, as an app restart does: a fresh read of everything. */
   restart(): Promise<LearningRecord> {
     this.opened = null;
     return this.open();
   }
 
-  /** A sync tool bringing `path` from `from` into this copy: whole, or the first `prefix` (0 to 1) of a log. */
+  /** Whole, or the first `prefix` (0 to 1) of a log. */
   receive(from: SimDevice, path: string, prefix = 1) {
     const theirs = from.record.text(path);
     if (theirs === null) return;
     const mine = this.record.text(path);
     if (path.includes("/log/") || path.startsWith("log/")) {
-      // A log only grows: a delivery never makes it shorter.
       const text = prefix >= 1 ? theirs : theirs.slice(0, Math.floor(theirs.length * prefix));
       if (mine === null || text.length > mine.length) this.record.put(path, text);
     } else if (mine === null) {
@@ -68,7 +57,6 @@ export class SimDevice {
 }
 
 export class Simulation {
-  /** The true time; a device's clock is this plus its skew. */
   time = START;
   readonly devices: SimDevice[];
   constructor(
@@ -82,18 +70,15 @@ export class Simulation {
     this.time += ms;
   }
 
-  /** Every path in every copy, for deliveries. */
   paths(): string[] {
     return [...new Set(this.devices.flatMap((d) => d.record.paths()))].sort();
   }
 
-  /** `from`'s copy of `path` (or of every path) reaches `to`. */
   deliver(from: SimDevice, to: SimDevice, path?: string, prefix = 1) {
     if (from === to) return;
     for (const p of path === undefined ? from.record.paths() : [path]) to.receive(from, p, prefix);
   }
 
-  /** Full delivery, every way, until nothing changes. */
   syncAll() {
     for (let round = 0; round < 3; round++)
       for (const a of this.devices) for (const b of this.devices) this.deliver(a, b);

@@ -1,17 +1,8 @@
 /**
- * The order the sidebar lists Spaces and folders in, and the sort menu that
- * chooses it. Responsible for one decision: what each sort means.
- *
- * Hides: how names compare (without case or accents, numbers by value, so
- * "Space 2" comes before "Space 10"), what a Space's "modified" time is (its
- * latest answer, else when it was made; no time is made up), and that a tie
- * keeps name order and a tie of names keeps the order given, so the result
- * never depends on how the sort is implemented.
- *
- * Folders are listed before Spaces at each level (`arrange` in folders.ts);
- * here they are only ordered among themselves: by name, Z to A under Name
- * (Z to A) and A to Z under every other sort, since the times are a Space's
- * and not a folder's.
+ * The order the sidebar lists Spaces and folders in, and the sort menu that chooses it. Hides how names compare
+ * (without case or accents, numbers by value), what a Space's "modified" time is (its latest answer, else when it was
+ * made), and that ties fall back to name order and then the order given, so the result never depends on the sort
+ * algorithm. Folders are ordered only among themselves, by name, since the times are a Space's.
  */
 
 /** The choices, in the order the menu lists them. */
