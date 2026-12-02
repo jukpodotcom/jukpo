@@ -1,20 +1,10 @@
 /**
- * The lesson's wrap-up: which key points get one quick question after the
- * whole-idea question. Pure. study.ts asks the authored whole-idea question,
- * then at Next asks `recallPoints` which points to put a question to and
- * `recallQuestion` which question; the same rule holds on the idea page and in
- * a sitting, which drives the same session (learning/sitting.ts has no recall
- * round of its own).
+ * The lesson's wrap-up: which key points get one quick question after the whole-idea question. Pure: the same arguments
+ * give the same answer, and nothing here reads the record or the clock.
  *
- * Hides: that the whole-idea answer stands in for a recall round, so only a
- * point it got Partly or Not yet, or left out, is asked about again; that
- * nothing is asked while its marks are still to come (the learner never waits:
- * a miss the late grade shows is the visit's to re-teach and re-ask); and that
- * the next question is in another form: never a card's check or the whole-idea
- * question itself, a tap or a fill before a typed one.
- *
- * What a caller may rely on: the same arguments give the same answer; nothing
- * here reads the record or the clock.
+ * The whole-idea answer stands in for a recall round, so only a point it got Partly or Not yet, or left out, is asked
+ * again. Nothing is asked while marks are still to come, so the learner never waits; a miss the late grade shows is the
+ * visit's to re-teach.
  */
 import type { KeyPointId, QuestionId } from "../ids";
 import { nextQuestion } from "../learning/bank";

@@ -1,34 +1,16 @@
 /**
- * The content/ folder owns model-written text: what the app can show of it and
- * how a reply is repaired to fit (rich), how badly set-out steps and paragraphs
- * are set right (steps), and how generated content is kept on disk (this
- * module).
+ * Generated lessons and overviews, kept as Markdown files named by the hash of their bytes and written once. A change
+ * is a new file and a new event naming it, so two devices writing the same content write the same bytes to the same
+ * name and a sync has nothing to merge.
  *
- * Generated content: lessons and overviews, Markdown files named by the hash
- * of their bytes and written once. A change is a new file and a new event
- * naming it; an old file is never touched, so two devices writing the same
- * content write the same bytes to the same name, and a sync never has
- * anything to merge.
- *
- * Hides: the file names, the card markers inside a lesson, the hash check, and
- * what to do with a file that is not what its name says. What a caller may rely on:
- * - `writeContent` puts the bytes under their hash, once, and returns only
- *   once they are there; if the name is already taken by the same bytes that
- *   is success, and if it is taken by other bytes (a damaged file) the damaged
- *   one is copied to the device's `damaged/` and replaced by the right bytes
- *   (the expectation is exactly the damaged file, so a file that arrived since
- *   is never overwritten). This replacement is the one rewrite of a record
- *   file besides a note's (record.ts). A write that cannot be made throws, so
- *   no event names it;
- * - `readContent` looks in every folder of the Space's replay set, and a file
- *   whose bytes do not match its name is copied to `damaged/` and read as absent,
- *   so the caller regenerates it;
- * - a lesson's cards are marked by comment lines, invisible in Obsidian:
- *   `<!-- jukpo:opener problem -->` then the opener's text, then
- *   `<!-- jukpo:card c_… -->` before each card's text;
- * - `parseLesson` gives the opener and cards with one-sentence paragraphs
- *   joined (`grouped`), so a lesson kept before lessons were written in
- *   paragraphs reads as prose too; the file itself is never changed.
+ * What callers may rely on:
+ * - `writeContent` returns only once the bytes are under their hash; a damaged file in the way is copied to the
+ *   device's `damaged/` and replaced (the one rewrite of a record file besides a note's), and a write that cannot be
+ *   made throws, so no event names it.
+ * - `readContent` looks in every folder of the Space's replay set, and a file whose bytes do not match its name is set
+ *   aside and read as absent, so the caller regenerates it.
+ * - A lesson's cards are marked by comment lines (invisible in Obsidian); `parseLesson` joins one-sentence paragraphs
+ *   (`grouped`) without changing the file.
  */
 import { hashText, type Hash } from "../record/sha256";
 import { RecordError } from "../record/context";
@@ -39,10 +21,7 @@ import { DAMAGED } from "../device/device-files";
 import type { IdeaId } from "../ids";
 import { isOpener, type Opener } from "../types";
 
-/**
- * Whether a line reads as one of the lesson file's own markers: judged the way `parseLesson` reads a line, after
- * `trim()` (which also drops no-break spaces, byte order marks, em spaces and the like).
- */
+/** Whether a line is one of the lesson file's own markers, judged the way `parseLesson` reads it (after `trim()`). */
 export const isMarkerLine = (line: string): boolean => /^<!--\s*jukpo:/i.test(line.trim());
 
 export function lessonMarkdown(lesson: {
@@ -54,10 +33,7 @@ export function lessonMarkdown(lesson: {
   return `${parts.join("\n")}\n`;
 }
 
-/**
- * The opener and the card texts of a lesson's Markdown; null if it is not in the shape `lessonMarkdown` makes (a file
- * someone else wrote).
- */
+/** The opener and card texts of a lesson's Markdown; null if it is not in the shape `lessonMarkdown` makes. */
 export function parseLesson(
   markdown: string,
 ): { opener: { kind: Opener; text: string }; cards: { card: CardId; text: string }[] } | null {
@@ -79,19 +55,15 @@ export function parseLesson(
   return { opener: { kind, text: grouped(first.lines.join("\n").trim()) }, cards };
 }
 
-/**
- * Copies a file that is not what its name says to the device's `damaged/`, once per name: reading it again does not set
- * another aside.
- */
+/** Copies a file that is not what its name says to the device's `damaged/`, once per name. */
 async function setAside(port: Port, file: Hash, bytes: string): Promise<void> {
   const path = DAMAGED.content(file);
   if ((await port.device.stat(path)) === null) await port.device.writeText(path, bytes);
 }
 
 /**
- * Writes `text` under its hash in `folder` (a Space's `lessons/<idea>` or `overview`) and returns the hash, only once
- * those bytes are there: written now, or found. A file that went, or changed, between two steps is judged again, twice
- * more at most; then the write throws `RecordError("stale")`, so no event ever names bytes that are not on disk.
+ * Writes `text` under its hash in `folder` and returns the hash only once those bytes are on disk, so no event names
+ * missing bytes. Throws `RecordError("stale")` if another file keeps taking the name.
  */
 export async function writeContent(port: Port, folder: string, text: string): Promise<Hash> {
   const file = hashText(text);

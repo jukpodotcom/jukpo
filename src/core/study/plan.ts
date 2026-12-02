@@ -1,33 +1,10 @@
 /**
- * The plan of a walk through an idea: which steps it has, which are done, which one the learner is at and which lie
- * ahead, and which of them can be looked at again, for the rail beside the step. Also what a look at a past step shows.
- * Pure and synchronous: study.ts tells it each step put on screen (`note`) and asks for the plan (`planOf`), the step a
- * press on the rail shows (`lookAt`) and where Alt+↑/↓ goes (`along`).
+ * The plan of a walk through an idea for the rail beside the step: which steps it has, which are done, which one the
+ * learner is at, which lie ahead, and which can be looked at again. Pure; study.ts tells it each step put on screen.
  *
- * A walk is what the learner set out on from the idea's head (or a sitting gave): the lesson (its warm-up when its
- * opener asks for something, one step per card, its wrap-up: Explain it, the quick questions on what it missed, the
- * lesson's end), a practice round (the questions asked so far, the one on screen, then "…", since a round has no length
- * and no end; the lesson offered after misses in a row has no dot), or a run of "I already know this" (its questions,
- * whose number is known). The groups always come in one order: Warm-up · Lesson · Questions · Wrap-up, each only where
- * the walk has it. Back at the head, the walk is over and the trail starts again.
- *
- * Hides: what the trail keeps (how far into the cards the learner got, each question as it was last on screen), how a
- * step's place is read off the step on screen, a card's name (its heading, else its first words), a question's (the
- * kind of question in the learner's words, as History says it) and the dots' keys.
- *
- * What a caller may rely on:
- * - a dot says done, here or ahead, never right or wrong;
- * - a done step can be looked at again when what it showed is still to hand (a card's words, a question's answer);
- *   a step ahead cannot, except a card of the lesson that is already written;
- * - exactly one dot is `here` while the walk is on a step (none at a run's end, nor at the lesson offered in a round),
- *   and
- *   at most one is `shown`: the one looked at, else the one here;
- * - there is no total that is not real: the questions of a round end in "…" (`more`), as do the cards of a lesson
- *   still being written;
- * - nothing here reads the record or the clock, writes, or waits;
- * - `placeOf` says where the learner is for the head's one line during a walk, as facts (a group, a number, whether the
- *   answer on screen is in), never as words: the page maps it to words and decides nothing. It covers what the plan
- *   has no dot for (an answer given to Explain it or a typed question, the reading step, the lesson's end).
+ * A dot says done, here or ahead, never right or wrong. A done step can be looked at again when what it showed is
+ * still to hand; a step ahead cannot, except a written card. A round's questions and a lesson still being written end
+ * in "…" (`more`), so no total is shown that is not real. `placeOf` gives the head's line as facts, never words.
  */
 import type { CardId, QuestionId } from "../ids";
 import { ASKED_WORDS, type AskedWord } from "../record/history";
@@ -118,10 +95,7 @@ function askedOf(ask: Ask, walk: WalkKind): AskedWord {
   return (ask.counted ?? ask.tag).counts ? ASKED_WORDS.recall : ASKED_WORDS.practice;
 }
 
-/**
- * Where the step on screen is in its walk, as a dot's key; null where no dot is (the lesson offered after misses in a
- * row, a run's end).
- */
+/** Where the step on screen is, as a dot's key; null where no dot is (the lesson offered after misses, a run's end). */
 function hereOf(step: Step): string | null {
   switch (step.kind) {
     case "opener":
@@ -269,8 +243,8 @@ export function placeOf(step: Step): Place | null {
 }
 
 /**
- * The past step a press on `key` shows; null when it cannot be shown (the step here, a step ahead, a question not
- * answered).
+ * The past step a press on `key` shows; null when it cannot be shown (the step here, one ahead, an unanswered
+ * question).
  */
 export function lookAt(trail: Trail, key: string, lesson: LessonShape | null): Look | null {
   if (key === WARM) return lesson?.opener ? { kind: "opener", key, opener: lesson.opener } : null;
@@ -297,10 +271,7 @@ export function lookAt(trail: Trail, key: string, lesson: LessonShape | null): L
     : null;
 }
 
-/**
- * The step Alt+↑ (-1) or Alt+↓ (1) shows from the one on screen: the next that can be shown that way, or the one here;
- * null at the end.
- */
+/** The step Alt+↑ (-1) or Alt+↓ (1) shows from the one on screen: the next that can be shown, or null at the end. */
 export function along(plan: Plan, dir: -1 | 1): string | null {
   const dots = plan.groups.flatMap((g) => g.dots).filter((d) => d.visitable || d.shown || d.state === "here");
   const at = dots.findIndex((d) => d.shown);
