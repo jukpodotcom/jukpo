@@ -285,20 +285,20 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   const invalid = (why: string) => new Fault("INVALID", why);
 
   return {
-    async providers(check) {
-      if (check === true) {
-        // A check already under way is joined, not repeated; one switched on since it began is asked by another round.
-        for (;;) {
-          checking ??= (async () => {
-            const settings = await store.settings();
-            await Promise.all(PROVIDER_IDS.filter((id) => settings.enabled[id]).map(askOne));
-          })().finally(() => {
-            checking = null;
-          });
-          await checking;
+    providers: listing,
+
+    async checkProviders() {
+      // A check already under way is joined, not repeated; one switched on since it began is asked by another round.
+      for (;;) {
+        checking ??= (async () => {
           const settings = await store.settings();
-          if (PROVIDER_IDS.every((id) => !settings.enabled[id] || found.has(id))) break;
-        }
+          await Promise.all(PROVIDER_IDS.filter((id) => settings.enabled[id]).map(askOne));
+        })().finally(() => {
+          checking = null;
+        });
+        await checking;
+        const settings = await store.settings();
+        if (PROVIDER_IDS.every((id) => !settings.enabled[id] || found.has(id))) break;
       }
       return listing();
     },

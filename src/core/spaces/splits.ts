@@ -200,8 +200,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
             let linksLost = false;
             for (const [i, id] of ids.entries()) {
               const before = ids[i - 1];
-              if (before !== undefined)
-                await handle.outline.setBuildsOn(id, before).catch(() => void (linksLost = true));
+              if (before !== undefined) await handle.outline.buildOn(id, before).catch(() => void (linksLost = true));
             }
             deps.regenerate?.(space, ids);
             return linksLost ? LINKS_LOST : null;

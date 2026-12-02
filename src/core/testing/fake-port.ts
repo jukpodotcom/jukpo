@@ -220,6 +220,9 @@ export class FakeModels implements ModelsPort {
   async providers() {
     return this.statuses;
   }
+  async checkProviders() {
+    return this.statuses;
+  }
   async setProvider(id: string, patch: ProviderPatch) {
     this.patches.push({ id, patch });
   }

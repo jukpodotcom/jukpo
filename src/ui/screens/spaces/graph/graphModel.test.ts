@@ -20,7 +20,7 @@ async function world() {
   });
   const b = await space.outline.addIdea(light, { title: "ATP synthase", kind: "concept" });
   const c = await space.outline.addIdea(calvin, { title: "Carbon fixation", kind: "concept" });
-  await space.outline.setBuildsOn(b, a);
+  await space.outline.buildOn(b, a);
   const bridge = (n: number, idea: string, state: SpaceBridge["state"]): SpaceBridge => ({
     id: `b_00000000000${n}` as never,
     sentence: "s",

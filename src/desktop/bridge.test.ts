@@ -70,6 +70,7 @@ it(
       "device:stat",
       "device:writeText",
       "menu:askable",
+      "models:checkProviders",
       "models:complete",
       "models:providers",
       "models:setProvider",
@@ -118,10 +119,9 @@ describe("the models port's arguments", () => {
 
   it("take fixed shapes and nothing a renderer could use to name a command, a path or a URL to open", () => {
     expect(() => checkArgs("models:providers", [])).not.toThrow();
-    expect(() => checkArgs("models:providers", [true])).not.toThrow();
-    expect(() => checkArgs("models:providers", [undefined])).not.toThrow();
-    expect(() => checkArgs("models:providers", ["yes"])).toThrow(/boolean/);
-    expect(() => checkArgs("models:providers", [true, true])).toThrow(TypeError);
+    expect(() => checkArgs("models:providers", [true])).toThrow(TypeError);
+    expect(() => checkArgs("models:checkProviders", [])).not.toThrow();
+    expect(() => checkArgs("models:checkProviders", ["yes"])).toThrow(TypeError);
     expect(() => checkArgs("models:tiers", [])).not.toThrow();
     expect(() => checkArgs("models:signIn", ["claude"])).not.toThrow();
     expect(() => checkArgs("models:signIn", ["/usr/bin/claude"])).toThrow(/provider/);
