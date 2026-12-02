@@ -57,7 +57,7 @@ async function world(specs: Spec[]) {
       areas.set(spec.area ?? "A", await space.outline.addArea({ title: spec.area ?? "A" }));
     const idea = await space.outline.addIdea(areas.get(spec.area ?? "A")!, { title: spec.title, kind: "concept" });
     byTitle.set(spec.title, idea);
-    for (const on of spec.buildsOn ?? []) await space.outline.setBuildsOn(idea, byTitle.get(on)!);
+    for (const on of spec.buildsOn ?? []) await space.outline.buildOn(idea, byTitle.get(on)!);
     const points: KeyPointId[] = [];
     for (let i = 0; i < (spec.points ?? 1); i++)
       points.push(await space.outline.addKeyPoint(idea, `${spec.title} point ${i + 1}`));

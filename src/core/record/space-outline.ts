@@ -97,7 +97,9 @@ export interface SpaceOutline {
   addMustHave(keyPoint: KeyPointId, text: string): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }): Promise<WrongId>;
   addChecklistItem(idea: IdeaId, text: string): Promise<ChecklistId>;
-  setBuildsOn(idea: IdeaId, on: IdeaId, value?: boolean): Promise<void>;
+  /** Records that `idea` builds on `on`; `stopBuildingOn` takes that back. */
+  buildOn(idea: IdeaId, on: IdeaId): Promise<void>;
+  stopBuildingOn(idea: IdeaId, on: IdeaId): Promise<void>;
 
   moveArea(area: AreaId, at: Placement): Promise<void>;
   moveIdea(idea: IdeaId, area: AreaId, at?: Placement): Promise<void>;
@@ -561,7 +563,8 @@ export function openOutline(s: SpaceAccess): SpaceOutline {
           result: undefined,
         };
       }),
-    setBuildsOn: (idea, on, value = true) => emit([idea], () => [{ kind: "buildsOn.set", idea, on, value }]),
+    buildOn: (idea, on) => emit([idea], () => [{ kind: "buildsOn.set", idea, on, value: true }]),
+    stopBuildingOn: (idea, on) => emit([idea], () => [{ kind: "buildsOn.set", idea, on, value: false }]),
 
     addKeyPoint: (idea, text, { by = "learner", at } = {}) => {
       const keyPoint = mk("k");
