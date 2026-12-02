@@ -29,7 +29,10 @@ const generous = (w: World) =>
     });
   });
 
-/** The first read of the tiers is taken and then held: what the call is set up with is fixed, and the settings may change before it goes on. */
+/**
+ * The first read of the tiers is taken and then held: what the call is set up with is fixed, and the settings may
+ * change before it goes on.
+ */
 function holdTiers(w: World) {
   const underlying = w.port.models.tiers.bind(w.port.models);
   let release!: () => void;
@@ -97,21 +100,24 @@ describe("answered: an answer is graded at once, alone", () => {
     await grader(w).answered(w.space, a);
     expect(await gradesOf(w)).toEqual([1]);
   });
-  it("leaves the answer waiting when the model fails, and the next flush grades it with the others in a batch", async () => {
-    const w = await gradingWorld();
-    w.script(() => "garbage");
-    const g = grader(w);
-    const a = await w.answer("word word one", w.question, 1);
-    await g.answered(w.space, a);
-    expect(await gradesOf(w)).toEqual([0]);
-    expect(g.state().failed).toMatchObject({ code: "INVALID" });
-    const b = await w.answer("word word two", w.question, 2);
-    generous(w);
-    await g.flush(w.space);
-    expect(await gradesOf(w)).toEqual([1, 1]);
-    expect(b).toBeTruthy();
-    expect(JSON.parse(w.port.models.requests.at(-1)!.messages[0]!.content).answers).toHaveLength(2);
-  });
+  it(
+    "leaves the answer waiting when the model fails, and " + "the next flush grades it with the others in a batch",
+    async () => {
+      const w = await gradingWorld();
+      w.script(() => "garbage");
+      const g = grader(w);
+      const a = await w.answer("word word one", w.question, 1);
+      await g.answered(w.space, a);
+      expect(await gradesOf(w)).toEqual([0]);
+      expect(g.state().failed).toMatchObject({ code: "INVALID" });
+      const b = await w.answer("word word two", w.question, 2);
+      generous(w);
+      await g.flush(w.space);
+      expect(await gradesOf(w)).toEqual([1, 1]);
+      expect(b).toBeTruthy();
+      expect(JSON.parse(w.port.models.requests.at(-1)!.messages[0]!.content).answers).toHaveLength(2);
+    },
+  );
   it("with no model chosen writes nothing and says why", async () => {
     const w = await gradingWorld();
     await w.port.models.setTier("standard", null);
@@ -134,26 +140,30 @@ describe("answered: an answer is graded at once, alone", () => {
 });
 
 describe("the flush triggers (a sitting's close, leaving an idea, app start)", () => {
-  it("grades the learner's answers with Prepare ahead off: a flush (a sitting's close, leaving an idea) and an answer at once alike", async () => {
-    const w = await gradingWorld();
-    generous(w);
-    const g = grader(w);
-    await w.models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-    await w.answer("word word one", w.question, 1);
-    await g.flush(w.space);
-    expect(await gradesOf(w)).toEqual([1]);
-    const second = await w.answer("word word two", w.question, 2);
-    await g.answered(w.space, second);
-    expect(await gradesOf(w)).toEqual([1, 1]);
-    expect(w.port.models.requests).toHaveLength(2);
-    // Every grading call was asked for.
-    expect(
-      w.models.work.activity
-        .view()
-        .recent.filter((c) => c.task === "answer.grade")
-        .map((c) => c.asked),
-    ).toEqual([true, true]);
-  });
+  it(
+    "grades the learner's answers with Prepare ahead off: a flush (a sitting's close, leaving an idea) and an " +
+      "answer at once alike",
+    async () => {
+      const w = await gradingWorld();
+      generous(w);
+      const g = grader(w);
+      await w.models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
+      await w.answer("word word one", w.question, 1);
+      await g.flush(w.space);
+      expect(await gradesOf(w)).toEqual([1]);
+      const second = await w.answer("word word two", w.question, 2);
+      await g.answered(w.space, second);
+      expect(await gradesOf(w)).toEqual([1, 1]);
+      expect(w.port.models.requests).toHaveLength(2);
+      // Every grading call was asked for.
+      expect(
+        w.models.work.activity
+          .view()
+          .recent.filter((c) => c.task === "answer.grade")
+          .map((c) => c.asked),
+      ).toEqual([true, true]);
+    },
+  );
   it("a flush grades what is waiting, short of a full batch", async () => {
     const w = await gradingWorld();
     generous(w);
@@ -188,7 +198,10 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
   });
 });
 
-/** Holds the model's reply to the first call that shows it `words` until `release`; `reached` resolves when that call is made. */
+/**
+ * Holds the model's reply to the first call that shows it `words` until `release`; `reached` resolves when that call is
+ * made.
+ */
 function holdCallsWith(w: World, words: string) {
   const underlying = w.port.models.complete.bind(w.port.models);
   let release!: () => void;
@@ -248,21 +261,25 @@ describe("an answer and a flush at the same time", () => {
     expect(learnersAsked(w)).toEqual(["old old answer"]);
   });
 
-  it("Prepare ahead turned off while a flush's batch is with the model: the batch finishes and is written, and the answer waiting on it is not graded again", async () => {
-    const w = await gradingWorld();
-    generous(w);
-    const g = grader(w);
-    const attempt = await w.answer("old old answer", w.question, 1);
-    const hold = holdCallsWith(w, "old old answer");
-    const flush = g.flush();
-    await hold.reached;
-    const answered = g.answered(w.space, attempt);
-    await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
-    hold.release();
-    await Promise.all([flush, answered]);
-    expect(learnersAsked(w)).toEqual(["old old answer"]);
-    expect(await gradesOf(w)).toEqual([1]);
-  });
+  it(
+    "Prepare ahead turned off while a flush's batch is with the model: the batch finishes and is written, and the " +
+      "answer waiting on it is not graded again",
+    async () => {
+      const w = await gradingWorld();
+      generous(w);
+      const g = grader(w);
+      const attempt = await w.answer("old old answer", w.question, 1);
+      const hold = holdCallsWith(w, "old old answer");
+      const flush = g.flush();
+      await hold.reached;
+      const answered = g.answered(w.space, attempt);
+      await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
+      hold.release();
+      await Promise.all([flush, answered]);
+      expect(learnersAsked(w)).toEqual(["old old answer"]);
+      expect(await gradesOf(w)).toEqual([1]);
+    },
+  );
 
   it("a flush leaves alone the answer being graded at once", async () => {
     const w = await gradingWorld();
@@ -423,17 +440,21 @@ describe("what is written", () => {
     const second = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[1]!.evidence[0]!;
     expect(second.outcome).toMatchObject({ mark: "partly" });
   });
-  it("two answers to a question whose quotes do not hold retire it as flagged, whoever wrote the grades, once the record is read", async () => {
-    const w = await gradingWorld();
-    w.script(() => reply({ P1: { mark: "gotIt", quote: "invented" }, P2: { mark: "gotIt", quote: "invented" } }));
-    await w.answer("word word one", w.question, 1);
-    const g = grader(w, { ...DEFAULT_RULES, gradeBatch: 1 });
-    await g.flush(w.space);
-    expect((await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.map((q) => q.id)).toEqual([w.question]);
-    await w.answer("word word two", w.question, 2);
-    await g.flush(w.space);
-    expect((await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank).toEqual([]);
-  });
+  it(
+    "two answers to a question whose quotes do not hold retire it as flagged, whoever wrote the grades, once the " +
+      "record is read",
+    async () => {
+      const w = await gradingWorld();
+      w.script(() => reply({ P1: { mark: "gotIt", quote: "invented" }, P2: { mark: "gotIt", quote: "invented" } }));
+      await w.answer("word word one", w.question, 1);
+      const g = grader(w, { ...DEFAULT_RULES, gradeBatch: 1 });
+      await g.flush(w.space);
+      expect((await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.map((q) => q.id)).toEqual([w.question]);
+      await w.answer("word word two", w.question, 2);
+      await g.flush(w.space);
+      expect((await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank).toEqual([]);
+    },
+  );
   it("quotes that hold retire nothing", async () => {
     const w = await gradingWorld();
     generous(w);
@@ -444,7 +465,9 @@ describe("what is written", () => {
 });
 
 describe("an answer the model cannot grade", () => {
-  /** Refuses every reply for a batch that holds the answer "poison", as a model that mangles that answer's labels would. */
+  /**
+   * Refuses every reply for a batch that holds the answer "poison", as a model that mangles that answer's labels would.
+   */
   const poisoned = (w: World) =>
     w.script((_t, user) => {
       const answers = (
@@ -469,19 +492,22 @@ describe("an answer the model cannot grade", () => {
     expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
     expect(g.state().failed).toMatchObject({ code: "INVALID" });
   });
-  it("is asked about again by the next flush, in the same run: nothing is set aside for longer than one flush", async () => {
-    const w = await gradingWorld();
-    let mangled = true;
-    w.script((_t, user) => (mangled ? "garbage" : generousReply(user)));
-    await w.answer("poison one", w.question, 1);
-    const g = grader(w);
-    await g.flush(w.space);
-    expect(await gradesOf(w)).toEqual([0]);
-    mangled = false;
-    await g.flush(w.space);
-    expect(await gradesOf(w)).toEqual([1]);
-    expect(g.state().failed).toBeNull();
-  });
+  it(
+    "is asked about again by the next flush, in the same " + "run: nothing is set aside for longer than one flush",
+    async () => {
+      const w = await gradingWorld();
+      let mangled = true;
+      w.script((_t, user) => (mangled ? "garbage" : generousReply(user)));
+      await w.answer("poison one", w.question, 1);
+      const g = grader(w);
+      await g.flush(w.space);
+      expect(await gradesOf(w)).toEqual([0]);
+      mangled = false;
+      await g.flush(w.space);
+      expect(await gradesOf(w)).toEqual([1]);
+      expect(g.state().failed).toBeNull();
+    },
+  );
   it("a flush asks about it once, however many answers wait beside it", async () => {
     const w = await gradingWorld();
     poisoned(w);
@@ -552,29 +578,34 @@ describe("a failure that is not about one answer", () => {
 });
 
 describe("the model recorded", () => {
-  it("is the one that answered, even if the learner moved the task to another model while the call was being set up", async () => {
-    const w = await gradingWorld();
-    generous(w);
-    await w.answer("word word one", w.question, 1);
-    // The settings change just after the first read of the tiers: whatever reads them again afterwards sees the new model.
-    const underlying = w.port.models.tiers.bind(w.port.models);
-    let first = true;
-    w.port.models.tiers = async () => {
-      const taken = await underlying();
-      if (first) {
-        first = false;
-        await w.port.models.setTier("standard", { provider: "claude", model: "opus" });
-      }
-      return taken;
-    };
-    const g = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES });
-    await g.flush(w.space);
-    const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find(
-      (x) => x.by.kind === "model",
-    )!;
-    const asked = w.port.models.requests.at(-1)!.model;
-    expect(grade.by).toMatchObject({ kind: "model", model: asked.model });
-  });
+  it(
+    "is the one that answered, even if the learner moved the " +
+      "task to another model while the call was being set up",
+    async () => {
+      const w = await gradingWorld();
+      generous(w);
+      await w.answer("word word one", w.question, 1);
+      // The settings change just after the first read of the tiers: whatever reads them again afterwards sees the new
+      // model.
+      const underlying = w.port.models.tiers.bind(w.port.models);
+      let first = true;
+      w.port.models.tiers = async () => {
+        const taken = await underlying();
+        if (first) {
+          first = false;
+          await w.port.models.setTier("standard", { provider: "claude", model: "opus" });
+        }
+        return taken;
+      };
+      const g = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES });
+      await g.flush(w.space);
+      const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find(
+        (x) => x.by.kind === "model",
+      )!;
+      const asked = w.port.models.requests.at(-1)!.model;
+      expect(grade.by).toMatchObject({ kind: "model", model: asked.model });
+    },
+  );
 });
 
 describe("a failure to save", () => {
@@ -689,7 +720,10 @@ function generousReply(user: string): string {
 }
 
 describe("a reason given with a pick", () => {
-  /** A choice that asks for a reason, answered with its right option (or, `wrong`, the other) and a line of why; the pick checked by code. */
+  /**
+   * A choice that asks for a reason, answered with its right option (or, `wrong`, the other) and a line of why; the
+   * pick checked by code.
+   */
   async function reasoned(w: World, why: string, wrong = false) {
     const q = await w.handle.addQuestion(
       {
@@ -722,44 +756,51 @@ describe("a reason given with a pick", () => {
   const outcomeOf = async (w: World, attempt: EventId) =>
     (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((e) => e.id === attempt)!.outcome;
 
-  it("is read by the model with the option picked and the reference reason; until it is read the pick is pending, timing the point but confirming nothing", async () => {
-    const w = await gradingWorld();
-    const attempt = await reasoned(w, "because only keys next to it change owner");
-    const [waiting] = waitingIn(await w.handle.state(), w.record.device);
-    expect(waiting!.ask).toMatchObject({
-      picked: "Only nearby keys",
-      reference: "Only the keys next to the new node move.",
-      answer: "because only keys next to it change owner",
-    });
-    expect(await outcomeOf(w, attempt)).toMatchObject({
-      mark: "gotIt",
-      timing: "gotIt",
-      confirmed: false,
-      pending: true,
-    });
-  });
-
-  it("can only be lowered by the reason: a right pick with a poor reason is Partly, a good one stays Got it", async () => {
-    const w = await gradingWorld();
-    const poor = await reasoned(w, "it just seemed right");
-    const good = await reasoned(w, "only keys next to the new node change owner");
-    w.script((_task, user) => {
-      const answers = (JSON.parse(user) as { answers: { answer: string; learner: string }[] }).answers;
-      return JSON.stringify({
-        answers: answers.map((x) => ({
-          answer: x.answer,
-          points: {
-            P1: x.learner.startsWith("only")
-              ? { mark: "gotIt", quote: "only keys next to the new node" }
-              : { mark: "notYet", missing: "No reason given.", tip: "Say why." },
-          },
-        })),
+  it(
+    "is read by the model with the option picked and the reference reason; until it is read the pick is pending, " +
+      "timing the point but confirming nothing",
+    async () => {
+      const w = await gradingWorld();
+      const attempt = await reasoned(w, "because only keys next to it change owner");
+      const [waiting] = waitingIn(await w.handle.state(), w.record.device);
+      expect(waiting!.ask).toMatchObject({
+        picked: "Only nearby keys",
+        reference: "Only the keys next to the new node move.",
+        answer: "because only keys next to it change owner",
       });
-    });
-    await grader(w).flush(w.space);
-    expect(await outcomeOf(w, poor)).toMatchObject({ mark: "notYet", confirmed: true, pending: false });
-    expect((await outcomeOf(w, good))?.mark).toBe("gotIt");
-  });
+      expect(await outcomeOf(w, attempt)).toMatchObject({
+        mark: "gotIt",
+        timing: "gotIt",
+        confirmed: false,
+        pending: true,
+      });
+    },
+  );
+
+  it(
+    "can only be lowered by the reason: a right pick " + "with a poor reason is Partly, a good one stays Got it",
+    async () => {
+      const w = await gradingWorld();
+      const poor = await reasoned(w, "it just seemed right");
+      const good = await reasoned(w, "only keys next to the new node change owner");
+      w.script((_task, user) => {
+        const answers = (JSON.parse(user) as { answers: { answer: string; learner: string }[] }).answers;
+        return JSON.stringify({
+          answers: answers.map((x) => ({
+            answer: x.answer,
+            points: {
+              P1: x.learner.startsWith("only")
+                ? { mark: "gotIt", quote: "only keys next to the new node" }
+                : { mark: "notYet", missing: "No reason given.", tip: "Say why." },
+            },
+          })),
+        });
+      });
+      await grader(w).flush(w.space);
+      expect(await outcomeOf(w, poor)).toMatchObject({ mark: "notYet", confirmed: true, pending: false });
+      expect((await outcomeOf(w, good))?.mark).toBe("gotIt");
+    },
+  );
 
   it("cannot raise a wrong pick: a good reason given with it is still Not yet", async () => {
     const w = await gradingWorld();

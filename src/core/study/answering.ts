@@ -58,12 +58,20 @@ interface Given {
   readonly w: Work;
   readonly inLesson: boolean;
   readonly explain: boolean;
-  /** How it is written: where it was given, the run or sitting it belongs to, and the reason for practice only this device knows. */
+  /**
+   * How it is written: where it was given, the run or sitting it belongs to, and the reason for practice only this
+   * device knows.
+   */
   readonly how: How;
-  /** The question on screen it answers: the step's, or a past one asked again (`look`), whose answer is practice and leaves the round alone. */
+  /**
+   * The question on screen it answers: the step's, or a past one asked again (`look`), whose answer is practice and
+   * leaves the round alone.
+   */
   readonly where: Where;
 }
-/** `AnswerOptions` but for what each answer adds (its grades, whether it was a guess), kept one kind of `via` at a time. */
+/**
+ * `AnswerOptions` but for what each answer adds (its grades, whether it was a guess), kept one kind of `via` at a time.
+ */
 type How<O = AnswerOptions> = O extends AnswerOptions ? Omit<O, "guessing" | "grades"> : never;
 
 /** What every question takes on once its answer is written: the stage, the attempt, and what it counted for. */
@@ -139,7 +147,10 @@ export function createAnswering(
     };
   };
 
-  /** Reads the idea an answer is given on and writes the answer, through `answers`, as one landing: null if the idea is gone. */
+  /**
+   * Reads the idea an answer is given on and writes the answer, through `answers`, as one landing: null if the idea is
+   * gone.
+   */
   const give = (
     on: Given,
     question: Question,
@@ -171,16 +182,16 @@ export function createAnswering(
     feedback(view, ask.question, attempt, screen.work?.lesson?.cards ?? []);
 
   /**
-   * Whether an answer counts in the practice round's tally (round.ts: the misses in a row that offer the lesson again): only an
-   * answer to the practice step's question. A question asked again is outside it, and so are a lesson's own questions (a card's
-   * checks, Explain it, the recall) and a run of "I already know this".
+   * Whether an answer counts in the practice round's tally (round.ts: the misses in a row that offer the lesson again):
+   * only an answer to the practice step's question. A question asked again is outside it, and so are a lesson's own
+   * questions (a card's checks, Explain it, the recall) and a run of "I already know this".
    */
   const inRound = (on: Given): boolean => on.where === "step" && !on.inLesson && on.how.via !== "knowIt";
 
   /**
-   * After an answer: what it counted for, whether it used up today, and the round's tally (`known`: right or a miss, or the words sent,
-   * not known yet until the model has read them); shown only while its question is. `answered` puts what the answer came to on its
-   * question, with `settled` (its stage, attempt and count).
+   * After an answer: what it counted for, whether it used up today, and the round's tally (`known`: right or a miss, or
+   * the words sent, not known yet until the model has read them); shown only while its question is. `answered` puts
+   * what the answer came to on its question, with `settled` (its stage, attempt and count).
    */
   const settleAnswer = async (
     on: Given,
@@ -190,8 +201,9 @@ export function createAnswering(
     known: boolean | { readonly sent: string },
     question: Question,
   ): Promise<void> => {
-    // A read that fails after the answer is written still shows it answered, from what was written: the question is claimed for
-    // good by then, and the learner must have a way on (Next). Only "that's everything due today" needs the read.
+    // A read that fails after the answer is written still shows it answered, from what was written: the question is
+    // claimed for good by then, and the learner must have a way on (Next). Only "that's everything due today" needs the
+    // read.
     const r = await screen.read(on).catch(() => null);
     if (inRound(on)) {
       if (typeof known === "boolean") on.w.round.answered(question, known);
@@ -214,8 +226,9 @@ export function createAnswering(
   };
 
   /**
-   * The grade of an answer tallied as not known yet has landed (`view` is the record now): once it is read it counts toward the misses in a
-   * row, from what the record settled on and not from what is on screen. Nothing while the model has still to read it.
+   * The grade of an answer tallied as not known yet has landed (`view` is the record now): once it is read it counts
+   * toward the misses in a row, from what the record settled on and not from what is on screen. Nothing while the model
+   * has still to read it.
    */
   const tallyLate = (w: Work, view: IdeaView, attempt: EventId): void => {
     const u = w.round.waiting(attempt);
@@ -230,15 +243,20 @@ export function createAnswering(
     if (t.live()) screen.emit({ error: learnerMessage(e) });
   };
 
-  /** The answer on screen drawn again from the record (the model's grade may have come), if it is still `attempt` (a read that fails leaves it as it was: callers catch); `reading` says whether the grader is still on it (`null`: as the screen has it now, which a redraw that raced a later one must not undo). */
+  /**
+   * The answer on screen drawn again from the record (the model's grade may have come), if it is still `attempt` (a
+   * read that fails leaves it as it was: callers catch); `reading` says whether the grader is still on it (`null`: as
+   * the screen has it now, which a redraw that raced a later one must not undo).
+   */
   const redraw = async (attempt: EventId, reading: boolean | null): Promise<void> => {
     const t = screen.turns.here();
     const lt = screen.lookTurns.here();
     const w = screen.work;
     const r = await screen.read();
     if (!r) return;
-    // The grade of a typed answer of the round counts toward the misses in a row, whatever is on screen: the answer is the one
-    // the session was given, not the question shown now. Only in the session that is still open (`w`, taken before the read).
+    // The grade of a typed answer of the round counts toward the misses in a row, whatever is on screen: the answer is
+    // the one the session was given, not the question shown now. Only in the session that is still open (`w`, taken
+    // before the read).
     if (w && screen.work === w) tallyLate(w, r.view, attempt);
     const again = (ask: Ask): Ask => {
       if (ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return ask;
@@ -265,7 +283,8 @@ export function createAnswering(
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isTap(ask.question)) return;
       const question = ask.question;
-      // A choice that asks for a reason is answered with one: the pick is checked now, the reason is read by the grader.
+      // A choice that asks for a reason is answered with one: the pick is checked now, the reason is read by the
+      // grader.
       const said = question.reason !== undefined ? (reason ?? "").trim() : "";
       if (question.reason !== undefined && said === "") return;
       // Claimed before the first await: a second press while this one is under way does nothing.
@@ -282,7 +301,8 @@ export function createAnswering(
           if (!given) return;
           const { done } = given;
           t.wrote();
-          // A reason is read by the grader, who may lower the pick: the round counts the answer when it is read, from what the record settles on.
+          // A reason is read by the grader, who may lower the pick: the round counts the answer when it is read, from
+          // what the record settles on.
           await settleAnswer(
             on,
             t,
@@ -304,7 +324,8 @@ export function createAnswering(
                 await redraw(done.attempt, false);
                 // No model could read the reason: the pick stands, as the record has it for timing.
                 if (!graded) on.w.round.graded(done.attempt, result.right);
-                // The answer is written; a grade that cannot be drawn in leaves the pick as it is (the next read draws it).
+                // The answer is written; a grade that cannot be drawn in leaves the pick as it is (the next read draws
+                // it).
               })
               .catch(() => undefined);
           }
@@ -353,19 +374,22 @@ export function createAnswering(
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turnsOf(on.where).answer("asking", async (t) => {
         try {
-          // The answer is written the moment it is sent, before its good answer is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference).
+          // The answer is written the moment it is sent, before its good answer is shown: leaving keeps it, and the
+          // question has been answered (a cold one cannot follow a look at the reference).
           const given = await give(on, question, { text }, [], guessing);
           if (!given) return;
           const { r, done } = given;
           t.wrote();
           if (on.where === "step") await asks.clearDraft(on.idea);
-          // The state read before the write stands in if the read after it fails: the answer is written, so it must show.
+          // The state read before the write stands in if the read after it fails: the answer is written, so it must
+          // show.
           const after = (await screen.read(on).catch(() => null)) ?? r;
           // An Explain it's words start the idea's note when it has none.
           if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, text).catch(() => false)))
             deps.noteStarted(on.space);
           const fb = feedback(after.view, question, done.attempt, on.w.lesson?.cards ?? []);
-          // Answered at once: the learner's words beside a good answer, Next live, the marks drawn in as the model's grade lands.
+          // Answered at once: the learner's words beside a good answer, Next live, the marks drawn in as the model's
+          // grade lands.
           await settleAnswer(
             on,
             t,
@@ -392,7 +416,8 @@ export function createAnswering(
             .then(async (graded) => {
               const now = await screen.read(on).catch(() => null);
               const still = now ? feedback(now.view, question, done.attempt, on.w.lesson?.cards ?? []) : null;
-              // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on screen.
+              // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on
+              // screen.
               if (!graded && still?.pending)
                 setAsk(
                   t,
@@ -403,7 +428,8 @@ export function createAnswering(
                   on.where,
                 );
               else await redraw(done.attempt, false);
-              // The answer is written; a grade that cannot be drawn in is drawn at the next read, and a grader that failed is the learner's marks.
+              // The answer is written; a grade that cannot be drawn in is drawn at the next read, and a grader that
+              // failed is the learner's marks.
             })
             .catch(() => undefined);
         } catch (e) {
@@ -422,9 +448,10 @@ export function createAnswering(
         try {
           await screen.land(on.idea, on.handle.addGrade(attempt, grade));
           t.wrote();
-          // A read that fails after the marks are written still moves on from what was written (as an answer's own read does): the
-          // marks are in the record and this stage is claimed for good, so the learner must have a way on (Next), with the error said.
-          // The round is not tallied then: it counts the answer when its grade is next read (`tallyLate`).
+          // A read that fails after the marks are written still moves on from what was written (as an answer's own read
+          // does): the marks are in the record and this stage is claimed for good, so the learner must have a way on
+          // (Next), with the error said. The round is not tallied then: it counts the answer when its grade is next
+          // read (`tallyLate`).
           let after: Read | null;
           try {
             after = await screen.read(on);
@@ -440,8 +467,8 @@ export function createAnswering(
           }
           if (!after) return;
           const fb = feedback(after.view, question, attempt, on.w.lesson?.cards ?? []);
-          // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round
-          // counts them now (it took the answer as not known yet when it was sent).
+          // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The
+          // round counts them now (it took the answer as not known yet when it was sent).
           on.w.round.graded(attempt, fb.verdict === "right");
           setAsk(
             t,
@@ -470,7 +497,7 @@ export function createAnswering(
       screen.intent(async (c) => {
         const on = attempt ?? askOf()?.attempt;
         if (!on) return;
-        await screen.spaceOf()!.dispute(on, point);
+        await screen.requireSpace().dispute(on, point);
         screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
         // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
         void redraw(on, null).catch(() => undefined);

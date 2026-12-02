@@ -1,39 +1,41 @@
 /**
- * The lesson cache: which ideas have a lesson and a question bank, and when the work that writes them runs. One store of "work
- * in progress" that the workspace holds and the screens draw (`lessonState(idea)`). The work itself lives in its own modules (a
- * lesson and its first bank written, `writing.ts`; a bank's upkeep, `upkeep.ts`; the independent check, `check.ts`): this one
- * decides when each runs, for whom, and what follows it, and wires them together.
+ * The lesson cache: which ideas have a lesson and a question bank, and when the work that writes them runs. One store
+ * of "work in progress" that the workspace holds and the screens draw (`lessonState(idea)`). The work itself lives in
+ * its own modules (a lesson and its first bank written, `writing.ts`; a bank's upkeep, `upkeep.ts`; the independent
+ * check, `check.ts`): this one decides when each runs, for whom, and what follows it, and wires them together.
  *
  * Hides the lifecycle:
- * - Each piece of work is asked for (the learner opened the lesson, Retry, Keep practising, I already know this) or prepared
- *   ahead (everything else), decided when it is made and never by where the learner goes, except that work prepared ahead which
- *   the learner then asks for becomes theirs (never the other way). Work asked for always finishes, wherever the learner goes and
- *   whatever Prepare ahead says; only Stop or its Space going ends it. Where the learner is only orders the waiting line (the
- *   idea on screen, then the Space on screen, then elsewhere).
- * - An idea's lesson is written once however often it is asked for: asking for an idea already being written joins that work.
- *   One without a lesson is written when opened (streamed, ahead of everything else), and the next New ideas are prepared ahead
- *   from where the learner is, in the order learning/ says they are met (`ideasFrom`), only the rules' `prepareAhead` of them,
- *   only in the Space on screen, and never in a Space not opened since the app started (what an earlier run left owed there
- *   waits until it is). A prepared lesson is only written, never opened or read: it counts for nothing until the learner reads it.
- * - Work prepared ahead that failed is not tried again at once but after a pause that doubles (`backoff.ts`); it takes no place
- *   among the ideas prepared ahead meanwhile. The learner's Retry never waits.
+ * - Each piece of work is asked for (the learner opened the lesson, Retry, Keep practising, I already know this) or
+ *   prepared ahead (everything else), decided when it is made and never by where the learner goes, except that work
+ *   prepared ahead which the learner then asks for becomes theirs (never the other way). Work asked for always
+ *   finishes, wherever the learner goes and whatever Prepare ahead says; only Stop or its Space going ends it. Where
+ *   the learner is only orders the waiting line (the idea on screen, then the Space on screen, then elsewhere).
+ * - An idea's lesson is written once however often it is asked for: asking for an idea already being written joins
+ *   that work. One without a lesson is written when opened (streamed, ahead of everything else), and the next New
+ *   ideas are prepared ahead from where the learner is, in the order learning/ says they are met (`ideasFrom`), only
+ *   the rules' `prepareAhead` of them, only in the Space on screen, and never in a Space not opened since the app
+ *   started (what an earlier run left owed there waits until it is). A prepared lesson is only written, never opened
+ *   or read: it counts for nothing until the learner reads it.
+ * - Work prepared ahead that failed is not tried again at once but after a pause that doubles (`backoff.ts`); it takes
+ *   no place among the ideas prepared ahead meanwhile. The learner's Retry never waits.
  * - Once a lesson is written, its check and the rest of its bank (upkeep) follow quietly.
  *
- * Hides the policy (`WHY`, the one every start goes by): why a lesson is written decides whether it is asked for, whether it
- * replaces one and so counts among the day's rewrites, whether those refuse it (`rewritesPerDay`: later reports wait for a
- * rewrite after that), and what Prepare ahead off does to it. A failed check freezes the idea and one regeneration follows (not
- * when the lesson before it failed too). A learner's report has the lesson written again, told what was reported, or (a
- * question reported as wrong and withdrawn) its replacement written by upkeep. Reports are read from the record, and a lesson
- * names the ones it answers, so one made while it was written, or on another device, has the next lesson follow at once, and
- * one a restart or a failure lost is written for when its Space is next settled. The day's rewrites and the failed checks are
- * kept in the device folder, so a restart lifts neither cap.
+ * Hides the policy (`WHY`, the one every start goes by): why a lesson is written decides whether it is asked for,
+ * whether it replaces one and so counts among the day's rewrites, whether those refuse it (`rewritesPerDay`: later
+ * reports wait for a rewrite after that), and what Prepare ahead off does to it. A failed check freezes the idea and
+ * one regeneration follows (not when the lesson before it failed too). A learner's report has the lesson written again,
+ * told what was reported, or (a question reported as wrong and withdrawn) its replacement written by upkeep. Reports
+ * are read from the record, and a lesson names the ones it answers, so one made while it was written, or on another
+ * device, has the next lesson follow at once, and one a restart or a failure lost is written for when its Space is next
+ * settled. The day's rewrites and the failed checks are kept in the device folder, so a restart lifts neither cap.
  *
- * What a caller may rely on: no method throws; a failure is in the idea's state (`error`, with the model's code so a screen can
- * link to Settings › Model when no model is chosen) and the record is as it was; `stop` is safe at any moment and nothing is
- * written after it; `ensure` and `regenerate` finish when the lesson is written (or has failed), never waiting for its check, a
- * regeneration that follows it, or upkeep: those go on quietly (`idle` waits for them, for tests).
+ * What a caller may rely on: no method throws; a failure is in the idea's state (`error`, with the model's code so a
+ * screen can link to Settings › Model when no model is chosen) and the record is as it was; `stop` is safe at any
+ * moment and nothing is written after it; `ensure` and `regenerate` finish when the lesson is written (or has failed),
+ * never waiting for its check, a regeneration that follows it, or upkeep: those go on quietly (`idle` waits for them,
+ * for tests).
  */
-import type { IdeaId, SpaceId } from "../ids";
+import { isId, type IdeaId, type SpaceId } from "../ids";
 import { NEAR } from "../models/models";
 import type { ModelWork } from "../models/model-work";
 import { workError, type Refusals, type WorkError } from "../learner-message";
@@ -43,6 +45,7 @@ import type { Rules } from "../learning/rules";
 import type { ModelStatus } from "../port";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { LearningRecord } from "../record/record";
+import { isObject } from "../record/schema";
 import type { SpaceHandle } from "../record/space";
 import type { Question } from "../types";
 import { createBackoff } from "./backoff";
@@ -53,16 +56,19 @@ import { writeLesson, type Kept, type Milestone } from "./writing";
 import type { LessonPreview, Teaching as Teacher } from "../teaching";
 
 /**
- * Where an idea's lesson stands: "writing" (the model is at work; `preview` is what the lesson has said so far, `step` which
- * part), "ready" (it is in the record; `checking` while the independent check runs; `step` "questions" while a first lesson's
- * first bank is still being written, the lesson and its quick checks there to be read and answered meanwhile), or "failed"
- * (why, and Retry is `ensure`).
+ * Where an idea's lesson stands: "writing" (the model is at work; `preview` is what the lesson has said so far, `step`
+ * which part), "ready" (it is in the record; `checking` while the independent check runs; `step` "questions" while a
+ * first lesson's first bank is still being written, the lesson and its quick checks there to be read and answered
+ * meanwhile), or "failed" (why, and Retry is `ensure`).
  */
 export interface LessonState {
   readonly phase: "writing" | "ready" | "failed";
   readonly step: "lesson" | "questions" | "saving" | null;
   readonly preview: LessonPreview | null;
-  /** What the model is doing right now (thinking, writing, the seconds so far), while a step waits on it; null otherwise. */
+  /**
+   * What the model is doing right now (thinking, writing, the seconds so far), while a step waits on it; null
+   * otherwise.
+   */
   readonly status: ModelStatus | null;
   readonly checking: boolean;
   readonly error: WorkError | null;
@@ -92,49 +98,58 @@ export interface Lessons {
   /** An idea's lesson work, or null if none has been started or it was stopped. */
   lessonState(idea: IdeaId): LessonState | null;
   /**
-   * Writes the idea's lesson and bank if it has none: the learner asked for it (Start, Retry), so it finishes wherever they go, and
-   * a lesson being prepared ahead for the idea becomes theirs, as does a kept lesson's first bank still being written (returned at
-   * once). An idea that has one, and no job at work, only gets its upkeep, quietly.
+   * Writes the idea's lesson and bank if it has none: the learner asked for it (Start, Retry), so it finishes wherever
+   * they go, and a lesson being prepared ahead for the idea becomes theirs, as does a kept lesson's first bank still
+   * being written (returned at once). An idea that has one, and no job at work, only gets its upkeep, quietly.
    */
   ensure(space: SpaceId, idea: IdeaId): Promise<void>;
   /**
    * Prepares ahead the lessons the learner is about to need, in the order they meet them (`ideasFrom`): from an idea
-   * they opened, the ones after it (the idea itself is written when the learner starts it, in their turn); with no place (the Space
-   * opened), from the Space's next New idea. Only the first `prepareAhead` of those (an idea cooling down after a failure takes no
-   * place), and of them only the ones with no lesson; only for the Space on screen (`show`): a Space the learner is not working in
-   * is never prepared ahead.
+   * they opened, the ones after it (the idea itself is written when the learner starts it, in their turn); with no
+   * place (the Space opened), from the Space's next New idea. Only the first `prepareAhead` of those (an idea cooling
+   * down after a failure takes no place), and of them only the ones with no lesson; only for the Space on screen
+   * (`show`): a Space the learner is not working in is never prepared ahead.
    */
   prepare(space: SpaceId, from?: Place): Promise<void>;
-  /** The idea on screen (null for none): its work goes first in the waiting line. Who asked for work does not change with it. */
+  /**
+   * The idea on screen (null for none): its work goes first in the waiting line. Who asked for work does not change
+   * with it.
+   */
   focus(idea: IdeaId | null): void;
   /**
-   * The Space on screen (null for none): its work goes before every other Space's in the waiting line, and only it is prepared
-   * ahead. A Space once shown is opened for the rest of the session: only opened Spaces are settled.
+   * The Space on screen (null for none): its work goes before every other Space's in the waiting line, and only it is
+   * prepared ahead. A Space once shown is opened for the rest of the session: only opened Spaces are settled.
    */
   show(space: SpaceId | null): void;
-  /** Writes the idea's lesson afresh (a split or a merge changed the idea, or its check failed), told what was reported. The old one stays until the new one is written. */
+  /**
+   * Writes the idea's lesson afresh (a split or a merge changed the idea, or its check failed), told what was reported.
+   * The old one stays until the new one is written.
+   */
   regenerate(space: SpaceId, idea: IdeaId): Promise<void>;
   /**
-   * A learner's report on the idea is in the record: starts the work that answers it, prepared ahead, and says which. A question
-   * reported as wrong and withdrawn is replaced by one on its key point, told its prompt and what the learner said, so the bank keeps
-   * its size (a whole-idea or transfer question is left to upkeep: "none"); anything else (a card, the lesson, a question it did not
-   * teach) has the lesson written again, unless that has been done `rewritesPerDay` times in the last day ("capped": the report
-   * waits in the record for a later rewrite). The day's rewrites are counted again when the rewrite starts (Prepare ahead may hold it
-   * till later): refused then, the report waits in the record the same way. Returns at once; `idle` waits for the work.
+   * A learner's report on the idea is in the record: starts the work that answers it, prepared ahead, and says which. A
+   * question reported as wrong and withdrawn is replaced by one on its key point, told its prompt and what the learner
+   * said, so the bank keeps its size (a whole-idea or transfer question is left to upkeep: "none"); anything else (a
+   * card, the lesson, a question it did not teach) has the lesson written again, unless that has been done
+   * `rewritesPerDay` times in the last day ("capped": the report waits in the record for a later rewrite). The day's
+   * rewrites are counted again when the rewrite starts (Prepare ahead may hold it till later): refused then, the report
+   * waits in the record the same way. Returns at once; `idle` waits for the work.
    */
   answerReport(space: SpaceId, idea: IdeaId, report: LessonReport): ReportAnswer;
   /**
-   * Upkeep of the idea's bank and its check: retires spent transfer cases, writes withdrawn questions' replacements, asks for the
-   * check if none was made, and tops the bank up: when the idea is on screen and a key point is running out (`runningOut`), every
-   * key point short of the bank's size, in one call (and a whole-idea question if it has none). `urgent`: the learner asked for more
-   * (it is asked for, and upkeep already under way becomes so), so the bank is topped up whether or not it is running out. Upkeep that left
-   * the bank short (the model failed, or wrote what did not count) waits a pause that doubles before it tries the same again.
+   * Upkeep of the idea's bank and its check: retires spent transfer cases, writes withdrawn questions' replacements,
+   * asks for the check if none was made, and tops the bank up: when the idea is on screen and a key point is running
+   * out (`runningOut`), every key point short of the bank's size, in one call (and a whole-idea question if it has
+   * none). `urgent`: the learner asked for more (it is asked for, and upkeep already under way becomes so), so the bank
+   * is topped up whether or not it is running out. Upkeep that left the bank short (the model failed, or wrote what did
+   * not count) waits a pause that doubles before it tries the same again.
    */
   maintain(space: SpaceId, idea: IdeaId, urgent?: boolean): Promise<void>;
   /**
-   * The Space's owed lesson work, prepared ahead: regenerates frozen ideas (a failed check once), rewrites a lesson for reports
-   * no lesson has answered (the rewrite was lost to a restart, or failed), and does the upkeep its ideas owe (above). Cheap when
-   * nothing is owed: it reads the Space's state and asks no model. Never prepares ahead. Nothing for a Space not opened this session.
+   * The Space's owed lesson work, prepared ahead: regenerates frozen ideas (a failed check once), rewrites a lesson for
+   * reports no lesson has answered (the rewrite was lost to a restart, or failed), and does the upkeep its ideas owe
+   * (above). Cheap when nothing is owed: it reads the Space's state and asks no model. Never prepares ahead. Nothing
+   * for a Space not opened this session.
    */
   settle(space: SpaceId): Promise<void>;
   /** Ends an idea's lesson work (the learner pressed Stop); nothing is written. */
@@ -146,7 +161,10 @@ export interface Lessons {
   subscribe(listener: () => void): () => void;
 }
 
-/** A learner's report, as the work answering it needs it: what was said, of what, and for a question, which and whether it was withdrawn. */
+/**
+ * A learner's report, as the work answering it needs it: what was said, of what, and for a question, which and whether
+ * it was withdrawn.
+ */
 export interface LessonReport {
   readonly what: "error" | "notTaught";
   readonly on: "question" | "card" | "lesson";
@@ -158,7 +176,10 @@ export interface LessonReport {
   readonly note: string | null;
 }
 
-/** The work a report started: a question to take a withdrawn one's place, the lesson written again, none (past the day's rewrites: "capped"), or none needed. */
+/**
+ * The work a report started: a question to take a withdrawn one's place, the lesson written again, none (past the day's
+ * rewrites: "capped"), or none needed.
+ */
 export type ReportAnswer = "replace" | "rewrite" | "capped" | "none";
 
 interface LessonsDeps {
@@ -182,7 +203,10 @@ const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.
 interface Job {
   idea: IdeaId;
   state: LessonState;
-  /** The learner asked for it (Start, Retry); false: prepared ahead. Turns true if they ask for it meanwhile, never back. */
+  /**
+   * The learner asked for it (Start, Retry); false: prepared ahead. Turns true if they ask for it meanwhile, never
+   * back.
+   */
   asked: boolean;
   /** A lesson written again (not the idea's first). */
   again: boolean;
@@ -209,16 +233,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const recent = (idea: IdeaId): number[] => (rewrites.get(idea) ?? []).filter((at) => deps.now() - at < DAY_MS);
   /** Checks that could not be made, by idea: asked for again after a pause, kept across a restart. */
   const checkRetry = createBackoff<IdeaId>(deps.now, () => remember());
-  // The day's rewrites and the failed checks outlive a restart, so neither cap is lifted by one (read once, written on each change).
+  // The day's rewrites and the failed checks outlive a restart, so neither cap is lifted by one (read once, written on
+  // each change).
   const loaded: Promise<void> = (async () => {
     try {
-      const kept = JSON.parse((await deps.memory?.read()) ?? "{}") as {
-        rewrites?: Record<string, number[]>;
-        checks?: unknown;
-      };
-      for (const [idea, at] of Object.entries(kept.rewrites ?? {}))
-        if (Array.isArray(at) && at.every((n) => typeof n === "number")) rewrites.set(idea as IdeaId, at);
-      checkRetry.restore(kept.checks);
+      const kept: unknown = JSON.parse((await deps.memory?.read()) ?? "{}");
+      const keptRewrites = isObject(kept) && isObject(kept.rewrites) ? kept.rewrites : {};
+      for (const [idea, at] of Object.entries(keptRewrites))
+        if (isId("i", idea) && Array.isArray(at) && at.every((n): n is number => typeof n === "number"))
+          rewrites.set(idea, at);
+      checkRetry.restore(isObject(kept) ? kept.checks : undefined, (name) => (isId("i", name) ? name : null));
     } catch {
       // Nothing kept, or not readable: memory starts empty.
     }
@@ -238,7 +262,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const quiet = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
-  /** Whether Prepare ahead is on: the one reading of the setting, which work prepared ahead waits for (asked-for work never does). */
+  /**
+   * Whether Prepare ahead is on: the one reading of the setting, which work prepared ahead waits for (asked-for work
+   * never does).
+   */
   const aheadOn = async (): Promise<boolean> => (await deps.modelWork.settings()).prepareAhead;
 
   /** Runs `work` on its own, remembered so `idle` can wait for it; it never throws. */
@@ -249,9 +276,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   // ---- lesson work at the model scheduler -------------------------------------------------------------------------
   /**
-   * The idea and the Space on screen; undefined until told (then every idea and every Space is on screen). They only say how near
-   * work is (`distance`: the idea on screen, the Space on screen, elsewhere), which orders the waiting line; who asked for work is
-   * the work's own, fixed when it is made.
+   * The idea and the Space on screen; undefined until told (then every idea and every Space is on screen). They only
+   * say how near work is (`distance`: the idea on screen, the Space on screen, elsewhere), which orders the waiting
+   * line; who asked for work is the work's own, fixed when it is made.
    */
   let focused: IdeaId | null | undefined;
   let shown: SpaceId | null | undefined;
@@ -292,8 +319,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     checking: (on) => setState(job, { checking: on }),
   });
   /**
-   * The idea's lesson checked, quietly: a failure freezes the idea, and one regeneration follows (unless the lesson checked was
-   * its job's rewrite, or `mayRegenerate` says no).
+   * The idea's lesson checked, quietly: a failure freezes the idea, and one regeneration follows (unless the lesson
+   * checked was its job's rewrite, or `mayRegenerate` says no).
    */
   const checkQuietly = (space: SpaceId, handle: SpaceHandle, idea: IdeaId, job: Job | null): void =>
     detach(
@@ -326,11 +353,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   /**
    * Why a lesson is written, and what follows from it: the one policy every start goes by.
-   * - `asked`: the learner asked for it, so it runs whatever Prepare ahead says, its calls go first, and a failure's pause does
+   * - `asked`: the learner asked for it, so it runs whatever Prepare ahead says, its calls go first, and a failure's
+   *   pause does
    *   not hold it; otherwise it is prepared ahead and waits for Prepare ahead.
    * - `again`: the idea has a lesson and this replaces it, counted among the day's rewrites (`rewritesPerDay`).
    * - `capped`: refused once the day's rewrites are used up.
-   * - `owed`: refused while Prepare ahead is off, it is kept and written when its Space is next settled. Reports need no such
+   * - `owed`: refused while Prepare ahead is off, it is kept and written when its Space is next settled. Reports need
+   *   no such
    *   memory: they wait in the record, where settling finds them and counts the day's rewrites again.
    */
   const WHY = {
@@ -338,7 +367,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
     opened: { asked: true, again: false, capped: false, owed: false },
     /** One of the next New ideas, prepared ahead (`prepare`). */
     ahead: { asked: false, again: false, capped: false, owed: false },
-    /** Reports no lesson has answered yet: just made (`answerReport`), made while the last one was written, or lost to a restart or a failure. */
+    /**
+     * Reports no lesson has answered yet: just made (`answerReport`), made while the last one was written, or lost to a
+     * restart or a failure.
+     */
     reports: { asked: false, again: true, capped: true, owed: false },
     /** Its check failed: the one regeneration that follows, whatever the day's rewrites. */
     check: { asked: false, again: true, capped: false, owed: false },
@@ -351,7 +383,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
     WHY[why].capped && recent(idea).length >= deps.rules().rewritesPerDay;
 
   // ---- the jobs ---------------------------------------------------------------------------------------------------
-  /** A lesson that failed and waits out its pause: preparing ahead leaves it alone (`start` would do nothing), so it takes no place among those prepared. */
+  /**
+   * A lesson that failed and waits out its pause: preparing ahead leaves it alone (`start` would do nothing), so it
+   * takes no place among those prepared.
+   */
   const coolingDown = (idea: IdeaId): boolean => {
     const had = jobs.get(idea);
     return !!had && had.state.phase === "failed" && !jobRetry.ready(idea);
@@ -423,17 +458,20 @@ export function createLessons(deps: LessonsDeps): Lessons {
           notify();
           return;
         }
-        // The record is read again before "ready" is said, so Start the lesson, pressed at once, finds the lesson there.
+        // The record is read again before "ready" is said, so Start the lesson, pressed at once, finds the lesson
+        // there.
         if (outcome === "written") await deps.changed();
         setState(job, { phase: "ready", step: null, preview: null, status: null });
-        // Reports made while it was being written are not answered by it: the next lesson follows (as far as the day's rewrites allow).
+        // Reports made while it was being written are not answered by it: the next lesson follows (as far as the day's
+        // rewrites allow).
         if (outcome === "written") {
           const after = ideaIn(await handle.state(), idea);
           if (after && after.complaints.length > 0) detach(start(space, idea, "reports"));
         }
         // The check goes on quietly; a failure freezes the idea, and one regeneration follows.
         checkQuietly(space, handle, idea, job);
-        // Beside it, the rest of the bank: what was written is a first practice's worth, and upkeep brings it to the bank's size.
+        // Beside it, the rest of the bank: what was written is a first practice's worth, and upkeep brings it to the
+        // bank's size.
         if (outcome === "written") detach(upkeep.run(space, idea));
       } catch (e) {
         if (e instanceof Stopped || job.stopped) {
@@ -455,7 +493,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
     return handle ? ideaIn(await handle.state(), idea) : undefined;
   };
 
-  /** Writes the idea's lesson again for `why`, if the idea is still there with key points to teach (a split or a merge may have changed it). */
+  /**
+   * Writes the idea's lesson again for `why`, if the idea is still there with key points to teach (a split or a merge
+   * may have changed it).
+   */
   async function rewrite(space: SpaceId, idea: IdeaId, why: Why): Promise<void> {
     const view = await lessonOf(space, idea);
     if (!view || view.keyPoints.length === 0) return;
@@ -469,10 +510,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (!view || view.keyPoints.length === 0) return;
       if (view.lesson) {
         const job = jobs.get(idea);
-        // A first lesson kept while its first bank is written: that job is the learner's now (with Prepare ahead off, its bank
-        // starts only so), and upkeep follows it. A lesson being written again is not: the learner reads the one there.
+        // A first lesson kept while its first bank is written: that job is the learner's now (with Prepare ahead off,
+        // its bank starts only so), and upkeep follows it. A lesson being written again is not: the learner reads the
+        // one there.
         if (job && !job.again && job.state.step === "questions") return promote(job);
-        // It has one: upkeep goes on quietly, never in the learner's way (a failed job is cleared so Retry shows the lesson that is there).
+        // It has one: upkeep goes on quietly, never in the learner's way (a failed job is cleared so Retry shows the
+        // lesson that is there).
         if (!busy(job?.state ?? null)) drop(idea);
         notify();
         detach(upkeep.run(space, idea));
@@ -486,8 +529,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const handle = handleOf(space);
       if (!handle) return;
       const state = await handle.state();
-      // The next ideas from where the learner is, as many as the rules prepare ahead (one cooling down after a failure takes no
-      // place); of those, the ones with no lesson and none being written. An idea further on waits until the learner is nearer.
+      // The next ideas from where the learner is, as many as the rules prepare ahead (one cooling down after a failure
+      // takes no place); of those, the ones with no lesson and none being written. An idea further on waits until the
+      // learner is nearer.
       const next = ideasFrom(state, from ?? null, deps.rules(), deps.now())
         .filter((id) => !coolingDown(id))
         .slice(0, deps.rules().prepareAhead);
@@ -509,11 +553,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (report.on === "question" && report.what === "error") {
         // A practice question of one key point is replaced; a whole-idea or transfer one is left to upkeep.
         const q = report.question;
-        if (!report.retired || !q || q.keyPoints.length !== 1 || q.type === "transfer") return "none";
-        detach(upkeep.replace(space, idea, { keyPoint: q.keyPoints[0]!, prompt: q.prompt, note: report.note }));
+        const keyPoint = q?.keyPoints.length === 1 ? q.keyPoints[0] : undefined;
+        if (!report.retired || !q || !keyPoint || q.type === "transfer") return "none";
+        detach(upkeep.replace(space, idea, { keyPoint, prompt: q.prompt, note: report.note }));
         return "replace";
       }
-      // A card, the lesson, or a question it did not teach: the lesson is written again, as far as the day's rewrites allow.
+      // A card, the lesson, or a question it did not teach: the lesson is written again, as far as the day's rewrites
+      // allow.
       if (refused(idea, "reports")) return "capped";
       detach(rewrite(space, idea, "reports"));
       return "rewrite";
@@ -533,7 +579,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       for (const idea of ideasOf(state)) {
         if (!idea.lesson || busy(jobs.get(idea.id)?.state ?? null)) continue;
         if (idea.frozen) {
-          // Frozen by its failed check: the one regeneration that follows it; by a report: as far as the day's rewrites allow.
+          // Frozen by its failed check: the one regeneration that follows it; by a report: as far as the day's rewrites
+          // allow.
           if (mayRegenerate(idea))
             work.push(start(space, idea.id, idea.lesson.checked?.ok === false ? "check" : "reports"));
         } else if (idea.complaints.length > 0 && !refused(idea.id, "reports")) {
@@ -569,8 +616,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
       return () => listeners.delete(listener);
     },
   };
-  // Prepare ahead turned on (or the first word of the settings): what was skipped while it was off is settled in every Space
-  // opened this session, the one on screen first. Any other change to the settings only looks again at the one on screen.
+  // Prepare ahead turned on (or the first word of the settings): what was skipped while it was off is settled in every
+  // Space opened this session, the one on screen first. Any other change to the settings only looks again at the one on
+  // screen.
   let wasOn: boolean | undefined;
   deps.modelWork.onSettings((settings) => {
     const turnedOn = settings.prepareAhead && wasOn !== true;

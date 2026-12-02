@@ -57,7 +57,10 @@ export const isFill = (q: Question): q is FillQuestion => q.form === "fill";
 export const bankOf = (idea: IdeaView): Question[] =>
   idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
 
-/** Which question an answer or a change is about: the step's own, or a past one asked again (`look`), whose answer is practice and leaves the round alone. */
+/**
+ * Which question an answer or a change is about: the step's own, or a past one asked again (`look`), whose answer is
+ * practice and leaves the round alone.
+ */
 export type Where = "step" | "look";
 
 export interface AskingDeps {
@@ -75,7 +78,10 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   let showings = 0;
   const later = (job: () => Promise<void>): Promise<void> => (drafts = drafts.then(job));
 
-  /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim written. */
+  /**
+   * Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim
+   * written.
+   */
   const deviceReason = (
     space: SpaceId,
     idea: IdeaId,
@@ -94,7 +100,9 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
 
   /** Seam (cold): what an answer to `question` would count for now. */
   const tagOf = (state: SpaceState, idea: IdeaId, question: Question, inLesson: boolean, again = false): Tag => {
-    const d = deviceReason(screen.session!.space, idea, inLesson, again);
+    const { session } = screen;
+    if (!session) throw new Error("A tag is asked for with no session open.");
+    const d = deviceReason(session.space, idea, inLesson, again);
     const c = claim(state, deps.rules(), deps.now(), idea, question, d.practice ? { practice: d.practice } : {});
     return {
       counts: c.counts === "cold",
@@ -128,13 +136,16 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
       };
     if (isFill(question))
       return { ...UNANSWERED, shown: ++showings, form: "fill", question, tag, stage: "asking", fill: null };
-    // Asked again: the unsent words of the step's own question are not these. Otherwise, after the drafts still being written: a
-    // learner who leaves as they type and comes straight back finds every word.
+    // Asked again: the unsent words of the step's own question are not these. Otherwise, after the drafts still being
+    // written: a learner who leaves as they type and comes straight back finds every word.
     const draft = again ? "" : await drafts.then(() => readDraft(deps.device, idea, question.id));
     return { ...UNANSWERED, shown: ++showings, form: "typed", question, tag, draft, markPoints: [], stage: "asking" };
   };
 
-  /** The typed answer this device sent in practice and the learner left unmarked (no model could read it): marking goes on where it stopped. */
+  /**
+   * The typed answer this device sent in practice and the learner left unmarked (no model could read it): marking goes
+   * on where it stopped.
+   */
   const unmarkedAsk = (view: IdeaView, device: string): Ask | null => {
     const u = unmarked(view, device);
     if (!u) return null;
@@ -200,7 +211,10 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     screen.session?.step.kind === "explain" ||
     screen.session?.step.kind === "recall";
 
-  /** Changes the question on screen, if `t` is still its turn: `change` is given the Ask as it is now and returns it unchanged to change nothing. */
+  /**
+   * Changes the question on screen, if `t` is still its turn: `change` is given the Ask as it is now and returns it
+   * unchanged to change nothing.
+   */
   const setAsk = (t: Ticket, change: (now: Ask) => Ask, where: Where = "step"): void => {
     const now = where === "look" ? lookAsk() : stepAsk();
     if (!t.live() || !now) return;

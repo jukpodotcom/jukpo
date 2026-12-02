@@ -36,24 +36,34 @@ export interface Round {
   put(question: QuestionId): void;
   /** Practice is begun again: the answers counted and the top-up begin again. */
   begin(): void;
-  /** "Keep practising" at the offer: the answers counted begin again, so the offer comes only after as many misses in a row again. */
+  /**
+   * "Keep practising" at the offer: the answers counted begin again, so the offer comes only after as many misses in a
+   * row again.
+   */
   keepOn(): void;
   /** An answer known at once: right, or a miss in the row. */
   answered(question: Question, right: boolean): void;
-  /** An answer not known yet (`attempt`, with the words `sent`): answered, neither right nor a miss until it is `graded`. */
+  /**
+   * An answer not known yet (`attempt`, with the words `sent`): answered, neither right nor a miss until it is
+   * `graded`.
+   */
   sent(question: Question, attempt: EventId, sent: string): void;
   /** What reading the grade of an answer not known yet needs; null once it has counted (or if it never waited). */
   waiting(attempt: EventId): Sent | null;
   /** The grade of an answer not known yet is known: it counts, right or a miss, in the place it was given; once. */
   graded(attempt: EventId, right: boolean): void;
   /**
-   * The round goes round the bank again with the bank short: the rest of it is asked for, once a round. Returns what to call when that
-   * upkeep is over, which says whether the line "more are being written" is this upkeep's to take down; null if the round asked already.
+   * The round goes round the bank again with the bank short: the rest of it is asked for, once a round. Returns what to
+   * call when that upkeep is over, which says whether the line "more are being written" is this upkeep's to take down;
+   * null if the round asked already.
    */
   topUp(): (() => boolean) | null;
 }
 
-/** One answer the round counts, in the order given: right, a miss, or not known yet (`null`, its `attempt` to be graded). */
+/**
+ * One answer the round counts, in the order given: right, a miss, or not known yet (`null`, its `attempt` to be
+ * graded).
+ */
 interface Given {
   readonly question: Question;
   readonly attempt: EventId | null;

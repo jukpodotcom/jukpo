@@ -10,7 +10,10 @@ import type { Lessons } from "./lessons";
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
 
-/** One idea with a kept lesson of three cards (each with its check) and a bank of taps; read `readDaysAgo` days ago if given. */
+/**
+ * One idea with a kept lesson of three cards (each with its check) and a bank of taps; read `readDaysAgo` days ago if
+ * given.
+ */
 async function world(readDaysAgo?: number) {
   const port = fakePort({}, { now: 1_000 * DAY });
   const record = await openRecord(port);
@@ -92,99 +95,112 @@ const dots = (plan: NonNullable<ReturnType<ReturnType<typeof createStudy>["state
   );
 
 describe("the plan on the idea page", () => {
-  it("a lesson's card can be read again and the learner goes back where they were; how far the lesson was read is unchanged", async () => {
-    const w = await world();
-    await w.study.open(w.spaceId, w.idea);
-    expect(w.study.state()!.plan).toBeNull();
-    await w.study.continueLesson();
-    await w.study.startCards();
-    for (let i = 0; i < 2; i++) {
+  it(
+    "a lesson's card can be read again and the learner goes back where they were; how far the lesson was read is " +
+      "unchanged",
+    async () => {
+      const w = await world();
+      await w.study.open(w.spaceId, w.idea);
+      expect(w.study.state()!.plan).toBeNull();
+      await w.study.continueLesson();
+      await w.study.startCards();
+      for (let i = 0; i < 2; i++) {
+        await w.pick("right");
+        await w.study.next();
+      }
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 2 });
+      expect(dots(w.study.state()!.plan)).toEqual([
+        "warmUp:1:done+",
+        "lesson:1:done+",
+        "lesson:2:done+",
+        "lesson:3:here*",
+        "wrapUp:1:ahead",
+      ]);
+      const progress = (await w.space.state()).areas[0]!.ideas[0]!.progress;
+
+      w.study.visit("card:0");
+      expect(w.study.state()!.look).toMatchObject({ kind: "card", index: 0, of: 3, text: "### One\n\nc1" });
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 2 });
+      expect(dots(w.study.state()!.plan)).toEqual([
+        "warmUp:1:done+",
+        "lesson:1:done*",
+        "lesson:2:done+",
+        "lesson:3:here+",
+        "wrapUp:1:ahead",
+      ]);
+      // Nothing is answered on a card looked at, and nothing is written.
+      expect(w.study.state()!.plan!.groups[1]!.dots[0]!.what).toEqual({ kind: "card", heading: "One" });
+      w.study.move(-1);
+      expect(w.study.state()!.look).toMatchObject({ kind: "opener", opener: { text: "o" } });
+      w.study.move(1);
+      w.study.move(1);
+      w.study.move(1);
+      expect(w.study.state()!.look).toBeNull();
+      w.study.visit("card:1");
+      w.study.back();
+      expect(w.study.state()!.look).toBeNull();
+      expect((await w.space.state()).areas[0]!.ideas[0]!.progress).toEqual(progress);
+      // A step ahead with nothing to show cannot be visited.
+      w.study.visit("wrap");
+      expect(w.study.state()!.look).toBeNull();
+    },
+  );
+
+  it(
+    "an answered question is shown back; Try again is practice, a re-ask: the level, the round and the first " +
+      "answer are untouched",
+    async () => {
+      const w = await world(2);
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
       await w.pick("right");
+      const first = w.shown();
+      expect(first.counted).toMatchObject({ counts: true });
       await w.study.next();
-    }
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 2 });
-    expect(dots(w.study.state()!.plan)).toEqual([
-      "warmUp:1:done+",
-      "lesson:1:done+",
-      "lesson:2:done+",
-      "lesson:3:here*",
-      "wrapUp:1:ahead",
-    ]);
-    const progress = (await w.space.state()).areas[0]!.ideas[0]!.progress;
+      const second = w.shown();
+      expect(dots(w.study.state()!.plan)).toEqual(["questions:1:done+", "questions:2:here*"]);
+      expect(w.study.state()!.plan!.groups[0]!.more).toBe(true);
+      const before = await w.evidence();
+      const level = await w.level();
 
-    w.study.visit("card:0");
-    expect(w.study.state()!.look).toMatchObject({ kind: "card", index: 0, of: 3, text: "### One\n\nc1" });
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 2 });
-    expect(dots(w.study.state()!.plan)).toEqual([
-      "warmUp:1:done+",
-      "lesson:1:done*",
-      "lesson:2:done+",
-      "lesson:3:here+",
-      "wrapUp:1:ahead",
-    ]);
-    // Nothing is answered on a card looked at, and nothing is written.
-    expect(w.study.state()!.plan!.groups[1]!.dots[0]!.what).toEqual({ kind: "card", heading: "One" });
-    w.study.move(-1);
-    expect(w.study.state()!.look).toMatchObject({ kind: "opener", opener: { text: "o" } });
-    w.study.move(1);
-    w.study.move(1);
-    w.study.move(1);
-    expect(w.study.state()!.look).toBeNull();
-    w.study.visit("card:1");
-    w.study.back();
-    expect(w.study.state()!.look).toBeNull();
-    expect((await w.space.state()).areas[0]!.ideas[0]!.progress).toEqual(progress);
-    // A step ahead with nothing to show cannot be visited.
-    w.study.visit("wrap");
-    expect(w.study.state()!.look).toBeNull();
-  });
+      w.study.visit(`q:${first.question.id}`);
+      expect(dots(w.study.state()!.plan)).toEqual(["questions:1:done*", "questions:2:here+"]);
+      expect(w.study.state()!.look).toMatchObject({
+        kind: "question",
+        n: 1,
+        again: null,
+        answered: { stage: "answered", attempt: first.attempt },
+      });
+      await w.study.again();
+      expect(w.shown()).toMatchObject({
+        stage: "asking",
+        question: { id: first.question.id },
+        tag: { counts: false, why: "reAsk" },
+      });
+      await w.pick("wrong");
+      expect(w.shown()).toMatchObject({ stage: "answered", counted: { counts: false, why: "reAsk" } });
 
-  it("an answered question is shown back; Try again is practice, a re-ask: the level, the round and the first answer are untouched", async () => {
-    const w = await world(2);
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    await w.pick("right");
-    const first = w.shown();
-    expect(first.counted).toMatchObject({ counts: true });
-    await w.study.next();
-    const second = w.shown();
-    expect(dots(w.study.state()!.plan)).toEqual(["questions:1:done+", "questions:2:here*"]);
-    expect(w.study.state()!.plan!.groups[0]!.more).toBe(true);
-    const before = await w.evidence();
-    const level = await w.level();
+      const after = await w.evidence();
+      expect(after).toHaveLength(before.length + 1);
+      expect(after.slice(0, before.length)).toEqual(before);
+      expect(after.at(-1)).toMatchObject({
+        question: first.question.id,
+        counts: "practice",
+        why: "reAsk",
+        via: "free",
+      });
+      expect(await w.level()).toBe(level);
+      // The question underneath is as it was left.
+      expect((w.study.state()!.step as unknown as { ask: Ask }).ask).toBe(second);
 
-    w.study.visit(`q:${first.question.id}`);
-    expect(dots(w.study.state()!.plan)).toEqual(["questions:1:done*", "questions:2:here+"]);
-    expect(w.study.state()!.look).toMatchObject({
-      kind: "question",
-      n: 1,
-      again: null,
-      answered: { stage: "answered", attempt: first.attempt },
-    });
-    await w.study.again();
-    expect(w.shown()).toMatchObject({
-      stage: "asking",
-      question: { id: first.question.id },
-      tag: { counts: false, why: "reAsk" },
-    });
-    await w.pick("wrong");
-    expect(w.shown()).toMatchObject({ stage: "answered", counted: { counts: false, why: "reAsk" } });
-
-    const after = await w.evidence();
-    expect(after).toHaveLength(before.length + 1);
-    expect(after.slice(0, before.length)).toEqual(before);
-    expect(after.at(-1)).toMatchObject({ question: first.question.id, counts: "practice", why: "reAsk", via: "free" });
-    expect(await w.level()).toBe(level);
-    // The question underneath is as it was left.
-    expect((w.study.state()!.step as unknown as { ask: Ask }).ask).toBe(second);
-
-    w.study.back();
-    expect(w.shown()).toBe(second);
-    // The miss asked again is not one of the round's: one more miss is not two in a row.
-    await w.pick("wrong");
-    await w.study.next();
-    expect(w.study.state()!.step.kind).toBe("practice");
-  });
+      w.study.back();
+      expect(w.shown()).toBe(second);
+      // The miss asked again is not one of the round's: one more miss is not two in a row.
+      await w.pick("wrong");
+      await w.study.next();
+      expect(w.study.state()!.step.kind).toBe("practice");
+    },
+  );
 
   it("back at the head the walk is over: no plan and nothing looked at", async () => {
     const w = await world(2);

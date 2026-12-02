@@ -14,7 +14,10 @@ export interface NoteSaver {
   type(text: string): void;
   /** The words last typed (at first, those it was made with). */
   text(): string;
-  /** Writes the words now with `save` (which says whether it wrote), if they are not saved; resolves when this and every save before it are done. */
+  /**
+   * Writes the words now with `save` (which says whether it wrote), if they are not saved; resolves when this and every
+   * save before it are done.
+   */
   flush(save: (text: string) => Promise<boolean>): Promise<void>;
   state(): SaveState;
 }

@@ -216,43 +216,48 @@ it("forgetting a Space ends its detached upkeep", async () => {
   }
 });
 
-it("a withdrawn question stays owed a replacement when the refill fails, and is asked for again after a pause", async () => {
-  let failed = false;
-  const w = await world({
-    reply: (r) =>
-      r.task === "bank.refill" && failed
-        ? new Error("TIMEOUT: transient")
-        : r.task === "idea.bank"
-          ? bankReply()
-          : undefined,
-  });
-  const idea = await w.idea("A");
-  await w.space.set(idea, { opened: true });
-  await w.lessons.ensure(w.sid, idea);
-  await w.lessons.idle();
-  const gone = (await w.view(idea)).keyPoints[0]!.bank.find((q) => q.type !== "transfer" && q.keyPoints.length === 1)!;
-  await w.space.report({ what: "error", idea, question: gone.id, note: "two answers are right" });
-  await w.space.retireQuestion(gone.id, "reported");
-  failed = true;
-  expect(
-    w.lessons.answerReport(w.sid, idea, {
-      what: "error",
-      on: "question",
-      question: gone,
-      retired: true,
-      note: "two answers are right",
-    }),
-  ).toBe("replace");
-  await w.lessons.idle();
-  const marker = `A question on P1 was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`;
-  expect(w.calls.some((r) => r.text.includes(marker))).toBe(true);
-  const before = w.calls.length;
-  w.port.time.now += RETRY_FIRST_MS;
-  failed = false;
-  await w.lessons.settle(w.sid);
-  await w.lessons.idle();
-  expect(w.calls.slice(before).map((r) => r.text)).toEqual(expect.arrayContaining([expect.stringContaining(marker)]));
-});
+it(
+  "a withdrawn question stays owed a replacement when " + "the refill fails, and is asked for again after a pause",
+  async () => {
+    let failed = false;
+    const w = await world({
+      reply: (r) =>
+        r.task === "bank.refill" && failed
+          ? new Error("TIMEOUT: transient")
+          : r.task === "idea.bank"
+            ? bankReply()
+            : undefined,
+    });
+    const idea = await w.idea("A");
+    await w.space.set(idea, { opened: true });
+    await w.lessons.ensure(w.sid, idea);
+    await w.lessons.idle();
+    const gone = (await w.view(idea)).keyPoints[0]!.bank.find(
+      (q) => q.type !== "transfer" && q.keyPoints.length === 1,
+    )!;
+    await w.space.report({ what: "error", idea, question: gone.id, note: "two answers are right" });
+    await w.space.retireQuestion(gone.id, "reported");
+    failed = true;
+    expect(
+      w.lessons.answerReport(w.sid, idea, {
+        what: "error",
+        on: "question",
+        question: gone,
+        retired: true,
+        note: "two answers are right",
+      }),
+    ).toBe("replace");
+    await w.lessons.idle();
+    const marker = `A question on P1 was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`;
+    expect(w.calls.some((r) => r.text.includes(marker))).toBe(true);
+    const before = w.calls.length;
+    w.port.time.now += RETRY_FIRST_MS;
+    failed = false;
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(w.calls.slice(before).map((r) => r.text)).toEqual(expect.arrayContaining([expect.stringContaining(marker)]));
+  },
+);
 
 it("preparing ahead leaves out an idea cooling down after a failure: the one after it takes its place", async () => {
   let refuseA = true;

@@ -22,7 +22,10 @@ import type { Rules } from "../learning/rules";
 import type { IdeaView } from "../record/replay";
 import type { Mark, Question } from "../types";
 
-/** One key point of the explanation as its feedback has it now: the mark that counts, the model's (or null), the learner's own (or null). */
+/**
+ * One key point of the explanation as its feedback has it now: the mark that counts, the model's (or null), the
+ * learner's own (or null).
+ */
 interface Explained {
   readonly id: KeyPointId;
   readonly mark: Mark | null;
@@ -44,7 +47,10 @@ export function recallPoints(points: readonly Explained[]): KeyPointId[] {
   return out;
 }
 
-/** The quick question on `point`: not a card's check, the explanation's question or one in `exclude`; a tap or a fill if there is one. */
+/**
+ * The quick question on `point`: not a card's check, the explanation's question or one in `exclude`; a tap or a fill if
+ * there is one.
+ */
 export function recallQuestion(
   view: Pick<IdeaView, "keyPoints">,
   point: KeyPointId,
