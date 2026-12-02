@@ -5,11 +5,10 @@
  * finds the draft still arriving.
  */
 import { ChevronRight, CircleDashed, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   ADD_LIMITS,
   levelGroup,
-  newIdeaProblem,
   plural,
   spaceCounts,
   type AreaId,
@@ -21,18 +20,17 @@ import { isIdOf } from "../../ids";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { DropdownMenu } from "../../components/Menu";
-import { Steps } from "../../components/Marks";
 import { cx } from "../../components/cx";
-import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { useNoted } from "../../notes/useNotebook";
 import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
-import { ADDING, WAITING, WORTH_REVISITING } from "../../app/words";
+import { ADDING, WORTH_REVISITING } from "../../app/words";
 import { AddDialog } from "./AddDialog";
 import { TidiedNote } from "./TidiedNote";
 import type { SpaceLearning } from "../../../core";
-import { ModelLink } from "../../components/ModelLink";
 import { WorkMark } from "../../components/WorkMark";
-import { useWork, useWorkspace } from "../../app/workspace";
+import { useWorkspace } from "../../app/workspace";
+import { OpeningProgress, useAreaOpening } from "./AreaOpening";
+import { AddIdeaDialog, IdeaDraft, useIdeaAdding } from "./IdeaAdding";
 
 /** Where what hangs under an area's row starts: under its name (the row's left padding, the lead glyph and the gap). */
 const INDENT = "ml-[38px] mr-3";
@@ -138,130 +136,16 @@ function AreaRow({
   onIdea(idea: IdeaId): void;
 }) {
   const ws = useWorkspace();
-  const job = useWork((w) => w.opening[area.id]);
   const id = isIdOf("a", area.id) ? area.id : null;
   const isOpened = area.ideas.length > 0;
-  const phase = job?.phase ?? null;
-  // How the learner left this area wins over the page's default; where the page was sent wins over both.
-  const [folded, setFolded] = useState(() => {
-    if (focused) return false;
-    const left = ws.spaceViews.get(space).areas[area.id];
-    return left === undefined ? !unfolded : !left;
-  });
-  const toggle = () => {
-    setFolded(!folded);
-    ws.spaceViews.setAreaOpen(space, area.id, folded);
-  };
+  const fold = useFold(space, area, { focused, unfolded });
+  const [opening, { open, stop: stopOpening, retry: retryOpening, firstIdea }] = useAreaOpening(space, area, fresh);
+  const [adding, { menu, stop: stopDraft, retry: retryDraft }] = useIdeaAdding(area, fold.unfold);
+  const { job } = opening;
   const groupOf = (i: AreaView["ideas"][number]) => levelGroup(how.ideas.get(i.id)?.level ?? "new");
   const holding = area.ideas.filter((i) => groupOf(i) === "holding").length;
   const learning = area.ideas.filter((i) => groupOf(i) === "learning").length;
-
-  // An area that has just been opened shows its ideas (adjusting state while rendering, as React advises).
-  const [was, setWas] = useState(isOpened);
-  if (was !== isOpened) {
-    setWas(isOpened);
-    if (isOpened) setFolded(false);
-  }
-  const [sent, setSent] = useState(focused);
-  if (sent !== focused) {
-    setSent(focused);
-    if (focused) setFolded(false);
-  }
-
-  // Where the focus goes, after the learner opens, stops or retries: the button they pressed is replaced, and it must
-  // not leave the focus on nothing.
-  const acted = useRef(fresh);
-  const stopping = useRef(false);
-  const stop = useRef<HTMLButtonElement>(null);
-  const open = useRef<HTMLButtonElement>(null);
-  const retry = useRef<HTMLButtonElement>(null);
-  const chip = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!acted.current) return;
-    if (phase === "drafting" || phase === "queued") stop.current?.focus();
-    else if (phase === "failed") retry.current?.focus();
-    else if (phase === null) {
-      // Ended by Stop: back to Open. Ended by finishing: to the first idea, once the page has read the Space again and
-      // shows it (until then, wait).
-      if (stopping.current) open.current?.focus();
-      else if (isOpened) chip.current?.focus();
-      else return;
-      acted.current = false;
-      stopping.current = false;
-    }
-  }, [phase, isOpened]);
-  const start = () => {
-    if (id === null) return;
-    acted.current = true;
-    void ws.work.openArea(space, id);
-  };
-  const cancel = () => {
-    if (id === null) return;
-    stopping.current = true;
-    ws.work.stopOpening(id);
-  };
-
-  // An idea the learner adds: its draft under the ideas, with the focus handled as for opening.
-  const adding = useWork((w) => w.adding[area.id]);
-  const [addOpen, setAddOpen] = useState(false);
-  /** The idea just added, until the page shows it and it has the focus. */
-  const landed = useRef<IdeaId | null>(null);
-  const addActed = useRef(false);
-  const addStop = useRef<HTMLButtonElement>(null);
-  const addRetry = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLButtonElement>(null);
-  const addPhase = adding?.phase ?? null;
-  useEffect(() => {
-    if (!addActed.current) return;
-    if (addPhase === "drafting") addStop.current?.focus();
-    else if (addPhase === "failed") addRetry.current?.focus();
-    else if (addPhase === null && landed.current === null) {
-      menu.current?.focus();
-      addActed.current = false;
-    }
-  }, [addPhase]);
-  const focusLanded = () => {
-    // Asked of the page, not of this render's props: the answer may come after the last render.
-    const chip =
-      landed.current === null
-        ? null
-        : document.querySelector<HTMLElement>(`[data-idea-chip="${CSS.escape(landed.current)}"]`);
-    if (!chip) return;
-    chip.focus();
-    addActed.current = false;
-    landed.current = null;
-  };
-  useEffect(focusLanded);
-  const addIdea = (go: Promise<IdeaId | null>) => {
-    addActed.current = true;
-    setFolded(false);
-    ws.spaceViews.setAreaOpen(space, area.id, true);
-    void go.then((idea) => {
-      if (idea === null) return;
-      landed.current = idea;
-      focusLanded();
-    });
-  };
-  const stopAdding = () => {
-    if (id !== null) ws.work.stopIdea(id);
-  };
-
-  const steps = ["Reading area", "Drafting ideas", "Saving ideas"];
-  const step = phase === "writing" ? 2 : phase === "drafting" ? (job && job.ideas.length > 0 ? 1 : 0) : -1;
-
   const hasNext = isOpened && !job && area.ideas.some((i) => how.nextNew === i.id);
-  const state =
-    job?.phase === "queued"
-      ? "Waiting for the area before it…"
-      : job?.phase === "drafting"
-        ? "Drafting its ideas…"
-        : job?.phase === "writing"
-          ? "Saving its ideas…"
-          : job?.phase === "failed"
-            ? "Could not be opened"
-            : isOpened
-              ? plural(area.ideas.length, "idea")
-              : "Not opened";
 
   return (
     <li
@@ -282,9 +166,9 @@ function AreaRow({
         {isOpened && !job ? (
           <button
             type="button"
-            aria-expanded={!folded}
-            aria-label={`${folded ? "Show" : "Hide"} the ideas of ${area.title}`}
-            onClick={toggle}
+            aria-expanded={!fold.folded}
+            aria-label={`${fold.folded ? "Show" : "Hide"} the ideas of ${area.title}`}
+            onClick={fold.toggle}
             className={cx(
               "flex size-4 items-center justify-center rounded-chip text-faint",
               "after:absolute after:inset-0 after:content-[''] hover:text-ink",
@@ -293,7 +177,7 @@ function AreaRow({
               "focus-visible:after:outline-focus",
             )}
           >
-            <ChevronRight aria-hidden className={cx("size-3.5 transition-transform", !folded && "rotate-90")} />
+            <ChevronRight aria-hidden className={cx("size-3.5 transition-transform", !fold.folded && "rotate-90")} />
           </button>
         ) : job && job.phase !== "failed" ? (
           <WorkMark className="justify-self-center" />
@@ -316,7 +200,7 @@ function AreaRow({
           )}
           <span>
             <span data-testid="area-status" role="status" aria-live="polite">
-              {state}
+              {opening.status}
             </span>
             {isOpened && !job && learning > 0 && ` · ${learning} learning`}
             {isOpened && !job && holding > 0 && ` · ${holding} holding`}
@@ -331,15 +215,11 @@ function AreaRow({
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end">
-                <DropdownMenu.Item
-                  icon={<Plus className="size-3.5" />}
-                  disabled={addPhase === "drafting" || addPhase === "writing"}
-                  onSelect={() => setAddOpen(true)}
-                >
+                <DropdownMenu.Item icon={<Plus className="size-3.5" />} disabled={adding.busy} onSelect={adding.ask}>
                   {ADDING.idea.open}
                 </DropdownMenu.Item>
                 {/* Not while an idea is being added: the area it goes into must stay as it is. */}
-                {area.ideas.length > 1 && addPhase !== "drafting" && addPhase !== "writing" && (
+                {area.ideas.length > 1 && !adding.busy && (
                   <DropdownMenu.Item
                     icon={<Scissors className="size-3.5" />}
                     onSelect={() => void ws.splits.propose(space, { kind: "splitArea", area: id })}
@@ -351,164 +231,36 @@ function AreaRow({
             </DropdownMenu.Root>
           )}
           {id !== null && !isOpened && !job && (
-            <Button ref={open} variant="quiet" aria-label={`Open area ${area.title}`} onClick={start}>
+            <Button ref={open} variant="quiet" aria-label={`Open area ${area.title}`} onClick={opening.start}>
               Open
             </Button>
           )}
         </div>
-        {id !== null && (
-          <AddDialog
-            open={addOpen}
-            words={ADDING.idea}
-            subtitle={area.title}
-            limits={ADD_LIMITS.idea}
-            cancel={ADDING.cancel}
-            returnTo={menu}
-            afterAdd={() => {
-              const draft = addStop.current ?? addRetry.current;
-              if (draft) draft.focus();
-              else focusLanded();
-            }}
-            onAdd={(name, line) => {
-              const problem = newIdeaProblem(view.state, name);
-              if (problem !== null) return problem;
-              addIdea(ws.work.addIdea(space, id, { title: name, about: line }));
-              return null;
-            }}
-            onClose={() => setAddOpen(false)}
-          />
-        )}
+        <AddIdeaDialog adding={adding} menu={menu} view={view} area={area} />
       </div>
 
       {!job && id !== null && (
         <TidiedNote id={id} title={area.title} className={cx(INDENT, "-mt-1 mb-2.5 flex flex-col gap-1")} />
       )}
 
-      {(phase === "drafting" || phase === "queued" || phase === "writing") && (
-        <div className={cx(INDENT, "mb-3 flex flex-col gap-3")}>
-          {phase !== "queued" && (
-            <Steps
-              className="text-small"
-              labels={steps}
-              step={step}
-              note={job ? { at: 1, text: `${job.ideas.length} so far` } : undefined}
-            />
-          )}
-          <p className="text-small text-faint">{WAITING.openArea}</p>
-          <ThinkingNotes thoughts={phase === "drafting" ? job?.thoughts : undefined} />
-          {job && job.ideas.length > 0 && (
-            <ul aria-label="Ideas arriving" className="flex flex-col border-l border-line">
-              {job.ideas.map((i, n) => (
-                <li key={n} data-arriving-idea="" className="flex min-w-0 items-baseline gap-2.5 py-1 pl-3 text-body">
-                  <span className="shrink-0 text-ink">{i.title}</span>
-                  {i.afterThis && <span className="min-w-0 truncate text-small text-faint">{i.afterThis}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div>
-            {(phase === "drafting" || phase === "queued") && (
-              <Button ref={stop} variant="quiet" aria-label={`Stop drafting ${area.title}`} onClick={cancel}>
-                Cancel
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      <OpeningProgress
+        opening={opening}
+        stop={stopOpening}
+        retry={retryOpening}
+        title={area.title}
+        className={INDENT}
+      />
 
-      {job?.phase === "failed" && job.error && (
-        <div className={cx(INDENT, "mb-3 flex flex-col gap-2")}>
-          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">
-            Jukpo could not open this area
-          </p>
-          <p role="alert" data-testid="area-error" className="text-small text-danger">
-            {job.error.message} <ModelLink error={job.error} />
-          </p>
-          <div className="flex gap-2">
-            <Button ref={retry} variant="primary" aria-label={`Retry ${area.title}`} onClick={start}>
-              Try again
-            </Button>
-            <Button onClick={cancel}>Cancel</Button>
-          </div>
-        </div>
-      )}
-
-      {!job && isOpened && !folded && (
-        <ul aria-label="Ideas" className="mb-2 ml-[17px] mr-2 border-l border-line pl-2">
-          {area.ideas.map((i) => {
-            const standing = standingFor(how, i.id);
-            const mine = how.ideas.get(i.id);
-            const second = [i.afterThis, ...progressWords(how, i.id)].filter(Boolean).join(" · ");
-            const word = standingWord(standing);
-            const isNext = standing.next;
-            const hasNote = noted.has(i.id);
-            return (
-              <li
-                key={i.id}
-                data-idea-row={i.id}
-                data-standing={isNext ? "next" : standing.level}
-                className={cx(
-                  "group flex items-center rounded-row hover:bg-hover",
-                  selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-selected",
-                )}
-              >
-                <button
-                  ref={i === area.ideas[0] ? chip : undefined}
-                  type="button"
-                  aria-label={i.title}
-                  aria-description={`${word}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`}
-                  data-idea-chip={i.id}
-                  onClick={() => onIdea(i.id)}
-                  className={cx(
-                    "flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-row pl-3 pr-2",
-                    "text-left focus-visible:-outline-offset-2",
-                  )}
-                >
-                  <Mark standing={standing} size={16} />
-                  <span className={cx("max-w-[60%] shrink-0 truncate text-body", isNext && "font-semibold")}>
-                    {i.title}
-                  </span>
-                  <span title={second || undefined} className="min-w-0 flex-1 truncate text-small text-faint">
-                    {second}
-                  </span>
-                  {mine?.worthRevisiting && (
-                    <span className="shrink-0 rounded-full bg-hover px-1.5 text-tiny text-amber">
-                      {WORTH_REVISITING}
-                    </span>
-                  )}
-                  {/* New, the most common, says nothing: the words left are the ones worth seeing. */}
-                  <span
-                    className="flex w-[72px] shrink-0 items-center justify-end text-tiny font-medium"
-                    style={{ color: isNext ? undefined : STANDING_COLOUR[standing.level] }}
-                  >
-                    {/* Next must be found at a glance: a solid ink pill, the strongest thing in the list. */}
-                    {isNext ? (
-                      <span className="whitespace-nowrap rounded-full bg-ink px-2 py-0.5 font-semibold text-page">
-                        {word}
-                      </span>
-                    ) : standing.level === "new" ? null : (
-                      word
-                    )}
-                  </span>
-                </button>
-                <Button
-                  variant="quiet"
-                  icon
-                  className={cx(
-                    "mr-1",
-                    !hasNote &&
-                      "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100",
-                  )}
-                  title={hasNote ? "Open its note" : "Add a note"}
-                  aria-label={hasNote ? `Open the note of ${i.title}` : `Add a note to ${i.title}`}
-                  onClick={() => void ws.notes.add(space, i.id)}
-                >
-                  {hasNote ? <NotebookText className="size-3.5 text-soft" /> : <NotebookPen className="size-3.5" />}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+      {!job && isOpened && !fold.folded && (
+        <IdeaRows
+          space={space}
+          area={area}
+          learning={how}
+          noted={noted}
+          selected={selected}
+          onIdea={onIdea}
+          firstIdea={firstIdea}
+        />
       )}
 
       {!job &&
@@ -516,67 +268,145 @@ function AreaRow({
           <TidiedNote key={i.id} id={i.id} title={i.title} className={cx(INDENT, "-mt-1 mb-3 flex flex-col gap-1")} />
         ))}
 
-      {adding && !job && (
-        <div data-adding-idea={adding.phase} className={cx(INDENT, "mb-3 flex flex-col gap-2")}>
-          {adding.phase === "failed" ? (
-            <>
-              <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{ADDING.idea.failed}</p>
-              <p className="text-small text-soft">“{adding.title}”</p>
-              <p role="alert" data-testid="adding-error" className="text-small text-danger">
-                {adding.error?.message} {adding.error && <ModelLink error={adding.error} />}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  ref={addRetry}
-                  variant="primary"
-                  aria-label={`Retry ${adding.title}`}
-                  onClick={() => {
-                    if (id !== null) addIdea(ws.work.retryIdea(id));
-                  }}
-                >
-                  Try again
-                </Button>
-                <Button onClick={stopAdding}>{ADDING.cancel}</Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p
-                data-testid="adding-status"
-                role="status"
-                aria-live="polite"
-                className="flex items-center gap-2 text-small text-soft"
-              >
-                <WorkMark />
-                {adding.phase === "writing" ? ADDING.idea.saving(adding.title) : ADDING.idea.drafting(adding.title)}
-              </p>
-              <p className="text-small text-faint">{ADDING.waiting}</p>
-              <ThinkingNotes thoughts={adding.phase === "drafting" ? adding.thoughts : undefined} />
-              {adding.keyPoints.length > 0 && (
-                <ul aria-label={ADDING.idea.keyPointsSoFar} className="flex flex-col border-l border-line">
-                  {adding.keyPoints.map((k, n) => (
-                    <li key={n} data-arriving-point="" className="py-1 pl-3 text-body text-soft">
-                      {k}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {adding.phase === "drafting" && (
-                <div>
-                  <Button
-                    ref={addStop}
-                    variant="quiet"
-                    aria-label={`Stop drafting ${adding.title}`}
-                    onClick={stopAdding}
-                  >
-                    {ADDING.cancel}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {!job && <IdeaDraft adding={adding} stop={stopDraft} retry={retryDraft} area={area} className={INDENT} />}
     </li>
+  );
+}
+
+/**
+ * Whether an area's ideas are folded away: as the learner left it, else as the page says (`unfolded`). Where the page
+ * is sent (`focused`) and an area just opened show their ideas whatever was left.
+ */
+function useFold(
+  space: SpaceView["state"]["id"],
+  area: AreaView,
+  { focused, unfolded }: { focused: boolean; unfolded: boolean },
+) {
+  const ws = useWorkspace();
+  const isOpened = area.ideas.length > 0;
+  const [folded, setFolded] = useState(() => {
+    if (focused) return false;
+    const left = ws.spaceViews.get(space).areas[area.id];
+    return left === undefined ? !unfolded : !left;
+  });
+  // Adjusting state while rendering, as React advises.
+  const [was, setWas] = useState(isOpened);
+  if (was !== isOpened) {
+    setWas(isOpened);
+    if (isOpened) setFolded(false);
+  }
+  const [sent, setSent] = useState(focused);
+  if (sent !== focused) {
+    setSent(focused);
+    if (focused) setFolded(false);
+  }
+  return {
+    folded,
+    toggle() {
+      setFolded(!folded);
+      ws.spaceViews.setAreaOpen(space, area.id, folded);
+    },
+    /** Shows the ideas, and remembers that the learner left them shown. */
+    unfold() {
+      setFolded(false);
+      ws.spaceViews.setAreaOpen(space, area.id, true);
+    },
+  };
+}
+
+/** An opened area's ideas, one line each: its mark, name, progress and standing, and its note. */
+function IdeaRows({
+  space,
+  area,
+  learning: how,
+  noted,
+  selected,
+  onIdea,
+  firstIdea,
+}: {
+  space: SpaceView["state"]["id"];
+  area: AreaView;
+  learning: SpaceLearning;
+  noted: ReadonlySet<string>;
+  selected: string | null;
+  onIdea(idea: IdeaId): void;
+  /** The first idea's button, which the focus is put on when the area's opening ends. */
+  firstIdea: RefObject<HTMLButtonElement | null>;
+}) {
+  const ws = useWorkspace();
+  return (
+    <ul aria-label="Ideas" className="mb-2 ml-[17px] mr-2 border-l border-line pl-2">
+      {area.ideas.map((i) => {
+        const standing = standingFor(how, i.id);
+        const mine = how.ideas.get(i.id);
+        const second = [i.afterThis, ...progressWords(how, i.id)].filter(Boolean).join(" · ");
+        const word = standingWord(standing);
+        const isNext = standing.next;
+        const hasNote = noted.has(i.id);
+        return (
+          <li
+            key={i.id}
+            data-idea-row={i.id}
+            data-standing={isNext ? "next" : standing.level}
+            className={cx(
+              "group flex items-center rounded-row hover:bg-hover",
+              selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-selected",
+            )}
+          >
+            <button
+              ref={i === area.ideas[0] ? firstIdea : undefined}
+              type="button"
+              aria-label={i.title}
+              aria-description={`${word}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`}
+              data-idea-chip={i.id}
+              onClick={() => onIdea(i.id)}
+              className={cx(
+                "flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-row pl-3 pr-2",
+                "text-left focus-visible:-outline-offset-2",
+              )}
+            >
+              <Mark standing={standing} size={16} />
+              <span className={cx("max-w-[60%] shrink-0 truncate text-body", isNext && "font-semibold")}>
+                {i.title}
+              </span>
+              <span title={second || undefined} className="min-w-0 flex-1 truncate text-small text-faint">
+                {second}
+              </span>
+              {mine?.worthRevisiting && (
+                <span className="shrink-0 rounded-full bg-hover px-1.5 text-tiny text-amber">{WORTH_REVISITING}</span>
+              )}
+              {/* New, the most common, says nothing: the words left are the ones worth seeing. */}
+              <span
+                className="flex w-[72px] shrink-0 items-center justify-end text-tiny font-medium"
+                style={{ color: isNext ? undefined : STANDING_COLOUR[standing.level] }}
+              >
+                {/* Next must be found at a glance: a solid ink pill, the strongest thing in the list. */}
+                {isNext ? (
+                  <span className="whitespace-nowrap rounded-full bg-ink px-2 py-0.5 font-semibold text-page">
+                    {word}
+                  </span>
+                ) : standing.level === "new" ? null : (
+                  word
+                )}
+              </span>
+            </button>
+            <Button
+              variant="quiet"
+              icon
+              className={cx(
+                "mr-1",
+                !hasNote &&
+                  "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100",
+              )}
+              title={hasNote ? "Open its note" : "Add a note"}
+              aria-label={hasNote ? `Open the note of ${i.title}` : `Add a note to ${i.title}`}
+              onClick={() => void ws.notes.add(space, i.id)}
+            >
+              {hasNote ? <NotebookText className="size-3.5 text-soft" /> : <NotebookPen className="size-3.5" />}
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
