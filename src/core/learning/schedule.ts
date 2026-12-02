@@ -31,8 +31,10 @@
  * - Partly holds the step; Not yet steps back one, early or not. Either brings
  *   the point back after `retryDays`.
  * - The next return is measured from the cold answer.
- * - A passed "I already know this" run takes a point with fewer successes than Learned needs to Holding's step and counts it as
- *   having those successes, so the cap above leaves it there: its next right answer does not move it down to the step of the successes.
+ * - A passed "I already know this" run takes a point with fewer successes than Learned needs to Holding's step and
+ * counts it as
+ *   having those successes, so the cap above leaves it there: its next right answer does not move it down to the step
+ *   of the successes.
  * - A point never read and never answered has no readiness (`readyAt` null):
  *   it is not on the schedule, and nothing is held against its first cold answer.
  *
@@ -66,8 +68,12 @@ export interface Track {
 export const waitFor = (days: number, rules: Rules): number =>
   Math.max(0, days * DAY_MS - (DAY_MS - rules.coldWindowHours * 3_600_000));
 
-const gapDays = (step: number, rules: Rules): number =>
-  rules.gapsDays[Math.min(Math.max(step, 0), rules.gapsDays.length - 1)]!;
+/** The days to wait after `step`, the last gap for any step beyond the rules' list. */
+export function gapDays(step: number, rules: Rules): number {
+  const days = rules.gapsDays[Math.min(Math.max(step, 0), rules.gapsDays.length - 1)];
+  if (days === undefined) throw new Error("the rules have no gaps");
+  return days;
+}
 /** The nominal wait after `step`, in ms. */
 const gapMsOf = (step: number, rules: Rules): number => gapDays(step, rules) * DAY_MS;
 
@@ -120,7 +126,8 @@ export function advance(t: Track, a: Answer, rules: Rules): Track {
 }
 
 function move(t: Track, a: Answer, rules: Rules): Track {
-  if (a.counts === "cold" && a.timing === null) return { ...t, lastColdAt: a.at }; // not graded yet: it still uses up the day
+  // not graded yet: it still uses up the day
+  if (a.counts === "cold" && a.timing === null) return { ...t, lastColdAt: a.at };
   if (a.counts !== "cold" || a.timing === null) {
     // Practice moves nothing, except that a stated error brings the point back within a retry.
     const soon = a.at + waitFor(rules.retryDays, rules);
@@ -143,7 +150,10 @@ function move(t: Track, a: Answer, rules: Rules): Track {
   return retry({ ...t, step: a.timing === "notYet" ? Math.max(0, t.step - 1) : t.step, lastColdAt: a.at }, a.at, rules);
 }
 
-/** A passed "I already know this" run at `at`: the point is at Holding's step (the 14-day gap), and comes back after it. Only a point with fewer successes than Learned needs is moved. */
+/**
+ * A passed "I already know this" run at `at`: the point is at Holding's step (the 14-day gap), and comes back after it.
+ * Only a point with fewer successes than Learned needs is moved.
+ */
 export function knownAt(t: Track, at: number, rules: Rules): Track {
   if (t.successes >= rules.learnedSuccesses) return t;
   const step = Math.max(t.step, rules.holdingGapIndex);
@@ -164,7 +174,10 @@ export const isReady = (t: Track, now: number): boolean => t.readyAt !== null &&
 export const overdueBy = (t: Track, now: number): number =>
   t.readyAt === null || now <= t.readyAt ? 0 : (now - t.readyAt) / t.gapMs;
 
-/** Its next question must be typed: `typedAfterUntyped` confirmed successes and none typed, nor one waiting for its grade. */
+/**
+ * Its next question must be typed: `typedAfterUntyped` confirmed successes and none typed, nor one waiting for its
+ * grade.
+ */
 export const needsTyped = (successes: number, typed: boolean, awaiting: boolean, rules: Rules): boolean =>
   successes >= rules.typedAfterUntyped && !typed && !awaiting;
 

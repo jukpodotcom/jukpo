@@ -33,7 +33,8 @@
  *     `waitFor(holdingSpanDays)` apart, with no confirmed Not yet among or after
  *     them (a Not yet starts the run again; Partly does not break it). This is
  *     the route of a learner who practises often, for whom no 14-day gap ever
- *     opens: many recalls over three weeks prove the point as well. Learned and Holding may be reached on the same answer: read on
+ *     opens: many recalls over three weeks prove the point as well. Learned and Holding may be reached on the same
+ *     answer: read on
  *   day 0, right on day 1 and right again with the transfer case on day 22 is
  *   Holding on day 22. An "I already know this" run that passes on a New or
  *   Learning idea makes it Holding at once.
@@ -68,11 +69,14 @@ import type { Mark } from "../types";
 import { wouldCount } from "./cold";
 import { succeeded, type Outcome } from "./evidence";
 import type { Rules } from "./rules";
-import { isReady, needsTyped, overdueBy, waitFor } from "./schedule";
+import { gapDays, isReady, needsTyped, overdueBy, waitFor } from "./schedule";
 
 export type Level = "new" | "learning" | "learned" | "holding" | "mastered";
 
-/** The coarser groups a summary counts ideas in ("2 learning · 3 holding"): not begun, under way (learning, learned), and held (holding, mastered). */
+/**
+ * The coarser groups a summary counts ideas in ("2 learning · 3 holding"): not begun, under way (learning, learned),
+ * and held (holding, mastered).
+ */
 export const levelGroup = (level: Level): "new" | "learning" | "holding" =>
   level === "holding" || level === "mastered" ? "holding" : level === "new" ? "new" : "learning";
 
@@ -87,7 +91,10 @@ export interface PointStanding {
   last: { mark: Mark; confirmed: boolean; at: number } | null;
   /** Its next question must be typed: `typedAfterUntyped` confirmed cold successes and none typed. */
   needsTyped: boolean;
-  /** Its next question is the unseen transfer case: the idea has passed none, and this point's last exposure is the Holding gap behind. */
+  /**
+   * Its next question is the unseen transfer case: the idea has passed none, and this point's last exposure is the
+   * Holding gap behind.
+   */
   needsTransfer: boolean;
   /** How many of its own gaps past ready it is (0 until ready): ranks the ready points. */
   overdue: number;
@@ -116,7 +123,9 @@ interface P {
   spaced: boolean;
   /** A confirmed cold success survived the Holding gap, from the point's Learned-making success on. */
   long: boolean;
-  /** The times of the confirmed cold successes in the current run of steady practice (since the last Not yet or drop). */
+  /**
+   * The times of the confirmed cold successes in the current run of steady practice (since the last Not yet or drop).
+   */
   run: number[];
   /** The run met Holding's second route (until a Not yet or a drop). */
   steady: boolean;
@@ -133,17 +142,16 @@ type Item =
   | { at: number; id: string; kind: "transfer" }
   | { at: number; id: string; kind: "run" };
 
-const ORDER = ["learning", "learned", "holding"] as const;
-
 export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStanding {
   const frozen = idea.frozen;
   const points = idea.keyPoints;
-  const gapAt = (i: number) => waitFor(rules.gapsDays[Math.min(Math.max(i, 0), rules.gapsDays.length - 1)]!, rules);
+  const gapAt = (i: number) => waitFor(gapDays(i, rules), rules);
   const spacedGap = gapAt(rules.learnedSuccesses - 1);
   const holdGap = gapAt(rules.holdingGapIndex);
   const span = waitFor(rules.holdingSpanDays, rules);
 
-  // The stream the machine runs over: confirmed cold outcomes, transfer cases passed cold, "I already know this" runs passed.
+  // The stream the machine runs over: confirmed cold outcomes, transfer cases passed cold, "I already know this" runs
+  // passed.
   const stream: Item[] = [];
   const transfers = new Map<string, { at: number; ok: boolean }>();
   const last = new Map<KeyPointId, PointStanding["last"]>();
@@ -198,10 +206,15 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
     ]),
   );
   const begun = idea.opened || answered || idea.cardReads.length > 0;
-  let level: (typeof ORDER)[number] | "new" = begun ? "learning" : "new";
+  let level: "new" | "learning" | "learned" | "holding" = begun ? "learning" : "new";
   let transfer = false;
   let everHolding = false;
-  const everyPoint = (ok: (p: P) => boolean) => points.length > 0 && points.every((k) => ok(state.get(k.id)!));
+  const stateOf = (id: KeyPointId): P => {
+    const p = state.get(id);
+    if (p === undefined) throw new Error(`key point ${id} has no standing`);
+    return p;
+  };
+  const everyPoint = (ok: (p: P) => boolean) => points.length > 0 && points.every((k) => ok(stateOf(k.id)));
   // One answer can make an idea Learned and Holding at once.
   const promote = () => {
     for (;;) {
@@ -237,17 +250,20 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
       }
     } else {
       const { kp, outcome, typed, survived } = item;
-      const p = state.get(kp)!;
+      const p = stateOf(kp);
       if (succeeded(outcome.mark)) {
         const gap = survived ?? 0;
         p.longest = Math.max(p.longest, gap);
         if (gap >= spacedGap) p.spaced = true;
-        // The long-gap success counts from the Learned-making success on, and not while the point is recovering from a drop.
+        // The long-gap success counts from the Learned-making success on, and not while the point is recovering from a
+        // drop.
         if (!p.recover && p.succ >= rules.learnedSuccesses - 1 && gap >= holdGap) p.long = true;
         p.succ += 1;
         if (typed) p.typed = true;
         p.run.push(item.at);
-        if (p.run.length >= rules.holdingDays && item.at - p.run[0]! >= span) p.steady = true;
+        const firstOfRun = p.run[0];
+        if (firstOfRun !== undefined && p.run.length >= rules.holdingDays && item.at - firstOfRun >= span)
+          p.steady = true;
         p.misses = 0;
         p.recover = false;
         p.partlyRun = 0;
@@ -264,7 +280,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
           !(idea.mastered && everHolding)
         ) {
           if (level === "holding") p.long = false;
-          level = ORDER[ORDER.indexOf(level) - 1]!;
+          level = level === "holding" ? "learned" : "learning";
           p.misses = 0;
           p.recover = true;
         }
@@ -276,7 +292,8 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   const shown: Level = level === "new" ? "new" : idea.mastered && everHolding ? "mastered" : level;
   const returns = (shown === "learning" || shown === "learned" || shown === "holding") && !frozen;
   const out = points.map((k): PointStanding => {
-    const p = state.get(k.id)!;
+    const p = stateOf(k.id);
+    const firstOfRun = p.run[0];
     const overdue = returns ? overdueBy(k.track, now) : 0;
     const exposed = k.track.exposedAt;
     return {
@@ -299,17 +316,18 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
         p.succ >= rules.learnedSuccesses - 1 &&
         ((exposed !== null && now - exposed >= holdGap) ||
           p.steady ||
-          (p.run.length >= rules.holdingDays - 1 && now - p.run[0]! >= span)),
+          (firstOfRun !== undefined && p.run.length >= rules.holdingDays - 1 && now - firstOfRun >= span)),
       overdue,
     };
   });
-  const longest = points.map((k) => state.get(k.id)!.longest);
+  const longest = points.map((k) => stateOf(k.id).longest);
 
   let lesson: IdeaStanding["lesson"] = null;
-  if (begun && idea.lesson && !idea.lesson.stale && idea.lesson.cards.length > 0) {
-    const read = new Set(idea.cardReads.filter((r) => r.lesson === idea.lesson!.id).map((r) => r.card));
-    const cardsRead = idea.lesson.cards.filter((c) => read.has(c.card)).length;
-    if (cardsRead < idea.lesson.cards.length) lesson = { cardsRead, cards: idea.lesson.cards.length };
+  const current = idea.lesson;
+  if (begun && current && !current.stale && current.cards.length > 0) {
+    const read = new Set(idea.cardReads.filter((r) => r.lesson === current.id).map((r) => r.card));
+    const cardsRead = current.cards.filter((c) => read.has(c.card)).length;
+    if (cardsRead < current.cards.length) lesson = { cardsRead, cards: current.cards.length };
   }
 
   return {

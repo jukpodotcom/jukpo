@@ -33,14 +33,19 @@ interface GapResult {
   readonly given: string;
   /** The right answer as words: the first accepted answer, or the number (with its range). */
   readonly expected: string;
-  /** A number gap's entry could not be read as a number (or has a different unit): it is not an answer, right or wrong. */
+  /**
+   * A number gap's entry could not be read as a number (or has a different unit): it is not an answer, right or wrong.
+   */
   readonly unreadable: boolean;
 }
 
 export interface FillResult {
   readonly right: boolean;
   readonly gaps: readonly GapResult[];
-  /** Some number gap's entry could not be read: the answer is not to be recorded, and the learner is asked to write it as a number. */
+  /**
+   * Some number gap's entry could not be read: the answer is not to be recorded, and the learner is asked to write it
+   * as a number.
+   */
   readonly unreadable: boolean;
   /** The right answer as text, one line per gap. */
   readonly answer: readonly string[];
@@ -65,8 +70,8 @@ function unbalanced(text: string): string {
     const first = t[0] ?? "";
     const last = t[t.length - 1] ?? "";
     const count = (c: string) => [...t].filter((x) => x === c).length;
-    if (OPEN.includes(first) && count(first) > count(CLOSE[OPEN.indexOf(first)]!)) t = t.slice(1).trimStart();
-    else if (CLOSE.includes(last) && count(last) > count(OPEN[CLOSE.indexOf(last)]!)) t = t.slice(0, -1).trimEnd();
+    if (OPEN.includes(first) && count(first) > count(CLOSE[OPEN.indexOf(first)] ?? "")) t = t.slice(1).trimStart();
+    else if (CLOSE.includes(last) && count(last) > count(OPEN[CLOSE.indexOf(last)] ?? "")) t = t.slice(0, -1).trimEnd();
     else return t;
   }
 }
@@ -85,7 +90,8 @@ export function normalise(text: string): string {
     .trim()
     .replace(QUOTES, "")
     .trim();
-  // Sentence punctuation at the end goes; "!" and "?" stay after a lone letter or digit ("n!"). Symbols that belong to the token (+ # % - . degrees) stay.
+  // Sentence punctuation at the end goes; "!" and "?" stay after a lone letter or digit ("n!"). Symbols that belong to
+  // the token (+ # % - . degrees) stay.
   for (;;) {
     const before = t;
     t = t.replace(/[.,;:]+$/, "");
@@ -107,18 +113,19 @@ const VULGAR: Record<string, string> = {
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, million: 1e6, billion: 1e9 };
 
 /**
- * The number in an answer, or null if it cannot be read as one. Read: a sign, "~", "\u2248", "about", "around" and currency signs
- * before it are dropped; digits with thousands separators or a decimal point or comma; "e" and "x 10^n" powers, "10^6"; fractions,
- * mixed ("2 1/2") and vulgar ("\u00bd"); a scale (1.5k, 3 million; not "m" or "b", which are units). After the number only a blank, "%" or the gap's `unit` (with
- * a plural "s") may follow: any other word is a different unit or a different answer, and is not read. A range ("40-50", "40 to 50")
- * is not one number and is not read. A European "1.000" is read as 1 (a point is the decimal point).
+ * The number in an answer, or null if it cannot be read as one. Read: a sign, "~", "\u2248", "about", "around" and
+ * currency signs before it are dropped; digits with thousands separators or a decimal point or comma; "e" and "x 10^n"
+ * powers, "10^6"; fractions, mixed ("2 1/2") and vulgar ("\u00bd"); a scale (1.5k, 3 million; not "m" or "b", which are
+ * units). After the number only a blank, "%" or the gap's `unit` (with a plural "s") may follow: any other word is a
+ * different unit or a different answer, and is not read. A range ("40-50", "40 to 50") is not one number and is not
+ * read. A European "1.000" is read as 1 (a point is the decimal point).
  */
 export function parseNumber(text: string, unit?: string): number | null {
   let t = text
     .trim()
     .toLowerCase()
     .replace(/[\u2212\u2012-\u2014]/g, "-")
-    .replace(/[\u00bc\u00bd\u00be\u2153\u2154\u215b]/g, (c) => VULGAR[c]!)
+    .replace(/[\u00bc\u00bd\u00be\u2153\u2154\u215b]/g, (c) => VULGAR[c] ?? c)
     .trim();
   t = t.replace(/^(?:~|\u2248|about|around|approx\.?|roughly|circa)\s*/, "").replace(/^[$\u20ac\u00a3\u00a5]\s*/, "");
   let value: number;
@@ -165,9 +172,10 @@ export function parseNumber(text: string, unit?: string): number | null {
     // A scale: 1.5k, 2M, 3 million, then the unit, if any.
     const sc = /^(k|thousand|million|billion)\b\s*(.*)$/.exec(rest);
     if (!sc) return null;
-    const after = sc[2]!.trim();
+    const [, scaleWord = "", tail = ""] = sc;
+    const after = tail.trim();
     if (after !== "" && after !== "%" && !isUnit(after)) return null;
-    value *= SCALE[sc[1]!]!;
+    value *= SCALE[scaleWord] ?? 1;
   }
   return Number.isFinite(value) ? value : null;
 }
@@ -213,7 +221,10 @@ export function checkFill(question: Pick<FillQuestion, "gaps">, given: readonly 
   };
 }
 
-/** The gaps (from 0) whose entry is not an answer yet because it cannot be read as a number: the screen says so and does not send it. */
+/**
+ * The gaps (from 0) whose entry is not an answer yet because it cannot be read as a number: the screen says so and does
+ * not send it.
+ */
 export const unreadableGaps = (question: Pick<FillQuestion, "gaps">, given: readonly string[]): number[] =>
   question.gaps.flatMap((g, i) =>
     g.kind === "number" && (given[i] ?? "").trim() !== "" && parseNumber(given[i] ?? "", g.unit) === null ? [i] : [],
@@ -222,7 +233,10 @@ export const unreadableGaps = (question: Pick<FillQuestion, "gaps">, given: read
 /** What the attempt records for this answer: the entries, one per gap. */
 export const fillAnswer = (given: readonly string[]): { gaps: string[] } => ({ gaps: [...given] });
 
-/** A prompt cut at its gap markers: the text between them, and each gap's place (from 0). Markers that do not name a gap of the question are left in the text. */
+/**
+ * A prompt cut at its gap markers: the text between them, and each gap's place (from 0). Markers that do not name a gap
+ * of the question are left in the text.
+ */
 export function promptParts(prompt: string, gaps: number): readonly (string | { readonly gap: number })[] {
   const out: (string | { gap: number })[] = [];
   let at = 0;
@@ -243,9 +257,9 @@ const marked = (prompt: string, gaps: number): number[] =>
 
 /**
  * Why a fill question cannot be asked, as a sentence, or null when it can:
- * 1 or 2 gaps; a text gap has 1 to 6 accepted answers, none blank, none the same as another once normalised; a number gap
- * is finite with a tolerance of 0 or more and a unit of at most 12 characters; the prompt marks every gap or none (an
- * unmarked gap is drawn after the prompt), each once, and marks no gap the question lacks.
+ * 1 or 2 gaps; a text gap has 1 to 6 accepted answers, none blank, none the same as another once normalised; a number
+ * gap is finite with a tolerance of 0 or more and a unit of at most 12 characters; the prompt marks every gap or none
+ * (an unmarked gap is drawn after the prompt), each once, and marks no gap the question lacks.
  */
 export function validateFillQuestion(question: Pick<FillQuestion, "prompt" | "gaps">): string | null {
   const { gaps, prompt } = question;

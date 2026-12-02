@@ -23,6 +23,7 @@ import { isId, type IdeaId, type QuestionId, type SpaceId } from "../ids";
 import type { LessonId } from "../types";
 import { DRAFTS_FOLDER } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
+import { isObject } from "../record/schema";
 
 type Files = Pick<DeviceFiles, "readText" | "writeText" | "remove">;
 
@@ -40,9 +41,8 @@ const pathOf = (kept: Kept, idea: IdeaId): string => `${FOLDER}/${idea}${KEPT[ke
 async function readKept(device: Pick<Files, "readText">, kept: Kept, idea: IdeaId, owner: string): Promise<string> {
   try {
     const raw: unknown = JSON.parse((await device.readText(pathOf(kept, idea))) ?? "null");
-    if (typeof raw !== "object" || raw === null) return "";
-    const o = raw as Record<string, unknown>;
-    return o[KEPT[kept].owner] === owner && typeof o["text"] === "string" ? o["text"] : "";
+    if (!isObject(raw)) return "";
+    return raw[KEPT[kept].owner] === owner && typeof raw["text"] === "string" ? raw["text"] : "";
   } catch {
     return "";
   }
@@ -96,7 +96,10 @@ export const writeGuess = (
 const isKeptName = (name: string): boolean =>
   Object.values(KEPT).some(({ ending }) => name.endsWith(ending) && isId("i", name.slice(0, -ending.length)));
 
-/** The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never among them. */
+/**
+ * The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never
+ * among them.
+ */
 async function draftsOf(
   device: Pick<DeviceFiles, "list" | "readText">,
   spaces: ReadonlySet<string>,
@@ -108,7 +111,7 @@ async function draftsOf(
     const path = `${FOLDER}/${f.name}`;
     try {
       const raw: unknown = JSON.parse((await device.readText(path)) ?? "null");
-      const space = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["space"] : undefined;
+      const space = isObject(raw) ? raw["space"] : undefined;
       if (typeof space === "string" && spaces.has(space)) out.push(path);
     } catch {
       // not ours to judge
@@ -118,9 +121,9 @@ async function draftsOf(
 }
 
 /**
- * Forgets the drafts and guesses of Spaces erased from the record, whether this device erased them or sync did: tries every one,
- * and rejects if the folder could not be listed or any removal failed. How often it is asked, and what is said of a failure, is
- * the caller's (device/forget-once.ts).
+ * Forgets the drafts and guesses of Spaces erased from the record, whether this device erased them or sync did: tries
+ * every one, and rejects if the folder could not be listed or any removal failed. How often it is asked, and what is
+ * said of a failure, is the caller's (device/forget-once.ts).
  */
 export async function forgetSpaceDrafts(
   device: Pick<DeviceFiles, "list" | "readText" | "remove">,

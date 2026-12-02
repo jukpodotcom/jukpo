@@ -253,43 +253,47 @@ describe("derived learning, as properties", () => {
     );
   });
 
-  it("without a confirmed miss, an idea's level never goes down as answers are added in the order they happened", () => {
-    const rank = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 } as const;
-    const step = (day: number, hour: number, points: number[], typed: boolean, mark: Mark, dev: string): Step => ({
-      day,
-      hour,
-      points,
-      typed,
-      mark,
-      dev,
-      guess: false,
-    });
-    // Seed 321531957: two taps on one point at the same moment from two devices. Device a's Partly is first in the record's
-    // order, so it is the day's cold answer and device b's Got it is practice: added after the Got it, it is an earlier answer arriving late.
-    const sameMoment = [
-      step(34, 7, [0], false, "gotIt", "b"),
-      step(34, 7, [0], false, "partly", "a"),
-      step(0, 0, [2, 1, 0], true, "gotIt", "a"),
-      step(2, 0, [1, 2], false, "gotIt", "a"),
-      step(0, 0, [0], false, "gotIt", "a"),
-    ];
-    run(
-      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly"]), { minLength: 1, maxLength: 25 }), (steps) => {
-        const events = attempts(steps).sort(compareEvents);
-        let last = 0;
-        for (let n = 0; n <= events.length; n++) {
-          const level = learningOf(
-            replay(parsedOf([...base(), ...events.slice(0, n)]), S),
-            DEFAULT_RULES,
-            D0 + 130 * DAY,
-          ).ideas.get(I1)!.level;
-          expect(rank[level]).toBeGreaterThanOrEqual(last);
-          last = rank[level];
-        }
-      }),
-      [[sameMoment]],
-    );
-  });
+  it(
+    "without a confirmed miss, an idea's level never goes down as answers are added in the " + "order they happened",
+    () => {
+      const rank = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 } as const;
+      const step = (day: number, hour: number, points: number[], typed: boolean, mark: Mark, dev: string): Step => ({
+        day,
+        hour,
+        points,
+        typed,
+        mark,
+        dev,
+        guess: false,
+      });
+      // Seed 321531957: two taps on one point at the same moment from two devices. Device a's Partly is first in the
+      // record's order, so it is the day's cold answer and device b's Got it is practice: added after the Got it, it is
+      // an earlier answer arriving late.
+      const sameMoment = [
+        step(34, 7, [0], false, "gotIt", "b"),
+        step(34, 7, [0], false, "partly", "a"),
+        step(0, 0, [2, 1, 0], true, "gotIt", "a"),
+        step(2, 0, [1, 2], false, "gotIt", "a"),
+        step(0, 0, [0], false, "gotIt", "a"),
+      ];
+      run(
+        fc.property(fc.array(stepArb(["gotIt", "mostly", "partly"]), { minLength: 1, maxLength: 25 }), (steps) => {
+          const events = attempts(steps).sort(compareEvents);
+          let last = 0;
+          for (let n = 0; n <= events.length; n++) {
+            const level = learningOf(
+              replay(parsedOf([...base(), ...events.slice(0, n)]), S),
+              DEFAULT_RULES,
+              D0 + 130 * DAY,
+            ).ideas.get(I1)!.level;
+            expect(rank[level]).toBeGreaterThanOrEqual(last);
+            last = rank[level];
+          }
+        }),
+        [[sameMoment]],
+      );
+    },
+  );
 
   it("deriving writes nothing", async () => {
     const port = fakePort();

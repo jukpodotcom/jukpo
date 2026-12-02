@@ -39,7 +39,10 @@ import type { AttemptAnswer, Grade, Mark } from "../types";
 export const wordsOf = (answer: AttemptAnswer): string =>
   "text" in answer ? answer.text : "reason" in answer ? (answer.reason ?? "") : "";
 
-/** Whether an answer has words a model is still to read: typed (or a pick's reason) and no model grade yet. Its outcome is pending, or none yet. */
+/**
+ * Whether an answer has words a model is still to read: typed (or a pick's reason) and no model grade yet. Its outcome
+ * is pending, or none yet.
+ */
 export const waitsForModel = (a: { readonly answer: AttemptAnswer; readonly grades: readonly Grade[] }): boolean =>
   wordsOf(a.answer).trim() !== "" && !a.grades.some((g) => g.by.kind === "model");
 
@@ -48,14 +51,20 @@ interface Answered {
   readonly form: "tap" | "typed";
   readonly answer: AttemptAnswer;
   readonly grades: readonly Grade[];
-  /** The learner said "I did say that" (of this point, or of the whole answer): for timing, their own mark (or claim) stands. */
+  /**
+   * The learner said "I did say that" (of this point, or of the whole answer): for timing, their own mark (or claim)
+   * stands.
+   */
   readonly disputed: boolean;
 }
 
 export interface Outcome {
   /** The mark that counts toward a level: the confirmed one (the lower of the two), else the lowest known. */
   readonly mark: Mark;
-  /** Settled: code graded it, the model graded it alone and it was not disputed, or the learner and the model agree. Only a confirmed outcome moves a level. */
+  /**
+   * Settled: code graded it, the model graded it alone and it was not disputed, or the learner and the model agree.
+   * Only a confirmed outcome moves a level.
+   */
   readonly confirmed: boolean;
   /** A typed answer still waiting for a model's grade. */
   readonly pending: boolean;
@@ -84,6 +93,8 @@ const squash = (s: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+const cell = (row: readonly number[], j: number): number => row[j] ?? Infinity;
+
 /** The least edits (insert, delete, substitute, swap two neighbours) turning `q` into some part of `w`. */
 function within(q: string, w: string, allowed: number): boolean {
   let two = new Array<number>(w.length + 1).fill(0);
@@ -92,8 +103,8 @@ function within(q: string, w: string, allowed: number): boolean {
     const row = new Array<number>(w.length + 1);
     row[0] = i;
     for (let j = 1; j <= w.length; j++) {
-      let d = Math.min(one[j]! + 1, row[j - 1]! + 1, one[j - 1]! + (q[i - 1] === w[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && q[i - 1] === w[j - 2] && q[i - 2] === w[j - 1]) d = Math.min(d, two[j - 2]! + 1);
+      let d = Math.min(cell(one, j) + 1, cell(row, j - 1) + 1, cell(one, j - 1) + (q[i - 1] === w[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && q[i - 1] === w[j - 2] && q[i - 2] === w[j - 1]) d = Math.min(d, cell(two, j - 2) + 1);
       row[j] = d;
     }
     two = one;
@@ -106,7 +117,8 @@ function within(q: string, w: string, allowed: number): boolean {
 export function quoted(text: string, quote: string | undefined): boolean {
   let q = squash(quote ?? "");
   const full = squash(text);
-  // Too short to show anything, unless it is the whole answer: a short answer (a line of code) is all the evidence there is.
+  // Too short to show anything, unless it is the whole answer: a short answer (a line of code) is all the evidence
+  // there is.
   if (q.length < MIN_CHARS && q.split(" ").length < MIN_WORDS) return q !== "" && q === full;
   if (full.includes(q)) return true;
   if (q.length > MAX_QUOTE) q = q.slice(0, MAX_QUOTE);
@@ -129,9 +141,12 @@ export function quoted(text: string, quote: string | undefined): boolean {
 
 // ---- outcomes
 
-/** Quote-check results, by the grade (one per event) and the point: the answer's text is part of the key, so a re-read repeats no search. */
-const checked = new WeakMap<Grade, Map<KeyPointId, { text: string; ok: boolean }>>();
-function quotedIn(g: Grade, point: KeyPointId, text: string, quote: string | undefined): boolean {
+/**
+ * Quote-check results, by the grade (one per event) and the point: the answer's text is part of the key, so a re-read
+ * repeats no search.
+ */
+const checked = new WeakMap<Grade, Map<string, { text: string; ok: boolean }>>();
+function quotedIn(g: Grade, point: string, text: string, quote: string | undefined): boolean {
   const kept = checked.get(g)?.get(point);
   if (kept && kept.text === text) return kept.ok;
   const ok = quoted(text, quote);
@@ -145,16 +160,19 @@ function quotedIn(g: Grade, point: KeyPointId, text: string, quote: string | und
 export interface ModelReading {
   /** The model grade it comes from: what its quote, its words and its summary are read from. */
   readonly grade: Grade;
-  /** What it counts as: its mark, except a Got it or Mostly whose quote is not in the answer, which reads as Partly (the quote check). */
+  /**
+   * What it counts as: its mark, except a Got it or Mostly whose quote is not in the answer, which reads as Partly (the
+   * quote check).
+   */
   readonly mark: Mark;
   /** Its quote is in the learner's words. */
   readonly quoteOk: boolean;
 }
 
 /**
- * The model's reading of `point` that stands, the one place that says which: its latest grade that marks the point (a later one
- * replaces an earlier; one that says "untested" replaces none). Null if no model has marked it. What an outcome is made from, and
- * what feedback shows.
+ * The model's reading of `point` that stands, the one place that says which: its latest grade that marks the point (a
+ * later one replaces an earlier; one that says "untested" replaces none). Null if no model has marked it. What an
+ * outcome is made from, and what feedback shows.
  */
 export function modelReading(a: Pick<Answered, "answer" | "grades">, point: KeyPointId): ModelReading | null {
   const grade = a.grades.findLast(
@@ -167,9 +185,9 @@ export function modelReading(a: Pick<Answered, "answer" | "grades">, point: KeyP
 }
 
 /**
- * Whether the learner may say "I did say that" of `point`, the one reading of it: once the grader has read the point, when
- * something is held against them, by the grader alone (its reading, the quote check applied, is not Got it or Mostly) or where
- * their own mark and the grader's reading disagree (so neither is confirmed); never once disputed.
+ * Whether the learner may say "I did say that" of `point`, the one reading of it: once the grader has read the point,
+ * when something is held against them, by the grader alone (its reading, the quote check applied, is not Got it or
+ * Mostly) or where their own mark and the grader's reading disagree (so neither is confirmed); never once disputed.
  */
 export function disputable(a: Answered, point: KeyPointId): boolean {
   const reading = modelReading(a, point);
@@ -182,7 +200,9 @@ export function disputable(a: Answered, point: KeyPointId): boolean {
     : classOf(learner) !== classOf(reading.mark);
 }
 
-/** What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out. */
+/**
+ * What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out.
+ */
 export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome | null; leftOut: boolean } {
   let code: Mark | null = null;
   let learner: Mark | null = null;
@@ -201,14 +221,16 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
       if (g.by.kind === "model") modelSilent = true;
     } else if (g.by.kind === "code") code = p.mark;
     else if (g.by.kind === "learner") learner = p.mark;
-    // The model's mark is its standing reading (`modelReading`); one that says "untested" since leaves the point silent.
+    // The model's mark is its standing reading (`modelReading`); one that says "untested" since leaves the point
+    // silent.
     else modelSilent = false;
   }
   const outcome = ((): Outcome | null => {
     if (code !== null) {
-      // A choice that also gave a reason: the pick is checked by code, but a right pick with no reason for it was a guess, so it is not settled until
-      // the grader has read the reason (which can only lower it). Till then it is pending: its timing is the pick's, so the point is scheduled, but it
-      // counts toward no level. With no grader ever, the pick stands for timing and is never confirmed.
+      // A choice that also gave a reason: the pick is checked by code, but a right pick with no reason for it was a
+      // guess, so it is not settled until the grader has read the reason (which can only lower it). Till then it is
+      // pending: its timing is the pick's, so the point is scheduled, but it counts toward no level. With no grader
+      // ever, the pick stands for timing and is never confirmed.
       if (reasoned && model === null && !modelSilent)
         return { mark: code, confirmed: false, pending: true, timing: code, error };
       const mark = reasoned && model !== null ? lower(code, model) : code;
@@ -224,8 +246,8 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
         error,
       };
     }
-    // Graded by the model first, with no mark of the learner's: the model's stands, unless the learner disputed it, which
-    // settles nothing and times the point by their claim that they said it.
+    // Graded by the model first, with no mark of the learner's: the model's stands, unless the learner disputed it,
+    // which settles nothing and times the point by their claim that they said it.
     if (model !== null && learner === null)
       return a.disputed
         ? { mark: model, confirmed: false, pending: false, timing: "gotIt", error }
@@ -237,14 +259,18 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
   return { outcome, leftOut: outcome === null && skipped };
 }
 
-/** Whether the answer's latest model grade of some key point credits it (Got it or Mostly) with words the answer does not hold. A question this happens on twice is flagged. */
+/**
+ * Whether the answer's latest model grade of some key point credits it (Got it or Mostly) with words the answer does
+ * not hold. A question this happens on twice is flagged.
+ */
 export function creditedWithoutQuote(a: Pick<Answered, "answer" | "grades">): boolean {
   const text = wordsOf(a.answer);
   if (text === "") return false;
-  const latest = new Map<KeyPointId, { g: Grade; mark: Mark; quote: string | undefined }>();
+  const latest = new Map<string, { g: Grade; mark: Mark; quote: string | undefined }>();
   for (const g of a.grades) {
     if (g.by.kind !== "model") continue;
-    for (const [point, p] of Object.entries(g.points) as [KeyPointId, NonNullable<Grade["points"][KeyPointId]>][]) {
+    for (const [point, p] of Object.entries(g.points)) {
+      if (!p) continue;
       if (p.mark === "untested") latest.delete(point);
       else latest.set(point, { g, mark: p.mark, quote: p.quote });
     }
@@ -254,21 +280,27 @@ export function creditedWithoutQuote(a: Pick<Answered, "answer" | "grades">): bo
 
 // ---- "I already know this"
 
-/** One answer of a run: what it says of each key point, and the facts that decide whether it may count toward passing. */
+/**
+ * One answer of a run: what it says of each key point, and the facts that decide whether it may count toward passing.
+ */
 export interface RunAnswer {
   readonly transfer: boolean;
   readonly cancelled: boolean;
   readonly frozen: boolean;
   readonly guessing: boolean;
-  /** Its question was answered before this answer, at any time (in this run or any earlier): what it says is then practice, not recall. */
+  /**
+   * Its question was answered before this answer, at any time (in this run or any earlier): what it says is then
+   * practice, not recall.
+   */
   readonly seenBefore: boolean;
   readonly outcomes: ReadonlyMap<KeyPointId, Outcome | null>;
 }
 
 /**
- * A run passes when every key point of the idea, and a transfer case, were answered right and confirmed. Only a cold-quality
- * answer counts toward that: its question never answered before (however long ago: unlike the bank's "unseen", which is a window of `seenDays`), not guessed, cancelled or frozen. So a failed run, which showed
- * its answers, cannot be passed by taking it again on the same questions.
+ * A run passes when every key point of the idea, and a transfer case, were answered right and confirmed. Only a
+ * cold-quality answer counts toward that: its question never answered before (however long ago: unlike the bank's
+ * "unseen", which is a window of `seenDays`), not guessed, cancelled or frozen. So a failed run, which showed its
+ * answers, cannot be passed by taking it again on the same questions.
  */
 export function passedRun(run: readonly RunAnswer[], points: readonly KeyPointId[]): boolean {
   const counting = (a: RunAnswer) => !a.cancelled && !a.frozen && !a.guessing && !a.seenBefore;

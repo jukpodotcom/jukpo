@@ -19,7 +19,10 @@ import type { KeyPointId, MustHaveId } from "../ids";
 import type { Rules } from "./rules";
 import type { Grade, Mark } from "../types";
 
-/** The proposed mark for a key point whose `total` must-haves the learner ticked `ticked` of, or null when there are none to tick. */
+/**
+ * The proposed mark for a key point whose `total` must-haves the learner ticked `ticked` of, or null when there are
+ * none to tick.
+ */
 export function markFromTicks(ticked: number, total: number, rules: Pick<Rules, "selfMark">): Mark | null {
   if (total <= 0) return null;
   const n = Math.min(Math.max(ticked, 0), total);
@@ -83,10 +86,10 @@ export function selfGrade(
   chosen: Readonly<Partial<Record<KeyPointId, Mark>>>,
   rules: Pick<Rules, "selfMark">,
 ): Grade | null {
-  const marks = selfMarks(points, ticked, chosen, rules);
-  if (marks.some((m) => m.mark === null)) return null;
-  return {
-    by: { kind: "learner" },
-    points: Object.fromEntries(marks.map((m) => [m.id, { mark: m.mark!, ticked: m.ticked }])),
-  };
+  const graded: Grade["points"] = {};
+  for (const m of selfMarks(points, ticked, chosen, rules)) {
+    if (m.mark === null) return null;
+    graded[m.id] = { mark: m.mark, ticked: m.ticked };
+  }
+  return { by: { kind: "learner" }, points: graded };
 }

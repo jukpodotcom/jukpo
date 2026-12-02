@@ -62,7 +62,10 @@ export interface TutorState {
    * once the text begins, and on a reply that is done) so it can still be read; never kept past it, nor on a failure.
    */
   readonly thoughts?: string;
-  /** Once the thinking is over: how long it took, from the call to the first text (or to the end), in whole seconds, at least 1. */
+  /**
+   * Once the thinking is over: how long it took, from the call to the first text (or to the end), in whole seconds, at
+   * least 1.
+   */
   readonly thought?: { readonly seconds: number };
 }
 

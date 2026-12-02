@@ -36,7 +36,10 @@ export interface SpaceLearning {
   readonly ideas: ReadonlyMap<IdeaId, IdeaStanding>;
   /** Points ready now, most at risk first. Never shown as a count. */
   readonly ready: readonly { point: KeyPointId; idea: IdeaId; rank: number }[];
-  /** Ideas with a lesson under way (`hasLesson`: begun or not, read to its end or not), in the Space's order: for Continue and the sitting. */
+  /**
+   * Ideas with a lesson under way (`hasLesson`: begun or not, read to its end or not), in the Space's order: for
+   * Continue and the sitting.
+   */
   readonly inProgress: readonly IdeaId[];
   readonly nextNew: IdeaId | null;
   /**
@@ -47,11 +50,16 @@ export interface SpaceLearning {
 }
 
 /** An idea still being learned, not frozen, that has a lesson: what Continue offers. */
-const hasLesson = (s: IdeaStanding): boolean => s.level === "learning" && !s.frozen && s.lesson !== null;
+const hasLesson = (s: IdeaStanding | undefined): boolean => s?.level === "learning" && !s.frozen && s.lesson !== null;
 
-/** Of those, one whose lesson is begun and not read to its end: where `here` stops (a lesson not begun, or read through, is not a place to go on from). */
-const partlyRead = (s: IdeaStanding): boolean =>
-  hasLesson(s) && s.lesson!.cardsRead > 0 && s.lesson!.cardsRead < s.lesson!.cards;
+/**
+ * Of those, one whose lesson is begun and not read to its end: where `here` stops (a lesson not begun, or read through,
+ * is not a place to go on from).
+ */
+const partlyRead = (s: IdeaStanding | undefined): boolean => {
+  const lesson = s?.lesson ?? null;
+  return hasLesson(s) && lesson !== null && lesson.cardsRead > 0 && lesson.cardsRead < lesson.cards;
+};
 
 /**
  * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
@@ -87,13 +95,16 @@ export function nextNewIdeas(state: SpaceState, count: number, rules: Rules, now
   return out;
 }
 
-/** Where the learner is, for what they meet next: an area whose ideas were just written, an idea they opened, or (none) the Space opened. */
+/**
+ * Where the learner is, for what they meet next: an area whose ideas were just written, an idea they opened, or (none)
+ * the Space opened.
+ */
 export type Place = { readonly area: AreaId } | { readonly idea: IdeaId };
 
 /**
- * The one order the learner meets ideas in, from a place: areas in order, ideas in order. From an area, its ideas and on; from
- * an idea, those after it and on; from the Space (null), its next New idea (what Start would pick: `nextNewIdeas`) and on.
- * Only ideas not yet opened and with key points, whether or not they have a lesson yet.
+ * The one order the learner meets ideas in, from a place: areas in order, ideas in order. From an area, its ideas and
+ * on; from an idea, those after it and on; from the Space (null), its next New idea (what Start would pick:
+ * `nextNewIdeas`) and on. Only ideas not yet opened and with key points, whether or not they have a lesson yet.
  */
 export function ideasFrom(state: SpaceState, from: Place | null, rules: Rules, now: number): IdeaId[] {
   const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
@@ -129,7 +140,8 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
     }
   }
 
-  // Ranked by (time since ready ÷ its gap) × (1 + the ideas that build on its idea), then the one ready longest, then by id.
+  // Ranked by (time since ready ÷ its gap) × (1 + the ideas that build on its idea), then the one ready longest, then
+  // by id.
   const ready: { point: KeyPointId; idea: IdeaId; rank: number; at: number }[] = [];
   for (const [idea, standing] of ideas) {
     for (const p of standing.points) {
@@ -143,9 +155,9 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
   const result: SpaceLearning = {
     ideas,
     ready: ready.map(({ point, idea, rank }) => ({ point, idea, rank })),
-    inProgress: order.filter((id) => hasLesson(ideas.get(id)!)),
+    inProgress: order.filter((id) => hasLesson(ideas.get(id))),
     nextNew,
-    here: order.find((id) => id === nextNew || partlyRead(ideas.get(id)!)) ?? null,
+    here: order.find((id) => id === nextNew || partlyRead(ideas.get(id))) ?? null,
   };
   memo.set(state, { rules, minute, result });
   return result;

@@ -1,4 +1,7 @@
-/** Test support for grading: a Space with one idea of two key points and a typed question, on a fake port. Not used by the app. */
+/**
+ * Test support for grading: a Space with one idea of two key points and a typed question, on a fake port. Not used by
+ * the app.
+ */
 import { fakePort } from "../testing/fake-port";
 import type { EventId, IdeaId, KeyPointId, QuestionId, SpaceId } from "../ids";
 import type { ModelRef } from "../types";

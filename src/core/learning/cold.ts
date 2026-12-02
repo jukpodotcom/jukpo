@@ -84,7 +84,10 @@ export function judge(f: ColdFacts, track: Track, rules: Rules): Verdict {
   return { counts: "cold" };
 }
 
-/** Whether the point would take a cold answer at `now` (an unseen tap or a typed answer, not guessed): it has not had one today. */
+/**
+ * Whether the point would take a cold answer at `now` (an unseen tap or a typed answer, not guessed): it has not had
+ * one today.
+ */
 export const wouldCount = (track: Track, now: number, rules: Rules): boolean =>
   judge(
     {
@@ -104,7 +107,10 @@ export const wouldCount = (track: Track, now: number, rules: Rules): boolean =>
 /** One answer on a key point: its facts and what it says about the point. */
 export interface PointAnswer extends Omit<ColdFacts, "speaksTo"> {
   readonly outcome: Outcome | null;
-  /** A grade says the answer left this point out ("untested"): not an attempt at it. An answer with no grade yet is not left out. */
+  /**
+   * A grade says the answer left this point out ("untested"): not an attempt at it. An answer with no grade yet is not
+   * left out.
+   */
   readonly leftOut: boolean;
 }
 /** A passed "I already know this" run, closing here in the order of events. */
@@ -114,9 +120,9 @@ export interface RunPassed {
 }
 
 /**
- * The verdicts for one key point's answers (null for a run marker), in the order of events, the gap each answer survived
- * (schedule.ts; null for a run marker or a point not yet exposed), and the track it ends on. `reads` is every first read of a
- * card that teaches the point, in any lesson of its idea, sorted by time.
+ * The verdicts for one key point's answers (null for a run marker), in the order of events, the gap each answer
+ * survived (schedule.ts; null for a run marker or a point not yet exposed), and the track it ends on. `reads` is every
+ * first read of a card that teaches the point, in any lesson of its idea, sorted by time.
  */
 export function foldPoint(
   items: readonly (PointAnswer | RunPassed)[],
@@ -134,7 +140,7 @@ export function foldPoint(
       survived.push(null);
       continue;
     }
-    for (; r < reads.length && reads[r]! <= a.at; r++) track = expose(track, reads[r]!);
+    for (let read = reads[r]; read !== undefined && read <= a.at; read = reads[++r]) track = expose(track, read);
     survived.push(survivedAt(track, a.at));
     const v = judge({ ...a, speaksTo: !a.leftOut }, track, rules);
     verdicts.push(v);
@@ -147,6 +153,6 @@ export function foldPoint(
         rules,
       );
   }
-  for (; r < reads.length; r++) track = expose(track, reads[r]!);
+  for (const read of reads.slice(r)) track = expose(track, read);
   return { verdicts, survived, track };
 }
