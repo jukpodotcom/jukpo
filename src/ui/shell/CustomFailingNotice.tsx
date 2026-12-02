@@ -1,8 +1,7 @@
 /**
- * The notice said once a changed task's replies keep failing the app's checks, shown over any
- * page, and the way it asks Settings to open that task. The asking is a one-shot hand-over:
- * the notice names a task and goes to Settings › Model; Customize by task takes the task when
- * it is next shown (or at once, if it is), and the asking is used up.
+ * The notice said once a changed task's replies keep failing the app's checks, shown over any page, and the way it asks
+ * Settings to open that task. The asking is a one-shot hand-over: Customize by task takes the task when it is next
+ * shown (or at once, if it is), and the asking is used up.
  */
 import { useEffect, useState } from "react";
 import { learnerMessage, TASKS, type TaskId } from "../../core";
@@ -11,8 +10,7 @@ import { core, workspace } from "../app/core";
 import { cx } from "../components/cx";
 
 /**
- * A task the failure notice asked to show: the card opens on it and its editor, when it is next shown or at once if it
- * is.
+ * A task the failure notice asked to show: the card opens on it and its editor, when next shown or at once if it is.
  */
 let asked: TaskId | null = null;
 const askedListeners = new Set<() => void>();
@@ -38,8 +36,8 @@ export function onAsked(listener: () => void): () => void {
 }
 
 /**
- * Said once a changed task's replies keep failing the app's checks: what may be why, and the way back (reset the task,
- * or open it in the list). Several such tasks are one notice. Shown over any page, as the workspace's own notices are.
+ * Said once a changed task's replies keep failing the app's checks: what may be why, and the way back. Several such
+ * tasks are one notice.
  */
 export function CustomFailingNotice() {
   const [tasks, setTasks] = useState<readonly TaskId[]>([]);

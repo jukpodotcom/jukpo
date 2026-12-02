@@ -24,10 +24,9 @@ export function useNoted(space: SpaceId): ReadonlySet<string> {
 }
 
 /**
- * Several Spaces' notebooks at once (All notes): each one's view, by Space, the same array while none of them changes.
- * Asking for a Space's notebook makes it (and reads its notes) if the window had none yet, so only the Spaces the
- * window lists now are asked for: one in `spaces` that has since gone (archived, held for Undo, deleted, taken by sync)
- * has no notebook here, and none is made again for it. A caller finds each by `space`, never by position.
+ * Several Spaces' notebooks at once (All notes): each one's view, by Space, the same array while none changes. Asking
+ * for a Space's notebook makes it if the window had none yet, so only the Spaces the window lists now are asked for;
+ * one that has since gone has no notebook here. A caller finds each by `space`, never by position.
  */
 export function useNotebooks(
   asked: readonly SpaceId[],

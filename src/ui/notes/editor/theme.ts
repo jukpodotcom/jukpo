@@ -1,8 +1,5 @@
 /**
- * The editor's look, from the app's tokens (theme.css), so both themes and the
- * text size follow with no second palette: prose in the sans face, code in the
- * mono face, headings by weight, the live preview's classes (`cm-lp-*`), the
- * highlight of code in fences, the find panel, KaTeX's size.
+ * The editor's look, from the app's tokens (theme.css), so both themes and the text size follow with no second palette.
  */
 import { EditorView } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";

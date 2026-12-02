@@ -1,16 +1,11 @@
 /**
- * The shell/ folder is what stays around every page: the window (this module),
- * its own top bar (WindowBar), the sidebar (sidebar/), the activity pill and
- * usage (status/), the search palette (search/) and the notice that a changed
- * task keeps failing (CustomFailingNotice). The pages are `screens/`.
+ * The window: the sidebar and the main area. The shell/ folder is what stays around every page: its own top bar
+ * (WindowBar), the sidebar (sidebar/), the activity pill and usage (status/), the search palette (search/) and the
+ * notice that a changed task keeps failing (CustomFailingNotice).
  *
- * The window: the sidebar and the main area. It starts the workspace, applies the appearance to the document (the theme
- * file reads only these attributes), and listens for Ctrl/Cmd+K (search) and Ctrl/Cmd+Shift+F (All notes' search). How
- * state flows is in app/workspace.tsx.
- *
- * Appearance reaches the page as `data-theme` (System already resolved against
- * the operating system's own setting, which only the window knows),
- * `data-text`, `data-width` and `data-motion` on <html>.
+ * It starts the workspace, applies the appearance to the document, and listens for Ctrl/Cmd+K (search) and
+ * Ctrl/Cmd+Shift+F (All notes' search). Appearance reaches the page as `data-theme` (System already resolved against
+ * the operating system, which only the window knows), `data-text`, `data-width` and `data-motion` on <html>.
  */
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
@@ -82,15 +77,12 @@ function Window() {
   const snap = useSnapshot();
   const writing = useWork((w) => w.newSpace.open);
   const [searching, setSearching] = useState(false);
-  // Remembered on this device (the sidebar file), so a restart finds it as it was left.
   const collapsed = snap.sidebar.collapsed;
   const setCollapsed = (on: boolean) => workspace.sidebar.setCollapsed(on);
   useAppearance();
   const ownFrame = useWindowFrame() === "own";
 
-  // The focus follows the sidebar's button: to "Show the sidebar" when it goes, back to "Collapse" when it returns.
   // Not on the first showing, nor when the stored choice arrives with the start: only when the learner changes it.
-  // Only one of the two is drawn at a time, so one ref holds whichever is.
   const toggle = useRef<HTMLButtonElement>(null);
   const first = useRef(true);
   const ready = snap.status === "ready";
@@ -105,13 +97,10 @@ function Window() {
 
   useEffect(() => {
     void workspace.start();
-    // Another device's changes arrive by sync while the window is away.
     const refresh = () => void workspace.refresh();
     window.addEventListener("focus", refresh);
-    // A reload ends the page without asking: what was typed is saved, or kept in the device folder, as the page goes.
     const flush = () => void workspace.notes.flush();
     window.addEventListener("beforeunload", flush);
-    // What is ready or worth revisiting depends on the time: ask again once a minute.
     const tick = setInterval(() => workspace.snapshot().route.page !== "settings" && refresh(), 60_000);
     return () => {
       window.removeEventListener("focus", refresh);
@@ -132,8 +121,7 @@ function Window() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Ctrl/Cmd+Shift+F from any page (All notes too; Ctrl+F stays find in a note): All notes shown, with the cursor in
-  // its search.
+  // Ctrl/Cmd+Shift+F from any page (Ctrl+F stays find in a note): All notes shown, with the cursor in its search.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (

@@ -1,10 +1,7 @@
 /**
- * A kept lesson card's text with the learner's highlights drawn in it. Words selected in it may be highlighted, noted
- * or asked about, and a highlight pressed offers its note and Remove: all from the one toolbar by the words
- * (`SelectionToolbar`); this only marks the text as the card's and draws what is kept.
- *
- * A highlight the text cannot show (one made on words since drawn differently, or the same words as another) is
- * listed under the card, so nothing kept is ever out of sight or out of reach.
+ * A kept lesson card's text with the learner's highlights drawn in it. All the actions on words come from the one
+ * toolbar by them (`SelectionToolbar`); this only marks the text as the card's and draws what is kept. A highlight the
+ * text cannot show is listed under the card, so nothing kept is ever out of sight or out of reach.
  */
 import { useMemo } from "react";
 import type { CardId, HighlightPlace, Study } from "../../../core";

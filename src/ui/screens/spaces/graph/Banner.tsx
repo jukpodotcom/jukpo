@@ -1,7 +1,6 @@
 /**
- * The graph banner: a recessed canvas box holding a small graph with an expand
- * button at its top right, 22 px and bordered. Its caller says what it draws (a
- * `GraphCanvas` in compact form) and what expanding does.
+ * The graph banner: a recessed box holding a small graph with an expand button. Its caller says what it draws and what
+ * expanding does.
  */
 import { Maximize2 } from "lucide-react";
 import type { ReactNode } from "react";

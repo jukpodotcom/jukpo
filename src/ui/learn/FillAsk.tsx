@@ -1,15 +1,9 @@
 /**
- * A fill question as the parts of a step card, before and after the answer: the
- * head (the kind's title, and once answered its verdict), the prompt with a box
- * where each gap stands (a cloze) or boxes after it (a number, a short answer),
- * the "Mostly guessing" tick, and the foot with Submit then the host's way on.
- *
- * It only presents: the entries so far come in and go out through `onChange`,
- * and what was right comes from the core (`FillResult`). A box says what it
- * wants in its name ("Gap 1", "Your answer"); a number's unit is read after the
- * box. Once answered each box shows what was typed (from the result), marked, and a wrong one says
- * what was accepted, in words next to the box, so nothing rests on colour alone.
- * Enter in a box submits.
+ * A fill question as the parts of a step card, before and after the answer: the head, the prompt with a box where each
+ * gap stands (a cloze) or boxes after it (a number, a short answer), the "Mostly guessing" tick, and the foot. It only
+ * presents: the entries come in and go out through `onChange`, and what was right comes from the core (`FillResult`).
+ * Once answered each box shows what was typed, marked, and a wrong one says what was accepted in words next to the
+ * box, so nothing rests on colour alone.
  */
 import { useId, type ReactNode } from "react";
 import { promptParts, unreadableGaps, type FillQuestion, type FillResult } from "../../core";

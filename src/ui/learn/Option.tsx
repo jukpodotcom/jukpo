@@ -1,18 +1,11 @@
 /**
- * One option of a tap question, as a row, before and after the answer. Every
- * shape (choose, spot, order, match) draws its options with this, so an option
- * looks and reads the same everywhere:
- * - asking: an indicator (a radio, a tick box, a number) and the text; the
- *   picked one has the ring border on the selected fill;
- * - answered: the verdict is on the row itself: the tone's icon in place of the
- *   indicator, a border in the tone's colour, a word at the right saying what
- *   the row is ("Your answer", "The right answer"), and the misconception
- *   under the text of the option it belongs to.
+ * One option of a tap question, as a row, before and after the answer. Every shape (choose, spot, order, match) draws
+ * its options with this, so an option looks and reads the same everywhere. Once answered, the verdict is on the row
+ * itself: the tone's icon, a border in the tone's colour, and a word at the right.
  *
- * Hides the look of every state. What a row's verdict is comes from the core
- * (`TapResult.marks`); the shapes only map it to an `OptionState`. The word at
- * the right also carries the verdict for screen readers (", right" or
- * ", wrong"), so it never rests on colour or the icon alone.
+ * What a row's verdict is comes from the core (`TapResult.marks`); the shapes only map it to an `OptionState`. The word
+ * at the right also carries the verdict for screen readers (", right" or ", wrong"), so it never rests on colour or
+ * the icon alone.
  */
 import type { ReactNode } from "react";
 import { ToneIcon, TONE_COLOUR, type Tone } from "../components/Marks";
@@ -20,8 +13,7 @@ import { cx } from "../components/cx";
 import { ANSWERED } from "../app/words";
 
 /**
- * How a row is drawn: "idle" or "picked" while asking; once answered, a tone ("right", "wrong"), "missed" (the right
- * answer, not picked) or "none" (neither).
+ * How a row is drawn: "idle" or "picked" while asking; once answered, a tone, "missed" (right, not picked) or "none".
  */
 export type OptionState = "idle" | "picked" | "right" | "wrong" | "missed" | "none";
 
@@ -47,8 +39,8 @@ export function optionClass(state: OptionState, interactive = true): string {
 const TONE: Partial<Record<OptionState, Tone>> = { right: "right", wrong: "wrong", missed: "right" };
 
 /**
- * The inside of a row: the indicator (or, once answered, the verdict's icon), the text with the misconception
- * under it, and the word at the right. `tag` is that word; `said` is what a screen reader hears after it.
+ * The inside of a row: the indicator, the text with the misconception under it, and the word at the right (`tag`;
+ * `said` is what a screen reader hears after it).
  */
 export function OptionContent({
   state,

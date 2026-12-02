@@ -1,19 +1,11 @@
 /**
- * How UI state flows. The core is the source of truth: `createWorkspace`
- * (core/workspace/workspace.ts) holds the record's Spaces, the sidebar, the route and the
- * appearance, and every change is an intent on the object of it that owns it
- * (`navigation`, `pages`, `notes`, `spaces`, `archive`, `sidebar`). This file is
- * the whole of React's side of that: a context that carries the workspace, a
- * hook that subscribes to it (`useSnapshot`), and one that subscribes to any of
- * the core's own stores (`useStore`; the work in progress, the tutor, the study
- * and the sitting have named hooks on it), so a component reads them and calls
- * `useWorkspace().sidebar.drop(…)`, and there is no Redux and no second copy.
+ * How UI state flows. The core is the source of truth: `createWorkspace` (core/workspace/workspace.ts) holds the
+ * record's Spaces, the sidebar, the route and the appearance, and every change is an intent on the object that owns it.
+ * This file is the whole of React's side of that: a context carrying the workspace, `useSnapshot`, and `useStore` for
+ * any of the core's own stores, so there is no Redux and no second copy.
  *
- * What stays in a component's own `useState` is only what no one else needs
- * and the core should not remember: whether a menu or the search is open, what
- * has been typed in a field, a drag in progress. Anything that survives a
- * restart, or that two screens must agree on, is the workspace's: whether the
- * sidebar is collapsed is, as it is remembered on this device.
+ * A component's own `useState` holds only what no one else needs and the core should not remember (an open menu, text
+ * being typed, a drag). Anything that survives a restart, or that two screens must agree on, is the workspace's.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../../core";
@@ -42,10 +34,9 @@ interface Store<S> {
 }
 
 /**
- * One of the core's stores (the work in progress, the tutor, the study, the sittings, the splits) as React state, on
- * its own subscription: a streamed chunk redraws what shows that store, not the sidebar and the window. Given `select`,
- * only what it picks is watched: a component that needs one fact (is the form open) is drawn again only when that fact
- * changes. `select` must give the same value for the same state (a field of it, a boolean), never a new object.
+ * One of the core's stores as React state, on its own subscription: a streamed chunk redraws what shows that store, not
+ * the window. Given `select`, only what it picks is watched; it must give the same value for the same state (a field,
+ * a boolean), never a new object.
  */
 export function useStore<S>(store: Store<S>): S;
 export function useStore<S, T>(store: Store<S>, select: (state: S) => T): T;

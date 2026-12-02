@@ -1,9 +1,7 @@
 /**
- * Model work, in Settings › Model: how many calls run at once on this device and whether Jukpo
- * prepares ahead (`PREPARE_AHEAD`'s words, which the activity pill's switch uses too). What a valid setting is, and the
- * defaults, are the core's (model-work-settings);
- * reading it and hearing changes made elsewhere (the activity pill's switch) is `useWorkSettings`.
- * This is disabled until the device's settings are read, and a failed change keeps the old one and says why.
+ * Model work, in Settings › Model: how many calls run at once on this device and whether Jukpo prepares ahead. What a
+ * valid setting is, and the defaults, are the core's (model-work-settings); `useWorkSettings` reads it and hears
+ * changes made elsewhere. A failed change keeps the old one and says why.
  */
 import { DEFAULT_WORK_SETTINGS } from "../../../core";
 import { Card, SettingRow } from "../../components/Card";

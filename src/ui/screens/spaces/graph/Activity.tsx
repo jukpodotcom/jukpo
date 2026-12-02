@@ -1,16 +1,10 @@
 /**
- * The activity grid: 52 weeks of square cells (3 px apart, radius 2) that fill
- * the column's width, weekday names down the left and month names along the top
- * (10 px, muted). An empty day is the text colour mixed into the page at 7% (11%
- * in alternate months); a day with answers or changes takes the Space's colour at
- * four steps. One CSS grid holds labels and cells, so the weekday names stay level
- * with their row at any width. The cells are the core's `activityGrid`:
- * `data-day` and `data-count` say what each one is.
+ * The activity grid: 52 weeks of square cells that fill the column's width, weekday names down the left and month names
+ * along the top. One CSS grid holds labels and cells, so the weekday names stay level with their row at any width. The
+ * cells are the core's `activityGrid`: `data-day` and `data-count` say what each one is.
  *
- * Given `onPick`, a day that had something is a button (a day with nothing is
- * not), reached by Tab in the order of the days; its tooltip, and its name for a
- * screen reader, are the date and what happened ("Tue 24 Nov · 12 answers, 3
- * changes"). `picked` is the day shown alone, drawn with a ring and pressed.
+ * Given `onPick`, a day that had something is a button, reached by Tab in the order of the days, named for a screen
+ * reader by the date and what happened. `picked` is the day shown alone, drawn with a ring and pressed.
  */
 import { cx } from "../../../components/cx";
 import { activityGrid, activityWords, type ActivityDay } from "../../../../core";

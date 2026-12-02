@@ -1,12 +1,8 @@
 /**
- * Put the steps in order. Each row has a handle: drag it (dnd-kit, a pointer),
- * or focus it and press ArrowUp or ArrowDown to move the row (a keyboard). The
- * answer is always the whole order as it stands, so `value` must be a full
- * list (`startingAnswer` gives the first one) and `onChange` returns another.
- *
- * Once answered, the steps stand in the right order, each marked: in place, or
- * where the learner had it. The right order is shown where the steps are, not
- * repeated under them.
+ * Put the steps in order. Each row has a handle: drag it (dnd-kit), or focus it and press ArrowUp or ArrowDown. The
+ * answer is always the whole order as it stands, so `value` must be a full list (`startingAnswer` gives the first one)
+ * and `onChange` returns another. Once answered, the steps stand in the right order, each marked: in place, or where
+ * the learner had it.
  */
 import {
   DndContext,
@@ -74,8 +70,7 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const texts = new Map(("options" in layout ? layout.options : []).map((o) => [o.id, o.text] as const));
 
-  // A moved row is a new place in the list; keep the keyboard where it was.
-  // The focus is given back once, and only if the move lost it.
+  // A moved row is a new place in the list; the focus is given back once, and only if the move lost it.
   useEffect(() => {
     const id = focusId.current;
     focusId.current = null;

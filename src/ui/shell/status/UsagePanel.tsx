@@ -1,14 +1,9 @@
 /**
- * The Usage popover: how much of each plan's limits is used, per provider the
- * learner uses (some tier or task points at it), opened from the sidebar foot's
- * Usage button and from Settings › Model. One card per provider, in the
- * providers' order: its icon, name and plan, and its own Refresh; each limit it
- * reports as a row (name, "N% used", a thin bar that turns amber near the limit
- * and red at it, when it resets); then the other facts it reports. A provider
- * that reports nothing says so; nothing is ever estimated. Usage is read when
- * it opens, and while it is open after each call; never when it is closed.
- *
- * The words are the core's (usage.ts).
+ * The Usage popover: how much of each plan's limits is used, per provider the learner uses, opened from the sidebar
+ * foot's Usage button and from Settings › Model. One card per provider with its own Refresh; each limit it reports as a
+ * row with a thin bar that turns amber near the limit and red at it. A provider that reports nothing says so; nothing
+ * is ever estimated. Usage is read when it opens, and while it is open after each call; never when it is closed. The
+ * words are the core's (usage.ts).
  */
 import * as Popover from "@radix-ui/react-popover";
 import { RefreshCw, Settings as Cog, X } from "lucide-react";

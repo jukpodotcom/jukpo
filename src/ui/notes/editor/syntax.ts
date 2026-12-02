@@ -1,15 +1,11 @@
 /**
- * The note's Markdown, as a syntax tree: CommonMark and GitHub's additions
- * (task lists, strikethrough, tables, autolinks) from CodeMirror's Markdown
- * language, fenced code parsed in its own language (each language is loaded on
- * first use, as its own chunk), and one extension of our own: maths.
+ * The note's Markdown as a syntax tree: CommonMark and GitHub's additions from CodeMirror's Markdown language, fenced
+ * code parsed in its own language (each loaded on first use), and one extension of our own: maths.
  *
- * Maths is `$…$` inline, `$$…$$` inline or as a block of its own lines. It is
- * parsed here, into `InlineMath` and `BlockMath` nodes, rather than found by
- * a pattern over the text, so that a `$` inside code or an escape (`\$`) is never
- * maths. The rules (Pandoc's, which keep prices out of it) are `inlineMathEnd`'s, shared with the lessons.
- * A block that is not closed ends at the next blank line, so a stray `$$` does
- * not swallow the rest of the note while it is being typed.
+ * Maths (`$…$` inline, `$$…$$` inline or as a block) is parsed here into `InlineMath` and `BlockMath` nodes, not found
+ * by a pattern, so a `$` inside code or an escape (`\$`) is never maths. The rules are `inlineMathEnd`'s, shared with
+ * the lessons. A block that is not closed ends at the next blank line, so a stray `$$` does not swallow the rest of the
+ * note while it is being typed.
  */
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
@@ -64,10 +60,7 @@ export const MathSyntax: MarkdownConfig = {
   ],
 };
 
-/**
- * The Markdown language the editor uses: parser, GitHub's additions, maths, fenced code in its own language, and
- * Markdown's own keys (Enter continues a list).
- */
+/** The Markdown language the editor uses: parser, GitHub's additions, maths, fenced code, and Markdown's own keys. */
 export const markdownSupport = () =>
   markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [MathSyntax] });
 export { markdownLanguage };

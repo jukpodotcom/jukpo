@@ -1,10 +1,7 @@
 /**
- * The providers' states for Settings. Asking a provider again is slow (its CLI
- * runs), so this shows what was last known at once and asks again behind
- * it; the rows being asked read "Checking…" until the answer. An answer to an
- * older ask than the latest is dropped. The states are the main process's: nothing here
- * works one out. When they cannot be had at all (the model settings cannot be read),
- * `failed` says why, in the learner's words, rather than looking for them forever.
+ * The providers' states for Settings. Asking a provider again is slow (its CLI runs), so this shows what was last known
+ * at once and asks again behind it; an answer to an older ask than the latest is dropped. The states are the main
+ * process's: nothing here works one out. When they cannot be had at all, `failed` says why.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { learnerMessage, PlanId, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";

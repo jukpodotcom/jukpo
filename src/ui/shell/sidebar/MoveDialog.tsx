@@ -1,8 +1,6 @@
 /**
- * "Move to…": a searchable picker of folders for one Space. The rows are the
- * core's (`pickerRows`): "No folder" first when the Space is in one, folders A
- * to Z with the current one marked, and last a way to make a folder from what
- * was typed. Up and Down skip the current folder; Enter picks.
+ * "Move to…": a searchable picker of folders for one Space. The rows are the core's (`pickerRows`); Up and Down skip
+ * the current folder, and Enter picks.
  */
 import { Folder, FolderPlus, FolderOutput } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -12,10 +10,7 @@ import { TextInput } from "../../components/Controls";
 import { cx } from "../../components/cx";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 
-/**
- * `returnFocus` finds what takes the focus once the dialog has closed and the move is drawn (the moved Space's row,
- * wherever the move put it), or null to leave it where it is.
- */
+/** `returnFocus` finds what takes the focus once the dialog has closed and the move is drawn, or null to leave it. */
 export function MoveDialog({
   space,
   returnFocus,

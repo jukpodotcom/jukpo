@@ -1,21 +1,11 @@
 /**
- * A tap question as the parts of a step card, before and after the answer:
- * - the head: the activity's title, and once answered its verdict ("Right",
- *   "Not quite"), with the host's note (whether it counts) at the right;
- * - the question: the prompt and the options, which once answered carry their
- *   own marks (see `Option`), and the "Mostly guessing" tick while asking;
- * - a single choice that asks no reason is answered by the pick itself: no
- *   Submit; its tick comes before the options, so it can be set first, and the
- *   way on is in the foot from the start, not live until the pick (it never
- *   moves), and while an option is marked by the arrow keys and nothing is answered a line says Enter or Space
- *   sends it. Every other shape keeps its Submit;
- * - `after`: what the host adds under it ("That's what counts for today");
- * - the foot: Submit while asking, then the host's way on; the quiet "This
- *   wasn't taught · Report an error" at the right once answered.
+ * A tap question as the parts of a step card, before and after the answer: the head (the activity's title and, once
+ * answered, its verdict, with the host's practice note), the question with its options (which carry their own marks
+ * once answered) and the "Mostly guessing" tick, and the foot (Submit while asking, then the host's way on).
  *
- * It only presents: the answer so far, the result and every handler are the
- * host's. Nothing about the answer is said twice: the verdict is in the head,
- * the right answer and the misconception are on the options.
+ * A single choice that asks no reason is answered by the pick itself: no Submit, and the way on is in the foot from the
+ * start, not live until the pick, so it never moves. It only presents: the answer so far, the result and every
+ * handler are the host's. Nothing is said twice: the verdict is in the head, the right answer on the options.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import {
@@ -58,10 +48,7 @@ export interface StepHead {
   context?: ReactNode;
 }
 
-/**
- * The quiet actions of an answered question, in one row: the two ways to say the question was wrong, and any the host
- * adds.
- */
+/** The quiet actions of an answered question, in one row: the two ways to say it was wrong, and any the host adds. */
 export function QuietActions({
   onNotTaught,
   onReport,
@@ -129,9 +116,7 @@ export function TapAsk({
   const Shape = SHAPES[question.shape];
   const asksReason = question.reason !== undefined;
   const ready = answerOf(value) !== null && (!asksReason || reason.trim() !== "");
-  // A single choice with no reason asked: picking is answering.
   const picks = question.shape === "choose" && !asksReason;
-  // Picked: the focus goes on to the way on, which was there all along but not live.
   const way = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     if (picks && result) way.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
@@ -158,8 +143,7 @@ export function TapAsk({
         {question.diagram && (
           <div data-testid="label-diagram">
             <Prose text={fenced(numberedDiagram(question.diagram), "mermaid")} />
-            {/* The picture has no text of its own to a screen reader: its source, with the blanks numbered, says where
-            each blank sits. */}
+            {/* A screen reader gets the diagram's source, with the blanks numbered, since the picture has no text. */}
             <p className="sr-only">{ANSWERED.diagramSource(numberedDiagram(question.diagram))}</p>
           </div>
         )}

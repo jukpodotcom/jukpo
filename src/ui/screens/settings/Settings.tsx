@@ -1,14 +1,8 @@
 /**
- * The screens/settings/ folder is Settings: the page (this module) and one
- * module per card (Appearance, Tiers, Tasks and TaskEditor, ProvidersCard,
- * Thinking, Work, Usage, Storage, About). Every value is the core's or the
- * device's; a card shows it and asks for a change.
- *
- * Settings: a title bar with a "Search settings" field, a rail on the left
- * (Appearance, Model, Storage, About: a dot on a hairline, filled for the
- * current one) and the chosen group's cards to its right, the group's title and
- * help outside each card. Typing in the field shows every group's matching
- * rows instead, and a card with none is gone.
+ * Settings: a title bar with a "Search settings" field, a rail on the left (Appearance, Model, Storage, About) and the
+ * chosen group's cards to its right. Typing in the field shows every group's matching rows instead, and a card with
+ * none is gone. The screens/settings/ folder has one module per card; every value is the core's or the device's, and a
+ * card shows it and asks for a change.
  */
 import { useState } from "react";
 import { Frame } from "../../components/Page";
@@ -55,8 +49,7 @@ export function Settings() {
         />
       }
     >
-      {/* While searching, a group none of whose cards matched is dimmed in the rail: the cards decide
-         whether they match, so the page is asked. */}
+      {/* While searching, a group none of whose cards matched is dimmed in the rail. */}
       <div
         data-searching={searching || undefined}
         className={cx(
@@ -145,10 +138,7 @@ export function Settings() {
   );
 }
 
-/**
- * Shown only when the field has text and no card is on the page (the cards remove themselves; the page shows this when
- * no card is left).
- */
+/** Shown only when the field has text and no card is left on the page (the cards remove themselves). */
 function NoMatch({ query }: { query: string }) {
   return (
     <div className="nomatch hidden pt-16 text-center">

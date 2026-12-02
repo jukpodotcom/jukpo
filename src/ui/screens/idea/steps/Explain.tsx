@@ -1,8 +1,6 @@
 /**
- * The lesson's wrap-up, on the idea page and in a sitting's lesson: Explain it (its prompt the core's, for the kind of
- * idea; the first guess pinned above it), one quick question on each key point the explanation missed (`Recall`), and
- * the lesson's end (`End`): where the idea stands, a line on practising now or coming back, and the way on (the next
- * idea, Practice this, Read it again).
+ * The lesson's wrap-up, on the idea page and in a sitting's lesson: Explain it (its prompt the core's), one quick
+ * question on each key point the explanation missed (`Recall`), and the lesson's end (`End`).
  */
 import type { IdeaKind, IdeaSession } from "../../../../core";
 import { Button } from "../../../components/Button";
@@ -72,8 +70,7 @@ export function Recall({ step, rules }: { step: StepOf<"recall">; rules: IdeaSes
 }
 
 /**
- * The lesson's completion card. The result and next idea are information; Continue/Done is primary, practice is
- * secondary, and review/back are quiet ways away.
+ * The lesson's completion card. Continue/Done is primary, practice is secondary, and review/back are quiet ways away.
  */
 export function End({
   step,

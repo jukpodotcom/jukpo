@@ -1,12 +1,7 @@
 /**
- * The sidebar's foot: one row of quiet icon buttons under a hairline, the
- * Archive at the left (with a small count while anything is archived), and
- * Usage (the plan usage popover, read only while it is open) then Settings at
- * the right; the room between is for buttons to come. On the
- * collapsed rail the same buttons stack at its bottom, so the Archive and
- * Settings are always one click away. Each is named for a screen reader
- * ("Archived (2)", "Settings"), reachable with Tab, and pressed-looking while
- * its page is open. Hides: the count and which page is current, read from the
+ * The sidebar's foot: one row of quiet icon buttons under a hairline, the Archive at the left (with a count while
+ * anything is archived), and Usage then Settings at the right. On the collapsed rail the same buttons stack at its
+ * bottom, so the Archive and Settings are always one click away. The count and which page is current are read from the
  * workspace.
  */
 import { Archive, Gauge, Settings as SettingsIcon } from "lucide-react";

@@ -1,7 +1,6 @@
 /**
- * Home's graph: the picture of every Space (`useHomeGraph`, which the banner on
- * Home draws small), and the full graph opened from it, with a finder, a filter
- * by Space, the camera and the inspector.
+ * Home's graph: the picture of every Space (`useHomeGraph`, drawn small by the banner on Home), and the full graph
+ * opened from it.
  */
 import { useMemo, useState } from "react";
 import type { IdeaId } from "../../../core";
@@ -22,8 +21,8 @@ export function useHomeGraph(home: HomeData) {
 }
 
 /**
- * The full graph: every Space's ideas, a finder, a filter by Space, the camera, and the inspector for the idea chosen
- * (its Space's own: bridges are kept or dismissed there).
+ * The full graph: every Space's ideas, with a finder, a filter by Space, and the inspector (bridges are kept or
+ * dismissed in the idea's own Space).
  */
 export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) {
   const ws = useWorkspace();

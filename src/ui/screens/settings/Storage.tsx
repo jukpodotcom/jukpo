@@ -1,9 +1,7 @@
 /**
- * Storage: where the learning record is kept. The folder picker is the main
- * process's (a fixed operation); the choice is used from the next start, and
- * this page says what that start will do with it, by the record folder's rules
- * (an empty folder is used, a record is used as it is, any other folder gets a
- * Jukpo folder inside it). It never holds a path it could hand back.
+ * Storage: where the learning record is kept. The folder picker is the main process's (a fixed operation); the choice
+ * is used from the next start, and this page says what that start will do with it, by the record folder's rules. It
+ * never holds a path it could hand back.
  */
 import { FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";

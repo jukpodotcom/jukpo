@@ -1,13 +1,8 @@
 /**
- * A full graph's toolbar: the finder, its count of matches, the filter by
- * group (by Space on Home, by area in a Space) and the camera's buttons.
- *
- * Owns: what was typed and which groups are filtered, Enter choosing the first
- * match, Escape clearing the search, the words of the count, toggling and
- * resetting the filter (a group no longer in the graph is no longer chosen), which ideas that leaves dimmed or matched,
- * and
- * the camera its buttons drive. A host says what the groups are called and what choosing an idea does, and draws
- * `bar` where its title bar wants it and hands `tools` to its canvas.
+ * A full graph's toolbar: the finder, its count of matches, the filter by group (by Space on Home, by area in a Space)
+ * and the camera's buttons. It owns what was typed and which groups are filtered (a group no longer in the graph is no
+ * longer chosen) and the camera its buttons drive. A host says what the groups are called and what choosing an idea
+ * does, draws `bar` where its title bar wants it and hands `tools` to its canvas.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { Search } from "lucide-react";
@@ -39,8 +34,8 @@ export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolba
   const camera = useRef<CanvasControls>(null);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  // Only groups still offered are chosen: one gone (a Space archived by a sync, say) leaves the filter as it would have
-  // been without it, never a count for it or ideas dimmed by it (adjusting state while rendering, as React advises).
+  // Only groups still offered are chosen: one gone (a Space archived by a sync, say) leaves the filter as if never
+  // chosen.
   if ([...chosen].some((id) => !groups.some((g) => g.id === id)))
     setChosen(new Set([...chosen].filter((id) => groups.some((g) => g.id === id))));
   const matches = useMemo(() => searchIdeas(model, query, chosen), [model, query, chosen]);

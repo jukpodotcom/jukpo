@@ -1,14 +1,7 @@
 /**
- * The app/ folder is the wiring every screen shares: the one core (this
- * module), React's subscription to the workspace and the core's stores
- * (workspace.tsx), an async read as state (useAsync.ts) and a screen's reads of
- * the record (useRead.ts), this device's model work settings
- * (useWorkSettings.ts), the window's clock (now.ts), the system's reduced motion
- * (systemMotion.ts) and the window's wording (words.ts, the one place for it).
- * A screen gets the core and the workspace from here and nowhere else.
- *
- * The window's one core: built once from the port the preload supplies. The UI
- * knows the core, never the platform (`window.jukpo` is only read here).
+ * The window's one core: built once from the port the preload supplies. The UI knows the core, never the platform
+ * (`window.jukpo` is only read here). The app/ folder is the wiring every screen shares, and a screen gets the core and
+ * the workspace from here and nowhere else.
  */
 import { createCore, createWorkspace, type Platform, type Port } from "../../core";
 import { useAsync } from "./useAsync";
@@ -25,9 +18,8 @@ export const windowPort = window.jukpo.window;
 export const menuPort = window.jukpo.menu;
 
 /**
- * The model settings the main process keeps (providers and signing in, a tier's model, showing the model's thinking):
- * fixed operations, read and changed as they are. A reply is the core's (`core.models`), never asked here, and the
- * core's own reads of the tiers go through it too.
+ * The model settings the main process keeps: fixed operations, read and changed as they are. A reply is the core's
+ * (`core.models`), never asked here.
  */
 export const modelSettings: Pick<
   Port["models"],
@@ -35,8 +27,7 @@ export const modelSettings: Pick<
 > = window.jukpo.models;
 
 /**
- * Whose buttons the window has, once it is known: the system's until then, so a window with a frame never shows a
- * second set.
+ * Whose buttons the window has, once known: the system's until then, so a window with a frame never shows a second set.
  */
 export function useWindowFrame(): "system" | "own" {
   return useAsync(() => windowPort.frame(), [])[0] ?? "system";

@@ -1,19 +1,8 @@
 /**
- * The screens/idea/ folder is the idea page: this module, its head (Head),
- * one component per step (steps/, which a sitting's lesson draws too), the
- * highlights on a lesson's cards (Highlights), the one toolbar by selected words or a highlight (SelectionToolbar) and
- * the
- * tutor (Tutor).
- *
- * An idea's page (the route `{ page: "idea" }`): breadcrumbs (led by "Back to History" when
- * the idea was opened from a History row, which goes back to History as it was), the head (the
- * mark, the level, where it stands, the one action; `Head.tsx`) and, under it,
- * whatever step the study session is at (`steps/`, one component per step
- * kind) beside the plan rail of its walk (`PlanRail`), or the error. It draws what `useStudy()` and the Space's
- * learning say
- * and calls the session's intents; it decides nothing. What it keeps is the
- * page's own: which of the head or a step shows, the writing line above a
- * step, and where the focus goes when the step changes by itself.
+ * An idea's page (the route `{ page: "idea" }`): breadcrumbs, the head (`Head.tsx`) and, under it, whatever step the
+ * study session is at (`steps/`) beside the plan rail of its walk, or the error. It draws what `useStudy()` and the
+ * Space's learning say and calls the session's intents; it decides nothing. It keeps only which of the head or a step
+ * shows, the writing line above a step, and where the focus goes when the step changes by itself.
  */
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -69,8 +58,7 @@ function Body({
     <Frame
       title={found?.idea.title ?? ""}
       testId="idea-title"
-      // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts
-      // it on the step.
+      // The focus goes to the title when the page opens, so the next Tab starts in it.
       focusTitle
       aside={<Notes space={space} idea={idea} />}
     >
@@ -143,13 +131,11 @@ function ErrorPanel({ session, study, onBack }: { session: IdeaSession; study: S
 }
 
 /**
- * A step that changes by itself (a card the learner waited for arrives, the questions come) must not take the focus
- * from wherever the learner put it: if it was outside the step (the notes, the tutor), it is given back once the new
- * step's own autofocus has run. A step the learner moved on themselves had the focus inside it, so it keeps its own.
+ * A step that changes by itself must not take the focus from wherever the learner put it: if it was outside the step
+ * (the notes, the tutor), it is given back once the new step's own autofocus has run.
  */
 function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
   const before = useRef<Element | null>(null);
-  // The cleanup runs as the next step is committed, before its buttons mount and take the focus: what was focused then.
   useLayoutEffect(
     () => () => {
       before.current = document.activeElement;
@@ -163,10 +149,7 @@ function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
   }, [key, box]);
 }
 
-/**
- * Where the learner is, for the head's line during a walk: three names (Lesson, Question, How you did), not one per
- * activity. The core says where; this only says it in words.
- */
+/** Where the learner is, for the head's line during a walk. The core says where; this only says it in words. */
 function whereOf(where: IdeaSession["where"], looking: boolean): string {
   if (looking) return PLAN.looking;
   if (!where) return "";
@@ -260,10 +243,9 @@ function Steps({
 
   return (
     <>
-      {/* During a walk the head is one line: the title, the level, and where the learner is. */}
+      {/* The head is one line during a walk. */}
       <Head view={view} idea={idea} session={session} where={whereOf(session.where, session.look !== null)} />
-      {/* A wait says what it waits for itself; the line is for the steps the learner reads while the
-         writing goes on. */}
+      {/* A wait says what it waits for itself; the line is for the steps the learner reads. */}
       {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
       <PlanRail plan={session.plan} study={study}>
@@ -283,10 +265,8 @@ function Steps({
 }
 
 /**
- * The quiet line above a lesson still being read as it is written: how far it has got ("Writing the lesson · 2 of
- * about 4 cards written", then "Lesson complete · getting your questions ready"), and what the model is doing when
- * it is not writing (thinking, with the seconds). A first lesson is kept before its questions are written: the line
- * stays, "Lesson complete", until they are, and the screen under it never swaps.
+ * The quiet line above a lesson still being written: how far it has got, and what the model is doing when it is not
+ * writing. A first lesson is kept before its questions are written, so the line stays "Lesson complete" until they are.
  */
 function WritingLine({ session }: { session: IdeaSession }) {
   const w = session.writing;

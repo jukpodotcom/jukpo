@@ -1,28 +1,10 @@
 /**
- * The picture of a graph: clusters, links and ideas as SVG, with a camera
- * (wheel to zoom, drag to pan, buttons and keys as well). It draws a
- * `GraphModel` (graphModel.ts), laid out to rest (layout.ts), and knows
- * nothing of Spaces: its caller says how the picture is used (`CanvasMode`: a
- * preview, a banner whose clusters are chosen, or a full graph with what is
- * selected and the toolbar's `CanvasTools`), and hears what was chosen.
+ * The picture of a graph: clusters, links and ideas as SVG, with a camera (wheel, drag, buttons and keys). It draws a
+ * `GraphModel` (graphModel.ts), laid out to rest (layout.ts), and knows nothing of Spaces: its caller says how the
+ * picture is used (`CanvasMode`) and hears what was chosen.
  *
- * Hides: laying the graph out; what a mode implies (what is named, chosen and
- * walked by the keyboard, whether the stubs, the legend, the wheel and the pan
- * are there, how close the camera is fitted); how the camera moves (a caller
- * never drives it: a full graph with a memory has it put back and hears where
- * it goes, and an idea selected from outside the picture brought to the
- * middle); turning a drag into a pan and a click into a selection; which
- * labels are shown (the selected and found ideas, and one hovered or
- * focused); and the keyboard: the ideas are one tab stop (the arrows move
- * through them in the graph's order, Enter or Space chooses), and the camera
- * has its buttons (`GraphControls`, which the toolbar draws, driving the
- * `camera` of its `CanvasTools`), and `+`, `-` and `0` while the picture has
- * the focus.
- *
- * What a caller may rely on: the camera is fitted once for each structure
- * (`signatureOf`: its groups, ideas and links), and kept (zoom and pan) while
- * a graph of the same structure is given again (a rename, a standing changed),
- * so a read that changes nothing of its shape never loses it.
+ * Callers may rely on the camera being fitted once for each structure (`signatureOf`: groups, ideas and links) and
+ * kept while a graph of the same structure is given again, so a read that changes nothing of its shape never loses it.
  */
 import * as Popover from "@radix-ui/react-popover";
 import {
@@ -45,10 +27,7 @@ import { LEVEL_WORDS, WORTH_REVISITING } from "../../../app/words";
 
 const NEW: Standing = { level: "new", worth: false, next: false };
 
-/**
- * What a toolbar does to a picture (`useGraphToolbar`): the ideas it leaves faint and those it finds (none while
- * nothing is searched), and the camera its buttons drive.
- */
+/** What a toolbar does to a picture (`useGraphToolbar`): the ideas it leaves faint or finds, and its camera. */
 export interface CanvasTools {
   readonly dimmed: ReadonlySet<string>;
   readonly matches: ReadonlySet<string> | undefined;
@@ -56,10 +35,8 @@ export interface CanvasTools {
 }
 
 /**
- * How the picture is used, which says what is named, chosen and walked by the keyboard, and how far the camera moves.
- * `preview` and `groups` are small pictures in a banner: no names under the marks, no wheel, pan or legend, the camera
- * fitted
- * close. `ideas` is a full graph.
+ * How the picture is used: what is named, chosen and walked by the keyboard, and how far the camera moves. `preview`
+ * and `groups` are small pictures in a banner, with no names under the marks and no wheel, pan or legend.
  */
 export type CanvasMode =
   /** Nothing is chosen: the action is beside it (a Space's banner). */
@@ -67,9 +44,8 @@ export type CanvasMode =
   /** A cluster is chosen, by click or by key; an idea is too small to aim at (Home's banner). */
   | { readonly kind: "groups"; choose(group: string): void }
   /**
-   * The ideas are chosen, named (the selected and found ones; one hovered or focused names itself) and walked by the
-   * arrow
-   * keys, through the toolbar's finder, filter and camera (`tools`), with the stubs out to other Spaces.
+   * The ideas are chosen, named (the selected and found ones; a hovered or focused one names itself) and walked by the
+   * arrow keys, with the toolbar's `tools` and the stubs out to other Spaces.
    */
   | {
       readonly kind: "ideas";
@@ -78,18 +54,14 @@ export type CanvasMode =
       choose(idea: string | null): void;
       readonly tools: CanvasTools;
       /**
-       * A graph the learner comes back to (a Space's): the camera left on it, put back only on a graph of the same
-       * structure, and where each one is kept as it moves. An idea selected from outside the picture (the finder, the
-       * inspector, a search result) is then brought to the middle, unless the camera was just put back.
+       * A graph the learner comes back to: the camera is put back only on a graph of the same structure. An idea
+       * selected from outside the picture is then brought to the middle, unless the camera was just put back.
        */
       readonly memory?: { readonly camera: KeptCamera | null; keep(camera: KeptCamera): void };
     };
 
 export interface CanvasProps {
-  /**
-   * What is drawn: the groups, ideas, links and stubs, what each is called, how each idea stands and each group is
-   * coloured.
-   */
+  /** What is drawn: the groups, ideas, links and stubs, with their names, standings and colours. */
   graph: GraphModel;
   mode: CanvasMode;
   /** How much wider than tall the picture is laid out (its box's shape). */
@@ -145,7 +117,6 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   const colourOf = (group: string) => groups.get(group)?.colour ?? null;
   const groupLabel = (group: string) => groups.get(group)?.title ?? "";
   const nodeLabel = (node: string) => nodes.get(node)?.title ?? "";
-  // The arrows walk the ideas in the graph's order.
   const stubs = choose === "nodes" ? graph.stubs : [];
   const order = graph.nodes.map((n) => n.id);
   const box = useRef<HTMLDivElement>(null);
@@ -196,8 +167,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     });
   }, [layout, size.width, size.height, compact, choose]);
 
-  // Fitted when the picture first has a size and whenever it is a different layout; never when only the window is
-  // resized or the same layout is given again, which would undo the learner's zoom and pan.
+  // Fitted when the picture first has a size or the layout changes; a resize alone must not undo the learner's zoom.
   useLayoutEffect(() => {
     if (fitted.current === layout || size.width === 0) return;
     fitted.current = layout;
@@ -205,9 +175,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     else fit();
   }, [layout, size.width, fit]);
 
-  // The picture narrows when the inspector opens and widens when it closes: the view keeps its centre, and a chosen
-  // idea that would be left under the panel (or off the edge) is brought into view, so what was just clicked is never
-  // covered.
+  // The inspector narrows and widens the picture: keep its centre, and bring a chosen idea under the panel into view.
   const last = useRef(size);
   useLayoutEffect(() => {
     const before = last.current;
@@ -259,9 +227,8 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoomAt, compact]);
 
-  // A selection that came from outside the picture brings that idea to the middle, in a picture with a memory; one made
-  // here
-  // (`clicked`) is already in view, and a camera put back where it was is not moved to the chosen idea the first time.
+  // A selection from outside the picture centres that idea (in a picture with a memory); one made here (`clicked`) is
+  // already in view, and a camera just put back is not moved.
   const follows = memory !== undefined;
   const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
   const clicked = useRef(false);
@@ -281,8 +248,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     if (mode.kind === "groups") mode.choose(group);
   };
 
-  // Only a new request centres (a resize or a new layout must not pull the picture back); state adjusted while
-  // rendering, as React advises.
+  // Only a new request centres: a resize or a new layout must not pull the picture back.
   const [centred, setCentred] = useState(0);
   if (centre && centre.n !== centred && size.width > 0) {
     setCentred(centre.n);
@@ -315,7 +281,6 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   const onPointerUp = () => {
     const moved = drag.current?.moved;
     drag.current = null;
-    // A click on the background (not the end of a pan) chooses nothing.
     if (moved === false) chooseIdea(null);
   };
 
@@ -331,14 +296,11 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   };
 
   const byId = new Map(layout.nodes.map((n) => [n.id, n]));
-  // A mark is drawn at a size that follows the zoom but stays between a floor and a ceiling on screen (compact: 6-10 px
-  // across the radius), so a far view still shows rings and a near one does not balloon.
+  // A mark follows the zoom but stays between a floor and a ceiling on screen, so a far view still shows rings.
   const [lo, hi] = compact ? [5, 10] : [11, 20];
   const markR = Math.min(hi, Math.max(lo, (NODE_RADIUS + 2) * camera.k)) / camera.k;
   const px = (n: number) => n / camera.k;
 
-  // Which ideas are named: only the chosen ones (selected or matching a search); a hovered or focused idea names
-  // itself. The areas' names are the picture's own labels.
   const labelled = useMemo(() => {
     const shown = new Set<string>();
     if (compact) return shown;
@@ -384,8 +346,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const caption = groupLabel(g.id);
             const body = (
               <>
-                {/* The keyboard's ring for a cluster that can be chosen: the outline of the cluster,
-                   drawn only on focus. */}
+                {/* The keyboard's ring for a cluster that can be chosen; drawn only on focus. */}
                 {choose === "groups" && (
                   <circle
                     cx={g.x}
@@ -451,8 +412,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             if (!a || !b) return null;
             const touching = selected !== null && (l.source === selected || l.target === selected);
             const faint = (dimmed?.has(l.source) || dimmed?.has(l.target)) && !touching;
-            // From the idea built on (target) to the one that builds on it (source), ending at the edge of the dot so
-            // the arrow head is seen.
+            // Ends at the dot's edge so the arrow head is seen.
             const len = Math.hypot(a.x - b.x, a.y - b.y) || 1;
             const ux = (a.x - b.x) / len;
             const uy = (a.y - b.y) / len;
@@ -465,7 +425,6 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
               fill: "none",
             } as const;
             if (l.kind === "bridge") {
-              // A bridge between Spaces arcs and is dashed; a builds-on is a straight hairline.
               const mx = (a.x + b.x) / 2 - uy * len * 0.22;
               const my = (a.y + b.y) / 2 + ux * len * 0.22;
               return (
@@ -492,7 +451,6 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const node = byId.get(st.idea);
             const group = node && layout.groups.find((g) => g.id === node.group);
             if (!node || !group) return null;
-            // Out of the cluster, away from its middle.
             const dx = node.x - group.x;
             const dy = node.y - group.y;
             const len = Math.hypot(dx, dy);
@@ -503,7 +461,6 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const x2 = node.x + ux * (NODE_RADIUS + 34);
             const y2 = node.y + uy * (NODE_RADIUS + 34);
             const faint = dimmed?.has(st.idea);
-            // A faded idea cannot be chosen, by its dot or by its stub.
             return (
               <g
                 key={st.id}
@@ -550,8 +507,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const showLabel = labelled.has(n.id) || hover === n.id;
             const body = (
               <>
-                {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is
-                   not a hole in it). */}
+                {/* A target larger than the dot: easy to aim at, and the label's gap is not a hole in it. */}
                 {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
                 <MarkAt
                   x={n.x}
@@ -642,10 +598,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   );
 }
 
-/**
- * "Legend ▸": what a mark's ring says, one mark per standing. It sits above the pane's foot (the blurred band the
- * activity pill floats in), never under it.
- */
+/** "Legend ▸": what a mark's ring says. It sits above the pane's foot band, never under it. */
 function Legend() {
   const rows: Standing[] = [
     { level: "mastered", worth: false, next: false },

@@ -1,8 +1,6 @@
 /**
- * A day of History in words, as the grid and History's page show it. A day is
- * already the writer's own calendar day ("2026-11-24", history.ts), so it is read
- * in UTC: this computer's zone must not move it. A line's time is the writer's
- * wall clock, from its moment and their offset.
+ * A day of History in words. A day is already the writer's own calendar day (history.ts), so it is read in UTC: this
+ * computer's zone must not move it. A line's time is the writer's wall clock, from its moment and their offset.
  */
 const read = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });

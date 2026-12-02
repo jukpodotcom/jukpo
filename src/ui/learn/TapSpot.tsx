@@ -1,9 +1,6 @@
 /**
- * Spot the wrong step: the steps as a numbered list, each one tickable (a
- * checkbox underneath); the learner ticks the step or steps that are wrong.
- * Once answered, each step says how it came out: a wrong step spotted, a fine
- * step ticked, a wrong step missed, with the misconception under each wrong
- * step. It only presents: the ticked option ids go out through `onChange`.
+ * Spot the wrong step: the steps as a numbered list, each tickable; the learner ticks the step or steps that are wrong.
+ * Once answered, each step says how it came out. It only presents: the ticked option ids go out through `onChange`.
  */
 import type { OptionId } from "../../core";
 import { ANSWERED } from "../app/words";

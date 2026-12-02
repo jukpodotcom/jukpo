@@ -1,8 +1,6 @@
 /**
- * The editor's own keys beyond CodeMirror's defaults: bold, italic and inline
- * code around the selection (or an empty pair with the cursor between), and
- * ticking a task on the cursor's line from the keyboard (the checkbox itself is
- * for the mouse); and a block put in on lines of its own (a quoted passage).
+ * The editor's own keys beyond CodeMirror's defaults: bold, italic and inline code around the selection, ticking a task
+ * on the cursor's line from the keyboard, and a block put in on lines of its own (a quoted passage).
  */
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type ChangeSpec } from "@codemirror/state";
@@ -40,11 +38,7 @@ const wrap =
     return true;
   };
 
-/**
- * Up and Down from the line beside a block of maths, or a diagram, go into it. A
- * drawn block has no text for the cursor to land in, so the arrow keys would step
- * over it, and its source could not be reached from the keyboard.
- */
+/** Up and Down from the line beside a block of maths or a diagram go into it: a drawn block has no text to land in. */
 const intoBlock =
   (direction: 1 | -1): KeyBinding["run"] =>
   (view) => {
@@ -83,9 +77,8 @@ export const noteKeymap: readonly KeyBinding[] = [
 ];
 
 /**
- * Puts `block` in on lines of its own, a blank line either side, where the cursor is (`at`, else the end of the note):
- * after the line it is on, so a line is never cut in two. The cursor goes to the line after it, and the change is one
- * undo step.
+ * Puts `block` in on lines of its own where the cursor is (`at`, else the end), after the line it is on, as one undo
+ * step.
  */
 export function insertBlock(view: EditorView, block: string, at: number | null): void {
   const doc = view.state.doc;

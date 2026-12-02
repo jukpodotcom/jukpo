@@ -1,14 +1,10 @@
 /**
- * The step card: one card for one step of learning (a lesson card, a question,
- * what an answer earned), in parts ruled by hairlines, read top to bottom:
- * the head (what this is, how it went), the body parts (the question and its
- * answer, the result, a short re-teach), and the foot (the way on, then the
- * quiet actions at the right).
+ * The step card: one card for one step of learning (a lesson card, a question, what an answer earned), in parts ruled
+ * by hairlines: the head, the body parts, and the foot (the way on, then the quiet actions at the right). Its look and
+ * spacing are hidden here, so every step on every surface reads the same way.
  *
- * Hides: the card's look and the spacing of its parts, so every step of every
- * surface (the idea page, a sitting, the stand-in hosts) reads the same way.
- * A caller may rely on: a part that renders nothing leaves no rule; the foot
- * is always last and holds at most one primary button.
+ * Callers may rely on: a part that renders nothing leaves no rule; the foot is always last and holds at most one
+ * primary button.
  */
 import type { ReactNode } from "react";
 import { cx } from "./cx";
@@ -65,10 +61,7 @@ export function Part({
   );
 }
 
-/**
- * The foot: the way on (the primary first, then the way out) on the left, the quiet actions ("This wasn't taught ·
- * Report an error") on the right.
- */
+/** The foot: the way on (the primary first, then the way out) on the left, the quiet actions on the right. */
 export function Foot({ children, quiet }: { children?: ReactNode; quiet?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-5 py-3">

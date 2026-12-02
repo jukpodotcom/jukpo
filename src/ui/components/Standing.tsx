@@ -1,12 +1,10 @@
 /**
- * An idea's mark: a filled centre inside a ring of four quarter bars with round ends, drawn in a 32-unit box. The lit
- * bars (none for New, up to four for Mastered) take the level's colour (sage from Learned; learning ink), amber when
- * the idea is worth revisiting; unlit bars are `soft` at 27% and a neutral centre is `soft` at 60%. "Next", the one
- * idea to work on, has an ink dot at the ring's edge (never a warm colour: it read as wrong).
+ * An idea's mark: a filled centre inside a ring of four quarter bars, drawn in a 32-unit box. The lit bars (none for
+ * New, four for Mastered) take the level's colour, amber when the idea is worth revisiting. "Next", the one idea to
+ * work on, has an ink dot at the ring's edge (never a warm colour: it read as wrong).
  *
- * What an idea's level is, and which idea is next, is the core's (learning/); here are
- * only the words and colours that go with it, so the mark and the lists that carry its words
- * ("Holding", "Learning", "Next") say the same thing.
+ * What an idea's level is, and which idea is next, is the core's (learning/); here are only the words and colours that
+ * go with it, so the mark and the lists that carry its words say the same thing.
  */
 import { placeOf, type IdeaId, type IdeaPlace, type Level, type SpaceLearning, type SpaceState } from "../../core";
 import { cardsLeft, LEVEL_WORDS, rememberedFor } from "../app/words";
@@ -29,14 +27,13 @@ export const nextOf = (state: SpaceState, learning: SpaceLearning): IdeaPlace | 
   learning.here ? placeOf(state, learning.here) : null;
 
 /**
- * The word beside the mark: the level ("Learned"), and for the idea marked next "Next" (a New one) or "Continue" (one
- * under way).
+ * The word beside the mark: the level, and for the idea marked next "Next" (a New one) or "Continue" (one under way).
  */
 export const standingWord = (s: Standing): string =>
   s.next ? (s.level === "new" ? "Next" : "Continue") : LEVEL_WORDS[s.level];
 /**
- * What a line about an idea says of how it is going, in order: the cards left of a lesson left halfway, and how long it
- * is remembered. Each line joins them, with its own words, by " · ".
+ * What a line about an idea says of how it is going: the cards left of a lesson left halfway, and how long it is
+ * remembered.
  */
 export function progressWords(learning: SpaceLearning, idea: IdeaId): string[] {
   const s = learning.ideas.get(idea);
@@ -69,7 +66,6 @@ const quarter = (cx: number, cy: number, r: number, from: number) => {
   return `M${start} A${r},${r} 0 0 1 ${end}`;
 };
 
-/** The mark centred at (x, y) with the given radius, for use inside an <svg>. */
 /**
  * `scale` is the camera's zoom: strokes are drawn in screen pixels, so a mark that is small on screen keeps a legible
  * ring.

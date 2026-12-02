@@ -1,9 +1,7 @@
 /**
- * A list of highlights with their margin notes, each with a way to take it off: drawn under a
- * lesson's card (the idea page) and under an idea's note (the notes panel).
- *
- * Hides only how a highlight is drawn; what removing one does is the caller's (`onRemove`; none
- * draws no button).
+ * A list of highlights with their margin notes, each with a way to take it off: under a lesson's card (the idea page)
+ * and under an idea's note (the notes panel). What removing one does is the caller's (`onRemove`; none draws no
+ * button).
  */
 import { X } from "lucide-react";
 import type { EventId } from "../../core";

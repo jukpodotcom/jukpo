@@ -1,12 +1,8 @@
 /**
- * The toast that follows archiving a Space: what was archived, where it went,
- * and Undo. The workspace holds the archiving back (`pendingArchive`) until this
- * says the time is over: its seconds run out, the learner closes it, or the page
- * goes. Only then is it written, so an Undo writes nothing.
- *
- * Ctrl+Z (⌘Z on a Mac) undoes too, except while typing in a field or a note,
- * whose own undo it leaves alone. The time is the workspace's (the rules'), the
- * timer the window's: the core has no clock that wakes it.
+ * The toast that follows archiving a Space: what was archived, where it went, and Undo. The workspace holds the
+ * archiving back (`pendingArchive`) until this says the time is over (seconds run out, the learner closes it, or the
+ * page goes), so an Undo writes nothing. Ctrl+Z (⌘Z on a Mac) undoes too, except while typing in a field or a note.
+ * The time is the workspace's, the timer the window's: the core has no clock that wakes it.
  */
 import { cx } from "../../components/cx";
 import { Undo2, X } from "lucide-react";

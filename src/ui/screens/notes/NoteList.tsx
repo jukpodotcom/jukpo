@@ -1,13 +1,9 @@
 /**
- * All notes' list: the search ("Search notes and highlights"), the Space filter, By Space or Recent, and the rows.
- * By Space: each Space folds; its notebook first, then its ideas' notes under their areas, and "Ideas without notes
- * (N)" unfolding them in place, each with Start a note. Recent: every note newest first, under its day. Typing in the
- * search lists the notes that hold it instead, grouped by note, with the lines and highlights that matched.
+ * All notes' list: the search, the Space filter, By Space or Recent, and the rows. Typing in the search lists the notes
+ * that hold it instead, grouped by note, with the lines and highlights that matched.
  *
- * A row is the idea's name, its first line (covered when its recall is due), when it was written and the idea's
- * mark as the Space's map draws it; the row shown has the sidebar's selected look (the fill and the Space's colour
- * bar). What is listed and in what order is core/notes/all-notes.ts's; this draws it and keeps only what no one else
- * needs (the search typed, the filter, the tab, which Spaces are folded).
+ * What is listed and in what order is core/notes/all-notes.ts's; this draws it and keeps only what no one else needs
+ * (the search typed, the filter, the tab, which Spaces are folded). The row shown has the sidebar's selected look.
  */
 import { ChevronDown, ChevronRight, FileText, Highlighter, NotebookText, Search, X } from "lucide-react";
 import { memo, useMemo, useState, type ReactNode } from "react";
@@ -37,9 +33,7 @@ import { SEARCH_ID, searchMounted } from "./search";
 
 type View = "space" | "recent";
 
-/**
- * Drawn again only when what it is given changes (the page gives it the notes a beat behind the editor's keystrokes).
- */
+/** Drawn again only when what it is given changes (the page gives it the notes a beat behind the keystrokes). */
 export const NoteList = memo(function NoteList({
   spaces,
   entries,
@@ -382,10 +376,7 @@ const Line = ({ row }: { row: NoteRow }) =>
     </Covered>
   ) : null;
 
-/**
- * A note's row: what it is, the Due chip, when it was written; under it, `second` (phrasing content only: it is inside
- * a button).
- */
+/** A note's row; under it, `second` (phrasing content only: it is inside a button). */
 function Row({
   row,
   space,

@@ -1,11 +1,7 @@
 /**
- * A stand-in host for the typed-answer components, for developers, the e2e
- * tests and the screens, apart from the idea page and sittings that host them. It is reached from the
- * diagnostics page (an unpackaged app started with JUKPO_DIAGNOSTICS=1), never in
- * a normal window. It does what a host does: keeps the text, the ticks and the
- * marks, and shows the feedback, with a button to stand in for the model's late
- * grade. Its question is a sample, and it reads the marks the way the record does (the core's `readAnswer`). Nothing is
- * written.
+ * A stand-in host for the typed-answer components, for developers, the e2e tests and the screens, apart from the idea
+ * page and sittings that host them. It is reached from the diagnostics page, never in a normal window, with a button to
+ * stand in for the model's late grade. Its question is a sample, and nothing is written.
  */
 import { useState } from "react";
 import {
@@ -120,7 +116,6 @@ export function TypedHarness({ sample = TEXT }: { sample?: TypedSample }) {
                 ? {}
                 : { missing: "It leaves out that no other key moves.", tip: "Check what stays where it is." }),
             };
-    // The marks as evidence reads them, as the real host does.
     const grades: Grade[] = [
       ...(grade ? [grade] : []),
       ...(mod

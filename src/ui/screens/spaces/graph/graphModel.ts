@@ -1,20 +1,10 @@
 /**
- * A Space (`spaceGraph`: its areas as groups) or all of Home's Spaces
- * (`homeGraph`: each Space a group) as a picture draws it: what it is called,
- * its groups, nodes and links, how each idea stands and each group is
- * coloured; and the two questions a graph asks of it, which ideas a search
- * finds and which a filter by group keeps.
+ * A Space's graph (`spaceGraph`) or all of Home's Spaces (`homeGraph`) as a picture draws it: groups, nodes, links, how
+ * each idea stands and each group is coloured, plus which ideas a search finds and a group filter keeps. A search
+ * looks in the idea's title, its group's title and its sentence or Space's title, matched by the core's `startsWords`.
  *
- * Hides: what draws a link (an idea builds on another; on Home, a bridge that
- * is not dismissed; in a Space, a bridge is a stub out of the idea), that a
- * group with no ideas is still a group, the seed a graph is laid out with,
- * what a search looks in (the idea's title, its group's title, and its
- * sentence or its Space's title), and how it matches (core's `startsWords`:
- * every word, as the start of a word, ignoring case and accents).
- *
- * What a caller may rely on: the result is a pure function of the Spaces,
- * their learning and their bridges, so the layout built from it is the same
- * each time.
+ * Callers may rely on the result being a pure function of the Spaces, their learning and bridges, so the layout built
+ * from it is the same each time.
  */
 import { useMemo } from "react";
 import { startsWords, words, type HomeView, type IdeaView, type SpaceBridge, type SpaceView } from "../../../../core";
@@ -36,8 +26,8 @@ export interface GraphModel {
   /** What it is laid out with, so the same graph always draws the same. */
   readonly seed: string;
   /**
-   * `colour`: the CSS colour a group's marks are centred in and its name drawn in; null where the groups are not told
-   * apart by colour.
+   * `colour`: the CSS colour a group's marks are centred in and its name drawn in; null where groups are not told
+   * apart.
    */
   readonly groups: readonly { id: string; title: string; colour: string | null }[];
   /** `text` is what a search looks in. */
@@ -88,10 +78,7 @@ function graphOf(
   };
 }
 
-/**
- * A Space's graph. `colour`: the CSS colour every mark is centred in (the Space's, on its banner); none by default, its
- * areas not being told apart by colour.
- */
+/** A Space's graph. `colour`: the CSS colour every mark is centred in (the Space's, on its banner); none by default. */
 export function spaceGraph(
   { state, learning, bridges }: Pick<SpaceView, "state" | "learning" | "bridges">,
   colour: string | null = null,
@@ -135,11 +122,8 @@ export function homeGraph(home: Pick<HomeView, "spaces" | "bridges">): GraphMode
 }
 
 /**
- * What the layout depends on, as one string: the groups, the nodes with their groups, and the links. Equal for equal
- * structure
- * whatever objects carry it, so a screen that reads the Space again (a bridge kept, a rename elsewhere) does not lay it
- * out
- * again, and the camera the learner set is not thrown away.
+ * What the layout depends on, as one string: equal for equal structure whatever objects carry it, so a re-read Space is
+ * not laid out again and the camera the learner set is not thrown away.
  */
 export const signatureOf = (model: GraphModel): string =>
   JSON.stringify([
@@ -153,11 +137,8 @@ export const layoutOf = (model: GraphModel, aspect?: number): Layout =>
   layoutGraph(model.groups, model.nodes, model.links, model.seed, aspect);
 
 /**
- * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes
- * nothing
- * a picture shows (a bridge kept, a rename, a key point, the window gaining the focus, Home's minute) gives the canvas
- * the same
- * layout, which it never refits.
+ * The layout every graph draws: redone only when the structure changes (`signatureOf`), so a read that changes nothing
+ * a picture shows gives the canvas the same layout, which it never refits.
  */
 export function useLayout(model: GraphModel, aspect?: number): Layout {
   const signature = signatureOf(model);
@@ -166,11 +147,8 @@ export function useLayout(model: GraphModel, aspect?: number): Layout {
 }
 
 /**
- * The ideas found by `query` (see the header) among those the filter keeps (`groups`: the groups chosen; none chosen
- * keeps
- * all), so what is counted, highlighted and chosen by Enter is only ever what is shown. An empty query finds none
- * (nothing
- * is being searched).
+ * The ideas found by `query` among those the group filter keeps (none chosen keeps all), so what is counted,
+ * highlighted and chosen by Enter is only what is shown. An empty query finds none.
  */
 export function searchIdeas(model: GraphModel, query: string, groups: ReadonlySet<string>): Set<string> {
   const typed = words(query);

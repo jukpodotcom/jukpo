@@ -1,19 +1,14 @@
 /**
- * A code box: CodeMirror 6 with the language's highlighting, indentation that
- * follows the language, brackets that close, undo and redo, and a monospace
- * face from the app's tokens (both themes follow). It is its own chunk (the
- * notes editor's CodeMirror, and each language, load on first use), and holds
- * nothing the question needs: the code is `value`, every change is `onChange`.
+ * A code box: CodeMirror 6 with the language's highlighting, indentation and bracket closing, in the app's monospace
+ * face. It is its own chunk (the notes editor's CodeMirror, and each language, load on first use), and holds nothing
+ * the question needs: the code is `value`, every change is `onChange`.
  *
- * Keyboard: Tab indents (a selection, or the cursor's line), Shift+Tab takes an
- * indent away, and the keyboard is never trapped: Esc and then Tab moves on
- * to the next control (Esc and then Shift+Tab, the one before). Ctrl/Cmd+Enter
- * is the question's Submit. The box says all this in a line under it, and its
- * accessible name is `label`.
+ * Tab indents, Shift+Tab takes an indent away, and the keyboard is never trapped: Esc then Tab moves on to the next
+ * control (Esc then Shift+Tab, the one before). Ctrl/Cmd+Enter is the question's Submit.
  *
- * `value` changing from outside replaces the document without calling `onChange`. The code is never run, and is never
+ * `value` changing from outside replaces the document without calling `onChange`. The code is never run, and never
  * shown as anything but text. More than `maxLength` characters is not taken: a paste is cut to the room left, never the
- * code already there (`keepWithin`). Its name, description and `disabled` follow the props.
+ * code already there (`keepWithin`).
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab } from "@codemirror/commands";
@@ -170,7 +165,6 @@ export default function CodeEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The name, the description and whether it takes input can change while the box is up.
   useEffect(() => {
     view.current?.dispatch({ effects: props.current.reconfigure(propsOf(label, describedBy, disabled)) });
   }, [label, describedBy, disabled]);

@@ -1,12 +1,8 @@
 /**
- * Where a small surface fixed beside some selected words goes: the selection
- * toolbar above them, the note beside a highlight under them.
- *
- * Hides: measuring the surface as it changes size, the gap kept from the
- * words and the window's edges, and falling back to the other side of the
- * words when the preferred one has no room. A surface gives its element,
- * the words' rect, the side it prefers and a size to assume before it is
- * measured, and is told its `top` and `left`.
+ * Where a small surface fixed beside some selected words goes: the selection toolbar above them, the note beside a
+ * highlight under them. It measures the surface as it changes size, keeps a gap from the words and the window's edges,
+ * and falls back to the other side when the preferred one has no room. A surface gives its element, the words' rect,
+ * the side it prefers and a size to assume before it is measured, and is told its `top` and `left`.
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
 

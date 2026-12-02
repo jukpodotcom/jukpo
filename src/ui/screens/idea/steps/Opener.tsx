@@ -1,9 +1,7 @@
 /**
- * The "opener" step: a way into the lesson that asks for something, before the cards. A problem (the learner's first
- * guess, sent or skipped: either goes straight to the first card, where the guess stays pinned) or a viewpoint (their
- * take, kept and never graded). A hook or a worked example asks nothing and is no step: it tops the first card (one of
- * those still comes here only if the lesson being written opens otherwise than expected, and is read on at once). Its
- * buttons wait until the opener is whole.
+ * The "opener" step: a way into the lesson that asks for something, before the cards: a problem (the first guess, sent
+ * or skipped, stays pinned above the first card) or a viewpoint (their take, kept and never graded). A hook or worked
+ * example asks nothing and tops the first card. The buttons wait until the opener is whole.
  */
 import type { IdeaSession } from "../../../../core";
 import { useWorkspace } from "../../../app/workspace";

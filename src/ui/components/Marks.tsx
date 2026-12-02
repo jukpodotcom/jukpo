@@ -1,15 +1,13 @@
 /**
- * Small drawn things: the leaf sprout (the logo's two leaves, from its own
- * geometry) and the empty state built on it, a chip, the verdict chip, and the
- * filled-pill tabs.
+ * Small drawn things: the leaf sprout (the logo's two leaves) and the empty state built on it, a chip, the verdict
+ * chip, and the filled-pill tabs.
  */
 import { Check, Minus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "./cx";
 
 /**
- * The two leaves, left sage and right peach, faint (half strength) so they sit quietly on the canvas; a Space passes
- * its own colour.
+ * The two leaves, left sage and right peach, faint so they sit quietly on the canvas; a Space passes its own colour.
  */
 export function Sprout({
   width = 64,
@@ -148,9 +146,8 @@ export function Tab({
 }
 
 /**
- * Seconds a wait has taken, once it is long enough to notice: the one clock a wait shows. It counts from when it is
- * shown (when the learner began waiting), so a new wait (a new `key`) starts again at nothing, and work changing
- * underneath (a second try, the next call) never restarts it.
+ * Seconds a wait has taken, once long enough to notice: the one clock a wait shows. It counts from when it is shown, so
+ * a new wait (a new `key`) starts again, and work changing underneath never restarts it.
  */
 export function Elapsed() {
   const [secs, setSecs] = useState(0);
@@ -162,9 +159,8 @@ export function Elapsed() {
 }
 
 /**
- * The steps of work the model is doing: a filled circle for each (a check once done, a dot for the one under way, empty
- * for those to come), the one under way in full strength and with how long it has taken. `note` follows the step it
- * names ("· 3 so far").
+ * The steps of work the model is doing: a filled circle for each (a check once done, a dot for the one under way), the
+ * one under way with how long it has taken. `note` follows the step it names ("· 3 so far").
  */
 export function Steps({
   labels,

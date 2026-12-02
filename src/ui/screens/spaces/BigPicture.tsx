@@ -1,12 +1,8 @@
 /**
- * The big picture on a Space's page: a quiet "The big picture" link, shown only once the Space has
- * one, that opens it in a dialog to read again. It is drawn by the same prose renderer as the
- * sitting's first card, so it reads the same in both places. While it is still being written the
- * link is simply not there (it appears when the record has it): the page stays calm, and the
- * activity pill already says that it is being written.
- *
- * The text is read only while the dialog is open. Escape, the Close button or the scrim close it,
- * and the focus goes back to the link.
+ * The big picture on a Space's page: a quiet "The big picture" link, shown only once the Space has one, that opens it
+ * in a dialog to read again, drawn by the same prose renderer as the sitting's first card. While it is being written
+ * the link is simply not there: the page stays calm, and the activity pill already says so. The text is read only while
+ * the dialog is open.
  */
 import { cx } from "../../components/cx";
 import { useRef, useState } from "react";

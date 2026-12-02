@@ -1,7 +1,6 @@
 /**
- * Every highlight of an idea, gathered under its note in the notes panel, wherever in the idea's
- * lessons it was made (an earlier lesson's included); removing one here takes it off the idea.
- * It draws the highlights it is given (the panel has read the Space once for all it shows).
+ * Every highlight of an idea, gathered under its note in the notes panel, wherever in the idea's lessons it was made;
+ * removing one here takes it off the idea. It draws the highlights it is given.
  */
 import type { SpaceId } from "../../core";
 import { HighlightList, type Marked } from "../components/HighlightList";

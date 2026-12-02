@@ -1,8 +1,6 @@
 /**
- * The small pieces more than one step draws: the practice hint, the first guess
- * kept above the lesson but folded away once feedback takes over, a wait said
- * in full, which highlights belong to a card, and the ways out of a step, which
- * the session's host decides (the idea page, or a sitting's lesson).
+ * The small pieces more than one step draws: the practice hint, the pinned first guess, a wait said in full, and the
+ * ways out of a step.
  */
 import { cx } from "../../../components/cx";
 import { Clock } from "lucide-react";
@@ -35,10 +33,7 @@ export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
 export const marksOn = (all: IdeaView["highlights"], lesson: string, card: string) =>
   all.filter((h) => h.lesson === lesson && h.card === card);
 
-/**
- * The first guess, pinned above the cards and Explain it; folded once feedback takes over so it remains context, not a
- * competing answer.
- */
+/** The first guess, pinned above the cards and Explain it; folded once feedback takes over so it stays context. */
 export function PinnedGuess({ guess, folded = false }: { guess: string; folded?: boolean }) {
   if (!guess.trim()) return null;
   if (folded)
@@ -67,8 +62,8 @@ export function PinnedGuess({ guess, folded = false }: { guess: string; folded?:
 }
 
 /**
- * A wait, said in full: the work mark and what (shimmering: the one wait line the learner reads) is happening (with its
- * one clock, if `clock`), then (muted) how long and what to do meanwhile.
+ * A wait, said in full: the work mark and what is happening (with its one clock, if `clock`), then how long and what to
+ * do meanwhile.
  */
 export function Waiting({ what, hint, clock }: { what: string; hint?: string; clock?: boolean }) {
   return (
@@ -86,9 +81,8 @@ export function Waiting({ what, hint, clock }: { what: string; hint?: string; cl
 }
 
 /**
- * Where a step's ways out go, by the session's host: on the idea page, to the idea's head and to its Space; in a
- * sitting's lesson
- * (`IdeaSession.sitting`), both stop the sitting for now, with its close.
+ * Where a step's ways out go, by the session's host: on the idea page, to the idea's head and its Space; in a
+ * sitting's lesson (`IdeaSession.sitting`), both stop the sitting for now.
  */
 export function useWaysOut(): { readonly inSitting: boolean; toHead(): void; toSpace(): void } {
   const ws = useWorkspace();

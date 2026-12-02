@@ -1,8 +1,6 @@
 /**
- * The inspector: what the Space graph says about the selected idea: its name,
- * its area, the sentence and key points it was drafted with, what it builds on
- * and what builds on it, and its bridges (which the learner keeps or dismisses).
- * "Open in its area" goes to the area on the Space's page.
+ * The inspector: what the Space graph says about the selected idea: its area, the sentence and key points it was
+ * drafted with, what it builds on and what builds on it, and its bridges (which the learner keeps or dismisses).
  */
 import { cx } from "../../../components/cx";
 import { Check, X } from "lucide-react";
@@ -30,7 +28,6 @@ export function Inspector({
   const noted = useNoted(view.state.id);
   const all = view.state.areas.flatMap((area) => area.ideas.map((i) => ({ idea: i, area })));
   const found = all.find((x) => x.idea.id === idea);
-  // Nothing chosen: no panel, the graph has the whole window.
   if (!found) return null;
   const { idea: i, area } = found;
   const title = (id: string) => all.find((x) => x.idea.id === id)?.idea.title ?? "an idea elsewhere";

@@ -1,35 +1,15 @@
 /**
- * The status/ folder is what the window says about model work: the activity
- * pill (this module), the Usage popover (UsagePanel) and what both read
- * (useModelWork, over the core's feed).
+ * The activity pill: what the model is doing, always there, floating centred above the foot of the main pane. Click or
+ * Enter opens a list of what runs, waits, finished and failed, with the Prepare ahead switch. The status/ folder is
+ * what the window says about model work; this pill reads `useModelWork`. Never any prompt, reply or thought.
  *
- * The activity pill: what the model is doing, always there (quiet, "Nothing running", with a few leaves three faint
- * leaves fall behind it once when work ends, if `appearance.leaves` is on and motion is not reduced), floating centred
- * a little above the foot of the main pane. A breathing dot, the line ("Writing the lesson for Vnodes"), the phase in
- * words and one clock, the model, and "+N" for the other calls running or waiting. Click or Enter opens the list
- * upwards: what runs, each asked for or prepared ahead, what waits (a line that unfolds into each waiting call, in the
- * feed's words, asked for or prepared ahead, with its Space when it is not the one on screen), what just finished (✓)
- * and what failed (its reason, and Try again where the core can start the work again; a call that can say how far it
- * is, a lesson being written, shows a ring that fills as its cards come and says "card 2 of about 4" beside its phase),
- * and at its foot the Prepare ahead switch (the same setting as Settings › Model › Model work, `useWorkSettings`; words
- * in `PREPARE_AHEAD`). When work the learner waits for ends well, the pill says so briefly ("✓ Lesson ready · Vnodes")
- * and fades. Never any prompt, reply or thought.
+ * It floats over the pane's foot band (theme.css `.pane-foot`), which every page's end padding scrolls clear of, so it
+ * covers nothing and nothing moves when it appears. While it shows it sets `--pill-space` on the document so the
+ * window's notices rise above it. It stays one line however much runs.
  *
- * Room: it floats over the pane's foot, a band always there (theme.css
- * `.pane-foot`), which every page's end padding scrolls clear of, so the pill
- * never covers what was not already under the band and nothing moves when it
- * appears. While it shows it sets `--pill-space` on the document, and the
- * window's notices (bottom right) rise by as much: a notice sits above the
- * pill, never under it. It stays one line however much runs; only a click
- * opens the list.
- *
- * One clock per wait: the seconds of a call whose wait the page itself shows
- * (the lesson of the idea on screen) are left to the page.
- *
- * Screen readers hear failures, and the start and end of what the learner
- * asked for, once each, politely; never the seconds, never how far a call is
- * (the ring is hidden from them; its words are read in the list). The pill's button has a
- * fixed name ("Model activity"), so its changing text is not its name.
+ * One clock per wait: the seconds of a call whose wait the page itself shows are left to the page. Screen readers hear
+ * failures and the start and end of what the learner asked for, once each, politely; never the seconds or how far a
+ * call is. The button has a fixed name ("Model activity"), so its changing text is not its name.
  *
  * Adapted from Beautiful UI's TaskRows (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
@@ -75,10 +55,7 @@ const PHASE: Record<ModelCall["phase"], string> = {
   writing: "writing",
 };
 
-/**
- * The call the pill names: the one for the idea on screen if any (what the learner waits for), else one asked for, else
- * the longest running.
- */
+/** The call the pill names: the one for the idea on screen, else one asked for, else the longest running. */
 const leading = (view: ActivityView, onScreen: IdeaId | undefined): ModelCall | null =>
   view.running.find((c) => onScreen !== undefined && c.about.idea === onScreen) ??
   view.running.find((c) => waitedFor(c, onScreen)) ??
@@ -95,8 +72,7 @@ export function ActivityPill() {
   const onScreen = "idea" in route ? route.idea : undefined;
   const view = useActivity();
   const [open, setOpen] = useState(false);
-  // Something the learner waits on finished ("Lesson ready", "Questions ready"): leaves fall once (`burst`), even while
-  // other work runs on. (Waiting for all work to stop meant they almost never fell: work prepared ahead rarely stops.)
+  // Work the learner waited on finished ("Lesson ready"): leaves fall once (`burst`), even while other work runs on.
   const { note, burst } = useEndNote(onScreen);
   const working = view.running.length > 0;
   const shown = on;
@@ -171,11 +147,7 @@ const BURST = [
   { tone: "green", left: "78%", delay: "1.6s", dx: "6px", r1: "90deg" },
 ] as const;
 
-/**
- * Three faint leaves of the mark that fall once behind the pill's text when work ends (behind its "Lesson ready" too),
- * then are gone: nothing moves until the next ending. Pure CSS on transform and opacity; a new `burst` remounts them so
- * each ending plays again.
- */
+/** Three faint leaves fall once behind the pill's text when work ends; a new `burst` remounts them so each plays. */
 function Leaves({ burst }: { burst: number }) {
   return (
     <span aria-hidden data-testid="pill-leaves" className="pointer-events-none absolute inset-0 -z-10">
@@ -204,17 +176,13 @@ function Leaves({ burst }: { burst: number }) {
   );
 }
 
-/**
- * The pill: the call running that it names, or "Nothing running" (what just finished is the list's, never shown here as
- * running).
- */
+/** The pill: the call running that it names, or "Nothing running" (what just finished is the list's). */
 function Working({ view, onScreen, open }: { view: ActivityView; onScreen: IdeaId | undefined; open: boolean }) {
   const now = useNow(true);
   const { statuses } = useInUse();
   const call = leading(view, onScreen);
   if (!call) return <span className="relative text-faint">Nothing running</span>;
   const more = view.running.length - 1 + view.queued.length;
-  // The page shows its own clock for the wait on the idea it is about.
   const pageClock = onScreen !== undefined && call.about.idea === onScreen;
   return (
     <>
@@ -415,10 +383,7 @@ function ActivityList({
   );
 }
 
-/**
- * "N more waiting for a turn", which unfolds into each waiting call: its line, whether it was asked for or is prepared
- * ahead, and its Space if not the one on screen.
- */
+/** "N more waiting for a turn", which unfolds into each waiting call. */
 function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spaceOnScreen: SpaceId | undefined }) {
   const [open, setOpen] = useState(false);
   const spaces = useSnapshot().spaces;
@@ -534,11 +499,7 @@ function Row({
 const RING_R = 5;
 const RING_C = 2 * Math.PI * RING_R;
 
-/**
- * How far a call is: a 12 px ring, its track in the line colour and its arc in sage, filling clockwise from the top.
- * When a card comes the arc eases on over 300 ms (and jumps under Reduce motion, as every transition does). Hidden from
- * screen readers: the row's words say the same.
- */
+/** How far a call is: a ring filling clockwise as cards come. Hidden from screen readers: the row's words say it. */
 function Ring({ done, of }: { done: number; of: number }) {
   const part = of > 0 ? Math.min(1, done / of) : 0;
   return (
@@ -567,8 +528,8 @@ function Ring({ done, of }: { done: number; of: number }) {
 }
 
 /**
- * Says each failure, and the start and end of what the learner waits for (`waitedFor`), once and politely; never the
- * seconds, and never work prepared ahead going well (prepare-ahead, upkeep, checks would be a steady stream).
+ * Says each failure, and the start and end of what the learner waits for, once and politely; never the seconds, and
+ * never work prepared ahead going well (that would be a steady stream).
  */
 function Announcer({ onScreen }: { onScreen: IdeaId | undefined }) {
   const [said, setSaid] = useState("");

@@ -1,8 +1,4 @@
-/**
- * Plan usage, in Settings › Model: one row that opens the Usage popover (the
- * same one the sidebar's Usage button opens). Usage is read only when the
- * popover is open; nothing here reads it.
- */
+/** Plan usage, in Settings › Model: one row that opens the Usage popover. Nothing here reads usage. */
 import { Button } from "../../components/Button";
 import { Card, SettingRow } from "../../components/Card";
 import { UsagePopover } from "../../shell/status/UsagePanel";

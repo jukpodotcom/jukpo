@@ -1,17 +1,11 @@
 /**
- * The New space page: what the learner wants to learn, in a composer with example chips
- * to start from; then a page that sketches the Space and saves it itself ("You wrote …",
- * three steps, the areas as they arrive, Cancel, and a note that the page may be left);
- * or, when the line names a whole discipline (Chemistry, Nursing), a question first: focused
- * Spaces to start with as numbered rows (1 to 4 pick), a box to say it another way, Keep the
- * broad line as it is, and Back (Esc);
- * and, if that fails, why, with Try again or a way back to the words. There is no form
- * to fill in: the learner changes the Space afterwards, in the Space. The tile on the
- * sketching page shows the icon the model chose for the topic once it has. With no model
- * chosen a card at the top says where to choose one.
+ * The New space page: what the learner wants to learn, in a composer with example chips; then a page that sketches the
+ * Space and saves it itself, or, when the line names a whole discipline (Chemistry, Nursing), a question first: focused
+ * Spaces to start with, or keep the broad line. If it fails, why, with Try again or a way back. There is no form: the
+ * learner changes the Space afterwards, in the Space.
  *
- * What is shown is the work's state (`useWork().newSpace`), so a draft that arrives while
- * the learner reads is never lost to a re-render, and leaving the page does not stop it.
+ * What is shown is the work's state (`useWork().newSpace`), so a draft that arrives while the learner reads is never
+ * lost to a re-render, and leaving the page does not stop it.
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
@@ -47,7 +41,6 @@ export function NewSpacePage() {
         className="mx-auto flex w-full max-w-[560px] flex-col pt-14"
         onKeyDown={(e) => {
           if (e.defaultPrevented) return;
-          // On a question the digits pick (unless the learner is typing).
           if (
             stage === "ask" &&
             /^[1-4]$/.test(e.key) &&
@@ -88,8 +81,7 @@ function Write() {
   const canStart = form.goal.trim() !== "" && form.hasModel !== false;
   return (
     <div className="flex flex-col gap-7">
-      {/* The card is first on the page but after the composer in the document, so Tab from the field
-         reaches its link next. */}
+      {/* The card is first on the page but after the composer in the document, so Tab reaches its link next. */}
       <section className="flex flex-col gap-2" style={{ order: -2 }}>
         <label className="block text-display font-semibold" htmlFor="goal">
           What do you want to learn?
@@ -157,10 +149,7 @@ function Write() {
   );
 }
 
-/**
- * The page when the line is a whole discipline: which focused Space to start with. Each choice is one new request; Keep
- * maps the line as written.
- */
+/** The page when the line is a whole discipline: which focused Space to start with. Keep maps the line as written. */
 function Ask() {
   const ws = useWorkspace();
   const f = useWork().newSpace;

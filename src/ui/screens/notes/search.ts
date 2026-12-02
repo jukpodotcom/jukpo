@@ -23,7 +23,7 @@ export function askSearch(): void {
 
 /**
  * All notes is shown: `onAsk` hears each request while it is, a request made just before included. Returns the visit's
- * end, which drops a request not met. (A page put back at once, as React's strict mode does, is the same visit.)
+ * end, which drops a request not met (a page put back at once, as React's strict mode does, is the same visit).
  */
 export function searchVisit(onAsk: () => void): () => void {
   page = onAsk;

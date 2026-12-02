@@ -1,9 +1,6 @@
 /**
- * The card and what is in it. A `Panel` is one card with ruled rows (a hairline
- * between rows; rows have no border or radius of their own). A `Card` is a
- * group: its title (15/600) and a line of help sit outside the panel. A
- * `SettingRow` is a name (13/500) and a hint (11 muted) on the left and the
- * control on the right.
+ * The card and what is in it. A `Panel` is one card with ruled rows. A `Card` is a group: its title and a line of help
+ * sit outside the panel. A `SettingRow` is a name and a hint on the left and the control on the right.
  */
 import { Children, createContext, isValidElement, useContext, type ReactNode } from "react";
 import { cx } from "./cx";
@@ -21,10 +18,7 @@ export function Panel({ children, className }: { children: ReactNode; className?
   );
 }
 
-/**
- * What was typed in "Search settings": a Card shows only the rows that match it (all of them when its own title or help
- * matches) and is gone when none do.
- */
+/** What was typed in "Search settings": a Card shows only the rows that match it (all, when its title or help does). */
 export const SettingsQuery = createContext("");
 
 const has = (q: string, ...parts: unknown[]) => parts.some((p) => typeof p === "string" && p.toLowerCase().includes(q));

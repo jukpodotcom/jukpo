@@ -1,7 +1,5 @@
 /**
- * The other small controls: a switch, a segmented choice (Radix toggle group), a
- * text field, a select-looking button. The switch's knob does not slide (the
- * look has almost no motion); its off track has an edge so it reads on its ground.
+ * The other small controls: a switch, a segmented choice (Radix toggle group), a text field, a select-looking button.
  */
 import * as S from "@radix-ui/react-switch";
 import * as G from "@radix-ui/react-toggle-group";

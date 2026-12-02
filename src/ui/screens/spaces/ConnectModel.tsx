@@ -8,8 +8,7 @@ import { core } from "../../app/core";
 import { useWorkspace } from "../../app/workspace";
 
 /**
- * Whether a Standard model is chosen (null until asked). Asked when the page is shown, and again when Settings may have
- * changed it.
+ * Whether a Standard model is chosen (null until asked). Asked when shown, and again when Settings may have changed it.
  */
 export function useHasModel(): boolean | null {
   return useAsync(
@@ -23,8 +22,8 @@ export function useHasModel(): boolean | null {
 }
 
 /**
- * `stacked` (on a Space's page): a label, the words, and the button under them; otherwise (the New space page) a dot,
- * the words, and the button at the right.
+ * `stacked` (on a Space's page): a label, the words, and the button under them; otherwise a dot, the words, and the
+ * button at the right.
  */
 export function ConnectModel({ onGo, testId, stacked }: { onGo?(): void; testId?: string; stacked?: boolean }) {
   const ws = useWorkspace();

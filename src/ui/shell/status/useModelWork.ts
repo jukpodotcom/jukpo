@@ -1,12 +1,8 @@
 /**
- * What the activity pill and the Usage popover read: the core's feed
- * (`core.models.work.activity`), a clock that ticks only while something shows it,
- * the providers in use and their names, and the plan usage. Every fact is the
- * core's; this file only decides when to ask again.
- *
- * Usage is asked for only while the popover is open (when it opens, and when a
- * call ends meanwhile); nothing reads it when nobody is looking. The main
- * process decides whether that means reading a provider again.
+ * What the activity pill and the Usage popover read: the core's feed (`core.models.work.activity`), a clock that ticks
+ * only while something shows it, the providers in use, and the plan usage. Every fact is the core's; this file only
+ * decides when to ask again. Usage is asked for only while the popover is open; the main process decides whether that
+ * means reading a provider again.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -37,8 +33,7 @@ const MODEL_EVERY = 15_000;
 const NOT_READ = { inUse: [], statuses: null };
 
 /**
- * What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again
- * now.
+ * What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again.
  */
 export function useUsage(): {
   readonly usage: readonly ProviderUsage[] | null;
@@ -62,10 +57,7 @@ export function useUsage(): {
   return { usage, refreshing, refresh };
 }
 
-/**
- * The providers some tier or task points at (`providersInUse`), and what the providers last said; read again after each
- * call and on focus.
- */
+/** The providers some tier or task points at, and what they last said; read again after each call and on focus. */
 export function useInUse(): {
   readonly inUse: readonly ProviderId[];
   readonly statuses: readonly ProviderStatus[] | null;

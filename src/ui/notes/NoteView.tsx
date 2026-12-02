@@ -1,16 +1,11 @@
 /**
- * The shown note, under the panel's header: the choices a sync left (changed
- * elsewhere, a copy), then the whole note as the live-preview editor, then
- * what sits under it (an idea's highlights). Typing goes to the notebook
- * (`edit`) and is saved after a pause and when the editor loses the focus: the
- * schedule is here, the rules are the core's. Drawn again (with `key`) for
- * each note, so leaving a note saves what was typed in it.
+ * The shown note, under the panel's header: the choices a sync left, then the whole note as the live-preview editor,
+ * then what sits under it (an idea's highlights). Typing goes to the notebook (`edit`) and is saved after a pause and
+ * when the editor loses the focus: the schedule is here, the rules are the core's. Drawn again (with `key`) for each
+ * note, so leaving a note saves what was typed in it.
  *
- * A note the learner asked for (the notebook's `revealed` with `focus`: picked,
- * a search result, Add a note, chosen on All notes) gets the cursor at its end
- * once its editor has loaded (the editor is its own chunk, and a note just
- * added is drawn only once it is read), each request once, even by a note
- * drawn again after it was made.
+ * A note the learner asked for (the notebook's `revealed` with `focus`) gets the cursor at its end once its editor has
+ * loaded, each request once, even by a note drawn again after it was made.
  */
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CardView, Notebook } from "../../core";
@@ -29,9 +24,8 @@ export const SAVE_AFTER_MS = 800;
 const answered = new WeakMap<Notebook, number>();
 
 /**
- * `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about
- * (the page's own idea's note). `onApi`: what All notes may do to the editor (Quote), given once it is made. `bare`: no
- * padding of its own (the page lays the note out).
+ * `under` is what sits below the note. `askAbout`: its words may be selected and asked about. `onApi`: what All notes
+ * may do to the editor (Quote). `bare`: no padding of its own.
  */
 export function NoteView({
   card,
