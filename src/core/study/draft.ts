@@ -1,24 +1,10 @@
 /**
- * The lesson read while it is being written: what of it may be shown now,
- * where the learner is in it, and what that reading counts for once the
- * lesson is kept. Pure. reading.ts holds one `Draft` per idea and asks this
- * module every question about it; the page only draws the answers.
+ * The lesson read while it is being written: what of it may be shown now, where the learner is in it, and what that
+ * reading counts for once the lesson is kept. Pure; reading.ts holds one `Draft` per idea and the page only draws it.
  *
- * Hides: that the opener is shown as it streams but a card only once it is
- * whole; that "the reply has ended" is the preview saying so (a second reply
- * that only re-sets the lesson out is not streamed, the first standing for it)
- * or the job being past the lesson; and how what was read is matched to the
- * lesson kept: card by card, by place, the texts compared with their spacing
- * normalised, so a card counts as read only if the learner read those very
- * words, and a lesson set out again since it was read is noticed rather than
- * swapped silently.
- *
- * Which cards are whole and how many to expect is teaching's `lessonSoFar`,
- * the same count the lesson's call reports to the model work feed.
- *
- * What a caller may rely on: `forward` never passes what is written, but stops
- * at a place that waits for it; nothing here goes back by itself; `settle`
- * never counts a card the learner did not have on screen.
+ * The opener is shown as it streams but a card only once whole. A card counts as read only if the learner read those
+ * very words (spacing aside), and a lesson set out again since is noticed rather than swapped silently. `forward` never
+ * passes what is written, and `settle` never counts a card the learner did not have on screen.
  */
 import type { LessonState } from "./lessons";
 import { lessonSoFar } from "../teaching";
@@ -114,9 +100,7 @@ export function seen(draft: Draft, s: Showing): Draft {
   return draft;
 }
 
-/**
- * What the learner read, in order (the opener, then each card), for showing back when the lesson could not be written.
- */
+/** What the learner read, in order, for showing back when the lesson could not be written. */
 export const readSoFar = (draft: Draft): string[] =>
   [draft.opener, ...draft.cards].filter((t): t is string => t !== null);
 
@@ -132,9 +116,8 @@ interface Settled {
   /** Something the learner read reads differently in the lesson kept: it was set out again since. */
   readonly changed: boolean;
   /**
-   * Where the learner is in the lesson kept. Past the end of what they read (the end, or a card the kept lesson does
-   * not have), it is the first kept card they have not had on screen, so a lesson set out with more cards than the
-   * draft never skips one; the end only when they have had every card.
+   * Where the learner is in the lesson kept: past what they read, the first kept card they have not had on screen, so a
+   * lesson with more cards than the draft never skips one.
    */
   readonly place: Place;
 }

@@ -1,22 +1,10 @@
 /**
- * When lesson work is asked for, outside an idea's session: the moments the window passes through
- * (a Space opened, the record changed, an area's ideas written, ideas a split or a merge changed),
- * each one verb, and the lesson cache's work each one starts (lessons.ts does it).
- * What an idea's session asks for itself (its lesson, its upkeep, the ideas after it) is study.ts's.
+ * When lesson work is asked for outside an idea's session: the moments the window passes through, each one verb, and
+ * the lesson work each starts. What an idea's session asks for itself is study.ts's.
  *
- * Hides: which work each moment starts (all of it prepared ahead): a Space opened goes first in the waiting line, has
- * what it owes settled and its next New idea prepared ahead (only when it is a Space newly opened,
- * not another page of the one on screen), which is also when lesson work an earlier run left owed
- * there (a rewrite lost to a restart) is done: the app's start does nothing for a Space until the
- * learner opens it; a changed record settles the Space on screen (a report from another device); an
- * area's ideas written prepare the Space's next New idea (not the area's: that may not be next); ideas
- * a split or merge made or changed are each written afresh. And the coalescing of
- * settling, which stands in for a debounce (the core has no timer): one run per Space at a time;
- * asks made while it runs become one more run after it, never a queue of them; and a failed run is
- * forgotten (it is asked again at the next moment).
- *
- * What a caller may rely on: every verb returns at once and never throws; nothing waits for the work;
- * `idle` resolves when no settling run is left (for tests). Until a Space is opened, none is on screen.
+ * Settling is coalesced in place of a debounce (the core has no timer): one run per Space at a time, and asks made
+ * while it runs become one more run. Every verb returns at once and never throws; `idle` resolves when no settling run
+ * is left (for tests).
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { Lessons } from "./lessons";
@@ -58,17 +46,15 @@ export function createLessonWork(
     else run(space);
   };
 
-  // The app opens on Home: no Space is on screen until the learner goes to one, and no idea until they open one (an
-  // idea's session says which), so opening a Space tops up no idea's bank.
+  // The app opens on Home: no Space or idea is on screen until the learner goes to one.
   lessons.show(null);
   lessons.focus(null);
   return {
     opened(now, was) {
       lessons.show(now);
-      // Its work before every other Space's in the waiting line.
       if (now && now !== was) {
         settle(now);
-        // Preparing ahead is a guess at what is wanted next: the lesson is asked for when it is opened if this did not.
+        // Preparing ahead is a guess: the lesson is asked for when it is opened if this did not.
         void lessons.prepare(now).catch(() => undefined);
       }
     },
