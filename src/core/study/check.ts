@@ -1,15 +1,17 @@
 /**
- * The independent check of a lesson: another reading of a fact's or a procedure's lesson against its key points, once per
- * lesson, its verdict written in the record (a failure freezes the idea; what follows is the lesson cache's policy).
+ * The independent check of a lesson: another reading of a fact's or a procedure's lesson against its key points, once
+ * per lesson, its verdict written in the record (a failure freezes the idea; what follows is the lesson cache's
+ * policy).
  *
- * Hides: which lessons are checked (a fact's or a procedure's, never checked, and only the lesson the idea shows, not one still
- * arriving); that the check is always prepared ahead, whoever asked for the lesson (it waits for Prepare ahead, and its calls
- * never go first); that one check runs per idea at a time (the lesson's job and its upkeep both ask: the second is told it did
- * not fail); and that a check that could not be made is not written but asked for again after a pause (`retry`, which the
- * caller keeps across a restart).
+ * Hides: which lessons are checked (a fact's or a procedure's, never checked, and only the lesson the idea shows, not
+ * one still arriving); that the check is always prepared ahead, whoever asked for the lesson (it waits for Prepare
+ * ahead, and its calls never go first); that one check runs per idea at a time (the lesson's job and its upkeep both
+ * ask: the second is told it did not fail); and that a check that could not be made is not written but asked for again
+ * after a pause (`retry`, which the caller keeps across a restart).
  *
- * What a caller may rely on: `run` never throws, and says whether the check failed (false for one not made); `due` reads the
- * state alone; once its Space is forgotten (or its job stopped) a check writes nothing and does not wait out a pause.
+ * What a caller may rely on: `run` never throws, and says whether the check failed (false for one not made); `due`
+ * reads the state alone; once its Space is forgotten (or its job stopped) a check writes nothing and does not wait out
+ * a pause.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { ideaIn, type IdeaView } from "../record/replay";
@@ -66,9 +68,10 @@ export function createChecks(deps: ChecksDeps): Checks {
     under: { stopped: boolean; stop: () => void },
   ): Promise<boolean> {
     const idea = ideaIn(await handle.state(), ideaId);
-    if (!idea?.lesson || !due(idea)) return false;
+    const lesson = idea?.lesson;
+    if (!idea || !lesson || !due(idea)) return false;
     const read = await textOf(handle, ideaId);
-    if (!read || read.lesson.id !== idea.lesson.id) return false;
+    if (!read || read.lesson.id !== lesson.id) return false;
     owner?.checking(true);
     const ended = () => under.stopped || !!owner?.stopped();
     try {
@@ -84,14 +87,14 @@ export function createChecks(deps: ChecksDeps): Checks {
             points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })),
             lesson: [read.text.opener, ...read.text.cards].join("\n\n"),
           },
-          idea.lesson!.by,
+          lesson.by,
           work,
         ),
       );
       if (ended()) return false;
       await handle.recordCheck({
         idea: ideaId,
-        lesson: idea.lesson.id,
+        lesson: lesson.id,
         by,
         ok: value.verdict.ok,
         independent: value.independent,

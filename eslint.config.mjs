@@ -107,7 +107,6 @@ const STILL_TO_FIX = [
   "src/core/record/**",
   "src/core/sidebar/**",
   "src/core/spaces/**",
-  "src/core/study/**",
   "src/core/teaching/**",
   "src/core/testing/**",
   "src/core/tutor/**",

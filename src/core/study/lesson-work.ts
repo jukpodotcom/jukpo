@@ -58,8 +58,8 @@ export function createLessonWork(
     else run(space);
   };
 
-  // The app opens on Home: no Space is on screen until the learner goes to one, and no idea until they open one (an idea's
-  // session says which), so opening a Space tops up no idea's bank.
+  // The app opens on Home: no Space is on screen until the learner goes to one, and no idea until they open one (an
+  // idea's session says which), so opening a Space tops up no idea's bank.
   lessons.show(null);
   lessons.focus(null);
   return {

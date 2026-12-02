@@ -56,7 +56,10 @@ type Showing =
   | { readonly kind: "card"; readonly index: number; readonly text: string }
   | { readonly kind: "waiting"; readonly waiting: Waiting };
 
-/** What a wait is for: the start of the lesson, a card still being written (0-based), or the questions after the last card. */
+/**
+ * What a wait is for: the start of the lesson, a card still being written (0-based), or the questions after the last
+ * card.
+ */
 export type Waiting =
   { readonly for: "opener" } | { readonly for: "card"; readonly index: number } | { readonly for: "questions" };
 
@@ -111,7 +114,9 @@ export function seen(draft: Draft, s: Showing): Draft {
   return draft;
 }
 
-/** What the learner read, in order (the opener, then each card), for showing back when the lesson could not be written. */
+/**
+ * What the learner read, in order (the opener, then each card), for showing back when the lesson could not be written.
+ */
 export const readSoFar = (draft: Draft): string[] =>
   [draft.opener, ...draft.cards].filter((t): t is string => t !== null);
 

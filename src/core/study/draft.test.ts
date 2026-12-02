@@ -56,17 +56,21 @@ describe("what may be read while the lesson is written", () => {
     expect(readable(state, "problem", 3).opener?.kind).toBe("problem");
   });
 
-  it("stops at the end of what is written with a wait for that card, and past the last card waits for the questions", () => {
-    const state = writing("o", ["one", "two"]);
-    const r = readable(state, "hook", 3);
-    let d = forward(startDraft(), r);
-    expect(showing(d, r)).toEqual({ kind: "card", index: 0, text: "one" });
-    d = forward(d, r);
-    expect(showing(d, r)).toEqual({ kind: "waiting", waiting: { for: "card", index: 1 } });
-    const ended = readable(writing("o", ["one", "two"], { done: true }), "hook", 3);
-    expect(showing(d, ended)).toEqual({ kind: "card", index: 1, text: "two" });
-    expect(showing(forward(d, ended), ended)).toEqual({ kind: "waiting", waiting: { for: "questions" } });
-  });
+  it(
+    "stops at the end of what is written with a wait for " +
+      "that card, and past the last card waits for the questions",
+    () => {
+      const state = writing("o", ["one", "two"]);
+      const r = readable(state, "hook", 3);
+      let d = forward(startDraft(), r);
+      expect(showing(d, r)).toEqual({ kind: "card", index: 0, text: "one" });
+      d = forward(d, r);
+      expect(showing(d, r)).toEqual({ kind: "waiting", waiting: { for: "card", index: 1 } });
+      const ended = readable(writing("o", ["one", "two"], { done: true }), "hook", 3);
+      expect(showing(d, ended)).toEqual({ kind: "card", index: 1, text: "two" });
+      expect(showing(forward(d, ended), ended)).toEqual({ kind: "waiting", waiting: { for: "questions" } });
+    },
+  );
 
   it("waits for the opener before anything is written", () => {
     expect(showing(startDraft(), readable(null, "hook", 3))).toEqual({ kind: "waiting", waiting: { for: "opener" } });

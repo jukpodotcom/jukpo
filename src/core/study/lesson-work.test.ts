@@ -81,33 +81,41 @@ describe("settling a Space", () => {
 });
 
 describe("the moments that start lesson work", () => {
-  it("no Space is on screen at first; a Space newly opened is shown, settled and prepared from; another page of it is only shown", async () => {
-    const w = world();
-    expect(w.asked.shown).toEqual([null]);
-    w.work.opened(A, null);
-    expect(w.asked.shown).toEqual([null, A]);
-    expect(w.runs).toEqual([A]);
-    expect(w.asked.prepared).toEqual([[A]]);
-    w.work.opened(A, A);
-    w.work.opened(null, A);
-    expect(w.asked.shown).toEqual([null, A, A, null]);
-    expect(w.runs).toEqual([A]);
-    expect(w.asked.prepared).toEqual([[A]]);
-    await w.open();
-    await w.work.idle();
-  });
+  it(
+    "no Space is on screen at first; a Space newly opened is shown, settled and prepared from; another page of it " +
+      "is only shown",
+    async () => {
+      const w = world();
+      expect(w.asked.shown).toEqual([null]);
+      w.work.opened(A, null);
+      expect(w.asked.shown).toEqual([null, A]);
+      expect(w.runs).toEqual([A]);
+      expect(w.asked.prepared).toEqual([[A]]);
+      w.work.opened(A, A);
+      w.work.opened(null, A);
+      expect(w.asked.shown).toEqual([null, A, A, null]);
+      expect(w.runs).toEqual([A]);
+      expect(w.asked.prepared).toEqual([[A]]);
+      await w.open();
+      await w.work.idle();
+    },
+  );
 
-  it("the app's start settles no Space; an area written prepares the Space's next idea; changed ideas are each written afresh", async () => {
-    const w = world();
-    // No Space is settled until the learner opens it (what an earlier run left owed waits for that).
-    expect(w.runs).toEqual([]);
-    w.work.areaWritten(A, "a_aaaaaaaaaaaa" as AreaId);
-    expect(w.asked.prepared).toEqual([[A]]);
-    w.work.ideasChanged(A, ["i_1" as IdeaId, "i_2" as IdeaId]);
-    expect(w.asked.regenerated).toEqual(["i_1", "i_2"]);
-    await w.open();
-    await w.work.idle();
-  });
+  it(
+    "the app's start settles no Space; an area written prepares the Space's next idea; changed ideas are each " +
+      "written afresh",
+    async () => {
+      const w = world();
+      // No Space is settled until the learner opens it (what an earlier run left owed waits for that).
+      expect(w.runs).toEqual([]);
+      w.work.areaWritten(A, "a_aaaaaaaaaaaa" as AreaId);
+      expect(w.asked.prepared).toEqual([[A]]);
+      w.work.ideasChanged(A, ["i_1" as IdeaId, "i_2" as IdeaId]);
+      expect(w.asked.regenerated).toEqual(["i_1", "i_2"]);
+      await w.open();
+      await w.work.idle();
+    },
+  );
 });
 
 describe("lesson work: a change arriving as a run ends", () => {

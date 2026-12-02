@@ -1,10 +1,11 @@
 /**
- * What the idea page draws: one `IdeaSession`, its `Step`, the question asked (`Ask`) with its `Tag`, the head's offer, a
- * notice, and the walk's plan and place for the rail and the head's line (`Plan`, `Place`, `Look`). Types only: study.ts and
- * the modules it is made of (screen, head, asking, answering, walk, plan) build these; the page reads them and decides nothing.
+ * What the idea page draws: one `IdeaSession`, its `Step`, the question asked (`Ask`) with its `Tag`, the head's offer,
+ * a notice, and the walk's plan and place for the rail and the head's line (`Plan`, `Place`, `Look`). Types only:
+ * study.ts and the modules it is made of (screen, head, asking, answering, walk, plan) build these; the page reads them
+ * and decides nothing.
  *
- * Hides nothing at run time; it is the one place these shapes are declared, so every module that builds or reads one imports
- * it from here and none imports it back from the module that orchestrates them.
+ * Hides nothing at run time; it is the one place these shapes are declared, so every module that builds or reads one
+ * imports it from here and none imports it back from the module that orchestrates them.
  */
 import type { CardId, EventId, IdeaId, KeyPointId, SittingId, SpaceId } from "../ids";
 import type { FillResult } from "../learning/fill";
@@ -85,10 +86,10 @@ export type Look =
 
 /**
  * Where the learner is, for the head's line during a walk. `group` names the stretch: the warm-up, a card of the lesson
- * (`n` of `of`; `of` is 0 while that card is still being waited for, and `about` when the total is a guess), the lesson's
- * wrap-up, the lesson's end, a question of a round (`questions`) or of "I already know this" (`know`, `n` of `of`), or the
- * lesson read on its own (`reading`). `answered`: the answer to Explain it, or to a typed question, is given (a tap's
- * feedback does not count), so the line says how the learner did, not what is asked.
+ * (`n` of `of`; `of` is 0 while that card is still being waited for, and `about` when the total is a guess), the
+ * lesson's wrap-up, the lesson's end, a question of a round (`questions`) or of "I already know this" (`know`, `n` of
+ * `of`), or the lesson read on its own (`reading`). `answered`: the answer to Explain it, or to a typed question, is
+ * given (a tap's feedback does not count), so the line says how the learner did, not what is asked.
  */
 export interface Place {
   readonly group: PlanGroupKind | "reading" | "know" | "end";
@@ -101,11 +102,11 @@ export interface Place {
 // ---- the session --------------------------------------------------------------------------
 
 /**
- * What a notice is about: "I already know this" waiting for its unseen case to be written (`knowItWaits`), able to be taken since
- * (`knowItReady`), or with nothing new to ask (`knowItAnswered`); a report taken (`reported`), held back by the day's rewrites
- * (`reportCapped`) or on a question already taken out (`questionGone`); why "Too big" or "Too small" shows no proposal (`size`); a lesson
- * set out again since it was read (`setOutAgain`); "I did say that" noted (`disputed`). Whatever acts on a notice reads its kind; its
- * sentence is only ever said.
+ * What a notice is about: "I already know this" waiting for its unseen case to be written (`knowItWaits`), able to be
+ * taken since (`knowItReady`), or with nothing new to ask (`knowItAnswered`); a report taken (`reported`), held back by
+ * the day's rewrites (`reportCapped`) or on a question already taken out (`questionGone`); why "Too big" or "Too small"
+ * shows no proposal (`size`); a lesson set out again since it was read (`setOutAgain`); "I did say that" noted
+ * (`disputed`). Whatever acts on a notice reads its kind; its sentence is only ever said.
  */
 export type NoticeKind =
   | "knowItWaits"
@@ -138,7 +139,10 @@ export interface Tag {
 
 /** What every question being asked carries, whatever its form: its tag, and once it is answered, what came of it. */
 interface Asked {
-  /** Which showing of a question this is: a question asked again (the same one, picked once more) is a new showing, begun afresh. */
+  /**
+   * Which showing of a question this is: a question asked again (the same one, picked once more) is a new showing,
+   * begun afresh.
+   */
   readonly shown: number;
   readonly tag: Tag;
   /** The words sent to be read by the model: a typed answer, or the reason given with a pick; null if none. */
@@ -152,7 +156,10 @@ interface Asked {
   readonly thatsToday: boolean;
   /** The model has not read it yet. */
   readonly pending: boolean;
-  /** The model is reading it now (it was sent for grading and has not come back): the screen says so. Not reading and pending is "later". */
+  /**
+   * The model is reading it now (it was sent for grading and has not come back): the screen says so. Not reading and
+   * pending is "later".
+   */
   readonly reading: boolean;
   /** The model's one sentence on the whole answer, once it has read it. */
   readonly summary: string | null;
@@ -168,10 +175,10 @@ type TypedAsk = Asked & {
 };
 
 /**
- * One question being asked, and, once it is answered, what came of it, by the question's `form` (the question's own, to narrow
- * by). "asking", then "answered" (a typed one from the moment it is sent, its grade drawn in as it lands); only a typed one is
- * ever "marking": sent, written, and no model could grade it now, so the learner ticks what its words said. A tap or fill
- * question has its code-checked result exactly when it is answered.
+ * One question being asked, and, once it is answered, what came of it, by the question's `form` (the question's own, to
+ * narrow by). "asking", then "answered" (a typed one from the moment it is sent, its grade drawn in as it lands); only
+ * a typed one is ever "marking": sent, written, and no model could grade it now, so the learner ticks what its words
+ * said. A tap or fill question has its code-checked result exactly when it is answered.
  */
 export type Ask =
   /** A tap question, laid out once for this showing. */
@@ -193,9 +200,9 @@ export type Step =
    */
   | { readonly kind: "writing"; readonly waiting: Waiting; readonly read: readonly string[] }
   /**
-   * An opener that asks for something: the opening problem (the learner's first guess) or a viewpoint (their take). A hook
-   * or a worked example asks nothing and is no step: it tops the first card. `draft`: of a lesson still being written;
-   * until it is `whole` its text may still grow, and nothing can be answered or passed.
+   * An opener that asks for something: the opening problem (the learner's first guess) or a viewpoint (their take). A
+   * hook or a worked example asks nothing and is no step: it tops the first card. `draft`: of a lesson still being
+   * written; until it is `whole` its text may still grow, and nothing can be answered or passed.
    */
   | {
       readonly kind: "opener";
@@ -230,16 +237,24 @@ export type Step =
       readonly coming: boolean;
       readonly draft: boolean;
       readonly owed: "folded" | "open" | null;
-      /** Where Next goes after the card's checks: the next card, an owed check, or the end of the cards (Explain it, or the wait for the questions). */ readonly then:
-        "card" | "check" | "end";
+      /**
+       * Where Next goes after the card's checks: the next card, an owed check, or the end of the cards (Explain it, or
+       * the wait for the questions).
+       */
+      readonly then: "card" | "check" | "end";
     }
-  /** Explain it, the lesson's wrap-up: its prompt is made for the kind of idea, and the model grades it on every key point. */
+  /**
+   * Explain it, the lesson's wrap-up: its prompt is made for the kind of idea, and the model grades it on every key
+   * point.
+   */
   | { readonly kind: "explain"; readonly ask: Ask }
-  /** After Explain it: one quick question on a key point it got Partly or Not yet, or left out (`n` of `of`); practice. */
+  /**
+   * After Explain it: one quick question on a key point it got Partly or Not yet, or left out (`n` of `of`); practice.
+   */
   | { readonly kind: "recall"; readonly ask: Ask; readonly n: number; readonly of: number }
   /**
-   * The lesson is over: where the idea stands, and the next idea. `practise` and `readAgain` are what the head would offer
-   * besides (Practice, "Read lesson"): both false in a sitting, whose way on is the sitting's own.
+   * The lesson is over: where the idea stands, and the next idea. `practise` and `readAgain` are what the head would
+   * offer besides (Practice, "Read lesson"): both false in a sitting, whose way on is the sitting's own.
    */
   | {
       readonly kind: "end";
@@ -255,7 +270,10 @@ export type Step =
       readonly lesson: LessonId;
       readonly opener: string;
     }
-  /** `ask` is null when there is nothing to give: nothing is written or due yet. A round never runs out: it goes round the bank again. */
+  /**
+   * `ask` is null when there is nothing to give: nothing is written or due yet. A round never runs out: it goes round
+   * the bank again.
+   */
   | { readonly kind: "practice"; readonly ask: Ask | null }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | {
@@ -264,11 +282,12 @@ export type Step =
       readonly of: number;
       readonly ask: Ask | null;
       readonly result: "passed" | "reading" | "missed" | null;
-      /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null;
+      /** For "missed": the first key point the run missed, where the lesson opens. */
+      readonly missed: KeyPointId | null;
     }
   /**
-   * After misses in a row in free study: the lesson is offered again, never forced. `missed` is the key point last missed,
-   * whose card "Read the lesson" opens at; "Keep practising" goes on.
+   * After misses in a row in free study: the lesson is offered again, never forced. `missed` is the key point last
+   * missed, whose card "Read the lesson" opens at; "Keep practising" goes on.
    */
   | {
       readonly kind: "offer";
@@ -276,13 +295,19 @@ export type Step =
       readonly next: { readonly idea: IdeaId; readonly title: string } | null;
     };
 
-/** What the head offers, decided by head.ts: the one action, what else is offered, and what the idea builds on that is not Learned yet. */
+/**
+ * What the head offers, decided by head.ts: the one action, what else is offered, and what the idea builds on that is
+ * not Learned yet.
+ */
 export interface Head {
   /** The one action: the lesson (not begun, or left halfway) or practice (the lesson is done). */
   readonly action: "start" | "continue" | "practice";
   /** Practice is offered too, beside a lesson that was left halfway. */
   readonly alsoPractice: boolean;
-  /** Whether the head offers Practice at all (the action, or beside the lesson left halfway): the one answer the head, the lesson's end and the lesson read again all draw. */
+  /**
+   * Whether the head offers Practice at all (the action, or beside the lesson left halfway): the one answer the head,
+   * the lesson's end and the lesson read again all draw.
+   */
   readonly practise: boolean;
   readonly readLesson: boolean;
   readonly knowIt: boolean;
@@ -294,7 +319,10 @@ export interface Head {
 export interface IdeaSession {
   readonly space: SpaceId;
   readonly idea: IdeaId;
-  /** The sitting the session is opened for, which hosts it (its ways on and out are the sitting's); null on the idea's own page. */
+  /**
+   * The sitting the session is opened for, which hosts it (its ways on and out are the sitting's); null on the idea's
+   * own page.
+   */
   readonly sitting: SittingId | null;
   readonly step: Step;
   /** The lesson's writing, for the waiting screen and its Retry. */
@@ -307,9 +335,10 @@ export interface IdeaSession {
   readonly writing: { readonly cards: number; readonly of: number; readonly done: boolean } | null;
   readonly head: Head | null;
   /**
-   * A round of questions on the idea (a practice round, or a sitting's questions on it, which carry the same `asked`) has asked every
-   * question the bank holds and goes round again, while more are being written (asked for once a round): true until they have landed
-   * or the writing has failed. For one quiet line on the question; a sitting's page draws none.
+   * A round of questions on the idea (a practice round, or a sitting's questions on it, which carry the same `asked`)
+   * has asked every question the bank holds and goes round again, while more are being written (asked for once a
+   * round): true until they have landed or the writing has failed. For one quiet line on the question; a sitting's page
+   * draws none.
    */
   readonly moreComing: boolean;
   /** The next idea to work on, for "Next: …". */
@@ -320,13 +349,24 @@ export interface IdeaSession {
   readonly error: string | null;
   /** The learner's take on a viewpoint, if they gave one. */
   readonly take: string | null;
-  /** The learner's first guess at the lesson's opening problem, kept on this device; "" if none. Never graded, never evidence. */
+  /**
+   * The learner's first guess at the lesson's opening problem, kept on this device; "" if none. Never graded, never
+   * evidence.
+   */
   readonly guess: string;
-  /** The opening problem the guess answers, shown with it wherever the guess is shown back; null when the lesson opens otherwise. */
+  /**
+   * The opening problem the guess answers, shown with it wherever the guess is shown back; null when the lesson opens
+   * otherwise.
+   */
   readonly problem: string | null;
-  /** The two rules the answer boxes draw (the box's limit and the marks the ticks propose), as `rules.json` has them. */
+  /**
+   * The two rules the answer boxes draw (the box's limit and the marks the ticks propose), as `rules.json` has them.
+   */
   readonly rules: Pick<Rules, "selfMark" | "answerMaxChars">;
-  /** How to say that reading the lesson makes answers practice for a while: "line" (the first three times), "icon", or nothing. */
+  /**
+   * How to say that reading the lesson makes answers practice for a while: "line" (the first three times), "icon", or
+   * nothing.
+   */
   readonly hint: "line" | "icon" | null;
   /** The walk's steps, for the rail (plan.ts); null when there is no walk (the head, the lesson read through). */
   readonly plan: Plan | null;
@@ -335,13 +375,17 @@ export interface IdeaSession {
   /** A past step shown in place of `step`, which is kept as it was underneath; null when `step` is on screen. */
   readonly look: Look | null;
   /**
-   * The tutor is offered beside what is on screen. It works from the kept lesson: at the head once the idea has one and none is being
-   * written, and in a walk beside a kept card, the lesson read through or practice; never beside a step looked at again.
+   * The tutor is offered beside what is on screen. It works from the kept lesson: at the head once the idea has one and
+   * none is being written, and in a walk beside a kept card, the lesson read through or practice; never beside a step
+   * looked at again.
    */
   readonly tutor: boolean;
 }
 
-/** What a sitting asks of an idea: one question on these key points, with a reason it is practice if only this device knows one (asked again after a miss). */
+/**
+ * What a sitting asks of an idea: one question on these key points, with a reason it is practice if only this device
+ * knows one (asked again after a miss).
+ */
 export interface Sit {
   readonly sitting: SittingId;
   readonly points: readonly KeyPointId[];

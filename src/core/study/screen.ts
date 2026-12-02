@@ -1,27 +1,23 @@
 /**
- * The session on screen: the one `IdeaSession` the idea page draws, whose it is,
- * and who may change it. study.ts and the modules it is made of (head, asking,
- * answering, walk) all change the page through this one object.
+ * The session on screen: the one `IdeaSession` the idea page draws, whose it is, and who may change it. study.ts and
+ * the modules it is made of (head, asking, answering, walk) all change the page through this one object.
  *
- * Hides: that a session has a generation, taken when an idea is opened, so that
- * work which outlives its session (an answer's late steps, a lesson being written,
- * a read that finishes after the learner has left) can no longer reach the next
- * session's page: `live(g)` is false for it and `publish(g, …)` does nothing; that
- * the plan and the learner's place are worked out with every change (plan.ts)
- * from the trail the walk leaves (kept here, out of `Work`), and so is whether the tutor is offered; that a step put on screen is a move
- * of the question's turn (turns.ts), so no ticket to the question before it can
- * change the one after; that an answer given is still being written when the idea
- * is read again (`land`, `read`); that an intent does nothing with no idea open and
- * says its failure in the page (`intent`); that an intent which moves the page on
- * is one at a time (`once`, `starting`); and that a run of "I already know this"
- * is its steps: it begins with its first and ends with the first step put on
- * screen that is not one of them, so no intent has to remember to end it.
+ * Hides: that a session has a generation, taken when an idea is opened, so that work which outlives its session (an
+ * answer's late steps, a lesson being written, a read that finishes after the learner has left) can no longer reach the
+ * next session's page: `live(g)` is false for it and `publish(g, …)` does nothing; that the plan and the learner's
+ * place are worked out with every change (plan.ts) from the trail the walk leaves (kept here, out of `Work`), and so is
+ * whether the tutor is offered; that a step put on screen is a move of the question's turn (turns.ts), so no ticket to
+ * the question before it can change the one after; that an answer given is still being written when the idea is read
+ * again (`land`, `read`); that an intent does nothing with no idea open and says its failure in the page (`intent`);
+ * that an intent which moves the page on is one at a time (`once`, `starting`); and that a run of "I already know this"
+ * is its steps: it begins with its first and ends with the first step put on screen that is not one of them, so no
+ * intent has to remember to end it.
  *
- * The generation and the turn are two lifetimes on purpose, and stay two counters: the generation is the idea's
- * (an intent and the work it started may change the page for as long as the same idea is open: the round's "more are
- * being written" line is taken down by an upkeep that ends after the next question is on screen, a notice or an error
- * is said after the step moved), the turn is the question's (a step put on screen ends it). One counter bumped by
- * every step would drop those, and one bumped only by a new idea would let an old question's answer change the new one.
+ * The generation and the turn are two lifetimes on purpose, and stay two counters: the generation is the idea's (an
+ * intent and the work it started may change the page for as long as the same idea is open: the round's "more are being
+ * written" line is taken down by an upkeep that ends after the next question is on screen, a notice or an error is said
+ * after the step moved), the turn is the question's (a step put on screen ends it). One counter bumped by every step
+ * would drop those, and one bumped only by a new idea would let an old question's answer change the new one.
  *
  * What a caller may rely on:
  * - `session` is null when no idea is open, and otherwise a new object after every
@@ -55,22 +51,31 @@ const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
     : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
 
 /**
- * What a session holds that the page does not draw, as the modules it is made of read it. The lesson kept, the sitting's ask and
- * the run are changed only here (`keepLesson`, `sitQuestion`, `sitLesson`, `startRun`), the round and a run's answers only through
- * their own operations (round.ts, `Run`).
+ * What a session holds that the page does not draw, as the modules it is made of read it. The lesson kept, the
+ * sitting's ask and the run are changed only here (`keepLesson`, `sitQuestion`, `sitLesson`, `startRun`), the round and
+ * a run's answers only through their own operations (round.ts, `Run`).
  */
 export interface Work {
   /** The run of "I already know this" on screen (`startRun`); null while no step of one is. */
   readonly run: Run | null;
-  /** The lesson the session keeps (`keepLesson`), whose cards its answers' feedback, a report on a card and the plan name; null until one is read. */
+  /**
+   * The lesson the session keeps (`keepLesson`), whose cards its answers' feedback, a report on a card and the plan
+   * name; null until one is read.
+   */
   readonly lesson: LessonRead | null;
-  /** The sitting's ask for its question (its points, and its reason for practice) until it asks for the lesson; null in free study. */
+  /**
+   * The sitting's ask for its question (its points, and its reason for practice) until it asks for the lesson; null in
+   * free study.
+   */
   readonly sit: Sit | null;
   /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
   readonly round: Round;
 }
 
-/** The work as only this module keeps it: its generation, the walk's trail for the plan, and whether an intent is under way. */
+/**
+ * The work as only this module keeps it: its generation, the walk's trail for the plan, and whether an intent is under
+ * way.
+ */
 interface Kept extends Work {
   readonly gen: number;
   lesson: LessonRead | null;
@@ -84,7 +89,10 @@ interface Kept extends Work {
   starting: boolean;
 }
 
-/** A run of "I already know this": its id (its answers carry it), its questions in order, and the answers given in it so far. */
+/**
+ * A run of "I already know this": its id (its answers carry it), its questions in order, and the answers given in it so
+ * far.
+ */
 export interface Run {
   readonly id: SittingId;
   readonly questions: readonly Question[];
@@ -119,7 +127,10 @@ export interface Screen {
   readonly work: Work | null;
   /** The question on screen, as one turn (turns.ts). */
   readonly turns: Turns;
-  /** The question looked at again and asked once more, as a turn of its own: the step's question keeps its turn underneath. */
+  /**
+   * The question looked at again and asked once more, as a turn of its own: the step's question keeps its turn
+   * underneath.
+   */
   readonly lookTurns: Turns;
   subscribe(listener: () => void): () => void;
   /** Tells the listeners now (the page was opened or left). */
@@ -133,43 +144,55 @@ export interface Screen {
   current(): Current | null;
   /** A change of the page, made with a ticket (a question's own) or by the intent that owns the page. */
   emit(change: Partial<IdeaSession>): void;
-  /** Every change the page draws but a question's own, for the session of generation `g`: nothing if another is open by now. A step put on screen is a move of the turn. */
+  /**
+   * Every change the page draws but a question's own, for the session of generation `g`: nothing if another is open by
+   * now. A step put on screen is a move of the turn.
+   */
   publish(g: number, change: Partial<IdeaSession>): void;
   setStep(g: number, step: Step, extra?: Partial<IdeaSession>): void;
   /** An intent's failure, said in the page's error (never thrown). */
   fail(g: number, e: unknown): void;
   spaceOf(): SpaceHandle | null;
+  /** The open session's Space, for an intent that only runs while one is open; throws if there is none. */
+  requireSpace(): SpaceHandle;
   scope(): Scope | null;
   read(on?: Scope): Promise<Read | null>;
   /** Registers an answer's write as landing, until it is in the record: a read of its idea waits for it. */
   land<T>(idea: IdeaId, p: Promise<T>): Promise<T>;
   /**
-   * An intent, on the session open when it is made (`run` is given it): nothing happens if no idea is open, and a failure is the page's
-   * error (`fail`), never thrown. `otherwise` is what the intent gives back then. Every intent reaches the page through this (or
-   * `once` or `starting`, which are made of it), so none throws.
+   * An intent, on the session open when it is made (`run` is given it): nothing happens if no idea is open, and a
+   * failure is the page's error (`fail`), never thrown. `otherwise` is what the intent gives back then. Every intent
+   * reaches the page through this (or `once` or `starting`, which are made of it), so none throws.
    */
   intent(run: (c: Current) => Promise<void>): Promise<void>;
   intent<T>(run: (c: Current) => Promise<T>, otherwise: T): Promise<T>;
-  /** An intent that moves the page on: ignored while one is under way in the same session, so a double press is one press. */
+  /**
+   * An intent that moves the page on: ignored while one is under way in the same session, so a double press is one
+   * press.
+   */
   once(run: (c: Current) => Promise<void>): Promise<void>;
   /**
-   * An intent that starts or re-teaches the lesson: a double press is one press, and Next or another intent that moves the page on is
-   * ignored while one is under way. Unlike `once` it lets go (`release`) before the wait for a lesson to be written, so that the learner
-   * reads the draft's cards, presses Next, leaves and comes back meanwhile.
+   * An intent that starts or re-teaches the lesson: a double press is one press, and Next or another intent that moves
+   * the page on is ignored while one is under way. Unlike `once` it lets go (`release`) before the wait for a lesson to
+   * be written, so that the learner reads the draft's cards, presses Next, leaves and comes back meanwhile.
    */
   starting(run: (c: Current, release: () => void) => Promise<void>): Promise<void>;
-  /** The step of the walk on screen whose plan dot is `key`, as it can be shown again; null if it cannot be (or no idea is open). */
+  /**
+   * The step of the walk on screen whose plan dot is `key`, as it can be shown again; null if it cannot be (or no idea
+   * is open).
+   */
   lookAt(key: string): Look | null;
   /** The session of generation `g` keeps `lesson`, as read from the record now (`Work.lesson`). */
   keepLesson(g: number, lesson: LessonRead): void;
   /**
-   * A sitting's question, in the session of generation `g`: practice asks on `ask`'s points (with its reason) until the sitting asks
-   * for the lesson, and the question is a walk of its own: its plan begins again, and a look over it is dropped.
+   * A sitting's question, in the session of generation `g`: practice asks on `ask`'s points (with its reason) until the
+   * sitting asks for the lesson, and the question is a walk of its own: its plan begins again, and a look over it is
+   * dropped.
    */
   sitQuestion(g: number, ask: Sit): void;
   /**
-   * A run of "I already know this" (`id`, its `questions`) begins, in the session of generation `g`, with its first step put on
-   * screen (as `setStep`); it lasts while its steps are on screen.
+   * A run of "I already know this" (`id`, its `questions`) begins, in the session of generation `g`, with its first
+   * step put on screen (as `setStep`); it lasts while its steps are on screen.
    */
   startRun(
     g: number,
@@ -187,8 +210,9 @@ export interface ScreenDeps {
 }
 
 /**
- * `shapeOf`: the lesson as far as it can be read now, for the plan (the walk's: the one kept in the session, or what is written of
- * the one being read as it is written). It is given the session being drawn, and the lesson kept in the session's work.
+ * `shapeOf`: the lesson as far as it can be read now, for the plan (the walk's: the one kept in the session, or what is
+ * written of the one being read as it is written). It is given the session being drawn, and the lesson kept in the
+ * session's work.
  */
 export function createScreen(
   deps: ScreenDeps,
@@ -204,10 +228,10 @@ export function createScreen(
   const live = (g: number): boolean => work !== null && work.gen === g;
 
   /**
-   * Each idea's answers from the press until they are in the record. A read of the idea open now waits for them, so an idea
-   * left and opened again (at the question it was left on) sees what was given and does not ask it again. The wait is bounded
-   * by the write: it never waits on a model. A record write that never settles holds that idea's page (no other's): accepted,
-   * because the write is the record and cannot be skipped.
+   * Each idea's answers from the press until they are in the record. A read of the idea open now waits for them, so an
+   * idea left and opened again (at the question it was left on) sees what was given and does not ask it again. The wait
+   * is bounded by the write: it never waits on a model. A record write that never settles holds that idea's page (no
+   * other's): accepted, because the write is the record and cannot be skipped.
    */
   const landing = new Map<IdeaId, Set<Promise<unknown>>>();
 
@@ -242,6 +266,12 @@ export function createScreen(
   const setStep: Screen["setStep"] = (g, step, extra = {}) => publish(g, { step, notice: null, error: null, ...extra });
 
   const spaceOf = (): SpaceHandle | null => (session ? (deps.record()?.space(session.space) ?? null) : null);
+
+  const requireSpace = (): SpaceHandle => {
+    const handle = spaceOf();
+    if (!handle) throw new Error("No Space is open for this session.");
+    return handle;
+  };
 
   const current = (): Current | null => (session && work ? { s: session, w: work, g: work.gen } : null);
 
@@ -331,6 +361,7 @@ export function createScreen(
     setStep,
     fail,
     spaceOf,
+    requireSpace,
     scope,
     async read(on) {
       const at = on ?? scope();

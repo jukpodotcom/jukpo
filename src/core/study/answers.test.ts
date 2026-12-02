@@ -86,43 +86,50 @@ describe("answer", () => {
     expect(await ask(3, START + 4 * DAY, {})).toMatchObject({ counts: "cold" });
   });
 
-  it("a tap is seen until exactly the rules' seenDays after it was answered: the tag says when, and from that moment it counts", async () => {
-    const w = await world();
-    const until = START + DEFAULT_RULES.seenDays * DAY;
-    await answer(
-      w.space,
-      await w.state(),
-      DEFAULT_RULES,
-      START,
-      w.idea,
-      w.question(1),
-      { options: [] },
-      { via: "free", grades: [code(w.kp)] },
-    );
-    expect(claim(await w.state(), DEFAULT_RULES, until - 1, w.idea, w.question(1), {})).toEqual({
-      counts: "practice",
-      why: "seenRecently",
-      again: until,
-    });
-    expect(claim(await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), {})).toEqual({
-      counts: "cold",
-      why: null,
-      again: null,
-    });
-    w.port.time.now = until;
-    await answer(
-      w.space,
-      await w.state(),
-      DEFAULT_RULES,
-      until,
-      w.idea,
-      w.question(1),
-      { options: [] },
-      { via: "free", grades: [code(w.kp)] },
-    );
-    // Replay reads it the same.
-    expect((await w.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.counts)).toEqual(["cold", "cold"]);
-  });
+  it(
+    "a tap is seen until exactly the rules' seenDays after it was answered: the tag says when, and from that " +
+      "moment it counts",
+    async () => {
+      const w = await world();
+      const until = START + DEFAULT_RULES.seenDays * DAY;
+      await answer(
+        w.space,
+        await w.state(),
+        DEFAULT_RULES,
+        START,
+        w.idea,
+        w.question(1),
+        { options: [] },
+        { via: "free", grades: [code(w.kp)] },
+      );
+      expect(claim(await w.state(), DEFAULT_RULES, until - 1, w.idea, w.question(1), {})).toEqual({
+        counts: "practice",
+        why: "seenRecently",
+        again: until,
+      });
+      expect(claim(await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), {})).toEqual({
+        counts: "cold",
+        why: null,
+        again: null,
+      });
+      w.port.time.now = until;
+      await answer(
+        w.space,
+        await w.state(),
+        DEFAULT_RULES,
+        until,
+        w.idea,
+        w.question(1),
+        { options: [] },
+        { via: "free", grades: [code(w.kp)] },
+      );
+      // Replay reads it the same.
+      expect((await w.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.counts)).toEqual([
+        "cold",
+        "cold",
+      ]);
+    },
+  );
 
   it("an I already know this run needs its own id, in the type", () => {
     // @ts-expect-error a knowIt answer without a sitting can never be part of a run
@@ -194,34 +201,41 @@ describe("answer", () => {
     expect(got.typed[0]!.model).not.toHaveProperty("missing");
   });
 
-  it("says what the grader's reading counts as and whether I did say that is offered: a Mostly with words not the learner's is Partly, disputed though both said Mostly", async () => {
-    const w = await world();
-    const q = { ...w.question(9), form: "typed", reference: "r" } as unknown as Parameters<typeof answer>[5];
-    const by = { kind: "model", provider: "openai", model: "m" } as const;
-    const words = "only the keys next to the new node move";
-    const read = async (grades: Grade[], dispute = false) => {
-      const { attempt } = await answer(
-        w.space,
-        await w.state(),
-        DEFAULT_RULES,
-        START,
-        w.idea,
-        q,
-        { text: words },
-        { via: "free", grades },
-      );
-      if (dispute) await w.space.dispute(attempt, w.kp);
-      return feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []).typed[0]!;
-    };
-    const learner: Grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "mostly" } } };
-    const unquoted: Grade = { by, points: { [w.kp]: { mark: "mostly", quote: "every key in the ring moves along" } } };
-    expect(await read([learner, unquoted])).toMatchObject({ grader: "partly", confirmed: false, disputable: true });
-    // Credited with the learner's own words, by the grader alone: nothing is held against them.
-    const quotedRight: Grade = { by, points: { [w.kp]: { mark: "gotIt", quote: "keys next to the new node move" } } };
-    expect(await read([quotedRight])).toMatchObject({ grader: "gotIt", disputable: false });
-    // Not credited, by the grader alone: offered, until it is disputed.
-    const notYet: Grade = { by, points: { [w.kp]: { mark: "notYet" } } };
-    expect(await read([notYet])).toMatchObject({ grader: "notYet", disputable: true });
-    expect(await read([notYet], true)).toMatchObject({ disputable: false });
-  });
+  it(
+    "says what the grader's reading counts as and whether I did say that is offered: a Mostly with words not the " +
+      "learner's is Partly, disputed though both said Mostly",
+    async () => {
+      const w = await world();
+      const q = { ...w.question(9), form: "typed", reference: "r" } as unknown as Parameters<typeof answer>[5];
+      const by = { kind: "model", provider: "openai", model: "m" } as const;
+      const words = "only the keys next to the new node move";
+      const read = async (grades: Grade[], dispute = false) => {
+        const { attempt } = await answer(
+          w.space,
+          await w.state(),
+          DEFAULT_RULES,
+          START,
+          w.idea,
+          q,
+          { text: words },
+          { via: "free", grades },
+        );
+        if (dispute) await w.space.dispute(attempt, w.kp);
+        return feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []).typed[0]!;
+      };
+      const learner: Grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "mostly" } } };
+      const unquoted: Grade = {
+        by,
+        points: { [w.kp]: { mark: "mostly", quote: "every key in the ring moves along" } },
+      };
+      expect(await read([learner, unquoted])).toMatchObject({ grader: "partly", confirmed: false, disputable: true });
+      // Credited with the learner's own words, by the grader alone: nothing is held against them.
+      const quotedRight: Grade = { by, points: { [w.kp]: { mark: "gotIt", quote: "keys next to the new node move" } } };
+      expect(await read([quotedRight])).toMatchObject({ grader: "gotIt", disputable: false });
+      // Not credited, by the grader alone: offered, until it is disputed.
+      const notYet: Grade = { by, points: { [w.kp]: { mark: "notYet" } } };
+      expect(await read([notYet])).toMatchObject({ grader: "notYet", disputable: true });
+      expect(await read([notYet], true)).toMatchObject({ disputable: false });
+    },
+  );
 });

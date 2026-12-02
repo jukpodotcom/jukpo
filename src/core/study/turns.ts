@@ -40,7 +40,10 @@ export interface Turns {
   moved(): void;
   /** A ticket for what is on screen now, to change it after an await only if it is still there. */
   here(): Ticket;
-  /** Gives an answer to `stage` of the question on screen, unless one is under way or written: `run` writes it and shows what came of it through its claim. */
+  /**
+   * Gives an answer to `stage` of the question on screen, unless one is under way or written: `run` writes it and shows
+   * what came of it through its claim.
+   */
   answer(stage: "asking" | "marking", run: (t: Claim) => Promise<void>): Promise<void>;
 }
 

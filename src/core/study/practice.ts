@@ -63,13 +63,13 @@ type Asked =
   | { readonly to: "nothing" };
 
 /**
- * A round's answers since it began (or since "Keep practising"), in the order given, each as its grade stands now: right, a miss,
- * or not known yet (`null`: the model is still to read it).
+ * A round's answers since it began (or since "Keep practising"), in the order given, each as its grade stands now:
+ * right, a miss, or not known yet (`null`: the model is still to read it).
  */
 export type Answers = readonly (boolean | null)[];
 
 /** "I already know this": the run's questions, or a wait while its unseen case is written. */
-type KnowRun = { readonly to: "run"; readonly questions: readonly Question[] } | { readonly to: "wait" };
+type KnowRun = { readonly to: "run"; readonly questions: readonly [Question, ...Question[]] } | { readonly to: "wait" };
 
 /** Next in a run: its next question, or its end. */
 type KnowNext =
@@ -94,7 +94,8 @@ function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { point
   const ready = at.learning.ready.filter((x) => x.idea === at.view.id).map((x) => x.point);
   // A sitting names the points; free study asks the ready ones, else all.
   const points = at.sit ? [...at.sit.points] : ready.length > 0 ? ready : at.view.keyPoints.map((k) => k.id);
-  // The most at risk point decides (`ready` is in that order): the transfer case its idea is owed, else its forced typed answer.
+  // The most at risk point decides (`ready` is in that order): the transfer case its idea is owed, else its forced
+  // typed answer.
   const first = standing?.points.find((p) => p.id === points[0]);
   const isReady = points[0] !== undefined && ready.includes(points[0]);
   const owed = !isReady ? undefined : first?.needsTransfer ? "transfer" : first?.needsTyped ? "typed" : undefined;
@@ -118,7 +119,8 @@ export function ask(at: PracticeAt): Asked {
   const fresh = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude: [...never, ...at.asked] });
   if (fresh) return { to: "question", question: fresh, again: false };
   if (at.asked.size === 0) return none();
-  // Round the bank again: the question asked longest ago that may be asked, never the one just asked while another can be.
+  // Round the bank again: the question asked longest ago that may be asked, never the one just asked while another can
+  // be.
   const order = [...at.asked];
   const last = order.at(-1);
   const only = (q: QuestionId) =>
@@ -136,22 +138,24 @@ export function ask(at: PracticeAt): Asked {
 }
 
 /**
- * "I already know this": a question for each key point (a tap where there is one, so it is settled at once) and one transfer case,
- * all never answered by their key point: an answer to a question answered before can never count toward passing a run
- * (learning/evidence.ts `passedRun`), however long ago, so such a question is not offered.
+ * "I already know this": a question for each key point (a tap where there is one, so it is settled at once) and one
+ * transfer case, all never answered by their key point: an answer to a question answered before can never count toward
+ * passing a run (learning/evidence.ts `passedRun`), however long ago, so such a question is not offered.
  */
 export function knowRun(view: Pick<IdeaView, "keyPoints">, rules: Rules, now: number): KnowRun {
   const questions: Question[] = [];
   for (const k of view.keyPoints) {
     const q = nextQuestion(view, [k.id], now, rules, { unanswered: true, exclude: questions.map((x) => x.id) });
-    // A run with a key point it cannot ask, or no transfer case, could never be passed: right after the lesson is written, the
-    // rest of the bank (the transfer cases with it) is still being written.
+    // A run with a key point it cannot ask, or no transfer case, could never be passed: right after the lesson is
+    // written, the rest of the bank (the transfer cases with it) is still being written.
     if (!q) return { to: "wait" };
     questions.push(q);
   }
   const transfer = view.keyPoints.map(unusedTransfer).find((q) => q !== null) ?? null;
   if (!transfer) return { to: "wait" };
-  return { to: "run", questions: [...questions, transfer] };
+  // The transfer case ends the run, so it is never empty; the default is never used.
+  const [first = transfer, ...rest] = [...questions, transfer];
+  return { to: "run", questions: [first, ...rest] };
 }
 
 /** Next on question `index` of a run. */

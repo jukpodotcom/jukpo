@@ -1,25 +1,26 @@
 /**
  * Writing one idea's lesson and its first bank: the work of one lesson job, from the lesson's prompt to the record.
  *
- * Hides: that the lesson (with its must-haves and wrong answers, its checklist and its cards' quick checks) and its first bank are
- * one piece of work: the lesson is written, then the first bank from it, then what the filters left short is topped up at once
- * (every short key point in one call, and the whole-idea question Explain it asks); that the first bank is only what a first
- * practice needs (the rules' `firstBank` per key point), so the learner's wait is one short reply, the rest being upkeep's; that
- * a first lesson is kept as soon as it passes, with its quick checks, and its bank added when it is written, so the learner reads
- * while the bank is written (a bank that fails leaves it short, for upkeep, never the lesson unkept; one written for a lesson that
- * another device has replaced meanwhile is not added), while a lesson written again is kept with its bank, all or none, so the
- * one it replaces stays whole until then (and one too thin to study from is not kept at all); that a lesson that passed is kept
- * in memory (`Kept`) when what follows fails, so a retry for the same idea state does not pay for it again (it answers the reports
- * its prompt carried, never one made since); that a first lesson
- * is not written if the idea has one by then; that an idea which cannot be taught as one is split in the record, only when its
- * first lesson is written; and that a lesson written again is told what was reported about the one before (the reports it
- * answers are named in the record with it, so a later one waits for the next), and a question met before it was taught comes
- * back, worded fairly, in its bank.
+ * Hides: that the lesson (with its must-haves and wrong answers, its checklist and its cards' quick checks) and its
+ * first bank are one piece of work: the lesson is written, then the first bank from it, then what the filters left
+ * short is topped up at once (every short key point in one call, and the whole-idea question Explain it asks); that the
+ * first bank is only what a first practice needs (the rules' `firstBank` per key point), so the learner's wait is one
+ * short reply, the rest being upkeep's; that a first lesson is kept as soon as it passes, with its quick checks, and
+ * its bank added when it is written, so the learner reads while the bank is written (a bank that fails leaves it short,
+ * for upkeep, never the lesson unkept; one written for a lesson that another device has replaced meanwhile is not
+ * added), while a lesson written again is kept with its bank, all or none, so the one it replaces stays whole until
+ * then (and one too thin to study from is not kept at all); that a lesson that passed is kept in memory (`Kept`) when
+ * what follows fails, so a retry for the same idea state does not pay for it again (it answers the reports its prompt
+ * carried, never one made since); that a first lesson is not written if the idea has one by then; that an idea which
+ * cannot be taught as one is split in the record, only when its first lesson is written; and that a lesson written
+ * again is told what was reported about the one before (the reports it answers are named in the record with it, so a
+ * later one waits for the next), and a question met before it was taught comes back, worded fairly, in its bank.
  *
- * What a caller may rely on: it returns "written", "split" (the record now holds the parts), or "elsewhere" (the idea's lesson
- * was not written here: it had one, or another took its place); it throws `Stopped` once the job is stopped, and writes nothing to
- * the record from then on, however late the stop came; otherwise it throws the failure that left the record as it was (a first
- * lesson already kept stays kept). Each `Milestone` is told as it is reached; what the job's state makes of it is the job's.
+ * What a caller may rely on: it returns "written", "split" (the record now holds the parts), or "elsewhere" (the idea's
+ * lesson was not written here: it had one, or another took its place); it throws `Stopped` once the job is stopped, and
+ * writes nothing to the record from then on, however late the stop came; otherwise it throws the failure that left the
+ * record as it was (a first lesson already kept stays kept). Each `Milestone` is told as it is reached; what the job's
+ * state makes of it is the job's.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { firstNeed, firstSizeOf, haveOf, refillAsk, weightOf } from "../learning/bank";
@@ -45,10 +46,16 @@ import { contextsOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, t
 export interface Kept {
   readonly lesson: LessonWritten;
   readonly by: ModelRef;
-  /** The lesson the idea had when it was written, and the key points it was written for (ids and words): it is only kept for the same idea state. */
+  /**
+   * The lesson the idea had when it was written, and the key points it was written for (ids and words): it is only kept
+   * for the same idea state.
+   */
   readonly expect: string | null;
   readonly points: string;
-  /** The reports its prompt carried: the ones it answers, whatever was reported since (a later one waits for the next lesson). */
+  /**
+   * The reports its prompt carried: the ones it answers, whatever was reported since (a later one waits for the next
+   * lesson).
+   */
   readonly told: IdeaView["complaints"];
 }
 const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
@@ -71,7 +78,9 @@ export type Milestone =
   | { readonly kind: "preview"; readonly preview: LessonPreview }
   /** What the model is doing now, while a step waits on it. */
   | { readonly kind: "status"; readonly status: ModelStatus }
-  /** The lesson is written and its bank is being written; `kept`: a first lesson, in the record already, read meanwhile. */
+  /**
+   * The lesson is written and its bank is being written; `kept`: a first lesson, in the record already, read meanwhile.
+   */
   | { readonly kind: "questions"; readonly kept: boolean }
   /** What was written is being put in the record. */
   | { readonly kind: "saving" };
@@ -86,9 +95,9 @@ interface WritingDeps {
 }
 
 /**
- * Asks for what the key points still need for a first practice, all in one call, and the whole-idea question Explain it asks,
- * in the job's turn; a call that fails is left for upkeep. Adds a batch to `batches` for each reply. Only a first bank the
- * filters left short pays this.
+ * Asks for what the key points still need for a first practice, all in one call, and the whole-idea question Explain it
+ * asks, in the job's turn; a call that fails is left for upkeep. Adds a batch to `batches` for each reply. Only a first
+ * bank the filters left short pays this.
  */
 async function topUp(
   deps: WritingDeps,
@@ -138,7 +147,10 @@ export async function writeLesson(
   const live = () => {
     if (job.stopped) throw new Stopped();
   };
-  /** Every record write is made through this: none once the job is stopped (`Stopped` instead), however late the stop came. */
+  /**
+   * Every record write is made through this: none once the job is stopped (`Stopped` instead), however late the stop
+   * came.
+   */
   const write = async <T>(made: () => Promise<T>): Promise<T> => {
     live();
     return made();
@@ -162,12 +174,15 @@ export async function writeLesson(
         ? new Map((await handle.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? [])
         : new Map<string, string>();
     const complaints: Complaint[] = again
-      ? told.map((c) => ({
-          what: c.what,
-          note: c.note,
-          ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}),
-          ...(c.question ? { question: c.question.prompt } : {}),
-        }))
+      ? told.map((c) => {
+          const card = c.card ? cardText.get(c.card) : undefined;
+          return {
+            what: c.what,
+            note: c.note,
+            ...(card !== undefined ? { card } : {}),
+            ...(c.question ? { question: c.question.prompt } : {}),
+          };
+        })
       : [];
     const { value, by } = await turn(job.work, () =>
       deps.teaching.lesson(
@@ -190,7 +205,8 @@ export async function writeLesson(
     );
     live();
     if (value.kind === "split") {
-      // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been answered.
+      // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been
+      // answered.
       await write(() =>
         handle.splitIdea(
           ideaId,
@@ -225,15 +241,17 @@ export async function writeLesson(
   // The lesson's quick checks are its model's; each batch of the bank is the model's that wrote it.
   const checks: AuthoredQuestions = { questions: lesson.checks, by: kept.by };
 
-  // A first lesson is kept now, with its cards' quick checks (the lesson's model wrote them): the learner reads and answers
-  // while its bank is written. A lesson written again is kept with its bank, all at once, so the bank it replaces stays whole until then.
+  // A first lesson is kept now, with its cards' quick checks (the lesson's model wrote them): the learner reads and
+  // answers while its bank is written. A lesson written again is kept with its bank, all at once, so the bank it
+  // replaces stays whole until then.
   let lessonKept: LessonId | null = null;
   if (!again) {
     deps.show({ kind: "saving" });
     lessonKept = await teaching([checks]);
     job.kept = null;
     if (lessonKept === null) return "elsewhere";
-    // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between jobs.
+    // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between
+    // jobs.
     deps.show({ kind: "questions", kept: true });
     await deps.changed();
     live();
@@ -246,7 +264,8 @@ export async function writeLesson(
   try {
     const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
     const bank = await turn(job.work, () =>
-      // Only what a first practice needs: the learner may wait for this one. The rest of the bank is upkeep's, after it is written.
+      // Only what a first practice needs: the learner may wait for this one. The rest of the bank is upkeep's, after it
+      // is written.
       deps.teaching.bank(
         {
           ...facts,
@@ -273,7 +292,8 @@ export async function writeLesson(
     // What the first lesson's bank came to, added to it batch by batch: the cards it names are the kept lesson's.
     const bank = batches.slice(1).filter((b) => b.questions.length > 0);
     const now = ideaIn(await handle.state(), ideaId)?.lesson;
-    // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
+    // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not
+    // added.
     try {
       if (now?.id === lessonKept)
         for (const b of bank)
@@ -287,8 +307,9 @@ export async function writeLesson(
     return "written";
   }
 
-  // Topped up as far as could be, once; upkeep brings it to the bank's size from there. A rewrite too thin to study from is not
-  // written (thinner than the refill threshold, or than the first bank itself if the rules ask for a smaller one).
+  // Topped up as far as could be, once; upkeep brings it to the bank's size from there. A rewrite too thin to study
+  // from is not written (thinner than the refill threshold, or than the first bank itself if the rules ask for a
+  // smaller one).
   const questions = batches.flatMap((b) => b.questions);
   for (const p of points) {
     if (

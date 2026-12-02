@@ -15,7 +15,10 @@ import { settle } from "../../../tests/support/settle";
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
 
-/** An idea whose lesson was read two days ago (a point is ready), its three cards each with a tap check, and a bank of one typed question. */
+/**
+ * An idea whose lesson was read two days ago (a point is ready), its three cards each with a tap check, and a bank of
+ * one typed question.
+ */
 async function world() {
   const port = fakePort({}, { now: 1_000 * DAY });
   const record = await openRecord(port);

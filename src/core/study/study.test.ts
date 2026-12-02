@@ -85,7 +85,8 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     reports: [] as { idea: string; report: LessonReport }[],
     propose: [] as unknown[],
   };
-  // What work answers a report is lessons.ts's (tested there): this one only says whether the day's rewrites are used up.
+  // What work answers a report is lessons.ts's (tested there): this one only says whether the day's rewrites are used
+  // up.
   const answerReport = (_s: string, idea: string, report: LessonReport): ReportAnswer => {
     asked.reports.push({ idea, report });
     return report.on === "question" && report.what === "error" ? "replace" : asked.capped ? "capped" : "rewrite";
@@ -158,7 +159,10 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   };
 }
 
-/** Writes `text` beside highlight `h` through its note box, opened over `saved` (what the record holds), and says how the box stands after. */
+/**
+ * Writes `text` beside highlight `h` through its note box, opened over `saved` (what the record holds), and says how
+ * the box stands after.
+ */
 async function margin(w: { study: Study; spaceId: SpaceId }, h: EventId, text: string, saved = "") {
   const box = w.study.marginNote(w.spaceId, h, saved);
   box.type(text);
@@ -167,72 +171,86 @@ async function margin(w: { study: Study; spaceId: SpaceId }, h: EventId, text: s
 }
 
 describe("studying an idea", () => {
-  it("an idea open in a sitting is the idea on screen for priority, and is not once the sitting's step is left", async () => {
-    const w = await world();
-    await w.study.sit(w.spaceId, w.idea, { sitting: "sit_1" as never, points: [] as never });
-    expect(w.asked.focused.at(-1)).toBe(w.idea);
-    w.study.leave();
-    expect(w.asked.focused.at(-1)).toBeNull();
-  });
+  it(
+    "an idea open in a sitting is the idea on screen for " + "priority, and is not once the sitting's step is left",
+    async () => {
+      const w = await world();
+      await w.study.sit(w.spaceId, w.idea, { sitting: "sit_1" as never, points: [] as never });
+      expect(w.asked.focused.at(-1)).toBe(w.idea);
+      w.study.leave();
+      expect(w.asked.focused.at(-1)).toBeNull();
+    },
+  );
 
-  it("walks the lesson: opener, each card shown is a card read, and leaving then opening again is the same card", async () => {
-    const w = await world();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    expect(w.study.state()!.step.kind).toBe("opener");
-    await w.study.startCards();
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0, text: "c1" });
-    await w.right();
-    await w.study.next();
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 1 });
-    expect((await w.space.state()).areas[0]!.ideas[0]!.opened).toBe(true);
-    await w.study.leave();
-    expect(w.study.state()).toBeNull();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 1, text: "c2" });
-  });
-
-  it("a guess at the opening problem stays on the device, survives leaving, is dropped by Skip, and writes nothing to the record", async () => {
-    const w = await world();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    const before = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence).length;
-    w.study.guess("a part failed");
-    expect(w.study.state()!.guess).toBe("a part failed");
-    await w.study.leave();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    expect(w.study.state()!.guess).toBe("a part failed");
-    await w.study.startCards();
-    expect(w.study.state()!.step.kind).toBe("card");
-    expect(w.study.state()!.guess).toBe("a part failed");
-    expect((await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence).length).toBe(before);
-    await w.study.leave();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    expect(w.study.state()!.guess).toBe("a part failed");
-  });
-
-  it("a guess sent goes straight to the first card, stays held through the cards and Explain it, and is no step of its own", async () => {
-    const w = await world({ typedFirst: true });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.submitGuess();
-    expect(w.study.state()!.step.kind).toBe("opener");
-    w.study.guess("a part failed");
-    await w.study.submitGuess();
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
-    expect(w.study.state()!.guess).toBe("a part failed");
-    for (;;) {
+  it(
+    "walks the lesson: opener, each card shown is a card " + "read, and leaving then opening again is the same card",
+    async () => {
+      const w = await world();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      expect(w.study.state()!.step.kind).toBe("opener");
+      await w.study.startCards();
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0, text: "c1" });
       await w.right();
-      const step = w.study.state()!.step;
       await w.study.next();
-      if (step.kind === "card" && step.index + 1 === step.of) break;
-    }
-    expect(w.study.state()!.step.kind).toBe("explain");
-    expect(w.study.state()!.guess).toBe("a part failed");
-  });
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 1 });
+      expect((await w.space.state()).areas[0]!.ideas[0]!.opened).toBe(true);
+      await w.study.leave();
+      expect(w.study.state()).toBeNull();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 1, text: "c2" });
+    },
+  );
+
+  it(
+    "a guess at the opening problem stays on the device, survives leaving, is dropped by Skip, and writes nothing " +
+      "to the record",
+    async () => {
+      const w = await world();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      const before = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence).length;
+      w.study.guess("a part failed");
+      expect(w.study.state()!.guess).toBe("a part failed");
+      await w.study.leave();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      expect(w.study.state()!.guess).toBe("a part failed");
+      await w.study.startCards();
+      expect(w.study.state()!.step.kind).toBe("card");
+      expect(w.study.state()!.guess).toBe("a part failed");
+      expect((await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence).length).toBe(before);
+      await w.study.leave();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      expect(w.study.state()!.guess).toBe("a part failed");
+    },
+  );
+
+  it(
+    "a guess sent goes straight to the first card, stays held through the cards and Explain it, and is no step of " +
+      "its own",
+    async () => {
+      const w = await world({ typedFirst: true });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      await w.study.submitGuess();
+      expect(w.study.state()!.step.kind).toBe("opener");
+      w.study.guess("a part failed");
+      await w.study.submitGuess();
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+      expect(w.study.state()!.guess).toBe("a part failed");
+      for (;;) {
+        await w.right();
+        const step = w.study.state()!.step;
+        await w.study.next();
+        if (step.kind === "card" && step.index + 1 === step.of) break;
+      }
+      expect(w.study.state()!.step.kind).toBe("explain");
+      expect(w.study.state()!.guess).toBe("a part failed");
+    },
+  );
 
   it("with no guess (Skip), the last card goes straight to Explain it", async () => {
     const w = await world({ typedFirst: true });
@@ -272,79 +290,91 @@ describe("studying an idea", () => {
     expect(ask.counted).toEqual({ counts: false, why: "inLesson" });
   });
 
-  it("a practice round does not run out: past the bank it goes round again, the oldest first, and asks for the rest of the bank once", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    const seen: string[] = [];
-    for (let i = 0; i < 6; i++) {
-      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null };
-      expect(step.ask).not.toBeNull();
-      seen.push(step.ask!.question.id);
-      await w.right();
-      await w.study.next();
-    }
-    // Three practice questions (a card's check is not one), each once; then round again, in the order first asked.
-    expect(new Set(seen.slice(0, 3)).size).toBe(3);
-    expect(seen.slice(3)).toEqual(seen.slice(0, 3));
-    expect(w.asked.maintain.filter((i) => i === w.idea)).toHaveLength(1);
-  });
-
-  it("says more questions are being written from the round's going round again until the upkeep is over, failed or not", async () => {
-    for (const fails of [false, true]) {
+  it(
+    "a practice round does not run out: past the bank it goes round again, the oldest first, and asks for the rest " +
+      "of the bank once",
+    async () => {
       const w = await world({ readDaysAgo: 2 });
-      let finish!: () => void;
-      let fail!: () => void;
-      (w.deps.lessons as unknown as { maintain: () => Promise<void> }).maintain = () =>
-        new Promise<void>((res, rej) => {
-          finish = res;
-          fail = () => rej(new Error("no model"));
-        });
-      const more = () => w.study.state()!.moreComing;
       await w.study.open(w.spaceId, w.idea);
       await w.study.practice();
-      for (let i = 0; i < 3; i++) {
-        expect(more()).toBe(false);
+      const seen: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null };
+        expect(step.ask).not.toBeNull();
+        seen.push(step.ask!.question.id);
         await w.right();
         await w.study.next();
       }
-      // The fourth question is a repeat: the rest of the bank is asked for, and the line is up.
+      // Three practice questions (a card's check is not one), each once; then round again, in the order first asked.
+      expect(new Set(seen.slice(0, 3)).size).toBe(3);
+      expect(seen.slice(3)).toEqual(seen.slice(0, 3));
+      expect(w.asked.maintain.filter((i) => i === w.idea)).toHaveLength(1);
+    },
+  );
+
+  it(
+    "says more questions are being written from the round's going round again until the upkeep is over, failed or " +
+      "not",
+    async () => {
+      for (const fails of [false, true]) {
+        const w = await world({ readDaysAgo: 2 });
+        let finish!: () => void;
+        let fail!: () => void;
+        (w.deps.lessons as unknown as { maintain: () => Promise<void> }).maintain = () =>
+          new Promise<void>((res, rej) => {
+            finish = res;
+            fail = () => rej(new Error("no model"));
+          });
+        const more = () => w.study.state()!.moreComing;
+        await w.study.open(w.spaceId, w.idea);
+        await w.study.practice();
+        for (let i = 0; i < 3; i++) {
+          expect(more()).toBe(false);
+          await w.right();
+          await w.study.next();
+        }
+        // The fourth question is a repeat: the rest of the bank is asked for, and the line is up.
+        expect(more()).toBe(true);
+        if (fails) fail();
+        else finish();
+        await settle();
+        expect(more()).toBe(false);
+        // Going round again does not ask twice in a round, so the line stays down.
+        await w.right();
+        await w.study.next();
+        expect(more()).toBe(false);
+      }
+    },
+  );
+
+  it(
+    "a second round's line is not put down by the first round's upkeep landing while its own is still being " +
+      "written",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      const pending: (() => void)[] = [];
+      (w.deps.lessons as unknown as { maintain: () => Promise<void> }).maintain = () =>
+        new Promise<void>((res) => void pending.push(res));
+      const more = () => w.study.state()!.moreComing;
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      for (let i = 0; i < 6; i++) {
+        await w.right();
+        await w.study.next();
+      }
       expect(more()).toBe(true);
-      if (fails) fail();
-      else finish();
+      // Another round: its first question is one asked before, so its own top-up is asked for.
+      await w.study.practice();
+      expect(pending).toHaveLength(2);
+      expect(more()).toBe(true);
+      pending[0]!();
+      await settle();
+      expect(more()).toBe(true);
+      pending[1]!();
       await settle();
       expect(more()).toBe(false);
-      // Going round again does not ask twice in a round, so the line stays down.
-      await w.right();
-      await w.study.next();
-      expect(more()).toBe(false);
-    }
-  });
-
-  it("a second round's line is not put down by the first round's upkeep landing while its own is still being written", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    const pending: (() => void)[] = [];
-    (w.deps.lessons as unknown as { maintain: () => Promise<void> }).maintain = () =>
-      new Promise<void>((res) => void pending.push(res));
-    const more = () => w.study.state()!.moreComing;
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    for (let i = 0; i < 6; i++) {
-      await w.right();
-      await w.study.next();
-    }
-    expect(more()).toBe(true);
-    // Another round: its first question is one asked before, so its own top-up is asked for.
-    await w.study.practice();
-    expect(pending).toHaveLength(2);
-    expect(more()).toBe(true);
-    pending[0]!();
-    await settle();
-    expect(more()).toBe(true);
-    pending[1]!();
-    await settle();
-    expect(more()).toBe(false);
-  });
+    },
+  );
 
   it("a question the top-up brings is asked before any asked again", async () => {
     const w = await world({ readDaysAgo: 2 });
@@ -379,45 +409,53 @@ describe("studying an idea", () => {
     );
   });
 
-  it("practice a day on: the first answer counts and says what counts for today; the next is practice with its tag", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    const first = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
-    expect(first.tag.counts).toBe(true);
-    await w.right();
-    const done = (w.study.state()!.step as unknown as { ask: { counted: unknown; thatsToday: boolean } }).ask;
-    expect(done).toMatchObject({ counted: { counts: true, why: null }, thatsToday: true });
-    await w.study.next();
-    const second = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; why: string } } }).ask;
-    expect(second.tag).toMatchObject({ counts: false, why: "notFirstToday" });
-  });
-
-  it("two misses in a row offer the lesson again: Read the lesson opens the card that teaches the point; Keep practising goes on", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    const wrong = async () => {
-      const ask = (w.study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } })
-        .ask;
-      await w.study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
+  it(
+    "practice a day on: the first answer counts and says " + "what counts for today; the next is practice with its tag",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      const first = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
+      expect(first.tag.counts).toBe(true);
+      await w.right();
+      const done = (w.study.state()!.step as unknown as { ask: { counted: unknown; thatsToday: boolean } }).ask;
+      expect(done).toMatchObject({ counted: { counts: true, why: null }, thatsToday: true });
       await w.study.next();
-    };
-    await wrong();
-    expect(w.study.state()!.step.kind).toBe("practice");
-    await wrong();
-    expect(w.study.state()!.step).toMatchObject({ kind: "offer", missed: w.kp });
-    // Keep practising: the round goes on, and one more miss does not offer it again.
-    await w.study.next();
-    expect(w.study.state()!.step.kind).toBe("practice");
-    await wrong();
-    expect(w.study.state()!.step.kind).toBe("practice");
-    await wrong();
-    expect(w.study.state()!.step.kind).toBe("offer");
-    // Read the lesson: the card that teaches the point missed.
-    await w.study.lessonAtMissed();
-    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
-  });
+      const second = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; why: string } } }).ask;
+      expect(second.tag).toMatchObject({ counts: false, why: "notFirstToday" });
+    },
+  );
+
+  it(
+    "two misses in a row offer the lesson again: Read the lesson opens the card that teaches the point; Keep " +
+      "practising goes on",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      const wrong = async () => {
+        const ask = (
+          w.study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }
+        ).ask;
+        await w.study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
+        await w.study.next();
+      };
+      await wrong();
+      expect(w.study.state()!.step.kind).toBe("practice");
+      await wrong();
+      expect(w.study.state()!.step).toMatchObject({ kind: "offer", missed: w.kp });
+      // Keep practising: the round goes on, and one more miss does not offer it again.
+      await w.study.next();
+      expect(w.study.state()!.step.kind).toBe("practice");
+      await wrong();
+      expect(w.study.state()!.step.kind).toBe("practice");
+      await wrong();
+      expect(w.study.state()!.step.kind).toBe("offer");
+      // Read the lesson: the card that teaches the point missed.
+      await w.study.lessonAtMissed();
+      expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    },
+  );
 
   it("an intent for an idea that is no longer open does nothing", async () => {
     const w = await world();
@@ -429,22 +467,25 @@ describe("studying an idea", () => {
 });
 
 describe("the 30-minute rule, in one module", () => {
-  it("lesson cards on screen make an answer a moment later practice, and the tag says when it counts again", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.readLesson();
-    w.port.time.now += 12 * 60_000;
-    await w.study.toHead();
-    w.port.time.now += 5 * 60_000;
-    await w.study.practice();
-    const ask = (
-      w.study.state()!.step as unknown as {
-        ask: { tag: { counts: boolean; why: string; minutes: number; again: number } };
-      }
-    ).ask;
-    expect(ask.tag).toMatchObject({ counts: false, why: "notesOpen", minutes: 5 });
-    expect(ask.tag.again).toBe(w.port.time.now - 5 * 60_000 + 30 * 60_000);
-  });
+  it(
+    "lesson cards on screen make an answer a moment " + "later practice, and the tag says when it counts again",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.readLesson();
+      w.port.time.now += 12 * 60_000;
+      await w.study.toHead();
+      w.port.time.now += 5 * 60_000;
+      await w.study.practice();
+      const ask = (
+        w.study.state()!.step as unknown as {
+          ask: { tag: { counts: boolean; why: string; minutes: number; again: number } };
+        }
+      ).ask;
+      expect(ask.tag).toMatchObject({ counts: false, why: "notesOpen", minutes: 5 });
+      expect(ask.tag.again).toBe(w.port.time.now - 5 * 60_000 + 30 * 60_000);
+    },
+  );
 
   it("the Space's notebook and the idea's note count too, and exactly 30 minutes later is cold again", async () => {
     const w = await world({ readDaysAgo: 2 });
@@ -460,248 +501,293 @@ describe("the 30-minute rule, in one module", () => {
     expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
   });
 
-  it("a card's write that lands after the idea was left leaves its material closed: a later answer counts", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
-    await w.right();
-    const writing = w.port.record.hold("appendText");
-    const next = w.study.next();
-    await writing.reached;
-    await w.study.leave();
-    writing.release();
-    await next;
-    expect(w.reads()[cardsKey(w.idea)]?.open).toBe(false);
-    w.port.time.now += 31 * 60_000;
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
-  });
-
-  it("the tag of the question on screen counts down with each beat, and says it counts once the window is over", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    const tag = () =>
-      (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; inMinutes: number | null } } }).ask.tag;
-    w.setReads({ [ideaKey(w.idea)]: { at: w.port.time.now - 12 * 60_000, open: false } });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    expect(tag()).toMatchObject({ counts: false, inMinutes: 18 });
-    w.port.time.now += 7 * 60_000;
-    w.study.beat();
-    await w.study.retag();
-    expect(tag()).toMatchObject({ counts: false, inMinutes: 11 });
-    w.port.time.now += 12 * 60_000;
-    w.study.beat();
-    await w.study.retag();
-    expect(tag().counts).toBe(true);
-  });
-
-  it("the words beside a highlight are saved after the idea is left, and a highlight taken off says the save failed", async () => {
-    const w = await world({ typedFirst: true });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
-    const card = w.study.state()!.step;
-    if (card.kind !== "card") throw new Error("not a card");
-    const h = (await w.study.highlight(card.id!, "c1"))!;
-    await w.study.leave();
-    expect(w.study.state()).toBeNull();
-    expect(await margin(w, h, "after leaving")).toBe("saved");
-    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("after leaving");
-    await w.space.unhighlight(h);
-    expect(await margin(w, h, "too late")).toBe("failed");
-  });
-
-  it("the words beside a highlight are the session's until written: a box put away unsaved opens again with them, and saveMargins writes them", async () => {
-    const w = await world({ typedFirst: true });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
-    const card = w.study.state()!.step;
-    if (card.kind !== "card") throw new Error("not a card");
-    const h = (await w.study.highlight(card.id!, "c1"))!;
-    const record = w.deps.record;
-    // The record cannot be written: the box's save fails, and the box is put away.
-    w.deps.record = (() => null) as never;
-    const box = w.study.marginNote(w.spaceId, h, "");
-    const stop = box.subscribe(() => undefined);
-    box.type("why few");
-    await box.save();
-    expect(box.state()).toBe("failed");
-    stop();
-    // Opened again over what the record holds, the box holds the words not written, and says so; another highlight's box is its own.
-    const again = w.study.marginNote(w.spaceId, h, "");
-    expect([again.text(), again.state()]).toEqual(["why few", "failed"]);
-    expect(w.study.marginNote(w.spaceId, "e_000000000099" as never, "").text()).toBe("");
-    // The window goes: what could not be written is tried again.
-    w.deps.record = record;
-    await w.study.saveMargins();
-    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("why few");
-    // Written and put away, the next box starts from what the record holds.
-    expect(w.study.marginNote(w.spaceId, h, "changed elsewhere").text()).toBe("changed elsewhere");
-  });
-
-  it("the same words at another place are another highlight; at the same place, the one there (one made without a place is at the first)", async () => {
-    const w = await world({ typedFirst: true });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
-    const card = w.study.state()!.step;
-    if (card.kind !== "card") throw new Error("not a card");
-    const legacy = await w.study.highlight(card.id!, "c1");
-    expect(await w.study.highlight(card.id!, "c1", undefined, { n: 0, before: "", after: "" })).toBe(legacy);
-    const second = await w.study.highlight(card.id!, "c1", undefined, { n: 1, before: "a ", after: " b" });
-    expect(second).not.toBe(legacy);
-    expect(await w.study.highlight(card.id!, "c1", undefined, { n: 1, before: "a ", after: " b" })).toBe(second);
-    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.place?.n])).toEqual([
-      ["c1", undefined],
-      ["c1", 1],
-    ]);
-  });
-
-  it("Explain it, marked, starts the idea's note from the words typed, once; and highlighting wants a card on screen and does not repeat itself", async () => {
-    const w = await world({ typedFirst: true });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
-    const card = w.study.state()!.step;
-    if (card.kind !== "card") throw new Error("not a card");
-    const first = await w.study.highlight(card.id!, "  c1  ");
-    expect(await w.study.highlight(card.id!, "c1")).toBe(first);
-    expect(await w.study.highlight(card.id!, "   ")).toBeNull();
-    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.note])).toEqual([
-      ["c1", null],
-    ]);
-    await w.study.highlight(card.id!, "c1", "why");
-    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
-    // The words beside it, written later and changed; the same words again write nothing.
-    const noteOf = async () => (await w.space.state()).areas[0]!.ideas[0]!.highlights.find((h) => h.id === first)!.note;
-    expect(await margin(w, first!, "  later  ")).toBe("saved");
-    expect(await noteOf()).toBe("later");
-    // Highlighting the same words again, with no note, is that highlight, note and all: no second one.
-    expect(await w.study.highlight(card.id!, "c1")).toBe(first);
-    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
-    const before = JSON.stringify(await w.space.state());
-    // A box opened over stale words (none) writes "later" again: the record decides the same words write nothing.
-    expect(await margin(w, first!, "later")).toBe("saved");
-    expect(JSON.stringify(await w.space.state())).toBe(before);
-    await margin(w, first!, " ", "later");
-    expect(await noteOf()).toBeNull();
-
-    for (let i = 0; i < 3; i++) {
-      await w.right();
-      await w.study.next();
-    }
-    expect(w.study.state()!.step.kind).toBe("explain");
-    await w.study.sendTyped("Only the keys next to the new node move.", false);
-    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } });
-    expect((await w.space.readNote({ idea: w.idea })).text).toBe(
-      "# Ring\n\nOnly the keys next to the new node move.\n",
-    );
-  });
-
-  it("the opening line is shown the first three times a lesson is opened with a point ready, then the icon", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    const seen: (string | null)[] = [];
-    for (let i = 0; i < 5; i++) {
+  it(
+    "a card's write that lands after the idea was left " + "leaves its material closed: a later answer counts",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
       await w.study.open(w.spaceId, w.idea);
-      await w.study.readLesson();
-      seen.push(w.study.state()!.hint);
+      await w.study.continueLesson();
+      await w.study.startCards();
+      await w.right();
+      const writing = w.port.record.hold("appendText");
+      const next = w.study.next();
+      await writing.reached;
       await w.study.leave();
-    }
-    expect(seen).toEqual(["line", "line", "line", "icon", "icon"]);
-  });
+      writing.release();
+      await next;
+      expect(w.reads()[cardsKey(w.idea)]?.open).toBe(false);
+      w.port.time.now += 31 * 60_000;
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
+    },
+  );
+
+  it(
+    "the tag of the question on screen counts down with " + "each beat, and says it counts once the window is over",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      const tag = () =>
+        (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; inMinutes: number | null } } }).ask.tag;
+      w.setReads({ [ideaKey(w.idea)]: { at: w.port.time.now - 12 * 60_000, open: false } });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      expect(tag()).toMatchObject({ counts: false, inMinutes: 18 });
+      w.port.time.now += 7 * 60_000;
+      w.study.beat();
+      await w.study.retag();
+      expect(tag()).toMatchObject({ counts: false, inMinutes: 11 });
+      w.port.time.now += 12 * 60_000;
+      w.study.beat();
+      await w.study.retag();
+      expect(tag().counts).toBe(true);
+    },
+  );
+
+  it(
+    "the words beside a highlight are saved after the idea " +
+      "is left, and a highlight taken off says the save failed",
+    async () => {
+      const w = await world({ typedFirst: true });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      await w.study.startCards();
+      const card = w.study.state()!.step;
+      if (card.kind !== "card") throw new Error("not a card");
+      const h = (await w.study.highlight(card.id!, "c1"))!;
+      await w.study.leave();
+      expect(w.study.state()).toBeNull();
+      expect(await margin(w, h, "after leaving")).toBe("saved");
+      expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("after leaving");
+      await w.space.unhighlight(h);
+      expect(await margin(w, h, "too late")).toBe("failed");
+    },
+  );
+
+  it(
+    "the words beside a highlight are the session's until written: a box put away unsaved opens again with them, " +
+      "and saveMargins writes them",
+    async () => {
+      const w = await world({ typedFirst: true });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      await w.study.startCards();
+      const card = w.study.state()!.step;
+      if (card.kind !== "card") throw new Error("not a card");
+      const h = (await w.study.highlight(card.id!, "c1"))!;
+      const record = w.deps.record;
+      // The record cannot be written: the box's save fails, and the box is put away.
+      w.deps.record = (() => null) as never;
+      const box = w.study.marginNote(w.spaceId, h, "");
+      const stop = box.subscribe(() => undefined);
+      box.type("why few");
+      await box.save();
+      expect(box.state()).toBe("failed");
+      stop();
+      // Opened again over what the record holds, the box holds the words not written, and says so; another highlight's
+      // box is its own.
+      const again = w.study.marginNote(w.spaceId, h, "");
+      expect([again.text(), again.state()]).toEqual(["why few", "failed"]);
+      expect(w.study.marginNote(w.spaceId, "e_000000000099" as never, "").text()).toBe("");
+      // The window goes: what could not be written is tried again.
+      w.deps.record = record;
+      await w.study.saveMargins();
+      expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("why few");
+      // Written and put away, the next box starts from what the record holds.
+      expect(w.study.marginNote(w.spaceId, h, "changed elsewhere").text()).toBe("changed elsewhere");
+    },
+  );
+
+  it(
+    "the same words at another place are another highlight; at the same place, the one there (one made without a " +
+      "place is at the first)",
+    async () => {
+      const w = await world({ typedFirst: true });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      await w.study.startCards();
+      const card = w.study.state()!.step;
+      if (card.kind !== "card") throw new Error("not a card");
+      const legacy = await w.study.highlight(card.id!, "c1");
+      expect(await w.study.highlight(card.id!, "c1", undefined, { n: 0, before: "", after: "" })).toBe(legacy);
+      const second = await w.study.highlight(card.id!, "c1", undefined, { n: 1, before: "a ", after: " b" });
+      expect(second).not.toBe(legacy);
+      expect(await w.study.highlight(card.id!, "c1", undefined, { n: 1, before: "a ", after: " b" })).toBe(second);
+      expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.place?.n])).toEqual([
+        ["c1", undefined],
+        ["c1", 1],
+      ]);
+    },
+  );
+
+  it(
+    "Explain it, marked, starts the idea's note from the words typed, once; and highlighting wants a card on " +
+      "screen and does not repeat itself",
+    async () => {
+      const w = await world({ typedFirst: true });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      await w.study.startCards();
+      const card = w.study.state()!.step;
+      if (card.kind !== "card") throw new Error("not a card");
+      const first = await w.study.highlight(card.id!, "  c1  ");
+      expect(await w.study.highlight(card.id!, "c1")).toBe(first);
+      expect(await w.study.highlight(card.id!, "   ")).toBeNull();
+      expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.note])).toEqual([
+        ["c1", null],
+      ]);
+      await w.study.highlight(card.id!, "c1", "why");
+      expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
+      // The words beside it, written later and changed; the same words again write nothing.
+      const noteOf = async () =>
+        (await w.space.state()).areas[0]!.ideas[0]!.highlights.find((h) => h.id === first)!.note;
+      expect(await margin(w, first!, "  later  ")).toBe("saved");
+      expect(await noteOf()).toBe("later");
+      // Highlighting the same words again, with no note, is that highlight, note and all: no second one.
+      expect(await w.study.highlight(card.id!, "c1")).toBe(first);
+      expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
+      const before = JSON.stringify(await w.space.state());
+      // A box opened over stale words (none) writes "later" again: the record decides the same words write nothing.
+      expect(await margin(w, first!, "later")).toBe("saved");
+      expect(JSON.stringify(await w.space.state())).toBe(before);
+      await margin(w, first!, " ", "later");
+      expect(await noteOf()).toBeNull();
+
+      for (let i = 0; i < 3; i++) {
+        await w.right();
+        await w.study.next();
+      }
+      expect(w.study.state()!.step.kind).toBe("explain");
+      await w.study.sendTyped("Only the keys next to the new node move.", false);
+      await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } });
+      expect((await w.space.readNote({ idea: w.idea })).text).toBe(
+        "# Ring\n\nOnly the keys next to the new node move.\n",
+      );
+    },
+  );
+
+  it(
+    "the opening line is shown the first three times a " + "lesson is opened with a point ready, then the icon",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      const seen: (string | null)[] = [];
+      for (let i = 0; i < 5; i++) {
+        await w.study.open(w.spaceId, w.idea);
+        await w.study.readLesson();
+        seen.push(w.study.state()!.hint);
+        await w.study.leave();
+      }
+      expect(seen).toEqual(["line", "line", "line", "icon", "icon"]);
+    },
+  );
 });
 
 describe("a typed answer", () => {
-  it("is written as an attempt the moment it is sent and answered at once; with no model to grade it now, the learner marks it", async () => {
-    const w = await world({ readDaysAgo: 2, typedFirst: true });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    await w.study.sendTyped("Only the keys next to it move", false);
-    const evidence = async () => (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
-    expect(await evidence()).toHaveLength(1);
-    expect((await evidence())[0]!.grades).toEqual([]);
-    const ask = () => (w.study.state()!.step as unknown as { ask: { stage: string; sent: string } }).ask;
-    // The grader could not grade it (no model here): the learner marks it, as before.
-    await settle();
-    expect(ask()).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
-    await w.study.marked({ by: { kind: "learner" }, points: Object.fromEntries([[w.kp, { mark: "gotIt" }]]) } as never);
-    // Answered on the learner's marks alone: the model is still to read it ("The grader will read it later."), and is not reading it now.
-    expect(ask()).toMatchObject({
-      stage: "answered",
-      pending: true,
-      reading: false,
-      typed: [expect.objectContaining({ learner: "gotIt" })],
-    });
-    expect((await evidence())[0]!.grades).toHaveLength(1);
-    expect(await evidence()).toHaveLength(1);
-  });
+  it(
+    "is written as an attempt the moment it is sent and answered at once; with no model to grade it now, the " +
+      "learner marks it",
+    async () => {
+      const w = await world({ readDaysAgo: 2, typedFirst: true });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      await w.study.sendTyped("Only the keys next to it move", false);
+      const evidence = async () => (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
+      expect(await evidence()).toHaveLength(1);
+      expect((await evidence())[0]!.grades).toEqual([]);
+      const ask = () => (w.study.state()!.step as unknown as { ask: { stage: string; sent: string } }).ask;
+      // The grader could not grade it (no model here): the learner marks it, as before.
+      await settle();
+      expect(ask()).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
+      await w.study.marked({
+        by: { kind: "learner" },
+        points: Object.fromEntries([[w.kp, { mark: "gotIt" }]]),
+      } as never);
+      // Answered on the learner's marks alone: the model is still to read it ("The grader will read it later."), and is
+      // not reading it now.
+      expect(ask()).toMatchObject({
+        stage: "answered",
+        pending: true,
+        reading: false,
+        typed: [expect.objectContaining({ learner: "gotIt" })],
+      });
+      expect((await evidence())[0]!.grades).toHaveLength(1);
+      expect(await evidence()).toHaveLength(1);
+    },
+  );
 });
 
 describe("I already know this", () => {
-  it("a run that is not passed says its answers count as usual and opens the lesson at the card of the first missed point", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.knowIt();
-    const kinds: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const step = w.study.state()!.step as unknown as {
-        kind: string;
-        ask: { question: { form: string }; layout: { options: { id: never; text: string }[] } } | null;
-      };
-      if (!step.ask) break;
-      kinds.push(step.ask.question.form);
-      if (step.ask.question.form === "tap")
-        await w.study.answerTap([step.ask.layout.options.find((o) => o.text === "wrong")!.id], false);
-      else await w.study.sendTyped("I do not know", false);
-      if (step.ask.question.form === "typed") {
-        // The model reads it as Not yet.
-        const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
-        await w.space.addGrade(attempt, { by: { kind: "model", ...MODEL }, points: { [w.kp]: { mark: "notYet" } } });
-        await settle();
-      }
-      await w.study.next();
-    }
-    const step = w.study.state()!.step as { kind: string; result: string | null; missed: string | null };
-    expect(step).toMatchObject({ kind: "know", result: "missed" });
-    expect(step.missed).not.toBeNull();
-    await w.study.lessonAtMissed();
-    expect(w.study.state()!.step).toMatchObject({ kind: "card" });
-  });
-
-  it("a run whose last typed answer is graded after Finish says it is still read, then passes once the grade lands, and the idea is Holding", async () => {
-    const w = await world();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.knowIt();
-    for (;;) {
-      const step = w.study.state()!.step as unknown as {
-        kind: string;
-        ask: { question: { form: string }; attempt: never } | null;
-      };
-      expect(step.kind).toBe("know");
-      if (step.ask!.question.form === "tap") {
-        await w.right();
+  it(
+    "a run that is not passed says its answers count as usual and opens the lesson at the card of the first missed " +
+      "point",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.knowIt();
+      const kinds: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const step = w.study.state()!.step as unknown as {
+          kind: string;
+          ask: { question: { form: string }; layout: { options: { id: never; text: string }[] } } | null;
+        };
+        if (!step.ask) break;
+        kinds.push(step.ask.question.form);
+        if (step.ask.question.form === "tap")
+          await w.study.answerTap([step.ask.layout.options.find((o) => o.text === "wrong")!.id], false);
+        else await w.study.sendTyped("I do not know", false);
+        if (step.ask.question.form === "typed") {
+          // The model reads it as Not yet.
+          const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
+          await w.space.addGrade(attempt, { by: { kind: "model", ...MODEL }, points: { [w.kp]: { mark: "notYet" } } });
+          await settle();
+        }
         await w.study.next();
-        continue;
       }
-      await w.study.sendTyped("Only nearby keys move, and nothing else.", false);
-      const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
-      // Finish before the model has read it: the run waits for the grade, it is not judged on the pick alone.
-      await w.study.next();
-      expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "reading" });
-      await w.space.addGrade(attempt, {
-        by: { kind: "model", ...MODEL },
-        points: { [w.kp]: { mark: "gotIt", quote: "Only nearby keys move" } },
-      } as never);
-      w.graded();
-      await settle();
-      break;
-    }
-    expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "passed" });
-    expect(learningOf(await w.space.state(), DEFAULT_RULES, w.port.time.now).ideas.get(w.idea)!.level).toBe("holding");
-  });
+      const step = w.study.state()!.step as { kind: string; result: string | null; missed: string | null };
+      expect(step).toMatchObject({ kind: "know", result: "missed" });
+      expect(step.missed).not.toBeNull();
+      await w.study.lessonAtMissed();
+      expect(w.study.state()!.step).toMatchObject({ kind: "card" });
+    },
+  );
+
+  it(
+    "a run whose last typed answer is graded after Finish says it is still read, then passes once the grade lands, " +
+      "and the idea is Holding",
+    async () => {
+      const w = await world();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.knowIt();
+      for (;;) {
+        const step = w.study.state()!.step as unknown as {
+          kind: string;
+          ask: { question: { form: string }; attempt: never } | null;
+        };
+        expect(step.kind).toBe("know");
+        if (step.ask!.question.form === "tap") {
+          await w.right();
+          await w.study.next();
+          continue;
+        }
+        await w.study.sendTyped("Only nearby keys move, and nothing else.", false);
+        const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
+        // Finish before the model has read it: the run waits for the grade, it is not judged on the pick alone.
+        await w.study.next();
+        expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "reading" });
+        await w.space.addGrade(attempt, {
+          by: { kind: "model", ...MODEL },
+          points: { [w.kp]: { mark: "gotIt", quote: "Only nearby keys move" } },
+        } as never);
+        w.graded();
+        await settle();
+        break;
+      }
+      expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "passed" });
+      expect(learningOf(await w.space.state(), DEFAULT_RULES, w.port.time.now).ideas.get(w.idea)!.level).toBe(
+        "holding",
+      );
+    },
+  );
 });
 
 describe("opening an idea", () => {
@@ -725,40 +811,44 @@ describe("I already know this, before the rest of the bank is written", () => {
     await settle();
     expect(w.asked.maintain).toEqual([w.idea]);
   });
-  it("with every question answered and nothing that can be written, offers no run, says so plainly, and asks for nothing", async () => {
-    // A bank at its cap, three types, no transfer case wanted: short of nothing, so nothing is coming.
-    const w = await world({
-      readDaysAgo: 2,
-      typedFirst: true,
-      rules: { ...DEFAULT_RULES, bankRange: [1, 1], transferUnseen: 0 },
-    });
-    const points = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints;
-    for (const k of points)
-      for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.retireQuestion(q.id, "spent");
-    const lesson = (await w.space.lesson(w.idea))!;
-    await w.space.addQuestions(
-      [
-        {
-          keyPoints: [w.kp],
-          type: "tellApart",
-          form: "tap",
-          shape: "choose",
-          taughtBy: { sentence: "t" },
-          prompt: "q7",
-          options: [{ text: "right" }, { text: "wrong" }],
-          key: [0],
-        } as never,
-      ],
-      { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) },
-      { provider: "claude-code", model: "sonnet" },
-    );
-    await w.study.open(w.spaceId, w.idea);
-    expect(w.study.state()!.head).toMatchObject({ knowIt: false });
-    await w.study.knowIt();
-    expect(w.study.state()!.notice?.kind).toBe("knowItAnswered");
-    await settle();
-    expect(w.asked.maintain).toEqual([]);
-  });
+  it(
+    "with every question answered and nothing that can be written, offers no run, says so plainly, and asks for " +
+      "nothing",
+    async () => {
+      // A bank at its cap, three types, no transfer case wanted: short of nothing, so nothing is coming.
+      const w = await world({
+        readDaysAgo: 2,
+        typedFirst: true,
+        rules: { ...DEFAULT_RULES, bankRange: [1, 1], transferUnseen: 0 },
+      });
+      const points = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints;
+      for (const k of points)
+        for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.retireQuestion(q.id, "spent");
+      const lesson = (await w.space.lesson(w.idea))!;
+      await w.space.addQuestions(
+        [
+          {
+            keyPoints: [w.kp],
+            type: "tellApart",
+            form: "tap",
+            shape: "choose",
+            taughtBy: { sentence: "t" },
+            prompt: "q7",
+            options: [{ text: "right" }, { text: "wrong" }],
+            key: [0],
+          } as never,
+        ],
+        { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) },
+        { provider: "claude-code", model: "sonnet" },
+      );
+      await w.study.open(w.spaceId, w.idea);
+      expect(w.study.state()!.head).toMatchObject({ knowIt: false });
+      await w.study.knowIt();
+      expect(w.study.state()!.notice?.kind).toBe("knowItAnswered");
+      await settle();
+      expect(w.asked.maintain).toEqual([]);
+    },
+  );
   it("says so when the case it waited for is written", async () => {
     const w = await world({ readDaysAgo: 2 });
     const spent = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) =>
@@ -824,14 +914,17 @@ describe("where the learner is, when it cannot be written", () => {
     expect((await w.space.state()).areas[0]!.ideas[0]!.opened).toBe(false);
   });
 
-  it("a lesson opened for the first time whose opening was not kept says so, and the opener is still there", async () => {
-    const w = await world();
-    const study = unwritable(w);
-    await study.open(w.spaceId, w.idea);
-    await study.continueLesson();
-    expect(study.state()!.step.kind).toBe("opener");
-    expect(study.state()!.error).not.toBeNull();
-  });
+  it(
+    "a lesson opened for the first time whose opening " + "was not kept says so, and the opener is still there",
+    async () => {
+      const w = await world();
+      const study = unwritable(w);
+      await study.open(w.spaceId, w.idea);
+      await study.continueLesson();
+      expect(study.state()!.step.kind).toBe("opener");
+      expect(study.state()!.error).not.toBeNull();
+    },
+  );
 
   it("with the write working there is no error", async () => {
     const w = await world();
@@ -869,36 +962,40 @@ describe("what a report does", () => {
     };
   }) => (await w.space.state()).areas[0]!.ideas[0]!;
 
-  it("an error on a question with words: the answer is cancelled, the question retired, the words stored, a replacement asked for with them", async () => {
-    const { w, ask } = await answered();
-    await w.study.report("error", "question", "  the key\nis wrong ");
-    const i = await idea(w);
-    expect(i.reports).toEqual([
-      expect.objectContaining({
-        what: "error",
-        question: ask.question.id,
-        attempt: ask.attempt,
-        note: "the key is wrong",
-      }),
-    ]);
-    expect(i.keyPoints[0]!.bank.map((q) => q.id)).not.toContain(ask.question.id);
-    expect(w.asked.reports).toEqual([
-      {
-        idea: w.idea,
-        report: {
+  it(
+    "an error on a question with words: the answer is cancelled, the question retired, the words stored, a " +
+      "replacement asked for with them",
+    async () => {
+      const { w, ask } = await answered();
+      await w.study.report("error", "question", "  the key\nis wrong ");
+      const i = await idea(w);
+      expect(i.reports).toEqual([
+        expect.objectContaining({
           what: "error",
-          on: "question",
-          question: { keyPoints: [w.kp], type: expect.any(String), prompt: ask.question.prompt },
-          retired: true,
+          question: ask.question.id,
+          attempt: ask.attempt,
           note: "the key is wrong",
+        }),
+      ]);
+      expect(i.keyPoints[0]!.bank.map((q) => q.id)).not.toContain(ask.question.id);
+      expect(w.asked.reports).toEqual([
+        {
+          idea: w.idea,
+          report: {
+            what: "error",
+            on: "question",
+            question: { keyPoints: [w.kp], type: expect.any(String), prompt: ask.question.prompt },
+            retired: true,
+            note: "the key is wrong",
+          },
         },
-      },
-    ]);
-    expect(w.study.state()!.notice).toMatchObject({
-      kind: "reported",
-      text: expect.stringMatching(/new question is being written.*minute.*carry on/),
-    });
-  });
+      ]);
+      expect(w.study.state()!.notice).toMatchObject({
+        kind: "reported",
+        text: expect.stringMatching(/new question is being written.*minute.*carry on/),
+      });
+    },
+  );
 
   it("an error on a question without words stores none", async () => {
     const { w } = await answered();
@@ -907,48 +1004,55 @@ describe("what a report does", () => {
     expect(w.asked.reports[0]!.report.note).toBeNull();
   });
 
-  it("not taught on a question: the answer is cancelled, the question kept, the lesson asked for again, nothing replaced", async () => {
-    const { w, ask } = await answered();
-    await w.study.report("notTaught", "question", "never said why");
-    const i = await idea(w);
-    expect(i.reports).toEqual([
-      expect.objectContaining({
-        what: "notTaught",
-        question: ask.question.id,
-        attempt: ask.attempt,
-        note: "never said why",
-      }),
-    ]);
-    expect(i.keyPoints[0]!.bank.map((q) => q.id)).toContain(ask.question.id);
-    expect(w.asked.reports).toEqual([
-      {
-        idea: w.idea,
-        report: expect.objectContaining({
+  it(
+    "not taught on a question: the answer is cancelled, the question kept, the lesson asked for again, nothing " +
+      "replaced",
+    async () => {
+      const { w, ask } = await answered();
+      await w.study.report("notTaught", "question", "never said why");
+      const i = await idea(w);
+      expect(i.reports).toEqual([
+        expect.objectContaining({
           what: "notTaught",
-          on: "question",
-          question: expect.objectContaining({ prompt: ask.question.prompt }),
-          retired: false,
+          question: ask.question.id,
+          attempt: ask.attempt,
           note: "never said why",
         }),
-      },
-    ]);
-    expect(w.study.state()!.notice).toMatchObject({
-      kind: "reported",
-      text: expect.stringMatching(/written again so that it teaches this.*minute.*the question comes back after it/),
-    });
-  });
+      ]);
+      expect(i.keyPoints[0]!.bank.map((q) => q.id)).toContain(ask.question.id);
+      expect(w.asked.reports).toEqual([
+        {
+          idea: w.idea,
+          report: expect.objectContaining({
+            what: "notTaught",
+            on: "question",
+            question: expect.objectContaining({ prompt: ask.question.prompt }),
+            retired: false,
+            note: "never said why",
+          }),
+        },
+      ]);
+      expect(w.study.state()!.notice).toMatchObject({
+        kind: "reported",
+        text: expect.stringMatching(/written again so that it teaches this.*minute.*the question comes back after it/),
+      });
+    },
+  );
 
-  it("a question that was not taught is not asked again before a lesson answers it, in this run or the next", async () => {
-    const { w, ask } = await answered();
-    await w.study.report("notTaught", "question");
-    for (let n = 0; n < 4; n++) {
-      await w.study.practice();
-      const now = (w.study.state()!.step as unknown as { ask: { question: { id: string } } | null }).ask;
-      expect(now?.question.id).not.toBe(ask.question.id);
-      await w.right();
-      await w.study.toHead();
-    }
-  });
+  it(
+    "a question that was not taught is not asked again " + "before a lesson answers it, in this run or the next",
+    async () => {
+      const { w, ask } = await answered();
+      await w.study.report("notTaught", "question");
+      for (let n = 0; n < 4; n++) {
+        await w.study.practice();
+        const now = (w.study.state()!.step as unknown as { ask: { question: { id: string } } | null }).ask;
+        expect(now?.question.id).not.toBe(ask.question.id);
+        await w.right();
+        await w.study.toHead();
+      }
+    },
+  );
 
   it("a report on a question an earlier report took out says so, and writes nothing", async () => {
     const { w, ask } = await answered();
@@ -975,17 +1079,21 @@ describe("what a report does", () => {
     expect(await calls(2)).toBe(one);
   });
 
-  it("a report on a question in the bank is written to its own Space, though another idea is opened while the bank is read", async () => {
-    const { w, ask } = await answered();
-    const other = (await idea(w)).keyPoints[0]!.bank.find((q) => q.id !== ask.question.id)!;
-    const elsewhere = await w.record.createSpace({ title: "T" });
-    const there = w.record.space(elsewhere);
-    const away = await there.addIdea(await there.addArea({ title: "B" }), { title: "Away", kind: "concept" });
-    const reported = w.study.report("notTaught", "question", "not taught", { question: other.id as `q_${string}` });
-    const opened = w.study.open(elsewhere, away);
-    await Promise.all([reported, opened]);
-    expect((await idea(w)).reports).toEqual([expect.objectContaining({ what: "notTaught", question: other.id })]);
-  });
+  it(
+    "a report on a question in the bank is written to its own Space, though another idea is opened while the bank " +
+      "is read",
+    async () => {
+      const { w, ask } = await answered();
+      const other = (await idea(w)).keyPoints[0]!.bank.find((q) => q.id !== ask.question.id)!;
+      const elsewhere = await w.record.createSpace({ title: "T" });
+      const there = w.record.space(elsewhere);
+      const away = await there.addIdea(await there.addArea({ title: "B" }), { title: "Away", kind: "concept" });
+      const reported = w.study.report("notTaught", "question", "not taught", { question: other.id as `q_${string}` });
+      const opened = w.study.open(elsewhere, away);
+      await Promise.all([reported, opened]);
+      expect((await idea(w)).reports).toEqual([expect.objectContaining({ what: "notTaught", question: other.id })]);
+    },
+  );
 
   it("two presses of Send are one report", async () => {
     const { w } = await answered();
@@ -1080,17 +1188,24 @@ describe("too big and too small", () => {
 });
 
 describe("a report", () => {
-  it("on a card freezes the idea: later answers are practice, and the page is told the lesson will be written again", async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
-    await w.study.report("error", "card");
-    expect(w.study.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringContaining("written again") });
-    await w.study.practice();
-    const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
-    expect(ask.tag.counts).toBe(false);
-  });
+  it(
+    "on a card freezes the idea: later answers are practice, " +
+      "and the page is told the lesson will be written again",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.continueLesson();
+      await w.study.startCards();
+      await w.study.report("error", "card");
+      expect(w.study.state()!.notice).toMatchObject({
+        kind: "reported",
+        text: expect.stringContaining("written again"),
+      });
+      await w.study.practice();
+      const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
+      expect(ask.tag.counts).toBe(false);
+    },
+  );
 });
 
 describe("work that finishes after the screen has moved on", () => {
@@ -1149,24 +1264,28 @@ describe("work that finishes after the screen has moved on", () => {
   const askOn = (w: Awaited<ReturnType<typeof world>>) =>
     (w.study.state()!.step as { ask?: { question: { id: string }; stage: string } }).ask ?? null;
 
-  it("a typed answer sent in one idea, finishing after another idea is open, is kept and lands nowhere on the other's question", async () => {
-    const w = await world({ typedFirst: true });
-    const b = await another(w, "Other");
-    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
-    const theirs = (await bankOf(w, b)).find((q) => q.form === "tap")!;
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.resume(typed.id);
-    const clearing = w.port.device.hold("remove", (p) => p.startsWith("drafts/"));
-    const sent = w.study.sendTyped("only nearby keys move", false);
-    await clearing.reached;
-    await w.study.open(w.spaceId, b);
-    await w.study.resume(theirs.id);
-    clearing.release();
-    await sent;
-    expect(w.study.state()!.idea).toBe(b);
-    expect(askOn(w)).toMatchObject({ question: { id: theirs.id }, stage: "asking" });
-    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
-  });
+  it(
+    "a typed answer sent in one idea, finishing after another idea is open, is kept and lands nowhere on the " +
+      "other's question",
+    async () => {
+      const w = await world({ typedFirst: true });
+      const b = await another(w, "Other");
+      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+      const theirs = (await bankOf(w, b)).find((q) => q.form === "tap")!;
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.resume(typed.id);
+      const clearing = w.port.device.hold("remove", (p) => p.startsWith("drafts/"));
+      const sent = w.study.sendTyped("only nearby keys move", false);
+      await clearing.reached;
+      await w.study.open(w.spaceId, b);
+      await w.study.resume(theirs.id);
+      clearing.release();
+      await sent;
+      expect(w.study.state()!.idea).toBe(b);
+      expect(askOn(w)).toMatchObject({ question: { id: theirs.id }, stage: "asking" });
+      expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+    },
+  );
 
   it("a draft write still queued when the answer is sent does not land after the answer cleared it", async () => {
     const w = await world({ typedFirst: true });
@@ -1185,23 +1304,27 @@ describe("work that finishes after the screen has moved on", () => {
     expect([...w.port.device.store.keys()].filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 
-  it("an answer whose question was moved on from while it was written is kept, and the question now on screen is left alone", async () => {
-    const w = await world();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    const first = askOn(w)!.question.id;
-    const writing = w.port.record.hold("appendText");
-    const given = w.right();
-    await writing.reached;
-    // The record reads in turn behind its writes: Next's read is queued before the answer's own read after its write.
-    const moving = w.study.next();
-    writing.release();
-    await Promise.all([given, moving]);
-    const now = askOn(w)!.question.id;
-    expect(now).not.toBe(first);
-    expect(askOn(w)).toMatchObject({ question: { id: now }, stage: "asking" });
-    expect(await attemptsOn(w, first)).toHaveLength(1);
-  });
+  it(
+    "an answer whose question was moved on from while it was written is kept, and the question now on screen is " +
+      "left alone",
+    async () => {
+      const w = await world();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      const first = askOn(w)!.question.id;
+      const writing = w.port.record.hold("appendText");
+      const given = w.right();
+      await writing.reached;
+      // The record reads in turn behind its writes: Next's read is queued before the answer's own read after its write.
+      const moving = w.study.next();
+      writing.release();
+      await Promise.all([given, moving]);
+      const now = askOn(w)!.question.id;
+      expect(now).not.toBe(first);
+      expect(askOn(w)).toMatchObject({ question: { id: now }, stage: "asking" });
+      expect(await attemptsOn(w, first)).toHaveLength(1);
+    },
+  );
 
   it("a second tap while the first is being written does nothing: one attempt", async () => {
     const w = await world();
@@ -1233,46 +1356,54 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, fill.id)).toHaveLength(1);
   });
 
-  it("a second send, or a second set of marks, while the first is being written does nothing: one attempt, one grade", async () => {
-    const w = await world({ typedFirst: true });
-    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.resume(typed.id);
-    let writing = w.port.record.hold("appendText");
-    const sent = [w.study.sendTyped("only nearby keys move", false)];
-    await writing.reached;
-    sent.push(w.study.sendTyped("only nearby keys move", false));
-    writing.release();
-    await Promise.all(sent);
-    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
-    expect(askOn(w)).toMatchObject({ stage: "marking" });
-    const before = w.port.record.calls.filter((c) => c.op === "append").length;
-    writing = w.port.record.hold("appendText");
-    const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;
-    const marks = [w.study.marked(grade)];
-    await writing.reached;
-    marks.push(w.study.marked(grade));
-    writing.release();
-    await Promise.all(marks);
-    expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
-    expect(askOn(w)).toMatchObject({ stage: "answered" });
-  });
+  it(
+    "a second send, or a second set of marks, while the first is being written does nothing: one attempt, one " +
+      "grade",
+    async () => {
+      const w = await world({ typedFirst: true });
+      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.resume(typed.id);
+      let writing = w.port.record.hold("appendText");
+      const sent = [w.study.sendTyped("only nearby keys move", false)];
+      await writing.reached;
+      sent.push(w.study.sendTyped("only nearby keys move", false));
+      writing.release();
+      await Promise.all(sent);
+      expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+      expect(askOn(w)).toMatchObject({ stage: "marking" });
+      const before = w.port.record.calls.filter((c) => c.op === "append").length;
+      writing = w.port.record.hold("appendText");
+      const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;
+      const marks = [w.study.marked(grade)];
+      await writing.reached;
+      marks.push(w.study.marked(grade));
+      writing.release();
+      await Promise.all(marks);
+      expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
+      expect(askOn(w)).toMatchObject({ stage: "answered" });
+    },
+  );
 
-  it("opening one idea, then another while the first waits on the grading of the idea left: the last one opened is open", async () => {
-    const w = await world();
-    const b = await another(w, "B");
-    const c = await another(w, "C");
-    await w.study.open(w.spaceId, w.idea);
-    const graded = holdGrading(w);
-    const toB = w.study.open(w.spaceId, b);
-    const toC = w.study.open(w.spaceId, c);
-    await toC;
-    expect(w.study.state()!.idea).toBe(c);
-    graded();
-    await toB;
-    expect(w.study.state()!.idea).toBe(c);
-    expect(w.study.state()!.step.kind).toBe("head");
-  });
+  it(
+    "opening one idea, then another while the first waits on the grading of the idea left: the last one opened is " +
+      "open",
+    async () => {
+      const w = await world();
+      const b = await another(w, "B");
+      const c = await another(w, "C");
+      await w.study.open(w.spaceId, w.idea);
+      const graded = holdGrading(w);
+      const toB = w.study.open(w.spaceId, b);
+      const toC = w.study.open(w.spaceId, c);
+      await toC;
+      expect(w.study.state()!.idea).toBe(c);
+      graded();
+      await toB;
+      expect(w.study.state()!.idea).toBe(c);
+      expect(w.study.state()!.step.kind).toBe("head");
+    },
+  );
 
   it('a run of "I already know this" waiting on its grading holds no other idea\'s Next', async () => {
     const w = await world({ readDaysAgo: 2 });
@@ -1312,7 +1443,8 @@ describe("work that finishes after the screen has moved on", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.readLesson();
     const card = (w.study.state()!.step as unknown as { cards: { id: never; text: string }[] }).cards[0]!;
-    // The record reads in turn behind its writes: a write held keeps the highlight's read waiting while the other idea opens.
+    // The record reads in turn behind its writes: a write held keeps the highlight's read waiting while the other idea
+    // opens.
     const writing = w.port.record.hold("appendText");
     const before = w.space.set(w.idea, { take: "mine" });
     await writing.reached;
@@ -1325,7 +1457,10 @@ describe("work that finishes after the screen has moved on", () => {
     expect(kept.map((h) => h.quote)).toEqual([card.text]);
   });
 
-  /** The one read of the Space right after the next `write` (an attempt or a grade) fails, as a disk gone for a moment would: what was written stays written. */
+  /**
+   * The one read of the Space right after the next `write` (an attempt or a grade) fails, as a disk gone for a moment
+   * would: what was written stays written.
+   */
   const failReadAfter = (w: Awaited<ReturnType<typeof world>>, write: "recordAttempt" | "addGrade") => {
     const real = w.record;
     let failNext = false;
@@ -1369,39 +1504,48 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, q)).toHaveLength(1);
   });
 
-  it("a typed answer sent whose screen could not be read after still shows it answered, and cannot be sent again", async () => {
-    const w = await world({ typedFirst: true });
-    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.resume(typed.id);
-    failReadAfter(w, "recordAttempt");
-    await w.study.sendTyped("only nearby keys move", false);
-    expect(askOn(w)).toMatchObject({ question: { id: typed.id } });
-    expect(askOn(w)!.stage).not.toBe("asking");
-    await w.study.sendTyped("only nearby keys move", false);
-    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
-  });
+  it(
+    "a typed answer sent whose screen could not be read " + "after still shows it answered, and cannot be sent again",
+    async () => {
+      const w = await world({ typedFirst: true });
+      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.resume(typed.id);
+      failReadAfter(w, "recordAttempt");
+      await w.study.sendTyped("only nearby keys move", false);
+      expect(askOn(w)).toMatchObject({ question: { id: typed.id } });
+      expect(askOn(w)!.stage).not.toBe("asking");
+      await w.study.sendTyped("only nearby keys move", false);
+      expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+    },
+  );
 
-  it('in a run of "I already know this", marks written whose screen could not be read after show the answer done and say the error, with Next to go on', async () => {
-    const w = await world({ readDaysAgo: 2 });
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.knowIt();
-    type Step = { ask: { question: { id: string; form: string }; layout: { options: { id: never; text: string }[] } } };
-    while ((w.study.state()!.step as unknown as Step).ask.question.form !== "typed") {
-      await w.right();
+  it(
+    'in a run of "I already know this", marks written whose screen could not be read after show the answer done ' +
+      "and say the error, with Next to go on",
+    async () => {
+      const w = await world({ readDaysAgo: 2 });
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.knowIt();
+      type Step = {
+        ask: { question: { id: string; form: string }; layout: { options: { id: never; text: string }[] } };
+      };
+      while ((w.study.state()!.step as unknown as Step).ask.question.form !== "typed") {
+        await w.right();
+        await w.study.next();
+      }
+      const typed = askOn(w)!.question.id;
+      await w.study.sendTyped("only nearby keys move", false);
+      await settle();
+      expect(askOn(w)).toMatchObject({ stage: "marking" });
+      failReadAfter(w, "addGrade");
+      await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
+      expect(askOn(w)).toMatchObject({ question: { id: typed }, stage: "answered" });
+      expect(w.study.state()!.error).not.toBeNull();
       await w.study.next();
-    }
-    const typed = askOn(w)!.question.id;
-    await w.study.sendTyped("only nearby keys move", false);
-    await settle();
-    expect(askOn(w)).toMatchObject({ stage: "marking" });
-    failReadAfter(w, "addGrade");
-    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
-    expect(askOn(w)).toMatchObject({ question: { id: typed }, stage: "answered" });
-    expect(w.study.state()!.error).not.toBeNull();
-    await w.study.next();
-    expect(askOn(w)?.question.id).not.toBe(typed);
-  });
+      expect(askOn(w)?.question.id).not.toBe(typed);
+    },
+  );
 
   it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {
     const w = await world({ typedFirst: true });
@@ -1455,25 +1599,30 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, q)).toHaveLength(1);
   });
 
-  it("an idea left and opened again at the question it was left on, while its answer is being written, does not ask it again", async () => {
-    const w = await world();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    const q = askOn(w)!.question.id;
-    // A write ahead of the answer keeps its first read waiting, so the idea opened again reads before the answer is written.
-    const ahead = w.port.record.hold("appendText");
-    const before = w.space.set(w.idea, { take: "mine" });
-    await ahead.reached;
-    const given = w.right();
-    await w.study.leave();
-    // Reopening lands on the question the learner was left at.
-    const opening = w.study.open(w.spaceId, w.idea);
-    const resuming = w.study.resume(q as never);
-    ahead.release();
-    await Promise.all([before, given, opening, resuming]);
-    expect(await attemptsOn(w, q)).toHaveLength(1);
-    expect(askOn(w)?.question.id).not.toBe(q);
-  });
+  it(
+    "an idea left and opened again at the question it was left on, while its answer is being written, does not ask " +
+      "it again",
+    async () => {
+      const w = await world();
+      await w.study.open(w.spaceId, w.idea);
+      await w.study.practice();
+      const q = askOn(w)!.question.id;
+      // A write ahead of the answer keeps its first read waiting, so the idea opened again reads before the answer is
+      // written.
+      const ahead = w.port.record.hold("appendText");
+      const before = w.space.set(w.idea, { take: "mine" });
+      await ahead.reached;
+      const given = w.right();
+      await w.study.leave();
+      // Reopening lands on the question the learner was left at.
+      const opening = w.study.open(w.spaceId, w.idea);
+      const resuming = w.study.resume(q as never);
+      ahead.release();
+      await Promise.all([before, given, opening, resuming]);
+      expect(await attemptsOn(w, q)).toHaveLength(1);
+      expect(askOn(w)?.question.id).not.toBe(q);
+    },
+  );
 
   it("a report still being written holds no report on another idea opened meanwhile", async () => {
     const w = await world();

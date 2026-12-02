@@ -1,8 +1,8 @@
 /**
  * Highlights and their margin notes, made on the card on screen.
  *
- * Hides: which card counts as on screen (the step's, a reading's, or one looked at again), how long a quote and a note may
- * be (longer is cut, not refused), that the same words at the same place with nothing new beside them are the
+ * Hides: which card counts as on screen (the step's, a reading's, or one looked at again), how long a quote and a note
+ * may be (longer is cut, not refused), that the same words at the same place with nothing new beside them are the
  * highlight already there rather than a second one, and the words of a highlight's note box until they are written
  * (note-saver.ts), kept by Space and highlight for as long as they are not, whatever the box or the page does.
  *
@@ -40,7 +40,7 @@ export function createHighlighting(
   screen: Screen,
   deps: Pick<StudyDeps, "record" | "changed">,
 ): Pick<Study, "highlight" | "marginNote" | "saveMargins" | "unhighlight"> {
-  const { intent, spaceOf } = screen;
+  const { intent, spaceOf, requireSpace } = screen;
 
   /** Writes a margin note; true once written (or nothing needed writing), false if it could not be. */
   const write =
@@ -80,8 +80,9 @@ export function createHighlighting(
         const handle = spaceOf();
         if (!handle || !lesson || !there || words === "") return null;
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
-        // The same words at the same place are already highlighted: with nothing new to write beside them, that highlight is the
-        // one. In one lesson the text is the same, so the appearance alone says the place; one without a place is at the first.
+        // The same words at the same place are already highlighted: with nothing new to write beside them, that
+        // highlight is the one. In one lesson the text is the same, so the appearance alone says the place; one without
+        // a place is at the first.
         const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
         const same = margin
           ? undefined
@@ -139,7 +140,7 @@ export function createHighlighting(
 
     unhighlight: (highlight) =>
       intent(async () => {
-        await spaceOf()!.unhighlight(highlight);
+        await requireSpace().unhighlight(highlight);
         await deps.changed();
       }),
   };

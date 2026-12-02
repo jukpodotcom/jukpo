@@ -53,7 +53,8 @@ export function createHead(screen: Screen, deps: HeadDeps, reading: Pick<Reading
   const headOf = (r: Read): Head => {
     const standing = r.learning.ideas.get(r.view.id);
     const hasBank = r.view.keyPoints.some((k) => k.bank.some((q) => q.card === undefined));
-    const readSome = r.view.lesson ? r.view.cardReads.some((c) => c.lesson === r.view.lesson!.id) : false;
+    const { lesson } = r.view;
+    const readSome = lesson ? r.view.cardReads.some((c) => c.lesson === lesson.id) : false;
     const lessonFirst = !readSome || !!standing?.lesson || !hasBank;
     const level = standing?.level ?? "new";
     const titles = new Map(r.state.areas.flatMap((a) => a.ideas).map((i) => [i.id, i.title] as const));
@@ -95,7 +96,7 @@ export function createHead(screen: Screen, deps: HeadDeps, reading: Pick<Reading
       step: { kind: "head" },
       lesson: lessonStateOf(),
       head: r ? headOf(r) : null,
-      next: r ? nextTitle(r.state, r.learning, screen.session!.idea) : null,
+      next: r ? nextTitle(r.state, r.learning, r.view.id) : null,
       take: r?.view.take ?? null,
       notice: null,
       error: null,

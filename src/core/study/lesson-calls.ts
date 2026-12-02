@@ -1,13 +1,14 @@
 /**
- * What every kind of lesson work (a lesson written, its check, a bank's upkeep) shares when it calls the teaching module: how
- * a call is made in the work's turn and ended, and what a call is told of the idea.
+ * What every kind of lesson work (a lesson written, its check, a bank's upkeep) shares when it calls the teaching
+ * module: how a call is made in the work's turn and ended, and what a call is told of the idea.
  *
- * Hides: that a call is not made once its work was stopped (`turn` throws `Stopped` instead) and that the work's owner is
- * handed each call's stop as it is made; and how the idea is told: its Space, the idea and its lesson (`factsOf`, `textOf`),
- * its key points with their must-haves and wrong answers (`pointsOf`), and the contexts its questions have had (`contextsOf`),
- * each built in this one place.
+ * Hides: that a call is not made once its work was stopped (`turn` throws `Stopped` instead) and that the work's owner
+ * is handed each call's stop as it is made; and how the idea is told: its Space, the idea and its lesson (`factsOf`,
+ * `textOf`), its key points with their must-haves and wrong answers (`pointsOf`), and the contexts its questions have
+ * had (`contextsOf`), each built in this one place.
  *
- * What a caller may rely on: every builder is pure; `turn` either throws `Stopped` without calling, or makes the call once.
+ * What a caller may rely on: every builder is pure; `turn` either throws `Stopped` without calling, or makes the call
+ * once.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import type { Work as Calls } from "../models/models";
@@ -48,7 +49,10 @@ export async function textOf(handle: SpaceHandle, idea: IdeaId) {
 /** What every bank call is told of the idea (`factsOf`). */
 export type Facts = Pick<RefillInput, "space" | "idea" | "lesson" | "about">;
 
-/** What every bank call is told of the idea: its Space, the idea and its lesson, and whose work it is (for the model work feed). */
+/**
+ * What every bank call is told of the idea: its Space, the idea and its lesson, and whose work it is (for the model
+ * work feed).
+ */
 export const factsOf = (state: SpaceState, idea: IdeaView, lesson: LessonText, space: SpaceId): Facts => ({
   space: { title: state.title, contexts: state.contexts },
   idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis },
@@ -57,8 +61,8 @@ export const factsOf = (state: SpaceState, idea: IdeaView, lesson: LessonText, s
 });
 
 /**
- * The key points as a bank call carries them, with their must-haves and wrong answers: those of `written` (a lesson just
- * written: its criteria are not the record's yet), or else the record's.
+ * The key points as a bank call carries them, with their must-haves and wrong answers: those of `written` (a lesson
+ * just written: its criteria are not the record's yet), or else the record's.
  */
 export const pointsOf = (idea: IdeaView, written?: LessonWritten["criteria"]): BankPoint[] =>
   idea.keyPoints.map((k) => {
