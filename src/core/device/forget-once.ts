@@ -1,22 +1,11 @@
 /**
- * When forgetting what this device keeps for erased Spaces is done, and what is
- * said when it fails. The owners of those files (the record's kept-aside lines,
- * the notes' unsaved text, the answers' drafts) only remove what they are asked
- * to; the workspace holds one of these over all three. Which Spaces may be
- * forgotten at all is the record's to say (`sweep()`, `eraseSpace()`).
- *
- * Hides: which Spaces are done in this session, the removal under way for the
- * others, and which failures were already said.
- *
- * What a caller may rely on: the returned function never rejects, so a caller
- * may let it run without waiting on it. A Space is done only once a removal that
- * included it resolved, and a done Space is never removed again while this
- * lives; a call for a Space being removed waits for that removal (it neither
- * starts a second one nor resolves before the files are gone, or failed to go);
- * a removal that fails leaves its Spaces not done, so the next call tries them
- * again. A failure is said (`say`) once per Space per session: a removal that
- * keeps failing is retried silently after the first time. `remove` is called at
- * once, in the caller's turn, so it can order its work with the caller's.
+ * When forgetting what this device keeps for erased Spaces is done, and what is said when it fails. Which Spaces may
+ * be forgotten at all is the record's to say. Callers may rely on:
+ * - the returned function never rejects, so it may run unawaited;
+ * - a Space is removed once per session; a call for one being removed waits for that removal instead of starting a
+ *   second, and a failed removal leaves its Spaces to be tried again;
+ * - a failure is said (`say`) once per Space, then retried silently;
+ * - `remove` is called at once, in the caller's turn, so it can order its work with the caller's.
  */
 export function forgetOnce(
   remove: (spaces: ReadonlySet<string>) => Promise<void>,

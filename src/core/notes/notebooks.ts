@@ -1,25 +1,12 @@
 /**
- * The notebooks of the window: one per Space whose notes panel has been drawn (notebook.ts), made
- * when first asked for and kept while the window lives and the Space does.
- *
- * Hides: the keeping (a Space's notebook is the same object every time, so the panel finds its drafts
- * and the note it showed as they were on another page of the Space); that a note opened or closed
- * changes what an answer counts for (the 30-minute rule), said through `readsChanged`; how the window's
- * closing saves (each notebook's checkpoint: what was typed is kept in the device folder first, before
- * anything is waited for, as a reload gives no time, and each draft stays there until its own write
- * lands); and that a Space gone from the record takes its notebook with it, while what was typed in it
+ * The notebooks of the window: one per Space, made when first asked for and kept while the window and the Space live,
+ * so the panel finds its drafts as they were. Hides how closing saves (typed text goes to the device folder first, as
+ * a reload gives no time) and that a Space gone from the record takes its notebook with it while what was typed in it
  * is rescued.
  *
- * The rescue is the one owner of a gone Space's unsaved text: the text goes to the device folder (its
- * stash) before anything can fail, and the stash is removed only once `rescue.keep` has kept it. A
- * rescue that fails leaves the stash for the next start (`rescueStashes`), so no failure, and nothing
- * else forgetting the Space meanwhile, loses the only copy. A draft is given to a rescue at most once a
- * session (by its note, text and base), so a device folder that refuses to let go of the stash never
- * makes a second copy in that session, while a Space that comes back and goes again has what was typed
- * since rescued too.
- * A Space the learner erased here (Delete forever) is not rescued: its text goes with it (`discard`).
- *
- * What a caller may rely on: `get` throws only when the record is not open; nothing else throws.
+ * The rescue owns a gone Space's unsaved text: it goes to the device folder before anything can fail, and is removed
+ * only once `rescue.keep` has kept it, so no failure loses the only copy. A draft is given to a rescue at most once a
+ * session. A Space the learner erased here is not rescued (`discard`). `get` throws only when the record is not open.
  */
 import type { SpaceId } from "../ids";
 import type { LearningRecord } from "../record/record";
@@ -31,28 +18,24 @@ export interface Notebooks {
   /** A Space's notebook, made (and read) when first asked for. */
   get(space: SpaceId): Notebook;
   /**
-   * Reads the notes again (files another device may have changed): one Space's notebook if it is kept, else every one
+   * Reads the notes again (another device may have changed the files): one Space's notebook if kept, else every one
    * kept.
    */
   refresh(space?: SpaceId): Promise<void>;
-  /**
-   * Writes what was typed in these Spaces' notebooks (those kept: nothing is typed in one never drawn); answers the
-   * notes still not written after.
-   */
+  /** Writes what was typed in these Spaces' notebooks; answers the notes still not written after. */
   saveAll(spaces: readonly SpaceId[]): Promise<Unsaved[]>;
   /**
-   * Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or
-   * reloading).
+   * Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing).
    */
   flush(): Promise<void>;
   /** Lets go of the notebooks of Spaces not in `live`, rescuing what was typed in them. */
   keepSpaces(live: ReadonlySet<SpaceId>): void;
   /**
-   * Rescues the text this device keeps for these gone Spaces (a rescue that failed before, or an earlier session's);
-   * never rejects.
+   * Rescues the text this device keeps for these gone Spaces (a failed rescue's, or an earlier session's); never
+   * rejects.
    */
   rescueStashes(gone: ReadonlySet<SpaceId>): Promise<void>;
-  /** The learner erased these Spaces here: their notebooks and the text this device keeps for them go, unrescued. */
+  /** The learner erased these Spaces here: their notebooks and kept text go, unrescued. */
   discard(gone: ReadonlySet<SpaceId>): Promise<void>;
 }
 
@@ -68,13 +51,11 @@ interface Rescue {
 
 interface NotebooksDeps {
   record(): LearningRecord | null;
-  /**
-   * A Space's notes as the window's reading of the record lists them (the Space's logs are not read again for them).
-   */
+  /** A Space's notes as the window's reading of the record lists them, so the logs are not read again. */
   notes?(space: SpaceId): Promise<NoteCard[]>;
   device: NotesDevice;
   now(): number;
-  /** The device's reads changed (a note opened or closed): what an answer counts for may have too. */
+  /** A note was opened or closed, which may change what an answer counts for. */
   readsChanged(): void;
   rescue: Rescue;
 }
@@ -88,29 +69,21 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
     rescuing.set(space, next);
     return next;
   };
-  /**
-   * The drafts each Space's rescues were given this session, by note, text and base: none is given twice, whichever of
-   * the Space's notebooks it was typed in.
-   */
+  /** The drafts each Space's rescues were given this session, by note, text and base: none is given twice. */
   const given = new Map<SpaceId, Set<string>>();
 
-  /**
-   * Rescues a gone Space's text: what its notebook had (`typed`) over what the device kept, less what a rescue was
-   * given already.
-   */
   function rescue(space: SpaceId, typed: Stash): Promise<void> {
     return inTurn(space, async () => {
       const drafts = { ...(await deps.device.readStash(space)), ...typed };
       const done = given.get(space) ?? new Set<string>();
       given.set(space, done);
-      // The drafts no rescue was given yet, each with what names it.
       const fresh = new Map<string, { readonly id: string; readonly draft: Stash[string] }>();
       for (const [key, d] of Object.entries(drafts)) {
         const id = JSON.stringify([key, d.text, d.base]);
         if (!done.has(id)) fresh.set(key, { id, draft: d });
       }
       if (fresh.size === 0) return;
-      // On the device first: from here, a failure (or a sweep) cannot lose it.
+      // On the device first, so a failure or a sweep cannot lose it.
       if (Object.keys(typed).length > 0) {
         deps.device.writeStash(space, drafts);
         await deps.device.flush();
@@ -123,7 +96,6 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
         return;
       }
       deps.rescue.kept(space);
-      // What an earlier rescue could not keep stays on the device for the next start.
       deps.device.writeStash(space, Object.fromEntries(Object.entries(drafts).filter(([key]) => !fresh.has(key))));
       await deps.device.flush();
     });
@@ -162,7 +134,6 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
       return (await Promise.all(spaces.flatMap((s) => kept.get(s)?.saveAll() ?? []))).flat();
     },
     async flush() {
-      // Each checkpoint backs its drafts up before it waits for anything.
       await Promise.all([...kept.values()].map((nb) => nb.saveAll()));
       await deps.device.flush();
     },

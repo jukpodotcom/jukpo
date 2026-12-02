@@ -1,14 +1,7 @@
 /**
- * What a note's text is, read as plain Markdown: pure functions, no files.
- *
- * Responsible for the pieces of a note that other modules need and must agree
- * on: the title line Jukpo writes when it makes a note (`# <title>`), the body
- * under it, the first line a closed card shows, how two versions of one
- * note are kept together as two sections, and a lesson's passage quoted into one.
- *
- * Hides: that the title line is the only thing Jukpo adds to a note, so a
- * note's "body" is everything after it, and that a note with only its title
- * has nothing in it (it is not findable, and a closed card says so).
+ * What a note's text is, read as plain Markdown: pure functions, no files. The title line (`# <title>`) is the only
+ * thing Jukpo adds to a note, so the "body" is everything after it, and a note with only its title has nothing in it
+ * (it is not findable, and a closed card says so).
  */
 
 import { pieces } from "../content/rich";
@@ -21,18 +14,13 @@ export const headingOf = (text: string): string | null => /^# (.*)/.exec(text)?.
 
 const MARKS = /^(?:#{1,6}\s+|>+\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+/;
 
-/**
- * The first line of the body, for a closed card: leading Markdown marks
- * (heading hashes, quote, list and task marks) removed, at most 140 characters.
- * Empty when the note has only its title.
- */
+/** The first line of the body, for a closed card: leading Markdown marks removed, at most 140 characters. */
 export function firstLine(text: string): string {
   // A fence's own lines say how to draw, not what the note says; the code inside them does.
   const lines = pieces(bodyOf(text).replace(/\r\n/g, "\n")).flatMap((p) =>
     p.code ? p.lines.slice(1, p.closed ? -1 : undefined) : p.lines,
   );
   for (const line of lines) {
-    // Marks that only say how to draw (`**`, `` ` ``, `[text](address)`) are not part of what a closed card says.
     if (/^\s*\$\$/.test(line)) continue;
     const plain = line
       .trim()
@@ -46,9 +34,8 @@ export function firstLine(text: string): string {
 }
 
 /**
- * Two versions of one note kept as two sections: `theirs` whole (its title
- * line first), then what was written here under "From this device". Identical
- * or empty versions are not doubled.
+ * Two versions of one note kept as two sections: `theirs` whole, then what was written here under "From this device".
+ * Identical or empty versions are not doubled.
  */
 export function keepBoth(mine: string, theirs: string): string {
   const mineBody = bodyOf(mine);
@@ -57,18 +44,15 @@ export function keepBoth(mine: string, theirs: string): string {
   return `${theirs.replace(/\s+$/, "")}\n\n## From this device\n\n${mineBody}\n`;
 }
 
-/**
- * Another note's text added to this one as a section, under `heading`: for a sync copy the learner keeps beside their
- * note.
- */
+/** Another note's text added to this one as a section under `heading`: for a sync copy the learner keeps. */
 export function appendSection(text: string, heading: string, other: string): string {
   const body = bodyOf(other);
   return body === "" ? text : `${text.replace(/\s+$/, "")}\n\n## ${heading}\n\n${body}\n`;
 }
 
 /**
- * A passage kept from a lesson, as a quote to put in a note: each line quoted, a blank quoted line, then where it came
- * from ("— Lesson · card 2"). The caller puts it on lines of its own.
+ * A passage kept from a lesson as a quote, then where it came from ("— Lesson · card 2"). The caller puts it on lines
+ * of its own.
  */
 export function quoteBlock(passage: string, from: string): string {
   const lines = passage

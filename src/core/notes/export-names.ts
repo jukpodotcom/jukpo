@@ -1,43 +1,27 @@
 /**
- * The rules for the name of a file or folder the notes make for the learner
- * (an export, a rescued note), and how a title becomes one (`safeName`), in
- * one place so that the core (which makes the names) and the bridge (which
- * refuses any that break them) cannot disagree: no character a file system or
- * Obsidian's links read specially, at most so many UTF-8 bytes (file systems
- * count bytes, 255 at the most), in Unicode's NFC form (so "café" typed two
- * ways is one name), and never one of Windows' reserved device names, with or
- * without an extension. What an export may be as a whole (`exportProblem`: its
- * folder, its files' names, how many and how much text) is asked here too, by
- * the bridge as the files cross and by the shell before it writes them.
+ * The rules for the name of a file or folder the notes make for the learner, and how a title becomes one (`safeName`),
+ * in one place so the core (which makes names) and the bridge (which refuses bad ones) cannot disagree. A name has no
+ * character a file system or Obsidian's links read specially, is NFC, fits in bytes, and is never a Windows device
+ * name. `exportProblem` asks the same of a whole export.
  */
 import { isObject } from "../record/schema";
 
-/**
- * A name's limit in UTF-8 bytes: under the 255 a file system takes, with room for the number a taken folder name is
- * given.
- */
+/** A name's limit in UTF-8 bytes: under the 255 a file system takes, with room for a number added to a taken name. */
 const MAX_NAME = 200;
 const MAX_EXPORT_FILES = 10_000;
 const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
 
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u00b3])$/i;
 
-/**
- * The part of a name before its first dot, without the spaces Windows ignores at its end: what decides whether it is a
- * device's name.
- */
+/** The part of a name before its first dot, without the spaces Windows ignores at its end. */
 const stemOf = (name: string): string => (name.split(".")[0] ?? "").replace(/ +$/, "");
 
 /**
- * Whether `name` is, or starts (before its first dot) with, a name Windows reserves for a device ("con", "Con. law",
- * "nul.txt", "con .md").
+ * Whether `name` is, or starts (before its first dot) with, a name Windows reserves for a device ("con", "nul.txt").
  */
 export const isReserved = (name: string): boolean => RESERVED.test(stemOf(name));
 
-/**
- * `name` with a reserved stem made safe by an underscore on the stem itself ("Con. law" becomes "Con_. law"), so that
- * `isReserved` is false for what comes back.
- */
+/** `name` with a reserved stem made safe by an underscore on the stem ("Con. law" becomes "Con_. law"). */
 export function unreserved(name: string): string {
   if (!isReserved(name)) return name;
   const stem = stemOf(name);
@@ -71,10 +55,7 @@ const FORBIDDEN = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
 /** A file name's stem is cut to this many bytes: room for ".md" and a number under `MAX_NAME`. */
 const FILE_BYTES = 185;
 
-/**
- * A title as a file's name (without ".md"): NFC, never empty ("Untitled"), never a path, never reserved, at most `max`
- * bytes.
- */
+/** A title as a file's name (without ".md"): NFC, never empty, never a path, never reserved, at most `max` bytes. */
 export function safeName(title: string, max = FILE_BYTES): string {
   let name = title
     .normalize("NFC")
@@ -93,8 +74,7 @@ export function safeName(title: string, max = FILE_BYTES): string {
 export const collisionKey = (name: string): string => name.normalize("NFC").toLowerCase();
 
 /**
- * What a file or folder name of an export may be: one level, no separators or characters a file system forbids, not a
- * dot name, in NFC, at most `MAX_NAME` UTF-8 bytes, and not a name Windows reserves.
+ * What a file or folder name of an export may be: one level, safe on every file system, NFC, within `MAX_NAME` bytes.
  */
 export const isExportName = (x: unknown): x is string =>
   typeof x === "string" &&
@@ -107,18 +87,14 @@ export const isExportName = (x: unknown): x is string =>
   !/^[. ]|[. ]$/.test(x) &&
   !isReserved(x);
 
-/**
- * What one file of an export may be called: a safe name ending in ".md", flat or in one folder of the export
- * ("Stoicism/space.md"); never deeper, never a path out of it.
- */
+/** A safe name ending in ".md", flat or in one folder of the export ("Stoicism/space.md"); never deeper. */
 const isExportFile = (name: string): boolean =>
   name.endsWith(".md") && name.split("/").length <= 2 && name.split("/").every(isExportName);
 
 /**
- * What is wrong with an export, as it reaches the platform, or null if nothing: `folder` a name (`isExportName`),
- * `files` a list of at most so many `{ name, text }` with at most so much text, each name a Markdown file's flat or in
- * one folder, no two that are one on a Mac or Windows folder, and no folder that is also a file's name. Each problem
- * says what the export must be, as every refusal at the bridge does; one with the files starts "Markdown files".
+ * What is wrong with an export as it reaches the platform, or null: bad folder name, too many files or too much text,
+ * names that collide on a Mac or Windows folder, or a folder that is also a file's name. Each problem says what the
+ * export must be, as every refusal at the bridge does.
  */
 export function exportProblem(folder: unknown, files: unknown): string | null {
   if (!isExportName(folder)) return "must be a folder name: one level, no separators";

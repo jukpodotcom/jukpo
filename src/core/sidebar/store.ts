@@ -1,19 +1,8 @@
 /**
- * The sidebar/ folder owns how the learner arranges the sidebar on this device:
- * the sort (order), the folders and what a drop means (folders), and the file
- * that keeps them and what the sidebar draws from them (this module). None of it
- * is the learning record.
- *
- * What the sidebar remembers on this device: the sort, the width, whether it is
- * collapsed to its rail, and the folders, in the device folder's `sidebar.json`. Per device, never in the
- * record: a folder is how one learner arranges one screen, and syncing it
- * would make two devices argue.
- *
- * Hides: the file's shape and that reading never fails (a file that is missing,
- * torn or from a newer Jukpo is the defaults, field by field), and the width's
- * limits (a stored width outside them is brought inside, so a damaged file
- * cannot make a sidebar that cannot be dragged back), and that a closed folder's
- * Spaces are not drawn yet are still in the order (search finds them).
+ * What the sidebar remembers on this device (sort, width, collapsed, folders) in `sidebar.json`, never in the record:
+ * a folder arranges one screen, and syncing it would make two devices argue. Hides the file's shape; reading never
+ * fails (a missing, torn or newer file is the defaults, field by field), and a stored width outside the limits is
+ * brought inside. A closed folder's Spaces are not drawn but stay in the order, so search finds them.
  */
 import { isObject } from "../record/schema";
 import { arrange, noFolders, parseFolders, serializeFolders, type Entry, type Folders } from "./folders";
