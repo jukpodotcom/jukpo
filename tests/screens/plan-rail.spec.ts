@@ -98,7 +98,6 @@ for (const [scheme, theme] of THEMES) {
         .getByText(/^Right \d$/)
         .last()
         .click();
-      await win.getByTestId("looked-question").getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByTestId("again-note")).toBeVisible();
       await win.mouse.move(1400, 880);
       await snap(win, "139-plan-rail-tried-again", theme);
@@ -124,8 +123,11 @@ for (const [scheme, theme] of THEMES) {
       await win.locator('[data-recent="Hashing"]').click();
       await win.locator("[data-area]").first().waitFor();
       await win.getByTestId("start-sitting").click();
-      await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Next" }).click();
+      await win.getByRole("textbox", { name: "Your answer" }).fill("The keys next to the new node move.");
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("checkbox", { name: "only nearby keys" }).check();
+      await win.getByRole("button", { name: "Save my marks" }).click();
+      await win.getByRole("button", { name: "Next", exact: true }).click();
       await expect(win.getByTestId("sitting-kind")).toContainText("Half");
       await expect(win.getByTestId("lesson-card")).toBeVisible();
       await win.getByTestId("plan-rail-panel").hover();
