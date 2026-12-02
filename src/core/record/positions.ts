@@ -1,25 +1,16 @@
 /**
- * Fractional positions: how order is kept without lists. Every sibling (an
- * idea in an area, a key point in an idea, an area in a Space) has a `Pos`, a
- * string compared by code unit; a move or an insertion makes one new `Pos`
- * between two neighbours and touches nothing else, so two devices moving
+ * Fractional positions: how order is kept without lists. Every sibling has a `Pos`, a string compared by code unit; a
+ * move or insertion makes one new `Pos` between two neighbours and touches nothing else, so two devices moving
  * different siblings never write the same register.
  *
- * Hides: the alphabet, the midpoint arithmetic and what ties do to a gap. What
- * a caller may rely on:
- * - `between(a, b)` is strictly between `a` and `b` (null is "no neighbour":
- *   before the first, after the last) and is a valid `Pos`;
- * - a valid `Pos` is non-empty, of 0-9a-z, and does not end in "0" (so there
- *   is always room before it);
- * - two devices making a position in the same gap may make the same one;
- *   siblings with equal positions are ordered by id (see replay), so the order
- *   stays total;
- * - `makeRoom(order, index, count)` is the one way to place siblings among
- *   others: the new ones land at `index`, in order, whatever ties the others
- *   have, because the few tied siblings a position alone cannot get past are
- *   moved too (and only those);
- * - `spread(n)` gives n increasing positions, for events that place several
- *   things at once.
+ * What a caller may rely on:
+ * - `between(a, b)` is a valid `Pos` strictly between `a` and `b` (null is "no neighbour").
+ * - A valid `Pos` is non-empty, of 0-9a-z, and does not end in "0", so there is always room before it.
+ * - Two devices making a position in the same gap may make the same one; equal positions are ordered by id (see
+ *   replay), so the order stays total.
+ * - `makeRoom(order, index, count)` is the one way to place siblings among others: the new ones land at `index`, in
+ *   order, whatever ties the others have, because the few tied siblings a position alone cannot get past are moved too.
+ * - `spread(n)` gives n increasing positions, for events that place several things at once.
  */
 export type Pos = string;
 

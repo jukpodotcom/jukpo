@@ -49,10 +49,9 @@ export function openNotes(s: SpaceAccess): {
 } {
   const { id, ctx, rules, home, read, write } = s;
   /**
-   * A Space made by a Space split holds the notes of what the split gave it: each live idea's note, the notebook, and
-   * (in the first of the new Spaces, by id) the notes of removed ideas. They are copied when the split is written and
-   * again, only where missing, whenever this Space's notes are read, so a copy that was cut short, or a device that had
-   * not seen the split, loses nothing.
+   * A Space made by a split holds the notes of what the split gave it: each live idea's note, the notebook, and (in the
+   * first new Space, by id) the notes of removed ideas. They are copied when the split is written and again, only where
+   * missing, whenever its notes are read, so a copy cut short, or a device that had not seen the split, loses nothing.
    */
   const catchUpSplitNotes = async (
     state: SpaceState,

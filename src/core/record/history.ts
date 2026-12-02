@@ -1,28 +1,13 @@
 /**
- * History: a Space's events as a readable timeline, and the days they happened
- * on (for the activity grids).
+ * A Space's events as a readable timeline, and the days they happened on (for the activity grids). A line names things
+ * by the title they had when the event happened, so a later rename does not rewrite what was said then. There is no
+ * score and no count of right answers: a row says how one answer went, nothing more.
  *
- * Hides: which events a learner cares to read about (made, areas and ideas
- * added, opened, renamed, removed, merged, split, restyled, and each answer;
- * not each key point), how a run of the same thing becomes one line ("Opened
- * Light reactions: 5 ideas drafted"), and how a line names things: by the
- * title they had when the event happened, from the events themselves, so a
- * rename later does not rewrite what was said then. For an answer it hides the
- * words a learner reads about it: what kind of question it was (`ASKED_WORDS`:
- * Recall, Check, Problem, Practice, Transfer, Prove it) and how it went
- * (`RESULT_WORDS`: Correct, Partly right, Not yet, Disputed, Not graded yet),
- * read from the attempt, the grades that came after it and any dispute, by
- * the same rule a level is (evidence.ts). There is no score and no count of
- * right answers: a row says how one answer went, nothing more.
- *
- * What a caller may rely on: `historyOf` is a pure function of the events it
- * is given, which are in the order of events; its entries are oldest first; an
- * entry's day is the calendar day for whoever wrote the event (its own offset
- * from UTC). An answer's `idea` is set only when `opens` says the idea can be
- * opened now, so a row that offers to open it never leads nowhere. `activityOf`
- * counts the lines History shows (answers and changes), so a day the grid
- * colours is a day History has lines for. `groupByDay` gives the newest day
- * first, and the newest entry first within it.
+ * What a caller may rely on: `historyOf` is a pure function of the events it is given (in the order of events), and its
+ * entries are oldest first, each on the calendar day for whoever wrote it (its own offset from UTC). An answer's `idea`
+ * is set only when `opens` says it can be opened now, so a row that offers to open it never leads nowhere.
+ * `activityOf` counts the lines History shows, so a day the grid colours is a day History has lines for. `groupByDay`
+ * gives the newest day first, and the newest entry first within it.
  */
 import { dayOf } from "./calendar";
 import { plural } from "../counts";
@@ -282,10 +267,7 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
   return out;
 }
 
-/**
- * What came after the attempts, or beside them, that a row needs: each attempt's later grades and disputes, and each
- * question's type.
- */
+/** What came after the attempts that a row needs: each one's later grades and disputes, and each question's type. */
 interface Later {
   readonly grades: Map<EventId, Grade[]>;
   readonly disputed: Set<EventId>;
@@ -386,9 +368,8 @@ interface ActivityCell extends ActivityDay {
 }
 
 /**
- * A grid of the last `weeks` weeks for the activity view: one cell per day,
- * oldest first, in columns of seven (Sunday first), ending with the week that
- * holds `today`. Days after `today` are `future` and have no count.
+ * A grid of the last `weeks` weeks, one cell per day, oldest first, in columns of seven (Sunday first). Days after
+ * `today` are `future` and have no count.
  */
 export function activityGrid(days: readonly ActivityDay[], today: string, weeks: number): ActivityCell[] {
   const byDay = new Map(days.map((c) => [c.day, c]));

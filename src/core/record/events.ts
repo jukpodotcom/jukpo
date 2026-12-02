@@ -1,67 +1,31 @@
 /**
- * The event catalogue: every change to a Space and every act of the learner
- * is one of these lines in a device's own log; a Space's state is the replay
- * of all its devices' events (replay.ts). One declaration per kind gives both
+ * The event catalogue: every change to a Space and every act of the learner is one of these lines in a device's own
+ * log, and a Space's state is the replay of all its devices' events (replay.ts). One declaration per kind gives both
  * the TypeScript type and the check that guards the disk.
  *
- * Hides: how a line is read. `parseLine` answers one of three ways and never
- * throws:
- * - an `event` of a kind and version this app knows, whose shape checks;
- * - `unknown`: a valid envelope of a kind (or a newer version of one) this
- *   app does not know. It is kept in the log and not applied. If it carries
- *   `map: true` it may have changed the structure, and `structural` says the
- *   Space must then open read-only; without `map` it is ignored, because it
- *   cannot change the structure;
- * - `skip`: not JSON, not an envelope, or a known kind whose shape fails.
- *   Nothing that fails to parse is ever overwritten, so a bad line costs that
- *   line only.
+ * `parseLine` never throws and answers one of three ways:
+ * - `event`: a kind and version this app knows, whose shape checks;
+ * - `unknown`: a valid envelope of a kind (or newer version) this app does not know; it is kept in the log and not
+ *   applied, and if it carries `map: true` the Space must open read-only because it may have changed the structure;
+ * - `skip`: not JSON, not an envelope, or a known kind whose shape fails. A bad line costs that line only and is never
+ *   overwritten.
  *
- * One departure from a plain reading of the catalogue: `space.create` and
- * `idea.create` name their kind `spaceKind` and `ideaKind`, because a field
- * called `kind` would be the envelope's own (the line's `kind` is the event's
- * kind, and a JSON object cannot hold two).
+ * Compatibility with older readers: an optional field added to a kind is an unknown key to a reader that predates it
+ * and does not change `v`; a change a reader must understand raises `v` or is a kind of its own. A new value of a
+ * known field (a question shape, form or answer) fails the old reader's check, so it skips the line and the questions
+ * do not exist on that device. A non-structural kind (no `map`, such as `checked` or `margin`) is simply ignored by a
+ * reader that predates it.
  *
- * Evidence added after the first release is additive: the `checked` kind has
- * no `map`, so an older reader ignores it, and a tap option's optional `side`
- * is an unknown key to one that predates it. The question kinds that came later
- * are additive for a new optional field (`frame`, `diagram`, `reason`, `language`)
- * but not for a new value: a reader that predates the shapes `sort` and `label`,
- * the form `fill` or the answer `{ gaps }` finds the line fails its check and skips
- * it (as it does any line of a shape it does not know), so on that device those
- * questions do not exist and their attempts are evidence of a question it lacks. A
- * run of "I already know this"
- * answers is grouped by the `sitting` id its attempts share (`via: "knowIt"`).
- * The words beside a highlight are changed by a `margin` event (no `map`): a reader
- * that predates it keeps showing the words the highlight was made with. A highlight's
- * optional `place` (which appearance of its words) is an unknown key to a reader that
- * predates it, which marks the words' first appearance instead.
+ * `space.create` and `idea.create` name their kind `spaceKind` and `ideaKind`, because `kind` is the envelope's own.
  *
- * A lesson written with everything beside it (its criteria, checklist and
- * questions) is one `teaching.set` line, so a write cut short leaves the line
- * unreadable and none of it shows: never a new lesson without its bank. It
- * replays as the lines that said the same before it existed (`unpack`: a
- * `lesson.set`, then each `mustHave.create`, `wrong.create`, `checklist.delete`,
- * `checklist.create` and `question.add`), and those lines, already in logs,
- * replay as they always did. It is structural, so a Jukpo that predates it
- * opens the Space read-only rather than show a lesson without its bank.
+ * A lesson written with its criteria, checklist and questions is one `teaching.set` line, and any other change of
+ * several events is one `batch` line (`pack`), so a write cut short leaves the line unreadable and none of it shows.
+ * Both replay exactly as the separate lines would have (`unpack`), and are structural when any part is, so a Jukpo that
+ * predates them opens the Space read-only rather than miss a change. A part this app cannot read makes the whole line
+ * unknown or skipped, never half applied.
  *
- * Any other change of several events is one `batch` line for the same reason
- * (`pack`): all of it shows or none of it, so drafted areas never arrive one
- * by one, and a retry finds the Space as it was before the change. Its parts
- * are the events as separate lines would have said them (each its own id,
- * clock and kind), less the device, time and offset the batch says for all,
- * and they replay exactly as those lines would (`unpack`). A part this app
- * cannot read makes the whole line unknown or skipped, never half applied.
- * It carries `map: true` if any part does, so a Jukpo that predates it opens
- * the Space read-only rather than miss a structural change; one of acts only
- * it ignores, as it does any act it does not know. Lines Jukpo wrote before
- * batches, one event each, replay as they always did.
- *
- * What a caller may rely on: an `Event` is whole (its fields are what its
- * kind declares) and never edited; a change to what it said is a later event.
- * An optional field added to a kind does not change its `v`; a change a
- * reader must understand raises it, or is a kind of its own. This app knows
- * version 1 of every kind.
+ * An `Event` is whole (its fields are what its kind declares) and never edited; a change to what it said is a later
+ * event. This app knows version 1 of every kind.
  */
 import type { SpaceId } from "../ids";
 import {
@@ -406,9 +370,8 @@ export function parseLine(line: string): Parsed {
 }
 
 /**
- * The line one change's `events` are written as (one device's, at one time, their clocks in order): an event alone is
- * itself; several are a batch, stamped as its last part (its id and clock: where the change ends in the order, and what
- * makes a copy of the line one line), structural if any part is.
+ * The line one change's `events` are written as: an event alone is itself; several are a batch, stamped as its last
+ * part (where the change ends in the order, and what makes a copy of the line one line), structural if any part is.
  */
 export function pack(events: readonly Event[]): Line {
   const [first, ...others] = events;
@@ -454,10 +417,9 @@ export const compareHlc = (a: Hlc, b: Hlc): number => a[0] - b[0] || a[1] - b[1]
 export type SingleEvent = Exclude<Event, EventOf<"teaching.set">>;
 
 /**
- * The single changes a line makes, in order, each as the event of its own kind that says it. A batch is its parts, each
- * with the batch's device, time and offset: the events as they were made. A `teaching.set` has this event's envelope
- * (one id, one place in the order): its `lesson.set`, then its criteria, the checklist items it removes and adds, and
- * its questions, as the lines of one change said them before it was one line. Any other event is itself.
+ * The single changes a line makes, in order, each as the event of its own kind. A batch is its parts with the batch's
+ * device, time and offset; a `teaching.set` is the lines (`lesson.set`, criteria, checklist, questions) that said the
+ * same before it existed, all with its one id and place in the order.
  */
 export function unpack(e: Line): SingleEvent[] {
   if (e.kind === "batch") return e.events.flatMap((p) => unpack({ ...p, dev: e.dev, at: e.at, tz: e.tz }));

@@ -1,38 +1,20 @@
 /**
- * One Space of the learning record: its state, and every way to change it.
+ * One Space of the learning record: its state, and every way to change it. A handle has four parts: `outline`,
+ * `teaching` (lessons, the big picture, questions), `evidence` (what the learner did) and `notes`. Edits are intent
+ * methods and `set(id, change)`, not a draft the caller edits (see record.ts for why); each runs in the record's queue,
+ * works out what to say from the Space as it is now, appends the events, and returns what it made.
  *
- * A handle has four parts: `outline` (areas, ideas, key points and what is
- * written beside them), `teaching` (lessons, the big picture, questions),
- * `evidence` (what the learner did) and `notes`. Edits are intent methods
- * (`addIdea`, `moveKeyPoint`, `splitIdea`, ...) and `set(id, change)` for a
- * field, not a draft the caller edits; see record.ts for why. Each runs in
- * the record's queue: it reads what is on disk, works out what to say from
- * the Space as it is now (where a new sibling goes, which key points a split
- * carries), appends the events, and returns what it made.
- *
- * Hides: events, clocks, ids, positions and paths. A caller says "move this key
- * point into that idea, after this one" and gets back ids it can hold. What a
- * caller may rely on:
- * - an edit of a thing another device has deleted or moved away is harmless:
- *   replay repairs it (a delete wins, an edit of a gone idea is inert), so an
- *   edit never fails because of what another device did, and no method returns
- *   "conflict";
- * - a Space that is not live (deleted, archived, retired by a split or merge)
- *   or was made by a newer Jukpo, and every Space of a record made by one, is
- *   read-only: every edit, and every note started or written, throws
- *   `RecordError("read-only")` and writes nothing (its notes still read); one
- *   still waiting for its first event throws "not-found" (one rule for all:
- *   `writeRefusal`, context.ts), judged against the Space as the write reads
- *   it, so an archive that arrives meanwhile refuses it too;
- * - an edit has one of two outcomes: it throws, and nothing of it was written;
- *   or its events are written, and it answers. Nothing after the write makes it
- *   throw: a split's or merge's note copies follow it, and one that fails leaves
- *   what the notes read anyway (a split idea shows its source's note until it
- *   has its own; a merged one's note stays among the removed notes);
- * - `state()` is always the replay of everything on disk now (only what changed
- *   is read again), and is the same object until something changes;
- * - notes and generated content are written by the file rules of notes.ts and
- *   content.ts (written once, or only if unchanged since read), never rewritten.
+ * What a caller may rely on:
+ * - An edit of a thing another device has deleted or moved away is harmless: replay repairs it, so an edit never
+ *   fails because of what another device did, and no method returns "conflict".
+ * - A Space that is not live (deleted, archived, retired) or was made by a newer Jukpo, and every Space of a record
+ *   made by one, is read-only: every edit and every note started or written throws `RecordError("read-only")` and
+ *   writes nothing (its notes still read); one waiting for its first event throws "not-found". This is judged against
+ *   the Space as the write reads it, so an archive that arrives meanwhile refuses it too (`writeRefusal`).
+ * - An edit either throws and writes nothing, or writes its events and answers. Nothing after the write makes it
+ *   throw: a split's or merge's note copies follow it, and one that fails leaves what the notes read anyway.
+ * - `state()` is always the replay of everything on disk now, and is the same object until something changes.
+ * - Notes and generated content are written by the file rules of notes.ts and content.ts, never rewritten.
  */
 import type { Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";
