@@ -24,11 +24,11 @@ async function setup() {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "Stoicism" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "Control" });
-  const area2 = await space.addArea({ title: "Virtue" });
-  const a = await space.addIdea(area, { title: "Dichotomy", kind: "concept" });
-  const b = await space.addIdea(area, { title: "Premeditation", kind: "concept" });
-  const c = await space.addIdea(area2, { title: "Cardinal virtues", kind: "concept" });
+  const area = await space.outline.addArea({ title: "Control" });
+  const area2 = await space.outline.addArea({ title: "Virtue" });
+  const a = await space.outline.addIdea(area, { title: "Dichotomy", kind: "concept" });
+  const b = await space.outline.addIdea(area, { title: "Premeditation", kind: "concept" });
+  const c = await space.outline.addIdea(area2, { title: "Cardinal virtues", kind: "concept" });
   const device: NotesDevice = createNotesDevice(
     port.device,
     () => port.time.now,
@@ -151,8 +151,8 @@ describe("a Space's notebook", () => {
     async () => {
       const t = await setup();
       await t.nb.add(t.a);
-      const realWrite = t.space.writeNote.bind(t.space);
-      t.space.writeNote = async (ref, text, expected) => {
+      const realWrite = t.space.notes.write.bind(t.space);
+      t.space.notes.write = async (ref, text, expected) => {
         const done = await realWrite(ref, text, expected);
         t.port.record.put(t.path(t.a), "# Dichotomy\n\ntheirs");
         return done;
@@ -260,7 +260,7 @@ describe("a Space's notebook", () => {
     await t.nb.add(t.a);
     t.nb.edit(t.a, "# Dichotomy\n\nsource words");
     await t.nb.save(t.a);
-    const [one] = (await t.space.splitIdea(t.a, [{ title: "Split one", keyPoints: [] }])) ?? [];
+    const [one] = (await t.space.outline.splitIdea(t.a, [{ title: "Split one", keyPoints: [] }])) ?? [];
     // On a device that has the split but not the copied file: only the source's file is there.
     t.port.record.put(t.path(t.a), "# Dichotomy\n\nsource words");
     await t.port.record.list("");
@@ -272,7 +272,7 @@ describe("a Space's notebook", () => {
   it("a note of a removed idea is listed as Notes from it", async () => {
     const t = await setup();
     await t.nb.add(t.b);
-    await t.space.remove(t.b as IdeaId);
+    await t.space.outline.remove(t.b as IdeaId);
     await t.nb.refresh();
     expect(t.card(t.b)).toMatchObject({ kind: "removed", title: "Notes from Premeditation" });
     expect(t.keys().at(-1)).toBe(t.b);
@@ -632,7 +632,7 @@ describe("many notes are listed once, and read only when they changed", () => {
   it("a refresh lists each folder once however many notes there are, and reads no file that is as it was", async () => {
     const t = await setup();
     for (let n = 0; n < 40; n++) {
-      const idea = await t.space.addIdea(t.area, { title: `Idea ${n}`, kind: "concept" });
+      const idea = await t.space.outline.addIdea(t.area, { title: `Idea ${n}`, kind: "concept" });
       t.port.record.put(t.path(idea), `# Idea ${n}\n\nwords ${n}`);
     }
     await t.nb.refresh();
@@ -657,9 +657,9 @@ describe("a write that succeeded but whose re-read failed", () => {
   it("shows the text that was written, and reads again before the next save", async () => {
     const t = await setup();
     await t.nb.add(t.a);
-    const realRead = t.space.readNote.bind(t.space);
+    const realRead = t.space.notes.read.bind(t.space);
     let failNext = true;
-    t.space.readNote = async (ref) => {
+    t.space.notes.read = async (ref) => {
       if (failNext) {
         failNext = false;
         throw new Error("EIO: a hiccup");
@@ -683,10 +683,10 @@ describe("a write that succeeded but whose re-read failed", () => {
       "until the learner opens it",
     async () => {
       const t = await setup();
-      const book = await t.space.readNote("space");
-      await t.space.writeNote("space", "# Stoicism\n\nplans", book);
+      const book = await t.space.notes.read("space");
+      await t.space.notes.write("space", "# Stoicism\n\nplans", book);
       await t.nb.add(t.a);
-      await t.space.writeNote({ idea: t.a }, "# Dichotomy\n\nwords", await t.space.readNote({ idea: t.a }));
+      await t.space.notes.write({ idea: t.a }, "# Dichotomy\n\nwords", await t.space.notes.read({ idea: t.a }));
       await t.nb.refresh();
       t.nb.show("space", { page: true });
       t.nb.setVisible(true);

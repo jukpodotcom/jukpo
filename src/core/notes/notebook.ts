@@ -196,7 +196,7 @@ export function createNotebook(deps: {
   list?: () => Promise<NoteCard[]>;
 }): Notebook {
   const { space, spaceId, device, now } = deps;
-  const list = deps.list ?? (() => space.notes());
+  const list = deps.list ?? (() => space.notes.list());
   let entries = new Map<string, Entry>();
   let status: NotebookView["status"] = "loading";
   let error: string | null = null;
@@ -327,7 +327,7 @@ export function createNotebook(deps: {
   /** The note as the file is now, or null if it cannot be read. */
   async function reread(e: Entry): Promise<Note | null> {
     try {
-      return await space.readNote(e.card.ref);
+      return await space.notes.read(e.card.ref);
     } catch (cause) {
       error = learnerMessage(cause);
       return null;
@@ -340,7 +340,7 @@ export function createNotebook(deps: {
     e.failed = false;
     emit();
     try {
-      const done = await space.writeNote(e.card.ref, text, expected);
+      const done = await space.notes.write(e.card.ref, text, expected);
       const fresh = await reread(e);
       if (done) {
         e.elsewhere = null;
@@ -417,7 +417,7 @@ export function createNotebook(deps: {
       const ref = noteRefOf(key);
       return entries.has(key) || ref === null ? [] : [{ key, ref, stashed }];
     });
-    const lost = await Promise.all(gone.map(async (g) => ({ ...g, note: await space.readNote(g.ref) })));
+    const lost = await Promise.all(gone.map(async (g) => ({ ...g, note: await space.notes.read(g.ref) })));
     for (const { key, ref, stashed, note } of lost) {
       const card: NoteCard = {
         key,
@@ -552,7 +552,7 @@ export function createNotebook(deps: {
     },
     async add(idea) {
       try {
-        await space.startNote({ idea });
+        await space.notes.start({ idea });
         await notebook.refresh();
         notebook.show(idea);
       } catch (cause) {

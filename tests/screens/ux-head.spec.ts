@@ -30,7 +30,7 @@ async function learned(s: Seeder) {
   let n = 0;
   const give = async (days: number, form: "tap" | "typed") => {
     s.clock.now = now - days * DAY;
-    await handle.recordAttempt({
+    await handle.evidence.recordAttempt({
       idea: idea.id,
       keyPoints: [kp],
       question: `q_00000000${String(++n).padStart(4, "0")}` as never,
@@ -43,7 +43,7 @@ async function learned(s: Seeder) {
     });
   };
   s.clock.now = now - 7 * DAY;
-  await handle.set(idea.id, { opened: true });
+  await handle.outline.set(idea.id, { opened: true });
   await give(6, "typed");
   await give(4, "tap");
   await give(2, "tap");

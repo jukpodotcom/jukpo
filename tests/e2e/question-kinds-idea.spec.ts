@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { rm } from "node:fs/promises";
 import { GRADE_MARKER } from "../../src/core/grading";
 import type { KeyPointId } from "../../src/core";
-import type { TeachingQuestion } from "../../src/core/record/space";
+import type { TeachingQuestion } from "../../src/core/record/space-teaching";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";

@@ -18,12 +18,12 @@ async function build(world: World) {
     const handle = record.space(id);
     spaces[title] = { id, handle };
     for (const [area, ideas] of Object.entries(areaList)) {
-      const a = await handle.addArea({ title: area });
+      const a = await handle.outline.addArea({ title: area });
       areas[area] = a;
       for (const [idea, points] of ideas) {
-        const i = await handle.addIdea(a, { title: idea, kind: "concept" });
+        const i = await handle.outline.addIdea(a, { title: idea, kind: "concept" });
         ids[idea] = i;
-        for (const p of points) await handle.addKeyPoint(i, p);
+        for (const p of points) await handle.outline.addKeyPoint(i, p);
       }
     }
   }
@@ -126,7 +126,7 @@ describe("the bridge shortlist", () => {
     expect(without.some((p) => p.a.id === first.a.id && p.b.id === first.b.id)).toBe(false);
 
     const second = without[0]!;
-    await w.spaces["Plants"]!.handle.setBuildsOn(second.a.id, second.b.id);
+    await w.spaces["Plants"]!.handle.outline.setBuildsOn(second.a.id, second.b.id);
     const none = await w.list("Plants", "Light reactions", views);
     expect(none.some((p) => p.a.id === second.a.id && p.b.id === second.b.id)).toBe(false);
   });

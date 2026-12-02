@@ -45,7 +45,7 @@ import { Refusal } from "../models/model-error";
 import { listed, paragraphs } from "../content/steps";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { IDEA_KINDS, isOpener, type IdeaKind, type Opener, type SpaceKind } from "../types";
-import type { Teaching, TeachingQuestion } from "../record/space";
+import type { Teaching, TeachingQuestion } from "../record/space-teaching";
 import { findJson, partialJson } from "../drafting/json";
 import { asObject, line, objects, sentence, strings } from "../drafting/text";
 import { checksFor, weightOf } from "../learning/bank";

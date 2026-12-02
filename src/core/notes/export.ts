@@ -50,7 +50,7 @@ export interface ExportedSpace {
  * idea's highlights.
  */
 export async function readExported(space: Pick<SpaceHandle, "state" | "notes">): Promise<ExportedSpace> {
-  const [st, cards] = await Promise.all([space.state(), space.notes()]);
+  const [st, cards] = await Promise.all([space.state(), space.notes.list()]);
   const kept = new Map<string, readonly Kept[]>(
     st.areas.flatMap((a) => a.ideas.map((i) => [i.id, keptOf(i)] as const)),
   );

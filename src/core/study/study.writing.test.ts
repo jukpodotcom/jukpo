@@ -17,9 +17,9 @@ async function world() {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "Ring", kind: "concept" });
-  const kp = await space.addKeyPoint(idea, "Only nearby keys move");
+  const area = await space.outline.addArea({ title: "A" });
+  const idea = await space.outline.addIdea(area, { title: "Ring", kind: "concept" });
+  const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   let state: LessonState | null = null;
   const hold = { on: false, released: [] as (() => void)[] };
   const listeners = new Set<() => void>();
@@ -80,7 +80,7 @@ async function world() {
   ) => {
     state = { ...state!, step: "questions" };
     tell();
-    await space.setTeaching(idea, {
+    await space.teaching.setTeaching(idea, {
       lesson: {
         opener: { kind: "problem", text: opener },
         cards: cards.map((text) => ({ text, keyPoints: [kp] })),
@@ -96,7 +96,7 @@ async function world() {
   };
   /** A first lesson is kept with its cards' quick checks alone, and the job says its first bank is being written. */
   const keepFirst = async (cards = CARDS, opener = "A leaf uses some light.") => {
-    await space.setTeaching(idea, {
+    await space.teaching.setTeaching(idea, {
       lesson: {
         opener: { kind: "problem", text: opener },
         cards: cards.map((text) => ({ text, keyPoints: [kp] })),
@@ -112,8 +112,8 @@ async function world() {
   };
   /** The first bank is added, and the job is over. */
   const bankIn = async () => {
-    const kept = (await space.lesson(idea))!;
-    await space.addQuestions(
+    const kept = (await space.teaching.lesson(idea))!;
+    await space.teaching.addQuestions(
       [tap(7), tap(8), tap(9), typed],
       { lesson: kept.id, cards: kept.cards.map((c) => c.card) },
       MODEL,
@@ -163,7 +163,7 @@ async function world() {
     await study.next();
   };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);
-  const lesson = async () => (await space.lesson(idea))!;
+  const lesson = async () => (await space.teaching.lesson(idea))!;
   /** Holds the record's write that the lesson was opened (a settling's first write) until `release`. */
   const holdOpened = () => {
     let release!: () => void;
@@ -544,8 +544,8 @@ describe("reading the lesson as it is written", () => {
       w.stream("A leaf uses some light.", [CARDS[0]!, "###"]);
       await w.study.startCards();
       const kp = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.id;
-      const kp2 = await w.space.addKeyPoint(w.idea, "Another point");
-      await w.space.splitIdea(w.idea, [
+      const kp2 = await w.space.outline.addKeyPoint(w.idea, "Another point");
+      await w.space.outline.splitIdea(w.idea, [
         { title: "A", kind: "fact", afterThis: "a", keyPoints: [kp] },
         { title: "B", kind: "fact", afterThis: "b", keyPoints: [kp2] },
       ]);

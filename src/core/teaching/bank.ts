@@ -35,7 +35,7 @@
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";
-import type { TeachingQuestion } from "../record/space";
+import type { TeachingQuestion } from "../record/space-teaching";
 import { findJson } from "../drafting/json";
 import { asObject, line, objects, sentence } from "../drafting/text";
 import { MIN_TYPES } from "../learning/bank";

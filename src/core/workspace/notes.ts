@@ -138,7 +138,7 @@ export function createNotes({ port, state, listing, device, rules, readsChanged,
       const record = listing.record();
       if (!record) return;
       try {
-        await record.space(space).unhighlight(highlight);
+        await record.space(space).evidence.unhighlight(highlight);
         await listing.read();
       } catch (e) {
         state.set({ notice: learnerMessage(e) });

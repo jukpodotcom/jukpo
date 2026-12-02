@@ -97,7 +97,7 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
       // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
       // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at
       // the same moment both ask; one writes.)
-      if (await space.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();
+      if (await space.teaching.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();
     } catch {
       // Not shown: nobody asked, and the next Start asks again.
     } finally {

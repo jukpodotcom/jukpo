@@ -27,7 +27,7 @@ import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
 import type { ModelStatus } from "../port";
 import type { ModelRef } from "../types";
-import type { AuthoredQuestions } from "../record/space";
+import type { AuthoredQuestions } from "../record/space-teaching";
 import { ModelError, providerOf, type AskOptions, type Asking } from "../models/models";
 import { streamed, type Streamed } from "../models/streamed";
 import type { About, TaskInfo } from "../models/tasks";

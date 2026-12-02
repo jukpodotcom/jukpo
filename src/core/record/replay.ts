@@ -371,6 +371,15 @@ export function placeOf(state: SpaceState, id: string): IdeaPlace | null {
  */
 export const ideaIn = (state: SpaceState, id: string): IdeaView | undefined => placeOf(state, id)?.idea;
 
+/** Every idea the Space shows, area by area. */
+export const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
+
+/** The key point of that id among the ideas the Space shows. */
+export const keyPointIn = (state: SpaceState, keyPoint: string) =>
+  ideasOf(state)
+    .flatMap((i) => i.keyPoints)
+    .find((k) => k.id === keyPoint);
+
 // ---- the function ----------------------------------------------------------------------
 
 export function replay(parsed: Iterable<Parsed>, space: SpaceId, rules: Rules = DEFAULT_RULES): SpaceState {

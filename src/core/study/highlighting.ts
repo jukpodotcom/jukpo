@@ -50,7 +50,7 @@ export function createHighlighting(
       if (!handle) return false;
       try {
         // Nothing changed is nothing written (the record decides, in one step with the write).
-        await handle.margin(highlight, note.trim().slice(0, MAX_MARGIN_NOTE));
+        await handle.evidence.margin(highlight, note.trim().slice(0, MAX_MARGIN_NOTE));
         await deps.changed();
         return true;
       } catch {
@@ -91,7 +91,7 @@ export function createHighlighting(
                 h.card === card && h.lesson === lesson && h.quote === words && (h.place?.n ?? 0) === (place?.n ?? 0),
             );
         if (same) return same.id;
-        const id = await handle.highlight({
+        const id = await handle.evidence.highlight({
           idea: c.s.idea,
           lesson,
           card,
@@ -140,7 +140,7 @@ export function createHighlighting(
 
     unhighlight: (highlight) =>
       intent(async () => {
-        await requireSpace().unhighlight(highlight);
+        await requireSpace().evidence.unhighlight(highlight);
         await deps.changed();
       }),
   };

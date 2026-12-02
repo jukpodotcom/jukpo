@@ -151,17 +151,17 @@ test("a big Space's areas list", async () => {
         const id = await s.record.createSpace({ title: SPACE });
         const space = s.record.space(id);
         for (const [title, covers, ideas] of AREAS) {
-          const a = await space.addArea({ title, afterThis: covers });
+          const a = await space.outline.addArea({ title, afterThis: covers });
           for (const [idea, line] of ideas) {
-            const i = await space.addIdea(a, { title: idea, kind: "concept", afterThis: line });
-            await space.addKeyPoint(i, `${idea} in a sentence`);
+            const i = await space.outline.addIdea(a, { title: idea, kind: "concept", afterThis: line });
+            await space.outline.addKeyPoint(i, `${idea} in a sentence`);
           }
         }
         const state = await space.state();
         const ideaOf = (t: string) => state.areas.flatMap((x) => x.ideas).find((i) => i.title === t)!.id as IdeaId;
         // How the learner stands: Replication well under way, a start on three others.
         for (const t of ["Leader and followers", "Replication lag", "Partitioning by key range", "Leader election"])
-          await space.set(ideaOf(t), { opened: true, mastered: true });
+          await space.outline.set(ideaOf(t), { opened: true, mastered: true });
         for (const t of [
           "Read your own writes",
           "Quorum reads and writes",
@@ -169,10 +169,10 @@ test("a big Space's areas list", async () => {
           "Split brain",
           "Write-ahead log",
         ])
-          await space.set(ideaOf(t), { opened: true });
+          await space.outline.set(ideaOf(t), { opened: true });
         for (const t of ["Leader and followers", "Replication lag"]) {
-          const note = await space.startNote({ idea: ideaOf(t) });
-          await space.writeNote({ idea: ideaOf(t) }, `# ${t}\n\nMy words.`, note);
+          const note = await space.notes.start({ idea: ideaOf(t) });
+          await space.notes.write({ idea: ideaOf(t) }, `# ${t}\n\nMy words.`, note);
         }
       });
     },

@@ -42,15 +42,15 @@ describe("the record on disk", () => {
     const record = await openRecord(device("dev-a", clock));
     const id = await record.createSpace({ title: "Stoicism" });
     const space = record.space(id);
-    const area = await space.addArea({ title: "Control" });
-    const idea = await space.addIdea(area, { title: "Dichotomy", kind: "concept" });
-    const kp = await space.addKeyPoint(idea, "Up to us");
-    const file = await space.setLesson(idea, {
+    const area = await space.outline.addArea({ title: "Control" });
+    const idea = await space.outline.addIdea(area, { title: "Dichotomy", kind: "concept" });
+    const kp = await space.outline.addKeyPoint(idea, "Up to us");
+    const file = await space.teaching.setLesson(idea, {
       opener: { kind: "hook", text: "Hello" },
       cards: [{ text: "c", keyPoints: [kp] }],
       by: model,
     });
-    await space.startNote({ idea });
+    await space.notes.start({ idea });
     expect((await readdir(root)).sort()).toEqual(["dev-a", "record"]);
     expect((await readdir(join(root, "record"))).sort()).toEqual([".stignore", ".tmp", "jukpo-record.json", "spaces"]);
     expect((await readdir(join(root, "record", "spaces", id))).sort()).toEqual(["lessons", "log", "notes"]);
@@ -78,11 +78,11 @@ describe("the record on disk", () => {
     const b = await openRecord(device("dev-b", clock));
     const id = await a.createSpace({ title: "Shared" });
     clock.now += 1000;
-    const area = await a.space(id).addArea({ title: "From a" });
+    const area = await a.space(id).outline.addArea({ title: "From a" });
     clock.now += 1000;
-    await b.space(id).addIdea(area, { title: "From b", kind: "fact" });
+    await b.space(id).outline.addIdea(area, { title: "From b", kind: "fact" });
     clock.now += 1000;
-    await a.space(id).set(a.space(id).id, { title: "Renamed by a" });
+    await a.space(id).outline.set(a.space(id).id, { title: "Renamed by a" });
     expect((await readdir(join(root, "record", "spaces", id, "log"))).sort()).toEqual([a.device, b.device].sort());
     const [sa, sb] = [await a.space(id).state(), await b.space(id).state()];
     expect(sb).toEqual(sa);
@@ -99,7 +99,7 @@ describe("the record on disk", () => {
     await appendFile(log, '{"id":"e_00000000torn","kind":"idea.cre');
     clock.now += 1000;
     const again = await openRecord(device("dev-a", clock));
-    await again.space(id).set(again.space(id).id, { title: "After the tear" });
+    await again.space(id).outline.set(again.space(id).id, { title: "After the tear" });
     const after = await readFile(log, "utf8");
     expect(after.startsWith(`${before}{"id":"e_00000000torn","kind":"idea.cre\n`)).toBe(true);
     expect((await again.space(id).state()).title).toBe("After the tear");
@@ -110,14 +110,14 @@ describe("the record on disk", () => {
     const record = await openRecord(device("dev-a", clock));
     const id = await record.createSpace({ title: "Notes" });
     const space = record.space(id);
-    const note = await space.startNote("space");
-    expect(await space.writeNote("space", `${note.text}mine`, note)).toBe(true);
-    const read = await space.readNote("space");
+    const note = await space.notes.start("space");
+    expect(await space.notes.write("space", `${note.text}mine`, note)).toBe(true);
+    const read = await space.notes.read("space");
     await writeFile(
       join(root, "record", "spaces", id, "notes", "space.md"),
       "changed by a sync tool, and longer than before",
     );
-    expect(await space.writeNote("space", "overwrite", read)).toBe(false);
+    expect(await space.notes.write("space", "overwrite", read)).toBe(false);
     expect(await readFile(join(root, "record", "spaces", id, "notes", "space.md"), "utf8")).toBe(
       "changed by a sync tool, and longer than before",
     );

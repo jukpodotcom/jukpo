@@ -247,7 +247,7 @@ describe("a large Space", () => {
     const warmMs = ms(t);
 
     t = performance.now();
-    await space.set(space.id, { title: "renamed" });
+    await space.outline.set(space.id, { title: "renamed" });
     await space.state();
     const writeMs = ms(t);
 

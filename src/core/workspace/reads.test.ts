@@ -23,10 +23,10 @@ async function recordOf(n: number, split = false): Promise<{ port: FakePort; ids
   for (let i = 0; i < n; i++) {
     const id = await record.createSpace({ title: `Space ${i}` });
     const space = record.space(id);
-    const area = await space.addArea({ title: "Area" });
-    const idea = await space.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
-    await space.addIdea(area, { title: `Other ${i}`, kind: "concept" });
-    await space.addKeyPoint(idea, "A key point");
+    const area = await space.outline.addArea({ title: "Area" });
+    const idea = await space.outline.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
+    await space.outline.addIdea(area, { title: `Other ${i}`, kind: "concept" });
+    await space.outline.addKeyPoint(idea, "A key point");
     ids.push(id);
     ideas.push(idea);
   }
@@ -35,13 +35,15 @@ async function recordOf(n: number, split = false): Promise<{ port: FakePort; ids
     const source = ids[ids.length - 1]!;
     const space = record.space(source);
     const [first] = (await space.state()).areas.filter((a) => a.id !== "unsorted");
-    const second = await space.addArea({ title: "Second area" });
-    await space.addIdea(second, { title: "Second idea", kind: "concept" });
+    const second = await space.outline.addArea({ title: "Second area" });
+    await space.outline.addIdea(second, { title: "Second idea", kind: "concept" });
     const parts = await record.splitSpace(source, [
       { title: "Part one", areas: [first!.id as never] },
       { title: "Part two", areas: [second] },
     ]);
-    await record.space(parts[0]!).addIdea(first!.id as never, { title: "Written after the split", kind: "concept" });
+    await record
+      .space(parts[0]!)
+      .outline.addIdea(first!.id as never, { title: "Written after the split", kind: "concept" });
     ids.push(...parts);
   }
   return { port, ids };
@@ -174,7 +176,7 @@ describe("one refresh reads each Space once", () => {
     await home(w);
     const other = fakePort({}, { record: port.record, now: port.time.now, seed: 2, machine: "machine-2" });
     const theirs = await openRecord(other);
-    await theirs.space(ids[3]!).set(ids[3]!, { title: "Renamed elsewhere" });
+    await theirs.space(ids[3]!).outline.set(ids[3]!, { title: "Renamed elsewhere" });
     expect((await w.pages.home()).spaces.some((s) => s.state.title === "Renamed elsewhere")).toBe(false);
     let drawn: Awaited<ReturnType<Workspace["pages"]["home"]>> | null = null;
     const count = await counted(port, async () => {

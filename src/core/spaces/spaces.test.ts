@@ -309,7 +309,7 @@ describe("drafting the areas of a Space that has none", () => {
     const w = await world(() => [SPACE]);
     const id = await w.record.createSpace({ title: "Chess" });
     const done = w.work.draftAreas(id);
-    await w.record.space(id).addArea({ title: "Openings" });
+    await w.record.space(id).outline.addArea({ title: "Openings" });
     await done;
     expect((await w.record.space(id).state()).areas.map((a) => a.title)).toEqual(["Openings"]);
   });
@@ -324,10 +324,13 @@ describe("opening an area", () => {
     const w = await world(script, onChange, shown);
     const id = await w.record.createSpace({ title: "Photosynthesis" });
     const space = w.record.space(id);
-    const light = await space.addArea({ title: "Light reactions", afterThis: "Explain light capture." });
-    const calvin = await space.addArea({ title: "Calvin cycle" });
-    const prior = await space.addIdea(calvin, { title: "Carbon fixation by the proton gradient", kind: "concept" });
-    await space.addKeyPoint(prior, "Uses ATP from the proton gradient");
+    const light = await space.outline.addArea({ title: "Light reactions", afterThis: "Explain light capture." });
+    const calvin = await space.outline.addArea({ title: "Calvin cycle" });
+    const prior = await space.outline.addIdea(calvin, {
+      title: "Carbon fixation by the proton gradient",
+      kind: "concept",
+    });
+    await space.outline.addKeyPoint(prior, "Uses ATP from the proton gradient");
     return { ...w, id, space, light, calvin };
   }
 
@@ -415,7 +418,7 @@ describe("opening an area", () => {
   const otherSpace = async (record: Awaited<ReturnType<typeof world>>["record"]) => {
     const id = await record.createSpace({ title: "Cell energy", areas: [{ title: "Transport" }] });
     const [area] = (await record.space(id).state()).areas;
-    await record.space(id).addIdeas(area!.id as AreaId, [
+    await record.space(id).outline.addIdeas(area!.id as AreaId, [
       {
         title: "Proton pumps",
         kind: "concept",
@@ -505,7 +508,7 @@ describe("opening an area", () => {
     );
     const id = await w.record.createSpace({ title: "Music" });
     await w.record.createSpace({ title: "Cooking" });
-    const a = await w.record.space(id).addArea({ title: "Basics" });
+    const a = await w.record.space(id).outline.addArea({ title: "Basics" });
     await w.work.openArea(id, a);
     await w.settle();
     expect(w.port.models.requests.filter((r) => r.task === "bridge.suggest")).toHaveLength(0);
@@ -575,7 +578,8 @@ describe("writes are all or nothing", () => {
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
     const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
     ids = [id, area];
-    const other = () => w.record.space(id).addIdeas(area, [{ title: "Theirs", kind: "fact", keyPoints: ["a", "b"] }]);
+    const other = () =>
+      w.record.space(id).outline.addIdeas(area, [{ title: "Theirs", kind: "fact", keyPoints: ["a", "b"] }]);
     await w.work.openArea(id, area);
     await settle();
     const ideas = (await w.record.space(id).state()).areas[0]!.ideas;
@@ -602,7 +606,7 @@ describe("addIdeas and createSpace in the record", () => {
       expect(appends).toBe(1);
       const [a] = (await record.space(id).state()).areas;
       appends = 0;
-      const made = await record.space(id).addIdeas(
+      const made = await record.space(id).outline.addIdeas(
         a!.id as AreaId,
         [
           { title: "One", kind: "fact", keyPoints: ["1a", "1b"] },
@@ -620,7 +624,7 @@ describe("addIdeas and createSpace in the record", () => {
       expect(
         await record
           .space(id)
-          .addIdeas(a!.id as AreaId, [{ title: "Three", kind: "fact", keyPoints: [] }], { ifEmpty: true }),
+          .outline.addIdeas(a!.id as AreaId, [{ title: "Three", kind: "fact", keyPoints: [] }], { ifEmpty: true }),
       ).toBeNull();
       expect((await record.space(id).state()).areas[0]!.ideas).toHaveLength(2);
     },
@@ -634,7 +638,7 @@ describe("addIdeas and createSpace in the record", () => {
       const record = await openRecord(port);
       const id = await record.createSpace({ title: "S", areas: [{ title: "A" }, { title: "B" }] });
       const [a, b] = (await record.space(id).state()).areas;
-      await record.space(id).addIdeas(b!.id as AreaId, [
+      await record.space(id).outline.addIdeas(b!.id as AreaId, [
         { title: "Old", kind: "procedure", afterThis: "Do it.", keyPoints: ["x", "y"] },
         { title: "Other", kind: "fact", keyPoints: ["x", "y"] },
       ]);
@@ -644,7 +648,7 @@ describe("addIdeas and createSpace in the record", () => {
       port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
       const made = await record
         .space(id)
-        .addIdeas(a!.id as AreaId, [{ title: "New", kind: "concept", keyPoints: ["1", "2"] }], {
+        .outline.addIdeas(a!.id as AreaId, [{ title: "New", kind: "concept", keyPoints: ["1", "2"] }], {
           ifEmpty: true,
           backlinks: [
             { from: "Old", to: "New" },
@@ -661,10 +665,12 @@ describe("addIdeas and createSpace in the record", () => {
       // Not written at all when the area was not empty: no backlink either.
       appends = 0;
       expect(
-        await record.space(id).addIdeas(a!.id as AreaId, [{ title: "Again", kind: "fact", keyPoints: ["1", "2"] }], {
-          ifEmpty: true,
-          backlinks: [{ from: "Other", to: "Again" }],
-        }),
+        await record
+          .space(id)
+          .outline.addIdeas(a!.id as AreaId, [{ title: "Again", kind: "fact", keyPoints: ["1", "2"] }], {
+            ifEmpty: true,
+            backlinks: [{ from: "Other", to: "Again" }],
+          }),
       ).toBeNull();
       expect(appends).toBe(0);
       expect((await record.space(id).state()).areas[1]!.ideas.find((i) => i.title === "Other")!.buildsOn).toEqual([]);
@@ -684,7 +690,7 @@ describe("areas of a Space, written in one change", () => {
       port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
       const ids = await record
         .space(id)
-        .addAreas([{ title: "One", by: "model" }, { title: "Two", afterThis: "Say it." }, { title: "Three" }], {
+        .outline.addAreas([{ title: "One", by: "model" }, { title: "Two", afterThis: "Say it." }, { title: "Three" }], {
           ifEmpty: true,
         });
       expect(appends).toBe(1);
@@ -695,9 +701,9 @@ describe("areas of a Space, written in one change", () => {
         ["Three", "", "learner"],
       ]);
       appends = 0;
-      expect(await record.space(id).addAreas([{ title: "Late" }], { ifEmpty: true })).toBeNull();
+      expect(await record.space(id).outline.addAreas([{ title: "Late" }], { ifEmpty: true })).toBeNull();
       expect(appends).toBe(0);
-      await record.space(id).addAreas([{ title: "Four" }]);
+      await record.space(id).outline.addAreas([{ title: "Four" }]);
       expect((await record.space(id).state()).areas.map((a) => a.title)).toEqual(["One", "Two", "Three", "Four"]);
     },
   );
@@ -781,7 +787,7 @@ describe("an idea's name is its own in its Space: what builds on what is said by
       const [water, wind] = (await w.record.space(id).state()).areas;
       const [pump] = (await w.record
         .space(id)
-        .addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
+        .outline.addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
       await w.work.openArea(id, wind!.id as AreaId);
       // The redraft was asked to replace it, naming the idea the Space has.
       expect(w.port.models.requests.find((r) => r.task === "area.redraft")!.messages[0]!.content).toContain(
@@ -812,7 +818,7 @@ describe("an idea's name is its own in its Space: what builds on what is said by
       while (w.port.models.requests.length === 0) await w.settle();
       await w.record
         .space(id)
-        .addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
+        .outline.addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
       go();
       await opening;
       expect(w.work.state().opening[wind!.id]).toMatchObject({
@@ -991,7 +997,7 @@ describe("a Space that goes, or an area removed, while its ideas are drafted", (
       (work) => {
         if (!removed && id && (work.state().opening[area]?.ideas.length ?? 0) > 0) {
           removed = true;
-          void w2.record.space(id as never).remove(area as never);
+          void w2.record.space(id as never).outline.remove(area as never);
         }
       },
     );
@@ -1110,7 +1116,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     await w.work.ensureOverview(made!.id); // already written (or being): nothing more is asked
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
     const space = w.record.space(made!.id);
-    expect(await space.overview()).toBe(WORDS);
+    expect(await space.teaching.overview()).toBe(WORDS);
     expect((await space.state()).overview).toMatchObject({ by: { provider: "claude-code", model: "sonnet" } });
     await w.work.ensureOverview(made!.id);
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
@@ -1137,10 +1143,10 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       const made = await work.startNewSpace();
       // The Space is there and the page may open; the big picture is being written, not yet in the record.
       expect(made).not.toBeNull();
-      expect(await w.record.space(made!.id).overview()).toBeNull();
+      expect(await w.record.space(made!.id).teaching.overview()).toBeNull();
       for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
       expect(w.port.models.requests.map((r) => r.task)).toEqual(["space.create", "space.overview"]);
-      expect(await w.record.space(made!.id).overview()).toBe(WORDS);
+      expect(await w.record.space(made!.id).teaching.overview()).toBe(WORDS);
       // The feed counts it as the learner's: what they started by making the Space.
       expect(models.work.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({
         asked: true,
@@ -1171,7 +1177,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       expect(made).toMatchObject({ here: true });
       expect(work.state().notice).not.toBeNull();
       for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
-      expect(await w.record.space(made!.id).overview()).toBe(WORDS);
+      expect(await w.record.space(made!.id).teaching.overview()).toBe(WORDS);
     },
   );
 
@@ -1190,10 +1196,10 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const log = (await w.record.space(id).state()).overview;
     expect(log).not.toBeNull();
     // Both windows asked the model, but only the first to reach the record wrote.
-    expect(await w.record.space(id).overview()).toBe(WORDS);
+    expect(await w.record.space(id).teaching.overview()).toBe(WORDS);
     const again = await w.record
       .space(id)
-      .setOverview("other", { provider: "claude-code", model: "x" }, { ifMissing: true });
+      .teaching.setOverview("other", { provider: "claude-code", model: "x" }, { ifMissing: true });
     expect(again).toBeNull();
   });
 
@@ -1201,7 +1207,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const w = await world(() => ["too short"]);
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
     await w.work.ensureOverview(id);
-    expect(await w.record.space(id).overview()).toBeNull();
+    expect(await w.record.space(id).teaching.overview()).toBeNull();
     expect(w.work.state().notice).toBeNull();
   });
 
@@ -1256,7 +1262,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       release();
       await opened;
       expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
-      expect(await w.record.space(id).overview()).toBe(WORDS);
+      expect(await w.record.space(id).teaching.overview()).toBe(WORDS);
     },
   );
 
@@ -1277,7 +1283,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     await work.ensureOverview(id);
     await opened;
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
-    expect(await w.record.space(id).overview()).toBe(WORDS);
+    expect(await w.record.space(id).teaching.overview()).toBe(WORDS);
   });
 
   it("is asked for after the areas of a Space that had none are written", async () => {
@@ -1285,7 +1291,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const id = await w.record.createSpace({ title: "Photosynthesis" });
     await w.work.draftAreas(id);
     await w.settle();
-    expect(await w.record.space(id).overview()).toBe(WORDS);
+    expect(await w.record.space(id).teaching.overview()).toBe(WORDS);
   });
 });
 

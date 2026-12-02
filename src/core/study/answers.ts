@@ -116,7 +116,7 @@ export function claim(
 }
 
 export async function answer(
-  space: Pick<SpaceHandle, "recordAttempt">,
+  space: Pick<SpaceHandle, "evidence">,
   state: SpaceState,
   rules: Rules,
   now: number,
@@ -126,7 +126,7 @@ export async function answer(
   options: AnswerOptions,
 ): Promise<Answered> {
   const { counts, why } = claim(state, rules, now, idea, question, options);
-  const attempt = await space.recordAttempt({
+  const attempt = await space.evidence.recordAttempt({
     idea,
     keyPoints: question.keyPoints,
     question: question.id,

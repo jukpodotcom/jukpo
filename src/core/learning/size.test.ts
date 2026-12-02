@@ -15,7 +15,7 @@ async function world() {
   const record = await openRecord(port);
   const id = await record.createSpace({ title: "S" });
   const space = record.space(id);
-  const [area] = (await space.addAreas([{ title: "A" }]))!;
+  const [area] = (await space.outline.addAreas([{ title: "A" }]))!;
   return { port, record, space, area: area!, state: () => space.state() };
 }
 type W = Awaited<ReturnType<typeof world>>;
@@ -24,7 +24,7 @@ let counter = 0;
 /** A fresh question each time: a tap seen within 21 days is practice. */
 const nextQuestion = () => `q_00000000${String(++counter).padStart(4, "0")}` as never;
 const answer = (w: W, idea: IdeaId, kp: KeyPointId, mark: Mark, text = "some words here") =>
-  w.space.recordAttempt({
+  w.space.evidence.recordAttempt({
     idea,
     keyPoints: [kp],
     question: nextQuestion(),
@@ -43,21 +43,21 @@ const answer = (w: W, idea: IdeaId, kp: KeyPointId, mark: Mark, text = "some wor
   });
 
 async function idea(w: W, points: number, title = "I") {
-  const i = await w.space.addIdea(w.area, { title, kind: "concept" });
+  const i = await w.space.outline.addIdea(w.area, { title, kind: "concept" });
   const kps: KeyPointId[] = [];
-  for (let n = 0; n < points; n++) kps.push(await w.space.addKeyPoint(i, `P${n}`));
+  for (let n = 0; n < points; n++) kps.push(await w.space.outline.addKeyPoint(i, `P${n}`));
   return { i, kps };
 }
 
 /** The idea's lesson, read: its key points start their clocks, so a later answer can count as cold. */
 async function read(w: W, i: IdeaId, kps: KeyPointId[]) {
-  const file = await w.space.setLesson(i, {
+  const file = await w.space.teaching.setLesson(i, {
     opener: { kind: "hook", text: "h" },
     cards: [{ text: "c", keyPoints: kps }],
     by: { provider: "claude-code", model: "y" },
   });
-  const lesson = (await w.space.lesson(i))!;
-  await w.space.set(i, { opened: true, progress: { lesson: file, card: lesson.cards[0]!.card } });
+  const lesson = (await w.space.teaching.lesson(i))!;
+  await w.space.outline.set(i, { opened: true, progress: { lesson: file, card: lesson.cards[0]!.card } });
 }
 
 describe("when an idea is offered a split", () => {
@@ -65,7 +65,7 @@ describe("when an idea is offered a split", () => {
     const w = await world();
     const four = await idea(w, 4, "four");
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
-    await w.space.addKeyPoint(four.i, "fifth");
+    await w.space.outline.addKeyPoint(four.i, "fifth");
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([{ kind: "splitIdea", idea: four.i, why: "points" }]);
   });
 
@@ -185,7 +185,7 @@ describe("what the learner's own too big and too small come to", () => {
       expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
         offer: { kind: "mergeIdea", idea: third.i, into: second.i },
       });
-      await w.space.setBuildsOn(third.i, only.i);
+      await w.space.outline.setBuildsOn(third.i, only.i);
       expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
         offer: { kind: "mergeIdea", idea: third.i, into: only.i },
       });
@@ -218,8 +218,8 @@ describe("what the learner's own too big and too small come to", () => {
 describe("a split of an area or a Space is never offered for its size", () => {
   it("40 ideas in an area and 40 areas in a Space offer nothing", async () => {
     const w = await world();
-    for (let n = 0; n < 40; n++) await w.space.addIdea(w.area, { title: `i${n}`, kind: "fact" });
-    await w.space.addAreas(Array.from({ length: 40 }, (_, n) => ({ title: `a${n}` })));
+    for (let n = 0; n < 40; n++) await w.space.outline.addIdea(w.area, { title: `i${n}`, kind: "fact" });
+    await w.space.outline.addAreas(Array.from({ length: 40 }, (_, n) => ({ title: `a${n}` })));
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
   });
 

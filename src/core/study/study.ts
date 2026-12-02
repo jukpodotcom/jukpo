@@ -575,7 +575,7 @@ export function createStudy(deps: StudyDeps): Study {
     saveTake: (text) =>
       intent(async (c) => {
         if (c.s.step.kind === "opener" && !c.s.step.whole) return;
-        if (text.trim() !== "") await requireSpace().set(c.s.idea, { take: text.trim() });
+        if (text.trim() !== "") await requireSpace().outline.set(c.s.idea, { take: text.trim() });
         // Another idea opened while the take was written: the take is kept, and that idea's page is not moved on.
         if (!live(c.g)) return;
         publish(c.g, { take: text.trim() || c.s.take });

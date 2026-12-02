@@ -67,7 +67,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
       const record = await openRecord(port);
       const sid = await record.createSpace({ title: "Stoicism", kind: "knowledge", areas: [{ title: "Core ideas" }] });
       const space = record.space(sid);
-      await space.set(sid, {
+      await space.outline.set(sid, {
         contexts: [
           "a commute",
           "a workplace dispute",
@@ -78,7 +78,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
         ],
       });
       const area = (await space.state()).areas[0]!.id as never;
-      const idea = await space.addIdea(area, {
+      const idea = await space.outline.addIdea(area, {
         title: "The dichotomy of control",
         kind: "concept",
         afterThis: "Explain what is and is not up to you, and apply it.",
@@ -88,7 +88,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
         "Everything else, including outcomes and other people, is not up to us",
         "Peace comes from directing effort only at what is up to us",
       ])
-        await space.addKeyPoint(idea, text);
+        await space.outline.addKeyPoint(idea, text);
       const lessons = createLessons({
         modelWork: models.work,
         teaching,
@@ -102,7 +102,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
       const state = (await space.state()).areas[0]!.ideas[0]!;
       console.log(`LIVE teaching total ${Date.now() - started} ms; state ${JSON.stringify(lessons.lessonState(idea))}`);
       for (const l of log) console.log(`LIVE ${l}`);
-      const read = await space.lesson(idea);
+      const read = await space.teaching.lesson(idea);
       console.log(`LIVE opener: ${read?.opener.text}\nLIVE card 1: ${read?.cards[0]?.text}`);
       for (const k of state.keyPoints)
         console.log(

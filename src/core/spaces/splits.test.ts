@@ -47,18 +47,18 @@ const ideasOf = (s: SpaceState) => s.areas.flatMap((a) => a.ideas);
 async function seeded(w: World, n = 5, marks: ("gotIt" | "partly" | "notYet")[] = []) {
   const id = await w.record.createSpace({ title: "Chemistry", icon: "flask", colour: "teal" });
   const space = w.record.space(id);
-  const [area] = (await space.addAreas([{ title: "Bonds" }]))!;
-  const idea = await space.addIdea(area!, {
+  const [area] = (await space.outline.addAreas([{ title: "Bonds" }]))!;
+  const idea = await space.outline.addIdea(area!, {
     title: "Bonding",
     kind: "concept",
     afterThis: "Explain bonds.",
     by: "learner",
   });
   const kps: KeyPointId[] = [];
-  for (let i = 0; i < n; i++) kps.push(await space.addKeyPoint(idea, `Point ${i + 1}`));
-  await space.set(idea, { opened: true });
+  for (let i = 0; i < n; i++) kps.push(await space.outline.addKeyPoint(idea, `Point ${i + 1}`));
+  await space.outline.set(idea, { opened: true });
   for (const [i, mark] of marks.entries()) {
-    await space.recordAttempt({
+    await space.evidence.recordAttempt({
       idea,
       keyPoints: [kps[i]!],
       question: "q_000000000001",
@@ -174,9 +174,9 @@ describe("a merge", () => {
     async () => {
       const w = await world();
       const s = await seeded(w, 1);
-      const other = await s.space.addIdea(s.area, { title: "Neighbour", kind: "concept" });
-      const k = await s.space.addKeyPoint(other, "Neighbour point");
-      await s.space.set(other, { opened: true });
+      const other = await s.space.outline.addIdea(s.area, { title: "Neighbour", kind: "concept" });
+      const k = await s.space.outline.addKeyPoint(other, "Neighbour point");
+      await s.space.outline.set(other, { opened: true });
       void k;
       await w.splits.propose(s.id, { kind: "mergeIdea", idea: s.idea, into: other });
       const p = w.splits.state().proposal!;
@@ -198,11 +198,11 @@ describe("a merge into an idea that shows another lesson", () => {
     async () => {
       const w = await world();
       const s = await seeded(w, 1);
-      const other = await s.space.addIdea(s.area, { title: "Neighbour", kind: "concept" });
-      const k = await s.space.addKeyPoint(other, "Neighbour point");
+      const other = await s.space.outline.addIdea(s.area, { title: "Neighbour", kind: "concept" });
+      const k = await s.space.outline.addKeyPoint(other, "Neighbour point");
       const by = { provider: "claude-code", model: "m" } as const;
       const teach = (idea: IdeaId, kp: KeyPointId) =>
-        s.space.setTeaching(idea, {
+        s.space.teaching.setTeaching(idea, {
           lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by },
           criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [] }],
           checklist: [],
@@ -235,9 +235,9 @@ describe("an area split", () => {
       const w = await world(() => reply);
       const id = await w.record.createSpace({ title: "S" });
       const space = w.record.space(id);
-      const [area] = (await space.addAreas([{ title: "Mine", afterThis: "Mine words" }]))!;
+      const [area] = (await space.outline.addAreas([{ title: "Mine", afterThis: "Mine words" }]))!;
       const ideas: IdeaId[] = [];
-      for (let i = 1; i <= 7; i++) ideas.push(await space.addIdea(area!, { title: `Idea ${i}`, kind: "fact" }));
+      for (let i = 1; i <= 7; i++) ideas.push(await space.outline.addIdea(area!, { title: `Idea ${i}`, kind: "fact" }));
       await w.splits.propose(id, { kind: "splitArea", area: area! });
       expect(w.splits.state().proposal!.parts.map((p) => p.title)).toEqual(["Mine", "Y"]);
       await w.splits.accept();
@@ -265,18 +265,26 @@ describe("a Space split", () => {
       const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
       const other = await w.record.createSpace({ title: "Elsewhere" });
       const space = w.record.space(id);
-      const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }, { title: "a4" }]))!;
-      const first = await space.addIdea(areas[0]!, { title: "First", kind: "fact" });
-      const last = await space.addIdea(areas[3]!, { title: "Last", kind: "fact" });
+      const areas = (await space.outline.addAreas([
+        { title: "a1" },
+        { title: "a2" },
+        { title: "a3" },
+        { title: "a4" },
+      ]))!;
+      const first = await space.outline.addIdea(areas[0]!, { title: "First", kind: "fact" });
+      const last = await space.outline.addIdea(areas[3]!, { title: "Last", kind: "fact" });
       const otherIdea = await w.record
         .space(other)
-        .addIdea((await w.record.space(other).addAreas([{ title: "o" }]))![0]!, { title: "Far", kind: "fact" });
+        .outline.addIdea((await w.record.space(other).outline.addAreas([{ title: "o" }]))![0]!, {
+          title: "Far",
+          kind: "fact",
+        });
       const bridge = await w.record.addBridge([first, otherIdea], "Linked.");
       // Notes: the notebook and an idea's note.
-      const book = await space.startNote("space");
-      await space.writeNote("space", `${book.text}Mine about everything.\n`, book);
-      const note = await space.startNote({ idea: last });
-      await space.writeNote({ idea: last }, `${note.text}About the last.\n`, note);
+      const book = await space.notes.start("space");
+      await space.notes.write("space", `${book.text}Mine about everything.\n`, book);
+      const note = await space.notes.start({ idea: last });
+      await space.notes.write({ idea: last }, `${note.text}About the last.\n`, note);
 
       await w.splits.propose(id, { kind: "splitSpace", space: id });
       await w.splits.accept({ folder: true });
@@ -290,13 +298,13 @@ describe("a Space split", () => {
       expect([r.title, r.colour, r.icon]).toEqual(["Right", "teal", "flask"]);
       expect(ideasOf(l).map((i) => i.id)).toEqual([first]);
       expect(ideasOf(r).map((i) => i.id)).toEqual([last]);
-      const nb = await w.record.space(right).readNote("space");
+      const nb = await w.record.space(right).notes.read("space");
       // The fake clock's day.
       expect(nb.text).toContain("Copied from the Big notebook when it was split on 1972-09-27.");
       expect(nb.text).toContain("Mine about everything.");
-      expect((await w.record.space(right).readNote({ idea: last })).text).toContain("About the last.");
+      expect((await w.record.space(right).notes.read({ idea: last })).text).toContain("About the last.");
       // The old Space's notes are still there.
-      expect((await space.readNote({ idea: last })).text).toContain("About the last.");
+      expect((await space.notes.read({ idea: last })).text).toContain("About the last.");
       expect((await (await w.record.read()).bridges()).map((b) => [b.id, b.ends])).toEqual([
         [bridge, [first, otherIdea]],
       ]);
@@ -315,13 +323,13 @@ describe("a Space split", () => {
       const w = await world(() => reply);
       const id = await w.record.createSpace({ title: "Big" });
       const space = w.record.space(id);
-      const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }]))!;
+      const areas = (await space.outline.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }]))!;
       const made: IdeaId[] = [];
       for (const a of areas) {
-        const idea = await space.addIdea(a, { title: `I of ${a}`, kind: "fact" });
-        const k = await space.addKeyPoint(idea, "K");
-        await space.set(idea, { opened: true });
-        await space.recordAttempt({
+        const idea = await space.outline.addIdea(a, { title: `I of ${a}`, kind: "fact" });
+        const k = await space.outline.addKeyPoint(idea, "K");
+        await space.outline.set(idea, { opened: true });
+        await space.evidence.recordAttempt({
           idea,
           keyPoints: [k],
           question: "q_000000000001",
@@ -387,7 +395,7 @@ describe("the notes of a Space split", () => {
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big" });
     const space = w.record.space(id);
-    const areas = (await space.addAreas([
+    const areas = (await space.outline.addAreas([
       { title: "a1" },
       { title: "a2" },
       { title: "a3" },
@@ -395,17 +403,17 @@ describe("the notes of a Space split", () => {
       { title: "gone" },
     ]))!;
     const note = async (idea: IdeaId, text: string) => {
-      const n = await space.startNote({ idea });
-      await space.writeNote({ idea }, `${n.text}${text}\n`, n);
+      const n = await space.notes.start({ idea });
+      await space.notes.write({ idea }, `${n.text}${text}\n`, n);
     };
-    const book = await space.startNote("space");
-    await space.writeNote("space", `${book.text}notebook words\n`, book);
-    const orphan = await space.addIdea(areas[4]!, { title: "Orphan", kind: "fact" });
+    const book = await space.notes.start("space");
+    await space.notes.write("space", `${book.text}notebook words\n`, book);
+    const orphan = await space.outline.addIdea(areas[4]!, { title: "Orphan", kind: "fact" });
     await note(orphan, "orphan note");
-    await space.remove(areas[4]!); // the orphan is now Unsorted, and goes to the first new Space
-    const removed = await space.addIdea(areas[0]!, { title: "Removed", kind: "fact" });
+    await space.outline.remove(areas[4]!); // the orphan is now Unsorted, and goes to the first new Space
+    const removed = await space.outline.addIdea(areas[0]!, { title: "Removed", kind: "fact" });
     await note(removed, "removed note");
-    await space.remove(removed);
+    await space.outline.remove(removed);
     return { w, id, space, areas, orphan, removed };
   }
 
@@ -418,10 +426,10 @@ describe("the notes of a Space split", () => {
       .map((e) => e.id)
       .sort();
     expect(live).toHaveLength(2);
-    expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
-    const first = await w.record.space(live[0]!).removedNotes();
+    expect((await w.record.space(live[0]!).notes.read({ idea: orphan })).text).toContain("orphan note");
+    const first = await w.record.space(live[0]!).notes.removed();
     expect(first.map((r) => r.idea)).toEqual([removed]);
-    expect((await w.record.space(live[0]!).readNote({ idea: removed })).text).toContain("removed note");
+    expect((await w.record.space(live[0]!).notes.read({ idea: removed })).text).toContain("removed note");
   });
 
   it("a copy that could not be made at the time is made when the Space is next read", async () => {
@@ -441,8 +449,8 @@ describe("the notes of a Space split", () => {
       .filter((e) => e.status === "live")
       .map((e) => e.id)
       .sort();
-    expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
-    expect((await w.record.space(live[0]!).readNote("space")).text).toContain("Copied from the Big notebook");
+    expect((await w.record.space(live[0]!).notes.read({ idea: orphan })).text).toContain("orphan note");
+    expect((await w.record.space(live[0]!).notes.read("space")).text).toContain("Copied from the Big notebook");
   });
 
   it(
@@ -452,9 +460,9 @@ describe("the notes of a Space split", () => {
       const { w, id, space, areas } = await split();
       const ideas: IdeaId[] = [];
       for (const area of [areas[0]!, areas[2]!]) {
-        const idea = await space.addIdea(area, { title: `In ${area}`, kind: "fact" });
-        const n = await space.startNote({ idea });
-        await space.writeNote({ idea }, `${n.text}its note\n`, n);
+        const idea = await space.outline.addIdea(area, { title: `In ${area}`, kind: "fact" });
+        const n = await space.notes.start({ idea });
+        await space.notes.write({ idea }, `${n.text}its note\n`, n);
         ideas.push(idea);
       }
       const files = w.port.record;
@@ -475,7 +483,7 @@ describe("the notes of a Space split", () => {
         .filter((i) => ideas.includes(i));
       expect(theirs).toHaveLength(1);
       await w.record.archiveSpace(other);
-      expect((await w.record.space(first).removedNotes()).map((r) => r.idea)).not.toContain(theirs[0]);
+      expect((await w.record.space(first).notes.removed()).map((r) => r.idea)).not.toContain(theirs[0]);
     },
   );
 });
@@ -514,7 +522,7 @@ describe("what is added to a split that was written", () => {
     });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
-    await w.record.space(id).addAreas([{ title: "a1" }, { title: "a2" }]);
+    await w.record.space(id).outline.addAreas([{ title: "a1" }, { title: "a2" }]);
     await w.splits.propose(id, { kind: "splitSpace", space: id });
     failingAfterSplit(w, '"colour"');
     await w.splits.accept();

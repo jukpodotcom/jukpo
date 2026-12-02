@@ -74,7 +74,11 @@ async function world(script: (request: CompleteRequest) => readonly string[] | E
   });
   const id = await record.createSpace({ title: "Photosynthesis" });
   const space = record.space(id);
-  const light = await space.addArea({ title: "Light reactions", afterThis: "Explain light capture.", by: "model" });
+  const light = await space.outline.addArea({
+    title: "Light reactions",
+    afterThis: "Explain light capture.",
+    by: "model",
+  });
   return { record, work, id, space, light, unreadable: () => void (unreadable = true) };
 }
 

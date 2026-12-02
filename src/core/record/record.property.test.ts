@@ -220,38 +220,43 @@ async function run(sim: Simulation, op: Op, step: number) {
 
     switch (kind) {
       case 10:
-        await space.addArea({ title: text, at: placement(state.areas) as never });
+        await space.outline.addArea({ title: text, at: placement(state.areas) as never });
         break;
       case 11:
         if (area)
-          await space.addIdea(area, {
+          await space.outline.addIdea(area, {
             title: text,
             kind: "concept",
             at: placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never,
           });
         break;
       case 12:
-        if (idea) await space.addKeyPoint(idea.id, text, { at: placement(idea.keyPoints) as never });
+        if (idea) await space.outline.addKeyPoint(idea.id, text, { at: placement(idea.keyPoints) as never });
         break;
       case 13:
-        if (idea) await space.set(idea.id, { title: text });
+        if (idea) await space.outline.set(idea.id, { title: text });
         break;
       case 14:
         if (idea && area)
-          await space.moveIdea(idea.id, area, placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never);
+          await space.outline.moveIdea(
+            idea.id,
+            area,
+            placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never,
+          );
         break;
       case 15:
-        if (keyPoint && idea) await space.moveKeyPoint(keyPoint.id, idea.id, placement(idea.keyPoints) as never);
+        if (keyPoint && idea)
+          await space.outline.moveKeyPoint(keyPoint.id, idea.id, placement(idea.keyPoints) as never);
         break;
       case 16:
-        if (idea) await space.remove(idea.id);
+        if (idea) await space.outline.remove(idea.id);
         break;
       case 17:
-        if (area && op.a % 3 === 0) await space.remove(area);
+        if (area && op.a % 3 === 0) await space.outline.remove(area);
         break;
       case 18:
         if (idea && idea.keyPoints.length > 0)
-          await space.splitIdea(idea.id, [
+          await space.outline.splitIdea(idea.id, [
             { title: `${text}a`, keyPoints: idea.keyPoints.slice(0, 1).map((k) => k.id) },
             { title: `${text}b`, keyPoints: idea.keyPoints.slice(1).map((k) => k.id) },
           ]);
@@ -260,45 +265,46 @@ async function run(sim: Simulation, op: Op, step: number) {
         if (ideas.length >= 2) {
           const into = pick(ideas, op.c)!;
           const from = ideas.find((i) => i.id !== into.id)!;
-          await space.mergeIdeas([from.id], into.id);
+          await space.outline.mergeIdeas([from.id], into.id);
         }
         break;
       case 20: {
         const a1 = area && state.areas.find((a) => a.id === area);
         if (a1 && a1.ideas.length > 0)
-          await space.splitArea(a1.id as AreaId, [
+          await space.outline.splitArea(a1.id as AreaId, [
             { title: `${text}a`, ideas: a1.ideas.slice(0, 1).map((i) => i.id) },
             { title: `${text}b`, ideas: a1.ideas.slice(1).map((i) => i.id) },
           ]);
         break;
       }
       case 21:
-        if (areas.length >= 2) await space.mergeAreas([areas[op.b % areas.length]!], areas[op.c % areas.length]!);
+        if (areas.length >= 2)
+          await space.outline.mergeAreas([areas[op.b % areas.length]!], areas[op.c % areas.length]!);
         break;
       case 22:
-        if (keyPoint) await space.addMustHave(keyPoint.id, text);
+        if (keyPoint) await space.outline.addMustHave(keyPoint.id, text);
         break;
       case 23:
-        if (keyPoint) await space.addWrong(keyPoint.id, { text, why: "because" });
+        if (keyPoint) await space.outline.addWrong(keyPoint.id, { text, why: "because" });
         break;
       case 24:
         if (idea) {
-          const item = await space.addChecklistItem(idea.id, text);
-          if (op.a % 2) await space.set(item, { ticked: true });
+          const item = await space.outline.addChecklistItem(idea.id, text);
+          if (op.a % 2) await space.outline.set(item, { ticked: true });
         }
         break;
       case 25:
-        if (idea && ideas.length > 1) await space.setBuildsOn(idea.id, pick(ideas, op.c)!.id, op.a % 4 !== 0);
+        if (idea && ideas.length > 1) await space.outline.setBuildsOn(idea.id, pick(ideas, op.c)!.id, op.a % 4 !== 0);
         break;
       case 26:
-        await space.set(space.id, { title: text });
+        await space.outline.set(space.id, { title: text });
         break;
       case 27:
-        if (keyPoint) await space.remove(keyPoint.id);
+        if (keyPoint) await space.outline.remove(keyPoint.id);
         break;
       case 28:
         if (keyPoint && idea)
-          await space.recordAttempt({
+          await space.evidence.recordAttempt({
             idea: idea.id,
             keyPoints: [keyPoint.id],
             question: tid("q", op.a),
@@ -312,7 +318,7 @@ async function run(sim: Simulation, op: Op, step: number) {
         break;
       case 29:
         if (idea)
-          await space.setLesson(idea.id, {
+          await space.teaching.setLesson(idea.id, {
             opener: { kind: "hook", text },
             cards: keyPoint ? [{ text, keyPoints: [keyPoint.id] }] : [],
             by: model,
@@ -320,7 +326,7 @@ async function run(sim: Simulation, op: Op, step: number) {
         break;
       case 30:
         if (keyPoint)
-          await space.addQuestion(
+          await space.teaching.addQuestion(
             {
               form: "typed",
               type: "recall",
@@ -335,37 +341,37 @@ async function run(sim: Simulation, op: Op, step: number) {
       case 31:
         if (keyPoint) {
           const attempt = pick(keyPoint.evidence, op.a);
-          if (attempt) await space.report({ what: "error", idea: attempt.idea, attempt: attempt.id });
+          if (attempt) await space.evidence.report({ what: "error", idea: attempt.idea, attempt: attempt.id });
         }
         break;
       case 32:
-        if (idea) await space.set(idea.id, { opened: true, mastered: op.a % 2 === 0, take: text });
+        if (idea) await space.outline.set(idea.id, { opened: true, mastered: op.a % 2 === 0, take: text });
         break;
       case 33:
-        if (area) await space.set(area, { title: text });
+        if (area) await space.outline.set(area, { title: text });
         break;
       case 34:
-        if (keyPoint) await space.set(keyPoint.id, { text: text });
+        if (keyPoint) await space.outline.set(keyPoint.id, { text: text });
         break;
       case 35:
         if (idea) {
-          const note = await space.readNote({ idea: idea.id });
-          await space.writeNote({ idea: idea.id }, `${note.text}${text}\n`, note);
+          const note = await space.notes.read({ idea: idea.id });
+          await space.notes.write({ idea: idea.id }, `${note.text}${text}\n`, note);
         }
         break;
       case 36:
         if (keyPoint) {
           const must = keyPoint.mustHaves[0];
-          if (must) await space.set(must.id, { text: text });
+          if (must) await space.outline.set(must.id, { text: text });
           const wrong = keyPoint.wrongs[0];
-          if (wrong) await space.remove(wrong.id);
+          if (wrong) await space.outline.remove(wrong.id);
         }
         break;
       case 37:
-        if (idea) await space.set(idea.id, { size: op.a % 2 ? "tooBig" : "tooSmall" });
+        if (idea) await space.outline.set(idea.id, { size: op.a % 2 ? "tooBig" : "tooSmall" });
         break;
       default:
-        if (area) await space.moveArea(area, placement(state.areas) as never);
+        if (area) await space.outline.moveArea(area, placement(state.areas) as never);
     }
   } catch (e) {
     if (!(e instanceof RecordError && e.code === "read-only")) throw e;
@@ -517,8 +523,8 @@ describe("properties of the record under random edits and delivery", () => {
         const sim = new Simulation(devices, seed);
         const first = await sim.devices[0]!.open();
         const sid = await first.createSpace({ title: "S" });
-        const area = await first.space(sid).addArea({ title: "A" });
-        await first.space(sid).addIdea(area, { title: "I", kind: "fact" });
+        const area = await first.space(sid).outline.addArea({ title: "A" });
+        await first.space(sid).outline.addIdea(area, { title: "I", kind: "fact" });
         sim.syncAll();
 
         for (const [step, op] of ops.entries()) {
@@ -576,10 +582,10 @@ describe("properties of the record under random edits and delivery", () => {
           if (state.status !== "live" || state.readOnly) continue;
           const space = record.space(id);
           for (const area of state.areas) {
-            if (area.id !== "unsorted") await space.set(area.id, { title: "edited" });
+            if (area.id !== "unsorted") await space.outline.set(area.id, { title: "edited" });
             for (const idea of area.ideas) {
-              await space.set(idea.id, { title: "edited" });
-              for (const kp of idea.keyPoints) await space.set(kp.id, { text: "edited" });
+              await space.outline.set(idea.id, { title: "edited" });
+              for (const kp of idea.keyPoints) await space.outline.set(kp.id, { text: "edited" });
             }
           }
           const after = await space.state();
@@ -620,7 +626,7 @@ describe("properties of the record under random edits and delivery", () => {
         const sim = new Simulation(2, seed);
         const first = await sim.devices[0]!.open();
         const sid = await first.createSpace({ title: "S" });
-        await first.space(sid).addArea({ title: "A" });
+        await first.space(sid).outline.addArea({ title: "A" });
         sim.syncAll();
         for (const [step, op] of ops.entries()) {
           sim.advance(1000);
@@ -666,10 +672,10 @@ describe("properties of the record under random edits and delivery", () => {
     const [a, b] = sim.devices as [SimDevice, SimDevice];
     const ra = await a.open();
     const old = ra.space(sid);
-    const one = await old.addArea({ title: "One" });
-    const two = await old.addArea({ title: "Two" });
-    const ideaOne = await old.addIdea(one, { title: "in one", kind: "fact" });
-    const ideaTwo = await old.addIdea(two, { title: "in two", kind: "fact" });
+    const one = await old.outline.addArea({ title: "One" });
+    const two = await old.outline.addArea({ title: "Two" });
+    const ideaOne = await old.outline.addIdea(one, { title: "in one", kind: "fact" });
+    const ideaTwo = await old.outline.addIdea(two, { title: "in two", kind: "fact" });
     sim.syncAll();
     const rb = await b.open();
     await rb.space(sid).state();
@@ -682,17 +688,17 @@ describe("properties of the record under random edits and delivery", () => {
     sim.advance(1000);
     const old1 = rb.space(sid);
     const at = plan.moveFirst ? "first" : "last";
-    if (plan.edit === 0) await old1.moveArea(two, at);
-    else if (plan.edit === 1) await old1.moveIdea(ideaTwo, one, at);
-    else await old1.moveIdea(ideaOne, two, at);
+    if (plan.edit === 0) await old1.outline.moveArea(two, at);
+    else if (plan.edit === 1) await old1.outline.moveIdea(ideaTwo, one, at);
+    else await old1.outline.moveIdea(ideaOne, two, at);
     // a writes to a part, into the area or idea it was given there.
     sim.advance(1000);
     const part = plan.into === 0 ? p : q;
     const area = plan.into === 0 ? one : two;
     const idea = plan.into === 0 ? ideaOne : ideaTwo;
-    if (plan.write === 0) await ra.space(part).addIdea(area, { title: "written after", kind: "fact" });
-    else if (plan.write === 1) await ra.space(part).addKeyPoint(idea, "written after");
-    else await ra.space(part).moveIdea(idea, area, "first");
+    if (plan.write === 0) await ra.space(part).outline.addIdea(area, { title: "written after", kind: "fact" });
+    else if (plan.write === 1) await ra.space(part).outline.addKeyPoint(idea, "written after");
+    else await ra.space(part).outline.moveIdea(idea, area, "first");
     sim.advance(1000);
     return [p, q] as const;
   }
@@ -709,7 +715,7 @@ describe("properties of the record under random edits and delivery", () => {
         const sim = new Simulation(2, seed);
         const first = await sim.devices[0]!.open();
         const sid = await first.createSpace({ title: "S" });
-        await first.space(sid).addArea({ title: "A" });
+        await first.space(sid).outline.addArea({ title: "A" });
         sim.syncAll();
         const parts = plan ? await presplit(sim, sid, plan) : null;
         for (const [step, op] of ops.entries()) {

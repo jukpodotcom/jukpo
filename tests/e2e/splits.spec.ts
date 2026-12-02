@@ -45,8 +45,8 @@ test(
           const handle = s.record.space(id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
           for (const text of ["Point two", "Point three", "Point four", "Point five"])
-            await handle.addKeyPoint(idea.id, text);
-          await handle.set(idea.id, { opened: true });
+            await handle.outline.addKeyPoint(idea.id, text);
+          await handle.outline.set(idea.id, { opened: true });
           await s.space(
             "Physics",
             Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`Area ${n + 1}`, [`Idea ${n + 1}`]])),

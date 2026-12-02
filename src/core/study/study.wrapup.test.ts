@@ -24,10 +24,10 @@ async function world(grading: () => Grading) {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "Ring", kind: "fact" });
-  const k1 = await space.addKeyPoint(idea, "Only nearby keys move");
-  const k2 = await space.addKeyPoint(idea, "Virtual nodes even the load");
+  const area = await space.outline.addArea({ title: "A" });
+  const idea = await space.outline.addIdea(area, { title: "Ring", kind: "fact" });
+  const k1 = await space.outline.addKeyPoint(idea, "Only nearby keys move");
+  const k2 = await space.outline.addKeyPoint(idea, "Virtual nodes even the load");
   const tap = (kp: KeyPointId, n: number, card?: number) => ({
     keyPoints: [kp],
     type: "recall" as const,
@@ -55,7 +55,7 @@ async function world(grading: () => Grading) {
     prompt: "Bank's own prompt",
     reference: "A good answer.",
   };
-  await space.setTeaching(idea, {
+  await space.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "hook", text: "Why it matters." },
       cards: [
@@ -104,7 +104,7 @@ async function world(grading: () => Grading) {
         sent.push({ attempt, guess: extra?.guess });
         const marks = grading();
         if (!marks) return false;
-        await space.addGrade(attempt, {
+        await space.evidence.addGrade(attempt, {
           by: { kind: "model", ...MODEL },
           summary: "Fair.",
           points: Object.fromEntries(

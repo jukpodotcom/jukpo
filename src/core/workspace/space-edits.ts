@@ -25,10 +25,10 @@ export function createSpaceEdits(state: WindowState, listing: Listing): SpaceEdi
       const text = title.trim();
       state.set({ editing: null });
       if (!text || state.snapshot().spaces.find((s) => s.id === id)?.title === text) return;
-      await listing.act((r) => r.space(id).set(id, { title: text }));
+      await listing.act((r) => r.space(id).outline.set(id, { title: text }));
     },
     async setStyle(id, style) {
-      await listing.act((r) => r.space(id).set(id, style));
+      await listing.act((r) => r.space(id).outline.set(id, style));
     },
     async setBridge(bridge, change) {
       await listing.act((r) => r.setBridge(bridge, change));

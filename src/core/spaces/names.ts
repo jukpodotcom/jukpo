@@ -64,8 +64,8 @@ export function createNames(
       const saved = await commit(
         () =>
           isId("a", id)
-            ? space.set(id, { title: had.learner }, { unique: true })
-            : space.set(id, { title: had.learner }, { unique: true }),
+            ? space.outline.set(id, { title: had.learner }, { unique: true })
+            : space.outline.set(id, { title: had.learner }, { unique: true }),
         deps.changed,
         {
           follow: () => (store.put("tidied", id, null), null),

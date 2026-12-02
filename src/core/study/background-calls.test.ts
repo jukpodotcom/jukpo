@@ -46,12 +46,12 @@ it(
     const add = async (title: string, ideas: string[]) => {
       const id = await record.createSpace({ title, kind: "knowledge", areas: [{ title: "One" }] });
       const space = record.space(id);
-      await space.set(id, { contexts: CONTEXTS });
+      await space.outline.set(id, { contexts: CONTEXTS });
       const area = (await space.state()).areas[0]!.id as never;
       const made: IdeaId[] = [];
       for (const t of ideas) {
-        const idea = await space.addIdea(area, { title: t, kind: "concept", afterThis: `Do ${t}.` });
-        for (const k of [1, 2, 3]) await space.addKeyPoint(idea, `${t} key point ${k}`);
+        const idea = await space.outline.addIdea(area, { title: t, kind: "concept", afterThis: `Do ${t}.` });
+        for (const k of [1, 2, 3]) await space.outline.addKeyPoint(idea, `${t} key point ${k}`);
         made.push(idea);
       }
       return { id, space, ideas: made };
@@ -59,7 +59,7 @@ it(
     const viewOf = async (space: SpaceHandle, idea: IdeaId) =>
       (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
     const answer = async (space: SpaceHandle, idea: IdeaId, question: { id: string; keyPoints: readonly string[] }) =>
-      space.recordAttempt({
+      space.evidence.recordAttempt({
         idea,
         keyPoints: [question.keyPoints[0]!] as never,
         question: question.id as never,
@@ -119,7 +119,7 @@ it(
     const [first, next] = [a.ideas[0]!, a.ideas[1]!];
     await enter(first);
     await settle();
-    await a.space.set(first, { opened: true });
+    await a.space.outline.set(first, { opened: true });
     for (const q of (await viewOf(a.space, first)).keyPoints.flatMap((k) => k.bank.filter((x) => x.card))) {
       await answer(a.space, first, q);
       work.recordChanged(a.id);

@@ -56,15 +56,15 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
       const record = await openRecord(port);
       const space = await record.createSpace({ title: "Hashing" });
       const handle = record.space(space);
-      const area = await handle.addArea({ title: "Rings" });
-      const idea = await handle.addIdea(area, { title: "Consistent hashing", kind: "concept" });
-      const k1 = await handle.addKeyPoint(idea, "Only nearby keys move");
-      const k2 = await handle.addKeyPoint(idea, "They move to the new node");
-      await handle.addMustHave(k1, "only the keys between the new node and the node before it");
-      await handle.addMustHave(k1, "no other key moves");
-      await handle.addMustHave(k2, "the moved keys go to the new node");
+      const area = await handle.outline.addArea({ title: "Rings" });
+      const idea = await handle.outline.addIdea(area, { title: "Consistent hashing", kind: "concept" });
+      const k1 = await handle.outline.addKeyPoint(idea, "Only nearby keys move");
+      const k2 = await handle.outline.addKeyPoint(idea, "They move to the new node");
+      await handle.outline.addMustHave(k1, "only the keys between the new node and the node before it");
+      await handle.outline.addMustHave(k1, "no other key moves");
+      await handle.outline.addMustHave(k2, "the moved keys go to the new node");
       const ref = { provider: "claude-code" as const, model: "haiku" };
-      const question = await handle.addQuestion(
+      const question = await handle.teaching.addQuestion(
         {
           form: "typed",
           keyPoints: [k1, k2],
@@ -86,7 +86,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
         ["Every key gets rehashed because the number of nodes changed, so all of them move.", "notYet", "notYet"],
       ];
       for (const [text] of answers)
-        await handle.recordAttempt({
+        await handle.evidence.recordAttempt({
           idea,
           keyPoints: [k1, k2],
           question,

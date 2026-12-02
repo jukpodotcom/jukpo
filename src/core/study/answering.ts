@@ -446,7 +446,7 @@ export function createAnswering(
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turnsOf(on.where).answer("marking", async (t) => {
         try {
-          await screen.land(on.idea, on.handle.addGrade(attempt, grade));
+          await screen.land(on.idea, on.handle.evidence.addGrade(attempt, grade));
           t.wrote();
           // A read that fails after the marks are written still moves on from what was written (as an answer's own read
           // does): the marks are in the record and this stage is claimed for good, so the learner must have a way on
@@ -497,7 +497,7 @@ export function createAnswering(
       screen.intent(async (c) => {
         const on = attempt ?? askOf()?.attempt;
         if (!on) return;
-        await screen.requireSpace().dispute(on, point);
+        await screen.requireSpace().evidence.dispute(on, point);
         screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
         // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
         void redraw(on, null).catch(() => undefined);

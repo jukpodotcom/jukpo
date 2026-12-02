@@ -99,12 +99,12 @@ async function world(options: Options = {}) {
   const lessons = make();
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);
-  await space.set(sid, { contexts: CONTEXTS });
+  await space.outline.set(sid, { contexts: CONTEXTS });
   const area = (await space.state()).areas[0]!.id as never;
   const idea = async (title: string, kind: IdeaKind = "concept", on?: string) => {
-    const id = await space.addIdea(area, { title, kind, afterThis: `Do ${title}.` });
-    for (const n of [1, 2, 3]) await space.addKeyPoint(id, `${title} key point ${n}`);
-    if (on) await space.setBuildsOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
+    const id = await space.outline.addIdea(area, { title, kind, afterThis: `Do ${title}.` });
+    for (const n of [1, 2, 3]) await space.outline.addKeyPoint(id, `${title} key point ${n}`);
+    if (on) await space.outline.setBuildsOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
     return id;
   };
   const view = async (id: string) => (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === id)!;
@@ -123,11 +123,11 @@ async function world(options: Options = {}) {
   const other = async (title: string) => {
     const id = await record.createSpace({ title, kind: "knowledge", areas: [{ title: "Only" }] });
     const handle = record.space(id);
-    await handle.set(id, { contexts: CONTEXTS });
+    await handle.outline.set(id, { contexts: CONTEXTS });
     const at = (await handle.state()).areas[0]!.id as never;
     const add = async (name: string) => {
-      const i = await handle.addIdea(at, { title: name, kind: "concept", afterThis: `Do ${name}.` });
-      for (const n of [1, 2, 3]) await handle.addKeyPoint(i, `${name} key point ${n}`);
+      const i = await handle.outline.addIdea(at, { title: name, kind: "concept", afterThis: `Do ${name}.` });
+      for (const n of [1, 2, 3]) await handle.outline.addKeyPoint(i, `${name} key point ${n}`);
       return i;
     };
     return { id, handle, add };
@@ -177,7 +177,7 @@ it("a report on the lesson does not rewrite it with Background work off", async 
   await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
   await w.lessons.ensure(w.sid, idea);
   const before = tasks(w.calls).filter((t) => t === LESSON_TASK).length;
-  await w.space.report({ what: "error", idea });
+  await w.space.evidence.report({ what: "error", idea });
   expect(w.lessons.answerReport(w.sid, idea, ON_LESSON)).toBe("rewrite");
   await w.lessons.idle();
   expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(before);
@@ -191,7 +191,7 @@ it("forgetting a Space ends its detached upkeep", async () => {
   // Practice on it about to run out: its upkeep asks for more, detached.
   const point = (await w.view(idea)).keyPoints[0]!;
   for (const q of point.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
-    await w.space.recordAttempt({
+    await w.space.evidence.recordAttempt({
       idea: idea as never,
       keyPoints: [point.id],
       question: q.id,
@@ -229,14 +229,14 @@ it(
             : undefined,
     });
     const idea = await w.idea("A");
-    await w.space.set(idea, { opened: true });
+    await w.space.outline.set(idea, { opened: true });
     await w.lessons.ensure(w.sid, idea);
     await w.lessons.idle();
     const gone = (await w.view(idea)).keyPoints[0]!.bank.find(
       (q) => q.type !== "transfer" && q.keyPoints.length === 1,
     )!;
-    await w.space.report({ what: "error", idea, question: gone.id, note: "two answers are right" });
-    await w.space.retireQuestion(gone.id, "reported");
+    await w.space.evidence.report({ what: "error", idea, question: gone.id, note: "two answers are right" });
+    await w.space.teaching.retireQuestion(gone.id, "reported");
     failed = true;
     expect(
       w.lessons.answerReport(w.sid, idea, {

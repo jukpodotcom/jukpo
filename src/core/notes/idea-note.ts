@@ -17,7 +17,7 @@ import type { IdeaId } from "../ids";
 
 /** Writes `# <title>` and the explanation as the idea's note if the idea has none; true if it did. */
 export async function startNoteFrom(
-  space: Pick<SpaceHandle, "readNote" | "writeNote">,
+  space: Pick<SpaceHandle, "notes">,
   idea: IdeaId,
   title: string,
   explanation: string,
@@ -25,11 +25,11 @@ export async function startNoteFrom(
   const words = explanation.trim();
   if (words === "") return false;
   try {
-    const read = await space.readNote({ idea });
+    const read = await space.notes.read({ idea });
     if (read.inherited || bodyOf(read.text) !== "") return false;
     // A note that is only its title line keeps that line; no file at all gets the idea's title.
     const heading = headingOf(read.text);
-    return await space.writeNote({ idea }, `# ${heading ?? title}\n\n${words}\n`, read);
+    return await space.notes.write({ idea }, `# ${heading ?? title}\n\n${words}\n`, read);
   } catch {
     // A note is a convenience here: the answer is already written.
     return false;

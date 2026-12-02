@@ -92,7 +92,7 @@ export function createChecks(deps: ChecksDeps): Checks {
         ),
       );
       if (ended()) return false;
-      await handle.recordCheck({
+      await handle.evidence.recordCheck({
         idea: ideaId,
         lesson: lesson.id,
         by,

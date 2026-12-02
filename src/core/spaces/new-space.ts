@@ -295,7 +295,7 @@ export function createNewSpace(
         // drafted).
         const saved = await commit(
           () =>
-            space.addAreas(
+            space.outline.addAreas(
               done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })),
               { ifEmpty: true, contexts: done.contexts },
             ),

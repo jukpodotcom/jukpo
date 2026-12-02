@@ -10,13 +10,17 @@ async function world() {
   const record = await openRecord(fakePort());
   const id = await record.createSpace({ title: "Plants" });
   const space = record.space(id);
-  const light = await space.addArea({ title: "Light reactions" });
-  const calvin = await space.addArea({ title: "Calvin cycle" });
-  await space.addArea({ title: "Not opened yet" });
-  const a = await space.addIdea(light, { title: "Proton gradient", kind: "concept", afterThis: "Follow the protons." });
-  const b = await space.addIdea(light, { title: "ATP synthase", kind: "concept" });
-  const c = await space.addIdea(calvin, { title: "Carbon fixation", kind: "concept" });
-  await space.setBuildsOn(b, a);
+  const light = await space.outline.addArea({ title: "Light reactions" });
+  const calvin = await space.outline.addArea({ title: "Calvin cycle" });
+  await space.outline.addArea({ title: "Not opened yet" });
+  const a = await space.outline.addIdea(light, {
+    title: "Proton gradient",
+    kind: "concept",
+    afterThis: "Follow the protons.",
+  });
+  const b = await space.outline.addIdea(light, { title: "ATP synthase", kind: "concept" });
+  const c = await space.outline.addIdea(calvin, { title: "Carbon fixation", kind: "concept" });
+  await space.outline.setBuildsOn(b, a);
   const bridge = (n: number, idea: string, state: SpaceBridge["state"]): SpaceBridge => ({
     id: `b_00000000000${n}` as never,
     sentence: "s",
@@ -64,8 +68,8 @@ describe("a Space as a graph", () => {
       const w = await world();
       const first = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
       // A bridge kept, a rename, a key point: new objects, the same picture.
-      await w.space.set(w.ids.light, { title: "Light" });
-      await w.space.addKeyPoint(w.ids.a as never, "another");
+      await w.space.outline.set(w.ids.light, { title: "Light" });
+      await w.space.outline.addKeyPoint(w.ids.a as never, "another");
       const again = spaceGraph({
         state: await w.space.state(),
         learning: UNSTUDIED,
@@ -74,7 +78,7 @@ describe("a Space as a graph", () => {
       expect(again).not.toBe(first);
       expect(signatureOf(again)).toBe(signatureOf(first));
       // An idea added, or one moved to another area, is a different picture.
-      await w.space.addIdea(w.ids.calvin, { title: "New", kind: "fact" });
+      await w.space.outline.addIdea(w.ids.calvin, { title: "New", kind: "fact" });
       expect(
         signatureOf(spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges })),
       ).not.toBe(signatureOf(first));
@@ -104,7 +108,7 @@ describe("a Space as a graph", () => {
 
   it("searches ignoring case and accents, as the window's search does", async () => {
     const w = await world();
-    const cafe = await w.space.addIdea(w.ids.light, { title: "Café crème", kind: "concept" });
+    const cafe = await w.space.outline.addIdea(w.ids.light, { title: "Café crème", kind: "concept" });
     const model = spaceGraph({ state: await w.space.state(), learning: UNSTUDIED, bridges: w.bridges });
     expect([...searchIdeas(model, "cafe CREME", new Set())]).toEqual([cafe]);
     expect([...searchIdeas(model, "CAFÉ", new Set())]).toEqual([cafe]);

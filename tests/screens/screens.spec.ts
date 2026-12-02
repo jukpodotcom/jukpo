@@ -111,13 +111,14 @@ async function seeded(home: string) {
       // Each idea builds on the one before it in its area.
       for (const area of state.areas)
         for (let i = 1; i < area.ideas.length; i++)
-          await s.record.space(id).setBuildsOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
-      await s.record.space(id).set(id, { colour: style.colour, ...(style.icon ? { icon: style.icon } : {}) });
+          await s.record.space(id).outline.setBuildsOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
+      await s.record.space(id).outline.set(id, { colour: style.colour, ...(style.icon ? { icon: style.icon } : {}) });
       // How the learner stands: in each area the first idea is held, the second opened and being learned, the rest not
       // started.
       for (const area of state.areas) {
-        if (area.ideas[0]) await s.record.space(id).set(area.ideas[0].id as IdeaId, { opened: true, mastered: true });
-        if (area.ideas[1]) await s.record.space(id).set(area.ideas[1].id as IdeaId, { opened: true });
+        if (area.ideas[0])
+          await s.record.space(id).outline.set(area.ideas[0].id as IdeaId, { opened: true, mastered: true });
+        if (area.ideas[1]) await s.record.space(id).outline.set(area.ideas[1].id as IdeaId, { opened: true });
       }
       return id;
     };
@@ -182,7 +183,7 @@ async function seeded(home: string) {
         quote?: string,
       ) => {
         s.clock.now = t + 49 * DAY + hour * 3_600_000;
-        const e = await handle.recordAttempt({
+        const e = await handle.evidence.recordAttempt({
           idea: idea.id,
           keyPoints: [kp],
           question: "q_000000000001",
@@ -193,7 +194,10 @@ async function seeded(home: string) {
           via: "sitting",
           grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: mine } } }],
         } as never);
-        await handle.addGrade(e, { by: model, points: { [kp]: { mark: theirs, ...(quote ? { quote } : {}) } } });
+        await handle.evidence.addGrade(e, {
+          by: model,
+          points: { [kp]: { mark: theirs, ...(quote ? { quote } : {}) } },
+        });
         return e;
       };
       await typed(
@@ -210,7 +214,7 @@ async function seeded(home: string) {
       );
       await typed(10, "Followers can take writes too when the leader is slow.", "partly", "partly", "practice");
       const disputed = await typed(11, "It keeps one order of writes for everyone.", "gotIt", "notYet", "practice");
-      await handle.dispute(disputed);
+      await handle.evidence.dispute(disputed);
     }
     // Two bridges between ideas of different Spaces.
     const ideaOf = async (id: SpaceId, title: string) =>
@@ -267,8 +271,8 @@ async function withNotes(home: string): Promise<{ space: string; idea: string }>
     ids.space = entry.id;
     const idea = (await handle.state()).areas.flatMap((a) => a.ideas).find((i) => i.title === "Leader election")!;
     ids.idea = idea.id;
-    await handle.writeNote("space", NOTEBOOK, await handle.startNote("space"));
-    await handle.writeNote({ idea: idea.id }, LEADER, await handle.startNote({ idea: idea.id }));
+    await handle.notes.write("space", NOTEBOOK, await handle.notes.start("space"));
+    await handle.notes.write({ idea: idea.id }, LEADER, await handle.notes.start({ idea: idea.id }));
   });
   return ids;
 }
@@ -943,8 +947,8 @@ for (const [scheme, theme] of THEMES) {
             "Covalent bonds share electron pairs",
             "Shared pairs can be unequal",
           ])
-            await handle.addKeyPoint(idea.id as IdeaId, text);
-          await handle.set(idea.id as IdeaId, { opened: true });
+            await handle.outline.addKeyPoint(idea.id as IdeaId, text);
+          await handle.outline.set(idea.id as IdeaId, { opened: true });
         });
       },
     });
@@ -978,7 +982,7 @@ const learnedBack = async (s: Parameters<typeof ring>[0], at: number[], typed: b
   for (const [n, daysAgo] of at.entries()) {
     s.clock.now = Date.now() - daysAgo * DAY;
     const form = typed && n === 0 ? "typed" : "tap";
-    await handle.recordAttempt({
+    await handle.evidence.recordAttempt({
       idea: idea.id,
       keyPoints: [kp],
       question: bank[n]!.id,
@@ -1268,10 +1272,10 @@ for (const [scheme, theme] of THEMES) {
           await ring(s, { readCardsAt: Date.now() - 3 * DAY });
           const handle = s.record.space((await s.record.spaces())[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
-          await handle.writeNote(
+          await handle.notes.write(
             { idea: idea.id },
             "# Ring\n\nMy words: a new node only takes keys from its neighbour.\n",
-            await handle.startNote({ idea: idea.id }),
+            await handle.notes.start({ idea: idea.id }),
           );
         });
       },
@@ -1347,7 +1351,7 @@ for (const [scheme, theme] of THEMES) {
             `Majority{Majority?}\n  Majority -->|yes| Leader[Beco` +
             `mes leader]\n  Majority -->|no| Candidate\n` +
             `\`\`\`\n\nThen the leader sends heartbeats.\n`;
-          await handle.writeNote("space", text, await handle.startNote("space"));
+          await handle.notes.write("space", text, await handle.notes.start("space"));
         });
       },
     });
@@ -1534,7 +1538,7 @@ for (const [scheme, theme] of THEMES) {
           s.clock.now = Date.now() - 25 * DAY;
           await s.record.archiveSpace(gone as never);
           const recent = await s.space(C, { Basics: ["Cadences"] });
-          await s.record.space(recent as never).set(recent as never, { icon: "guitar", colour: "hue:340" });
+          await s.record.space(recent as never).outline.set(recent as never, { icon: "guitar", colour: "hue:340" });
           s.clock.now = Date.now() - DAY;
           await s.record.archiveSpace(recent as never);
         }),

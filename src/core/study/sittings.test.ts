@@ -29,11 +29,11 @@ async function world(
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
+  const area = await space.outline.addArea({ title: "A" });
   for (let i = 0; i < n; i++) {
-    const idea = await space.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
-    const kp = await space.addKeyPoint(idea, `Point ${i}`);
-    await space.setTeaching(idea, {
+    const idea = await space.outline.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
+    const kp = await space.outline.addKeyPoint(idea, `Point ${i}`);
+    await space.teaching.setTeaching(idea, {
       lesson: {
         opener: { kind: "problem", text: "o" },
         cards: [
@@ -62,9 +62,9 @@ async function world(
     });
     if (!options.unread) {
       port.time.now = options.readNow ? NOW : NOW - 3 * DAY;
-      await space.set(idea, { opened: true });
-      const lesson = (await space.lesson(idea))!;
-      await space.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[0]!.card } });
+      await space.outline.set(idea, { opened: true });
+      const lesson = (await space.teaching.lesson(idea))!;
+      await space.outline.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[0]!.card } });
       port.time.now = NOW;
     }
   }
@@ -111,7 +111,11 @@ async function world(
         ? (id: never) =>
             new Proxy(t.space(id), {
               get: (h, m) =>
-                m === "state" ? studyState(h) : m === "retireQuestion" ? studyRetire(h) : (h as never)[m],
+                m === "state"
+                  ? studyState(h)
+                  : m === "teaching"
+                    ? { ...h.teaching, retireQuestion: studyRetire(h.teaching) }
+                    : (h as never)[m],
             })
         : (t as never)[k],
   });
@@ -371,7 +375,7 @@ describe("the big picture", () => {
   it("is shown first when the record has it, once", async () => {
     const w = await world(1);
     const by = { provider: "openai", model: "m" } as const;
-    await w.space.setOverview("The whole picture.", by);
+    await w.space.teaching.setOverview("The whole picture.", by);
     await w.sittings.begin({});
     expect(w.sittings.state()!.step).toMatchObject({ kind: "overview", markdown: "The whole picture." });
     await w.sittings.next();

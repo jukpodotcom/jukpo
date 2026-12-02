@@ -32,10 +32,10 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   const record = await openRecord(port);
   const space = await record.createSpace({ title: "S" });
   const h = record.space(space);
-  const area = await h.addArea({ title: "A" });
-  const idea = await h.addIdea(area, { title: "I", kind: "fact" });
-  const k = await h.addKeyPoint(idea, "P");
-  await h.setTeaching(idea, {
+  const area = await h.outline.addArea({ title: "A" });
+  const idea = await h.outline.addIdea(area, { title: "I", kind: "fact" });
+  const k = await h.outline.addKeyPoint(idea, "P");
+  await h.teaching.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [k] }], by: MODEL },
     criteria: [{ keyPoint: k, mustHaves: ["m"], wrongs: [] }],
     checklist: [],
@@ -56,9 +56,9 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
     ],
   });
   port.time.now = 997 * DAY;
-  await h.set(idea, { opened: true });
-  const lesson = (await h.lesson(idea))!;
-  for (const c of lesson.cards) await h.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+  await h.outline.set(idea, { opened: true });
+  const lesson = (await h.teaching.lesson(idea))!;
+  for (const c of lesson.cards) await h.outline.set(idea, { progress: { lesson: lesson.id, card: c.card } });
   port.time.now = 1_000 * DAY;
   const question = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id;
   /**
@@ -75,7 +75,7 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
     }
   };
   const attempt = (text: string): Promise<EventId> =>
-    h.recordAttempt({
+    h.evidence.recordAttempt({
       idea,
       keyPoints: [k],
       question,

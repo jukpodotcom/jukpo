@@ -18,9 +18,9 @@ async function world() {
   const port = fakePort({}, { now: START });
   const record = await openRecord(port);
   const space = record.space(await record.createSpace({ title: "S" }));
-  const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "I", kind: "concept" });
-  const kp = await space.addKeyPoint(idea, "P");
+  const area = await space.outline.addArea({ title: "A" });
+  const idea = await space.outline.addIdea(area, { title: "I", kind: "concept" });
+  const kp = await space.outline.addKeyPoint(idea, "P");
   const question = (n: number): TapQuestion => ({
     id: tid("q", n),
     keyPoints: [kp],
@@ -139,7 +139,7 @@ describe("answer", () => {
 
   it("a dispute names one key point: only that one is noted, the other keeps its I did say that", async () => {
     const w = await world();
-    const k2 = await w.space.addKeyPoint(w.idea, "P2");
+    const k2 = await w.space.outline.addKeyPoint(w.idea, "P2");
     const q = { ...w.question(7), keyPoints: [w.kp, k2], form: "typed", reference: "r" } as unknown as Parameters<
       typeof answer
     >[5];
@@ -158,7 +158,7 @@ describe("answer", () => {
       { text: "x" },
       { via: "free", grades: [learner, model] },
     );
-    await w.space.dispute(attempt, w.kp);
+    await w.space.evidence.dispute(attempt, w.kp);
     const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []);
     expect(got.typed.map((p) => [p.id === w.kp ? "P1" : "P2", p.disputed])).toEqual([
       ["P1", true],
@@ -186,7 +186,7 @@ describe("answer", () => {
       { text: words },
       { via: "free", grades: [first] },
     );
-    await w.space.addGrade(attempt, {
+    await w.space.evidence.addGrade(attempt, {
       by,
       summary: "Right: you said which keys move.",
       points: { [w.kp]: { mark: "gotIt", quote: "keys next to the new node move" } },
@@ -220,7 +220,7 @@ describe("answer", () => {
           { text: words },
           { via: "free", grades },
         );
-        if (dispute) await w.space.dispute(attempt, w.kp);
+        if (dispute) await w.space.evidence.dispute(attempt, w.kp);
         return feedback(ideaIn(await w.state(), w.idea)!, q, attempt, []).typed[0]!;
       };
       const learner: Grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "mostly" } } };

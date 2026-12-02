@@ -16,8 +16,8 @@ const create = ev({ kind: "space.create", space: S, title: "Stoicism" }, { h: 1 
 async function oneSpace(record: LearningRecord, title = "Stoicism") {
   const id = await record.createSpace({ title });
   const space = record.space(id);
-  const area = await space.addArea({ title: "Ethics" });
-  const idea = await space.addIdea(area, { title: "Dichotomy", kind: "concept" });
+  const area = await space.outline.addArea({ title: "Ethics" });
+  const idea = await space.outline.addIdea(area, { title: "Dichotomy", kind: "concept" });
   return { id, space, area, idea };
 }
 const folderOf = (files: { paths(): string[] }, id: SpaceId) =>
@@ -122,7 +122,7 @@ describe("the record's Archive", () => {
         status: "archived",
         archivedAt: 20_000,
       });
-      await expect(space.set(idea, { title: "x" })).rejects.toMatchObject({ code: "read-only" });
+      await expect(space.outline.set(idea, { title: "x" })).rejects.toMatchObject({ code: "read-only" });
       await record.unarchiveSpace(id);
       await record.unarchiveSpace(id);
       const back = await space.state();
@@ -140,14 +140,14 @@ describe("the record's Archive", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const { id, space, idea } = await oneSpace(record);
-    const note = await space.startNote(SPACE_NOTEBOOK);
+    const note = await space.notes.start(SPACE_NOTEBOOK);
     await record.archiveSpace(id);
     const files = new Map(port.record.paths().map((p) => [p, port.record.text(p)]));
-    expect((await space.readNote(SPACE_NOTEBOOK)).text).toBe(note.text);
-    await expect(space.writeNote(SPACE_NOTEBOOK, "# Stoicism\n\nmine\n", note)).rejects.toMatchObject({
+    expect((await space.notes.read(SPACE_NOTEBOOK)).text).toBe(note.text);
+    await expect(space.notes.write(SPACE_NOTEBOOK, "# Stoicism\n\nmine\n", note)).rejects.toMatchObject({
       code: "read-only",
     });
-    await expect(space.startNote({ idea })).rejects.toMatchObject({ code: "read-only" });
+    await expect(space.notes.start({ idea })).rejects.toMatchObject({ code: "read-only" });
     expect(new Map(port.record.paths().map((p) => [p, port.record.text(p)]))).toEqual(files);
   });
 
@@ -171,8 +171,8 @@ describe("the record's Archive", () => {
       const record = await openRecord(port);
       const { id, space, idea } = await oneSpace(record);
       const other = await oneSpace(record, "Other");
-      await space.startNote({ idea });
-      await space.setOverview("# The big picture", { provider: "openai", model: "m" });
+      await space.notes.start({ idea });
+      await space.teaching.setOverview("# The big picture", { provider: "openai", model: "m" });
       await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
       await port.device.writeText(
         `drafts/${other.idea}.json`,
@@ -193,7 +193,7 @@ describe("the record's Archive", () => {
       expect((await record.spaces()).map((e) => e.id)).toEqual([other.id]);
       expect((await record.sweep()).erased).toEqual(new Set([id]));
       // Gone means gone: no write can make the folder again, and nothing can be erased a second time to any effect.
-      await expect(space.addArea({ title: "x" })).rejects.toThrow();
+      await expect(space.outline.addArea({ title: "x" })).rejects.toThrow();
       await expect(port.record.appendText(`spaces/${id}/log/x.jsonl`, "{}\n")).rejects.toThrow(/^ERASED/);
       expect(folderOf(port.record, id)).toEqual([]);
     },
@@ -231,7 +231,7 @@ describe("erasure across devices", () => {
 
       // b has seen nothing yet and answers on.
       sim.advance(1000);
-      await rb.space(id).addIdea(area, { title: "written after the erase", kind: "fact" });
+      await rb.space(id).outline.addIdea(area, { title: "written after the erase", kind: "fact" });
       // Sync carries b's log back to a (a sync tool does not know it was erased) and a's marker to b.
       sim.syncAll();
       expect(folderOf(a.record, id).length).toBeGreaterThan(0);
@@ -239,7 +239,7 @@ describe("erasure across devices", () => {
       expect((await ra.spaces()).map((e) => e.id)).toEqual([]);
       expect((await rb.spaces()).map((e) => e.id)).toEqual([]);
       // b's next write is refused; its sweep erases its copy, and a's sweep erases what sync brought back.
-      await expect(rb.space(id).addArea({ title: "again" })).rejects.toThrow();
+      await expect(rb.space(id).outline.addArea({ title: "again" })).rejects.toThrow();
       expect((await rb.sweep()).forgettable).toEqual(new Set([id]));
       expect((await ra.sweep()).forgettable).toEqual(new Set([id]));
       for (const d of [a, b]) {
@@ -322,7 +322,7 @@ describe("erasure and a Space's lineage", () => {
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
     const y = await record.createSpace({ title: "Y" });
-    await record.space(y).addArea({ title: "own" });
+    await record.space(y).outline.addArea({ title: "own" });
     await record.mergeSpaces([id], y);
     await record.archiveSpace(y);
     expect((await record.eraseSpace(y)).sort()).toEqual([id, y].sort());
@@ -333,14 +333,14 @@ describe("erasure and a Space's lineage", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "Big" });
-    const one = await record.space(id).addArea({ title: "One" });
-    const two = await record.space(id).addArea({ title: "Two" });
-    await record.space(id).addIdea(two, { title: "kept", kind: "fact" });
+    const one = await record.space(id).outline.addArea({ title: "One" });
+    const two = await record.space(id).outline.addArea({ title: "Two" });
+    await record.space(id).outline.addIdea(two, { title: "kept", kind: "fact" });
     const [p, q] = (await record.splitSpace(id, [
       { title: "P", areas: [one] },
       { title: "Q", areas: [two] },
     ])) as [SpaceId, SpaceId];
-    await record.space(p).addArea({ title: "P's own" });
+    await record.space(p).outline.addArea({ title: "P's own" });
     await record.archiveSpace(p);
     expect(await record.eraseSpace(p)).toEqual([p]);
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
@@ -356,18 +356,18 @@ describe("erasure and a Space's lineage", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "Big" });
-    const one = await record.space(id).addArea({ title: "One" });
-    const two = await record.space(id).addArea({ title: "Two" });
-    const kept = await record.space(id).addIdea(one, { title: "kept", kind: "fact" });
-    await record.space(id).addKeyPoint(kept, "kept's point");
-    const gone = await record.space(id).addIdea(two, { title: "gone", kind: "fact" });
-    const kp = await record.space(id).addKeyPoint(gone, "gone's point");
+    const one = await record.space(id).outline.addArea({ title: "One" });
+    const two = await record.space(id).outline.addArea({ title: "Two" });
+    const kept = await record.space(id).outline.addIdea(one, { title: "kept", kind: "fact" });
+    await record.space(id).outline.addKeyPoint(kept, "kept's point");
+    const gone = await record.space(id).outline.addIdea(two, { title: "gone", kind: "fact" });
+    const kp = await record.space(id).outline.addKeyPoint(gone, "gone's point");
     const [p, q] = (await record.splitSpace(id, [
       { title: "P", areas: [one] },
       { title: "Q", areas: [two] },
     ])) as [SpaceId, SpaceId];
     port.time.now += 60_000;
-    await record.space(q).recordAttempt({
+    await record.space(q).evidence.recordAttempt({
       idea: gone,
       keyPoints: [kp],
       question: tid("q", 1),
@@ -389,8 +389,8 @@ describe("erasure and a Space's lineage", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "Big" });
-    const one = await record.space(id).addArea({ title: "One" });
-    const two = await record.space(id).addArea({ title: "Two" });
+    const one = await record.space(id).outline.addArea({ title: "One" });
+    const two = await record.space(id).outline.addArea({ title: "Two" });
     const [p, q] = (await record.splitSpace(id, [
       { title: "P", areas: [one] },
       { title: "Q", areas: [two] },
@@ -401,7 +401,7 @@ describe("erasure and a Space's lineage", () => {
     const kept = record.space(p);
     expect((await kept.state()).areas.map((a) => a.title)).toEqual(["One"]);
     expect(await record.eraseSpace(q)).toEqual([q]);
-    await record.space(p).addArea({ title: "New" });
+    await record.space(p).outline.addArea({ title: "New" });
     expect((await kept.state()).areas.map((a) => a.title)).toEqual(["One", "New"]);
   });
 
@@ -413,8 +413,8 @@ describe("erasure and a Space's lineage", () => {
       const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
       const ra = await a.open();
       const id = await ra.createSpace({ title: "Big" });
-      const one = await ra.space(id).addArea({ title: "One" });
-      const two = await ra.space(id).addArea({ title: "Two" });
+      const one = await ra.space(id).outline.addArea({ title: "One" });
+      const two = await ra.space(id).outline.addArea({ title: "Two" });
       sim.syncAll();
       const rb = await b.open();
       await rb.space(id).state();
@@ -426,10 +426,10 @@ describe("erasure and a Space's lineage", () => {
       ])) as [SpaceId, SpaceId];
       // b has not seen the split and moves "Two" in the old Space: by replay's rules that puts it in the first part, P.
       sim.advance(1000);
-      await rb.space(id).moveArea(two, "first");
+      await rb.space(id).outline.moveArea(two, "first");
       // a has not seen the move: "Two" is in Q, and the idea is written to Q's log.
       sim.advance(1000);
-      await ra.space(q).addIdea(two, { title: "only in Q's log", kind: "fact" });
+      await ra.space(q).outline.addIdea(two, { title: "only in Q's log", kind: "fact" });
       sim.syncAll();
 
       const ideas = async (r: LearningRecord, s: SpaceId) =>
@@ -454,8 +454,8 @@ describe("erasure and a Space's lineage", () => {
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
     const ra = await a.open();
     const id = await ra.createSpace({ title: "Big" });
-    const one = await ra.space(id).addArea({ title: "One" });
-    const two = await ra.space(id).addArea({ title: "Two" });
+    const one = await ra.space(id).outline.addArea({ title: "One" });
+    const two = await ra.space(id).outline.addArea({ title: "Two" });
     sim.syncAll();
     const rb = await b.open();
     await rb.space(id).state();
@@ -466,9 +466,9 @@ describe("erasure and a Space's lineage", () => {
       { title: "Q", areas: [two] },
     ])) as [SpaceId, SpaceId];
     sim.advance(1000);
-    await rb.space(id).moveArea(two, "first");
+    await rb.space(id).outline.moveArea(two, "first");
     sim.advance(1000);
-    await ra.space(q).addIdea(two, { title: "only in Q's log", kind: "fact" });
+    await ra.space(q).outline.addIdea(two, { title: "only in Q's log", kind: "fact" });
     sim.syncAll();
     return { a, ra, p, q };
   }
@@ -503,13 +503,13 @@ describe("erasure and a Space's lineage", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "Big" });
-    const one = await record.space(id).addArea({ title: "One" });
-    const two = await record.space(id).addArea({ title: "Two" });
-    const idea = await record.space(id).addIdea(one, { title: "kept", kind: "fact" });
-    const kp = await record.space(id).addKeyPoint(idea, "kept's point");
-    await record.space(id).addMustHave(kp, "says it");
-    await record.space(id).addWrong(kp, { text: "a slip", why: "why not" });
-    await record.space(id).recordAttempt({
+    const one = await record.space(id).outline.addArea({ title: "One" });
+    const two = await record.space(id).outline.addArea({ title: "Two" });
+    const idea = await record.space(id).outline.addIdea(one, { title: "kept", kind: "fact" });
+    const kp = await record.space(id).outline.addKeyPoint(idea, "kept's point");
+    await record.space(id).outline.addMustHave(kp, "says it");
+    await record.space(id).outline.addWrong(kp, { text: "a slip", why: "why not" });
+    await record.space(id).evidence.recordAttempt({
       idea,
       keyPoints: [kp],
       question: tid("q", 1),
@@ -520,14 +520,14 @@ describe("erasure and a Space's lineage", () => {
       via: "sitting",
       grades: [],
     });
-    const other = await record.space(id).addIdea(two, { title: "gone", kind: "fact" });
-    const otherKp = await record.space(id).addKeyPoint(other, "gone's point");
+    const other = await record.space(id).outline.addIdea(two, { title: "gone", kind: "fact" });
+    const otherKp = await record.space(id).outline.addKeyPoint(other, "gone's point");
     const [p, q] = (await record.splitSpace(id, [
       { title: "P", areas: [one] },
       { title: "Q", areas: [two] },
     ])) as [SpaceId, SpaceId];
     port.time.now += 60_000;
-    await record.space(p).recordAttempt({
+    await record.space(p).evidence.recordAttempt({
       idea,
       keyPoints: [kp],
       question: tid("q", 2),
@@ -539,7 +539,7 @@ describe("erasure and a Space's lineage", () => {
       grades: [],
     });
     port.time.now += 60_000;
-    await record.space(q).recordAttempt({
+    await record.space(q).evidence.recordAttempt({
       idea: other,
       keyPoints: [otherKp],
       question: tid("q", 3),
@@ -574,13 +574,13 @@ describe("erasure and a Space's lineage", () => {
       const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
       const ra = await a.open();
       const id = await ra.createSpace({ title: "Big" });
-      const one = await ra.space(id).addArea({ title: "One" });
-      const two = await ra.space(id).addArea({ title: "Two" });
+      const one = await ra.space(id).outline.addArea({ title: "One" });
+      const two = await ra.space(id).outline.addArea({ title: "Two" });
       const [p, q] = (await ra.splitSpace(id, [
         { title: "P", areas: [one] },
         { title: "Q", areas: [two] },
       ])) as [SpaceId, SpaceId];
-      await ra.space(q).addIdea(two, { title: "Q's own", kind: "fact" });
+      await ra.space(q).outline.addIdea(two, { title: "Q's own", kind: "fact" });
       sim.syncAll();
       const rb = await b.open();
       await rb.spaces();
@@ -607,12 +607,12 @@ describe("erasure and a Space's lineage", () => {
       const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
       const ra = await a.open();
       const id = await ra.createSpace({ title: "Big" });
-      const one = await ra.space(id).addArea({ title: "One" });
-      const two = await ra.space(id).addArea({ title: "Two" });
-      const idea = await ra.space(id).addIdea(two, { title: "kept", kind: "fact" });
-      const kp = await ra.space(id).addKeyPoint(idea, "point");
-      await ra.space(id).addMustHave(kp, "first");
-      const second = await ra.space(id).addMustHave(kp, "second");
+      const one = await ra.space(id).outline.addArea({ title: "One" });
+      const two = await ra.space(id).outline.addArea({ title: "Two" });
+      const idea = await ra.space(id).outline.addIdea(two, { title: "kept", kind: "fact" });
+      const kp = await ra.space(id).outline.addKeyPoint(idea, "point");
+      await ra.space(id).outline.addMustHave(kp, "first");
+      const second = await ra.space(id).outline.addMustHave(kp, "second");
       sim.syncAll();
       const rb = await b.open();
       await rb.space(id).state();
@@ -624,14 +624,14 @@ describe("erasure and a Space's lineage", () => {
       ])) as [SpaceId, SpaceId];
       // b moves "Two" in the old Space before it sees the split: it ends in P.
       sim.advance(1000);
-      await rb.space(id).moveArea(two, "first");
+      await rb.space(id).outline.moveArea(two, "first");
       // a, not having seen the move, edits the second must-have in Q: Q's log mentions it, and nothing before it.
       sim.advance(1000);
-      await ra.space(q).set(second, { text: "edited in Q" });
+      await ra.space(q).outline.set(second, { text: "edited in Q" });
       sim.syncAll();
       // A later edit in P makes Q's line count for nothing.
       sim.advance(1000);
-      await ra.space(p).set(second, { text: "edited in P" });
+      await ra.space(p).outline.set(second, { text: "edited in P" });
       const before = await ra.space(p).state();
       expect(Object.keys(before.criteria).length).toBe(2);
 
@@ -649,9 +649,9 @@ describe("erasure and a Space's lineage", () => {
       const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
       const ra = await a.open();
       const id = await ra.createSpace({ title: "Big" });
-      const one = await ra.space(id).addArea({ title: "One" });
-      const two = await ra.space(id).addArea({ title: "Two" });
-      const idea = await ra.space(id).addIdea(two, { title: "Orig", kind: "fact" });
+      const one = await ra.space(id).outline.addArea({ title: "One" });
+      const two = await ra.space(id).outline.addArea({ title: "Two" });
+      const idea = await ra.space(id).outline.addIdea(two, { title: "Orig", kind: "fact" });
       sim.syncAll();
       const rb = await b.open();
       await rb.space(id).state();
@@ -663,15 +663,15 @@ describe("erasure and a Space's lineage", () => {
       ])) as [SpaceId, SpaceId];
       // b moves "Two" in the old Space before it sees the split: it ends in P.
       sim.advance(1000);
-      await rb.space(id).moveArea(two, "first");
+      await rb.space(id).outline.moveArea(two, "first");
       // a, not having seen the move, renames the idea in Q, merges Q into T, and names it back in T.
       sim.advance(1000);
-      await ra.space(q).set(idea, { title: "Renamed" });
+      await ra.space(q).outline.set(idea, { title: "Renamed" });
       sim.advance(1000);
       const t = await ra.createSpace({ title: "T" });
       await ra.mergeSpaces([q], t);
       sim.advance(1000);
-      await ra.space(t).set(idea, { title: "Orig" });
+      await ra.space(t).outline.set(idea, { title: "Orig" });
       sim.syncAll();
 
       const titles = async () => (await ra.space(p).state()).areas.flatMap((x) => x.ideas).map((i) => i.title);
@@ -694,7 +694,7 @@ describe("erasure and a Space's lineage", () => {
       const record = await openRecord(port);
       const { id } = await oneSpace(record);
       const y = await record.createSpace({ title: "Y" });
-      await record.space(y).addArea({ title: "own" });
+      await record.space(y).outline.addArea({ title: "own" });
       await record.mergeSpaces([id], y);
       port.record.put(markerPath(id), "");
       await record.archiveSpace(y);
@@ -709,7 +709,7 @@ describe("erasure and a Space's lineage", () => {
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
     const y = await record.createSpace({ title: "Y" });
-    await record.space(y).addArea({ title: "own" });
+    await record.space(y).outline.addArea({ title: "own" });
     await record.mergeSpaces([id], y);
     port.record.put(`${markerPath(id)}/stray`, "");
     await record.archiveSpace(y);
@@ -773,8 +773,8 @@ describe("when in doubt, nothing is erased", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "Big" });
-    const one = await record.space(id).addArea({ title: "One" });
-    const two = await record.space(id).addArea({ title: "Two" });
+    const one = await record.space(id).outline.addArea({ title: "One" });
+    const two = await record.space(id).outline.addArea({ title: "Two" });
     const [p] = (await record.splitSpace(id, [
       { title: "P", areas: [one] },
       { title: "Q", areas: [two] },
@@ -883,7 +883,7 @@ describe("when in doubt, nothing is erased", () => {
       expect(folderOf(port.record, id).length).toBeGreaterThan(0);
       expect(port.device.text(`damaged/erased-${id}.json`)).toBe("");
       await expect(port.record.eraseSpace(id)).rejects.toThrow(/^MARKER_DAMAGED/);
-      await expect(space.addArea({ title: "x" })).rejects.toThrow(/ERASED/);
+      await expect(space.outline.addArea({ title: "x" })).rejects.toThrow(/ERASED/);
       port.record.put(markerPath(id), markerText(id));
       expect((await record.sweep()).forgettable).toEqual(new Set([id]));
     },

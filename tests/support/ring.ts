@@ -1,7 +1,7 @@
 /** A Space with one idea whose lesson and bank are already in the record, for the idea page's tests and screens. */
 import { expect, type Page } from "@playwright/test";
 import type { KeyPointId } from "../../src/core";
-import type { TeachingQuestion } from "../../src/core/record/space";
+import type { TeachingQuestion } from "../../src/core/record/space-teaching";
 import type { Seeder } from "./seed";
 import { patiently, windowUp } from "./ui";
 
@@ -49,7 +49,7 @@ export async function ring(
     options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }],
     key: [0],
   });
-  await handle.setTeaching(idea.id, {
+  await handle.teaching.setTeaching(idea.id, {
     lesson: {
       opener: { kind: "problem", text: options.text?.opener ?? "Suppose a node joins. What moves?" },
       cards: [
@@ -96,16 +96,16 @@ export async function ring(
   });
   if (options.readCardsAt !== undefined) {
     s.clock.now = options.readCardsAt;
-    await handle.set(idea.id, { opened: true });
-    const lesson = (await handle.lesson(idea.id))!;
-    for (const c of lesson.cards) await handle.set(idea.id, { progress: { lesson: lesson.id, card: c.card } });
+    await handle.outline.set(idea.id, { opened: true });
+    const lesson = (await handle.teaching.lesson(idea.id))!;
+    for (const c of lesson.cards) await handle.outline.set(idea.id, { progress: { lesson: lesson.id, card: c.card } });
   }
   const bank = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.filter(
     (q) => q.form === "tap" && q.card === undefined,
   );
   for (const [n, daysAgo] of (options.successesAt ?? []).entries()) {
     s.clock.now = Date.now() - daysAgo * 86_400_000;
-    await handle.recordAttempt({
+    await handle.evidence.recordAttempt({
       idea: idea.id,
       keyPoints: [kp],
       question: bank[n]!.id,
@@ -142,6 +142,6 @@ export async function bare(s: Seeder) {
   const id = await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, Date.now() - 10 * DAY);
   const handle = s.record.space(id as never);
   const idea = (await handle.state()).areas[0]!.ideas[2]!;
-  await handle.addKeyPoint(idea.id, "Second point");
-  await handle.addKeyPoint(idea.id, "Third point");
+  await handle.outline.addKeyPoint(idea.id, "Second point");
+  await handle.outline.addKeyPoint(idea.id, "Third point");
 }

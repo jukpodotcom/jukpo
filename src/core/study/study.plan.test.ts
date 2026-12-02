@@ -19,9 +19,9 @@ async function world(readDaysAgo?: number) {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "Ring", kind: "concept" });
-  const kp = await space.addKeyPoint(idea, "Only nearby keys move");
+  const area = await space.outline.addArea({ title: "A" });
+  const idea = await space.outline.addIdea(area, { title: "Ring", kind: "concept" });
+  const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const tap = (n: number, card?: number) => ({
     keyPoints: [kp],
     type: "recall" as const,
@@ -33,7 +33,7 @@ async function world(readDaysAgo?: number) {
     options: [{ text: "right" }, { text: "wrong" }],
     key: [0],
   });
-  await space.setTeaching(idea, {
+  await space.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "problem", text: "o" },
       cards: [
@@ -49,9 +49,9 @@ async function world(readDaysAgo?: number) {
   });
   if (readDaysAgo !== undefined) {
     port.time.now = 1_000 * DAY - readDaysAgo * DAY;
-    await space.set(idea, { opened: true });
-    const lesson = (await space.lesson(idea))!;
-    for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+    await space.outline.set(idea, { opened: true });
+    const lesson = (await space.teaching.lesson(idea))!;
+    for (const c of lesson.cards) await space.outline.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
   const lessons = {

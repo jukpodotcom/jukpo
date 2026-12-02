@@ -23,19 +23,19 @@ describe("History of a Space", () => {
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "Plants" });
     const space = record.space(id);
-    const light = await space.addArea({ title: "Light reactions", by: "model" });
-    await space.addArea({ title: "Calvin cycle", by: "model" });
+    const light = await space.outline.addArea({ title: "Light reactions", by: "model" });
+    await space.outline.addArea({ title: "Calvin cycle", by: "model" });
     port.time.now = Date.UTC(2026, 10, 21, 9);
     for (const title of ["Chloroplast", "Photosystem II", "Gradient"]) {
-      const idea = await space.addIdea(light, { title, kind: "concept", by: "model" });
-      await space.addKeyPoint(idea, "a point", { by: "model" });
+      const idea = await space.outline.addIdea(light, { title, kind: "concept", by: "model" });
+      await space.outline.addKeyPoint(idea, "a point", { by: "model" });
     }
     port.time.now = Date.UTC(2026, 10, 22, 9);
-    await space.set(id, { title: "Photosynthesis" });
-    await space.set(id, { icon: "leaf", colour: "sage" });
-    await space.set(light, { title: "The light reactions" });
-    const extra = await space.addIdea(light, { title: "My own idea", kind: "fact" });
-    await space.remove(extra);
+    await space.outline.set(id, { title: "Photosynthesis" });
+    await space.outline.set(id, { icon: "leaf", colour: "sage" });
+    await space.outline.set(light, { title: "The light reactions" });
+    const extra = await space.outline.addIdea(light, { title: "My own idea", kind: "fact" });
+    await space.outline.remove(extra);
 
     const history = await space.history();
     expect(history.map((h) => h.text)).toEqual([
@@ -111,7 +111,7 @@ describe("activity", () => {
       const a = await record.createSpace({ title: "A" });
       port.time.now += 2 * DAY;
       const b = await record.createSpace({ title: "B" });
-      await record.space(b).addArea({ title: "x" });
+      await record.space(b).outline.addArea({ title: "x" });
       port.time.now += DAY;
       const gone = await record.createSpace({ title: "Gone" });
       // Archived, it can come back, so its days still count (archiving is itself a change of that day).
@@ -188,7 +188,7 @@ describe("activity", () => {
     port.record.readText = async (p: string) => (reads.push(p), real(p));
     expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
     expect(reads.filter((p) => p.includes("/log/"))).toEqual([]);
-    await record.space(id).addArea({ title: "x" });
+    await record.space(id).outline.addArea({ title: "x" });
     expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 2 }]);
   });
 

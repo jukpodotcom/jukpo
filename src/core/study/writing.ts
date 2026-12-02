@@ -28,7 +28,8 @@ import type { Rules } from "../learning/rules";
 import { ModelError } from "../models/models";
 import { RecordError } from "../record/context";
 import { ideaIn, type IdeaView } from "../record/replay";
-import type { AuthoredQuestions, SpaceHandle } from "../record/space";
+import type { SpaceHandle } from "../record/space";
+import type { AuthoredQuestions } from "../record/space-teaching";
 import {
   MAX_COMPLAINTS,
   type BankPoint,
@@ -171,7 +172,7 @@ export async function writeLesson(
     // What the learner said of the lesson on show: a card is told by its words, not its id.
     const cardText =
       again && told.some((c) => c.card)
-        ? new Map((await handle.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? [])
+        ? new Map((await handle.teaching.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? [])
         : new Map<string, string>();
     const complaints: Complaint[] = again
       ? told.map((c) => {
@@ -208,7 +209,7 @@ export async function writeLesson(
       // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been
       // answered.
       await write(() =>
-        handle.splitIdea(
+        handle.outline.splitIdea(
           ideaId,
           value.parts.map((p) => ({
             title: p.title,
@@ -226,7 +227,7 @@ export async function writeLesson(
   const { lesson, told } = kept;
   const teaching = (questions: readonly AuthoredQuestions[]) =>
     write(() =>
-      handle.setTeaching(
+      handle.teaching.setTeaching(
         ideaId,
         {
           lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by },
@@ -298,7 +299,11 @@ export async function writeLesson(
       if (now?.id === lessonKept)
         for (const b of bank)
           await write(() =>
-            handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by),
+            handle.teaching.addQuestions(
+              b.questions,
+              { lesson: lessonKept, cards: now.cards.map((c) => c.card) },
+              b.by,
+            ),
           );
     } catch (e) {
       if (e instanceof Stopped) throw e;

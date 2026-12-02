@@ -181,7 +181,8 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         // to an older lesson. An idea made by a split shows the lesson it was split from until it has its own: nothing
         // is tied to that one.
         if (!read || read.lesson.syncing || read.lesson.stale || read.lesson.id !== first.lesson.id) return;
-        for (const p of first.keyPoints) for (const q of spentTransfers(p)) await handle.retireQuestion(q, "spent");
+        for (const p of first.keyPoints)
+          for (const q of spentTransfers(p)) await handle.teaching.retireQuestion(q, "spent");
         const state = await handle.state();
         const idea = ideaIn(state, ideaId);
         if (!idea) throw new Error("The idea is gone from the record it was just read from.");
@@ -239,7 +240,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0)
-              await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
+              await handle.teaching.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
             // Each practice question the reply wrote for a key point replaces one of its withdrawn questions (a
             // transfer case or a whole-idea question replaces none); those it did not replace are kept for the next
             // upkeep.
@@ -262,7 +263,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
               deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }, calls),
             );
             if (got.value.questions.length > 0)
-              await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
+              await handle.teaching.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
           } catch {
             // Asked for again at the next upkeep.
           }

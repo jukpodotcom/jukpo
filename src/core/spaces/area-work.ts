@@ -134,7 +134,7 @@ export function createAreaWork(
       const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
       const saved = await commit(
         () =>
-          space.addIdeas(areaId, model(done.ideas), {
+          space.outline.addIdeas(areaId, model(done.ideas), {
             ifEmpty: true,
             unique: true,
             backlinks: done.backlinks,
@@ -203,7 +203,7 @@ export function createAreaWork(
       if (problem) return { problem };
       const saved = await commit(
         () =>
-          space.addArea(
+          space.outline.addArea(
             { title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" },
             { unique: true },
           ),

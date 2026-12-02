@@ -242,7 +242,11 @@ export function createGrader(deps: GraderDeps): Grader {
           const reply = replied[i];
           if (!reply) throw new Error("The model's replies are fewer than the answers asked.");
           const { points, summary } = reply;
-          await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points, ...(summary ? { summary } : {}) });
+          await handle.evidence.addGrade(w.attempt, {
+            by: { kind: "model", ...by },
+            points,
+            ...(summary ? { summary } : {}),
+          });
           graded.add(w.attempt);
         }
       } catch {
