@@ -1,29 +1,11 @@
 /**
- * The lesson walk, drawn: each press reading.ts says is taken, put on screen
- * through the lesson kept or the one being written, with what it counts for
- * written to the record.
+ * The lesson walk, drawn: each press reading.ts says is taken, put on screen through the lesson kept or the one being
+ * written, with what it counts for written to the record.
  *
- * Hides: that a card shown is a card read (the record's `progress`, and the
- * notes rule told the cards are on screen) unless reading.ts says it counts
- * nothing more, and shows its quick checks, none to two, in order under it;
- * that a lesson still being written is drawn as drafts (no id, file or check)
- * and, once kept, settled against where the learner is, never pulling them
- * back (reads, the guess and a notice that the lesson was set out again);
- * that Explain it is the idea's whole-idea typed question, and the wait for
- * the first bank when there is none yet; that after Explain it each key point
- * it missed gets one quick question and then the lesson's end is drawn (which
- * points are still to ask is the walk's own, kept per session here, never in
- * `Work`); and that a write of where the learner is (`opened`, `progress`) never stops the
- * walk, but a failure of one is the page's error, said once the step is drawn.
- *
- * What a caller may rely on:
- * - `go` draws what reading.ts said and nothing else decides where a press goes;
- * - nothing here throws to the page: callers catch and say it (`screen.fail`);
- *   work for an idea no longer open (`live(g)`) changes nothing;
- * - the lesson's news (`lessons.subscribe`) is taken here: a card waited for
- *   appears, a kept lesson is settled once, the wait for the first bank becomes
- *   Explain it, and the head is drawn again when its offers changed;
- * - `settled()` resolves once a settling under way has put the kept lesson on screen.
+ * A card shown is a card read. A lesson still being written is drawn as drafts, and once kept is settled against where
+ * the learner is, never pulling them back. A write of where the learner is never stops the walk; its failure is the
+ * page's error, said once the step is drawn. Nothing here throws to the page, and work for an idea no longer open
+ * (`live(g)`) changes nothing. `settled()` resolves once a settling under way has put the kept lesson on screen.
  */
 import { readGuess, writeGuess } from "../grading";
 import type { CardId, KeyPointId, QuestionId } from "../ids";
@@ -41,9 +23,7 @@ import type { Current, Read, Screen, Work } from "./screen";
 import type { IdeaSession, Notice, Step } from "./session";
 import type { StudyReads } from "./study";
 
-/**
- * The lesson kept reads differently from what was read as it was written: said once, plainly, instead of a silent swap.
- */
+/** The lesson kept reads differently from what was read as it was written: said once instead of a silent swap. */
 const SET_OUT_AGAIN: Notice = {
   kind: "setOutAgain",
   text: "This lesson was set out again since you read it; the cards that changed are shown again.",
@@ -66,8 +46,8 @@ export interface WalkDeps {
 }
 
 /**
- * A write of where the learner is: it is the failure, or null. The walk goes on either way; the caller says it once its
- * step is drawn (drawing a step clears the error).
+ * A write of where the learner is: the failure, or null. The walk goes on either way; the caller says it once its step
+ * is drawn.
  */
 const keep = (write: Promise<unknown>): Promise<unknown> =>
   write.then(
@@ -76,8 +56,7 @@ const keep = (write: Promise<unknown>): Promise<unknown> =>
   );
 
 /**
- * After Explain it: the key points still to get their quick question (`at`, the next), and the explanation's question
- * (never asked again).
+ * After Explain it: the key points still to get their quick question (`at`, the next), and the explanation's question.
  */
 interface Recall {
   readonly points: readonly KeyPointId[];
@@ -88,13 +67,9 @@ interface Recall {
 export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: Reading, deps: WalkDeps) {
   const { asking } = asks;
   const { publish, setStep, live } = screen;
-  /**
-   * Each session's recall after Explain it, until the lesson's end is drawn or the lesson begins again; gone with its
-   * session.
-   */
+  /** Each session's recall after Explain it, until the lesson's end is drawn or the lesson begins again. */
   const recalls = new WeakMap<Work, Recall>();
 
-  /** What reading is told: the step on screen, the lesson being read, the writing, the guess. */
   const atOf = (s: IdeaSession, w: Work): At => ({
     step: s.step,
     kept: w.lesson,
@@ -110,9 +85,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     return handle.teaching.lesson(screen.session.idea).catch(() => null);
   };
 
-  /**
-   * The session keeps a lesson from now on: the one it keeps already, or, with none, the one the record has (if any).
-   */
+  /** The session keeps a lesson from now on: the one it keeps already, or the record's, if any. */
   const ensureKept = async ({ w, g }: Current): Promise<void> => {
     if (w.lesson) return;
     const lesson = await lessonOf();
@@ -120,9 +93,8 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   };
 
   /**
-   * The idea's lesson cards are on screen: the rule's source is told, and the opening line (or its icon) is shown if
-   * some point of the idea is ready. Only while generation `g` is the screen's: a step that went stale on the way (a
-   * write that lands after a leave) shows no material.
+   * The idea's lesson cards are on screen: the notes rule is told, and the opening line is shown if some point is
+   * ready. Only while generation `g` is the screen's, so a stale step shows no material.
    */
   const shownCards = (g: number, r: Read): void => {
     if (!live(g)) return;
@@ -136,10 +108,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
       (q) => q.card === card && !isTyped(q) && !view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id))),
     );
 
-  /**
-   * A card of the kept lesson: a card shown is a card read (unless reading says it counts nothing more), with its quick
-   * check.
-   */
+  /** A card of the kept lesson, with its quick check. */
   const showCard = async (g: number, m: CardMove): Promise<void> => {
     const r = await screen.read();
     const session = screen.session;
@@ -183,10 +152,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   const showOpener = (g: number, lesson: LessonRead, extra: Partial<IdeaSession>): void =>
     setStep(g, { kind: "opener", opener: lesson.opener, cards: lesson.cards.length, draft: false, whole: true }, extra);
 
-  /**
-   * The lesson being written, at the learner's place in it: a step of a lesson still being written has no id, file or
-   * check yet.
-   */
+  /** The lesson being written, at the learner's place in it. */
   const showDraft = (g: number, m: DraftMove): void => {
     const session = screen.session;
     if (!live(g) || !session) return;
@@ -222,8 +188,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   };
 
   /**
-   * Explain it, with the idea's whole-idea typed question if it has one; the head if there is none. Before the first
-   * bank that brings it is written, the wait for the questions, which the news of the bank turns into Explain it.
+   * Explain it, with the idea's whole-idea typed question; the head if there is none, or the wait for the first bank.
    */
   const toExplain = async (g: number): Promise<void> => {
     const r = await screen.read();
@@ -240,21 +205,20 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
         { lesson: head.lessonStateOf(), writing: null },
       );
     if (!q) return head.toHeadNow(g);
-    // The bank wrote this prompt and its reference as one contract: keep them together so the answer is graded only on
-    // what was asked.
+    // The prompt and its reference were written as one contract: keep them together.
     const ask = await asking(r.state, session.idea, q, true);
     if (!live(g)) return;
     setStep(g, { kind: "explain", ask });
   };
 
   /**
-   * The lesson is kept while it was read as it was written: reading.ts says which cards count as read, whether it
-   * was set out again, and where the learner goes on (never pulled back); here the reads and the guess are written.
+   * The lesson is kept while it was read as it was written: reading.ts says what counts as read, here the writes are
+   * made.
    */
   let settling: Promise<void> = Promise.resolve();
   const settleReading = (g: number, lesson: LessonRead): Promise<void> => {
     const now = settleNow(g, lesson);
-    // The failure is the caller's (`now` is returned to it); this only lets a waiting press go on after either end.
+    // The failure is the caller's; this only lets a waiting press go on after either end.
     settling = now.catch(() => undefined);
     return now;
   };
@@ -295,10 +259,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     deps.settle();
   };
 
-  /**
-   * Starts or goes on with the lesson: the lesson kept, or the one being written (`release` lets go of the press while
-   * it is waited for).
-   */
+  /** Starts or goes on with the lesson (`release` lets go of the press while it is waited for). */
   const beginLesson = async (g: number, release: () => void = () => undefined): Promise<void> => {
     const r = await screen.read();
     if (!live(g) || !r || !screen.session) return;
@@ -328,7 +289,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const lost = r.view.opened ? null : await keep(screen.requireSpace().outline.set(idea, { opened: true }));
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = head.lessonStateOf();
-    // Started while its first questions are still being written (prepared ahead): they are the learner's now.
+    // Started while its first questions are still being written: they are the learner's now.
     if (job?.step === "questions") void deps.lessons.ensure(session.space, idea);
     const writing = reading.progress(idea, job, kept);
     if (m.to === "card") {
@@ -364,18 +325,14 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     setStep(g, { ...step, answered: [...step.answered, answeredAsk], ask, more: Math.max(0, checks.length - 1) });
   };
 
-  /**
-   * Next on Explain it, once it is answered: the guess at the opening problem is done with, and each key point the
-   * explanation missed gets one quick question (`recallNext`), the lesson's end after them.
-   */
+  /** Next on Explain it, once answered: each key point it missed gets one quick question, then the lesson's end. */
   const explained = async (c: Current, step: Extract<Step, { kind: "explain" }>): Promise<void> => {
     if (step.ask.stage !== "answered") return;
     deps.reads.hide(c.s.idea);
     const lesson = c.w.lesson;
     if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
     publish(c.g, { guess: "" });
-    // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
-    // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
+    // Pressing Next agrees with the marks as they stand: a grade still to come asks nothing more.
     recalls.set(c.w, { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id });
     return recallNext(c.g);
   };
@@ -399,7 +356,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
       return;
     }
     recalls.delete(w);
-    // What the head offers besides the way on, never in a sitting (its way on is the sitting's own).
+    // Never in a sitting: its way on is the sitting's own.
     const offers = head.headOf(r);
     setStep(g, {
       kind: "end",
@@ -412,8 +369,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     deps.settle();
   };
 
-  // The lesson being written moves on: reading says what becomes of the step on screen (a card waited for appears,
-  // the one read stays); once it is kept, the reading is settled against it where the learner is. Never a jump.
+  // The lesson being written moves on: reading says what becomes of the step on screen, never a jump.
   deps.lessons.subscribe(() => {
     const c = screen.current();
     if (!c) return;
@@ -425,8 +381,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
       });
       return;
     }
-    // The job is gone: stopped, or the idea was split into others. If the idea is gone with it, so is its reading, and
-    // the draft on screen is read no further: the page goes back to its head (a sitting moves on from there).
+    // The job is gone: stopped, or the idea was split. If the idea is gone too, the page goes back to its head.
     if (m.to === "gone") {
       void screen
         .read()
@@ -434,7 +389,6 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
           if (r || !live(c.g)) return;
           reading.drop(c.s.idea);
           return head.toHeadNow(c.g);
-          // A read that fails keeps the reading in memory for this session only: harmless.
         })
         .catch(() => undefined);
       return;
@@ -443,8 +397,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (m.to !== "news") return;
     publish(c.g, { lesson: m.job, writing: m.progress });
     const step = c.s.step;
-    // The first bank is in (or its job is over): the wait for it after the last card becomes Explain it, and the head
-    // offers Practice.
+    // The first bank is in: the wait for it becomes Explain it, and the head offers Practice.
     if (head.firstBankComing(c.s.idea)) return;
     if (step.kind === "writing" && step.waiting.for === "questions" && c.w.lesson)
       void screen.intent(() => toExplain(c.g));
@@ -453,7 +406,6 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
         .read()
         .then((r) => {
           if (r && live(c.g) && screen.session?.step.kind === "head") publish(c.g, { head: head.headOf(r) });
-          // The head as it was stays; its next draw works it out again.
         })
         .catch(() => undefined);
     }

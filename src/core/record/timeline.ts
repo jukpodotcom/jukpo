@@ -1,20 +1,14 @@
 /**
- * What History's page shows of the lines history.ts says: which of them (all,
- * the answers, or the changes; every day or one picked day), how many days at a
- * time, and where the months begin.
+ * What History's page shows of the lines history.ts says: all, answers or changes, for every day or one, a number of
+ * days at a time, and where the months begin.
  *
- * Hides: that lines read through several Spaces are put in one order (newest
- * first, by when they happened, then by id, so two reads show the same order)
- * and that an event read through two Spaces (the logs a split or a merge
- * shares) is shown once; that a page is a number of days that had something to
- * show, not a number of lines, so a busy day is never cut in two; and that a
- * month heading falls where a month begins, from the days' own dates (the
- * writer's calendar, as history.ts gives it), never from this computer's.
+ * Lines read through several Spaces are put in one order (newest first, then by id, so two reads agree), and an event
+ * read through two Spaces (the logs a split or merge shares) is shown once. A page is a number of days that had
+ * something to show, never a number of lines, so a busy day is never cut in two, and a month heading falls where the
+ * writer's calendar says, never this computer's.
  *
- * What a caller may rely on: `timelineOf` is pure; its months are newest first
- * and each holds at least one day; `more` is true exactly when there are
- * earlier days the page did not show; a picked day with nothing in it is an
- * empty page, never an error.
+ * `timelineOf` is pure; its months are newest first and each holds at least one day; `more` is true exactly when
+ * earlier days were left out; a picked day with nothing in it is an empty page, never an error.
  */
 import type { HistoryDay, HistoryEntry } from "./history";
 import { groupByDay } from "./history";

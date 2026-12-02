@@ -1,28 +1,10 @@
 /**
- * Model-written text that was set out badly, set out right: steps and points
- * run together put back on their own lines, and one-sentence paragraphs put
- * back together.
+ * Puts badly set-out model text right: `listed` puts inline "lead-in: 1. a 2. b" steps and bullets on their own lines,
+ * and `grouped` joins runs of one-sentence paragraphs. Both are applied when lesson text is drawn, so lessons already
+ * kept read right too, and both are safe to apply twice.
  *
- * Responsible for two functions, Markdown in, Markdown out, each applied when
- * lesson text is drawn (so lessons already kept read right too) and so each
- * safe to apply twice: its output has nothing left for it to change.
- * - `listed(text)`: a line holding an inline sequence "lead-in: 1. a 2. b 3. c"
- *   becomes the lead-in line followed by "1. a", "2. b", "3. c" each on its own
- *   line (and likewise inline bullets). Also applied when a lesson is written.
- * - `grouped(text)`: a run of paragraphs of one sentence each, plain prose,
- *   becomes paragraphs of two or three sentences. `paragraphs(text)` is the
- *   reading it rests on, for a check that a reply is not written that way.
- *
- * Hides: what counts as clearly a list. Numbers must start at 1 and ascend by
- * one, at least two of them, each at the start or after whitespace and followed
- * by a space, so "2.5 litres", "version 2. the" and a lone "1." are prose.
- * Inline bullets (" - ", " • ") need two or more, and for "-" a lead-in ending
- * in a colon (or none), since a spaced dash is often just a dash. Fenced code,
- * `code` spans and $maths$ are never read for markers or changed.
- * Also hides what counts as a plain one-sentence paragraph: one line, not a
- * list, heading, quote, table, code, maths or diagram, not wholly bold or
- * italic (a caption, a label), not a lead-in ending in a colon, and with one
- * sentence end, at its end. Anything else is never joined to anything.
+ * Only clear cases change: numbers must start at 1 and ascend by one, so "2.5 litres" is prose, and code, `code` spans
+ * and $maths$ are never touched. Anything unsure is never joined or split.
  */
 
 import { pieces } from "./rich";
@@ -92,10 +74,7 @@ export function listed(text: string): string {
     .join("\n");
 }
 
-/**
- * One block of a text (lines between blank lines; a fenced block is one block, blank lines and all), read for
- * `grouped`.
- */
+/** One block of a text (a fenced block is one block, blank lines and all), read for `grouped`. */
 interface Paragraph {
   readonly lines: readonly string[];
   /** Plain running prose: one line, none of the things `grouped` must not touch. */
