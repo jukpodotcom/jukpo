@@ -31,6 +31,7 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@radix-ui/react-toggle-group": "^1.2.1",
     "@radix-ui/react-tooltip": "^1.4.1",
+    "@stylistic/eslint-plugin": "^6.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/d3-force": "^3.0.10",
     "@types/katex": "^0.16.8",
