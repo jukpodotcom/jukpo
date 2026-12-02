@@ -50,17 +50,20 @@ describe("a provider's status line", () => {
 });
 
 describe("what to do next", () => {
-  it("not installed: open a terminal for this system, the vendor's command as text to copy, Check again, the guide", () => {
-    const mac = connectSteps(status({ state: "not-installed" }), "macos");
-    expect(mac.map((s) => s.text.split(":")[0])).toEqual([
-      "Open Terminal",
-      expect.stringContaining("Copy the line below"),
-      "When it says it has finished, come back here and press Check again.",
-      "If it did not work, read the install guide.",
-    ]);
-    expect(mac[1]!.command).toBe("curl -fsSL https://claude.ai/install.sh | bash");
-    expect(mac[3]!.guide).toBe("https://code.claude.com/docs/en/setup");
-  });
+  it(
+    "not installed: open a terminal for this system, the vendor's command as text to copy, Check " + "again, the guide",
+    () => {
+      const mac = connectSteps(status({ state: "not-installed" }), "macos");
+      expect(mac.map((s) => s.text.split(":")[0])).toEqual([
+        "Open Terminal",
+        expect.stringContaining("Copy the line below"),
+        "When it says it has finished, come back here and press Check again.",
+        "If it did not work, read the install guide.",
+      ]);
+      expect(mac[1]!.command).toBe("curl -fsSL https://claude.ai/install.sh | bash");
+      expect(mac[3]!.guide).toBe("https://code.claude.com/docs/en/setup");
+    },
+  );
   it("Windows gets PowerShell and the PowerShell command; Linux a terminal", () => {
     const win = connectSteps(status({ id: "codex", state: "not-installed" }), "windows");
     expect(win[0]!.text).toContain("PowerShell");

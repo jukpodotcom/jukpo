@@ -28,23 +28,30 @@
  *   loses nothing;
  * - a note is never deleted with its idea: `removedNotes` lists them.
  */
-import type { IdeaId } from "../ids";
+import { isId, type IdeaId } from "../ids";
 import type { DirEntry, Expect, Port } from "../port";
 import { bodyOf, headingOf } from "./note-text";
 import { hashText } from "../record/sha256";
 
-/** The Space notebook's `NoteRef`, and its key among a Space's notes (an idea's note is keyed by the idea's id, which this never is). */
+/**
+ * The Space notebook's `NoteRef`, and its key among a Space's notes (an idea's note is keyed by the idea's id, which
+ * this never is).
+ */
 export const SPACE_NOTEBOOK = "space";
 /** What the Space notebook is called wherever its title is shown. */
 export const SPACE_NOTEBOOK_TITLE = "Space notebook";
 
 export type NoteRef = typeof SPACE_NOTEBOOK | { readonly idea: IdeaId };
 
-declare const opaque: unique symbol;
+/** The note a key names (`SPACE_NOTEBOOK` or an idea's id); null for a key that names none. */
+export const noteRefOf = (key: string): NoteRef | null =>
+  key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK : isId("i", key) ? { idea: key } : null;
+
+const held = Symbol("NoteVersion");
 /** The file as it was when read. Opaque: hand it back to `writeNote` unchanged. */
-type NoteVersion = { readonly [opaque]: never };
-const wrap = (e: Expect) => e as unknown as NoteVersion;
-const unwrap = (v: NoteVersion) => v as unknown as Expect;
+type NoteVersion = { readonly [held]: Expect };
+const wrap = (e: Expect): NoteVersion => ({ [held]: e });
+const unwrap = (v: NoteVersion): Expect => v[held];
 
 export interface Note {
   readonly text: string;
@@ -66,11 +73,11 @@ const isConflictOf = (name: string, base: string) =>
   (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
 
 /**
- * Text already read, by file, kept while the file looks as it was (the same size and modified time, which a folder listing
- * says for free): a refresh that finds nothing changed reads no file. Per record, so another record never shares it.
- * The look can lie: a sync tool that preserves times can replace a note with other text of the same size, and nothing
- * the listing says tells. So an entry is trusted only for `TRUST_MS` after the file was read, and then read again once:
- * a stale note is never stale for long, and a refresh within the window still reads nothing.
+ * Text already read, by file, kept while the file looks as it was (the same size and modified time, which a folder
+ * listing says for free): a refresh that finds nothing changed reads no file. Per record, so another record never
+ * shares it. The look can lie: a sync tool that preserves times can replace a note with other text of the same size,
+ * and nothing the listing says tells. So an entry is trusted only for `TRUST_MS` after the file was read, and then read
+ * again once: a stale note is never stale for long, and a refresh within the window still reads nothing.
  */
 const TRUST_MS = 60_000;
 const known = new WeakMap<object, Map<string, { size: number; modified: number; text: string; readAt: number }>>();
@@ -88,7 +95,10 @@ async function textOf(port: Port, dir: string, entry: DirEntry): Promise<string 
   return text;
 }
 
-/** One note, from a listing of its folder taken before any of it is read (so a sync that lands meanwhile makes the version older than the text, and the next write is refused: the safe side). */
+/**
+ * One note, from a listing of its folder taken before any of it is read (so a sync that lands meanwhile makes the
+ * version older than the text, and the next write is refused: the safe side).
+ */
 async function noteIn(
   port: Port,
   home: string,
@@ -146,7 +156,10 @@ export async function copyNote(port: Port, home: string, from: IdeaId, to: IdeaI
   if (text !== null) await port.record.writeText(notePath(home, { idea: to }), text, "absent");
 }
 
-/** A merge's notes: each part, under its old idea's title, appended to the target's note by expected writes (re-read if one is refused). */
+/**
+ * A merge's notes: each part, under its old idea's title, appended to the target's note by expected writes (re-read if
+ * one is refused).
+ */
 export async function mergeNotes(
   port: Port,
   home: string,
@@ -196,7 +209,10 @@ interface ListedIdea {
   readonly ready: boolean;
 }
 
-/** Every note of a Space in the order the panel shows them: the notebook, then each idea's in area and idea order, then the removed ones. */
+/**
+ * Every note of a Space in the order the panel shows them: the notebook, then each idea's in area and idea order, then
+ * the removed ones.
+ */
 export async function listNotes(
   port: Port,
   home: string,
@@ -254,7 +270,10 @@ export async function listNotes(
 
 const IDEA_FILE = /^(i_[0-9a-hjkmnp-tv-z]{12})\.md$/;
 const ideaFiles = (listing: readonly DirEntry[]): IdeaId[] =>
-  listing.flatMap((e) => (e.kind === "file" && IDEA_FILE.test(e.name) ? [IDEA_FILE.exec(e.name)![1] as IdeaId] : []));
+  listing.flatMap((e) => {
+    const id = e.kind === "file" ? IDEA_FILE.exec(e.name)?.[1] : undefined;
+    return isId("i", id) ? [id] : [];
+  });
 
 /** Ideas that have a note file, for the caller to set against the live ideas: "Notes from removed ideas". */
 export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
@@ -262,9 +281,10 @@ export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
 }
 
 /**
- * A Space split's notes for one new Space: each of the listed ideas' notes is copied to the new Space (the record cannot move a file,
- * so the old Space keeps its own, readable), and the old notebook is copied, headed "Copied from the <Space> notebook when it was split
- * on <day>.", so no note is lost or renamed. Only where the new Space has no such note yet, so it can be run again.
+ * A Space split's notes for one new Space: each of the listed ideas' notes is copied to the new Space (the record
+ * cannot move a file, so the old Space keeps its own, readable), and the old notebook is copied, headed "Copied from
+ * the <Space> notebook when it was split on <day>.", so no note is lost or renamed. Only where the new Space has no
+ * such note yet, so it can be run again.
  */
 export async function copyNotesToSplitSpace(
   port: Port,

@@ -1,9 +1,9 @@
 /**
  * What the notes keep on this device, in the device folder's `notes.json`:
- * whether the panel is open and how wide it is, how each Space's page was left (space-view.ts reads and changes it; its shape is this file's), when each note's card was last open (the
- * 30-minute rule's data, reads.ts), how many times the practice line has been
- * seen, whether All notes' first-visit line was dismissed, and which sync conflict copies were dismissed. Per device, never in the
- * record: a panel's state is how one learner arranges one screen, and a
+ * whether the panel is open and how wide it is, how each Space's page was left (space-view.ts reads and changes it; its
+ * shape is this file's), when each note's card was last open (the 30-minute rule's data, reads.ts), how many times the
+ * practice line has been seen, whether All notes' first-visit line was dismissed, and which sync conflict copies were
+ * dismissed. Per device, never in the record: a panel's state is how one learner arranges one screen, and a
  * dismissed copy is still a file in the record (the record's port cannot remove
  * one), only no longer shown here.
  *
@@ -30,13 +30,18 @@ import { isObject } from "../record/schema";
 /** The rules' default window, for a caller that has no rules of its own (tests). */
 const DEFAULT_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;
 
-/** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
+/**
+ * The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge).
+ */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
 /** Any width as one the panel can have: whole px, within the bounds. */
 export const panelWidth = (px: number): number =>
   Number.isFinite(px) ? Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, px))) : PANEL_WIDTH.initial;
 
-/** How a Space's page was left, the part kept on the device (space-view.ts uses it): an area's explicit choice (true: unfolded, false: folded; absent: the page's default). */
+/**
+ * How a Space's page was left, the part kept on the device (space-view.ts uses it): an area's explicit choice (true:
+ * unfolded, false: folded; absent: the page's default).
+ */
 export interface KeptView {
   readonly areas: Readonly<Record<string, boolean>>;
   /** The full graph was open, and the idea chosen in it. */
@@ -52,7 +57,10 @@ interface DeviceNotes {
   /** All notes' first-visit line (that the page holds every note, and the panel the one on screen) was dismissed. */
   readonly pageHintDismissed: boolean;
   readonly reads: Reads;
-  /** A conflict copy's key (Space, note, file name) and the hash of the text that was dismissed: a copy that changes comes back. */
+  /**
+   * A conflict copy's key (Space, note, file name) and the hash of the text that was dismissed: a copy that changes
+   * comes back.
+   */
   readonly dismissed: Readonly<Record<string, string>>;
   /** How each Space's page was left (folded areas, the graph); see space-view.ts. */
   readonly spaces: Readonly<Record<string, KeptView>>;
@@ -123,8 +131,19 @@ export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_
   };
 }
 
-const serializeNotes = (n: DeviceNotes): string =>
-  `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, pageHintDismissed: n.pageHintDismissed, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
+const serializeNotes = (n: DeviceNotes): string => {
+  const file = {
+    format: 1,
+    panelOpen: n.panelOpen,
+    panelWidth: n.panelWidth,
+    hintSeen: n.hintSeen,
+    pageHintDismissed: n.pageHintDismissed,
+    reads: n.reads,
+    dismissed: n.dismissed,
+    spaces: n.spaces,
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
+};
 
 /** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
@@ -159,15 +178,18 @@ export interface NotesDevice {
   /** Resolves when everything changed so far is written. */
   flush(): Promise<void>;
   /**
-   * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies
-   * (written only if there was any), and an older version's orphaned copy of their unsaved text, in the write queue (it goes before
-   * anything asked for after it is written). Their unsaved text itself is the rescue's (notebooks.ts). Resolves when those files are
-   * gone, and rejects if one could not go, saying nothing itself: when to ask again and what to say is the caller's (device/forget-once.ts).
+   * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their
+   * dismissed copies (written only if there was any), and an older version's orphaned copy of their unsaved text, in
+   * the write queue (it goes before anything asked for after it is written). Their unsaved text itself is the rescue's
+   * (notebooks.ts). Resolves when those files are gone, and rejects if one could not go, saying nothing itself: when to
+   * ask again and what to say is the caller's (device/forget-once.ts).
    */
   forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
 }
 
-/** `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps. */
+/**
+ * `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps.
+ */
 export function createNotesDevice(
   device: DeviceFiles,
   now: () => number,
@@ -181,10 +203,14 @@ export function createNotesDevice(
     const text = serializeNotes(state);
     writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
   };
-  /** How their pages were left, their notebooks' reads and their dismissed copies, for Spaces erased: written only if there was any. */
+  /**
+   * How their pages were left, their notebooks' reads and their dismissed copies, for Spaces erased: written only if
+   * there was any.
+   */
   const forgetKept = (gone: ReadonlySet<string>): void => {
     if (gone.size === 0) return;
-    // A read's key is its kind and an id ("space:<id>", "idea:<id>", …): only a Space's own reads name it. A dismissed copy's key starts with its Space.
+    // A read's key is its kind and an id ("space:<id>", "idea:<id>", …): only a Space's own reads name it. A dismissed
+    // copy's key starts with its Space.
     const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
     const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
     if (

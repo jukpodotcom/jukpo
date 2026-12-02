@@ -15,7 +15,9 @@ import type { UsageWindow } from "../port";
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
-/** "Session" (five hours), "Weekly", "Weekly · Opus"; a length the provider did not give is the scope alone, or "Limit". */
+/**
+ * "Session" (five hours), "Weekly", "Weekly · Opus"; a length the provider did not give is the scope alone, or "Limit".
+ */
 export function windowName(w: UsageWindow): string {
   const m = w.minutes;
   const length =
@@ -35,7 +37,10 @@ export function windowName(w: UsageWindow): string {
   return [length, w.scope].filter((x): x is string => x !== null).join(" · ") || "Limit";
 }
 
-/** When the window starts again, from `now` (both in ms): "resets in 2h 33m", "resets in 4d 3h"; null if the provider did not say. */
+/**
+ * When the window starts again, from `now` (both in ms): "resets in 2h 33m", "resets in 4d 3h"; null if the provider
+ * did not say.
+ */
 export function resetsIn(resetsAt: number | null, now: number): string | null {
   if (resetsAt === null) return null;
   const minutes = Math.ceil((resetsAt - now) / 60_000);

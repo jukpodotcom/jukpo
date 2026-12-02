@@ -28,16 +28,28 @@ import type { IdeaId, SpaceId } from "../ids";
 /** A note's key in `Reads`: the Space's notebook, or one idea's note. */
 export const spaceKey = (space: SpaceId): string => `space:${space}`;
 export const ideaKey = (idea: IdeaId): string => `idea:${idea}`;
-/** An idea's lesson cards on screen (the idea page): a source of the same rule, opened and closed by `setShown`, never by the notes panel. */
+/**
+ * An idea's lesson cards on screen (the idea page): a source of the same rule, opened and closed by `setShown`, never
+ * by the notes panel.
+ */
 export const cardsKey = (idea: IdeaId): string => `cards:${idea}`;
-/** A tutor's reply on screen for the idea (the idea page): the idea's material re-written from its lesson, a source of the same rule, opened and closed by `setShown` like the cards. */
+/**
+ * A tutor's reply on screen for the idea (the idea page): the idea's material re-written from its lesson, a source of
+ * the same rule, opened and closed by `setShown` like the cards.
+ */
 export const tutorKey = (idea: IdeaId): string => `tutor:${idea}`;
-/** Sources the screen opens and closes (`setShown`), as against notes, which the notes panel opens and closes (`markOpen`). */
+/**
+ * Sources the screen opens and closes (`setShown`), as against notes, which the notes panel opens and closes
+ * (`markOpen`).
+ */
 const isCards = (key: string): boolean => key.startsWith("cards:") || key.startsWith("tutor:");
 
 export type Reads = Readonly<Record<string, { readonly at: number; readonly open: boolean }>>;
 
-/** `open` is every key whose card is open (and showing) at `now`: those are marked open at `now`, and those that were open and are not any more keep the moment they closed. */
+/**
+ * `open` is every key whose card is open (and showing) at `now`: those are marked open at `now`, and those that were
+ * open and are not any more keep the moment they closed.
+ */
 export function markOpen(reads: Reads, open: ReadonlySet<string>, now: number): Reads {
   const next: Record<string, { at: number; open: boolean }> = {};
   // A card that was open and is not any more was read until now.
@@ -47,14 +59,20 @@ export function markOpen(reads: Reads, open: ReadonlySet<string>, now: number): 
   return next;
 }
 
-/** A card source is on screen (`shown`; shown again is the heartbeat that keeps it "now") or has left it, which is read until then. */
+/**
+ * A card source is on screen (`shown`; shown again is the heartbeat that keeps it "now") or has left it, which is read
+ * until then.
+ */
 export function setShown(reads: Reads, key: string, shown: boolean, now: number): Reads {
   const was = reads[key];
   if (shown) return { ...reads, [key]: { at: now, open: true } };
   return was?.open ? { ...reads, [key]: { at: now, open: false } } : reads;
 }
 
-/** After a start: nothing is open (the window was closed), each note last read when it was last known open; what is past the window is forgotten. */
+/**
+ * After a start: nothing is open (the window was closed), each note last read when it was last known open; what is past
+ * the window is forgotten.
+ */
 export function settle(reads: Reads, now: number, windowMs: number): Reads {
   const next: Record<string, { at: number; open: boolean }> = {};
   for (const [key, r] of Object.entries(reads)) if (now - r.at < windowMs) next[key] = { at: r.at, open: false };
@@ -66,7 +84,9 @@ export interface Recent {
   readonly open: boolean;
   /** When it was last read: now, if open. */
   readonly at: number;
-  /** When answers on the idea count again, if the card is closed now (while it is open, this moves on with the clock). */
+  /**
+   * When answers on the idea count again, if the card is closed now (while it is open, this moves on with the clock).
+   */
   readonly until: number;
 }
 
@@ -102,8 +122,9 @@ export const hintText = (minutes: number): string =>
   `Reading this makes answers on it practice for the next ${minutes === 1 ? "minute" : `${minutes} minutes`}.`;
 
 /**
- * Whether an idea's material was read within `windowMs` (the rules' `notesMinutes`) before `now`, and until when; null if not:
- * the Space's notebook, the idea's note, its lesson cards and a tutor's reply on them. What an answer on the idea asks.
+ * Whether an idea's material was read within `windowMs` (the rules' `notesMinutes`) before `now`, and until when; null
+ * if not: the Space's notebook, the idea's note, its lesson cards and a tutor's reply on them. What an answer on the
+ * idea asks.
  */
 export const readLately = (reads: Reads, space: SpaceId, idea: IdeaId, now: number, windowMs: number): Recent | null =>
   recentRead(reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], now, windowMs);
@@ -115,8 +136,8 @@ export interface Seen {
 }
 
 /**
- * The idea's lesson cards on screen at `now` (`ready`: the idea has key points ready): `seen` with the cards open, the hint's
- * line counted once per opening (shown again, the heartbeat, is not a new opening), and how the hint shows.
+ * The idea's lesson cards on screen at `now` (`ready`: the idea has key points ready): `seen` with the cards open, the
+ * hint's line counted once per opening (shown again, the heartbeat, is not a new opening), and how the hint shows.
  */
 export function showCards<T extends Seen>(
   seen: T,

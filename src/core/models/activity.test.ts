@@ -22,73 +22,80 @@ const begin = (activity: Activity, task: TaskId, about?: About, asked = true) =>
 const user = [{ role: "user", content: "The learner's own words, never shown in the feed" }] as const;
 
 describe("the model work feed", () => {
-  it("follows a call from its start, through the model chosen and its phases, to its end, on the port's clock", async () => {
-    const port = fakePort();
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    port.models.thinking = [{ phase: "thinking", seconds: 0 }];
-    const { models } = createCore(port);
-    const seen: string[] = [];
-    models.work.activity.subscribe(() => {
-      const view = models.work.activity.view();
-      const call = view.running[0] ?? view.recent[0];
-      seen.push(`${view.running.length}:${call?.phase}:${call?.model?.model ?? "-"}:${call?.outcome?.kind ?? "-"}`);
-    });
-    const started = port.clock.now();
-    const reply = models.asking.ask("idea.lesson", prompt, user, {
-      about: { name: "Leader election", space: "s1" as SpaceId, idea: "i1" as IdeaId },
-    });
-    expect(models.work.activity.view().running).toEqual([]);
-    await reply.result;
-    const done = models.work.activity.view();
-    expect(done.running).toEqual([]);
-    expect(done.recent[0]).toMatchObject({
-      task: "idea.lesson",
-      line: "Writing the lesson for Leader election",
-      startedAt: started,
-      outcome: { kind: "done" },
-      model: { provider: "claude", model: "sonnet", tier: "standard" },
-      about: { name: "Leader election", space: "s1", idea: "i1" },
-    });
-    expect(seen).toEqual(["1:starting:-:-", "1:starting:sonnet:-", "1:thinking:sonnet:-", "0:thinking:sonnet:done"]);
-    // Nothing the model was sent, or wrote, is kept.
-    expect(JSON.stringify(done)).not.toMatch(/learner's own words|Be brief|ok/);
-  });
+  it(
+    "follows a call from its start, through the model chosen and its phases, to its end, on the port's " + "clock",
+    async () => {
+      const port = fakePort();
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      port.models.thinking = [{ phase: "thinking", seconds: 0 }];
+      const { models } = createCore(port);
+      const seen: string[] = [];
+      models.work.activity.subscribe(() => {
+        const view = models.work.activity.view();
+        const call = view.running[0] ?? view.recent[0];
+        seen.push(`${view.running.length}:${call?.phase}:${call?.model?.model ?? "-"}:${call?.outcome?.kind ?? "-"}`);
+      });
+      const started = port.clock.now();
+      const reply = models.asking.ask("idea.lesson", prompt, user, {
+        about: { name: "Leader election", space: "s1" as SpaceId, idea: "i1" as IdeaId },
+      });
+      expect(models.work.activity.view().running).toEqual([]);
+      await reply.result;
+      const done = models.work.activity.view();
+      expect(done.running).toEqual([]);
+      expect(done.recent[0]).toMatchObject({
+        task: "idea.lesson",
+        line: "Writing the lesson for Leader election",
+        startedAt: started,
+        outcome: { kind: "done" },
+        model: { provider: "claude", model: "sonnet", tier: "standard" },
+        about: { name: "Leader election", space: "s1", idea: "i1" },
+      });
+      expect(seen).toEqual(["1:starting:-:-", "1:starting:sonnet:-", "1:thinking:sonnet:-", "0:thinking:sonnet:done"]);
+      // Nothing the model was sent, or wrote, is kept.
+      expect(JSON.stringify(done)).not.toMatch(/learner's own words|Be brief|ok/);
+    },
+  );
 
-  it("says a failure with its reason, a stop as a stop, and the tier as the task resolves it (none for a model of its own)", async () => {
-    const port = fakePort();
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    port.models.script = () => new Error("SIGNED_OUT: Claude is not signed in.");
-    const { models } = createCore(port);
-    await models.asking.ask("bridge.suggest", prompt, user).result.catch(() => undefined);
-    expect(models.work.activity.view().recent[0]).toMatchObject({
-      line: "Looking for bridges between Spaces",
-      outcome: { kind: "failed", code: "SIGNED_OUT", reason: "Claude is not signed in." },
-      model: { tier: "standard" },
-    });
-    port.models.script = () => ["a", "b"];
-    const before = models.work.activity.view().recent;
-    const notStarted = models.asking.ask("idea.explain", prompt, user);
-    notStarted.stop();
-    await expect(notStarted.result).rejects.toMatchObject({ code: "STOPPED" });
-    expect(models.work.activity.view().recent).toEqual(before);
+  it(
+    "says a failure with its reason, a stop as a stop, and the tier as the task resolves it (none for " +
+      "a model of its own)",
+    async () => {
+      const port = fakePort();
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      port.models.script = () => new Error("SIGNED_OUT: Claude is not signed in.");
+      const { models } = createCore(port);
+      await models.asking.ask("bridge.suggest", prompt, user).result.catch(() => undefined);
+      expect(models.work.activity.view().recent[0]).toMatchObject({
+        line: "Looking for bridges between Spaces",
+        outcome: { kind: "failed", code: "SIGNED_OUT", reason: "Claude is not signed in." },
+        model: { tier: "standard" },
+      });
+      port.models.script = () => ["a", "b"];
+      const before = models.work.activity.view().recent;
+      const notStarted = models.asking.ask("idea.explain", prompt, user);
+      notStarted.stop();
+      await expect(notStarted.result).rejects.toMatchObject({ code: "STOPPED" });
+      expect(models.work.activity.view().recent).toEqual(before);
 
-    port.models.thinking = [{ phase: "thinking", seconds: 0 }];
-    const stopped = models.asking.ask("idea.explain", prompt, user, {
-      about: { name: "Quorums" },
-      onStatus: () => stopped.stop(),
-    });
-    await expect(stopped.result).rejects.toMatchObject({ code: "STOPPED" });
-    expect(models.work.activity.view().recent[0]).toMatchObject({
-      line: "Explaining Quorums more simply",
-      outcome: { kind: "stopped" },
-    });
-    await models.settings.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
-    await models.asking.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
-    expect(models.work.activity.view().recent[0]).toMatchObject({
-      line: "Grading 3 answers",
-      model: { provider: "codex", model: "gpt", tier: null },
-    });
-  });
+      port.models.thinking = [{ phase: "thinking", seconds: 0 }];
+      const stopped = models.asking.ask("idea.explain", prompt, user, {
+        about: { name: "Quorums" },
+        onStatus: () => stopped.stop(),
+      });
+      await expect(stopped.result).rejects.toMatchObject({ code: "STOPPED" });
+      expect(models.work.activity.view().recent[0]).toMatchObject({
+        line: "Explaining Quorums more simply",
+        outcome: { kind: "stopped" },
+      });
+      await models.settings.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
+      await models.asking.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
+      expect(models.work.activity.view().recent[0]).toMatchObject({
+        line: "Grading 3 answers",
+        model: { provider: "codex", model: "gpt", tier: null },
+      });
+    },
+  );
 
   it("with no model chosen, the call fails at once as NO_MODEL and is listed so", async () => {
     const { models } = createCore(fakePort());
@@ -183,41 +190,49 @@ describe("the model work feed", () => {
     expect(endedBetween(activity.view(), activity.view())).toEqual([]);
   });
 
-  it("offers Try again only for a failed call of an idea's lesson work whose idea is known, until a later one of it starts", () => {
-    const activity = createActivity({ now: () => 0 });
-    const ids = { space: "s" as SpaceId, idea: "i" as IdeaId };
-    begin(activity, "bank.refill", { name: "Quorums", ...ids }).end({
-      kind: "failed",
-      code: "TIMEOUT",
-      reason: "Too slow.",
-    });
-    begin(activity, "bank.refill", { name: "Quorums" }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
-    begin(activity, "idea.ask", { name: "Quorums", ...ids }).end({
-      kind: "failed",
-      code: "TIMEOUT",
-      reason: "Too slow.",
-    });
-    begin(activity, "idea.lesson", { name: "Quorums", ...ids }).end({ kind: "stopped" });
-    const view = activity.view();
-    expect(view.recent.map((c) => canRetry(c, view))).toEqual([false, false, false, true]);
-    // Tried again: the refill is under way, and the failed one no longer offers it.
-    begin(activity, "bank.refill", { name: "Quorums", ...ids });
-    const after = activity.view();
-    expect(canRetry(after.recent[3]!, after)).toBe(false);
-  });
+  it(
+    "offers Try again only for a failed call of an idea's lesson work whose idea is known, until a " +
+      "later one of it starts",
+    () => {
+      const activity = createActivity({ now: () => 0 });
+      const ids = { space: "s" as SpaceId, idea: "i" as IdeaId };
+      begin(activity, "bank.refill", { name: "Quorums", ...ids }).end({
+        kind: "failed",
+        code: "TIMEOUT",
+        reason: "Too slow.",
+      });
+      begin(activity, "bank.refill", { name: "Quorums" }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+      begin(activity, "idea.ask", { name: "Quorums", ...ids }).end({
+        kind: "failed",
+        code: "TIMEOUT",
+        reason: "Too slow.",
+      });
+      begin(activity, "idea.lesson", { name: "Quorums", ...ids }).end({ kind: "stopped" });
+      const view = activity.view();
+      expect(view.recent.map((c) => canRetry(c, view))).toEqual([false, false, false, true]);
+      // Tried again: the refill is under way, and the failed one no longer offers it.
+      begin(activity, "bank.refill", { name: "Quorums", ...ids });
+      const after = activity.view();
+      expect(canRetry(after.recent[3]!, after)).toBe(false);
+    },
+  );
 
-  it("says of each call whether it was asked for or is prepared ahead, and turns it asked for when the learner asks for its work", () => {
-    const activity = createActivity({ now: () => 0 });
-    begin(activity, "idea.explain", { name: "A" });
-    const lesson = begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId }, false);
-    begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId }, false);
-    expect(activity.view().running.map((c) => c.asked)).toEqual([true, false, false]);
-    // The learner waits for what they asked for, and for work on the idea on screen.
-    expect(activity.view().running.map((c) => waitedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
-    expect(activity.view().running.map((c) => waitedFor(c, undefined))).toEqual([true, false, false]);
-    lesson.asked();
-    expect(activity.view().running.map((c) => c.asked)).toEqual([true, true, false]);
-  });
+  it(
+    "says of each call whether it was asked for or is prepared ahead, and turns it asked for when the " +
+      "learner asks for its work",
+    () => {
+      const activity = createActivity({ now: () => 0 });
+      begin(activity, "idea.explain", { name: "A" });
+      const lesson = begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId }, false);
+      begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId }, false);
+      expect(activity.view().running.map((c) => c.asked)).toEqual([true, false, false]);
+      // The learner waits for what they asked for, and for work on the idea on screen.
+      expect(activity.view().running.map((c) => waitedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
+      expect(activity.view().running.map((c) => waitedFor(c, undefined))).toEqual([true, false, false]);
+      lesson.asked();
+      expect(activity.view().running.map((c) => c.asked)).toEqual([true, true, false]);
+    },
+  );
 
   it("has a line for every task, falling back to plain words when the caller gave no name", async () => {
     const doing = (task: TaskId, about: About) => TASKS.info(task).activity.doing(about);

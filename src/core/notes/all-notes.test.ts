@@ -88,16 +88,20 @@ describe("All notes, by Space", () => {
     ["i_quorum"],
   );
 
-  it("lists the notebook first, then the ideas' notes under their areas in the Space's order, and the ideas without notes apart", () => {
-    const [one] = bySpace([ddia], null, never);
-    expect(one!.notebook).toMatchObject({ key: "space", firstLine: "Plans" });
-    expect(one!.areas.map((a) => [a.title, a.rows.map((r) => r.title)])).toEqual([
-      ["Replication", ["Quorum"]],
-      ["Consensus", ["Raft"]],
-    ]);
-    expect(one!.without).toEqual([{ idea: "i_lag", title: "Lag", area: "Replication" }]);
-    expect(one!.count).toBe(3);
-  });
+  it(
+    "lists the notebook first, then the ideas' notes under their areas in the Space's order, and the " +
+      "ideas without notes apart",
+    () => {
+      const [one] = bySpace([ddia], null, never);
+      expect(one!.notebook).toMatchObject({ key: "space", firstLine: "Plans" });
+      expect(one!.areas.map((a) => [a.title, a.rows.map((r) => r.title)])).toEqual([
+        ["Replication", ["Quorum"]],
+        ["Consensus", ["Raft"]],
+      ]);
+      expect(one!.without).toEqual([{ idea: "i_lag", title: "Lag", area: "Replication" }]);
+      expect(one!.count).toBe(3);
+    },
+  );
 
   it("an idea with a key point ready is due, until its material was read lately; the notebook never is", () => {
     expect(bySpace([ddia], null, never)[0]!.areas[0]!.rows[0]!.due).toBe(true);
@@ -114,28 +118,32 @@ describe("All notes, by Space", () => {
 });
 
 describe("All notes, recent", () => {
-  it("every note with a file, newest first, under Today, Yesterday, Last 7 days and Earlier, by the learner's days", () => {
-    const s = space(S, "DDIA", [
-      card("space", "Space notebook", "# DDIA\n\nPlans", NOW - DAY),
-      card("i_raft", "Raft", "# Raft\n\nTerms", NOW - 3 * 60_000),
-      card("i_quorum", "Quorum", "# Quorum\n\nx", NOW - 10 * DAY),
-      card("i_lag", "Lag", "# Lag\n\ny", NOW - 3 * DAY),
-    ]);
-    const t = space(T, "Stats", [card("space", "Space notebook", "# Stats\n\n", null)]);
-    expect(recent([s, t], null, never, NOW, 0).map((b) => [b.bucket, b.rows.map((r) => r.title)])).toEqual([
-      ["Today", ["Raft"]],
-      ["Yesterday", ["Space notebook"]],
-      ["Last 7 days", ["Lag"]],
-      ["Earlier", ["Quorum"]],
-    ]);
-    // Fifteen hours ahead of UTC, 15:00 is already tomorrow there: what was 3 minutes ago is still today, a day ago is yesterday.
-    expect(recent([s], null, never, NOW, 15 * 60).map((b) => b.bucket)).toEqual([
-      "Today",
-      "Yesterday",
-      "Last 7 days",
-      "Earlier",
-    ]);
-  });
+  it(
+    "every note with a file, newest first, under Today, Yesterday, Last 7 days and Earlier, by the " + "learner's days",
+    () => {
+      const s = space(S, "DDIA", [
+        card("space", "Space notebook", "# DDIA\n\nPlans", NOW - DAY),
+        card("i_raft", "Raft", "# Raft\n\nTerms", NOW - 3 * 60_000),
+        card("i_quorum", "Quorum", "# Quorum\n\nx", NOW - 10 * DAY),
+        card("i_lag", "Lag", "# Lag\n\ny", NOW - 3 * DAY),
+      ]);
+      const t = space(T, "Stats", [card("space", "Space notebook", "# Stats\n\n", null)]);
+      expect(recent([s, t], null, never, NOW, 0).map((b) => [b.bucket, b.rows.map((r) => r.title)])).toEqual([
+        ["Today", ["Raft"]],
+        ["Yesterday", ["Space notebook"]],
+        ["Last 7 days", ["Lag"]],
+        ["Earlier", ["Quorum"]],
+      ]);
+      // Fifteen hours ahead of UTC, 15:00 is already tomorrow there: what was 3 minutes ago is still today, a day ago
+      // is yesterday.
+      expect(recent([s], null, never, NOW, 15 * 60).map((b) => b.bucket)).toEqual([
+        "Today",
+        "Yesterday",
+        "Last 7 days",
+        "Earlier",
+      ]);
+    },
+  );
 });
 
 describe("highlights", () => {

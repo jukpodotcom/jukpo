@@ -60,34 +60,42 @@ const ahead = (distance: number = NEAR.space): Work => ({ asked: () => false, di
 const asked = (distance: number = NEAR.idea): Work => ({ asked: () => true, distance: () => distance });
 
 describe("the scheduler", () => {
-  it("keeps one slot for what the learner asks for, caps each provider, and applies a change of settings at the next turn", async () => {
-    const h = harness();
-    h.ask("a", "claude", ahead());
-    h.ask("b", "claude", ahead());
-    h.ask("c", "codex", ahead());
-    h.ask("d", "codex", ahead());
-    await tick();
-    // Four at once: work prepared ahead takes three, and leaves the last free.
-    expect(h.running()).toEqual(["a", "b", "c"]);
-    h.ask("learner", "antigravity");
-    await tick();
-    expect(h.running()).toEqual(["a", "b", "c", "learner"]);
-    h.set({ callsAtOnce: 6, prepareAhead: true });
-    await tick();
-    expect(h.running()).toEqual(["a", "b", "c", "learner", "d"]);
-    expect(CALLS_PER_PROVIDER).toBe(3);
-  });
+  it(
+    "keeps one slot for what the learner asks for, caps each provider, and applies a change of " +
+      "settings at the next turn",
+    async () => {
+      const h = harness();
+      h.ask("a", "claude", ahead());
+      h.ask("b", "claude", ahead());
+      h.ask("c", "codex", ahead());
+      h.ask("d", "codex", ahead());
+      await tick();
+      // Four at once: work prepared ahead takes three, and leaves the last free.
+      expect(h.running()).toEqual(["a", "b", "c"]);
+      h.ask("learner", "antigravity");
+      await tick();
+      expect(h.running()).toEqual(["a", "b", "c", "learner"]);
+      h.set({ callsAtOnce: 6, prepareAhead: true });
+      await tick();
+      expect(h.running()).toEqual(["a", "b", "c", "learner", "d"]);
+      expect(CALLS_PER_PROVIDER).toBe(3);
+    },
+  );
 
-  it("leaves one place on a provider for what the learner asks for: work prepared ahead takes at most CALLS_PER_PROVIDER - 1 of it", async () => {
-    const h = harness({ callsAtOnce: 6, prepareAhead: true });
-    for (const name of ["a1", "a2", "a3"]) h.ask(name, "claude", ahead());
-    await tick();
-    expect(h.running()).toEqual(["a1", "a2"]);
-    h.ask("learner", "claude");
-    await tick();
-    expect(h.running()).toEqual(["a1", "a2", "learner"]);
-    expect(h.stoppedAny()).toBe(false);
-  });
+  it(
+    "leaves one place on a provider for what the learner asks for: work prepared ahead takes at most " +
+      "CALLS_PER_PROVIDER - 1 of it",
+    async () => {
+      const h = harness({ callsAtOnce: 6, prepareAhead: true });
+      for (const name of ["a1", "a2", "a3"]) h.ask(name, "claude", ahead());
+      await tick();
+      expect(h.running()).toEqual(["a1", "a2"]);
+      h.ask("learner", "claude");
+      await tick();
+      expect(h.running()).toEqual(["a1", "a2", "learner"]);
+      expect(h.stoppedAny()).toBe(false);
+    },
+  );
 
   it("never stops a running call to make room: what the learner asks for waits for one to end", async () => {
     const h = harness({ callsAtOnce: 2, prepareAhead: true });
@@ -109,99 +117,116 @@ describe("the scheduler", () => {
     expect(await Promise.all([first.result, second.result])).toEqual(["first", "second"]);
   });
 
-  it("lowering calls at once stops nothing: work prepared ahead over the new limit runs on, and the learner's call starts when a slot is free", async () => {
-    const h = harness({ callsAtOnce: 4, prepareAhead: true });
-    h.ask("a", "claude", ahead());
-    h.ask("b", "claude", ahead());
-    await tick();
-    h.set({ callsAtOnce: 2, prepareAhead: true });
-    const learner = h.ask("learner", "codex");
-    await tick();
-    expect(h.running()).toEqual(["a", "b"]);
-    expect(h.stoppedAny()).toBe(false);
-    h.end("a");
-    await tick();
-    expect(h.running()).toEqual(["b", "learner"]);
-    h.end("learner");
-    expect(await learner.result).toBe("learner");
-  });
+  it(
+    "lowering calls at once stops nothing: work prepared ahead over the new limit runs on, and the " +
+      "learner's call starts when a slot is free",
+    async () => {
+      const h = harness({ callsAtOnce: 4, prepareAhead: true });
+      h.ask("a", "claude", ahead());
+      h.ask("b", "claude", ahead());
+      await tick();
+      h.set({ callsAtOnce: 2, prepareAhead: true });
+      const learner = h.ask("learner", "codex");
+      await tick();
+      expect(h.running()).toEqual(["a", "b"]);
+      expect(h.stoppedAny()).toBe(false);
+      h.end("a");
+      await tick();
+      expect(h.running()).toEqual(["b", "learner"]);
+      h.end("learner");
+      expect(await learner.result).toBe("learner");
+    },
+  );
 
-  it("Prepare ahead off: work prepared ahead does not start and is not listed, what runs finishes, and what is asked for runs", async () => {
-    const h = harness();
-    const running = h.ask("running", "claude", ahead());
-    await tick();
-    h.set({ callsAtOnce: 4, prepareAhead: false });
-    const waiting = h.ask("waiting", "claude", ahead());
-    const learner = h.ask("learner", "codex", asked(NEAR.elsewhere));
-    await tick();
-    expect(h.running()).toEqual(["running", "learner"]);
-    expect(h.stoppedAny()).toBe(false);
-    expect(h.scheduler.waiting()).toEqual([]);
-    // The call already running finishes with its reply.
-    h.end("running");
-    expect(await running.result).toBe("running");
-    h.end("learner");
-    expect(await learner.result).toBe("learner");
-    await tick();
-    expect(h.running()).toEqual([]);
-    // Turned on again, what waited starts.
-    h.set({ callsAtOnce: 4, prepareAhead: true });
-    await tick();
-    expect(h.running()).toEqual(["waiting"]);
-    h.end("waiting");
-    expect(await waiting.result).toBe("waiting");
-  });
+  it(
+    "Prepare ahead off: work prepared ahead does not start and is not listed, what runs finishes, and " +
+      "what is asked for runs",
+    async () => {
+      const h = harness();
+      const running = h.ask("running", "claude", ahead());
+      await tick();
+      h.set({ callsAtOnce: 4, prepareAhead: false });
+      const waiting = h.ask("waiting", "claude", ahead());
+      const learner = h.ask("learner", "codex", asked(NEAR.elsewhere));
+      await tick();
+      expect(h.running()).toEqual(["running", "learner"]);
+      expect(h.stoppedAny()).toBe(false);
+      expect(h.scheduler.waiting()).toEqual([]);
+      // The call already running finishes with its reply.
+      h.end("running");
+      expect(await running.result).toBe("running");
+      h.end("learner");
+      expect(await learner.result).toBe("learner");
+      await tick();
+      expect(h.running()).toEqual([]);
+      // Turned on again, what waited starts.
+      h.set({ callsAtOnce: 4, prepareAhead: true });
+      await tick();
+      expect(h.running()).toEqual(["waiting"]);
+      h.end("waiting");
+      expect(await waiting.result).toBe("waiting");
+    },
+  );
 
-  it("orders the waiting line: asked for first, then the nearest to where the learner is (read at each turn), then the oldest", async () => {
-    const h = harness({ callsAtOnce: 2, prepareAhead: true });
-    h.ask("busy1", "claude", asked());
-    h.ask("busy2", "codex", asked());
-    await tick();
-    let where: number = NEAR.elsewhere;
-    const moving: Work = { asked: () => false, distance: () => where };
-    h.ask("old-elsewhere", "claude", ahead(NEAR.elsewhere));
-    h.ask("space", "claude", ahead(NEAR.space));
-    h.ask("moving", "claude", moving);
-    h.ask("asked-elsewhere", "claude", asked(NEAR.elsewhere));
-    h.ask("learner", "claude");
-    const names = () => h.scheduler.waiting().map((w) => (w.asked ? "asked" : "ahead"));
-    expect(names()).toEqual(["asked", "asked", "ahead", "ahead", "ahead"]);
-    expect(h.scheduler.waiting().map((w) => w.request.work)).toEqual([
-      undefined,
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      moving,
-    ]);
-    // The learner moves to the idea the moving work is for: it comes first among what is prepared ahead, and nothing else changes.
-    where = NEAR.idea;
-    h.scheduler.refresh();
-    expect(h.scheduler.waiting()[2]!.request.work).toBe(moving);
-    h.end("busy1");
-    h.end("busy2");
-    await tick();
-    expect(h.running()).toEqual(["learner", "asked-elsewhere"]);
-    h.end("learner");
-    h.end("asked-elsewhere");
-    await tick();
-    expect(h.running()).toEqual(["moving"]);
-  });
+  it(
+    "orders the waiting line: asked for first, then the nearest to where the learner is (read at each " +
+      "turn), then the oldest",
+    async () => {
+      const h = harness({ callsAtOnce: 2, prepareAhead: true });
+      h.ask("busy1", "claude", asked());
+      h.ask("busy2", "codex", asked());
+      await tick();
+      let where: number = NEAR.elsewhere;
+      const moving: Work = { asked: () => false, distance: () => where };
+      h.ask("old-elsewhere", "claude", ahead(NEAR.elsewhere));
+      h.ask("space", "claude", ahead(NEAR.space));
+      h.ask("moving", "claude", moving);
+      h.ask("asked-elsewhere", "claude", asked(NEAR.elsewhere));
+      h.ask("learner", "claude");
+      const names = () => h.scheduler.waiting().map((w) => (w.asked ? "asked" : "ahead"));
+      expect(names()).toEqual(["asked", "asked", "ahead", "ahead", "ahead"]);
+      expect(h.scheduler.waiting().map((w) => w.request.work)).toEqual([
+        undefined,
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        moving,
+      ]);
+      // The learner moves to the idea the moving work is for: it comes first among what is prepared ahead, and nothing
+      // else changes.
+      where = NEAR.idea;
+      h.scheduler.refresh();
+      expect(h.scheduler.waiting()[2]!.request.work).toBe(moving);
+      h.end("busy1");
+      h.end("busy2");
+      await tick();
+      expect(h.running()).toEqual(["learner", "asked-elsewhere"]);
+      h.end("learner");
+      h.end("asked-elsewhere");
+      await tick();
+      expect(h.running()).toEqual(["moving"]);
+    },
+  );
 
-  it("work prepared ahead never takes the last slot, nor the last place on a provider: at two at once it runs only alone", async () => {
-    const h = harness({ callsAtOnce: 2, prepareAhead: true });
-    const learner = h.ask("learner");
-    h.ask("ahead", "codex", ahead());
-    await tick();
-    expect(h.running()).toEqual(["learner"]);
-    h.end("learner");
-    await learner.result;
-    await tick();
-    // Idle, it runs: one slot is still free for the learner.
-    expect(h.running()).toEqual(["ahead"]);
-    h.ask("next");
-    await tick();
-    expect(h.running()).toEqual(["ahead", "next"]);
-  });
+  it(
+    "work prepared ahead never takes the last slot, nor the last place on a provider: at two at once " +
+      "it runs only alone",
+    async () => {
+      const h = harness({ callsAtOnce: 2, prepareAhead: true });
+      const learner = h.ask("learner");
+      h.ask("ahead", "codex", ahead());
+      await tick();
+      expect(h.running()).toEqual(["learner"]);
+      h.end("learner");
+      await learner.result;
+      await tick();
+      // Idle, it runs: one slot is still free for the learner.
+      expect(h.running()).toEqual(["ahead"]);
+      h.ask("next");
+      await tick();
+      expect(h.running()).toEqual(["ahead", "next"]);
+    },
+  );
 
   it("at four at once, a second call the learner asks for never waits behind work prepared ahead", async () => {
     const h = harness({ callsAtOnce: 4, prepareAhead: true });
@@ -225,24 +250,28 @@ describe("the scheduler", () => {
     expect(p.running()).toEqual(["mine", "b1", "again"]);
   });
 
-  it("work prepared ahead that the learner asks for becomes theirs: it goes first, takes the learner's slot, and a running call goes on as it is", async () => {
-    const h = harness({ callsAtOnce: 2, prepareAhead: true });
-    let mine = false;
-    const job: Work = { asked: () => mine, distance: () => NEAR.space };
-    const other = h.ask("other", "claude", ahead());
-    const waiting = h.ask("job", "claude", job);
-    await tick();
-    // One slot for work prepared ahead, and it is taken.
-    expect(h.running()).toEqual(["other"]);
-    mine = true;
-    h.scheduler.refresh();
-    await tick();
-    expect(h.running()).toEqual(["other", "job"]);
-    expect(h.stoppedAny()).toBe(false);
-    h.end("job");
-    h.end("other");
-    expect(await Promise.all([waiting.result, other.result])).toEqual(["job", "other"]);
-  });
+  it(
+    "work prepared ahead that the learner asks for becomes theirs: it goes first, takes the learner's " +
+      "slot, and a running call goes on as it is",
+    async () => {
+      const h = harness({ callsAtOnce: 2, prepareAhead: true });
+      let mine = false;
+      const job: Work = { asked: () => mine, distance: () => NEAR.space };
+      const other = h.ask("other", "claude", ahead());
+      const waiting = h.ask("job", "claude", job);
+      await tick();
+      // One slot for work prepared ahead, and it is taken.
+      expect(h.running()).toEqual(["other"]);
+      mine = true;
+      h.scheduler.refresh();
+      await tick();
+      expect(h.running()).toEqual(["other", "job"]);
+      expect(h.stoppedAny()).toBe(false);
+      h.end("job");
+      h.end("other");
+      expect(await Promise.all([waiting.result, other.result])).toEqual(["job", "other"]);
+    },
+  );
 
   it("keeps a reserved job's place between its calls: a later call of the same kind waits for it", async () => {
     const h = harness({ callsAtOnce: 2, prepareAhead: true });
@@ -278,18 +307,21 @@ describe("the scheduler", () => {
     expect(await learner.result).toBe("learner");
   });
 
-  it("a call stopped while it waits ends STOPPED and never starts; one stopped while it runs ends STOPPED too", async () => {
-    const h = harness({ callsAtOnce: 2, prepareAhead: true });
-    const first = h.ask("first", "claude", ahead());
-    const waiting = h.ask("waiting", "claude", ahead());
-    await tick();
-    waiting.stop();
-    waiting.stop();
-    await expect(waiting.result).rejects.toMatchObject({ code: "STOPPED" });
-    first.stop();
-    await expect(first.result).rejects.toMatchObject({ code: "STOPPED" });
-    await tick();
-    expect(h.started.map((c) => c.name)).toEqual(["first"]);
-    expect(h.scheduler.waiting().length).toBe(0);
-  });
+  it(
+    "a call stopped while it waits ends STOPPED and never starts; one stopped while it runs ends " + "STOPPED too",
+    async () => {
+      const h = harness({ callsAtOnce: 2, prepareAhead: true });
+      const first = h.ask("first", "claude", ahead());
+      const waiting = h.ask("waiting", "claude", ahead());
+      await tick();
+      waiting.stop();
+      waiting.stop();
+      await expect(waiting.result).rejects.toMatchObject({ code: "STOPPED" });
+      first.stop();
+      await expect(first.result).rejects.toMatchObject({ code: "STOPPED" });
+      await tick();
+      expect(h.started.map((c) => c.name)).toEqual(["first"]);
+      expect(h.scheduler.waiting().length).toBe(0);
+    },
+  );
 });

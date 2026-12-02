@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ModelInfo, ProviderStatus, Tiers } from "../port";
 import { levelsOf, shortModel, CHOOSE_A_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
 
-/** A model by its name, or one level of a model as `[model, level]`, as a provider lists it ("Gemini 4 Neon (High)"). */
+/**
+ * A model by its name, or one level of a model as `[model, level]`, as a provider lists it ("Gemini 4 Neon (High)").
+ */
 const model = (m: string | [string, string]): ModelInfo => {
   const name = typeof m === "string" ? m : `${m[0]} (${m[1]})`;
   const id = name.toLowerCase().replace(/\W+/g, "-").replace(/-$/, "");
@@ -36,13 +38,17 @@ describe("the menu: provider, then model", () => {
   const menu = tierMenu(statuses, none, "fast");
   it("lists only providers that are on and available, in the order given", () =>
     expect(menu.providers.map((p) => p.name)).toEqual(["Antigravity", "Claude"]));
-  it("a model offered at several levels is one entry, choosing it picks High, and its levels are listed as the provider lists them", () => {
-    expect(menu.providers[0]!.entries[0]).toMatchObject({
-      label: "Gemini 4 Neon",
-      usual: { provider: "antigravity", model: "gemini-4-neon-high" },
-    });
-    expect(menu.providers[0]!.entries[0]!.levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
-  });
+  it(
+    "a model offered at several levels is one entry, choosing it picks High, and its levels are listed " +
+      "as the provider lists them",
+    () => {
+      expect(menu.providers[0]!.entries[0]).toMatchObject({
+        label: "Gemini 4 Neon",
+        usual: { provider: "antigravity", model: "gemini-4-neon-high" },
+      });
+      expect(menu.providers[0]!.entries[0]!.levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
+    },
+  );
   it("a model with no level is one entry with no levels; with no High the usual level is the middle one", () => {
     expect(menu.providers[0]!.entries[1]).toMatchObject({ label: "Gemini Flash", levels: [] });
     const m = tierMenu(
@@ -112,15 +118,18 @@ describe("a saved choice", () => {
     expect(
       tierMenu(statuses, { ...none, standard: { provider: "claude", model: "opus" } }, "standard").kept,
     ).toBeNull());
-  it("stays, first, when none offers it, and is marked unavailable once the providers have answered, not before", () => {
-    const gone: Tiers = { ...none, deep: { provider: "codex", model: "gpt-low" } };
-    expect(tierMenu(statuses, gone, "deep").kept).toEqual({
-      choice: gone.deep,
-      label: "GPT (Low) · Codex",
-      unavailable: true,
-    });
-    expect(tierMenu(null, gone, "deep").kept?.unavailable).toBe(false);
-  });
+  it(
+    "stays, first, when none offers it, and is marked unavailable once the providers have answered, " + "not before",
+    () => {
+      const gone: Tiers = { ...none, deep: { provider: "codex", model: "gpt-low" } };
+      expect(tierMenu(statuses, gone, "deep").kept).toEqual({
+        choice: gone.deep,
+        label: "GPT (Low) · Codex",
+        unavailable: true,
+      });
+      expect(tierMenu(null, gone, "deep").kept?.unavailable).toBe(false);
+    },
+  );
 });
 
 describe("a model as the activity pill names it", () => {

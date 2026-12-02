@@ -32,13 +32,18 @@ export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 /** One call, as the log keeps it. A count is null when it is not known (a provider that does not report tokens). */
 export interface CallLine {
   readonly task: string;
-  /** The tier whose model answered; "own" when the task has a model of its own; null when not said (an older line, the diagnostics box). */
+  /**
+   * The tier whose model answered; "own" when the task has a model of its own; null when not said (an older line, the
+   * diagnostics box).
+   */
   readonly tier: Tier | "own" | null;
   readonly provider: ProviderId | string;
   readonly model: string;
   /** Everything sent, in characters. */
   readonly promptChars: number;
-  /** As the provider counted them: all of the prompt (cached or not), the part of it read from its cache, and the reply. */
+  /**
+   * As the provider counted them: all of the prompt (cached or not), the part of it read from its cache, and the reply.
+   */
   readonly promptTokens: number | null;
   readonly cachedTokens: number | null;
   readonly outputTokens: number | null;
@@ -53,7 +58,9 @@ export interface CallLine {
 
 const PREFIX = "model call ";
 
-/** A name as one word of the line: anything but visible ASCII becomes "?", so a name cannot forge a second line or key. */
+/**
+ * A name as one word of the line: anything but visible ASCII becomes "?", so a name cannot forge a second line or key.
+ */
 const word = (name: string): string => name.replace(/[^\x21-\x7e]/g, "?").slice(0, 200) || "-";
 const count = (n: number | null): string => (n === null ? "-" : String(Math.round(n)));
 
@@ -78,7 +85,7 @@ export function formatCall(c: CallLine): string {
 }
 
 /** The line's tier words: a tier's name, or "own" for a task's own model. */
-const TIER_WORDS: readonly string[] = [...TIERS, "own"];
+const TIER_WORDS = [...TIERS, "own"] as const;
 
 /** A line of the log as a call; null if it is not one. */
 export function parseCall(line: string): CallLine | null {
@@ -97,13 +104,13 @@ export function parseCall(line: string): CallLine | null {
     return v !== undefined && /^\d+$/.test(v) ? Number(v) : null;
   };
   const task = fields.get("task");
-  const outcome = fields.get("outcome") as CallOutcome | undefined;
+  const outcome = CALL_OUTCOMES.find((o) => o === fields.get("outcome"));
   const total = num("total-ms");
   if (!task || task === "-" || !outcome || !CALL_OUTCOMES.includes(outcome) || total === null) return null;
-  const tier = fields.get("tier");
+  const tier = TIER_WORDS.find((word) => word === fields.get("tier"));
   return {
     task,
-    tier: tier !== undefined && TIER_WORDS.includes(tier) ? (tier as Tier | "own") : null,
+    tier: tier ?? null,
     provider: fields.get("provider") ?? "-",
     model: fields.get("model") ?? "-",
     promptChars: num("prompt") ?? 0,
@@ -136,8 +143,8 @@ export interface TaskCalls {
 const median = (xs: readonly (number | null)[]): number | null => {
   const known = xs.filter((x): x is number => x !== null).sort((a, b) => a - b);
   if (known.length === 0) return null;
-  const mid = Math.floor(known.length / 2);
-  return known.length % 2 === 1 ? known[mid]! : (known[mid - 1]! + known[mid]!) / 2;
+  const middle = known.slice(Math.ceil(known.length / 2) - 1, Math.floor(known.length / 2) + 1);
+  return middle.reduce((sum, x) => sum + x, 0) / middle.length;
 };
 const seconds = (ms: number | null): number | null => (ms === null ? null : Math.round(ms / 100) / 10);
 

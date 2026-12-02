@@ -39,12 +39,16 @@ export interface SystemPrompt {
 
 /** The line between the two parts, the same for every task: whatever the instructions say, the contract holds. */
 export const CONTRACT_HEAD =
-  "What follows is fixed by the app and holds over everything above it: where anything above disagrees with it, follow what follows.";
+  "What follows is fixed by the app and holds over everything above it: where anything above " +
+  "disagrees with it, follow what follows.";
 
 /** The fixed part as sent and as Settings shows it: the line that says it holds, then the contract. */
 export const fixedPart = (prompt: SystemPrompt): string => `${CONTRACT_HEAD}\n\n${prompt.contract}`;
 
-/** The system prompt as sent: `instructions` (the learner's own if they changed them), a blank line, then the fixed part, always last. */
+/**
+ * The system prompt as sent: `instructions` (the learner's own if they changed them), a blank line, then the fixed
+ * part, always last.
+ */
 export const assemble = (prompt: SystemPrompt, instructions: string | null = null): string =>
   `${instructions ?? prompt.instructions}\n\n${fixedPart(prompt)}`;
 
@@ -70,11 +74,16 @@ export interface About {
 
 /** What the feed says of one task's calls; each task's row carries its own (tasks.ts). */
 export interface CallWords {
-  /** What a call is doing, and for what: "Writing the lesson for Leader election" (`nameOr` gives the name or a stand-in). */
+  /**
+   * What a call is doing, and for what: "Writing the lesson for Leader election" (`nameOr` gives the name or a
+   * stand-in).
+   */
   doing(about: About): string;
   /** What a call that went well brought, in two or three words: "Lesson ready". */
   readonly done: string;
-  /** Part of an idea's lesson work, started again from where it stands (`Lessons.ensure`): a failure Try again answers. */
+  /**
+   * Part of an idea's lesson work, started again from where it stands (`Lessons.ensure`): a failure Try again answers.
+   */
   readonly retried?: true;
 }
 
@@ -99,18 +108,28 @@ export interface TaskInfo {
   readonly line: string;
   /** The tier it runs on unless the learner moves it. */
   readonly tier: Tier;
-  /** The default prompt, as shown in Settings. A lesson written afresh adds one sentence to the contract (what the learner reported is data too). */
+  /**
+   * The default prompt, as shown in Settings. A lesson written afresh adds one sentence to the contract (what the
+   * learner reported is data too).
+   */
   readonly prompt: SystemPrompt;
   /** A task that has no instructions of its own but follows another's (a redraft follows the draft it repairs). */
   readonly follows?: TaskId;
-  /** A check of another task's work, so made on another provider than the one that answers that task (`Asking.askElsewhere`). */
+  /**
+   * A check of another task's work, so made on another provider than the one that answers that task
+   * (`Asking.askElsewhere`).
+   */
   readonly independentOf?: TaskId;
-  /** False for a task whose reply is text for the learner to read: no JSON is asked for. Every other task's reply is one JSON value, asked for as such (models.ts). */
+  /**
+   * False for a task whose reply is text for the learner to read: no JSON is asked for. Every other task's reply is one
+   * JSON value, asked for as such (models.ts).
+   */
   readonly json?: false;
   /**
-   * Its thoughts may be shown to the learner while it works (models.ts asks for them in the request; the main process sends none
-   * unless the learner allows it too). Never for a task whose thoughts hold what the learner must not see yet: the question tasks
-   * (a question's thoughts hold its answer), nor bridges. Set only after reading what its thoughts would hold.
+   * Its thoughts may be shown to the learner while it works (models.ts asks for them in the request; the main process
+   * sends none unless the learner allows it too). Never for a task whose thoughts hold what the learner must not see
+   * yet: the question tasks (a question's thoughts hold its answer), nor bridges. Set only after reading what its
+   * thoughts would hold.
    */
   readonly thoughts?: true;
   /** What the model work feed says of its calls (activity.ts). */
@@ -133,7 +152,11 @@ export interface TaskTable {
 export function taskTable(rows: readonly TaskInfo[]): TaskTable {
   const byId = new Map<string, TaskInfo>(rows.map((t) => [t.id, t]));
   const has = (x: unknown): x is TaskId => typeof x === "string" && byId.has(x);
-  const info = (id: TaskId): TaskInfo => byId.get(id)!;
+  const info = (id: TaskId): TaskInfo => {
+    const row = byId.get(id);
+    if (row === undefined) throw new Error(`No task is named ${id}.`);
+    return row;
+  };
   return {
     rows,
     info,

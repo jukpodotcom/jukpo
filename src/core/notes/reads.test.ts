@@ -93,15 +93,19 @@ describe("lesson cards are a source of the same rule", () => {
     expect(reads[cardsKey(idea)]).toEqual({ at: 0, open: true });
   });
 
-  it("a card left open by a crash is settled to the last time it was known open, so it cannot make an idea practice for good", () => {
-    const reads = setShown({}, cardsKey(idea), true, 0);
-    const later = settle(reads, 24 * 60 * MIN, WINDOW);
-    expect(recentRead(later, [cardsKey(idea)], 24 * 60 * MIN, WINDOW)).toBeNull();
-    expect(recentRead(settle(reads, 10 * MIN, WINDOW), [cardsKey(idea)], 10 * MIN, WINDOW)).toMatchObject({
-      open: false,
-      at: 0,
-    });
-  });
+  it(
+    "a card left open by a crash is settled to the last time it was known open, so it cannot make an " +
+      "idea practice for good",
+    () => {
+      const reads = setShown({}, cardsKey(idea), true, 0);
+      const later = settle(reads, 24 * 60 * MIN, WINDOW);
+      expect(recentRead(later, [cardsKey(idea)], 24 * 60 * MIN, WINDOW)).toBeNull();
+      expect(recentRead(settle(reads, 10 * MIN, WINDOW), [cardsKey(idea)], 10 * MIN, WINDOW)).toMatchObject({
+        open: false,
+        at: 0,
+      });
+    },
+  );
 
   it("a longer or shorter window moves both edges", () => {
     const reads = setShown(setShown({}, "cards:x", true, 0), "cards:x", false, 0);
@@ -109,21 +113,25 @@ describe("lesson cards are a source of the same rule", () => {
     expect(recentRead(reads, ["cards:x"], 10 * MIN, 10 * MIN)).toBeNull();
   });
 
-  it("a tutor's reply on screen is read like the cards: the notes panel does not close it, and it is read until it leaves", () => {
-    let reads = setShown({}, tutorKey("i_a" as never), true, 0);
-    reads = markOpen(reads, new Set(["idea:i_a"]), 5 * MIN);
-    expect(reads[tutorKey("i_a" as never)]).toEqual({ at: 0, open: true });
-    expect(recentRead(reads, [tutorKey("i_a" as never)], 20 * MIN, 30 * MIN)).toMatchObject({
-      open: true,
-      at: 20 * MIN,
-    });
-    reads = setShown(reads, tutorKey("i_a" as never), false, 21 * MIN);
-    expect(recentRead(reads, [tutorKey("i_a" as never)], 50 * MIN, 30 * MIN)).toMatchObject({
-      open: false,
-      at: 21 * MIN,
-    });
-    expect(recentRead(reads, [tutorKey("i_a" as never)], 51 * MIN, 30 * MIN)).toBeNull();
-  });
+  it(
+    "a tutor's reply on screen is read like the cards: the notes panel does not close it, and it is " +
+      "read until it leaves",
+    () => {
+      let reads = setShown({}, tutorKey("i_a" as never), true, 0);
+      reads = markOpen(reads, new Set(["idea:i_a"]), 5 * MIN);
+      expect(reads[tutorKey("i_a" as never)]).toEqual({ at: 0, open: true });
+      expect(recentRead(reads, [tutorKey("i_a" as never)], 20 * MIN, 30 * MIN)).toMatchObject({
+        open: true,
+        at: 20 * MIN,
+      });
+      reads = setShown(reads, tutorKey("i_a" as never), false, 21 * MIN);
+      expect(recentRead(reads, [tutorKey("i_a" as never)], 50 * MIN, 30 * MIN)).toMatchObject({
+        open: false,
+        at: 21 * MIN,
+      });
+      expect(recentRead(reads, [tutorKey("i_a" as never)], 51 * MIN, 30 * MIN)).toBeNull();
+    },
+  );
 });
 
 describe("an idea's material", () => {

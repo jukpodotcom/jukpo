@@ -26,10 +26,12 @@ type CoverPage = "space" | "idea" | "sitting" | "other";
 export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: SittingState | null): string | null {
   if (page === "sitting") {
     if (!sitting) return null;
-    // The sitting's own question is the study session's practice step; before it arrives the question is already on its way.
+    // The sitting's own question is the study session's practice step; before it arrives the question is already on its
+    // way.
     if (sitting.step.kind === "question" || sitting.step.kind === "reask" || sitting.step.kind === "practice")
       return fromStep(study) ?? "sitting";
-    // Its lesson is the idea page's steps (an Explain it in it, and the quick questions after it, are questions); everything else about a sitting is not a question.
+    // Its lesson is the idea page's steps (an Explain it in it, and the quick questions after it, are questions);
+    // everything else about a sitting is not a question.
     return sitting.step.kind === "lesson" ? fromStep(study) : null;
   }
   return page === "idea" ? fromStep(study) : null;
@@ -58,12 +60,13 @@ function fromStep(study: IdeaSession | null): string | null {
 }
 
 /**
- * Whether a note is covered because its idea's recall is due: an idea's note (not the Space notebook, which is no one idea's),
- * the idea having a key point ready to come back (an answer on it now would count cold), and its material not read within the
- * rules' window (`readLately`: the workspace's `notes.recentRead`). Once it has been read there is nothing left to protect, as an
- * answer is practice already, so the note is not covered. Showing a covered note is reading it, the same choice the panel's
- * Show notes makes (the notebook's `touch`), so it is uncovered by the reading itself and covers again only when the window
- * has passed and the idea is still due. Everything that shows a note's words (its row, a search match, a highlight) asks this.
+ * Whether a note is covered because its idea's recall is due: an idea's note (not the Space notebook, which is no one
+ * idea's), the idea having a key point ready to come back (an answer on it now would count cold), and its material not
+ * read within the rules' window (`readLately`: the workspace's `notes.recentRead`). Once it has been read there is
+ * nothing left to protect, as an answer is practice already, so the note is not covered. Showing a covered note is
+ * reading it, the same choice the panel's Show notes makes (the notebook's `touch`), so it is uncovered by the reading
+ * itself and covers again only when the window has passed and the idea is still due. Everything that shows a note's
+ * words (its row, a search match, a highlight) asks this.
  */
 export const dueCover = (card: Pick<NoteCard, "kind" | "ready">, readLately: boolean): boolean =>
   card.kind === "idea" && card.ready && !readLately;

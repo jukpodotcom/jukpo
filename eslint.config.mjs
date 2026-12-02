@@ -99,8 +99,6 @@ const STILL_TO_FIX = [
   "src/core/content/**",
   "src/core/device/**",
   "src/core/look/**",
-  "src/core/models/**",
-  "src/core/notes/**",
   "src/core/sidebar/**",
   "src/core/spaces/**",
   "src/core/testing/**",

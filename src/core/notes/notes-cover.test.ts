@@ -71,10 +71,14 @@ describe("a note covered because its recall is due", () => {
   it("covers an idea's note while a key point is ready and it has not been read lately", () => {
     expect(dueCover({ kind: "idea", ready: true }, false)).toBe(true);
   });
-  it("uncovers it once read (an answer is practice already), and never covers a note with nothing due, the notebook or a removed idea's", () => {
-    expect(dueCover({ kind: "idea", ready: true }, true)).toBe(false);
-    expect(dueCover({ kind: "idea", ready: false }, false)).toBe(false);
-    expect(dueCover({ kind: "space", ready: true }, false)).toBe(false);
-    expect(dueCover({ kind: "removed", ready: true }, false)).toBe(false);
-  });
+  it(
+    "uncovers it once read (an answer is practice already), and never covers a note with nothing due, " +
+      "the notebook or a removed idea's",
+    () => {
+      expect(dueCover({ kind: "idea", ready: true }, true)).toBe(false);
+      expect(dueCover({ kind: "idea", ready: false }, false)).toBe(false);
+      expect(dueCover({ kind: "space", ready: true }, false)).toBe(false);
+      expect(dueCover({ kind: "removed", ready: true }, false)).toBe(false);
+    },
+  );
 });

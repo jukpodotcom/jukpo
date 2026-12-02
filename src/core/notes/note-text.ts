@@ -57,15 +57,18 @@ export function keepBoth(mine: string, theirs: string): string {
   return `${theirs.replace(/\s+$/, "")}\n\n## From this device\n\n${mineBody}\n`;
 }
 
-/** Another note's text added to this one as a section, under `heading`: for a sync copy the learner keeps beside their note. */
+/**
+ * Another note's text added to this one as a section, under `heading`: for a sync copy the learner keeps beside their
+ * note.
+ */
 export function appendSection(text: string, heading: string, other: string): string {
   const body = bodyOf(other);
   return body === "" ? text : `${text.replace(/\s+$/, "")}\n\n## ${heading}\n\n${body}\n`;
 }
 
 /**
- * A passage kept from a lesson, as a quote to put in a note: each line quoted, a blank quoted line, then where it came from
- * ("— Lesson · card 2"). The caller puts it on lines of its own.
+ * A passage kept from a lesson, as a quote to put in a note: each line quoted, a blank quoted line, then where it came
+ * from ("— Lesson · card 2"). The caller puts it on lines of its own.
  */
 export function quoteBlock(passage: string, from: string): string {
   const lines = passage

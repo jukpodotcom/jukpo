@@ -31,10 +31,14 @@ export interface TaskSetting {
 
 export type TaskSettings = Readonly<Partial<Record<TaskId, TaskSetting>>>;
 
-// eslint-disable-next-line no-control-regex -- control characters are what plain text may not hold (a tab and a line break may)
+// Control characters are what plain text may not hold (a tab and a line break may).
+// eslint-disable-next-line no-control-regex -- the pattern names them on purpose
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 
-/** Instructions as they are kept: line breaks made "\n", control characters taken out, cut to the cap; null if nothing is left. */
+/**
+ * Instructions as they are kept: line breaks made "\n", control characters taken out, cut to the cap; null if nothing
+ * is left.
+ */
 export function cleanInstructions(text: string): string | null {
   const plain = text.replace(/\r\n?/g, "\n").replace(CONTROL, "").slice(0, MAX_INSTRUCTIONS);
   return plain.trim() === "" ? null : plain;
@@ -48,7 +52,10 @@ function modelOf(x: unknown): TaskModel | null {
   return provider && isModelId(model) ? { provider, model } : null;
 }
 
-/** Kept only if it is already what `cleanInstructions` would keep: a file is not repaired into something the learner did not write. */
+/**
+ * Kept only if it is already what `cleanInstructions` would keep: a file is not repaired into something the learner did
+ * not write.
+ */
 function instructionsOf(x: unknown): string | null {
   return typeof x === "string" && cleanInstructions(x) === x ? x : null;
 }
@@ -91,9 +98,9 @@ export function withTask(
   const before = settings[task] ?? {};
   const model = change.model === undefined ? before.model : (change.model ?? undefined);
   const instructions = change.instructions === undefined ? before.instructions : (change.instructions ?? undefined);
-  const rest = Object.fromEntries(Object.entries(settings).filter(([id]) => id !== task)) as Partial<
-    Record<TaskId, TaskSetting>
-  >;
+  const rest: Partial<Record<TaskId, TaskSetting>> = Object.fromEntries(
+    Object.entries(settings).filter(([id]) => id !== task),
+  );
   if (model === undefined && instructions === undefined) return rest;
   return {
     ...rest,

@@ -8,7 +8,10 @@ import { recentRead as readWithin, type Reads } from "./reads";
 import { DEFAULT_RULES } from "../learning/rules";
 import { hashText } from "../record/sha256";
 
-/** Was any of `keys` read lately: in the rules' default window (the one the notes device here keeps) unless a test names one. */
+/**
+ * Was any of `keys` read lately: in the rules' default window (the one the notes device here keeps) unless a test names
+ * one.
+ */
 const recentRead = (
   reads: Reads,
   keys: readonly string[],
@@ -105,23 +108,26 @@ describe("a Space's notebook", () => {
     expect(t.nb.unsaved()).toBe(false);
   });
 
-  it("a note with Windows line ends keeps them: showing it is no edit, and an edit writes back only what was typed", async () => {
-    const t = await setup();
-    const crlf = "# Stoicism\r\n\r\nline one\r\nline two\r\n";
-    t.port.record.put(t.path("space"), crlf);
-    await t.nb.refresh();
-    const writes = () => t.port.record.calls.filter((x) => x.op === "write" && x.path === t.path("space")).length;
-    const before = writes();
-    expect(t.card("space")).toMatchObject({ text: crlf, save: "saved", firstLine: "line one" });
-    // The editor handing back the text as it was read (an undo with nothing to undo) leaves nothing to save.
-    t.nb.edit("space", crlf);
-    await t.nb.saveAll();
-    expect(t.card("space").save).toBe("saved");
-    expect(writes()).toBe(before);
-    t.nb.edit("space", `${crlf}x`);
-    await t.nb.save("space");
-    expect(t.port.record.text(t.path("space"))).toBe(`${crlf}x`);
-  });
+  it(
+    "a note with Windows line ends keeps them: showing it is no edit, and an edit writes back only " + "what was typed",
+    async () => {
+      const t = await setup();
+      const crlf = "# Stoicism\r\n\r\nline one\r\nline two\r\n";
+      t.port.record.put(t.path("space"), crlf);
+      await t.nb.refresh();
+      const writes = () => t.port.record.calls.filter((x) => x.op === "write" && x.path === t.path("space")).length;
+      const before = writes();
+      expect(t.card("space")).toMatchObject({ text: crlf, save: "saved", firstLine: "line one" });
+      // The editor handing back the text as it was read (an undo with nothing to undo) leaves nothing to save.
+      t.nb.edit("space", crlf);
+      await t.nb.saveAll();
+      expect(t.card("space").save).toBe("saved");
+      expect(writes()).toBe(before);
+      t.nb.edit("space", `${crlf}x`);
+      await t.nb.save("space");
+      expect(t.port.record.text(t.path("space"))).toBe(`${crlf}x`);
+    },
+  );
 
   it("a file changed underneath is never overwritten: the learner's text stays and the choice is theirs", async () => {
     const t = await setup();
@@ -140,24 +146,27 @@ describe("a Space's notebook", () => {
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntheirs");
   });
 
-  it("a sync that replaces the file between the write and its re-read keeps the learner's text, as a choice", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    const realWrite = t.space.writeNote.bind(t.space);
-    t.space.writeNote = async (ref, text, expected) => {
-      const done = await realWrite(ref, text, expected);
-      t.port.record.put(t.path(t.a), "# Dichotomy\n\ntheirs");
-      return done;
-    };
-    t.nb.edit(t.a, "# Dichotomy\n\nmine");
-    await t.nb.save(t.a);
-    expect(t.card(t.a)).toMatchObject({
-      text: "# Dichotomy\n\nmine",
-      elsewhere: "# Dichotomy\n\ntheirs",
-      save: "unsaved",
-    });
-    expect(t.nb.unsaved()).toBe(true);
-  });
+  it(
+    "a sync that replaces the file between the write and its re-read keeps the learner's text, as a " + "choice",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      const realWrite = t.space.writeNote.bind(t.space);
+      t.space.writeNote = async (ref, text, expected) => {
+        const done = await realWrite(ref, text, expected);
+        t.port.record.put(t.path(t.a), "# Dichotomy\n\ntheirs");
+        return done;
+      };
+      t.nb.edit(t.a, "# Dichotomy\n\nmine");
+      await t.nb.save(t.a);
+      expect(t.card(t.a)).toMatchObject({
+        text: "# Dichotomy\n\nmine",
+        elsewhere: "# Dichotomy\n\ntheirs",
+        save: "unsaved",
+      });
+      expect(t.nb.unsaved()).toBe(true);
+    },
+  );
 
   it("the same text written elsewhere is no conflict", async () => {
     const t = await setup();
@@ -323,24 +332,27 @@ describe("a Space's notebook", () => {
 });
 
 describe("reading is recorded while a card is open and the panel shows", () => {
-  it("nothing is read while the panel is not showing, and the Space notebook is read for every idea once it is", async () => {
-    const t = await setup();
-    t.nb.edit("space", "# Stoicism\n\nplans");
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toBeNull();
-    t.nb.setVisible(true);
-    t.port.time.now = 1_000_000;
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toMatchObject({
-      open: true,
-    });
-    t.nb.setVisible(false);
-    // Closing the panel does not undo having read: answers are practice for 30 minutes more.
-    t.port.time.now = 1_000_000 + 29 * 60_000;
-    expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({
-      open: false,
-    });
-    t.port.time.now = 1_000_000 + 31 * 60_000;
-    expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
-  });
+  it(
+    "nothing is read while the panel is not showing, and the Space notebook is read for every idea " + "once it is",
+    async () => {
+      const t = await setup();
+      t.nb.edit("space", "# Stoicism\n\nplans");
+      expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toBeNull();
+      t.nb.setVisible(true);
+      t.port.time.now = 1_000_000;
+      expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toMatchObject({
+        open: true,
+      });
+      t.nb.setVisible(false);
+      // Closing the panel does not undo having read: answers are practice for 30 minutes more.
+      t.port.time.now = 1_000_000 + 29 * 60_000;
+      expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({
+        open: false,
+      });
+      t.port.time.now = 1_000_000 + 31 * 60_000;
+      expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
+    },
+  );
 
   it("an idea's note counts for that idea only, and only while it is the one shown", async () => {
     const t = await setup();
@@ -362,16 +374,19 @@ describe("reading is recorded while a card is open and the panel shows", () => {
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`], 20_000)).toMatchObject({ open: true });
   });
 
-  it("an idea with no note can be shown (the panel offers to start one), and nothing is read until it has one", async () => {
-    const t = await setup();
-    t.nb.setVisible(true);
-    t.nb.show(t.c);
-    expect(t.nb.snapshot()).toMatchObject({ current: t.c, hint: null });
-    expect(t.keys()).toEqual(["space"]);
-    expect(recentRead(t.device.get().reads, [`idea:${t.c}`], t.port.time.now)).toBeNull();
-    await t.nb.add(t.c);
-    expect(recentRead(t.device.get().reads, [`idea:${t.c}`], t.port.time.now)).toMatchObject({ open: true });
-  });
+  it(
+    "an idea with no note can be shown (the panel offers to start one), and nothing is read until it " + "has one",
+    async () => {
+      const t = await setup();
+      t.nb.setVisible(true);
+      t.nb.show(t.c);
+      expect(t.nb.snapshot()).toMatchObject({ current: t.c, hint: null });
+      expect(t.keys()).toEqual(["space"]);
+      expect(recentRead(t.device.get().reads, [`idea:${t.c}`], t.port.time.now)).toBeNull();
+      await t.nb.add(t.c);
+      expect(recentRead(t.device.get().reads, [`idea:${t.c}`], t.port.time.now)).toMatchObject({ open: true });
+    },
+  );
 
   it("the heartbeat keeps an open card's last-read time near, so a crash loses little", async () => {
     const t = await setup();
@@ -401,31 +416,35 @@ describe("reading is recorded while a card is open and the panel shows", () => {
 });
 
 describe("a slow refresh never puts old text back", () => {
-  it("a refresh that started before a save is run after it, so the card shows what was saved and the next save is not refused", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    // The file is read slowly: the list a refresh takes is old by the time it lands.
-    const realList = t.port.record.list.bind(t.port.record);
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((r) => (release = r));
-    let slow = true;
-    t.port.record.list = async (path: string) => {
-      const before = await realList(path);
-      if (slow) await gate;
-      return before;
-    };
-    t.nb.edit(t.a, "# Dichotomy\n\nmine");
-    const refreshing = t.nb.refresh();
-    slow = false;
-    const saving = t.nb.save(t.a);
-    release();
-    await Promise.all([refreshing, saving]);
-    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", save: "saved", elsewhere: null });
-    t.nb.edit(t.a, "# Dichotomy\n\nmine, and more");
-    await t.nb.save(t.a);
-    expect(t.card(t.a)).toMatchObject({ elsewhere: null, save: "saved" });
-    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nmine, and more");
-  });
+  it(
+    "a refresh that started before a save is run after it, so the card shows what was saved and the " +
+      "next save is not refused",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      // The file is read slowly: the list a refresh takes is old by the time it lands.
+      const realList = t.port.record.list.bind(t.port.record);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((r) => (release = r));
+      let slow = true;
+      t.port.record.list = async (path: string) => {
+        const before = await realList(path);
+        if (slow) await gate;
+        return before;
+      };
+      t.nb.edit(t.a, "# Dichotomy\n\nmine");
+      const refreshing = t.nb.refresh();
+      slow = false;
+      const saving = t.nb.save(t.a);
+      release();
+      await Promise.all([refreshing, saving]);
+      expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", save: "saved", elsewhere: null });
+      t.nb.edit(t.a, "# Dichotomy\n\nmine, and more");
+      await t.nb.save(t.a);
+      expect(t.card(t.a)).toMatchObject({ elsewhere: null, save: "saved" });
+      expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nmine, and more");
+    },
+  );
 
   it("an undo back to the saved text while a save is writing is kept, and written by the next save", async () => {
     const t = await setup();
@@ -476,24 +495,33 @@ describe("keeping a sync copy saves at once", () => {
 });
 
 describe("words are never lost", () => {
-  it("every unsaved draft is in the device folder before a checkpoint writes any, and is restored on the next start", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    t.nb.edit(t.a, "# Dichotomy\n\ntyped, never saved");
-    t.nb.edit("space", "# Stoicism\n\nalso typed");
-    const held = t.port.record.hold("writeText");
-    void t.nb.saveAll();
-    await held.reached;
-    await t.device.flush();
-    // The window went before a write landed: a new session (the window reloaded, or the app opened again) finds both.
-    const reopened = (await openRecord(t.port)).space(t.spaceId);
-    const again = createNotebook({ space: reopened, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
-    await again.refresh();
-    const cards = Object.fromEntries(again.snapshot().cards.map((c) => [c.key, c]));
-    expect(cards[t.a]).toMatchObject({ text: "# Dichotomy\n\ntyped, never saved", save: "unsaved" });
-    expect(cards["space"]).toMatchObject({ text: "# Stoicism\n\nalso typed", save: "unsaved" });
-    held.release();
-  });
+  it(
+    "every unsaved draft is in the device folder before a checkpoint writes any, and is restored on " +
+      "the next start",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      t.nb.edit(t.a, "# Dichotomy\n\ntyped, never saved");
+      t.nb.edit("space", "# Stoicism\n\nalso typed");
+      const held = t.port.record.hold("writeText");
+      void t.nb.saveAll();
+      await held.reached;
+      await t.device.flush();
+      // The window went before a write landed: a new session (the window reloaded, or the app opened again) finds both.
+      const reopened = (await openRecord(t.port)).space(t.spaceId);
+      const again = createNotebook({
+        space: reopened,
+        spaceId: t.spaceId,
+        device: t.device,
+        now: () => t.port.time.now,
+      });
+      await again.refresh();
+      const cards = Object.fromEntries(again.snapshot().cards.map((c) => [c.key, c]));
+      expect(cards[t.a]).toMatchObject({ text: "# Dichotomy\n\ntyped, never saved", save: "unsaved" });
+      expect(cards["space"]).toMatchObject({ text: "# Stoicism\n\nalso typed", save: "unsaved" });
+      held.release();
+    },
+  );
 
   it("a draft in Changed elsewhere is stashed when it becomes so, and comes back as the same choice", async () => {
     const t = await setup();
@@ -526,55 +554,78 @@ describe("words are never lost", () => {
     expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 
-  it("a restored draft stays in the device folder until its write lands: the app may stop while it is being written", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    // An earlier session left a draft against the note as it still is.
-    t.device.writeStash(t.spaceId, {
-      [t.a]: { text: "# Dichotomy\n\nfrom last time", base: hashText("# Dichotomy\n\n") },
-    });
-    await t.device.flush();
-    const held = t.port.record.hold("writeText", (p) => p === t.path(t.a));
-    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
-    await again.refresh();
-    await held.reached;
-    await t.device.flush();
-    expect(await t.device.readStash(t.spaceId)).toMatchObject({ [t.a]: { text: "# Dichotomy\n\nfrom last time" } });
-    held.release();
-    await again.saveAll();
-    await t.device.flush();
-    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nfrom last time");
-    expect(await t.device.readStash(t.spaceId)).toEqual({});
-  });
+  it(
+    "a restored draft stays in the device folder until its write lands: the app may stop while it is " +
+      "being written",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      // An earlier session left a draft against the note as it still is.
+      t.device.writeStash(t.spaceId, {
+        [t.a]: { text: "# Dichotomy\n\nfrom last time", base: hashText("# Dichotomy\n\n") },
+      });
+      await t.device.flush();
+      const held = t.port.record.hold("writeText", (p) => p === t.path(t.a));
+      const again = createNotebook({
+        space: t.space,
+        spaceId: t.spaceId,
+        device: t.device,
+        now: () => t.port.time.now,
+      });
+      await again.refresh();
+      await held.reached;
+      await t.device.flush();
+      expect(await t.device.readStash(t.spaceId)).toMatchObject({ [t.a]: { text: "# Dichotomy\n\nfrom last time" } });
+      held.release();
+      await again.saveAll();
+      await t.device.flush();
+      expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nfrom last time");
+      expect(await t.device.readStash(t.spaceId)).toEqual({});
+    },
+  );
 
-  it("a stashed draft whose note file is gone comes back as a rescued note, and its stash is kept until it is written", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    // An earlier session left a draft on the device.
-    t.device.writeStash(t.spaceId, {
-      [t.a]: { text: "# Dichotomy\n\ntyped, never saved", base: hashText("# Dichotomy\n\n") },
-    });
-    await t.device.flush();
-    // A sync removes the note's file before the next start.
-    t.port.record.drop(t.path(t.a));
-    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
-    await again.refresh();
-    await t.device.flush();
-    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
-      kind: "removed",
-      title: "Notes from Dichotomy",
-      text: "# Dichotomy\n\ntyped, never saved",
-      elsewhere: "",
-    });
-    // A third session still finds it: the refresh did not write an empty stash over it.
-    const third = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
-    await third.refresh();
-    expect(third.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
-      text: "# Dichotomy\n\ntyped, never saved",
-    });
-    await third.choose(t.a, "mine");
-    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntyped, never saved");
-  });
+  it(
+    "a stashed draft whose note file is gone comes back as a rescued note, and its stash is kept until " +
+      "it is written",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      // An earlier session left a draft on the device.
+      t.device.writeStash(t.spaceId, {
+        [t.a]: { text: "# Dichotomy\n\ntyped, never saved", base: hashText("# Dichotomy\n\n") },
+      });
+      await t.device.flush();
+      // A sync removes the note's file before the next start.
+      t.port.record.drop(t.path(t.a));
+      const again = createNotebook({
+        space: t.space,
+        spaceId: t.spaceId,
+        device: t.device,
+        now: () => t.port.time.now,
+      });
+      await again.refresh();
+      await t.device.flush();
+      expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
+        kind: "removed",
+        title: "Notes from Dichotomy",
+        text: "# Dichotomy\n\ntyped, never saved",
+        elsewhere: "",
+      });
+      // A third session still finds it: the refresh did not write an empty stash over it.
+      const third = createNotebook({
+        space: t.space,
+        spaceId: t.spaceId,
+        device: t.device,
+        now: () => t.port.time.now,
+      });
+      await third.refresh();
+      expect(third.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
+        text: "# Dichotomy\n\ntyped, never saved",
+      });
+      await third.choose(t.a, "mine");
+      expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntyped, never saved");
+    },
+  );
 });
 
 describe("many notes are listed once, and read only when they changed", () => {
@@ -627,72 +678,84 @@ describe("a write that succeeded but whose re-read failed", () => {
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nwritten, and more");
   });
 
-  it("a card that is open only because it is the default, or because the page showed it, is not read until the learner opens it", async () => {
-    const t = await setup();
-    const book = await t.space.readNote("space");
-    await t.space.writeNote("space", "# Stoicism\n\nplans", book);
-    await t.nb.add(t.a);
-    await t.space.writeNote({ idea: t.a }, "# Dichotomy\n\nwords", await t.space.readNote({ idea: t.a }));
-    await t.nb.refresh();
-    t.nb.show("space", { page: true });
-    t.nb.setVisible(true);
-    // The notebook is shown by default and has words, and the page then shows the idea's note: neither is read.
-    expect(t.nb.snapshot().current).toBe("space");
-    t.nb.show(t.a, { page: true });
-    expect(t.nb.snapshot()).toMatchObject({ current: t.a, revealed: { key: t.a, focus: false } });
-    expect(
-      recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now, 30 * 60_000),
-    ).toBeNull();
-    // The cursor in the idea's note opens it for the learner: now it is read, and the notebook still is not.
-    t.nb.touch(t.a);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
-      open: true,
-    });
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toBeNull();
-    // Picking the notebook, and typing in it, are the learner's own.
-    t.nb.show("space");
-    expect(t.nb.snapshot().revealed).toMatchObject({ key: "space", focus: true });
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toMatchObject({
-      open: true,
-    });
-  });
+  it(
+    "a card that is open only because it is the default, or because the page showed it, is not read " +
+      "until the learner opens it",
+    async () => {
+      const t = await setup();
+      const book = await t.space.readNote("space");
+      await t.space.writeNote("space", "# Stoicism\n\nplans", book);
+      await t.nb.add(t.a);
+      await t.space.writeNote({ idea: t.a }, "# Dichotomy\n\nwords", await t.space.readNote({ idea: t.a }));
+      await t.nb.refresh();
+      t.nb.show("space", { page: true });
+      t.nb.setVisible(true);
+      // The notebook is shown by default and has words, and the page then shows the idea's note: neither is read.
+      expect(t.nb.snapshot().current).toBe("space");
+      t.nb.show(t.a, { page: true });
+      expect(t.nb.snapshot()).toMatchObject({ current: t.a, revealed: { key: t.a, focus: false } });
+      expect(
+        recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now, 30 * 60_000),
+      ).toBeNull();
+      // The cursor in the idea's note opens it for the learner: now it is read, and the notebook still is not.
+      t.nb.touch(t.a);
+      expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+        open: true,
+      });
+      expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toBeNull();
+      // Picking the notebook, and typing in it, are the learner's own.
+      t.nb.show("space");
+      expect(t.nb.snapshot().revealed).toMatchObject({ key: "space", focus: true });
+      expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+        open: true,
+      });
+    },
+  );
 
-  it("the page showing the note the learner already chose leaves it theirs; the page showing another is not read until picked", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    await t.nb.add(t.b);
-    t.nb.show(t.a);
-    t.nb.setVisible(true);
-    t.nb.show(t.a, { page: true });
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
-      open: true,
-    });
-    t.port.time.now = 5_000;
-    t.nb.show(t.b, { page: true });
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
-      open: false,
-    });
-    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toBeNull();
-    t.nb.show(t.b);
-    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toMatchObject({
-      open: true,
-    });
-  });
+  it(
+    "the page showing the note the learner already chose leaves it theirs; the page showing another is " +
+      "not read until picked",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      await t.nb.add(t.b);
+      t.nb.show(t.a);
+      t.nb.setVisible(true);
+      t.nb.show(t.a, { page: true });
+      expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+        open: true,
+      });
+      t.port.time.now = 5_000;
+      t.nb.show(t.b, { page: true });
+      expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+        open: false,
+      });
+      expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toBeNull();
+      t.nb.show(t.b);
+      expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+        open: true,
+      });
+    },
+  );
 
-  it("a page that is a view of its own showing the note the learner chose in the panel shows it as the page's: not read until touched", async () => {
-    const t = await setup();
-    await t.nb.add(t.a);
-    t.nb.show(t.a);
-    t.nb.setVisible(false);
-    t.port.time.now = 5_000;
-    t.nb.show(t.a, { page: true, anew: true });
-    expect(t.nb.snapshot().revealed).toMatchObject({ key: t.a, focus: false });
-    t.port.time.now = 10_000;
-    t.nb.setVisible(true);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
-    t.nb.touch(t.a);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
-      open: true,
-    });
-  });
+  it(
+    "a page that is a view of its own showing the note the learner chose in the panel shows it as the " +
+      "page's: not read until touched",
+    async () => {
+      const t = await setup();
+      await t.nb.add(t.a);
+      t.nb.show(t.a);
+      t.nb.setVisible(false);
+      t.port.time.now = 5_000;
+      t.nb.show(t.a, { page: true, anew: true });
+      expect(t.nb.snapshot().revealed).toMatchObject({ key: t.a, focus: false });
+      t.port.time.now = 10_000;
+      t.nb.setVisible(true);
+      expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
+      t.nb.touch(t.a);
+      expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+        open: true,
+      });
+    },
+  );
 });

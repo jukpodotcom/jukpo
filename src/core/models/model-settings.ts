@@ -33,30 +33,48 @@ import {
 } from "./task-settings";
 
 export interface ModelSettings {
-  /** The tiers' models, as the port keeps them (the core reads them: whether a model is chosen at all, the providers in use). The other model settings are the port's, read and changed there. */
+  /**
+   * The tiers' models, as the port keeps them (the core reads them: whether a model is chosen at all, the providers in
+   * use). The other model settings are the port's, read and changed there.
+   */
   tiers(): Promise<Tiers>;
   /** What the learner changed about each task on this device. */
   taskSettings(): Promise<TaskSettings>;
-  /** Moves a task to another tier or a model of its own; null puts it back on its own tier. Rejects with INVALID for a task, tier or provider that does not exist. */
+  /**
+   * Moves a task to another tier or a model of its own; null puts it back on its own tier. Rejects with INVALID for a
+   * task, tier or provider that does not exist.
+   */
   setTaskModel(task: TaskId, model: TaskModel | null): Promise<void>;
-  /** Replaces a task's instructions (kept as `cleanInstructions` says); null, blank or the default text puts the default back. A task that follows another's instructions has none of its own: INVALID. */
+  /**
+   * Replaces a task's instructions (kept as `cleanInstructions` says); null, blank or the default text puts the default
+   * back. A task that follows another's instructions has none of its own: INVALID.
+   */
   setTaskInstructions(task: TaskId, instructions: string | null): Promise<void>;
-  /** One task back to its tier and its default instructions, in one write, so it is never half reset (a task that follows another's instructions keeps that task's). INVALID for a task that does not exist. */
+  /**
+   * One task back to its tier and its default instructions, in one write, so it is never half reset (a task that
+   * follows another's instructions keeps that task's). INVALID for a task that does not exist.
+   */
   resetTask(task: TaskId): Promise<void>;
   /** Every task back to its tier and its default instructions. */
   resetTasks(): Promise<void>;
   /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
   onCustomFailing(listener: (task: TaskId) => void): () => void;
-  /** What each provider in use reports about its plan's usage (never estimated; the port reads it without a prompt); `refresh` is read again now. */
+  /**
+   * What each provider in use reports about its plan's usage (never estimated; the port reads it without a prompt);
+   * `refresh` is read again now.
+   */
   usage(refresh?: ProviderId): Promise<ProviderUsage[]>;
 }
 
-/** `ModelSettings`, and the one thing asking a model needs of them: a reply judged against the task as it was sent. Only models.ts holds this. */
+/**
+ * `ModelSettings`, and the one thing asking a model needs of them: a reply judged against the task as it was sent. Only
+ * models.ts holds this.
+ */
 export interface JudgingSettings extends ModelSettings {
   /**
-   * What the task's checks made of a reply (`AskOptions.read`), judged by the task settings `sent` it was sent with: a value is
-   * returned (and the task's run of refusals ends); a `Refusal` is thrown as INVALID with its reason, saying what was changed
-   * about the task may be why if the learner changed it.
+   * What the task's checks made of a reply (`AskOptions.read`), judged by the task settings `sent` it was sent with: a
+   * value is returned (and the task's run of refusals ends); a `Refusal` is thrown as INVALID with its reason, saying
+   * what was changed about the task may be why if the learner changed it.
    */
   judge<T>(task: TaskId, sent: TaskSettings, outcome: T | Refusal): T;
 }
@@ -72,7 +90,10 @@ const mayBeWhy = (setting: TaskSetting): string =>
       ? `This task's instructions were changed in ${CUSTOMIZE_BY_TASK}, which may be why.`
       : `This task was moved to another model in ${CUSTOMIZE_BY_TASK}, which may be why.`;
 
-/** What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing was. */
+/**
+ * What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing
+ * was.
+ */
 function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting | null {
   const model = s[task]?.model;
   const instructions = s[tasks.instructionsTask(task)]?.instructions;
@@ -92,7 +113,10 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
   return PROVIDER_IDS.filter((p) => used.has(p));
 }
 
-/** `tasks` is the task table. `files` is the device folder, where `tasks.json` is kept; without it (tests), the task settings live only as long as this object. */
+/**
+ * `tasks` is the task table. `files` is the device folder, where `tasks.json` is kept; without it (tests), the task
+ * settings live only as long as this object.
+ */
 export function createModelSettings(port: ModelsPort, tasks: TaskTable, files: DeviceFiles | null): JudgingSettings {
   let held: TaskSettings = {};
   let writing: Promise<unknown> = Promise.resolve();

@@ -9,7 +9,8 @@ describe("what the notes keep on this device", () => {
     expect(parseNotes('{"panelOpen":"yes","hintSeen":-3,"reads":5,"dismissed":[1]}', 0)).toEqual(DEFAULT_NOTES);
     expect(
       parseNotes(
-        '{"panelOpen":false,"hintSeen":2,"reads":{"idea:a":{"at":100,"open":true},"idea:b":"x"},"dismissed":{"k":"h","j":3}}',
+        '{"panelOpen":false,"hintSeen":2,"reads":{"idea:a":{"at":100,"open":true},"idea:b":"x"},' +
+          '"dismissed":{"k":"h","j":3}}',
         100,
       ),
     ).toEqual({
@@ -59,61 +60,68 @@ describe("what the notes keep on this device", () => {
     expect(errors).toHaveLength(1);
     expect(device.get().hintSeen).toBe(4);
   });
-  it("forgets what it keeps for erased Spaces (page, the Space's reads, dismissed copies), and writes nothing when there is none", async () => {
-    const port = fakePort();
-    const device = createNotesDevice(
-      port.device,
-      () => 0,
-      () => undefined,
-    );
-    await device.load();
-    const kept = { areas: {}, graph: true, idea: null };
-    device.update((d) => ({
-      ...d,
-      spaces: { s_a: kept, s_b: kept },
-      reads: {
-        "space:s_a": { at: 0, open: false },
-        "idea:i_a": { at: 0, open: false },
-        "space:s_b": { at: 0, open: false },
-      },
-      dismissed: { "s_a/n/x.md": "h", "s_b/n/y.md": "h" },
-    }));
-    await device.flush();
-    let writes = 0;
-    const write = port.device.writeText.bind(port.device);
-    port.device.writeText = async (path, text) => {
-      writes++;
-      return write(path, text);
-    };
-    device.forgetSpaces(new Set(["s_c"]));
-    device.forgetSpaces(new Set());
-    await device.flush();
-    expect(writes).toBe(0);
-    device.forgetSpaces(new Set(["s_a"]));
-    await device.flush();
-    expect(writes).toBe(1);
-    expect(device.get()).toMatchObject({
-      spaces: { s_b: kept },
-      reads: { "idea:i_a": { at: 0, open: false }, "space:s_b": { at: 0, open: false } },
-      dismissed: { "s_b/n/y.md": "h" },
-    });
-    expect(Object.keys(device.get().spaces)).toEqual(["s_b"]);
-  });
-  it("removes an erased Space's orphaned copy from an older version, and leaves its unsaved text to the rescue", async () => {
-    const port = fakePort();
-    const device = createNotesDevice(
-      port.device,
-      () => 0,
-      () => undefined,
-    );
-    await device.load();
-    device.writeStash("s_a", { space: { text: "words", base: "h" } });
-    await port.device.writeText("orphans/notes-s_a.json", "{}");
-    await device.flush();
-    await device.forgetSpaces(new Set(["s_a"]));
-    await device.flush();
-    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual(["drafts/notes-s_a.json"]);
-  });
+  it(
+    "forgets what it keeps for erased Spaces (page, the Space's reads, dismissed copies), and writes " +
+      "nothing when there is none",
+    async () => {
+      const port = fakePort();
+      const device = createNotesDevice(
+        port.device,
+        () => 0,
+        () => undefined,
+      );
+      await device.load();
+      const kept = { areas: {}, graph: true, idea: null };
+      device.update((d) => ({
+        ...d,
+        spaces: { s_a: kept, s_b: kept },
+        reads: {
+          "space:s_a": { at: 0, open: false },
+          "idea:i_a": { at: 0, open: false },
+          "space:s_b": { at: 0, open: false },
+        },
+        dismissed: { "s_a/n/x.md": "h", "s_b/n/y.md": "h" },
+      }));
+      await device.flush();
+      let writes = 0;
+      const write = port.device.writeText.bind(port.device);
+      port.device.writeText = async (path, text) => {
+        writes++;
+        return write(path, text);
+      };
+      device.forgetSpaces(new Set(["s_c"]));
+      device.forgetSpaces(new Set());
+      await device.flush();
+      expect(writes).toBe(0);
+      device.forgetSpaces(new Set(["s_a"]));
+      await device.flush();
+      expect(writes).toBe(1);
+      expect(device.get()).toMatchObject({
+        spaces: { s_b: kept },
+        reads: { "idea:i_a": { at: 0, open: false }, "space:s_b": { at: 0, open: false } },
+        dismissed: { "s_b/n/y.md": "h" },
+      });
+      expect(Object.keys(device.get().spaces)).toEqual(["s_b"]);
+    },
+  );
+  it(
+    "removes an erased Space's orphaned copy from an older version, and leaves its unsaved text to the " + "rescue",
+    async () => {
+      const port = fakePort();
+      const device = createNotesDevice(
+        port.device,
+        () => 0,
+        () => undefined,
+      );
+      await device.load();
+      device.writeStash("s_a", { space: { text: "words", base: "h" } });
+      await port.device.writeText("orphans/notes-s_a.json", "{}");
+      await device.flush();
+      await device.forgetSpaces(new Set(["s_a"]));
+      await device.flush();
+      expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual(["drafts/notes-s_a.json"]);
+    },
+  );
   it("rejects without saying it when the orphaned copy cannot go, and the queue goes on", async () => {
     const port = fakePort();
     const errors: unknown[] = [];
