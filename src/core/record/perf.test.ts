@@ -290,10 +290,10 @@ describe("a large Space", () => {
       const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
       let t = performance.now();
       const rec = await openRecord(port);
-      const list = await rec.spaces();
+      const list = (await rec.read()).spaces;
       const coldMs = ms(t);
       t = performance.now();
-      await rec.spaces();
+      await rec.read();
       const warmMs = ms(t);
       expect(list).toHaveLength(20);
       if (process.env["JUKPO_PERF"])

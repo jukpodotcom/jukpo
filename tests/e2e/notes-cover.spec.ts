@@ -14,7 +14,7 @@ import { shot } from "../support/ui";
 async function seeded(home: string) {
   await seed(home, async (s) => {
     await ring(s, { readCardsAt: Date.now() - 2 * DAY });
-    const spaces = await s.record.spaces();
+    const spaces = (await s.record.read()).spaces;
     const handle = s.record.space(spaces[0]!.id as never);
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
     const note = await handle.notes.start({ idea: idea.id });

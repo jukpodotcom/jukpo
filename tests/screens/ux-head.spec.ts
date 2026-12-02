@@ -19,7 +19,7 @@ const MODEL = { provider: "openai", model: "m" } as const;
 async function learned(s: Seeder) {
   const now = Date.now();
   await ring(s, { ageDays: 20, readCardsAt: now - 7 * DAY });
-  const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+  const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
   const idea = (await handle.state()).areas[0]!.ideas[0]!;
   const kp = idea.keyPoints[0]!.id;
   const mark: Mark = "gotIt";

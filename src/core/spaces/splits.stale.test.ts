@@ -145,7 +145,7 @@ describe("a proposal that went stale is refused, not applied", () => {
     await x.later(() => x.sb.outline.remove(more[0]!));
     await x.splits.accept();
     expect(x.splits.state().proposal?.error?.message).toBe(STALE);
-    expect((await x.ra.spaces()).filter((e) => e.status === "live")).toHaveLength(1);
+    expect((await x.ra.read()).spaces.filter((e) => e.status === "live")).toHaveLength(1);
   });
   it(
     "an idea split whose learner-named idea was renamed, or its line changed: the first part " +

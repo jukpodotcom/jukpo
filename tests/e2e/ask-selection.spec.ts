@@ -198,7 +198,7 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
       await model.choose(h);
       await seed(h, async (s) => {
         await ring(s, { readCardsAt: Date.now() - 2 * DAY });
-        const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+        const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
         const idea = (await handle.state()).areas[0]!.ideas[0]!;
         await handle.notes.write(
           { idea: idea.id },

@@ -295,7 +295,7 @@ export function createGrader(deps: GraderDeps): Grader {
     const run: Run = { failure: null };
     const spaces = space
       ? [space]
-      : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
+      : (await record.read()).spaces.filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
     for (const id of spaces) {
       let waiting = await waitingOf(record, id, only, guess);
       // The answer graded at once may be with a flush's batch: wait for it, then grade alone if it did not. Read and

@@ -130,7 +130,7 @@ describe("a Space is a log of events and its state is their replay", () => {
     const files = port.record.paths();
     await record.space(id).outline.set(record.space(id).id, { title: "Stoic philosophy" });
     expect(port.record.paths()).toEqual(files);
-    expect(await record.spaces()).toMatchObject([
+    expect((await record.read()).spaces).toMatchObject([
       { id, status: "live", title: "Stoic philosophy", icon: "🏛", colour: "#036" },
     ]);
   });
@@ -367,7 +367,7 @@ describe("no record file is ever rewritten", () => {
       await space.outline.reshape.mergeIdeas([a!], b!);
       await space.outline.reshape.mergeAreas([area], area);
       await record.archiveSpace(id);
-      await record.spaces();
+      await record.read();
       for (const call of port.record.calls) {
         if (call.op === "erase") throw new Error("nothing here erases");
         if (call.op === "append") expect(call.path).toMatch(/\/log\/d_[0-9a-z]{12}\/\d{4}-\d{2}\.jsonl$|^log\//);
@@ -619,7 +619,7 @@ describe("the clock", () => {
       const state = await space.state();
       expect(state).toEqual(await sb.state());
       expect(ideas(state)[0]?.title).toBe("from the future");
-      const entry = (await (await a.open()).spaces())[0]!;
+      const entry = (await (await a.open()).read()).spaces[0]!;
       expect(entry.clockAhead).toHaveLength(1);
       // real time passes it:
       sim.advance(YEAR + 2 * 86_400_000);
@@ -1121,7 +1121,7 @@ describe("Spaces: splits, merges, deletion", () => {
         { title: "Part one", areas: [a1] },
         { title: "Part two", areas: [a2] },
       ]);
-      const list = await record.spaces();
+      const list = (await record.read()).spaces;
       expect(list.find((e) => e.id === id)).toMatchObject({ status: "retired", successor: s1 });
       expect((await record.space(s1!).state()).areas.map((a) => a.title)).toEqual(["One"]);
       expect(ideas(await record.space(s2!).state()).map((i) => i.title)).toEqual(["I2"]);
@@ -1150,7 +1150,7 @@ describe("Spaces: splits, merges, deletion", () => {
       expect(port.record.paths().some((p) => p.startsWith(`spaces/${s1}/`))).toBe(false);
       const again = await openRecord(port);
       expect(
-        (await again.spaces())
+        (await again.read()).spaces
           .filter((e) => e.status === "live")
           .map((e) => [e.id, e.title])
           .sort(),
@@ -1181,7 +1181,7 @@ describe("Spaces: splits, merges, deletion", () => {
       ]);
       sim.syncAll();
       const rb = await b.open();
-      await rb.spaces();
+      await rb.read();
       // a lesson event that sits in P2's log, about an idea that lives in P1 (the API refuses to write it; a sync can
       // bring it)
       const file = hashText(`<!-- jukpo:opener hook -->\nstranded?\n`);
@@ -1232,7 +1232,7 @@ describe("Spaces: splits, merges, deletion", () => {
       expect(lines(a)).toHaveLength(1);
       expect(lines(a)).toEqual(lines(b));
       expect((await record.space(b).state()).areas.map((x) => x.title).sort()).toEqual(["from a", "from b"]);
-      expect((await record.spaces()).find((e) => e.id === a)).toMatchObject({ status: "retired", successor: b });
+      expect((await record.read()).spaces.find((e) => e.id === a)).toMatchObject({ status: "retired", successor: b });
       expect(area).toBeTruthy();
     },
   );
@@ -1254,10 +1254,10 @@ describe("Spaces: splits, merges, deletion", () => {
       // b has not seen the delete and keeps working
       await rb.space(id).outline.addArea({ title: "written after the delete" });
       sim.syncAll();
-      const entry = (await ra.spaces()).find((e) => e.id === id)!;
+      const entry = (await ra.read()).spaces.find((e) => e.id === id)!;
       expect(entry.status).toBe("deleted");
       expect(entry.keptAside).toMatchObject({ events: 1, firstTime: true, devices: [rb.device] });
-      expect((await ra.spaces()).find((e) => e.id === id)!.keptAside?.firstTime).toBe(false);
+      expect((await ra.read()).spaces.find((e) => e.id === id)!.keptAside?.firstTime).toBe(false);
       const aside = a.device.paths().filter((p) => p.startsWith(`orphans/${id}/`));
       expect(aside).toHaveLength(1);
       expect(a.device.text(aside[0]!)).toContain("written after the delete");
@@ -1274,7 +1274,7 @@ describe("a Space's lineage", () => {
     return { sim, a, b };
   };
 
-  it("a split successor's handle finds its own lineage after a restart, without spaces() having run", async () => {
+  it("a split successor's handle finds its own lineage after a restart, without read() having run", async () => {
     const { sim, a, b } = await twoDevices();
     const ra = await a.open();
     const { id, area } = await oneSpace(ra);
@@ -1301,7 +1301,7 @@ describe("a Space's lineage", () => {
     const y = await ra.createSpace({ title: "Y" });
     sim.syncAll();
     const rb = await b.open();
-    await rb.spaces();
+    await rb.read();
     sim.advance(1000);
     await ra.splitSpace(id, [
       { title: "P", areas: [area] },
@@ -1311,7 +1311,7 @@ describe("a Space's lineage", () => {
     sim.syncAll();
     for (const r of [ra, rb]) {
       let n = 0;
-      for (const e of await r.spaces()) n += ideas(await r.space(e.id).state()).length;
+      for (const e of (await r.read()).spaces) n += ideas(await r.space(e.id).state()).length;
       expect(n).toBe(2);
     }
     expect(await world(ra)).toEqual(await world(rb));
@@ -1326,7 +1326,7 @@ describe("a Space's lineage", () => {
       { title: "P", areas: [area] },
       { title: "Q", areas: [area2] },
     ]);
-    await ra.spaces();
+    await ra.read();
     // an area made on a device that has not delivered it yet: the idea names an area nobody here has
     orphanIdea(a, ra, q!, q, "orphan");
     sim.syncAll();
@@ -1346,7 +1346,7 @@ describe("a Space's lineage", () => {
     await ra.space(x).outline.addArea({ title: "AX" });
     sim.syncAll();
     const rb = await b.open();
-    await rb.spaces();
+    await rb.read();
     await ra.mergeSpaces([x], y);
     sim.advance(1000);
     orphanIdea(b, rb, x, x, "lateorphan"); // b had not seen the merge
@@ -1384,7 +1384,7 @@ function orphanIdea(d: SimDevice, r: LearningRecord, log: SpaceId, space: SpaceI
 }
 
 async function world(r: LearningRecord) {
-  const list = (await r.spaces()).map((e) => ({ ...e, clockAhead: undefined, keptAside: undefined }));
+  const list = (await r.read()).spaces.map((e) => ({ ...e, clockAhead: undefined, keptAside: undefined }));
   return { list, states: await Promise.all(list.map((e) => r.space(e.id).state())) };
 }
 
@@ -1400,7 +1400,7 @@ describe("deleting what others were split or merged into", () => {
       { title: "Q", areas: [area2] },
     ]);
     await record.archiveSpace(p!);
-    const list = await record.spaces();
+    const list = (await record.read()).spaces;
     expect(list.map((e) => [e.title, e.status])).toEqual(
       expect.arrayContaining([
         ["Big", "retired"],
@@ -1436,7 +1436,7 @@ describe("deleting what others were split or merged into", () => {
     const y = await record.createSpace({ title: "Y" });
     await record.mergeSpaces([id], y);
     await record.archiveSpace(y);
-    expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([
+    expect((await record.read()).spaces.map((e) => [e.title, e.status]).sort()).toEqual([
       ["Stoicism", "retired"],
       ["Y", "archived"],
     ]);
@@ -1462,12 +1462,12 @@ describe("deleting what others were split or merged into", () => {
       // What the app wrote then: a delete for the target and one for each source it saw merged into it.
       putLegacyDelete(sim.devices[0]!.record, y, sim.time);
       putLegacyDelete(sim.devices[0]!.record, id, sim.time);
-      expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([
+      expect((await record.read()).spaces.map((e) => [e.title, e.status]).sort()).toEqual([
         ["Stoicism", "deleted"],
         ["Y", "deleted"],
       ]);
       const again = await sim.devices[0]!.restart();
-      expect((await again.spaces()).every((e) => e.status === "deleted")).toBe(true);
+      expect((await again.read()).spaces.every((e) => e.status === "deleted")).toBe(true);
     },
   );
 
@@ -1492,7 +1492,7 @@ describe("deleting what others were split or merged into", () => {
     const second = await ra.space(id).outline.addArea({ title: "Second" });
     sim.syncAll();
     const rb = await b.open();
-    await rb.spaces();
+    await rb.read();
     await ra.space(id).outline.reshape.mergeAreas([area], second);
     sim.advance(1000);
     await rb.space(id).outline.remove(second); // b has not seen the merge
@@ -1514,7 +1514,7 @@ describe("a split that lost", () => {
     const y = await ra.createSpace({ title: "Y" });
     sim.syncAll();
     const rb = await b.open();
-    await rb.spaces();
+    await rb.read();
     await rb.mergeSpaces([id], y); // earlier in the order
     sim.advance(5000);
     const [p, q] = await ra.splitSpace(id, [
@@ -1523,7 +1523,7 @@ describe("a split that lost", () => {
     ]);
     sim.syncAll();
     for (const r of [ra, rb]) {
-      const list = await r.spaces();
+      const list = (await r.read()).spaces;
       expect(list.find((e) => e.id === p)?.status).toBe("hidden");
       expect(list.find((e) => e.id === q)?.status).toBe("hidden");
       expect(list.find((e) => e.id === id)?.status).toBe("retired");
@@ -1531,8 +1531,8 @@ describe("a split that lost", () => {
     }
     orphanIdea(a, ra, p!, p, "landed");
     sim.syncAll();
-    expect((await ra.spaces()).find((e) => e.id === p)?.status).toBe("live");
-    expect((await rb.spaces()).find((e) => e.id === q)?.status).toBe("hidden");
+    expect((await ra.read()).spaces.find((e) => e.id === p)?.status).toBe("live");
+    expect((await rb.read()).spaces.find((e) => e.id === q)?.status).toBe("hidden");
   });
 });
 
@@ -1546,7 +1546,7 @@ describe("what hidden depends on", () => {
     const a2 = await r0.space(s).outline.addArea({ title: "A2" });
     sim.syncAll();
     const r1 = await d1.open();
-    await r1.spaces();
+    await r1.read();
     await r0.splitSpace(s, [
       { title: "P", areas: [a1] },
       { title: "Q", areas: [a2] },
@@ -1560,7 +1560,7 @@ describe("what hidden depends on", () => {
     const r2 = await d2.open();
     for (const from of [d0, d1])
       for (const p of from.record.paths()) if (!p.startsWith(`spaces/${r}/`)) d2.receive(from, p);
-    await r2.spaces();
+    await r2.read();
     sim.syncAll();
     const after = await world(r2);
     expect(await world(r0)).toEqual(after);
@@ -1618,7 +1618,7 @@ describe("evidence belongs by key point", () => {
       grades: [],
     });
     const [p] = await record.splitSpace(id, [{ title: "P", areas: [area] }]);
-    await record.spaces();
+    await record.read();
     const inP = record.space(p!);
     await inP.evidence.addGrade(attempt, { by: { kind: "learner" }, points: {} });
     await inP.evidence.dispute(attempt, kp);
@@ -1641,7 +1641,7 @@ describe("ownership and ids", () => {
       { title: "P", areas: [area] },
       { title: "Q", areas: [area2] },
     ]);
-    await record.spaces();
+    await record.read();
     await expect(record.space(p!).outline.set(idea2, { title: "x" })).rejects.toMatchObject({ code: "not-found" });
     await expect(record.space(p!).outline.remove(idea2)).rejects.toMatchObject({ code: "not-found" });
     await expect(record.space(p!).outline.moveIdea(idea2, area, "first")).rejects.toMatchObject({ code: "not-found" });
@@ -1712,7 +1712,7 @@ describe("merging into itself", () => {
     expect((await space.state()).areas.map((a) => a.id)).toEqual([second]);
     const y = await record.createSpace({ title: "Y" });
     await record.mergeSpaces([id, y], y);
-    expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([
+    expect((await record.read()).spaces.map((e) => [e.title, e.status]).sort()).toEqual([
       ["Stoicism", "retired"],
       ["Y", "live"],
     ]);
@@ -1854,7 +1854,7 @@ describe("splitting and merging Spaces that cannot be changed", () => {
         await expect(record.mergeSpaces([live.id], source.id)).rejects.toMatchObject({ code: "read-only" });
       }
       expect(port.record.calls.length).toBe(before);
-      expect((await record.spaces()).map((e) => [e.id, e.status]).sort()).toEqual(
+      expect((await record.read()).spaces.map((e) => [e.id, e.status]).sort()).toEqual(
         [
           [archived.id, "archived"],
           [live.id, "live"],
@@ -2071,7 +2071,7 @@ describe("a Space's times, for the sidebar's sort", () => {
     const port = fakePort({}, { now: 1_000_000 });
     const record = await openRecord(port);
     const { id, idea, kp, space } = await oneSpace(record);
-    const [made] = await record.spaces();
+    const [made] = (await record.read()).spaces;
     expect(made).toMatchObject({ id, created: 1_000_000, lastActivity: null });
     port.time.now = 5_000_000;
     await space.evidence.recordAttempt({
@@ -2085,7 +2085,7 @@ describe("a Space's times, for the sidebar's sort", () => {
       via: "sitting",
       grades: [],
     });
-    const [later] = await record.spaces();
+    const [later] = (await record.read()).spaces;
     expect(later).toMatchObject({ created: 1_000_000, lastActivity: 5_000_000 });
   });
 });

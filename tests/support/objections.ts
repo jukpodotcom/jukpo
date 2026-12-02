@@ -16,7 +16,7 @@ import { scratchDir } from "./scratch";
  */
 export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: boolean; five?: boolean } = {}) {
   await ring(s, options.unread ? {} : { readCardsAt: Date.now() - 2 * DAY });
-  const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+  const handle = s.record.space((await s.record.read()).spaces[0]!.id as never);
   const state = await handle.state();
   const idea = state.areas[0]!.ideas[0]!;
   await handle.outline.addKeyPoint(idea.id, "Second point");

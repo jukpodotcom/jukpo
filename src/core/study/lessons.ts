@@ -562,7 +562,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (!turnedOn) return;
     detach(
       (async () => {
-        for (const entry of (await deps.record()?.spaces()) ?? [])
+        for (const entry of (await deps.record()?.read())?.spaces ?? [])
           if (entry.status === "live" && entry.id !== shown && opened.has(entry.id)) detach(lessons.settle(entry.id));
       })(),
     );

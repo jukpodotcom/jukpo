@@ -346,7 +346,7 @@ describe("a Space split", () => {
       const had = learningOf(before, w.record.rules, w.port.time.now);
       await w.splits.propose(id, { kind: "splitSpace", space: id });
       await w.splits.accept();
-      const [left, right] = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id);
+      const [left, right] = (await w.record.read()).spaces.filter((e) => e.status === "live").map((e) => e.id);
       const states = [await w.record.space(left!).state(), await w.record.space(right!).state()];
       const all = states.flatMap(ideasOf);
       expect(all.map((i) => i.id).sort()).toEqual([...made].sort());
@@ -421,7 +421,7 @@ describe("the notes of a Space split", () => {
     const { w, orphan, removed, id } = await split();
     await w.splits.propose(id, { kind: "splitSpace", space: id });
     await w.splits.accept();
-    const live = (await w.record.spaces())
+    const live = (await w.record.read()).spaces
       .filter((e) => e.status === "live")
       .map((e) => e.id)
       .sort();
@@ -445,7 +445,7 @@ describe("the notes of a Space split", () => {
     await w.splits.accept();
     expect(w.splits.state().proposal).toBeNull(); // the split itself stands
     files.writeText = write;
-    const live = (await w.record.spaces())
+    const live = (await w.record.read()).spaces
       .filter((e) => e.status === "live")
       .map((e) => e.id)
       .sort();
@@ -474,7 +474,7 @@ describe("the notes of a Space split", () => {
       await w.splits.propose(id, { kind: "splitSpace", space: id });
       await w.splits.accept();
       files.writeText = write;
-      const [first, other] = (await w.record.spaces())
+      const [first, other] = (await w.record.read()).spaces
         .filter((e) => e.status === "live")
         .map((e) => e.id)
         .sort() as [SpaceId, SpaceId];
@@ -526,7 +526,7 @@ describe("what is added to a split that was written", () => {
     await w.splits.propose(id, { kind: "splitSpace", space: id });
     failingAfterSplit(w, '"colour"');
     await w.splits.accept();
-    expect((await w.record.spaces()).filter((e) => e.status === "live")).toHaveLength(2);
+    expect((await w.record.read()).spaces.filter((e) => e.status === "live")).toHaveLength(2);
     expect(w.splits.state().notice).toContain("colour and icon could not be copied");
   });
 });
