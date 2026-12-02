@@ -50,15 +50,20 @@ import type { AttemptAnswer, Grade, TapQuestion } from "../types";
 
 type Option = TapQuestion["options"][number];
 
-/** The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels): the one list of them. */
+/**
+ * The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels): the one
+ * list of them.
+ */
 const PAIRING_SHAPES = ["match", "sort", "label"] as const;
 type PairingShape = (typeof PAIRING_SHAPES)[number];
-const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape =>
-  (PAIRING_SHAPES as readonly string[]).includes(shape);
+const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape => PAIRING_SHAPES.some((s) => s === shape);
 
 export interface TapResult {
   readonly right: boolean;
-  /** The misconception text of each wrong option picked (a choice or a spot), in the order picked; empty when right or when the question has none. */
+  /**
+   * The misconception text of each wrong option picked (a choice or a spot), in the order picked; empty when right or
+   * when the question has none.
+   */
   readonly feedback: readonly string[];
   /** The right answer as text: one line per right option, per step in order, or per pair ("left → right"). */
   readonly answer: readonly string[];
@@ -73,11 +78,15 @@ export interface TapResult {
  * - `choose` and `spot`: "right" was picked and is the answer (for `spot`, a wrong step rightly spotted), "wrong"
  *   was picked and is not, "missed" is the answer and was not picked, null is neither.
  * - `order`: "right" when the learner put the step in its place, else "wrong"; `placed` is where they put it.
- * - a pairing shape (a left option): "right" when paired with its partner, else "wrong"; `partner` is the right partner.
+ * - a pairing shape (a left option): "right" when paired with its partner, else "wrong"; `partner` is the right
+ * partner.
  */
 interface OptionMark {
   readonly verdict: "right" | "wrong" | "missed" | null;
-  /** The misconception text to show beside this option: only on a wrong answer, and only where the module's rules put it. */
+  /**
+   * The misconception text to show beside this option: only on a wrong answer, and only where the module's rules put
+   * it.
+   */
   readonly feedback: string | null;
   /** `order`: the place (1-based) the learner gave the step; null when they did not place it. */
   readonly placed: number | null;
@@ -97,7 +106,11 @@ const BLANK = /@([1-9])(?![0-9])/g;
 /** The blanks a diagram's source names (`@1`, `@2`, …), each once, in order. */
 export const blanksOf = (diagram: string): number[] =>
   [...new Set([...diagram.matchAll(BLANK)].map((m) => Number(m[1])))].sort((a, b) => a - b);
-/** The blank as the diagram and the lists beside it name it: "Blank 1", "Blank 2", … (plain words we write, at the size of the other labels, where a circled digit is drawn far smaller; no label of the model's is ever trusted to draw one). */
+/**
+ * The blank as the diagram and the lists beside it name it: "Blank 1", "Blank 2", … (plain words we write, at the size
+ * of the other labels, where a circled digit is drawn far smaller; no label of the model's is ever trusted to draw
+ * one).
+ */
 export const blankMark = (n: number): string => `Blank ${n}`;
 /** The diagram's source with each blank drawn as its number. */
 export const numberedDiagram = (diagram: string): string =>
@@ -124,11 +137,9 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
       right = known && given.length === key.length && key.every((k) => given.includes(k));
       break;
   }
-  const text = (id: OptionId) => byId.get(id)?.text ?? "";
+  const text = (id: OptionId | undefined) => (id === undefined ? "" : (byId.get(id)?.text ?? ""));
   const lefts = question.options.filter((o) => o.side === "left");
-  const answer = isPairing(question.shape)
-    ? lefts.map((l, i) => `${l.text} → ${text(key[i] as OptionId)}`)
-    : key.map(text);
+  const answer = isPairing(question.shape) ? lefts.map((l, i) => `${l.text} → ${text(key[i])}`) : key.map(text);
   const feedbackFrom =
     question.shape === "choose" ? given.filter((id) => !key.includes(id)) : question.shape === "spot" ? key : [];
   const shown = new Set(right ? [] : feedbackFrom);
@@ -162,7 +173,7 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
     case "label":
       lefts.forEach((l, i) =>
         mark(l.id, given[i] !== undefined && given[i] === key[i] ? "right" : "wrong", {
-          partner: (key[i] as OptionId | undefined) ?? null,
+          partner: key[i] ?? null,
         }),
       );
       break;
@@ -199,14 +210,17 @@ function shuffled<T>(items: readonly T[], random: RandomPort): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = below(i + 1, random);
-    [out[i], out[j]] = [out[j] as T, out[i] as T];
+    const atI = out.slice(i, i + 1);
+    out.splice(i, 1, ...out.slice(j, j + 1));
+    out.splice(j, 1, ...atI);
   }
   return out;
 }
 
 /**
- * The options in the order to show them: shuffled once per showing; a pairing shape keeps the left as written (the answer is
- * given in that order) and shuffles its right column, except a sort, whose groups keep their order (they are headings).
+ * The options in the order to show them: shuffled once per showing; a pairing shape keeps the left as written (the
+ * answer is given in that order) and shuffles its right column, except a sort, whose groups keep their order (they are
+ * headings).
  */
 export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout {
   if (isPairing(question.shape)) {
@@ -225,7 +239,7 @@ export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout 
       question.key,
     )
   )
-    shown = [...shown.slice(1), shown[0] as Option];
+    shown = [...shown.slice(1), ...shown.slice(0, 1)];
   return { shape: question.shape, options: shown };
 }
 

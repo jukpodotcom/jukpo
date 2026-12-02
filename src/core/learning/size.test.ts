@@ -69,53 +69,62 @@ describe("when an idea is offered a split", () => {
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([{ kind: "splitIdea", idea: four.i, why: "points" }]);
   });
 
-  it("when Partly on 2 points on each of the last 3 days of answers; not on 2 days, nor if the last day had one point", async () => {
-    // [marks of point 1, marks of point 2] for each day, one answer per point per day.
-    const run = async (days: Mark[][]) => {
-      const w = await world();
-      const { i, kps } = await idea(w, 3);
-      await read(w, i, kps);
-      for (const marks of days) {
-        w.port.time.now += DAY;
-        for (const [n, mark] of marks.entries()) await answer(w, i, kps[n]!, mark, "");
-      }
-      return offers(await w.state(), R, w.port.time.now).map((o) => o.kind);
-    };
-    expect(
-      await run([
-        ["partly", "partly"],
-        ["partly", "partly"],
-        ["partly", "partly"],
-      ]),
-    ).toEqual(["splitIdea"]);
-    expect(
-      await run([
-        ["partly", "partly"],
-        ["partly", "partly"],
-      ]),
-    ).toEqual([]);
-    expect(
-      await run([
-        ["partly", "partly"],
-        ["partly", "partly"],
-        ["partly", "gotIt"],
-      ]),
-    ).toEqual([]);
-  });
+  it(
+    "when Partly on 2 points on each of the last 3 days of answers; not on 2 days, nor if the " +
+      "last day had one point",
+    async () => {
+      // [marks of point 1, marks of point 2] for each day, one answer per point per day.
+      const run = async (days: Mark[][]) => {
+        const w = await world();
+        const { i, kps } = await idea(w, 3);
+        await read(w, i, kps);
+        for (const marks of days) {
+          w.port.time.now += DAY;
+          for (const [n, mark] of marks.entries()) await answer(w, i, kps[n]!, mark, "");
+        }
+        return offers(await w.state(), R, w.port.time.now).map((o) => o.kind);
+      };
+      expect(
+        await run([
+          ["partly", "partly"],
+          ["partly", "partly"],
+          ["partly", "partly"],
+        ]),
+      ).toEqual(["splitIdea"]);
+      expect(
+        await run([
+          ["partly", "partly"],
+          ["partly", "partly"],
+        ]),
+      ).toEqual([]);
+      expect(
+        await run([
+          ["partly", "partly"],
+          ["partly", "partly"],
+          ["partly", "gotIt"],
+        ]),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe("when an idea is offered a merge", () => {
-  it("one point, 3 successes, no miss and short typed answers: into the idea it builds on, else the one before", async () => {
-    const w = await world();
-    const first = await idea(w, 2, "first");
-    const small = await idea(w, 1, "small");
-    await read(w, small.i, small.kps);
-    w.port.time.now += 3 * DAY;
-    for (let n = 0; n < 3; n++) await answer(w, small.i, small.kps[0]!, "gotIt", "");
-    // A short typed answer graded Partly: not a miss, and short.
-    await answer(w, small.i, small.kps[0]!, "partly", "the ion");
-    expect(offers(await w.state(), R, w.port.time.now)).toEqual([{ kind: "mergeIdea", idea: small.i, into: first.i }]);
-  });
+  it(
+    "one point, 3 successes, no miss and short typed answers: into the idea it builds on, else " + "the one before",
+    async () => {
+      const w = await world();
+      const first = await idea(w, 2, "first");
+      const small = await idea(w, 1, "small");
+      await read(w, small.i, small.kps);
+      w.port.time.now += 3 * DAY;
+      for (let n = 0; n < 3; n++) await answer(w, small.i, small.kps[0]!, "gotIt", "");
+      // A short typed answer graded Partly: not a miss, and short.
+      await answer(w, small.i, small.kps[0]!, "partly", "the ion");
+      expect(offers(await w.state(), R, w.port.time.now)).toEqual([
+        { kind: "mergeIdea", idea: small.i, into: first.i },
+      ]);
+    },
+  );
 
   it("not with a miss, a long typed answer, or too few successes", async () => {
     for (const [text, marks] of [
@@ -142,39 +151,46 @@ describe("when an idea is offered a merge", () => {
 describe("what the learner's own too big and too small come to", () => {
   const view = async (w: W, id: IdeaId) => (await w.state()).areas.flatMap((a) => a.ideas).find((x) => x.id === id)!;
 
-  it("too big: a split of an idea with two key points or more, whatever its evidence; of one key point, a reason", async () => {
-    const w = await world();
-    const two = await idea(w, 2, "two");
-    const one = await idea(w, 1, "one");
-    expect(asked(await w.state(), await view(w, two.i), "tooBig")).toEqual({
-      offer: { kind: "splitIdea", idea: two.i, why: "asked" },
-    });
-    expect(asked(await w.state(), await view(w, one.i), "tooBig")).toMatchObject({
-      cannot: expect.stringContaining("one key point"),
-    });
-    // Asked for, it is never one of the offers made unasked.
-    expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
-  });
+  it(
+    "too big: a split of an idea with two key points or more, whatever its evidence; of one " + "key point, a reason",
+    async () => {
+      const w = await world();
+      const two = await idea(w, 2, "two");
+      const one = await idea(w, 1, "one");
+      expect(asked(await w.state(), await view(w, two.i), "tooBig")).toEqual({
+        offer: { kind: "splitIdea", idea: two.i, why: "asked" },
+      });
+      expect(asked(await w.state(), await view(w, one.i), "tooBig")).toMatchObject({
+        cannot: expect.stringContaining("one key point"),
+      });
+      // Asked for, it is never one of the offers made unasked.
+      expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
+    },
+  );
 
-  it("too small: a merge into the neighbour size.ts picks (the idea it builds on, else the one before, else the one after); alone, a reason", async () => {
-    const w = await world();
-    const only = await idea(w, 1, "only");
-    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toMatchObject({
-      cannot: expect.stringContaining("only idea in its area"),
-    });
-    const second = await idea(w, 1, "second");
-    const third = await idea(w, 1, "third");
-    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toEqual({
-      offer: { kind: "mergeIdea", idea: only.i, into: second.i },
-    });
-    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
-      offer: { kind: "mergeIdea", idea: third.i, into: second.i },
-    });
-    await w.space.setBuildsOn(third.i, only.i);
-    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
-      offer: { kind: "mergeIdea", idea: third.i, into: only.i },
-    });
-  });
+  it(
+    "too small: a merge into the neighbour size.ts picks (the idea it builds on, else the one " +
+      "before, else the one after); alone, a reason",
+    async () => {
+      const w = await world();
+      const only = await idea(w, 1, "only");
+      expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toMatchObject({
+        cannot: expect.stringContaining("only idea in its area"),
+      });
+      const second = await idea(w, 1, "second");
+      const third = await idea(w, 1, "third");
+      expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toEqual({
+        offer: { kind: "mergeIdea", idea: only.i, into: second.i },
+      });
+      expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
+        offer: { kind: "mergeIdea", idea: third.i, into: second.i },
+      });
+      await w.space.setBuildsOn(third.i, only.i);
+      expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
+        offer: { kind: "mergeIdea", idea: third.i, into: only.i },
+      });
+    },
+  );
 
   it("an idea waiting for its lesson to be written again gives a reason; so does a join from Unsorted", async () => {
     const w = await world();

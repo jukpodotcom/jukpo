@@ -78,7 +78,8 @@ describe("which question next", () => {
     const old = q("tellApart", { context: "garden" });
     // Recall was used yesterday, apply 30 days ago (so b is unseen again, as is its type's use).
     const p = point([a, b, c, old], [at(a, 1), at(b, 30), at(old, 40)]);
-    // Unseen: b, c, old. Type last used: apply 30 d ago, recall 1 d ago, tellApart 40 d ago. Least recent type: tellApart.
+    // Unseen: b, c, old. Type last used: apply 30 d ago, recall 1 d ago, tellApart 40 d ago. Least recent type:
+    // tellApart.
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(old.id);
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [old.id] })?.id).toBe(b.id);
   });
@@ -94,18 +95,22 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([a, q("recall", { context: "kitchen" })])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
   });
 
-  it("among questions of one type, prefers a way of asking not used lately: a sort after a run of plain choices", () => {
-    const choose = (ctx: string) => q("recall", { form: "tap", shape: "choose", options: [], key: [], context: ctx });
-    const used = choose("kitchen");
-    const plain = choose("bus");
-    const sort = q("recall", { form: "tap", shape: "sort", options: [], key: [], context: "garden" });
-    // All three are recall and unseen again; the choice was asked last, so the sort comes first although the plain choice is earlier in the bank.
-    const p = point([plain, sort, used], [at(used, 30)]);
-    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(sort.id);
-    // With the sort asked more recently than the choice, the choice is next.
-    const p2 = point([plain, sort, used], [at(used, 40), at(sort, 30)]);
-    expect(nextQuestion(idea(p2), [K], NOW, DEFAULT_RULES)?.id).toBe(plain.id);
-  });
+  it(
+    "among questions of one type, prefers a way of asking not used lately: a sort after a run " + "of plain choices",
+    () => {
+      const choose = (ctx: string) => q("recall", { form: "tap", shape: "choose", options: [], key: [], context: ctx });
+      const used = choose("kitchen");
+      const plain = choose("bus");
+      const sort = q("recall", { form: "tap", shape: "sort", options: [], key: [], context: "garden" });
+      // All three are recall and unseen again; the choice was asked last, so the sort comes first although the plain
+      // choice is earlier in the bank.
+      const p = point([plain, sort, used], [at(used, 30)]);
+      expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(sort.id);
+      // With the sort asked more recently than the choice, the choice is next.
+      const p2 = point([plain, sort, used], [at(used, 40), at(sort, 30)]);
+      expect(nextQuestion(idea(p2), [K], NOW, DEFAULT_RULES)?.id).toBe(plain.id);
+    },
+  );
 
   it("never prefers a way of asking by a question that is held, even when that way is the one not used lately", () => {
     const used = q("recall", { form: "tap", shape: "choose", options: [], key: [], context: "kitchen" });
@@ -115,16 +120,20 @@ describe("which question next", () => {
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(plain.id);
   });
 
-  it("never gives a transfer case or a retired one from an ordinary pick; owed a typed answer, a typed one when there is one", () => {
-    const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
-    const typed = q("apply");
-    const transfer = q("transfer");
-    const p = point([transfer, tap, typed]);
-    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
-    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { owed: "typed" })?.id).toBe(typed.id);
-    expect(nextQuestion(idea(point([transfer, tap])), [K], NOW, DEFAULT_RULES, { owed: "typed" })?.id).toBe(tap.id);
-    expect(nextQuestion(idea(point([transfer])), [K], NOW, DEFAULT_RULES)).toBeNull();
-  });
+  it(
+    "never gives a transfer case or a retired one from an ordinary pick; owed a typed answer, " +
+      "a typed one when there is one",
+    () => {
+      const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
+      const typed = q("apply");
+      const transfer = q("transfer");
+      const p = point([transfer, tap, typed]);
+      expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
+      expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { owed: "typed" })?.id).toBe(typed.id);
+      expect(nextQuestion(idea(point([transfer, tap])), [K], NOW, DEFAULT_RULES, { owed: "typed" })?.id).toBe(tap.id);
+      expect(nextQuestion(idea(point([transfer])), [K], NOW, DEFAULT_RULES)).toBeNull();
+    },
+  );
 
   it("gives the one answered longest ago when none is unseen; a skipped one is not seen", () => {
     const a = q("recall");
@@ -134,15 +143,21 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([a], [cancelled])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
   });
 
-  it("with none unseen, prefers the typed one answered longest ago, since a seen tap can only be practice; a tap only with no typed one", () => {
-    const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
-    const typed = q("apply");
-    expect(nextQuestion(idea(point([tap, typed], [at(tap, 9), at(typed, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(
-      typed.id,
-    );
-    const tap2 = q("apply", { form: "tap", shape: "choose", options: [], key: [] });
-    expect(nextQuestion(idea(point([tap, tap2], [at(tap, 9), at(tap2, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
-  });
+  it(
+    "with none unseen, prefers the typed one answered longest ago, since a seen tap can only " +
+      "be practice; a tap only with no typed one",
+    () => {
+      const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
+      const typed = q("apply");
+      expect(nextQuestion(idea(point([tap, typed], [at(tap, 9), at(typed, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(
+        typed.id,
+      );
+      const tap2 = q("apply", { form: "tap", shape: "choose", options: [], key: [] });
+      expect(nextQuestion(idea(point([tap, tap2], [at(tap, 9), at(tap2, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(
+        tap.id,
+      );
+    },
+  );
 
   it("gives an unseen transfer case when one is owed, only if it was never used; else ordinary practice", () => {
     const t1 = q("transfer");
@@ -158,7 +173,8 @@ describe("which question next", () => {
   });
 
   it("gives nothing for a key point with no active questions (no question yet), not an error", () => {
-    // After a merge into an idea that shows another lesson, the moved points' tagged questions are inactive until it is regenerated.
+    // After a merge into an idea that shows another lesson, the moved points' tagged questions are inactive until it is
+    // regenerated.
     const empty = point([]);
     expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES)).toBeNull();
     expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { owed: "typed" })).toBeNull();
@@ -196,22 +212,26 @@ describe("when a bank needs more", () => {
       ),
     ).toBeNull();
   });
-  it("is short with fewer than 2 unseen, asking for enough to bring them back to the bank's size, as far as the cap allows", () => {
-    const bank = [...six(), q("transfer")];
-    const seen = bank.slice(0, 5).map((x) => at(x, 3));
-    expect(refillNeed(point(bank, seen), NOW, DEFAULT_RULES)).toEqual({ practice: 2, transfer: false });
-    // Three weeks on they are unseen again.
-    expect(
-      refillNeed(
-        point(
-          bank,
-          seen.map((a) => ({ ...a, at: NOW - 22 * DAY })),
+  it(
+    "is short with fewer than 2 unseen, asking for enough to bring them back to the bank's " +
+      "size, as far as the cap allows",
+    () => {
+      const bank = [...six(), q("transfer")];
+      const seen = bank.slice(0, 5).map((x) => at(x, 3));
+      expect(refillNeed(point(bank, seen), NOW, DEFAULT_RULES)).toEqual({ practice: 2, transfer: false });
+      // Three weeks on they are unseen again.
+      expect(
+        refillNeed(
+          point(
+            bank,
+            seen.map((a) => ({ ...a, at: NOW - 22 * DAY })),
+          ),
+          NOW,
+          DEFAULT_RULES,
         ),
-        NOW,
-        DEFAULT_RULES,
-      ),
-    ).toBeNull();
-  });
+      ).toBeNull();
+    },
+  );
   it("is short of a transfer case when no unused one is kept", () => {
     const t = q("transfer");
     expect(refillNeed(point([...six(), t], [at(t, 1, "gotIt")]), NOW, DEFAULT_RULES)).toEqual({
@@ -220,28 +240,34 @@ describe("when a bank needs more", () => {
     });
     expect(refillNeed(point(six()), NOW, DEFAULT_RULES)).toEqual({ practice: 0, transfer: true });
   });
-  it("spends a transfer case whose lowest mark was Partly or Not yet, and keeps one that passed or was not graded", () => {
-    const failed = q("transfer");
-    const partly = q("transfer");
-    const passed = q("transfer");
-    const ungraded = q("transfer");
-    const p = point(
-      [failed, partly, passed, ungraded],
-      [at(failed, 1, "notYet"), at(partly, 1, "partly"), at(passed, 1, "gotIt"), at(ungraded, 1)],
-    );
-    expect(spentTransfers(p)).toEqual([failed.id, partly.id]);
-  });
+  it(
+    "spends a transfer case whose lowest mark was Partly or Not yet, and keeps one that passed " + "or was not graded",
+    () => {
+      const failed = q("transfer");
+      const partly = q("transfer");
+      const passed = q("transfer");
+      const ungraded = q("transfer");
+      const p = point(
+        [failed, partly, passed, ungraded],
+        [at(failed, 1, "notYet"), at(partly, 1, "partly"), at(passed, 1, "gotIt"), at(ungraded, 1)],
+      );
+      expect(spentTransfers(p)).toEqual([failed.id, partly.id]);
+    },
+  );
 });
 
 describe("when practice on a key point is about to run out", () => {
   const card = (): Question => q("recall", { card: "c_1" });
-  it("is not, with a first bank: short of the bank's size, but two unseen practice questions and nothing practised", () => {
-    const bank = [card(), q("recall"), q("apply")];
-    expect(refillNeed(point(bank), NOW, DEFAULT_RULES)).not.toBeNull();
-    expect(runningOut(point(bank), NOW, DEFAULT_RULES)).toBe(false);
-    // The card's check answered while the lesson is read: still two unseen, and no practice begun.
-    expect(runningOut(point(bank, [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(false);
-  });
+  it(
+    "is not, with a first bank: short of the bank's size, but two unseen practice questions " + "and nothing practised",
+    () => {
+      const bank = [card(), q("recall"), q("apply")];
+      expect(refillNeed(point(bank), NOW, DEFAULT_RULES)).not.toBeNull();
+      expect(runningOut(point(bank), NOW, DEFAULT_RULES)).toBe(false);
+      // The card's check answered while the lesson is read: still two unseen, and no practice begun.
+      expect(runningOut(point(bank, [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(false);
+    },
+  );
   it("is, with fewer unseen practice questions than refillBelow", () => {
     const bank = [card(), q("recall"), q("apply")];
     expect(runningOut(point(bank, [at(bank[0]!, 0), at(bank[1]!, 0)]), NOW, DEFAULT_RULES)).toBe(true);
@@ -261,7 +287,8 @@ describe("when practice on a key point is about to run out", () => {
     expect(runningOut(point([...bank, t], [at(bank[0]!, 0), at(t, 0, "gotIt")]), NOW, DEFAULT_RULES)).toBe(true);
   });
   it("is, when its unseen questions are only a lesson's card checks, which practice never asks", () => {
-    // Weight four: a bank of five, two of them card checks never answered, three practice questions of three types seen yesterday.
+    // Weight four: a bank of five, two of them card checks never answered, three practice questions of three types seen
+    // yesterday.
     const practice = [q("recall"), q("apply"), q("tellApart")];
     const bank = [card(), card(), ...practice, q("transfer")];
     const p = {
@@ -289,17 +316,20 @@ describe("when practice on a key point is about to run out", () => {
 });
 
 describe("a bank at its cap", () => {
-  it("is not running out when every one of its questions was seen: nothing more can be written, so nothing is owed", () => {
-    const full = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
-      q((["recall", "apply", "tellApart"] as const)[i % 3]!),
-    );
-    const p = point(
-      [...full, q("transfer")],
-      full.map((x) => at(x, 0)),
-    );
-    expect(refillNeed(p, NOW, DEFAULT_RULES)).toBeNull();
-    expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(false);
-  });
+  it(
+    "is not running out when every one of its questions was seen: nothing more can be written, " + "so nothing is owed",
+    () => {
+      const full = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
+        q((["recall", "apply", "tellApart"] as const)[i % 3]!),
+      );
+      const p = point(
+        [...full, q("transfer")],
+        full.map((x) => at(x, 0)),
+      );
+      expect(refillNeed(p, NOW, DEFAULT_RULES)).toBeNull();
+      expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(false);
+    },
+  );
 });
 
 describe("how many a key point needs, decided once", () => {

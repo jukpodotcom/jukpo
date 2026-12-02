@@ -14,7 +14,10 @@
  */
 import type { FillGap, Question, TapQuestion } from "../types";
 
-/** What the kind is read from: a question in the record, or one a model has written and the record has not yet given ids. */
+/**
+ * What the kind is read from: a question in the record, or one a model has written and the record has not yet given
+ * ids.
+ */
 export interface KindFacts {
   readonly form: Question["form"];
   readonly type: Question["type"];
@@ -36,11 +39,16 @@ export function kindOf(question: KindFacts): QuestionKind | null {
   }
   if (question.form === "typed" && question.language !== undefined) return "code";
   if (question.form === "fill")
-    return question.gaps?.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
-  // A flaw is a spot question about an explanation that has one: the type that says so. (A typed spot-the-error question stays plain.)
+    return question.gaps?.length === 1 && question.gaps[0]?.kind === "number" ? "number" : "cloze";
+  // A flaw is a spot question about an explanation that has one: the type that says so. (A typed spot-the-error
+  // question stays plain.)
   if (question.type === "spotError" && question.form === "tap" && question.shape === "spot") return "flaw";
   return null;
 }
 
-/** Which way a question is asked, for telling questions apart by it: its kind, or "plain" for every question that has none (a choice, an order, a match, a spot, a typed answer are one way here: how a plain question is told apart is the type's business). */
+/**
+ * Which way a question is asked, for telling questions apart by it: its kind, or "plain" for every question that has
+ * none (a choice, an order, a match, a spot, a typed answer are one way here: how a plain question is told apart is the
+ * type's business).
+ */
 export const varietyOf = (question: KindFacts): string => kindOf(question) ?? "plain";

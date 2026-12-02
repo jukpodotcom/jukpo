@@ -1,4 +1,7 @@
-/** What a typed answer settles, graded by the model first; and the older agreement of the learner's mark with the model's, unchanged. */
+/**
+ * What a typed answer settles, graded by the model first; and the older agreement of the learner's mark with the
+ * model's, unchanged.
+ */
 import { describe, expect, it } from "vitest";
 import type { KeyPointId } from "../ids";
 import type { Grade, Mark } from "../types";
@@ -45,37 +48,46 @@ describe("a typed answer graded by the model alone", () => {
     });
   });
 
-  it("before any grade: no outcome, nothing times it, and it waits for the model; left out once the model says so", () => {
-    expect(read([])).toEqual({ outcome: null, leftOut: false });
-    expect(waitsForModel({ answer: { text: TEXT }, grades: [] })).toBe(true);
-    expect(waitsForModel({ answer: { text: TEXT }, grades: [model("partly")] })).toBe(false);
-    expect(read([model("untested")])).toEqual({ outcome: null, leftOut: true });
-  });
+  it(
+    "before any grade: no outcome, nothing times it, and it waits for the model; left out once " + "the model says so",
+    () => {
+      expect(read([])).toEqual({ outcome: null, leftOut: false });
+      expect(waitsForModel({ answer: { text: TEXT }, grades: [] })).toBe(true);
+      expect(waitsForModel({ answer: { text: TEXT }, grades: [model("partly")] })).toBe(false);
+      expect(read([model("untested")])).toEqual({ outcome: null, leftOut: true });
+    },
+  );
 });
 
 describe("a typed answer the learner marked too", () => {
-  it("keeps the agreement rule: confirmed only when both agree, the lower standing; a dispute times it by the learner's mark", () => {
-    expect(read([learner("gotIt"), model("mostly", "only the keys in the arc before it move")]).outcome).toMatchObject({
-      mark: "mostly",
-      confirmed: true,
-      timing: "mostly",
-    });
-    expect(read([learner("gotIt"), model("notYet")]).outcome).toMatchObject({
-      mark: "notYet",
-      confirmed: false,
-      timing: "notYet",
-    });
-    expect(read([learner("gotIt"), model("notYet")], true).outcome).toMatchObject({
-      mark: "notYet",
-      confirmed: false,
-      timing: "gotIt",
-    });
-    // The learner's mark alone waits for the model.
-    expect(read([learner("partly")]).outcome).toMatchObject({
-      mark: "partly",
-      confirmed: false,
-      pending: true,
-      timing: "partly",
-    });
-  });
+  it(
+    "keeps the agreement rule: confirmed only when both agree, the lower standing; a dispute " +
+      "times it by the learner's mark",
+    () => {
+      expect(
+        read([learner("gotIt"), model("mostly", "only the keys in the arc before it move")]).outcome,
+      ).toMatchObject({
+        mark: "mostly",
+        confirmed: true,
+        timing: "mostly",
+      });
+      expect(read([learner("gotIt"), model("notYet")]).outcome).toMatchObject({
+        mark: "notYet",
+        confirmed: false,
+        timing: "notYet",
+      });
+      expect(read([learner("gotIt"), model("notYet")], true).outcome).toMatchObject({
+        mark: "notYet",
+        confirmed: false,
+        timing: "gotIt",
+      });
+      // The learner's mark alone waits for the model.
+      expect(read([learner("partly")]).outcome).toMatchObject({
+        mark: "partly",
+        confirmed: false,
+        pending: true,
+        timing: "partly",
+      });
+    },
+  );
 });

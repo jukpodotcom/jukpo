@@ -30,6 +30,7 @@
  * written (a test holds it to that).
  */
 import { dayOf } from "../record/calendar";
+import { isObject } from "../record/schema";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import { placeOf, UNSORTED, type IdeaView, type KeyPointView, type SpaceState } from "../record/replay";
 import { succeeded } from "./evidence";
@@ -40,7 +41,10 @@ export type Offer =
   | { readonly kind: "splitIdea"; readonly idea: IdeaId; readonly why: "points" | "partly" | "asked" }
   | { readonly kind: "mergeIdea"; readonly idea: IdeaId; readonly into: IdeaId };
 
-/** What a plan can be asked for: an offer, or a split the learner asked for from the menu of an area or a Space (never offered). */
+/**
+ * What a plan can be asked for: an offer, or a split the learner asked for from the menu of an area or a Space (never
+ * offered).
+ */
 export type Proposable =
   | Offer
   | { readonly kind: "splitArea"; readonly area: AreaId }
@@ -68,10 +72,12 @@ export function parseDismissed(text: string | null): Dismissed {
   } catch {
     return {};
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-  return Object.fromEntries(
-    Object.entries(raw).filter(([, v]) => typeof v === "number" && Number.isFinite(v)),
-  ) as Dismissed;
+  if (!isObject(raw)) return {};
+  const dismissed: Record<string, number> = {};
+  for (const [key, time] of Object.entries(raw)) {
+    if (typeof time === "number" && Number.isFinite(time)) dismissed[key] = time;
+  }
+  return dismissed;
 }
 export const serializeDismissed = (d: Dismissed): string => `${JSON.stringify(d, null, 2)}\n`;
 
@@ -90,7 +96,10 @@ const words = (text: string): number =>
     .split(/\s+/)
     .filter((w) => w !== "").length;
 
-/** Partly on `splitPartlyPoints` or more key points on each of the idea's last `splitPartlyDays` days of confirmed cold answers. */
+/**
+ * Partly on `splitPartlyPoints` or more key points on each of the idea's last `splitPartlyDays` days of confirmed cold
+ * answers.
+ */
 function keepsBeingPartly(idea: IdeaView, rules: Rules, utcOffset: number): boolean {
   // The last confirmed cold mark of each key point on each day.
   const days = new Map<string, Map<string, string>>();
@@ -106,21 +115,26 @@ function keepsBeingPartly(idea: IdeaView, rules: Rules, utcOffset: number): bool
   }
   const last = [...days.keys()].sort().slice(-rules.splitPartlyDays);
   if (last.length < rules.splitPartlyDays) return false;
-  return last.every(
-    (day) => [...days.get(day)!.values()].filter((m) => m === "partly").length >= rules.splitPartlyPoints,
-  );
+  return last.every((day) => {
+    const marks = days.get(day);
+    return marks !== undefined && [...marks.values()].filter((m) => m === "partly").length >= rules.splitPartlyPoints;
+  });
 }
 
 /**
- * One key point, enough confirmed successes (cold or practice: being right three times is the signal, whether or not it counted for a
- * level), never missed, and only short typed answers.
+ * One key point, enough confirmed successes (cold or practice: being right three times is the signal, whether or not it
+ * counted for a level), never missed, and only short typed answers.
  */
 function oneWordNeverMissed(idea: IdeaView, rules: Rules): boolean {
   if (idea.keyPoints.length !== 1) return false;
-  const live = idea.keyPoints[0]!.evidence.filter((a) => !a.cancelled && !a.frozen && a.outcome !== null);
-  const successes = live.filter((a) => a.outcome!.confirmed && succeeded(a.outcome!.mark)).length;
-  const missed = live.some((a) => a.outcome!.mark === "notYet");
-  const typed = live.filter((a) => a.form === "typed");
+  const [only] = idea.keyPoints;
+  if (!only) return false;
+  const live = only.evidence.flatMap((a) =>
+    !a.cancelled && !a.frozen && a.outcome !== null ? [{ answer: a, outcome: a.outcome }] : [],
+  );
+  const successes = live.filter(({ outcome }) => outcome.confirmed && succeeded(outcome.mark)).length;
+  const missed = live.some(({ outcome }) => outcome.mark === "notYet");
+  const typed = live.map(({ answer }) => answer).filter((a) => a.form === "typed");
   const short = typed.length > 0 && typed.every((a) => "text" in a.answer && words(a.answer.text) <= rules.mergeWords);
   return successes >= rules.mergeSuccesses && !missed && short;
 }
@@ -131,10 +145,13 @@ function neighbour(state: SpaceState, idea: IdeaView): IdeaId | null {
   if (!area || area.ideas.length < 2) return null;
   const here = area.ideas.findIndex((i) => i.id === idea.id);
   const built = area.ideas.find((i) => i.id !== idea.id && idea.buildsOn.includes(i.id));
-  return (built ?? area.ideas[here - 1] ?? area.ideas[here + 1])!.id;
+  return (built ?? area.ideas[here - 1] ?? area.ideas[here + 1])?.id ?? null;
 }
 
-/** The offers a Space stands at, minus those dismissed within `offerSnoozeDays`. `utcOffset` (minutes) says where a day ends. */
+/**
+ * The offers a Space stands at, minus those dismissed within `offerSnoozeDays`. `utcOffset` (minutes) says where a day
+ * ends.
+ */
 export function offers(
   state: SpaceState,
   rules: Rules,
@@ -165,7 +182,9 @@ export function offers(
 /** "Too big" or "Too small", said by the learner about an idea. */
 type Says = "tooBig" | "tooSmall";
 
-/** What the learner's word comes to: the proposal to show, or why there is none. Never offered unasked, never dismissed. */
+/**
+ * What the learner's word comes to: the proposal to show, or why there is none. Never offered unasked, never dismissed.
+ */
 type Asked = { readonly offer: Offer } | { readonly cannot: string };
 
 export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
@@ -176,24 +195,32 @@ export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
     };
   if (idea.frozen)
     return {
-      cannot: `“${idea.title}” is waiting for its lesson to be written again, so it can't be divided or joined yet. Try again when that is done.`,
+      cannot:
+        `“${idea.title}” is waiting for its lesson to be written again, so it can't be ` +
+        `divided or joined yet. Try again when that is done.`,
     };
   if (says === "tooBig") {
     return idea.keyPoints.length >= 2
       ? { offer: { kind: "splitIdea", idea: idea.id, why: "asked" } }
       : {
-          cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.`,
+          cannot:
+            `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be ` +
+            `smaller than that.`,
         };
   }
   if (placeOf(state, idea.id)?.area.id === UNSORTED)
     return {
-      cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.`,
+      cannot:
+        `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. ` +
+        `Put it in an area first, then it can join a neighbour there.`,
     };
   const into = neighbour(state, idea);
   return into
     ? { offer: { kind: "mergeIdea", idea: idea.id, into } }
     : {
-        cannot: `“${idea.title}” is the only idea in its area, so there is nothing next to it to join. Add another idea to the area, or move this one next to another, and it can join it.`,
+        cannot:
+          `“${idea.title}” is the only idea in its area, so there is nothing next to it to ` +
+          `join. Add another idea to the area, or move this one next to another, and it can join it.`,
       };
 }
 
@@ -222,7 +249,10 @@ export function splitLevels(idea: IdeaView, parts: readonly (readonly string[])[
   );
 }
 
-/** A merge of `from` into `into`: the level `into` has now, the level it would have, and whether that is lower (the learner is told before they accept). */
+/**
+ * A merge of `from` into `into`: the level `into` has now, the level it would have, and whether that is lower (the
+ * learner is told before they accept).
+ */
 export function mergeLevels(
   from: IdeaView,
   into: IdeaView,

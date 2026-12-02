@@ -155,12 +155,14 @@ describe("levels", () => {
     expect(learn(toLearned(), D0 + 3 * DAY).level).toBe("learned");
     const noTyped = [...world(), answer(D0 + 1 * DAY), answer(D0 + 3 * DAY)];
     expect(learn(noTyped, D0 + 3 * DAY).level).toBe("learning");
-    expect(learn(noTyped, D0 + 3 * DAY).points[0]!.needsTyped).toBe(true); // two taps and none typed: the next question is typed
+    // two taps and none typed: the next question is typed
+    expect(learn(noTyped, D0 + 3 * DAY).points[0]!.needsTyped).toBe(true);
     expect(learn([...world(), answer(D0 + DAY)], D0 + 2 * DAY).points[0]!.needsTyped).toBe(true);
   });
 
   it("Learned needs a success that survived the 2-day gap; a success after a short survived gap keeps the step", () => {
-    // A look at the point on day 2 (an answer, even one that is practice) is an exposure: day 3's recall survived half a day.
+    // A look at the point on day 2 (an answer, even one that is practice) is an exposure: day 3's recall survived half
+    // a day.
     const e = [
       ...world(),
       answer(D0 + DAY, { form: "typed" }),
@@ -175,7 +177,8 @@ describe("levels", () => {
     ]);
     const s = learn(e, D0 + 3 * DAY);
     expect(s.level).toBe("learning");
-    expect(s.points[0]).toMatchObject({ step: 1, readyAt: D0 + 3 * DAY + 40 * HOUR }); // no advance, no step back: the same 2-day gap
+    // no advance, no step back: the same 2-day gap
+    expect(s.points[0]).toMatchObject({ step: 1, readyAt: D0 + 3 * DAY + 40 * HOUR });
   });
 
   it("the transfer case is asked once the point's last exposure is the Holding gap behind, until one is passed", () => {
@@ -213,23 +216,29 @@ describe("levels", () => {
     ]);
   });
 
-  it("an early first answer of the day counts for the gap it survived: a success keeps the step and does not postpone the return", () => {
-    // Day 1 right (step 1, back after the 2-day gap: day 2, 16:00); day 2, 08:00 is early but the first that day: cold.
-    const e = [...world(), answer(D0 + DAY, { form: "typed" }), answer(D0 + 2 * DAY + 8 * HOUR)];
-    const ev = make(e).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
-    expect(ev.map((x) => [x.counts, x.why, x.survived])).toEqual([
-      ["cold", null, DAY],
-      ["cold", null, DAY + 8 * HOUR],
-    ]);
-    // Two successes, one typed, but none survived the 2-day gap: not Learned; the step and its return are as they were.
-    const s = learn(e, D0 + 2 * DAY + 9 * HOUR);
-    expect(s.level).toBe("learning");
-    expect(s.points[0]).toMatchObject({ step: 1, readyAt: D0 + DAY + 40 * HOUR });
-    // A device's old claim that an early answer was "not ready" is worked out again: it counts.
-    const claimed = make([...world(), answer(D0 + DAY, { counts: "practice", why: "notReady" })]).areas[0]!.ideas[0]!
-      .keyPoints[0]!.evidence;
-    expect(claimed[0]).toMatchObject({ counts: "cold", why: null });
-  });
+  it(
+    "an early first answer of the day counts for the gap it survived: a success keeps the step " +
+      "and does not postpone the return",
+    () => {
+      // Day 1 right (step 1, back after the 2-day gap: day 2, 16:00); day 2, 08:00 is early but the first that day:
+      // cold.
+      const e = [...world(), answer(D0 + DAY, { form: "typed" }), answer(D0 + 2 * DAY + 8 * HOUR)];
+      const ev = make(e).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
+      expect(ev.map((x) => [x.counts, x.why, x.survived])).toEqual([
+        ["cold", null, DAY],
+        ["cold", null, DAY + 8 * HOUR],
+      ]);
+      // Two successes, one typed, but none survived the 2-day gap: not Learned; the step and its return are as they
+      // were.
+      const s = learn(e, D0 + 2 * DAY + 9 * HOUR);
+      expect(s.level).toBe("learning");
+      expect(s.points[0]).toMatchObject({ step: 1, readyAt: D0 + DAY + 40 * HOUR });
+      // A device's old claim that an early answer was "not ready" is worked out again: it counts.
+      const claimed = make([...world(), answer(D0 + DAY, { counts: "practice", why: "notReady" })]).areas[0]!.ideas[0]!
+        .keyPoints[0]!.evidence;
+      expect(claimed[0]).toMatchObject({ counts: "cold", why: null });
+    },
+  );
 
   it("an early Not yet is a real miss: it steps back and comes back after a retry", () => {
     const e = [
@@ -272,27 +281,31 @@ describe("levels", () => {
     expect(unconfirmed).toMatchObject({ level: "learning", points: [{ step: 1, readyAt: D0 + 20 * DAY + 40 * HOUR }] });
   });
 
-  it("one confirmed miss marks a Learned idea worth revisiting; two misses on two days drop one level; a miss on Learning drops nothing", () => {
-    const learned = toLearned();
-    const one = learn([...learned, answer(D0 + 19 * DAY, { marks: "notYet" })], D0 + 19 * DAY);
-    expect(one).toMatchObject({ level: "learned", worthRevisiting: true });
-    const two = learn(
-      [...learned, answer(D0 + 19 * DAY, { marks: "notYet" }), answer(D0 + 21 * DAY, { marks: "notYet" })],
-      D0 + 21 * DAY,
-    );
-    expect(two.level).toBe("learning");
-    const learning = learn(
-      [...world(), answer(D0 + DAY, { marks: "notYet" }), answer(D0 + 3 * DAY, { marks: "notYet" })],
-      D0 + 3 * DAY,
-    );
-    expect(learning).toMatchObject({ level: "learning", worthRevisiting: false });
-    // A success clears the mark and keeps the level.
-    const cleared = learn(
-      [...learned, answer(D0 + 19 * DAY, { marks: "notYet" }), answer(D0 + 21 * DAY)],
-      D0 + 21 * DAY,
-    );
-    expect(cleared).toMatchObject({ level: "learned", worthRevisiting: false });
-  });
+  it(
+    "one confirmed miss marks a Learned idea worth revisiting; two misses on two days drop one " +
+      "level; a miss on Learning drops nothing",
+    () => {
+      const learned = toLearned();
+      const one = learn([...learned, answer(D0 + 19 * DAY, { marks: "notYet" })], D0 + 19 * DAY);
+      expect(one).toMatchObject({ level: "learned", worthRevisiting: true });
+      const two = learn(
+        [...learned, answer(D0 + 19 * DAY, { marks: "notYet" }), answer(D0 + 21 * DAY, { marks: "notYet" })],
+        D0 + 21 * DAY,
+      );
+      expect(two.level).toBe("learning");
+      const learning = learn(
+        [...world(), answer(D0 + DAY, { marks: "notYet" }), answer(D0 + 3 * DAY, { marks: "notYet" })],
+        D0 + 3 * DAY,
+      );
+      expect(learning).toMatchObject({ level: "learning", worthRevisiting: false });
+      // A success clears the mark and keeps the level.
+      const cleared = learn(
+        [...learned, answer(D0 + 19 * DAY, { marks: "notYet" }), answer(D0 + 21 * DAY)],
+        D0 + 21 * DAY,
+      );
+      expect(cleared).toMatchObject({ level: "learned", worthRevisiting: false });
+    },
+  );
 
   it("more than twice the gap past ready marks worth revisiting; merely ready shows nothing", () => {
     const events = toLearned(); // the next gap is 14 days from day 3
@@ -315,7 +328,8 @@ describe("levels", () => {
   it("quiet checks at 60 and 120 days gate nothing, and a missed one marks it worth revisiting only", () => {
     const events = toHolding();
     expect(learn(events, D0 + 200 * DAY).level).toBe("holding");
-    expect(learn([...events, answer(D0 + 80 * DAY)], D0 + 80 * DAY).points[0]!.step).toBe(4); // the 120-day gap, the table's last
+    // the 120-day gap, the table's last
+    expect(learn([...events, answer(D0 + 80 * DAY)], D0 + 80 * DAY).points[0]!.step).toBe(4);
     expect(learn([...events, answer(D0 + 80 * DAY, { marks: "notYet" })], D0 + 80 * DAY)).toMatchObject({
       level: "holding",
       worthRevisiting: true,
@@ -355,14 +369,18 @@ describe("levels", () => {
       answer(D0 + 3 * DAY, { form: "typed", grades }),
       answer(D0 + 5 * DAY, { form: "typed", grades }),
     ];
-    expect(learn(typed([learner({ [K1]: "gotIt" })]), D0 + 5 * DAY).level).toBe("learning"); // the learner's mark alone: levels wait
-    expect(learn(typed([learner({ [K1]: "gotIt" }), model({ [K1]: "partly" })]), D0 + 5 * DAY).level).toBe("learning"); // disagree
-    expect(learn(typed([learner({ [K1]: "gotIt" }), model({ [K1]: "mostly" })]), D0 + 5 * DAY).level).toBe("learned"); // same class
+    // the learner's mark alone: levels wait
+    expect(learn(typed([learner({ [K1]: "gotIt" })]), D0 + 5 * DAY).level).toBe("learning");
+    // disagree
+    expect(learn(typed([learner({ [K1]: "gotIt" }), model({ [K1]: "partly" })]), D0 + 5 * DAY).level).toBe("learning");
+    // same class
+    expect(learn(typed([learner({ [K1]: "gotIt" }), model({ [K1]: "mostly" })]), D0 + 5 * DAY).level).toBe("learned");
     const waiting = learn(
       [...world(), answer(D0 + DAY, { form: "typed", grades: [learner({ [K1]: "gotIt" })] })],
       D0 + 2 * DAY,
     );
-    expect(waiting.points[0]).toMatchObject({ step: 1, last: { mark: "gotIt", confirmed: false } }); // the learner's mark times the point
+    // the learner's mark times the point
+    expect(waiting.points[0]).toMatchObject({ step: 1, last: { mark: "gotIt", confirmed: false } });
   });
 
   it("the quote check: a Got it that does not quote the learner reads as Partly", () => {
@@ -371,7 +389,8 @@ describe("levels", () => {
     expect(quoted("here is my owm", "my own")).toBe(false); // too short to forgive one
     expect(quoted("the successor is replicated across shards", "the succesor is replicated")).toBe(true);
     expect(quoted("something else", "my own words")).toBe(false);
-    // A short answer quoted whole is its own evidence (the grader may quote any of it); a short piece of a longer one is not.
+    // A short answer quoted whole is its own evidence (the grader may quote any of it); a short piece of a longer one
+    // is not.
     expect(quoted("return 0", "return 0")).toBe(true);
     expect(quoted("  Return 0; ", "return 0")).toBe(true);
     expect(quoted("x = 1\nreturn 0", "return 0")).toBe(false);
@@ -520,8 +539,8 @@ describe("levels", () => {
 });
 
 describe("Holding by steady practice", () => {
-  // Learned needs one success across the 2-day gap (day 1 typed, day 3); after that the learner practises every few days, so
-  // no 14-day gap ever opens.
+  // Learned needs one success across the 2-day gap (day 1 typed, day 3); after that the learner practises every few
+  // days, so no 14-day gap ever opens.
   const days = (list: number[]): Event[] => list.map((d, i) => answer(D0 + d * DAY, i === 0 ? { form: "typed" } : {}));
   const withTransfer = (e: Event[], day: number): Event[] => [
     ...e,
@@ -529,17 +548,22 @@ describe("Holding by steady practice", () => {
     answer(D0 + day * DAY, { form: "typed", q: 900 }),
   ];
 
-  it("five successes on days of their own, the first and last 21 days apart, reach Holding with the transfer case, and not without it", () => {
-    const e = [...world(), ...days([1, 3, 5, 8, 15, 18, 22])];
-    expect(learn(e, D0 + 22 * DAY).level).toBe("learned");
-    expect(learn(withTransfer(e, 12), D0 + 22 * DAY).level).toBe("holding");
-    // One day sooner, the run's span is short of 21 days.
-    expect(learn(withTransfer([...world(), ...days([1, 3, 5, 8, 15, 18, 21])], 12), D0 + 21 * DAY + 1).level).toBe(
-      "learned",
-    );
-    // It is remembered for the longest gap it actually survived (the transfer case on day 12 is an answer on it too): four days.
-    expect(learn(withTransfer(e, 12), D0 + 22 * DAY).rememberedFor).toBe(4 * DAY);
-  });
+  it(
+    "five successes on days of their own, the first and last 21 days apart, reach Holding with " +
+      "the transfer case, and not without it",
+    () => {
+      const e = [...world(), ...days([1, 3, 5, 8, 15, 18, 22])];
+      expect(learn(e, D0 + 22 * DAY).level).toBe("learned");
+      expect(learn(withTransfer(e, 12), D0 + 22 * DAY).level).toBe("holding");
+      // One day sooner, the run's span is short of 21 days.
+      expect(learn(withTransfer([...world(), ...days([1, 3, 5, 8, 15, 18, 21])], 12), D0 + 21 * DAY + 1).level).toBe(
+        "learned",
+      );
+      // It is remembered for the longest gap it actually survived (the transfer case on day 12 is an answer on it too):
+      // four days.
+      expect(learn(withTransfer(e, 12), D0 + 22 * DAY).rememberedFor).toBe(4 * DAY);
+    },
+  );
 
   it("a learner who practises every day is Learned on the third day, though no 2-day gap ever opened", () => {
     const e = [...world(), ...days([1, 2])];
@@ -601,31 +625,39 @@ describe("the review's cases", () => {
       .areas[0]!.ideas[0]!.keyPoints.find((k) => k.id === kp)!
       .evidence.map((x) => [x.counts, x.why ?? null]);
 
-  it("a day is 16 hours: read at 20:00, an answer at 19:00 next day is cold; drifting times still reach Learned on day 3", () => {
-    expect(verdicts([...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 19 * HOUR)])).toEqual([["cold", null]]);
-    // Before the gap has passed, the first answer that day counts all the same (for the gap it survived).
-    expect(verdicts([...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 11 * HOUR)])).toEqual([["cold", null]]);
-    const drifting = [
-      ...world([K1], D0 + 20 * HOUR),
-      answer(D0 + DAY + 21 * HOUR, { form: "typed" }),
-      answer(D0 + 3 * DAY + 13 * HOUR),
-    ];
-    expect(learn(drifting, D0 + 3 * DAY + 22 * HOUR).level).toBe("learned");
-  });
+  it(
+    "a day is 16 hours: read at 20:00, an answer at 19:00 next day is cold; drifting times " +
+      "still reach Learned on day 3",
+    () => {
+      expect(verdicts([...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 19 * HOUR)])).toEqual([["cold", null]]);
+      // Before the gap has passed, the first answer that day counts all the same (for the gap it survived).
+      expect(verdicts([...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 11 * HOUR)])).toEqual([["cold", null]]);
+      const drifting = [
+        ...world([K1], D0 + 20 * HOUR),
+        answer(D0 + DAY + 21 * HOUR, { form: "typed" }),
+        answer(D0 + 3 * DAY + 13 * HOUR),
+      ];
+      expect(learn(drifting, D0 + 3 * DAY + 22 * HOUR).level).toBe("learned");
+    },
+  );
 
   it("a guessed tap fails an I already know this run", () => {
     expect(learn(run(), D0 + 3 * HOUR).level).toBe("holding");
     expect(learn(run({ guess: true }), D0 + 3 * HOUR).level).toBe("learning");
   });
 
-  it("a passed run takes each point to Holding's step and it comes back at the 14-day gap; remembered for waits for a real recall", () => {
-    const s = learn(run(), D0 + 10 * DAY);
-    expect(s.points.map((p) => p.step)).toEqual([2, 2]);
-    expect(s).toMatchObject({ level: "holding", worthRevisiting: false });
-    expect(s.points[0]!.readyAt).toBeGreaterThan(D0 + 13 * DAY);
-    expect(s.points[0]!.readyAt).toBeLessThan(D0 + 15 * DAY);
-    expect(s.rememberedFor).toBeNull(); // until a real recall across a gap
-  });
+  it(
+    "a passed run takes each point to Holding's step and it comes back at the 14-day gap; " +
+      "remembered for waits for a real recall",
+    () => {
+      const s = learn(run(), D0 + 10 * DAY);
+      expect(s.points.map((p) => p.step)).toEqual([2, 2]);
+      expect(s).toMatchObject({ level: "holding", worthRevisiting: false });
+      expect(s.points[0]!.readyAt).toBeGreaterThan(D0 + 13 * DAY);
+      expect(s.points[0]!.readyAt).toBeLessThan(D0 + 15 * DAY);
+      expect(s.rememberedFor).toBeNull(); // until a real recall across a gap
+    },
+  );
 
   it("a run on an already Learned idea changes neither its level nor its schedule", () => {
     const e = [
@@ -860,25 +892,35 @@ describe("an I already know this run", () => {
 });
 
 describe("an exposure that arrives late", () => {
-  it("an answer that happened earlier, arriving from another device, shortens the gap a later recall survived, and a level can go down", () => {
-    // Events in the order they happened never lower a level without a confirmed miss; an earlier one arriving late does (on every device that holds it).
-    const holding = [
-      ...world(),
-      answer(D0 + DAY, { form: "typed", q: 1 }),
-      transfer(900),
-      answer(D0 + 22 * DAY, { form: "typed", q: 900 }),
-    ];
-    expect(learn(holding, D0 + 23 * DAY).level).toBe("holding");
-    const late = answer(D0 + 21 * DAY, { counts: "practice", why: "notesOpen", q: 3, dev: "d_bbbbbbbb" });
-    const after = learn([...holding, late], D0 + 23 * DAY);
-    expect(after.level).toBe("learning");
-    expect(after.points[0]!.last).toMatchObject({ mark: "gotIt", confirmed: true }); // no miss anywhere
+  it(
+    "an answer that happened earlier, arriving from another device, shortens the gap a later " +
+      "recall survived, and a level can go down",
+    () => {
+      // Events in the order they happened never lower a level without a confirmed miss; an earlier one arriving late
+      // does (on every device that holds it).
+      const holding = [
+        ...world(),
+        answer(D0 + DAY, { form: "typed", q: 1 }),
+        transfer(900),
+        answer(D0 + 22 * DAY, { form: "typed", q: 900 }),
+      ];
+      expect(learn(holding, D0 + 23 * DAY).level).toBe("holding");
+      const late = answer(D0 + 21 * DAY, { counts: "practice", why: "notesOpen", q: 3, dev: "d_bbbbbbbb" });
+      const after = learn([...holding, late], D0 + 23 * DAY);
+      expect(after.level).toBe("learning");
+      expect(after.points[0]!.last).toMatchObject({ mark: "gotIt", confirmed: true }); // no miss anywhere
 
-    const learned = [...world(), answer(D0 + DAY, { form: "typed", q: 1 }), answer(D0 + 3 * DAY, { q: 2 })];
-    expect(learn(learned, D0 + 4 * DAY).level).toBe("learned");
-    const lateOne = answer(D0 + 2 * DAY + 12 * HOUR, { counts: "practice", why: "notesOpen", q: 3, dev: "d_bbbbbbbb" });
-    expect(learn([...learned, lateOne], D0 + 4 * DAY).level).toBe("learning");
-  });
+      const learned = [...world(), answer(D0 + DAY, { form: "typed", q: 1 }), answer(D0 + 3 * DAY, { q: 2 })];
+      expect(learn(learned, D0 + 4 * DAY).level).toBe("learned");
+      const lateOne = answer(D0 + 2 * DAY + 12 * HOUR, {
+        counts: "practice",
+        why: "notesOpen",
+        q: 3,
+        dev: "d_bbbbbbbb",
+      });
+      expect(learn([...learned, lateOne], D0 + 4 * DAY).level).toBe("learning");
+    },
+  );
 });
 
 describe("a dispute", () => {

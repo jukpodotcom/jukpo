@@ -73,18 +73,21 @@ describe("checking a tap", () => {
     expect(checkTap(choose, [o(1), o(2)]).right).toBe(false);
   });
 
-  it("spot: exactly the wrong steps, in any order; a wrong answer shows every wrong step's text, picked or missed", () => {
-    expect(checkTap(spot, [o(4), o(3)])).toMatchObject({ right: true, feedback: [] });
-    expect(checkTap(spot, [o(3)])).toMatchObject({
-      right: false,
-      feedback: ["Three skips a step.", "Four repeats one."],
-    });
-    expect(checkTap(spot, [o(3), o(4), o(2)])).toMatchObject({
-      right: false,
-      feedback: ["Three skips a step.", "Four repeats one."],
-    });
-    expect(checkTap(spot, [o(2)]).feedback).toEqual(["Three skips a step.", "Four repeats one."]);
-  });
+  it(
+    "spot: exactly the wrong steps, in any order; a wrong answer shows every wrong step's " + "text, picked or missed",
+    () => {
+      expect(checkTap(spot, [o(4), o(3)])).toMatchObject({ right: true, feedback: [] });
+      expect(checkTap(spot, [o(3)])).toMatchObject({
+        right: false,
+        feedback: ["Three skips a step.", "Four repeats one."],
+      });
+      expect(checkTap(spot, [o(3), o(4), o(2)])).toMatchObject({
+        right: false,
+        feedback: ["Three skips a step.", "Four repeats one."],
+      });
+      expect(checkTap(spot, [o(2)]).feedback).toEqual(["Three skips a step.", "Four repeats one."]);
+    },
+  );
 
   it("order: only the whole right order; a partial or near order is wrong", () => {
     expect(checkTap(order, [o(2), o(3), o(1)]).right).toBe(true);

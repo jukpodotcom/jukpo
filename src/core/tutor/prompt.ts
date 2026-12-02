@@ -159,10 +159,15 @@ const data = (context: TutorContext, extra: Record<string, unknown>): ChatMessag
   },
 ];
 
-/** The passage, as the message's own field; nothing at all when there is none, so a request without one is as it was. */
+/**
+ * The passage, as the message's own field; nothing at all when there is none, so a request without one is as it was.
+ */
 const about = (passage: string | null): { passage?: string } => (passage === null ? {} : { passage });
 
-/** `passage` is the selection already shaped by `passageOf` (the tutor shapes it once, for what it shows and sends), or null. */
+/**
+ * `passage` is the selection already shaped by `passageOf` (the tutor shapes it once, for what it shows and sends), or
+ * null.
+ */
 export const request = {
   explain(context: TutorContext, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } {
     return {
