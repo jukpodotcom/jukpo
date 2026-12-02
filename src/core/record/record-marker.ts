@@ -1,23 +1,16 @@
 /**
- * The record's own marker file, `jukpo-record.json` at its root: what makes a folder a record, its id, and the format
- * it was written in. Its readers (the record, the erasure rule every files adapter applies, the desktop's choice of
- * folder) ask here, so a record one of them opens or freezes is the record each of them opens or freezes.
+ * The record's own marker file, `jukpo-record.json` at its root: what makes a folder a record, its id and format. Its
+ * readers (the record, the erasure rule, the desktop's choice of folder) all ask here, so a folder one opens or
+ * freezes is the one each of them opens or freezes.
  */
 import { isId, type RecordId } from "../ids";
 import { isObject } from "./schema";
 
-/**
- * The record's own marker file, at its root: a folder without one is not a record (the desktop's choice of folder
- * checks it too).
- */
 export const RECORD_MARKER = "jukpo-record.json";
 /** The format this Jukpo writes; a marker that says a later one freezes the record. */
 export const FORMAT = 1;
 
-/**
- * A marker's text as the record reads it: its format and the record's id, or null if it does not parse. The desktop's
- * choice of folder asks this too, so a folder it uses is one the record opens.
- */
+/** A marker's text as the record reads it: its format and the record's id, or null if it does not parse. */
 export function parseMarker(text: string): { readonly format: number; readonly id: RecordId } | null {
   let raw: unknown;
   try {

@@ -1,26 +1,16 @@
 /**
- * The raw fold of a Space's events: what the events say, before any repair.
- * It is a join of facts, not a sequence of steps: each fact is kept in a form
- * where the order events are added in cannot matter, so the same set of events
- * gives the same fold however it arrives, in pieces, late or twice.
+ * The raw fold of a Space's events: what the events say, before any repair. It is a join of facts, so the same set of
+ * events gives the same fold however it arrives, in pieces, late or twice. Nothing here reads a file or a clock.
  *
- * Hides: how each kind of event becomes a fact. What the rest of the core may
- * rely on:
- * - A **register** (an entity's field) keeps the value of the latest event in
- *   the total order (`compareEvents`) that set it.
- * - An **entity** exists once any `create` of it is in the fold, and stops for
- *   good once any delete of it is; its registers are kept either way. An event
- *   about an entity whose create has not arrived is stored and inert.
- * - A **retirement** (a split or merge) names successors; of several, the
- *   earliest in the order stands.
- * - Evidence, lessons, questions and the learner's acts are kept as sets of
- *   events; their derived meaning is computed from the whole set (replay.ts).
- * - A repeated event id is dropped: an event is one element of a set.
- *
- * `add` is cheap and `version` moves with every change, to a number no fold
- * has had before, so a reader can keep what it derived until the version
- * moves, even across a fold dropped and read afresh. Nothing here reads a file
- * or a clock.
+ * What the rest of the core may rely on:
+ * - A **register** (an entity's field) keeps the value of the latest event in the total order (`compareEvents`).
+ * - An **entity** exists once any `create` of it is in the fold and stops for good once any delete is; its registers
+ *   are kept either way. An event about an entity whose create has not arrived is stored and inert.
+ * - A **retirement** (a split or merge) names successors; of several, the earliest in the order stands.
+ * - Evidence, lessons, questions and acts are kept as sets of events, and their meaning is derived from the whole set
+ *   (replay.ts). A repeated event id is dropped.
+ * - `version` moves with every change, to a number no fold has had before, so a reader can keep what it derived until
+ *   it moves, even across a fold dropped and read afresh.
  */
 import type { EventId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";
@@ -104,13 +94,12 @@ export class Fold {
   readonly unhighlighted = new Set<EventId>();
   /** The latest `margin` of each highlight: the words beside it now. */
   readonly margins = new Map<EventId, EventOf<"margin">>();
-  /** `space.merge` events: the sources each target reads. */
   /**
    * Every pair of Spaces a `space.split` or `space.merge` links, whether or not the retirement stands: a Space's
    * lineage is its connected component.
    */
   private readonly links = new Map<SpaceId, Set<SpaceId>>();
-  /** `space.split` events: the successors each source was split into. */
+  /** Every `space.split` and `space.merge`, standing or not (`settle` picks the ones that stand). */
   private readonly retirements: {
     id: string;
     into: string[];
@@ -149,8 +138,7 @@ export class Fold {
       return changed;
     }
     const e = parsed.event;
-    // Every copy of an event marks the log it was read from, so what a Space "has in its own log" does not depend on
-    // which copy came first.
+    // Every copy marks the log it was read from, so "in its own log" does not depend on which copy came first.
     const newLog = parsed.log !== undefined && !this.logged.has(parsed.log);
     if (parsed.log) this.logged.add(parsed.log);
     if (this.seen.has(e.id)) {
@@ -201,13 +189,9 @@ export class Fold {
   }
 
   /**
-   * Decides which retirements stand, as a function of the whole set of them:
-   * in the total order, a retirement is ignored if its source is already
-   * retired, or if following successors from it comes back to its source (a
-   * loop, so crossed merges lose only the later); and a retirement whose
-   * successor chain ends at a deleted entity is dropped, so a merge into
-   * something another device deleted leaves its source live. Called by the
-   * reader of the fold before it looks at `retired`.
+   * Decides which retirements stand, from the whole set of them, in the total order: one is ignored if its source is
+   * already retired or its successors loop back to it (so crossed merges lose only the later), and a merge whose
+   * successor chain ends at a deleted entity is dropped, leaving its source live. Call it before reading `retired`.
    */
   settle() {
     if (this.settledAt === this.version) return;
@@ -303,8 +287,6 @@ export class Fold {
         return this.changes(e.space, e.set, e);
       case "space.delete":
         return this.del(e.space, e);
-      // The register is true while archived, null once unarchived; when it was archived is the register's own place in
-      // the order.
       case "space.archive":
         return this.set(e.space, "archived", true, e);
       case "space.unarchive":
@@ -547,10 +529,8 @@ export class Fold {
   }
 
   /**
-   * The rest of `space`'s replay set: its whole lineage, every Space linked
-   * to it by any split or merge in either direction, transitively, including
-   * the ones whose retirement lost. An event about a thing that ends up here
-   * may sit in any of their logs; the view keeps what is placed here.
+   * The rest of `space`'s replay set: every Space linked to it by any split or merge, in either direction and
+   * transitively, even where the retirement lost: an event about a thing placed here may sit in any of their logs.
    */
   lineageOf(space: SpaceId): SpaceId[] {
     const out = new Set<SpaceId>();

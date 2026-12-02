@@ -1,12 +1,10 @@
 /**
  * The main process's end of the bridge: the one place that answers the renderer. `serve` registers a handler for every
  * method of a section of the bridge's table, and only those; each handler refuses a call that is not from the top frame
- * of the app's own page (or, when the section belongs to one window, from that window), checks the arguments against
- * the table (`checkArgs`), and only then calls the section's implementation. `heard` does the same for the one message
- * the renderer sends without an answer, the close hand-over.
+ * of the app's own page (or, for a window's own section, from that window), checks the arguments (`checkArgs`), and
+ * only then calls the implementation. `heard` does the same for the close hand-over.
  *
- * Hides: Electron's ipcMain, channel names, the guard and the order of guard, check and call. What a caller may rely
- * on: an implementation is only ever called with arguments its port's types allow.
+ * Callers may rely on: an implementation is only ever called with arguments its port's types allow.
  */
 import { ipcMain, type WebContents, type WebFrameMain } from "electron";
 import { isObject } from "../core/record/schema";
@@ -23,19 +21,13 @@ type Answered<T> = {
   [M in keyof T]: T[M] extends (...args: infer A) => infer R ? (sender: WebContents, ...args: A) => R : never;
 };
 
-/**
- * What answers a section: its calls as the port types them, and its streams, if it has any, with the asking window
- * first.
- */
+/** What answers a section: its calls as the port types them, and its streams (with the asking window first). */
 export type Handlers<S extends Section> = { readonly calls: Calls<S> } & ([keyof Streams<S>] extends [never]
   ? unknown
   : { readonly streams: Answered<Streams<S>> });
 
 export interface Server {
-  /**
-   * Answers every method of `section`, from the app's own page; with `only`, from that window's page alone. Returns how
-   * to stop answering.
-   */
+  /** Answers every method of `section`, from the app's own page; with `only`, from that window's page alone. */
   serve<S extends Section>(section: S, handlers: Handlers<S>, only?: WebContents): () => void;
   /** Runs `run` when the window `only` says, from its own page, that it is ready to close. Returns how to stop. */
   heard(channel: typeof CLOSE_DONE, run: () => void, only: WebContents): () => void;
@@ -48,8 +40,9 @@ export function createServer(isOwnPage: (event: Sent) => boolean): Server {
   return {
     serve(section, handlers, only) {
       const methods = methodsOf(section);
-      // The table is checked against the port's types (bridge.ts), so once `checkArgs` has passed, the arguments are
-      // what the method's parameters say; TypeScript cannot follow a method chosen by name at run time.
+      // The table is checked against the port's types (bridge.ts), so once `checkArgs` passes the arguments are what
+      // the
+      // parameters say; TypeScript cannot follow a method chosen by name at run time.
       for (const { name, channel, streamed } of methods) {
         const table: unknown = Reflect.get(handlers, streamed ? "streams" : "calls");
         if (!isObject(table)) throw new Error(`${channel}: the section has no ${streamed ? "streams" : "calls"}`);

@@ -1,19 +1,10 @@
 /**
- * What the app can show of model-written text, said once: the block every prompt
- * carries ("what you can use"), the repairs that make a reply fit that
- * (raw HTML and images taken out, an unclosed code fence closed), and what a
- * Mermaid diagram may be (a few kinds, bounded in size, no click handlers).
+ * What the app can show of model-written text, said once: the block every prompt carries, the repairs that make a
+ * reply fit it, and what a Mermaid diagram may be. The renderer (`src/ui/content/prose`) and every validator ask here,
+ * so the prompt, the checks and the drawing cannot drift apart.
  *
- * Hides: the list of diagram kinds, the size limits, the shape of a fence (every
- * module that must step around code asks `pieces`), and how a diagram's source
- * is cleaned. The renderer (`src/ui/content/prose`) and every
- * validator ask here, so what the prompt promises, what a reply is held to and
- * what is drawn cannot drift apart.
- *
- * What a caller may rely on: nothing here throws. `repairMarkdown` leaves code
- * (fenced or inline) and `$` maths untouched and only takes out what the
- * renderer would show as noise or must not show (tags, comments, images).
- * `diagramProblem` is null for a diagram that may be drawn.
+ * Nothing here throws. `repairMarkdown` leaves code and `$` maths untouched; `diagramProblem` is null for a diagram
+ * that may be drawn.
  */
 
 /**
@@ -133,12 +124,7 @@ const HTML_ELEMENTS =
 const TAG = new RegExp(`</?(?:${HTML_ELEMENTS.split(" ").join("|")})(?:\\s[^<>=]*=[^<>]*)?/?>`, "gi");
 const IMAGE = /!\[([^\]\n]*)\]\([^)\n]*\)/g;
 
-/**
- * The reply as the renderer can show it: tags and comments taken out (the text
- * between them stays), an image replaced by its description, and a code fence
- * that was never closed closed at the end, so the rest of the card is not
- * swallowed into one block.
- */
+/** The reply as the renderer can show it: tags and comments out, images as their description, an open fence closed. */
 export function repairMarkdown(text: string): string {
   const parts = pieces(text);
   const closed = parts
@@ -194,10 +180,7 @@ export function diagramProblem(source: string): string | null {
   return null;
 }
 
-/**
- * Why a reply cannot be shown because of its diagrams: only a diagram too large is refused (any other fault falls back
- * to the diagram's source on the page).
- */
+/** Why a reply cannot be shown for its diagrams: only a too-large one is refused; other faults show the source. */
 export function oversizedDiagram(text: string): string | null {
   return diagramsIn(text).some((d) => d.length > MAX_DIAGRAM_CHARS || d.split("\n").length > MAX_DIAGRAM_LINES)
     ? "a diagram is too large to draw"

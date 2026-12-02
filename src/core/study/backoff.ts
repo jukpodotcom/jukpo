@@ -1,15 +1,10 @@
 /**
- * The pause before work that failed is tried again, the one place that says how long: lesson work prepared ahead, an
- * independent check, upkeep that left a bank short, a withdrawn question's replacement. Each is a `Backoff` keyed by
- * what failed.
+ * How long to wait before work that failed is tried again, keyed by what failed. The pause starts at `RETRY_FIRST_MS`,
+ * doubles with each failure in a row and never passes an hour.
  *
- * Hides: the pause (`RETRY_FIRST_MS` after the first failure in a row, doubling with each one after it, never more than
- * an hour), the count of failures in a row and the moment each key may be tried again, and the shape they are saved in.
- *
- * What a caller may rely on: a key that never failed, or was cleared, is ready; a key that failed is not ready until
- * its pause is over; `clear` starts the count again. `saved` and `restore` round-trip the keys and their pauses (string
- * keys only, as a caller's file holds them); `restore` skips what it cannot read and never throws. `changed`, if given,
- * is told after each change (a failure, or a clear that removed a key), so a caller can keep the saved form up to date.
+ * A key that never failed, or was cleared, is ready. `saved` and `restore` round-trip the keys and their pauses (string
+ * keys only); `restore` skips what it cannot read and never throws. `changed` is told after each change so a caller can
+ * keep the saved form up to date.
  */
 
 import { isObject } from "../record/schema";

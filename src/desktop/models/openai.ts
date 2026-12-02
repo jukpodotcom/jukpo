@@ -1,21 +1,14 @@
 /**
- * Any server speaking OpenAI's chat completions API (OpenAI, the Gemini API,
- * OpenRouter, Anthropic's compatible endpoint, a local server), at an address
+ * Any server speaking OpenAI's chat completions API (OpenAI, the Gemini API, OpenRouter, a local server), at an address
  * and with a key the learner gave. The one provider that is HTTP, not a CLI.
  *
- * Hides: the two requests (GET {base}/models, POST {base}/chat/completions
- * streamed as server-sent events), the Authorization header (no key, no
- * header: a local server needs none), JSON mode, and how a failing server
- * explains itself (its own message, else the status). The key and address are
- * read per call, so a change in settings applies to the next reply.
+ * Hides: the two requests (GET {base}/models, POST {base}/chat/completions streamed as server-sent events), the
+ * Authorization header (no key, no header: a local server needs none), JSON mode, and how a failing server explains
+ * itself. The key and address are read per call, so a change applies to the next reply.
  *
- * A caller may rely on: a failure never contains the key, nor any part of it
- * (a server or a network error that echoes it says "<key>"); a 401 or 403 is
- * NEEDS_SETUP (the key is wrong or missing), not an unexplained failure.
- *
- * What must stay true: every failure leaves through `leaving`, and a `Fault`
- * made here holds the outside's words whole, so the key is hidden in one place
- * before they are cut to an excerpt (a cut first could leave the key's start).
+ * Callers may rely on: a failure never contains the key, nor any part of it (it says "<key>"); a 401 or 403 is
+ * NEEDS_SETUP. Every failure leaves through `leaving`, and a `Fault` made here holds the outside's words whole, so the
+ * key is hidden before they are cut to an excerpt (a cut first could leave the key's start).
  */
 import { isObject } from "../../core/record/schema";
 import { excerpt, Fault } from "./fault";
@@ -102,10 +95,9 @@ async function explain(res: Response, host: string): Promise<Fault> {
 }
 
 /**
- * What a streamed delta with no reply text says the model is doing. Servers that stream reasoning put it beside
- * `content` under `reasoning_content` (DeepSeek, vLLM, llama.cpp), `reasoning` (OpenRouter, Ollama) or
- * `reasoning_details`; a tool call is "working". (`thoughtOf` reads the reasoning's text.) Null for a delta that proves
- * nothing (the role).
+ * What a streamed delta with no reply text says the model is doing. Servers put reasoning beside `content` under
+ * `reasoning_content`, `reasoning` or `reasoning_details`; a tool call is "working". Null for a delta that proves
+ * nothing.
  */
 export function activityOf(delta: Json): Activity | null {
   if (
@@ -151,8 +143,8 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
   };
 
   /**
-   * The one way a failure leaves this provider: the signal's reason if it was stopped, else a `Fault` with the key
-   * hidden, then cut to an excerpt.
+   * The one way a failure leaves this provider: the signal's reason if stopped, else a `Fault` with the key hidden,
+   * then cut to an excerpt.
    */
   const leaving = (host: string, key: string | null, signal: AbortSignal, e: unknown): Fault => {
     signal.throwIfAborted();
@@ -224,8 +216,8 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
         if (!stream) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no body.`);
         const decoder = new TextDecoder();
         let pending = "";
-        // A server that counts tokens says so in a chunk's `usage` (often only the last); not asked for, as not every
-        // server knows how.
+        // A server that counts tokens says so in a chunk's `usage` (often only the last); not every server knows how to
+        // be asked.
         let tokens: Tokens = NO_TOKENS;
         const handle = (line: string): boolean => {
           const data = line.startsWith("data:") ? line.slice(5).trim() : null;

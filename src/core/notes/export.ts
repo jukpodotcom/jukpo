@@ -1,23 +1,9 @@
 /**
- * Exporting notes as a folder of Markdown files Obsidian can open, one Space's
- * (`exportNotes`): `space.md` (the Space notebook), one file per idea named by
- * its title, one per removed idea ("Notes from …"), and `index.md` linking them
- * all; one note alone (`exportNote`); or every Space's (`exportEverything`), a
- * folder per Space under one, with an index of the Spaces. What an export reads
- * of a Space (`readExported`) is here too: its notes as their files hold them
- * and each idea's highlights. An idea's highlights
- * go at the end of its file, each quoted with the lesson card it was kept on;
- * a note whose recall is due is exported whole, as the files are the learner's
- * to keep. Apart from that read, pure: it says what the files are called and what they hold; the
- * platform (a fixed port operation, ShellPort.exportNotes) picks the folder and
- * writes them.
- *
- * Hides: how a title becomes a name that every file system and Obsidian's
- * links accept (characters they forbid replaced, Windows' reserved names
- * avoided, trimmed, cut to so many bytes: export-names.ts) and stays unique whatever the case
- * (a Mac or Windows folder cannot hold "Idea.md" and "idea.md"), with `space`
- * and `index` kept for themselves. The notes' text is written as it is, so what
- * Obsidian opens is exactly what the record holds.
+ * Exporting notes as a folder of Markdown files Obsidian can open: one Space's, one note's, or every Space's. Apart
+ * from `readExported`, pure: it says what the files are called and what they hold, and the platform picks the folder
+ * and writes them. Hides how a title becomes a name every file system accepts and stays unique whatever the case
+ * (export-names.ts). The notes' text is written as it is, even when its recall is due, so what Obsidian opens is
+ * exactly what the record holds.
  */
 import { collisionKey, safeName } from "./export-names";
 import type { ExportFile } from "../port";
@@ -26,7 +12,7 @@ import type { SpaceHandle } from "../record/space";
 import { quoteBlock } from "./note-text";
 import { SPACE_NOTEBOOK_TITLE } from "./notes";
 
-/** What an export needs of a note: the notebook's card (its text, drafts saved first) or the record's. */
+/** What an export needs of a note. */
 interface Exported {
   readonly key: string;
   readonly kind: "space" | "idea" | "removed";
@@ -46,8 +32,8 @@ export interface ExportedSpace {
 }
 
 /**
- * A Space's title, its notes as their files hold them (what was typed must be written first: `unsavedNotice`), and each
- * idea's highlights.
+ * A Space's title, its notes as their files hold them (what was typed must be written first), and each idea's
+ * highlights.
  */
 export async function readExported(space: Pick<SpaceHandle, "state" | "notes">): Promise<ExportedSpace> {
   const [st, cards] = await Promise.all([space.state(), space.notes.list()]);
@@ -64,9 +50,8 @@ export async function readExported(space: Pick<SpaceHandle, "state" | "notes">):
 const FOLDER_BYTES = 100;
 
 /**
- * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are the whole names already used
- * beside them, compared as the names made are (with `ext`), so a folder (no `ext`) is never called what a file beside
- * it is.
+ * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are whole names already used
+ * beside them, so a folder (no `ext`) is never called what a file beside it is.
  */
 function uniqueNames<T extends { readonly title: string }>(
   items: readonly T[],
@@ -142,8 +127,8 @@ export function exportNote(spaceTitle: string, card: Exported, kept: readonly Ke
 }
 
 /**
- * A Space's notes, or (`note`) that one note alone: null if it is not there any more (`NOTE_GONE`), never the whole
- * Space in its place.
+ * A Space's notes, or (`note`) that one note alone: null if it is gone (`NOTE_GONE`), never the whole Space in its
+ * place.
  */
 export function exportSpace(space: ExportedSpace, note?: string): Export | null {
   if (note === undefined) return exportNotes(space.title, space.cards, space.kept);
@@ -154,10 +139,7 @@ export function exportSpace(space: ExportedSpace, note?: string): Export | null 
 /** The folder every Space's notes go in together. */
 export const EVERYTHING_FOLDER = "Jukpo notes";
 
-/**
- * Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an
- * index of the Spaces.
- */
+/** Every Space's notes: a folder per Space, each as `exportNotes` makes it, and an index of the Spaces. */
 export function exportEverything(
   spaces: readonly (Omit<ExportedSpace, "kept"> & { readonly kept?: KeptBy })[],
 ): Export {
@@ -184,15 +166,12 @@ const REASONS: Record<string, string> = {
   ENOENT: "that place is gone:",
 };
 
-/**
- * What the learner reads when one note was asked for and it is not there (gone since the menu was opened): nothing is
- * written.
- */
+/** What the learner reads when the one note asked for is gone since the menu was opened. Nothing is written. */
 export const NOTE_GONE = "Couldn't export: that note is not there any more.";
 
 /**
- * What the learner reads when what they typed in a note the export takes could not be written (it changed on another
- * device, or the save failed): nothing is exported, as the files would not hold what they see.
+ * What the learner reads when typed text could not be saved: nothing is exported, as the files would not hold what they
+ * see.
  */
 export function unsavedNotice(titles: readonly string[]): string {
   const others = titles.length - 1;
@@ -201,8 +180,8 @@ export function unsavedNotice(titles: readonly string[]): string {
 }
 
 /**
- * What the learner reads when an export fails: the port's error (`CODE: <name>`, perhaps wrapped in the platform's own
- * words about where it came from) as "Couldn't export: no permission to write in Stoicism".
+ * What the learner reads when an export fails, from the port's `CODE: <name>` error ("Couldn't export: no permission to
+ * write in Stoicism").
  */
 export function exportNotice(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);

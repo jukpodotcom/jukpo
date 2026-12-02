@@ -1,17 +1,12 @@
 /**
- * The shell port in the main process: the clipboard, the system browser and
- * file manager, the folder picker, and where the record is kept.
+ * The shell port in the main process: the clipboard, the system browser and file manager, the folder picker, and where
+ * the record is kept.
  *
- * Every operation is fixed. A link is chosen by provider id and looked up in
- * the core's table of guides (https only), never taken from the renderer; the
- * folder picker is opened here and its answer stays here: the renderer is told
- * what the choice will do, in words it can show, and nothing it could pass
- * back. Electron's own functions come in as `Platform` so the rules are tested
- * with real folders and no window.
+ * Every operation is fixed. A link is chosen by provider id from the core's table of guides (https only), never taken
+ * from the renderer; the folder picker's answer stays here, and the renderer is told only what the choice will do.
  *
- * What a caller may rely on: a cancelled picker changes nothing; the record is
- * only ever moved at the next start (places.ts); the answer's folders are for
- * display (with the home folder written "~").
+ * Callers may rely on: a cancelled picker changes nothing, the record is only ever moved at the next start
+ * (places.ts), and the answer's folders are for display (the home folder written "~").
  */
 import { mkdir, rmdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -43,9 +38,7 @@ export interface ShellHost {
   clipboardWrite(text: string): void;
   openExternal(url: string): Promise<void>;
   openPath(path: string): Promise<void>;
-  /**
-   * The system's folder picker, with a title saying what the folder is for: the folder chosen, or null if cancelled.
-   */
+  /** The system's folder picker, with a title saying what it is for: the folder chosen, or null if cancelled. */
   pickFolder(title: string): Promise<string | null>;
 }
 
@@ -124,10 +117,9 @@ export function createShell(host: ShellHost): ShellPort {
       if (problem !== null) throw new Error(`EINVAL: ${problem}`);
       const chosen = await host.pickFolder("Choose where to put the exported notes");
       if (chosen === null) return null;
-      // The folder is made by an exclusive mkdir, which fails on a name that is taken (the next is numbered), and every
-      // file by an exclusive write: no look first that could be stale, so what was already there is never touched or
-      // replaced. A failure half-way removes what this export wrote, file by file, and then the folders it made if they
-      // are empty: another writer (a sync client) may have put a file there meanwhile, and that is never removed.
+      // An exclusive mkdir (a taken name is numbered) and exclusive writes: what was already there is never touched. A
+      // failure half-way removes only what this export wrote, then the folders it made if empty, since a sync client
+      // may have added files there.
       let made: string | null = null;
       const written: string[] = [];
       const folders: string[] = [];

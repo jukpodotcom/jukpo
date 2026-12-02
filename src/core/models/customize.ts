@@ -1,15 +1,9 @@
 /**
- * Customize by task: what Settings › Model shows for each task. Pure.
+ * Customize by task: what Settings › Model shows for each task, and the choices its model menu offers. Pure.
  *
- * Responsible for the words of the task list (where each task runs, whether
- * it was changed), the choices its model menu offers, the editor's counts and
- * the warning when a moved check would be made by the writer's own provider.
- * Which model really answers is `resolveTask`'s (models.ts), used here so the
- * list cannot say something the app does not do.
- *
- * Hides: how a saved model is named (its provider's name for it, with its
- * thinking level, else its id), and that a task moved to a tier is shown as
- * that tier, not as the model the tier has today.
+ * Hides: how a saved model is named, and that a task moved to a tier is shown as that tier, not as the model the tier
+ * has today. Which model really answers is `resolveTask`'s (models.ts), used here so the list cannot say something the
+ * app does not do.
  */
 import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
@@ -26,10 +20,7 @@ const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoi
 
 export interface TaskRow {
   readonly task: TaskInfo;
-  /**
-   * "Standard · Sonnet 5.5 · Claude", "Moved to Deep · Opus 5.5 · Claude", "Its own model · GPT-5.5 · Codex"; "… · no
-   * model yet" when nothing answers.
-   */
+  /** "Standard · Sonnet 5.5 · Claude", "Moved to Deep · …", "Its own model · …"; "… · no model yet" if none answers. */
   readonly runsOn: string;
   /** What the closed menu says: "Default (Standard)", "Deep", or the model's name. */
   readonly choice: string;
@@ -38,10 +29,7 @@ export interface TaskRow {
   readonly instructionsChanged: boolean;
   /** The task whose instructions it follows, if it has none of its own. */
   readonly follows: TaskInfo | null;
-  /**
-   * Sentences for a row that needs them (its own model cannot be reached; the check is on the lesson writer's
-   * provider), else null.
-   */
+  /** Sentences for a row that needs them (its own model cannot be reached; the check shares the writer's provider). */
   readonly warning: string | null;
 }
 
@@ -92,10 +80,8 @@ export function taskRows(
 }
 
 /**
- * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the
- * check or the lesson writer so that both are on one provider, say what happens, as the check decides it
- * (`resolveElsewhere`): another tier's model on a provider that is on is used if there is one, else the check is not
- * independent. Null for a task that checks no other's work (`independentOf`).
+ * The check should be made on another provider than the one that wrote the lesson. When the learner's changes put both
+ * on one provider, say what the check will do (`resolveElsewhere`). Null for a task that checks no other's work.
  */
 export function checkWarning(
   tasks: TaskTable,
@@ -119,8 +105,7 @@ export function checkWarning(
 }
 
 /**
- * Why a model chosen for a task cannot answer now (its provider is off or not ready, or no longer offers it), once the
- * providers have answered; else null.
+ * Why a model chosen for a task cannot answer now (its provider is off, not ready, or no longer offers it), else null.
  */
 function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string | null {
   const status = statuses?.find((s) => s.id === choice.provider);
@@ -140,8 +125,7 @@ function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelCh
 }
 
 /**
- * One choice in a task's model menu: its key (stable, for the radio group), its words, and what choosing it saves
- * (null: back to the task's own tier).
+ * One choice in a task's model menu: a stable key, its words, and what choosing it saves (null: the task's own tier).
  */
 interface TaskChoice {
   readonly key: string;
@@ -149,10 +133,7 @@ interface TaskChoice {
   readonly value: TaskModel | null;
 }
 
-/**
- * What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each
- * thinking level its own choice).
- */
+/** A task's model menu: its own tier first, the other tiers, then each available provider's models. */
 export function taskModelMenu(
   tasks: TaskTable,
   statuses: readonly ProviderStatus[] | null,

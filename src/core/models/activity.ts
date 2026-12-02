@@ -1,52 +1,26 @@
 /**
- * The model work feed: every call the app makes to a language model, as the
- * learner may see it (what it is for, which model, what it is doing, for how
- * long, how it ended), and the calls that wait for a turn (what each is for),
- * each asked for by the learner or prepared ahead. One source for
- * the status bar and its list, and the one place a call is put in words.
+ * The model work feed: every call the app makes to a language model, as the learner may see it, and the calls waiting
+ * for a turn. One source for the status bar and its list, and the one place a call is put in words.
  *
- * Fed from one place: `model-work.ts` tells it of each call as it starts (with the
- * words its task's row gives, `CallWords`, and whether it was asked for), the
- * model chosen, each status the provider sends, how far the reply is when its
- * caller can say (`progress`), the moment work prepared ahead is asked for, and
- * the end. The callers only say what a call is for
- * (`About`: a name, and the idea it belongs to if any); the queue is read from
- * whoever keeps one (`watchQueue`: model-work.ts, over the scheduler), with the
- * same words. It knows no task: each task's words are in its row (tasks.ts),
- * so a new task changes nothing here.
+ * Hides: how many finished calls are kept (`RECENT_KEPT`), the clock, that a stop is not a failure, and which calls the
+ * learner waits for (`waitedFor`). It knows no task: each task's words are in its row (tasks.ts). An outcome is the
+ * call's, not the task's: "done" means the model answered, so a reply the task then refuses fails on the task's page.
  *
- * Hides: how many finished calls are kept (`RECENT_KEPT`), the clock (one
- * start time per call, from the port's clock: the seconds shown are counted
- * from it, so they go on while a reply is written and no status comes), that
- * a stop is not a failure, and which calls the learner waits for
- * (`waitedFor`).
- *
- * An outcome is the call's, not the task's: "done" means the model answered.
- * A reply the task then refuses (a lesson that fails its checks) is the
- * lesson's own failure, said on its page, not here.
- *
- * What a caller may rely on: no prompt, reply, thought or learner text is ever
- * kept here, only the names the callers give (an idea's title, a count); `view()`
- * returns the same object until a listener was told of a change (React's
- * external store); nothing here throws, a listener that does included.
+ * Callers may rely on: no prompt, reply, thought or learner text is kept, only the names callers give; `view()` returns
+ * the same object until a listener was told of a change (React's external store); nothing here throws, a listener
+ * that does included.
  */
 import type { IdeaId } from "../ids";
 import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";
 import type { About, CallWords, TaskId } from "./tasks";
 
-/**
- * How a call ended (the feed's word for it; the call log's `CallOutcome` is the line's). A stop (the learner pressed
- * Stop, or what it was for is gone) is not a failure.
- */
+/** How a call ended. A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
 type CallEnd =
   | { readonly kind: "done" }
   | { readonly kind: "stopped" }
   | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
-/**
- * How far a call's work is, in its caller's units ("card 2 of about 4"): `of` may be a guess that grows, never below
- * `done`.
- */
+/** How far a call's work is, in its caller's units; `of` may be a guess that grows, never below `done`. */
 export interface CallProgress {
   readonly done: number;
   readonly of: number;
@@ -65,10 +39,7 @@ export interface ModelCall {
   /** Whether Try again may answer its failure (`CallWords.retried`). */
   readonly retried: boolean;
   readonly about: About;
-  /**
-   * The model answering, once chosen; `tier` is null when the task has a model of its own or another provider's tier
-   * checks.
-   */
+  /** The model answering, once chosen; `tier` is null when the task has a model of its own. */
   readonly model: { readonly provider: ProviderId; readonly model: string; readonly tier: Tier | null } | null;
   /** "starting" until the provider says anything. */
   readonly phase: "starting" | ModelStatus["phase"];
@@ -135,17 +106,10 @@ export interface Activity extends ActivityFeed {
 /** Most finished calls kept for the list. */
 export const RECENT_KEPT = 12;
 
-/**
- * What a call that went well brought, in two or three words, for the moment after it ends: "Lesson ready" (then its
- * name).
- */
+/** What a call that went well brought, in two or three words, for the moment after it ends. */
 export const doneLine = (call: ModelCall): string => call.done;
 
-/**
- * Whether a call can be tried again from the list: it failed, it was part of an idea's lesson work, and no later call
- * of the same task for the same idea has started since (once one has, Try again has been answered, or the work went on
- * by itself).
- */
+/** Whether a call can be tried again: it failed, and no later call of the same task for the same idea has started. */
 export function canRetry(call: ModelCall, view: ActivityView): boolean {
   if (
     call.outcome?.kind !== "failed" ||
@@ -163,10 +127,7 @@ export function canRetry(call: ModelCall, view: ActivityView): boolean {
 export const waitedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean =>
   call.asked || (onScreen !== undefined && call.about.idea === onScreen);
 
-/**
- * The calls that ended between two views, in the order they ended (ids are given at the start, so an id says nothing of
- * the end).
- */
+/** The calls that ended between two views, in the order they ended (ids are given at the start). */
 export function endedBetween(before: ActivityView, after: ActivityView): ModelCall[] {
   const known = new Set(before.recent.map((c) => c.id));
   return after.recent.filter((c) => !known.has(c.id)).reverse();

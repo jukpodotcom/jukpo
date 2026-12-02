@@ -1,16 +1,10 @@
 /**
- * What every part of the record shares while it is open: the port, this
- * device's identity, the Spaces' scopes read so far, and the one queue that
- * orders this device's work. Also the one error type the record throws: its
- * code for a caller to branch on, its words for a learner, and, for a refused
- * Delete forever, the Spaces that still read the one asked for, as data. And
- * the one rule for whether the record and a Space may be written, with its
- * words (`writeRefusal`).
+ * What every part of the record shares while it is open: the port, this device's identity, the Spaces' scopes, and the
+ * one queue that orders this device's work. Also `RecordError` (a code to branch on, words for a learner) and the one
+ * rule for whether a write may happen (`writeRefusal`).
  *
- * Hides: how work on one device is ordered. Every call that reads or writes
- * runs after the one before, so two edits at once cannot both decide where a
- * new sibling goes from the same stale list, and a read never sees half an
- * operation.
+ * Every call that reads or writes runs after the one before, so two edits at once cannot both decide where a new
+ * sibling goes from the same stale list, and a read never sees half an operation.
  */
 import type { Identity } from "../device/device";
 import { Scope } from "./log";
@@ -45,10 +39,7 @@ export class RecordError extends Error {
   }
 }
 
-/**
- * Each change `writeRefusal` judges: the statuses a Space may have for it, and why another is refused, in words a
- * learner reads.
- */
+/** Each change `writeRefusal` judges: the statuses a Space may have for it, and why another is refused. */
 const WRITES = {
   edit: { may: ["live"], why: "only a live Space can be changed" },
   archive: { may: ["live"], why: "only a live Space can be archived" },
@@ -57,9 +48,8 @@ const WRITES = {
 } as const satisfies Record<string, { may: readonly SpaceState["status"][]; why: string }>;
 
 /**
- * Why `write` may not happen, or null if it may: the record made by a newer Jukpo, then (for `space`, as just read) a
- * Space with no events yet ("not-found"), one whose status `write` does not allow (with the reason), then one made by a
- * newer Jukpo. Every check that a write may happen is this one, so each says the same.
+ * Why `write` may not happen, or null if it may. Every check that a write may happen is this one, so each says the
+ * same: a newer-Jukpo record, a Space with no events yet, a status `write` does not allow, a newer-Jukpo Space.
  */
 export function writeRefusal(
   frozen: boolean,
@@ -113,8 +103,8 @@ export function makeScopes(
   discover: (space: SpaceId) => Promise<SpaceId[]>,
 ): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> & {
   /**
-   * Drops every Space's scope, to be read afresh: after an erasure, which a fold (it never forgets an event) cannot
-   * follow.
+   * Drops every Space's scope to be read afresh, after an erasure that a fold
+   * (it never forgets an event) cannot follow.
    */
   forgetAll(): void;
 } {

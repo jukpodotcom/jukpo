@@ -1,9 +1,6 @@
 /**
- * The names the core keeps in the device folder, in one place: its files, and
- * the paths of what it sets aside in its folders. The desktop adapter lets the
- * renderer reach exactly these (and nothing else there: not Chromium's files,
- * the adapter's secrets, or settings.json), so a new device file is added here
- * or the adapter refuses it.
+ * The names the core keeps in the device folder, in one place. The desktop adapter lets the renderer reach exactly
+ * these and nothing else, so a new device file is added here or the adapter refuses it.
  */
 import type { DeviceId, SpaceId } from "../ids";
 
@@ -22,18 +19,15 @@ export const DEVICE_FILES = {
   calls: "model-calls.log",
 } as const;
 
-/**
- * The folder unsent answers and unsaved note text are kept in: grading/draft.ts and notes/notes-device.ts write there.
- */
+/** The folder unsent answers and unsaved note text are kept in. */
 export const DRAFTS_FOLDER = "drafts";
 
-/** Folders the core writes into: unsent answers, cached data, kept-aside notes, unreadable lines. */
 const DEVICE_FOLDERS = [DRAFTS_FOLDER, "cache", "orphans", "damaged"] as const;
 
 /** Every top-level name in the device folder the renderer may reach. */
 export const DEVICE_VISIBLE: readonly string[] = [...Object.values(DEVICE_FILES), ...DEVICE_FOLDERS];
 
-/** What this device keeps aside, in `orphans/`, for a Space it no longer shows. */
+/** What this device keeps aside for a Space it no longer shows. */
 export const ORPHANS = {
   /** Everything kept aside for `space`: removed with it. */
   of: (space: string) => `orphans/${space}`,
@@ -43,7 +37,7 @@ export const ORPHANS = {
   notes: (space: string) => `orphans/notes-${space}.json`,
 } as const;
 
-/** Copies of files that were not what they should be, in `damaged/`, for a person to look at. */
+/** Copies of files that were not what they should be, kept for a person to look at. */
 export const DAMAGED = {
   /** An erasure marker whose bytes are not a marker's. */
   marker: (space: SpaceId) => `damaged/erased-${space}.json`,

@@ -1,10 +1,7 @@
 /**
- * This computer's identity for the core's clone check: a hash of the
- * operating system's machine id (`/etc/machine-id`, `IOPlatformUUID`,
- * `MachineGuid`). The raw id never leaves this file; what the core gets is a
- * salted SHA-256, the same on every call on one computer and different on
- * another. If the system offers no id, the host and user names stand in, so
- * a copied device folder is still noticed on most moves.
+ * This computer's identity for the core's clone check: a salted SHA-256 of the operating system's machine id, the same
+ * on one computer and different on another. The raw id never leaves this file. With no system id the host and user
+ * names stand in.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";

@@ -1,12 +1,6 @@
 /**
- * Appearance: theme, text size, content width, reduced motion, and whether
- * the activity pill shows and its leaves fall. Pure.
- *
- * Responsible for the choices, their words (the settings page's labels), and
- * what is stored: the device folder's `appearance.json`, per device because a
- * phone and a desktop want different sizes. Hides that a stored value that is
- * not one of the choices (or a file that does not parse) is the default, so
- * reading never fails and an older or newer file cannot break the window.
+ * How the window looks, stored per device in `appearance.json`. A stored value that is not one of the choices (or a
+ * file that does not parse) is the default, so reading never fails and an older or newer file cannot break the window.
  */
 import { isObject } from "../record/schema";
 
@@ -40,27 +34,15 @@ export interface Appearance {
   readonly theme: Theme;
   readonly textSize: TextSize;
   readonly width: Width;
-  /**
-   * No transitions or animation anywhere. Null until the learner chooses: then the operating system's own setting
-   * decides (`resolveMotion`).
-   */
+  /** No animation anywhere. Null until the learner chooses: then the operating system's setting decides. */
   readonly reduceMotion: boolean | null;
-  /**
-   * Who draws the window's minimise, maximise and close buttons. Only Linux has the choice (see `windowFrame`);
-   * the window's frame is made once, at start, so a change applies after a restart.
-   */
+  /** Who draws the window's buttons. Only Linux has the choice (`windowFrame`); a change applies after a restart. */
   readonly windowButtons: WindowButtons;
-  /**
-   * Whether the panel that streams a model's thinking is left open when there is thinking to show (it is closed until
-   * the learner opens it).
-   */
+  /** Whether the panel that streams a model's thinking stays open when there is thinking to show. */
   readonly thinkingOpen: boolean;
-  /** Whether the activity pill (what the model is doing, shown only while it works) appears; on unless turned off. */
+  /** Whether the activity pill appears. */
   readonly activityPill: boolean;
-  /**
-   * Whether a few quiet leaves drift down in the activity pill while nothing runs; on unless turned off. Reduced motion
-   * overrides it.
-   */
+  /** Whether leaves drift down in the activity pill while nothing runs. Reduced motion overrides it. */
   readonly leaves: boolean;
 }
 
@@ -109,8 +91,8 @@ export const resolveTheme = (theme: Theme, systemIsDark: boolean): "light" | "da
   theme === "system" ? (systemIsDark ? "dark" : "light") : theme;
 
 /**
- * The frame the window is made with: "own" (no system frame; the app draws a top bar with its buttons) only on Linux
- * and only when chosen. macOS and Windows always have their native frame, whatever a file says.
+ * "own" (the app draws the buttons) only on Linux and only when chosen; macOS and Windows keep their native frame
+ * whatever a file says.
  */
 export const windowFrame = (platform: "macos" | "windows" | "linux", buttons: WindowButtons): "system" | "own" =>
   platform === "linux" && buttons === "own" ? "own" : "system";

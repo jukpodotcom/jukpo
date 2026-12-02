@@ -1,26 +1,9 @@
 /**
- * All notes: what the page that holds every note lists, and how. Pure: a function of each Space as the
- * workspace read it (its state and learning) and its notebook's cards (notebook.ts), which are the very notes
- * the panel beside a Space's pages shows, drafts included, so the page and the panel cannot disagree.
- *
- * Responsible for:
- * - **By Space** (`bySpace`): each Space, its notebook first (always: a Space has one even before anything is
- *   written in it), then its ideas' notes under their areas in the Space's order, then notes of removed ideas;
- *   the ideas that have no note, counted and listed apart ("Ideas without notes"), never mixed in;
- * - **Recent** (`recent`): every note that has a file, newest first, under Today, Yesterday, Last 7 days and
- *   Earlier, by the learner's own days;
- * - **search** (`findNotes`): grouped by note, the lines of its text and the highlights of its idea that hold
- *   what was typed, with the ranges to mark, and the count the list heads with;
- * - an idea's highlights with the lesson card each was kept on (`keptOf`), and a Space's, grouped by idea, for
- *   its notebook (`spaceHighlights`);
- * - whether there is nothing yet to show (`nothingYet`) and what the empty page offers each Space.
- *
- * Hides: that a due note is the one rule of notes-cover.ts (`dueCover`), asked here once per row so every view
- * agrees which words are covered; how a match is found and marked (search.ts's folding, the window's search's
- * own); and the day buckets' edges.
- *
- * What a caller may rely on: a row's `key` is one `Notebook.show` takes; a row is in one group only; a Space
- * filter keeps only that Space; nothing here reads a file or the clock.
+ * What the page that holds every note lists, and how: by Space, recent, and search. Pure: a function of each Space as
+ * the workspace read it and its notebook's cards, the very notes the panel shows (drafts included), so the page and
+ * the panel cannot disagree. Hides that a due note is notes-cover.ts's rule (asked once per row so every view agrees),
+ * how a match is found and marked, and the day buckets' edges. A row's `key` is one `Notebook.show` takes, a row is
+ * in one group only, and nothing here reads a file or the clock.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import type { SpaceLearning } from "../learning";
@@ -63,10 +46,7 @@ export interface NoteRow {
   readonly due: boolean;
 }
 
-/**
- * Whether an idea's material was read within the rules' window (the workspace's `notes.recentRead`): what `dueCover`
- * asks.
- */
+/** Whether an idea's material was read within the rules' window: what `dueCover` asks. */
 export type ReadLately = (space: SpaceId, idea: IdeaId) => boolean;
 
 /** A Space's rows with its notebook's among them; a notebook not read yet is a row with nothing in it. */
@@ -86,7 +66,7 @@ function rowsOf(s: NotesSpace, readLately: ReadLately): { readonly rows: NoteRow
       due: dueCover(c, idea !== null && readLately(s.id, idea)),
     };
   });
-  // Read before its notebook is: the notebook is there all the same, with nothing in it yet.
+  // Every Space has a notebook, even before its cards are read.
   const read = rows.find((r) => r.key === SPACE_NOTEBOOK);
   if (read) return { rows, notebook: read };
   const notebook: NoteRow = {
@@ -105,10 +85,7 @@ function rowsOf(s: NotesSpace, readLately: ReadLately): { readonly rows: NoteRow
   return { rows, notebook };
 }
 
-/**
- * A row by its Space and key, as the page shows it now (null when the note is not there, as for an idea with no note
- * yet).
- */
+/** A row by its Space and key, as the page shows it now (null when the note is not there). */
 export function rowOf(
   spaces: readonly NotesSpace[],
   space: SpaceId,
@@ -123,12 +100,11 @@ export interface SpaceNotes {
   readonly space: SpaceId;
   readonly title: string;
   readonly notebook: NoteRow;
-  /** The ideas' notes under their areas, in the Space's order; `title` null for ideas in no area. */
+  /** The ideas' notes under their areas; `title` null for ideas in no area. */
   readonly areas: readonly { readonly title: string | null; readonly rows: readonly NoteRow[] }[];
   readonly removed: readonly NoteRow[];
-  /** Ideas that have no note yet, in the Space's order: "Ideas without notes", each to start one. */
+  /** Ideas that have no note yet ("Ideas without notes"), each to start one. */
   readonly without: readonly { readonly idea: IdeaId; readonly title: string; readonly area: string | null }[];
-  /** The notes listed: the notebook, the ideas' and the removed ones'. */
   readonly count: number;
 }
 
@@ -168,10 +144,7 @@ type Bucket = (typeof RECENT_BUCKETS)[number];
 
 const DAY = 86_400_000;
 
-/**
- * Every note with a file, newest first, in day buckets (`utcOffset` in minutes, the learner's own); an empty bucket is
- * left out.
- */
+/** Every note with a file, newest first, in day buckets by the learner's own days (`utcOffset` in minutes). */
 export function recent(
   spaces: readonly NotesSpace[],
   filter: SpaceId | null,
@@ -196,10 +169,7 @@ export function recent(
   })).filter((b) => b.rows.length > 0);
 }
 
-/**
- * A highlight as a note shows it: the words kept, the learner's line beside them, and where it was kept ("Lesson · card
- * 2").
- */
+/** A highlight as a note shows it: the words kept, the learner's line beside them, and where ("Lesson · card 2"). */
 export interface Kept {
   readonly id: IdeaView["highlights"][number]["id"];
   readonly quote: string;
@@ -207,9 +177,7 @@ export interface Kept {
   readonly from: string;
 }
 
-/**
- * An idea's highlights, in the order they were kept, each with the card of the lesson it was kept on (counted from 1).
- */
+/** An idea's highlights in the order kept, each with the lesson card (from 1) it was kept on. */
 export function keptOf(idea: IdeaView): Kept[] {
   const lessons = [idea.lesson, ...idea.earlierLessons].filter((l) => l !== null);
   return idea.highlights.map((h) => {
@@ -218,9 +186,7 @@ export function keptOf(idea: IdeaView): Kept[] {
   });
 }
 
-/**
- * A Space's highlights for its notebook: by idea, in the Space's order, each idea with its area and whether it is due.
- */
+/** A Space's highlights for its notebook, by idea, each with its area and whether it is due. */
 export function spaceHighlights(
   s: NotesSpace,
   readLately: ReadLately,
@@ -269,9 +235,8 @@ export interface Found {
 const LINES_PER_NOTE = 3;
 
 /**
- * The notes that hold what was typed, grouped by note: every word typed is in the note's name, its text or its idea's
- * highlights, and one at least in its text or a highlight. Listed with the most matches first (ties in the list's
- * order), with the count "8 matches in 4 notes, 3 of them in highlights". Nothing typed finds nothing.
+ * The notes that hold what was typed, most matches first: every word is in the note's name, text or its idea's
+ * highlights, and one at least in its text or a highlight. Nothing typed finds nothing.
  */
 export function findNotes(
   spaces: readonly NotesSpace[],
@@ -348,7 +313,7 @@ export function findNotes(
   return { found, summary };
 }
 
-/** Nothing written and nothing kept anywhere yet: the page says what notes are for and offers each Space's notebook. */
+/** Nothing written and nothing kept anywhere yet. */
 export const nothingYet = (spaces: readonly NotesSpace[]): boolean =>
   spaces.every(
     (s) =>
@@ -356,10 +321,7 @@ export const nothingYet = (spaces: readonly NotesSpace[]): boolean =>
       s.state.areas.every((a) => a.ideas.every((i) => i.highlights.length === 0)),
   );
 
-/**
- * What the empty page says of a Space: how many ideas it has and how many have been studied ("14 ideas · 3 lessons
- * read").
- */
+/** What the empty page says of a Space ("14 ideas · 3 lessons read"). */
 export function spaceSummary(s: NotesSpace): string {
   const ideas = s.state.areas.reduce((n, a) => n + a.ideas.length, 0);
   const read = [...s.learning.ideas.values()].filter((i) => i.level !== "new").length;
