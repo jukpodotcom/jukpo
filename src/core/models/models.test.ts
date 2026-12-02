@@ -501,15 +501,15 @@ describe("model call admission", () => {
       };
       const lesson = models.asking.ask("idea.lesson", prompt, user, {
         about: { name: "Vnodes" },
-        work: { asked: () => false, distance: () => NEAR.space },
+        work: { demand: () => "ahead", distance: () => NEAR.space },
       });
       const refill = models.asking.ask("bank.refill", prompt, user, {
         about: { name: "Slow pushing a wave", space: "s2" as SpaceId, idea: "i2" as IdeaId },
-        work: { asked: () => false, distance: () => NEAR.elsewhere },
+        work: { demand: () => "ahead", distance: () => NEAR.elsewhere },
       });
       await tick();
       // One slot is the learner's: the lesson runs, prepared ahead; the other Space's top-up waits.
-      expect(models.work.activity.view().running.map((c) => [c.line, c.asked])).toEqual([
+      expect(models.work.activity.view().running.map((c) => [c.line, c.demand === "asked"])).toEqual([
         ["Writing the lesson for Vnodes", false],
       ]);
       expect(models.work.activity.view().queued).toEqual([
@@ -517,7 +517,7 @@ describe("model call admission", () => {
           task: "bank.refill",
           line: "Topping up questions for Slow pushing a wave",
           about: { name: "Slow pushing a wave", space: "s2", idea: "i2" },
-          asked: false,
+          demand: "ahead",
         },
       ]);
       ends[0]!("done");
@@ -561,22 +561,22 @@ describe("model call admission", () => {
       };
       let asked = false;
       const promoted = models.asking.ask("idea.lesson", prompt, user, {
-        work: { asked: () => asked, distance: () => NEAR.space },
+        work: { demand: () => (asked ? "asked" : "ahead"), distance: () => NEAR.space },
       });
       const ahead = models.asking.ask("idea.bank", prompt, user, {
-        work: { asked: () => false, distance: () => NEAR.space },
+        work: { demand: () => "ahead", distance: () => NEAR.space },
       });
       await tick();
-      expect(models.work.activity.view().running.map((c) => c.asked)).toEqual([false, false]);
+      expect(models.work.activity.view().running.map((c) => c.demand === "asked")).toEqual([false, false]);
       asked = true;
       models.work.refresh();
       await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
       await tick();
       expect(calls.map((c) => c.stopped)).toEqual([false, false]);
-      expect(models.work.activity.view().running.map((c) => c.asked)).toEqual([true, false]);
+      expect(models.work.activity.view().running.map((c) => c.demand === "asked")).toEqual([true, false]);
       // A third call prepared ahead does not start while it is off, and is not listed as waiting.
       const later = models.asking.ask("bank.refill", prompt, user, {
-        work: { asked: () => false, distance: () => NEAR.space },
+        work: { demand: () => "ahead", distance: () => NEAR.space },
       });
       await tick();
       expect(calls).toHaveLength(2);

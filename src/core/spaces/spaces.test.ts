@@ -469,7 +469,7 @@ describe("opening an area", () => {
     await w.settle();
     await w.settle();
     expect(works).toHaveLength(1);
-    expect(works[0]!.asked()).toBe(false);
+    expect(works[0]!.demand()).toBe("ahead");
     expect(works[0]!.distance()).toBe(NEAR.elsewhere);
     on = w.id;
     expect(works[0]!.distance()).toBe(NEAR.space);
@@ -1145,7 +1145,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       expect(await w.record.space(made!.id).teaching.overview()).toBe(WORDS);
       // The feed counts it as the learner's: what they started by making the Space.
       expect(models.work.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({
-        asked: true,
+        demand: "asked",
         outcome: { kind: "done" },
       });
     },
@@ -1251,10 +1251,14 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       };
       const opened = work.prepareOverview(id);
       for (let i = 0; i < 20 && models.work.activity.view().running.length === 0; i++) await w.settle();
-      expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
+      expect(models.work.activity.view().running.map((c) => [c.task, c.demand === "asked"])).toEqual([
+        ["space.overview", false],
+      ]);
       await work.ensureOverview(id);
       for (let i = 0; i < 5; i++) await w.settle();
-      expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", true]]);
+      expect(models.work.activity.view().running.map((c) => [c.task, c.demand === "asked"])).toEqual([
+        ["space.overview", true],
+      ]);
       release();
       await opened;
       expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);

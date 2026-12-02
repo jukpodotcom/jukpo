@@ -160,7 +160,7 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
         w.models.work.activity
           .view()
           .recent.filter((c) => c.task === "answer.grade")
-          .map((c) => c.asked),
+          .map((c) => c.demand === "asked"),
       ).toEqual([true, true]);
     },
   );
@@ -850,12 +850,12 @@ it("a flush's grading is asked for, and holds back no other Space's work", async
   }).flush();
   await reached;
   const aside = w.models.diagnostics.askTier("deep", "test", [{ role: "user", content: "aside" }], {
-    work: { asked: () => false, distance: () => NEAR.elsewhere },
+    work: { demand: () => "ahead", distance: () => NEAR.elsewhere },
   });
   try {
     await settle();
     const view = w.models.work.activity.view();
-    expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(true);
+    expect(view.running.find((c) => c.task === "answer.grade")?.demand).toBe("asked");
     expect(view.queued).toEqual([]);
     expect(w.port.models.requests.some((r) => r.model.provider === "codex")).toBe(true);
   } finally {

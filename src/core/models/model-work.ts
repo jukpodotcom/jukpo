@@ -43,7 +43,7 @@ export interface ModelWork {
 }
 
 /** What a call is for, as the feed words it while it waits and once it runs. */
-export type Purpose = Omit<Waiting, "asked">;
+export type Purpose = Omit<Waiting, "demand">;
 
 /** One call through the waiting line and the feed. */
 export interface WorkCall {
@@ -98,7 +98,7 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
     () =>
       scheduler.waiting().flatMap((w) => {
         const purpose = purposes.get(w.request);
-        return purpose ? [{ ...purpose, asked: w.asked }] : [];
+        return purpose ? [{ ...purpose, demand: w.demand }] : [];
       }),
     scheduler.onQueue,
   );
@@ -106,7 +106,7 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
   const aheadRunning = new Map<CallTrack, Work>();
   scheduler.onQueue(() => {
     for (const [track, work] of [...aheadRunning]) {
-      if (!work.asked()) continue;
+      if (work.demand() === "ahead") continue;
       aheadRunning.delete(track);
       track.asked();
     }
@@ -153,10 +153,10 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
           const request: CallRequest = { provider: model.provider, ...(work ? { work } : {}) };
           purposes.set(request, purpose);
           const inner = scheduler.schedule(request, () => {
-            const asked = !work || work.asked();
-            track ??= activity.begin(purpose.task, purpose.words, purpose.about, asked);
+            const demand = work?.demand() ?? "asked";
+            track ??= activity.begin(purpose.task, purpose.words, purpose.about, demand);
             track.chose(model, tier);
-            if (!asked) aheadRunning.set(track, work);
+            if (work && demand === "ahead") aheadRunning.set(track, work);
             return start({ status: (s) => track?.status(s), progress: (p) => track?.progress(p) });
           });
           const ran = () => void (track && aheadRunning.delete(track));
@@ -165,7 +165,7 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
         },
         end(outcome) {
           if (!track && outcome.kind === "failed")
-            track = activity.begin(purpose.task, purpose.words, purpose.about, !work || work.asked());
+            track = activity.begin(purpose.task, purpose.words, purpose.about, work?.demand() ?? "asked");
           track?.end(outcome);
           track = null;
         },

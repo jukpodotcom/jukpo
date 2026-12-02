@@ -9,7 +9,7 @@
  */
 import { shortlist, type Drafting } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";
-import { nearSpace } from "../models/models";
+import { nearSpace, type Demand } from "../models/models";
 import type { ModelWork } from "../models/model-work";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED } from "../record/replay";
@@ -40,21 +40,22 @@ interface OverviewDeps {
 export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
   const distance = (space: SpaceId) => nearSpace(space, deps);
 
-  async function overview(spaceId: SpaceId, asked: boolean): Promise<void> {
+  async function overview(spaceId: SpaceId, demand: Demand): Promise<void> {
     const record = deps.record();
     const under = store.job("overview", spaceId);
     if (under) {
-      if (asked && !under.asked) {
-        under.asked = true;
+      if (demand === "asked" && under.demand === "ahead") {
+        under.demand = "asked";
         deps.modelWork.refresh();
       }
       return;
     }
     if (!record) return;
-    const job = store.begin("overview", spaceId, spaceId, asked);
+    const job = store.begin("overview", spaceId, spaceId, demand);
     try {
-      // Read the flag again after the settings: a Start meanwhile made it the learner's.
-      if (!job.asked && !(await deps.modelWork.settings()).prepareAhead && !job.asked) return;
+      // Read who it is for again after the settings: a Start meanwhile made it the learner's.
+      const ahead = () => job.demand === "ahead";
+      if (ahead() && !(await deps.modelWork.settings()).prepareAhead && ahead()) return;
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
@@ -66,7 +67,7 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
               .filter((a) => a.id !== UNSORTED)
               .map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })),
           },
-          { asked: () => job.asked, distance: distance(spaceId) },
+          { demand: () => job.demand, distance: distance(spaceId) },
         ),
       );
       if (!drafting) return;
@@ -83,8 +84,8 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
   }
 
   return {
-    ensureOverview: (space) => overview(space, true),
-    prepareOverview: (space) => overview(space, false),
+    ensureOverview: (space) => overview(space, "asked"),
+    prepareOverview: (space) => overview(space, "ahead"),
 
     async proposeBridges(record, spaceId, areaId) {
       try {
@@ -96,7 +97,8 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
         );
         if (!(await deps.modelWork.settings()).prepareAhead) return;
         const pairs = shortlist(current, areaId, others, await reading.bridges());
-        const drafts = await deps.drafting.bridges(pairs, { asked: () => false, distance: distance(spaceId) }).result;
+        const drafts = await deps.drafting.bridges(pairs, { demand: () => "ahead", distance: distance(spaceId) })
+          .result;
         for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");
         if (drafts.length > 0) await deps.changed();
       } catch {

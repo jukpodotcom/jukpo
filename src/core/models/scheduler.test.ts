@@ -56,8 +56,8 @@ function harness(initial: WorkSettings = { callsAtOnce: 4, prepareAhead: true })
 const tick = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
-const ahead = (distance: number = NEAR.space): Work => ({ asked: () => false, distance: () => distance });
-const asked = (distance: number = NEAR.idea): Work => ({ asked: () => true, distance: () => distance });
+const ahead = (distance: number = NEAR.space): Work => ({ demand: () => "ahead", distance: () => distance });
+const asked = (distance: number = NEAR.idea): Work => ({ demand: () => "asked", distance: () => distance });
 
 describe("the scheduler", () => {
   it(
@@ -177,13 +177,13 @@ describe("the scheduler", () => {
       h.ask("busy2", "codex", asked());
       await tick();
       let where: number = NEAR.elsewhere;
-      const moving: Work = { asked: () => false, distance: () => where };
+      const moving: Work = { demand: () => "ahead", distance: () => where };
       h.ask("old-elsewhere", "claude", ahead(NEAR.elsewhere));
       h.ask("space", "claude", ahead(NEAR.space));
       h.ask("moving", "claude", moving);
       h.ask("asked-elsewhere", "claude", asked(NEAR.elsewhere));
       h.ask("learner", "claude");
-      const names = () => h.scheduler.waiting().map((w) => (w.asked ? "asked" : "ahead"));
+      const names = () => h.scheduler.waiting().map((w) => w.demand);
       expect(names()).toEqual(["asked", "asked", "ahead", "ahead", "ahead"]);
       expect(h.scheduler.waiting().map((w) => w.request.work)).toEqual([
         undefined,
@@ -256,7 +256,7 @@ describe("the scheduler", () => {
     async () => {
       const h = harness({ callsAtOnce: 2, prepareAhead: true });
       let mine = false;
-      const job: Work = { asked: () => mine, distance: () => NEAR.space };
+      const job: Work = { demand: () => (mine ? "asked" : "ahead"), distance: () => NEAR.space };
       const other = h.ask("other", "claude", ahead());
       const waiting = h.ask("job", "claude", job);
       await tick();
