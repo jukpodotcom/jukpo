@@ -29,7 +29,7 @@ export function Looked({
   // Each Try again is a showing of its own: the question starts fresh.
   const [tries, setTries] = useState(0);
   const back = (
-    <Button variant="primary" autoFocus onClick={() => study.back()}>
+    <Button variant="primary" autoFocus onClick={() => study.look.back()}>
       {PLAN.back}
     </Button>
   );
@@ -80,7 +80,7 @@ export function Looked({
           variant="secondary"
           onClick={() => {
             setTries((n) => n + 1);
-            void study.again();
+            void study.look.again();
           }}
         >
           {PLAN.again}
@@ -124,7 +124,7 @@ export function Looked({
                   leave: canAgain ? (
                     tryAgain
                   ) : (
-                    <Button variant="quiet" onClick={() => study.back()}>
+                    <Button variant="quiet" onClick={() => study.look.back()}>
                       {PLAN.back}
                     </Button>
                   ),

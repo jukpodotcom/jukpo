@@ -53,7 +53,7 @@ export function Writing({
         </Part>
         <ReadSoFar read={step.read} />
         <Foot>
-          <Button onClick={() => void study.continueLesson()}>Try again</Button>
+          <Button onClick={() => void study.lesson.continue()}>Try again</Button>
           <Button variant="quiet" onClick={onBack}>
             Back to Space
           </Button>

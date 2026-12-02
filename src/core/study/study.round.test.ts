@@ -123,7 +123,7 @@ async function world(options: { reasoned?: boolean } = {}) {
   };
   const pick = async (text: "right" | "wrong", reason?: string) => {
     const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
-    await study.answerTap([layout.options.find((o) => o.text === text)!.id], false, reason);
+    await study.answer.tap([layout.options.find((o) => o.text === text)!.id], false, reason);
   };
   return {
     study,
@@ -150,11 +150,11 @@ describe("a practice round's misses in a row", () => {
   it("count two typed answers graded while they were on screen", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    await w.study.sendTyped("no idea", false);
+    await w.study.practice.start();
+    await w.study.answer.typed("no idea", false);
     await w.release("notYet");
     await w.study.next();
-    await w.study.sendTyped("still no idea", false);
+    await w.study.answer.typed("still no idea", false);
     await w.release("notYet");
     await w.study.next();
     expect(w.step().kind).toBe("offer");
@@ -163,10 +163,10 @@ describe("a practice round's misses in a row", () => {
   it("count them when the grades land after Next, as the learner who does not wait does", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    await w.study.sendTyped("no idea", false);
+    await w.study.practice.start();
+    await w.study.answer.typed("no idea", false);
     await w.study.next();
-    await w.study.sendTyped("still no idea", false);
+    await w.study.answer.typed("still no idea", false);
     await w.study.next();
     expect(w.step().kind).toBe("practice");
     await w.release("notYet");
@@ -178,10 +178,10 @@ describe("a practice round's misses in a row", () => {
   it("count a Partly correct answer as a miss: only Right and Mostly correct are right", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    await w.study.sendTyped("some of it", false);
+    await w.study.practice.start();
+    await w.study.answer.typed("some of it", false);
     await w.study.next();
-    await w.study.sendTyped("some more of it", false);
+    await w.study.answer.typed("some more of it", false);
     await w.study.next();
     await w.release("partly");
     await w.study.next();
@@ -193,12 +193,12 @@ describe("a practice round's misses in a row", () => {
     async () => {
       const w = await world();
       await w.study.open(w.spaceId, w.idea);
-      await w.study.practice();
-      await w.study.sendTyped("no idea", false);
-      await w.study.sendTyped("ignored", false);
+      await w.study.practice.start();
+      await w.study.answer.typed("no idea", false);
+      await w.study.answer.typed("ignored", false);
       await w.study.leave();
       await w.study.open(w.spaceId, w.idea);
-      await w.study.practice();
+      await w.study.practice.start();
       await w.release("notYet");
       await w.study.next();
       expect(w.step().kind).toBe("practice");
@@ -212,7 +212,7 @@ describe("a choice that asks for a reason", () => {
     async () => {
       const w = await world({ reasoned: true });
       await w.study.open(w.spaceId, w.idea);
-      await w.study.practice();
+      await w.study.practice.start();
       // Two right picks with reasons that do not hold: the grader reads each lower.
       await w.pick("right", "because");
       await w.study.next();
@@ -228,7 +228,7 @@ describe("a choice that asks for a reason", () => {
   it("with no model to read the reason, the pick stands: a wrong pick is still a miss", async () => {
     const w = await world({ reasoned: true });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
+    await w.study.practice.start();
     await w.pick("wrong", "because");
     await w.study.next();
     await w.pick("wrong", "just because");
@@ -245,19 +245,19 @@ describe("an answer left unmarked", () => {
     async () => {
       const w = await world();
       await w.study.open(w.spaceId, w.idea);
-      await w.study.practice();
+      await w.study.practice.start();
       const sent = (ask: Ask) => ask.sent;
-      await w.study.sendTyped("Only the keys next to it move", false);
+      await w.study.answer.typed("Only the keys next to it move", false);
       const first = w.ask().question.id;
       // The learner leaves before the grader gives up: no model could read it, and the question is no longer on screen.
       await w.study.leave();
       await w.release(null);
       await w.study.open(w.spaceId, w.idea);
-      await w.study.practice();
+      await w.study.practice.start();
       expect(w.ask()).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
       expect(w.ask().question.id).toBe(first);
       expect(sent(w.ask())).toBe("Only the keys next to it move");
-      await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
+      await w.study.answer.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
       expect(w.ask().stage).toBe("answered");
       expect((await w.evidence()).map((a) => a.grades.map((g) => g.by.kind))).toEqual([["learner"]]);
       // Marked, it is not offered again: the next press is a new question.
@@ -270,13 +270,13 @@ describe("an answer left unmarked", () => {
   it("is not offered while a model's reading is in, or once it is marked", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    await w.study.sendTyped("Only the keys next to it move", false);
+    await w.study.practice.start();
+    await w.study.answer.typed("Only the keys next to it move", false);
     const first = w.ask().question.id;
     await w.study.leave();
     await w.release("gotIt");
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
+    await w.study.practice.start();
     expect(w.ask()).toMatchObject({ stage: "asking" });
     expect(w.ask().question.id).not.toBe(first);
   });
@@ -289,12 +289,12 @@ describe("Practise this", () => {
     async () => {
       const once = await world();
       await once.study.open(once.spaceId, once.idea);
-      await once.study.practice();
+      await once.study.practice.start();
       const first = once.ask().question.prompt;
 
       const twice = await world();
       await twice.study.open(twice.spaceId, twice.idea);
-      await Promise.all([twice.study.practice(), twice.study.practice()]);
+      await Promise.all([twice.study.practice.start(), twice.study.practice.start()]);
       expect(twice.ask().question.prompt).toBe(first);
     },
   );
@@ -309,7 +309,7 @@ describe("a round with no question to ask", () => {
       for (const q of bank.filter((b) => b.type !== "transfer"))
         await w.space.teaching.retireQuestion(q.id, "reported");
       await w.study.open(w.spaceId, w.idea);
-      await w.study.practice();
+      await w.study.practice.start();
       await settle();
       expect(w.step()).toMatchObject({ kind: "practice", ask: null });
       expect(w.maintained).toContain(true);

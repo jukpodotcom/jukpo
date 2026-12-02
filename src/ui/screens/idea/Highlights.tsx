@@ -49,7 +49,7 @@ export function Highlightable({
       >
         <Prose text={text} marks={marks} />
       </div>
-      {unshown.length > 0 && <HighlightList highlights={unshown} onRemove={(id) => void study.unhighlight(id)} />}
+      {unshown.length > 0 && <HighlightList highlights={unshown} onRemove={(id) => void study.highlights.remove(id)} />}
     </div>
   );
 }

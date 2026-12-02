@@ -103,8 +103,8 @@ export interface Reports {
 /** The reports, made to the study session about the question they are pressed on. */
 export function reportsOf(study: Study): Reports {
   return {
-    notTaught: (note, about) => void study.report("notTaught", "question", note, about),
-    error: (note, about) => void study.report("error", "question", note, about),
+    notTaught: (note, about) => void study.objections.report("notTaught", "question", note, about),
+    error: (note, about) => void study.objections.report("error", "question", note, about),
   };
 }
 
@@ -189,7 +189,7 @@ function Body({
           guessing={guessing}
           onGuessing={setGuessing}
           onSubmit={(picked) =>
-            void study.answerTap(
+            void study.answer.tap(
               answerOf(picked ?? value) ?? [],
               guessing,
               tq.reason === undefined ? undefined : reason,
@@ -221,7 +221,7 @@ function Body({
           result={ask.fill}
           guessing={guessing}
           onGuessing={setGuessing}
-          onSubmit={() => void study.answerFill(entries, guessing)}
+          onSubmit={() => void study.answer.fill(entries, guessing)}
           head={head}
           after={today}
           next={next}
@@ -240,8 +240,8 @@ function Body({
             prompt={tq.prompt}
             maxLength={rules.answerMaxChars}
             value={ask.draft}
-            onChange={(t) => study.draft(t)}
-            onSubmit={(a) => void study.sendTyped(a.text, a.guessing)}
+            onChange={(t) => study.answer.draft(t)}
+            onSubmit={(a) => void study.answer.typed(a.text, a.guessing)}
             {...(hint ? { hint } : kind && KIND_HINT[kind] ? { hint: KIND_HINT[kind] } : {})}
             {...language}
             head={head}
@@ -258,7 +258,7 @@ function Body({
             points={ask.markPoints}
             value={marks}
             onChange={setMarks}
-            onDone={(g) => void study.marked(g)}
+            onDone={(g) => void study.answer.marked(g)}
             rules={rules}
             note={note}
             leave={leave}
@@ -275,7 +275,7 @@ function Body({
             {...(ask.sent !== null
               ? { compare: { prompt: tq.prompt, yours: ask.sent, reference: tq.reference, ...language } }
               : {})}
-            onDispute={(k) => void study.dispute(k, attempt)}
+            onDispute={(k) => void study.answer.dispute(k, attempt)}
             {...reporting}
             note={note}
             after={today}

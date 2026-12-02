@@ -69,7 +69,7 @@ export function Know({ step, rules }: { step: StepOf<"know">; rules: IdeaSession
               </Button>
             )}
             {step.result === "missed" && (
-              <Button variant="primary" autoFocus onClick={() => void study.lessonAtMissed()}>
+              <Button variant="primary" autoFocus onClick={() => void study.lesson.atMissed()}>
                 Open the lesson at that point
               </Button>
             )}

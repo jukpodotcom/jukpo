@@ -12,17 +12,18 @@
  * and `saveMargins` (the window going) tries every one again. A box whose words are all written is forgotten once it is
  * put away, so the next one starts from what the record holds.
  */
-import type { EventId, SpaceId } from "../ids";
+import type { CardId, EventId, SpaceId } from "../ids";
 import { ideaIn } from "../record/replay";
 import { noteSaver, type SaveState } from "./note-saver";
 import type { Screen } from "./screen";
-import type { Study, StudyDeps } from "./study";
+import type { HighlightPlace } from "../types";
+import type { StudyDeps } from "./study";
 
 /** What a highlight keeps: a sentence or two, and the words written beside it. Longer is cut, not refused. */
 export const MAX_QUOTE = 600;
 export const MAX_MARGIN_NOTE = 1000;
 
-/** A highlight's note box, as the session keeps it (`Study.marginNote`). */
+/** A highlight's note box, as the session keeps it (`StudyHighlights.marginNote`). */
 export interface MarginNote {
   /** The words in the box. */
   text(): string;
@@ -36,10 +37,32 @@ export interface MarginNote {
   subscribe(listener: () => void): () => void;
 }
 
-export function createHighlighting(
-  screen: Screen,
-  deps: Pick<StudyDeps, "record" | "changed">,
-): Pick<Study, "highlight" | "marginNote" | "saveMargins" | "unhighlight"> {
+/** Highlights and margin notes on the card on screen (`Study.highlights`). */
+export interface StudyHighlights {
+  /**
+   * Highlights a passage of the card on screen, with a margin note if the learner wrote one, at `place` (which
+   * appearance of the words; none: the first). Kept with the idea and the lesson it was made on. Says which highlight
+   * holds the words (the one already there, if the same words at the same place are highlighted with nothing beside
+   * them), or null if nothing was kept (no card on screen, no words, or the write failed: the page's error says so).
+   */
+  add(card: CardId, quote: string, note?: string, place?: HighlightPlace): Promise<EventId | null>;
+  /** Takes a highlight (or margin note) off. */
+  remove(highlight: EventId): Promise<void>;
+  /**
+   * The note box of a highlight of `space`, whose words the record holds as `saved`: it holds the words a box put away
+   * before could not write, if there are any (they stay the session's, kept by Space and highlight), else `saved`. Its
+   * saves go to `space` whichever idea is on screen by then (a box closing as the learner leaves saves too); longer is
+   * cut, like a margin note made with the highlight.
+   */
+  marginNote(space: SpaceId, highlight: EventId, saved: string): MarginNote;
+  /**
+   * Tries again to write every margin note's words not saved yet (the window is going); resolves when every try is
+   * done.
+   */
+  saveMargins(): Promise<void>;
+}
+
+export function createHighlighting(screen: Screen, deps: Pick<StudyDeps, "record" | "changed">): StudyHighlights {
   const { intent, spaceOf, requireSpace } = screen;
 
   /** Writes a margin note; true once written (or nothing needed writing), false if it could not be. */
@@ -62,7 +85,7 @@ export function createHighlighting(
   const notes = new Map<string, MarginNote>();
 
   return {
-    highlight: (card, quote, note, place) =>
+    add: (card, quote, note, place) =>
       intent(async (c) => {
         const step = c.s.step;
         // A card looked at again is a card on screen.
@@ -138,7 +161,7 @@ export function createHighlighting(
       await Promise.all([...notes.values()].filter((n) => n.state() !== "saved").map((n) => n.save()));
     },
 
-    unhighlight: (highlight) =>
+    remove: (highlight) =>
       intent(async () => {
         await requireSpace().evidence.unhighlight(highlight);
         await deps.changed();

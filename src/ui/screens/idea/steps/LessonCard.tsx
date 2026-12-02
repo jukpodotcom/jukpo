@@ -59,7 +59,7 @@ export function LessonCard({
         {
           what: "error",
           label: "Report an error in this card",
-          onSend: (note) => void study.report("error", "card", note),
+          onSend: (note) => void study.objections.report("error", "card", note),
         },
       ]}
     />

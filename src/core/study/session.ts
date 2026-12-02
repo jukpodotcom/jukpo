@@ -36,7 +36,7 @@ export type PlanWhat =
   | { readonly kind: "end" };
 
 export interface PlanDot {
-  /** What `lookAt` and the session's `visit` take. */
+  /** What `lookAt` and the session's `look.at` take. */
   readonly key: string;
   /** 1-based, within its group. */
   readonly n: number;

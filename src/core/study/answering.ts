@@ -42,7 +42,6 @@ import { isFill, isTap, isTyped, type Asking, type Where } from "./asking";
 import type { Read, Screen, Work } from "./screen";
 import type { Ticket } from "./turns";
 import type { Ask } from "./session";
-import type { Study } from "./study";
 
 /**
  * What an answer is given on, taken at the press: its later steps write to this idea and read it again, whatever is on
@@ -94,13 +93,33 @@ export interface AnsweringDeps {
   settle(): void;
 }
 
-type Intents = Pick<Study, "answerTap" | "answerFill" | "sendTyped" | "marked" | "dispute">;
+/** The answer to the question on screen, from its unsent draft to "I did say that" (`Study.answer`). */
+export interface StudyAnswer {
+  /**
+   * The step's current question is answered with a tap; `reason` is the learner's line of why, for a choice that asks
+   * for one (without it, such a choice is not answered).
+   */
+  tap(options: readonly OptionId[], guessing: boolean, reason?: string): Promise<void>;
+  /** The step's current fill question is answered: the entries, one per gap. */
+  fill(entries: readonly string[], guessing: boolean): Promise<void>;
+  /**
+   * A typed answer is sent: it is answered at once and the model grades it (the learner marks it only if no model can
+   * now).
+   */
+  typed(text: string, guessing: boolean): Promise<void>;
+  /** The typed draft changed. */
+  draft(text: string): void;
+  /** The learner's marks are in (only where no model could grade the answer). */
+  marked(grade: Grade): Promise<void>;
+  /** "I did say that" on one key point of an answer: `attempt`, or, without it, the answer on screen. */
+  dispute(point: KeyPointId, attempt?: EventId): Promise<void>;
+}
 
 export function createAnswering(
   screen: Screen,
   asks: Asking,
   deps: AnsweringDeps,
-): Intents & { redraw(attempt: EventId, reading: boolean | null): Promise<void> } {
+): StudyAnswer & { redraw(attempt: EventId, reading: boolean | null): Promise<void> } {
   const { setAsk, askOf } = asks;
 
   /** The answer about to be given to the question on screen: what it is given on, taken now (see `Given`). */
@@ -277,8 +296,9 @@ export function createAnswering(
 
   return {
     redraw,
+    draft: asks.draft,
 
-    async answerTap(options: readonly OptionId[], guessing: boolean, reason?: string) {
+    async tap(options: readonly OptionId[], guessing: boolean, reason?: string) {
       const on = given();
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isTap(ask.question)) return;
@@ -335,7 +355,7 @@ export function createAnswering(
       });
     },
 
-    async answerFill(entries: readonly string[], guessing: boolean) {
+    async fill(entries: readonly string[], guessing: boolean) {
       const on = given();
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isFill(ask.question)) return;
@@ -364,7 +384,7 @@ export function createAnswering(
       });
     },
 
-    async sendTyped(text: string, guessing: boolean) {
+    async typed(text: string, guessing: boolean) {
       const on = given();
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isTyped(ask.question)) return;

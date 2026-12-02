@@ -117,7 +117,7 @@ export function HeadActions({
           what="error"
           onSend={(note) => {
             setReporting(false);
-            void study.report("error", "lesson", note);
+            void study.objections.report("error", "lesson", note);
           }}
           onCancel={() => {
             setReporting(false);
@@ -129,20 +129,20 @@ export function HeadActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {head.action === "practice" ? (
-        <Button variant="primary" autoFocus onClick={() => void study.practice()}>
+        <Button variant="primary" autoFocus onClick={() => void study.practice.start()}>
           Practice
         </Button>
       ) : (
-        <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>
+        <Button variant="primary" autoFocus onClick={() => void study.lesson.continue()}>
           {head.action === "continue" ? "Continue the lesson" : "Start the lesson"}
         </Button>
       )}
       {head.action === "practice" && head.readLesson ? (
-        <Button variant="quiet" onClick={() => void study.readLesson()}>
+        <Button variant="quiet" onClick={() => void study.lesson.read()}>
           Read the lesson
         </Button>
       ) : head.practise ? (
-        <Button variant="quiet" onClick={() => void study.practice()}>
+        <Button variant="quiet" onClick={() => void study.practice.start()}>
           Practice
         </Button>
       ) : null}
@@ -155,10 +155,10 @@ export function HeadActions({
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end">
           {head.knowIt && (
-            <DropdownMenu.Item onSelect={() => void study.knowIt()}>I already know this</DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => void study.practice.knowIt()}>I already know this</DropdownMenu.Item>
           )}
-          <DropdownMenu.Item onSelect={() => void study.size("tooBig")}>Too big…</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => void study.size("tooSmall")}>Too small…</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => void study.objections.size("tooBig")}>Too big…</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => void study.objections.size("tooSmall")}>Too small…</DropdownMenu.Item>
           {hasLesson && (
             <>
               <DropdownMenu.Separator />

@@ -133,7 +133,7 @@ export function PlanRail({
         return;
       if (e.target instanceof Element && e.target.closest(".cm-editor")) return;
       e.preventDefault();
-      study.move(e.key === "ArrowUp" ? -1 : 1);
+      study.look.move(e.key === "ArrowUp" ? -1 : 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -169,7 +169,7 @@ export function PlanRail({
   const press = (r: DotRow) => {
     if (!r.visitable || !r.key) return;
     setOpen(false);
-    study.visit(r.key);
+    study.look.at(r.key);
   };
   const names = cx("transition-opacity motion-reduce:transition-none", open ? "opacity-100" : "opacity-0");
 

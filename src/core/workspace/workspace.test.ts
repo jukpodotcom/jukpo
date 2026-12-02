@@ -642,7 +642,7 @@ describe("a lesson the learner started finishes wherever they go", () => {
         const [one] = t.ideas;
         t.w.navigation.go({ page: "idea", space: t.id, idea: one });
         await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
-        void t.w.study.continueLesson();
+        void t.w.study.lesson.continue();
         await until(() => lessonsOf(t.port, "One") === 1);
         expect(lessonsOf(t.port, "One")).toBe(1);
         t.w.navigation.go(to(t) as never);
@@ -669,7 +669,7 @@ describe("a lesson the learner started finishes wherever they go", () => {
     const [one] = t.ideas;
     t.w.navigation.go({ page: "idea", space: t.id, idea: one });
     await until(() => t.w.study.state()?.step.kind === "head");
-    void t.w.study.continueLesson();
+    void t.w.study.lesson.continue();
     await until(() => lessonsOf(t.port, "One") === 1);
     t.w.navigation.go({ page: "home" });
     await t.r.archiveSpace(t.id);
@@ -722,7 +722,7 @@ describe("notes", () => {
     });
     await t.w.refresh();
     // Typed, and the window closed before the box's pause saved it.
-    t.w.study.marginNote(t.id, h, "").type("why a ring");
+    t.w.study.highlights.marginNote(t.id, h, "").type("why a ring");
     await t.port.window.closing();
     expect((await handle.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("why a ring");
   });

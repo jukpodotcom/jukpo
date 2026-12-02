@@ -11,8 +11,9 @@
  * answer counts for and what to say about it are all here.
  *
  * This module is the public face and the orchestration: `Study`, and the intents that move the session between its
- * walks (open, leave, sit, practice, "I already know this", Next, the offer, the plan's looks). The decisions each
- * hides live in its own module, which this one wires together:
+ * walks (open, leave, a sitting's, practice, "I already know this", Next, the offer, the plan's looks). `Study` is in
+ * parts, one per thing on the page, since each page part uses one. The decisions each hides live in its own module,
+ * which this one wires together:
  * - session.ts: the types the page draws (`IdeaSession`, `Step`, `Ask`, `Head`, the plan's), declared once for all of
  *   them;
  * - screen.ts: the session on screen, whose it is (the generation) and who may change it;
@@ -21,7 +22,8 @@
  * - answering.ts: an answer from the press to its grade, and the practice round's tally of it;
  * - round.ts: the practice round: what the session asked and in what order, its tally, and its one top-up;
  * - walk.ts: the lesson walk drawn from what reading.ts says, and what it writes of where the learner is;
- * - reporting.ts: a report on a question, a card or the lesson, and what the learner is told after;
+ * - reporting.ts: a report on a question, a card or the lesson, "Too big" or "Too small", and what the learner is told
+ *   after;
  * - highlighting.ts: highlights and margin notes on the card on screen, and a note box's words until they are written.
  *
  * Hides: the walk (the lesson as reading.ts moves through it, each card drawn with its checks, none to two, asked in
@@ -59,34 +61,23 @@
  * - leaving an idea (`leave`) ends what was on screen at once, keeps the card
  *   and the draft, and asks for the grading of what waits without waiting for
  *   it (so opening the next idea never waits on a model);
- * - a sitting drives the session through `sit` (one question on chosen points)
- *   and `sitLesson` (an idea's lesson): the answers carry the sitting's id, no
+ * - a sitting drives the session through `sitting.question` (one question on
+ *   chosen points) and `sitting.lesson` (an idea's lesson): the answers carry the sitting's id, no
  *   page-level stop or "that's what counts" speaks, and moving between ideas
  *   does not ask for grading (the sitting's close does).
  */
-import {
-  newId,
-  type CardId,
-  type EventId,
-  type IdeaId,
-  type KeyPointId,
-  type OptionId,
-  type QuestionId,
-  type SittingId,
-  type SpaceId,
-} from "../ids";
+import { newId, type IdeaId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { createReading } from "./reading";
 import { writeGuess } from "../grading";
 import { ask as askOn, knowNext, knowRun, runResult, type PracticeAt } from "./practice";
 import { bankShort, isAnswerTo, pointsShort } from "../learning/bank";
-import { asked, type Offer } from "../learning/size";
+import type { Offer } from "../learning/size";
 import type { Rules } from "../learning/rules";
 import type { Lessons, LessonState } from "./lessons";
 import type { Recent } from "../notes/reads";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import { ideaIn } from "../record/replay";
-import type { Grade, HighlightPlace, LessonRead } from "../types";
+import type { LessonRead } from "../types";
 import type { Grader } from "./grader";
 import { learnerMessage } from "../learner-message";
 import { along, type LessonShape } from "./plan";
@@ -94,9 +85,9 @@ import type { IdeaSession, Notice, Sit, Step } from "./session";
 import { createScreen, type Current, type Read, type Work } from "./screen";
 import { createHead } from "./head";
 import { createAsking, bankOf } from "./asking";
-import { createAnswering } from "./answering";
-import { createHighlighting, type MarginNote } from "./highlighting";
-import { createReporting } from "./reporting";
+import { createAnswering, type StudyAnswer } from "./answering";
+import { createHighlighting, type StudyHighlights } from "./highlighting";
+import { createReporting, type StudyObjections } from "./reporting";
 import { createWalk } from "./walk";
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -126,10 +117,14 @@ const KNOW_IT = {
 export const lessonParked = (lesson: LessonState | null, prepareAhead: boolean | null): boolean =>
   lesson?.phase === "writing" && prepareAhead === false && !lesson.preview && !lesson.status;
 
-/** What came of opening a sitting's question (`Study.sit`). */
+/** What came of opening a sitting's question (`StudySitting.question`). */
 export type Sat =
   { readonly to: "ready" } | { readonly to: "unavailable" } | { readonly to: "failed"; readonly error: string };
 
+/**
+ * The idea session: opening and leaving it, and the presses that move it whatever the step; each part holds the
+ * intents of one thing on the page.
+ */
 export interface Study {
   state(): IdeaSession | null;
   subscribe(listener: () => void): () => void;
@@ -140,26 +135,40 @@ export interface Study {
    * not waited on.
    */
   leave(): Promise<void>;
+  /** After an error: begins the page again. */
+  retry(): Promise<void>;
+  /** On to the next card, the next question, or the end of the lesson. */
+  next(): Promise<void>;
+  /** Back to the idea's head. */
+  toHead(): Promise<void>;
+  readonly sitting: StudySitting;
+  readonly lesson: StudyLesson;
+  readonly practice: StudyPractice;
+  readonly answer: StudyAnswer;
+  readonly look: StudyLook;
+  readonly objections: StudyObjections;
+  readonly highlights: StudyHighlights;
+  readonly outside: StudyOutside;
+}
+
+/** A sitting drives the session through these: its answers carry the sitting's id. */
+export interface StudySitting {
   /**
    * A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. Only
    * "ready" puts a question on screen; "unavailable" has none to give, and "failed" could not load one (`error` says
    * why, for the sitting to show).
    */
-  sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<Sat>;
+  question(space: SpaceId, idea: IdeaId, ask: Sit): Promise<Sat>;
   /** A sitting's lesson: opens the idea for the sitting and starts or goes on from its card. */
-  sitLesson(space: SpaceId, idea: IdeaId, sitting: SittingId): Promise<void>;
+  lesson(space: SpaceId, idea: IdeaId, sitting: SittingId): Promise<void>;
+}
+
+/** The lesson walk: its opening problem, its cards, and reading it again. */
+export interface StudyLesson {
   /** Starts the lesson, or goes on from the card it was left at. */
-  continueLesson(): Promise<void>;
+  continue(): Promise<void>;
   /** The lesson once more, in full, with no questions. */
-  readLesson(): Promise<void>;
-  practice(): Promise<void>;
-  /**
-   * Coming back to the idea: shows the question the learner was left at, the same one and not a new one, with its
-   * unsent draft. Nothing is asked, answered or written. True if it is shown; a question that is gone or was answered
-   * leaves the idea at its head.
-   */
-  resume(question: QuestionId): Promise<boolean>;
-  knowIt(): Promise<void>;
+  read(): Promise<void>;
   /** From the opener on to the first card. */
   startCards(): Promise<void>;
   /** The guess is given: the first card is shown, the guess pinned above it. Nothing if there is no guess. */
@@ -170,79 +179,32 @@ export interface Study {
   /** Skips the problem: the guess is dropped and the first card shown. */
   skipProblem(): Promise<void>;
   /**
-   * The step's current question is answered with a tap; `reason` is the learner's line of why, for a choice that asks
-   * for one (without it, such a choice is not answered).
-   */
-  answerTap(options: readonly OptionId[], guessing: boolean, reason?: string): Promise<void>;
-  /** The step's current fill question is answered: the entries, one per gap. */
-  answerFill(entries: readonly string[], guessing: boolean): Promise<void>;
-  /**
-   * A typed answer is sent: it is answered at once and the model grades it (the learner marks it only if no model can
-   * now).
-   */
-  sendTyped(text: string, guessing: boolean): Promise<void>;
-  /** The typed draft changed. */
-  draft(text: string): void;
-  /** The learner's marks are in (only where no model could grade the answer). */
-  marked(grade: Grade): Promise<void>;
-  /** On to the next card, the next question, or the end of the lesson. */
-  next(): Promise<void>;
-  /** Back to the idea's head. */
-  toHead(): Promise<void>;
-  /**
    * After a run that was not passed, or at the offer after misses in a row: the lesson, opened at the card that teaches
    * the key point missed.
    */
-  lessonAtMissed(): Promise<void>;
-  /** "I did say that" on one key point of an answer: `attempt`, or, without it, the answer on screen. */
-  dispute(point: KeyPointId, attempt?: EventId): Promise<void>;
+  atMissed(): Promise<void>;
+}
+
+/** The walks of questions: free practice, and a run of "I already know this". */
+export interface StudyPractice {
+  start(): Promise<void>;
   /**
-   * "This wasn't taught" or "Report an error": on the question on screen, the card, or the lesson as a whole, with what
-   * the learner said (optional; one line of plain text, kept as data). A question reported as wrong is withdrawn and
-   * replaced; one that was not taught stays and the lesson is written again to teach it; a card or the lesson is
-   * written again. `about` names the question (and the answer to it, if it was answered) a report on a question is
-   * about, which is not always the one on screen (a card draws its answered checks above the one asked); without it, it
-   * is the question on screen. Once the report is written the page is at the head, with the notice it gives back (what
-   * the learner is told); null when nothing was written.
+   * Coming back to the idea: shows the question the learner was left at, the same one and not a new one, with its
+   * unsent draft. Nothing is asked, answered or written. True if it is shown; a question that is gone or was answered
+   * leaves the idea at its head.
    */
-  report(
-    what: "notTaught" | "error",
-    on: "question" | "card" | "lesson",
-    note?: string,
-    about?: { readonly question: QuestionId; readonly attempt?: EventId },
-  ): Promise<Notice | null>;
-  /**
-   * "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page
-   * why there is none. Writes nothing itself.
-   */
-  size(size: "tooBig" | "tooSmall"): Promise<void>;
-  /**
-   * Highlights a passage of the card on screen, with a margin note if the learner wrote one, at `place` (which
-   * appearance of the words; none: the first). Kept with the idea and the lesson it was made on. Says which highlight
-   * holds the words (the one already there, if the same words at the same place are highlighted with nothing beside
-   * them), or null if nothing was kept (no card on screen, no words, or the write failed: the page's error says so).
-   */
-  highlight(card: CardId, quote: string, note?: string, place?: HighlightPlace): Promise<EventId | null>;
-  /** Takes a highlight (or margin note) off. */
-  unhighlight(highlight: EventId): Promise<void>;
-  /**
-   * The note box of a highlight of `space`, whose words the record holds as `saved`: it holds the words a box put away
-   * before could not write, if there are any (they stay the session's, kept by Space and highlight), else `saved`. Its
-   * saves go to `space` whichever idea is on screen by then (a box closing as the learner leaves saves too); longer is
-   * cut, like a margin note made with the highlight.
-   */
-  marginNote(space: SpaceId, highlight: EventId, saved: string): MarginNote;
-  /**
-   * Tries again to write every margin note's words not saved yet (the window is going); resolves when every try is
-   * done.
-   */
-  saveMargins(): Promise<void>;
+  resume(question: QuestionId): Promise<boolean>;
+  knowIt(): Promise<void>;
+}
+
+/** A step of the plan looked at again, over the step the learner is at, which is kept as it was. */
+export interface StudyLook {
   /**
    * A step of the plan is shown again: a card (its words, without its check; how far the lesson was read is not
    * changed) or a question answered (the answer and its feedback, read only), over the step the learner is at, which
    * is kept as it was. Nothing is written. The dot here is `back`; a step that cannot be shown does nothing.
    */
-  visit(key: string): void;
+  at(key: string): void;
   /** Back to the step the learner is at, as it was left. */
   back(): void;
   /** Alt+↑ (-1) or Alt+↓ (1): the step before or after the one on screen that can be shown. */
@@ -252,15 +214,17 @@ export interface Study {
    * for: the answer is written as any other, and never moves a level, the round's tally or the answer given before.
    */
   again(): Promise<void>;
-  /** After an error: begins the page again. */
-  retry(): Promise<void>;
+}
+
+/** What the session is told of changes outside it, so what is on screen is worked out again. */
+export interface StudyOutside {
   /**
    * A minute has passed: material on screen is still on screen (the rule's heartbeat), and the tag of the question
    * being asked is worked out again.
    */
-  beat(): void;
+  minute(): void;
   /** What is read changed (a note opened or closed): the tag of the question being asked is worked out again. */
-  retag(): Promise<void>;
+  readsChanged(): Promise<void>;
   /**
    * The record changed (the bank may have grown): the notice that "I already know this" is waiting for its unseen case
    * says so once it is written. The lesson's end is never drawn again: it only exists once the bank holds what Practice
@@ -393,11 +357,6 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   const study: Study = {
-    ...answering,
-    ...createHighlighting(screen, deps),
-    ...createReporting(screen, asks, head, { ...deps, settle }),
-    draft: asks.draft,
-    retag: asks.retag,
     state: () => screen.session,
     subscribe: screen.subscribe,
 
@@ -405,182 +364,14 @@ export function createStudy(deps: StudyDeps): Study {
       await enter(space, idea, null);
     },
 
-    async sit(space, idea, ask) {
-      const g = await enter(space, idea, ask.sitting);
-      return intent<Sat>(
-        async (c) => {
-          if (c.g !== g) return { to: "unavailable" };
-          // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
-          screen.sitQuestion(c.g, ask);
-          try {
-            await ensureKept(c);
-            return { to: await askNext(c) };
-          } catch (e) {
-            // The sitting shows the failure, with its Try again: the idea session's own page is not the sitting's.
-            return { to: "failed", error: learnerMessage(e) };
-          }
-        },
-        { to: "unavailable" },
-      );
-    },
-
-    async sitLesson(space, idea, sitting) {
-      const g = await enter(space, idea, sitting);
-      const c = current();
-      if (g === null || !c || c.g !== g) return;
-      screen.sitLesson(c.g);
-      await study.continueLesson();
-    },
-
     async leave() {
       close();
     },
 
-    continueLesson: () => starting((c, release) => beginLesson(c.g, release)),
-
-    readLesson: () =>
-      once(async (c) => {
-        const lesson = await lessonOf();
-        if (!live(c.g) || !lesson) return;
-        screen.keepLesson(c.g, lesson);
-        const r = await read();
-        if (!live(c.g)) return;
-        if (r) shownCards(c.g, r);
-        // With the head as the record has it now: the reading offers Practice as the head does, not as the head stood
-        // when the idea opened.
-        setStep(
-          c.g,
-          {
-            kind: "reading",
-            opener: lesson.opener.text,
-            lesson: lesson.id,
-            cards: lesson.cards.map((x) => ({ id: x.card, text: x.text })),
-          },
-          r ? { head: headOf(r) } : {},
-        );
-      }),
-
-    practice: () =>
-      once(async (c) => {
-        c.w.round.begin();
-        publish(c.g, { moreComing: false });
-        await ensureKept(c);
-        // An answer sent and left unmarked (no model could read it) is marked first: the learner's marks are its only
-        // grade.
-        const r = await read();
-        const device = deps.record()?.device;
-        const left = r && device ? unmarkedAsk(r.view, device) : null;
-        if (left && live(c.g)) {
-          c.w.round.put(left.question.id);
-          setStep(c.g, { kind: "practice", ask: left });
-          return;
-        }
-        await askNext(c);
-      }),
-
-    resume: (question) =>
-      intent(async (c) => {
-        const r = await read();
-        if (!live(c.g) || !r) return false;
-        const q = bankOf(r.view).find((b) => b.id === question);
-        if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id)))) return false;
-        await ensureKept(c);
-        c.w.round.put(q.id);
-        const ask = await asking(r.state, c.s.idea, q, false);
-        if (!live(c.g)) return false;
-        setStep(c.g, { kind: "practice", ask });
-        return true;
-      }, false),
-
-    knowIt: () =>
-      intent(async (c) => {
-        const r = await read();
-        if (!live(c.g) || !r) return;
-        const run = knowRun(r.view, deps.rules(), deps.now());
-        // A run with a key point whose every question was answered, or with no unused transfer case, could never be
-        // passed: say so, and, if the bank can still be written, ask for the rest of it rather than ask for nothing; at
-        // its cap nothing can be.
-        if (run.to === "wait") {
-          if (!pointsShort(r.view, deps.now(), deps.rules())) {
-            publish(c.g, { notice: KNOW_IT.answered });
-            return;
-          }
-          publish(c.g, { notice: KNOW_IT.waits });
-          // Asked for, not waited on: if it cannot be asked, the notice stays and the learner asks again later.
-          void Promise.resolve()
-            .then(() => deps.lessons.maintain(c.s.space, c.s.idea, true))
-            .catch(() => undefined);
-          return;
-        }
-        const id = newId("t", deps.random);
-        const ask = await asking(r.state, c.s.idea, run.questions[0], false);
-        if (!live(c.g)) return;
-        screen.startRun(
-          c.g,
-          { id, questions: run.questions },
-          { kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null },
-        );
-      }),
-
-    lessonAtMissed: () =>
-      starting(async (c, release) => {
-        const step = c.s.step;
-        const missed = step.kind === "know" || step.kind === "offer" ? step.missed : null;
-        if (missed === null) return;
-        const lesson = await lessonOf();
-        const r = await read();
-        if (!live(c.g) || !r) return;
-        if (!lesson || lesson.stale) return beginLesson(c.g, release);
-        await walk.teach(c, lesson, missed, r);
-      }),
-
-    submitGuess: () =>
-      intent(async (c) => {
-        if (c.s.step.kind !== "opener" || !c.s.step.whole || c.s.guess.trim() === "") return;
-        // Kept as it was typed (`guess`): sending it is going on to the first card, where it stays pinned.
-        await study.startCards();
-      }),
-
-    async startCards() {
-      // A settling under way has already let go of the reading as written but not yet put the kept lesson on screen:
-      // the press waits for it, so it is not lost between the two.
-      await walk.settled();
-      await intent((c) => go(c.g, lessonReading.start(c.s.idea, atOf(c.s, c.w))));
-    },
-
-    guess(text) {
-      const c = current();
-      if (!c || c.s.step.kind !== "opener") return;
-      const {
-        g,
-        s: { idea, space },
-        w: { lesson },
-      } = c;
-      // A lesson still being written has no file to keep the guess with: it is held until the lesson is kept.
-      if (!lesson && lessonReading.guess(idea, text)) {
-        publish(g, { guess: text });
-        return;
-      }
-      if (!lesson) return;
-      asks.later(() => writeGuess(deps.device, idea, lesson.id, text, space));
-      publish(g, { guess: text });
-    },
-
-    skipProblem: () =>
-      intent(async () => {
-        study.guess("");
-        await study.startCards();
-      }),
-
-    saveTake: (text) =>
-      intent(async (c) => {
-        if (c.s.step.kind === "opener" && !c.s.step.whole) return;
-        if (text.trim() !== "") await requireSpace().outline.set(c.s.idea, { take: text.trim() });
-        // Another idea opened while the take was written: the take is kept, and that idea's page is not moved on.
-        if (!live(c.g)) return;
-        publish(c.g, { take: text.trim() || c.s.take });
-        await study.startCards();
-        settle();
+    retry: () =>
+      intent(async ({ s: { space, idea } }) => {
+        screen.end();
+        await study.open(space, idea);
       }),
 
     async next() {
@@ -633,113 +424,267 @@ export function createStudy(deps: StudyDeps): Study {
       });
     },
 
-    recordChanged: () =>
-      intent(async (c) => {
-        // "I already know this" waited for its unseen case: once it is written, the notice says so.
-        if (c.s.notice?.kind !== "knowItWaits") return;
-        // A read that fails leaves the notice as it is; the next change of the record asks again.
-        const r = await read().catch(() => null);
-        if (
-          live(c.g) &&
-          r &&
-          screen.session?.notice?.kind === "knowItWaits" &&
-          knowRun(r.view, deps.rules(), deps.now()).to === "run"
-        )
-          publish(c.g, { notice: KNOW_IT.ready });
-      }),
-
     toHead: () =>
       intent(async (c) => {
         deps.reads.hide(c.s.idea);
         await toHeadNow(c.g);
       }),
 
-    size: (size) =>
-      intent(async (c) => {
-        // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says
-        // why.
-        const state = await requireSpace().state();
-        const idea = ideaIn(state, c.s.idea);
-        if (!idea) return;
-        const answer = asked(state, idea, size);
-        if ("cannot" in answer) publish(c.g, { notice: { kind: "size", text: answer.cannot } });
-        else if (deps.lessons.lessonState(idea.id)?.phase === "writing")
-          publish(c.g, {
-            notice: {
-              kind: "size",
-              text:
-                `The lesson for “${idea.title}” is being written, and dividing or joining the idea now would lose ` +
-                `it. Try again when it is ready.`,
+    sitting: {
+      async question(space, idea, ask) {
+        const g = await enter(space, idea, ask.sitting);
+        return intent<Sat>(
+          async (c) => {
+            if (c.g !== g) return { to: "unavailable" };
+            // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
+            screen.sitQuestion(c.g, ask);
+            try {
+              await ensureKept(c);
+              return { to: await askNext(c) };
+            } catch (e) {
+              // The sitting shows the failure, with its Try again: the idea session's own page is not the sitting's.
+              return { to: "failed", error: learnerMessage(e) };
+            }
+          },
+          { to: "unavailable" },
+        );
+      },
+
+      async lesson(space, idea, sitting) {
+        const g = await enter(space, idea, sitting);
+        const c = current();
+        if (g === null || !c || c.g !== g) return;
+        screen.sitLesson(c.g);
+        await study.lesson.continue();
+      },
+    },
+
+    lesson: {
+      continue: () => starting((c, release) => beginLesson(c.g, release)),
+
+      read: () =>
+        once(async (c) => {
+          const lesson = await lessonOf();
+          if (!live(c.g) || !lesson) return;
+          screen.keepLesson(c.g, lesson);
+          const r = await read();
+          if (!live(c.g)) return;
+          if (r) shownCards(c.g, r);
+          // With the head as the record has it now: the reading offers Practice as the head does, not as the head stood
+          // when the idea opened.
+          setStep(
+            c.g,
+            {
+              kind: "reading",
+              opener: lesson.opener.text,
+              lesson: lesson.id,
+              cards: lesson.cards.map((x) => ({ id: x.card, text: x.text })),
             },
-          });
-        else if (deps.splits.busy())
-          publish(c.g, {
-            notice: {
-              kind: "size",
-              text: "Another split or join is open or being worked out. Finish or cancel it first, then try again.",
-            },
-          });
-        else {
-          publish(c.g, { notice: null });
-          void deps.splits.propose(c.s.space, answer.offer);
+            r ? { head: headOf(r) } : {},
+          );
+        }),
+
+      async startCards() {
+        // A settling under way has already let go of the reading as written but not yet put the kept lesson on screen:
+        // the press waits for it, so it is not lost between the two.
+        await walk.settled();
+        await intent((c) => go(c.g, lessonReading.start(c.s.idea, atOf(c.s, c.w))));
+      },
+
+      submitGuess: () =>
+        intent(async (c) => {
+          if (c.s.step.kind !== "opener" || !c.s.step.whole || c.s.guess.trim() === "") return;
+          // Kept as it was typed (`guess`): sending it is going on to the first card, where it stays pinned.
+          await study.lesson.startCards();
+        }),
+
+      saveTake: (text) =>
+        intent(async (c) => {
+          if (c.s.step.kind === "opener" && !c.s.step.whole) return;
+          if (text.trim() !== "") await requireSpace().outline.set(c.s.idea, { take: text.trim() });
+          // Another idea opened while the take was written: the take is kept, and that idea's page is not moved on.
+          if (!live(c.g)) return;
+          publish(c.g, { take: text.trim() || c.s.take });
+          await study.lesson.startCards();
+          settle();
+        }),
+
+      guess(text) {
+        const c = current();
+        if (!c || c.s.step.kind !== "opener") return;
+        const {
+          g,
+          s: { idea, space },
+          w: { lesson },
+        } = c;
+        // A lesson still being written has no file to keep the guess with: it is held until the lesson is kept.
+        if (!lesson && lessonReading.guess(idea, text)) {
+          publish(g, { guess: text });
+          return;
         }
-      }),
+        if (!lesson) return;
+        asks.later(() => writeGuess(deps.device, idea, lesson.id, text, space));
+        publish(g, { guess: text });
+      },
 
-    beat() {
-      const k = screen.session?.step.kind;
-      // A wait that keeps what was read on screen (to look back at) is the idea's material too.
-      const reading = screen.session?.step.kind === "writing" && screen.session.step.read.length > 0;
-      if (screen.session && (k === "opener" || k === "card" || k === "reading" || k === "explain" || reading))
-        deps.reads.show(screen.session.idea, screen.session.hint !== null);
-      // The tag of a question on screen counts down, and says so when the window ends.
-      void study.retag();
+      skipProblem: () =>
+        intent(async () => {
+          study.lesson.guess("");
+          await study.lesson.startCards();
+        }),
+
+      atMissed: () =>
+        starting(async (c, release) => {
+          const step = c.s.step;
+          const missed = step.kind === "know" || step.kind === "offer" ? step.missed : null;
+          if (missed === null) return;
+          const lesson = await lessonOf();
+          const r = await read();
+          if (!live(c.g) || !r) return;
+          if (!lesson || lesson.stale) return beginLesson(c.g, release);
+          await walk.teach(c, lesson, missed, r);
+        }),
     },
 
-    visit(key) {
-      const c = current();
-      const dot = c?.s.plan?.groups.flatMap((g) => g.dots).find((d) => d.key === key);
-      if (!c || !dot?.visitable) return;
-      if (dot.state === "here") return study.back();
-      const look = screen.lookAt(key);
-      if (!look) return;
-      screen.lookTurns.moved();
-      emit({ look });
-      // The answer as the record has it now: the model's grade may have come since it was on screen.
-      const attempt = look.kind === "question" ? look.answered.attempt : null;
-      // A look that cannot be refreshed shows the answer as it was kept on screen.
-      if (attempt && look.kind === "question" && look.answered.typed)
-        void answering.redraw(attempt, null).catch(() => undefined);
+    practice: {
+      start: () =>
+        once(async (c) => {
+          c.w.round.begin();
+          publish(c.g, { moreComing: false });
+          await ensureKept(c);
+          // An answer sent and left unmarked (no model could read it) is marked first: the learner's marks are its only
+          // grade.
+          const r = await read();
+          const device = deps.record()?.device;
+          const left = r && device ? unmarkedAsk(r.view, device) : null;
+          if (left && live(c.g)) {
+            c.w.round.put(left.question.id);
+            setStep(c.g, { kind: "practice", ask: left });
+            return;
+          }
+          await askNext(c);
+        }),
+
+      resume: (question) =>
+        intent(async (c) => {
+          const r = await read();
+          if (!live(c.g) || !r) return false;
+          const q = bankOf(r.view).find((b) => b.id === question);
+          if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id)))) return false;
+          await ensureKept(c);
+          c.w.round.put(q.id);
+          const ask = await asking(r.state, c.s.idea, q, false);
+          if (!live(c.g)) return false;
+          setStep(c.g, { kind: "practice", ask });
+          return true;
+        }, false),
+
+      knowIt: () =>
+        intent(async (c) => {
+          const r = await read();
+          if (!live(c.g) || !r) return;
+          const run = knowRun(r.view, deps.rules(), deps.now());
+          // A run with a key point whose every question was answered, or with no unused transfer case, could never
+          // be passed: say so, and, if the bank can still be written, ask for the rest of it rather than ask for
+          // nothing; at its cap nothing can be.
+          if (run.to === "wait") {
+            if (!pointsShort(r.view, deps.now(), deps.rules())) {
+              publish(c.g, { notice: KNOW_IT.answered });
+              return;
+            }
+            publish(c.g, { notice: KNOW_IT.waits });
+            // Asked for, not waited on: if it cannot be asked, the notice stays and the learner asks again later.
+            void Promise.resolve()
+              .then(() => deps.lessons.maintain(c.s.space, c.s.idea, true))
+              .catch(() => undefined);
+            return;
+          }
+          const id = newId("t", deps.random);
+          const ask = await asking(r.state, c.s.idea, run.questions[0], false);
+          if (!live(c.g)) return;
+          screen.startRun(
+            c.g,
+            { id, questions: run.questions },
+            { kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null },
+          );
+        }),
     },
 
-    back() {
-      if (!screen.session?.look) return;
-      emit({ look: null });
-    },
+    answer: answering,
 
-    move(dir) {
-      const plan = screen.session?.plan;
-      const key = plan ? along(plan, dir) : null;
-      if (key) study.visit(key);
-    },
-
-    again: () =>
-      intent(async (c) => {
-        const look = c.s.look;
-        if (look?.kind !== "question") return;
-        const r = await read();
-        if (!r || !live(c.g)) return;
-        const ask = await asking(r.state, c.s.idea, look.answered.question, false, true);
-        const now = screen.session?.look;
-        if (!live(c.g) || now?.kind !== "question" || now.key !== look.key) return;
+    look: {
+      at(key) {
+        const c = current();
+        const dot = c?.s.plan?.groups.flatMap((g) => g.dots).find((d) => d.key === key);
+        if (!c || !dot?.visitable) return;
+        if (dot.state === "here") return study.look.back();
+        const look = screen.lookAt(key);
+        if (!look) return;
         screen.lookTurns.moved();
-        emit({ look: { ...now, again: ask } });
-      }),
+        emit({ look });
+        // The answer as the record has it now: the model's grade may have come since it was on screen.
+        const attempt = look.kind === "question" ? look.answered.attempt : null;
+        // A look that cannot be refreshed shows the answer as it was kept on screen.
+        if (attempt && look.kind === "question" && look.answered.typed)
+          void answering.redraw(attempt, null).catch(() => undefined);
+      },
 
-    retry: () =>
-      intent(async ({ s: { space, idea } }) => {
-        screen.end();
-        await study.open(space, idea);
-      }),
+      back() {
+        if (!screen.session?.look) return;
+        emit({ look: null });
+      },
+
+      move(dir) {
+        const plan = screen.session?.plan;
+        const key = plan ? along(plan, dir) : null;
+        if (key) study.look.at(key);
+      },
+
+      again: () =>
+        intent(async (c) => {
+          const look = c.s.look;
+          if (look?.kind !== "question") return;
+          const r = await read();
+          if (!r || !live(c.g)) return;
+          const ask = await asking(r.state, c.s.idea, look.answered.question, false, true);
+          const now = screen.session?.look;
+          if (!live(c.g) || now?.kind !== "question" || now.key !== look.key) return;
+          screen.lookTurns.moved();
+          emit({ look: { ...now, again: ask } });
+        }),
+    },
+
+    objections: createReporting(screen, asks, head, { ...deps, settle }),
+    highlights: createHighlighting(screen, deps),
+
+    outside: {
+      minute() {
+        const k = screen.session?.step.kind;
+        // A wait that keeps what was read on screen (to look back at) is the idea's material too.
+        const reading = screen.session?.step.kind === "writing" && screen.session.step.read.length > 0;
+        if (screen.session && (k === "opener" || k === "card" || k === "reading" || k === "explain" || reading))
+          deps.reads.show(screen.session.idea, screen.session.hint !== null);
+        // The tag of a question on screen counts down, and says so when the window ends.
+        void study.outside.readsChanged();
+      },
+
+      readsChanged: asks.retag,
+
+      recordChanged: () =>
+        intent(async (c) => {
+          // "I already know this" waited for its unseen case: once it is written, the notice says so.
+          if (c.s.notice?.kind !== "knowItWaits") return;
+          // A read that fails leaves the notice as it is; the next change of the record asks again.
+          const r = await read().catch(() => null);
+          if (
+            live(c.g) &&
+            r &&
+            screen.session?.notice?.kind === "knowItWaits" &&
+            knowRun(r.view, deps.rules(), deps.now()).to === "run"
+          )
+            publish(c.g, { notice: KNOW_IT.ready });
+        }),
+    },
   };
 
   /**

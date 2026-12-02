@@ -1,5 +1,6 @@
 /**
- * "This wasn't taught" and "Report an error", on a question, a card or the lesson as a whole.
+ * What the learner says against what they are taught: "This wasn't taught" and "Report an error", on a question, a
+ * card or the lesson as a whole, and "Too big" or "Too small" on the idea.
  *
  * Hides: what a report is about (a past step looked at, else the step; a question named on screen or still in the bank,
  * with its answer), writing it to the Space it was made in, whatever is open by the time it is written, handing the
@@ -8,15 +9,19 @@
  * What a caller may rely on: one press is one report (a second while the first is written does nothing); a question an
  * earlier report took out is said so, and nothing is written; `report` gives the notice once the report is written and
  * the page is at the head with it (null when nothing was written). A report written is acknowledged even if the head
- * cannot be read again after it: that failure is the page's error.
+ * cannot be read again after it: that failure is the page's error. `size` writes nothing: a split or join is proposed
+ * for the learner to accept, or the page says why there is none.
  */
 import { report as write, type Objection } from "../grading";
+import type { EventId, QuestionId } from "../ids";
+import { asked } from "../learning/size";
 import { cleanNote } from "../record/note";
+import { ideaIn } from "../record/replay";
 import { bankOf, type Asking } from "./asking";
 import type { HeadOf } from "./head";
 import type { Screen, Work } from "./screen";
 import type { Notice } from "./session";
-import type { Study, StudyDeps } from "./study";
+import type { StudyDeps } from "./study";
 
 /** A report on a question an earlier report has already taken out of its bank. */
 const QUESTION_GONE: Notice = {
@@ -58,12 +63,36 @@ const REPORTED = {
   },
 } as const;
 
+/** What the learner says against the question, the card, the lesson or the idea's size (`Study.objections`). */
+export interface StudyObjections {
+  /**
+   * "This wasn't taught" or "Report an error": on the question on screen, the card, or the lesson as a whole, with what
+   * the learner said (optional; one line of plain text, kept as data). A question reported as wrong is withdrawn and
+   * replaced; one that was not taught stays and the lesson is written again to teach it; a card or the lesson is
+   * written again. `about` names the question (and the answer to it, if it was answered) a report on a question is
+   * about, which is not always the one on screen (a card draws its answered checks above the one asked); without it, it
+   * is the question on screen. Once the report is written the page is at the head, with the notice it gives back (what
+   * the learner is told); null when nothing was written.
+   */
+  report(
+    what: "notTaught" | "error",
+    on: "question" | "card" | "lesson",
+    note?: string,
+    about?: { readonly question: QuestionId; readonly attempt?: EventId },
+  ): Promise<Notice | null>;
+  /**
+   * "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page
+   * why there is none. Writes nothing itself.
+   */
+  size(size: "tooBig" | "tooSmall"): Promise<void>;
+}
+
 export function createReporting(
   screen: Screen,
   asks: Pick<Asking, "askOf" | "screenAsks">,
   head: Pick<HeadOf, "toHeadNow">,
-  deps: Pick<StudyDeps, "lessons"> & { settle(): void },
-): Pick<Study, "report"> {
+  deps: Pick<StudyDeps, "lessons" | "splits"> & { settle(): void },
+): StudyObjections {
   const { intent, read, publish, requireSpace, fail } = screen;
   const { askOf, screenAsks } = asks;
   const { toHeadNow } = head;
@@ -132,5 +161,36 @@ export function createReporting(
           reporting.delete(c.w);
         }
       }, null),
+
+    size: (size) =>
+      intent(async (c) => {
+        // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says
+        // why.
+        const state = await requireSpace().state();
+        const idea = ideaIn(state, c.s.idea);
+        if (!idea) return;
+        const answer = asked(state, idea, size);
+        if ("cannot" in answer) publish(c.g, { notice: { kind: "size", text: answer.cannot } });
+        else if (deps.lessons.lessonState(idea.id)?.phase === "writing")
+          publish(c.g, {
+            notice: {
+              kind: "size",
+              text:
+                `The lesson for “${idea.title}” is being written, and dividing or joining the idea now would lose ` +
+                `it. Try again when it is ready.`,
+            },
+          });
+        else if (deps.splits.busy())
+          publish(c.g, {
+            notice: {
+              kind: "size",
+              text: "Another split or join is open or being worked out. Finish or cancel it first, then try again.",
+            },
+          });
+        else {
+          publish(c.g, { notice: null });
+          void deps.splits.propose(c.s.space, answer.offer);
+        }
+      }),
   };
 }

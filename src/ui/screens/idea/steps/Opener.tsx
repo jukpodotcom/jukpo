@@ -59,11 +59,11 @@ export function Opener({
               rows={3}
               autoFocus
               value={guess}
-              onChange={(e) => study.guess(e.target.value)}
+              onChange={(e) => study.lesson.guess(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && guess.trim() && step.whole) {
                   e.preventDefault();
-                  void study.submitGuess();
+                  void study.lesson.submitGuess();
                 }
               }}
             />
@@ -77,15 +77,19 @@ export function Opener({
           </Button>
         ) : step.opener.kind === "problem" ? (
           <>
-            <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>
+            <Button
+              variant="primary"
+              disabled={!guess.trim() || !step.whole}
+              onClick={() => void study.lesson.submitGuess()}
+            >
               {GUESS.send}
             </Button>
-            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>
+            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.lesson.skipProblem()}>
               {GUESS.skip}
             </Button>
           </>
         ) : (
-          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>
+          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.lesson.startCards()}>
             Read the lesson
           </Button>
         )}

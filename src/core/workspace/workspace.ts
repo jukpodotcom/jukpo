@@ -307,7 +307,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     listing,
     device: notesDevice,
     rules: () => rules,
-    readsChanged: () => void study.retag(),
+    readsChanged: () => void study.outside.readsChanged(),
     allNotes: () => pageReads.allNotes(),
   });
   const spaceViews = createSpaceViews(notesDevice);
@@ -360,7 +360,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (changed) {
       const on = spaceIn(from);
       if (on) lessonWork.recordChanged(on);
-      void study.recordChanged();
+      void study.outside.recordChanged();
     }
     if (recovered) navigator.recovered(from);
   }
@@ -418,7 +418,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   // The window asks before it goes: what was typed (notes, and the words beside highlights) is saved first, and a
   // delete still undoable is written.
   port.window.beforeClose(async () => {
-    await Promise.all([notebooks.flush(), study.saveMargins(), archiving.archive.commit()]);
+    await Promise.all([notebooks.flush(), study.highlights.saveMargins(), archiving.archive.commit()]);
     await writes.settled();
   });
 
@@ -431,7 +431,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       return starting;
     },
     async refresh() {
-      study.beat();
+      study.outside.minute();
       tutorReads.beat();
       try {
         await listing.read(false);

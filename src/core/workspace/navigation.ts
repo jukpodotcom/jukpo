@@ -120,7 +120,8 @@ export function createNavigation({ state, record, sidebar, work, study, sittings
     const here = moves;
     await opening;
     if (moves !== here) return;
-    const shown = to.step.kind === "card" ? (await study.continueLesson(), true) : await study.resume(to.step.question);
+    const shown =
+      to.step.kind === "card" ? (await study.lesson.continue(), true) : await study.practice.resume(to.step.question);
     if (!shown && moves === here) visit(on);
   }
 
@@ -194,7 +195,7 @@ export function createNavigation({ state, record, sidebar, work, study, sittings
         visit({ page: "idea", space, idea });
         const here = moves;
         await opening;
-        if (moves === here) await study.practice();
+        if (moves === here) await study.practice.start();
       },
       // The sitting's page opens as soon as the sitting is under way: its first step (a lesson being written, say) is
       // waited for there.

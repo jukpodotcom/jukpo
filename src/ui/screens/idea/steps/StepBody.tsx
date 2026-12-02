@@ -49,7 +49,7 @@ export function StepBody({
   const setTake = (text: string) => setTyped({ space: session.space, idea: session.idea, opener, text });
   const saveTake = (text: string) => {
     setTyped(null);
-    void ws.study.saveTake(text);
+    void ws.study.lesson.saveTake(text);
   };
   // The next idea is offered where a round ends (a practice round with nothing left), as the quiet way on.
   const { next } = session;
