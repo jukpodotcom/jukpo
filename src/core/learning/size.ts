@@ -1,33 +1,13 @@
 /**
- * Size: when a part of a Space is too big or too small, and what a split or a
- * merge would do to the levels before the learner says yes. Pure: a function of
- * a Space's replayed state, the rules, `now` and the offers the learner
- * dismissed. It writes nothing and asks no model.
+ * Size: when a part of a Space is too big or too small, and what a split or merge would do to the levels before the
+ * learner says yes. Pure; it writes nothing and asks no model.
  *
- * Hides:
- * - the thresholds (all in `Rules`): an idea of 5 or more key points, or one
- *   that is Partly on 2 or more key points on each of its last 3 days of answers,
- *   is offered a split; an idea of one key point with 3 confirmed successes, no
- *   miss and typed answers of 3 words or fewer is offered a merge into its
- *   neighbour. An area or a Space is never offered a split for its size: the
- *   learner splits one from its menu (`Proposable` names them for the proposal dialog);
- * - who the neighbour is: an idea it builds on in its area, else the one before
- *   it, else the one after;
- * - that a dismissed offer is remembered by a key and a time, and is offered
- *   again after `offerSnoozeDays`;
- * - what the learner's own "Too big" and "Too small" come to (`asked`): the same proposal an
- *   offer would be (a split of the idea; a merge into the neighbour), or, when none can be made, the
- *   reason in plain words, so the learner is never left with a button that does nothing;
- * - how the levels after a split or merge are worked out: by the one function
- *   that decides a level (`levelsOf`), over the key points the idea would have.
- *   Evidence belongs to key points, so it comes with them, and so does the
- *   answer to "what level".
+ * Hides: the thresholds (in `Rules`), who an idea's neighbour is, how dismissed offers are remembered (a key and a
+ * time, offered again after `offerSnoozeDays`), what the learner's own "Too big" and "Too small" come to (`asked`),
+ * and how levels after a change are worked out: by `levelsOf` over the key points the idea would have.
  *
- * What a caller may rely on: `offers` lists nothing for a Space that is not
- * live or is read-only, nothing for a frozen idea, and never the same offer
- * twice; its order is the Space's own (ideas and areas as they stand, the Space
- * last). A preview's levels are what `learningOf` will say once the change is
- * written (a test holds it to that).
+ * Callers may rely on: `offers` lists nothing for a Space that is not live or is read-only, nothing for a frozen idea,
+ * and never the same offer twice. A preview's levels are what `learningOf` will say once the change is written.
  */
 import { dayOf } from "../record/calendar";
 import { isObject } from "../record/schema";
@@ -41,16 +21,12 @@ export type Offer =
   | { readonly kind: "splitIdea"; readonly idea: IdeaId; readonly why: "points" | "partly" | "asked" }
   | { readonly kind: "mergeIdea"; readonly idea: IdeaId; readonly into: IdeaId };
 
-/**
- * What a plan can be asked for: an offer, or a split the learner asked for from the menu of an area or a Space (never
- * offered).
- */
+/** An offer, or a split of an area or Space asked for from its menu (never offered for size). */
 export type Proposable =
   | Offer
   | { readonly kind: "splitArea"; readonly area: AreaId }
   | { readonly kind: "splitSpace"; readonly space: SpaceId };
 
-/** What a dismissal is remembered by: the same offer has the same key. */
 export function offerKey(o: Offer): string {
   switch (o.kind) {
     case "splitIdea":
@@ -62,7 +38,7 @@ export function offerKey(o: Offer): string {
 
 // ---- dismissed offers (the text of offers.json)
 
-/** Dismissed offers: key to the time it was dismissed. */
+/** Offer key to the time it was dismissed. */
 export type Dismissed = Readonly<Record<string, number>>;
 
 export function parseDismissed(text: string | null): Dismissed {
@@ -81,7 +57,7 @@ export function parseDismissed(text: string | null): Dismissed {
 }
 export const serializeDismissed = (d: Dismissed): string => `${JSON.stringify(d, null, 2)}\n`;
 
-/** `d` with the offer dismissed at `now`; dismissals long past their snooze are dropped, so the file stays small. */
+/** Drops dismissals past their snooze, so the file stays small. */
 export function dismiss(d: Dismissed, o: Offer, now: number, rules: Rules): Dismissed {
   const keep = Object.entries(d).filter(([, at]) => snoozed(at, now, rules));
   return { ...Object.fromEntries(keep), [offerKey(o)]: now };
@@ -96,12 +72,7 @@ const words = (text: string): number =>
     .split(/\s+/)
     .filter((w) => w !== "").length;
 
-/**
- * Partly on `splitPartlyPoints` or more key points on each of the idea's last `splitPartlyDays` days of confirmed cold
- * answers.
- */
 function keepsBeingPartly(idea: IdeaView, rules: Rules, utcOffset: number): boolean {
-  // The last confirmed cold mark of each key point on each day.
   const days = new Map<string, Map<string, string>>();
   for (const k of idea.keyPoints) {
     for (const a of k.evidence) {
@@ -121,10 +92,7 @@ function keepsBeingPartly(idea: IdeaView, rules: Rules, utcOffset: number): bool
   });
 }
 
-/**
- * One key point, enough confirmed successes (cold or practice: being right three times is the signal, whether or not it
- * counted for a level), never missed, and only short typed answers.
- */
+// Practice successes count too: being right repeatedly is the signal, whether or not it counted for a level.
 function oneWordNeverMissed(idea: IdeaView, rules: Rules): boolean {
   if (idea.keyPoints.length !== 1) return false;
   const [only] = idea.keyPoints;
@@ -139,7 +107,6 @@ function oneWordNeverMissed(idea: IdeaView, rules: Rules): boolean {
   return successes >= rules.mergeSuccesses && !missed && short;
 }
 
-/** The idea a small idea would join: one it builds on in its area, else the one before it, else the one after. */
 function neighbour(state: SpaceState, idea: IdeaView): IdeaId | null {
   const area = placeOf(state, idea.id)?.area;
   if (!area || area.ideas.length < 2) return null;
@@ -148,10 +115,7 @@ function neighbour(state: SpaceState, idea: IdeaView): IdeaId | null {
   return (built ?? area.ideas[here - 1] ?? area.ideas[here + 1])?.id ?? null;
 }
 
-/**
- * The offers a Space stands at, minus those dismissed within `offerSnoozeDays`. `utcOffset` (minutes) says where a day
- * ends.
- */
+/** `utcOffset` (minutes) says where a day ends. */
 export function offers(
   state: SpaceState,
   rules: Rules,
@@ -179,12 +143,9 @@ export function offers(
   });
 }
 
-/** "Too big" or "Too small", said by the learner about an idea. */
 type Says = "tooBig" | "tooSmall";
 
-/**
- * What the learner's word comes to: the proposal to show, or why there is none. Never offered unasked, never dismissed.
- */
+/** The proposal to show, or why there is none, so the learner is never left with a button that does nothing. */
 type Asked = { readonly offer: Offer } | { readonly cannot: string };
 
 export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
@@ -228,13 +189,11 @@ export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
 
 const RANK: Record<Level, number> = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 };
 
-/** An idea as it would be with these key points (its own facts kept). */
 const withPoints = (idea: IdeaView, keyPoints: readonly KeyPointView[]): IdeaView => ({
   ...idea,
   keyPoints: [...keyPoints],
 });
 
-/** The level each part of a split would have, in the order of `parts` (each a list of the idea's key points). */
 export function splitLevels(idea: IdeaView, parts: readonly (readonly string[])[], rules: Rules, now: number): Level[] {
   return parts.map(
     (ids) =>
@@ -249,10 +208,7 @@ export function splitLevels(idea: IdeaView, parts: readonly (readonly string[])[
   );
 }
 
-/**
- * A merge of `from` into `into`: the level `into` has now, the level it would have, and whether that is lower (the
- * learner is told before they accept).
- */
+/** Whether the merge lowers `into`'s level, which the learner is told before they accept. */
 export function mergeLevels(
   from: IdeaView,
   into: IdeaView,

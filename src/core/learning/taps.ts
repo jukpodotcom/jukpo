@@ -1,47 +1,20 @@
 /**
- * Taps: checking a tap question's answer against its key, the feedback a wrong
- * answer earns, and the order its options are shown in.
+ * Taps: checking a tap question's answer against its key, the feedback a wrong answer earns, and the order its options
+ * are shown in.
  *
- * Hides: what "right" means for each of the six shapes, so no caller (and no
- * component) compares ids itself. The key is read as the record defines it:
- * - `choose`: exactly one right option; the answer is that one option. A choice
- *   may also ask for a reason (`reason`: the one line a good reason says): the pick is
- *   still checked here, alone; the reason is read by a grader (`readAnswer` lets it
- *   lower the mark, never raise it) and is no business of this module's.
- * - `spot`: the wrong step or steps; the answer is right only when it names
- *   exactly those, in any order (naming too many or too few is wrong). The
- *   misconception text lives on the wrong step (a key option): a wrong spot
- *   shows it for every wrong step, whether the learner picked it or missed
- *   it; a correct step carries none.
- * - `order`: the right order, first to last; the answer is the whole order,
- *   and a partial or wrong order is wrong, never part credit.
- * - `match`: for each left option in the order the question lists them, its
- *   right partner's id; the answer is the right ids in that same left order.
- * - `sort`: a match whose right options are 2 to 4 groups: for each item (left)
- *   the group (right) it belongs to; a group takes any number of items, so the
- *   answer may repeat a group.
- * - `label`: a match whose left options are the numbered blanks of a diagram and
- *   whose right options are a word bank with some words to spare: the answer
- *   names a distinct word for each blank, in the blanks' order.
+ * Hides: what "right" means for each of the six shapes (`choose`, `spot`, `order`, `match`, `sort`, `label`), so no
+ * caller compares ids itself. A choice's `reason` is read by a grader, never here. A `spot` shows the misconception on
+ * every wrong step, picked or missed.
  *
- * What a caller may rely on:
- * - `checkTap` never throws: an answer that is empty, repeats an option or
- *   names one the question lacks is simply wrong.
- * - A tap is graded by code, whole: every key point it tests gets Got it or
- *   Not yet (`tapGrade`). Whether the answer counts is decided elsewhere
- *   (guessing and the rest of the cold rule are not this module's business).
- * - `validateTapQuestion` says whether a question's key fits its shape, for
- *   whoever writes questions to call before keeping one; `checkTap` itself
- *   trusts nothing and needs no valid question.
- * - `layoutTap` shows options in an order that depends only on the bytes the
- *   random port gives, so a seeded port repeats it; an `order` question is
- *   never shown already solved.
- * - The feedback is only what the question carries (an option's `feedback`);
- *   nothing is invented, and a right answer carries none. For `choose` it is
- *   the picked wrong option's text; for `spot`, see above.
- * - `marks` says how each option came out, so a screen can mark the options
- *   themselves (what was picked, what was right, the misconception beside the
- *   option it belongs to) without knowing what "right" means for a shape.
+ * Callers may rely on:
+ * - `checkTap` never throws: an empty answer, a repeated option or an unknown one is simply wrong, with no part credit.
+ * - A tap is graded whole by code (`tapGrade`): Got it or Not yet on every key point it tests. Whether it counts is the
+ *   cold rule's business.
+ * - `validateTapQuestion` says whether a key fits its shape; `checkTap` needs no valid question.
+ * - `layoutTap` orders options only by the bytes the random port gives, so a seeded port repeats it, and an `order`
+ *   question is never shown solved.
+ * - Feedback is only what the question carries; a right answer carries none.
+ * - `marks` says how each option came out, so a screen needs no idea what "right" means for a shape.
  */
 import type { OptionId } from "../ids";
 import type { RandomPort } from "../port";
@@ -50,10 +23,6 @@ import type { AttemptAnswer, Grade, TapQuestion } from "../types";
 
 type Option = TapQuestion["options"][number];
 
-/**
- * The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels): the one
- * list of them.
- */
 const PAIRING_SHAPES = ["match", "sort", "label"] as const;
 type PairingShape = (typeof PAIRING_SHAPES)[number];
 const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape => PAIRING_SHAPES.some((s) => s === shape);
@@ -61,58 +30,42 @@ const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape => PAIRIN
 export interface TapResult {
   readonly right: boolean;
   /**
-   * The misconception text of each wrong option picked (a choice or a spot), in the order picked; empty when right or
-   * when the question has none.
+   * The misconception text of each wrong option picked, in order picked; empty when right or when the question has
+   * none.
    */
   readonly feedback: readonly string[];
-  /** The right answer as text: one line per right option, per step in order, or per pair ("left → right"). */
+  /** The right answer as text, one line per option, step or pair ("left → right"). */
   readonly answer: readonly string[];
-  /** The answer as given: what a screen draws once it is answered. */
   readonly given: readonly OptionId[];
-  /** How each option came out, by its id (a match: its left options only). An option the question lacks has none. */
+  /** By option id (a pairing: its left options only). */
   readonly marks: ReadonlyMap<OptionId, OptionMark>;
 }
 
 /**
- * How one option came out.
- * - `choose` and `spot`: "right" was picked and is the answer (for `spot`, a wrong step rightly spotted), "wrong"
- *   was picked and is not, "missed" is the answer and was not picked, null is neither.
- * - `order`: "right" when the learner put the step in its place, else "wrong"; `placed` is where they put it.
- * - a pairing shape (a left option): "right" when paired with its partner, else "wrong"; `partner` is the right
- * partner.
+ * `choose` and `spot`: "right" was picked and is in the key, "wrong" was picked and is not, "missed" is in the key and
+ * was not picked. `order` and the pairing shapes: "right" or "wrong" by place or partner.
  */
 interface OptionMark {
   readonly verdict: "right" | "wrong" | "missed" | null;
-  /**
-   * The misconception text to show beside this option: only on a wrong answer, and only where the module's rules put
-   * it.
-   */
+  /** Only on a wrong answer. */
   readonly feedback: string | null;
-  /** `order`: the place (1-based) the learner gave the step; null when they did not place it. */
+  /** `order`: the 1-based place the learner gave the step. */
   readonly placed: number | null;
   /** `match`: the left option's right partner. */
   readonly partner: OptionId | null;
 }
 
-/** How many items and groups a sort has: a screenful, and few enough to carry in the head. */
 export const SORT_ITEMS = { min: 3, max: 8 } as const;
 export const SORT_GROUPS = { min: 2, max: 4 } as const;
 
-/** How many blanks a labelled diagram has, and how many words the bank may have over. */
 const LABEL_BLANKS = { min: 2, max: 6 } as const;
 const LABEL_SPARE_WORDS = 3;
 
 const BLANK = /@([1-9])(?![0-9])/g;
-/** The blanks a diagram's source names (`@1`, `@2`, …), each once, in order. */
 export const blanksOf = (diagram: string): number[] =>
   [...new Set([...diagram.matchAll(BLANK)].map((m) => Number(m[1])))].sort((a, b) => a - b);
-/**
- * The blank as the diagram and the lists beside it name it: "Blank 1", "Blank 2", … (plain words we write, at the size
- * of the other labels, where a circled digit is drawn far smaller; no label of the model's is ever trusted to draw
- * one).
- */
+// Plain words we write, because a circled digit draws far smaller than the other labels.
 export const blankMark = (n: number): string => `Blank ${n}`;
-/** The diagram's source with each blank drawn as its number. */
 export const numberedDiagram = (diagram: string): string =>
   diagram.replace(BLANK, (_, n: string) => blankMark(Number(n)));
 
@@ -121,7 +74,7 @@ const distinct = (ids: readonly string[]) => new Set(ids).size === ids.length;
 
 export function checkTap(question: TapQuestion, given: readonly OptionId[]): TapResult {
   const byId = new Map(question.options.map((o) => [o.id, o] as const));
-  // A group of a sort takes many items; every other answer uses each option once.
+  // A sort's group takes many items; every other answer uses each option once.
   const known = given.every((id) => byId.has(id)) && (question.shape === "sort" || distinct(given));
   const key = question.key;
   let right: boolean;
@@ -181,12 +134,10 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
   return { right, feedback, answer, given: [...given], marks };
 }
 
-/** What the attempt records for this answer. */
 export function tapAnswer(given: readonly OptionId[], reason?: string): AttemptAnswer {
   return reason === undefined ? { options: [...given] } : { options: [...given], reason };
 }
 
-/** The code's grade of the tap: whole, on every key point the question tests. */
 export function tapGrade(question: Pick<TapQuestion, "keyPoints">, result: Pick<TapResult, "right">): Grade {
   const mark = result.right ? "gotIt" : "notYet";
   return { by: { kind: "code" }, points: Object.fromEntries(question.keyPoints.map((k) => [k, { mark }])) };
@@ -196,7 +147,7 @@ export type TapLayout =
   | { readonly shape: PairingShape; readonly left: readonly Option[]; readonly right: readonly Option[] }
   | { readonly shape: Exclude<TapQuestion["shape"], PairingShape>; readonly options: readonly Option[] };
 
-/** A whole number in [0, n), uniform, from the port's bytes (rejection sampling on 16 bits). */
+/** Uniform in [0, n), by rejection sampling on the port's bytes. */
 export function below(n: number, random: RandomPort): number {
   const limit = 65536 - (65536 % n);
   for (;;) {
@@ -218,9 +169,8 @@ function shuffled<T>(items: readonly T[], random: RandomPort): T[] {
 }
 
 /**
- * The options in the order to show them: shuffled once per showing; a pairing shape keeps the left as written (the
- * answer is given in that order) and shuffles its right column, except a sort, whose groups keep their order (they are
- * headings).
+ * A pairing keeps its left as written (the answer is given in that order) and shuffles its right, except a sort, whose
+ * groups are headings.
  */
 export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout {
   if (isPairing(question.shape)) {
@@ -230,7 +180,7 @@ export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout 
   }
   const options = question.options;
   let shown = shuffled(options, random);
-  // An order must not arrive solved. Rotating is deterministic and cannot loop.
+  // Rotating, unlike reshuffling, cannot loop.
   if (
     question.shape === "order" &&
     options.length > 1 &&
@@ -244,10 +194,8 @@ export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout 
 }
 
 /**
- * The answer as the components hold it while it is being made: one slot per
- * thing to give. An order is a full list from the start (the order as shown);
- * a pairing shape has a slot per left option, empty (null) until paired; a choice or a
- * spot starts with no slots and fills as options are chosen.
+ * The answer while it is being made: an order starts full, a pairing has a null slot per left option, a choice or spot
+ * starts empty.
  */
 export type DraftAnswer = readonly (OptionId | null)[];
 
@@ -257,21 +205,13 @@ export function startingAnswer(layout: TapLayout): DraftAnswer {
   return [];
 }
 
-/** The draft as an answer to check, or null while it is not one yet (nothing chosen, or a pair still missing). */
+/** Null while it is not an answer yet (nothing chosen, or a pair missing). */
 export function answerOf(draft: DraftAnswer): OptionId[] | null {
   const given = draft.filter((x): x is OptionId => x !== null);
   return given.length > 0 && given.length === draft.length ? given : null;
 }
 
-/**
- * Why a tap question cannot be asked, as a sentence, or null when its key fits its shape:
- * - at least two options, with distinct ids;
- * - `choose`: exactly one key, an option;
- * - `spot`: one or more keys (the wrong steps), distinct options;
- * - `order`: the key is every option once (a full permutation);
- * - `match`: every option has a side, the sides are equal and at least two each, and the key
- *   names one right option per left option, each used once; no other shape has sides.
- */
+/** Why a tap question cannot be asked, as a sentence, or null when its key fits its shape. */
 export function validateTapQuestion(question: TapQuestion): string | null {
   const { options, key, shape } = question;
   const ids = options.map((o) => o.id);
@@ -314,7 +254,7 @@ export function validateTapQuestion(question: TapQuestion): string | null {
       if (key.length !== blanks.length || !key.every((k) => words.some((w) => w.id === k)))
         return "A label question's key names one word for each blank.";
       const diagram = question.diagram ?? "";
-      // The diagram is drawn inside a fence of ours: it may not close it.
+      // The diagram is drawn inside a fence of ours, so it may not close it.
       if (/```|~~~/.test(diagram)) return "A diagram has no code fence in it.";
       const problem = diagramProblem(diagram);
       if (problem) return problem;
