@@ -532,7 +532,7 @@ export function createStudy(deps: StudyDeps): Study {
         const attempt = look.kind === "question" ? look.answered.attempt : null;
         // A look that cannot be refreshed shows the answer as it was.
         if (attempt && look.kind === "question" && look.answered.typed)
-          void answering.redraw(attempt, null).catch(() => undefined);
+          void answering.redraw(attempt).catch(() => undefined);
       },
 
       back() {
@@ -662,7 +662,7 @@ export function createStudy(deps: StudyDeps): Study {
     void (async () => {
       if (c.s.step.kind === "know" && c.s.step.result === "reading") return finishRun(c.g);
       for (const ask of [stepAsk(), lookAsk()])
-        if (ask?.attempt && ask.stage === "answered" && ask.typed) await answering.redraw(ask.attempt, null);
+        if (ask?.attempt && ask.stage === "answered" && ask.typed) await answering.redraw(ask.attempt);
     })().catch(() => undefined);
   });
 
