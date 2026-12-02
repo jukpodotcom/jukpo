@@ -1400,8 +1400,6 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "97-window-bar", theme);
       await win.getByRole("button", { name: "Close" }).hover();
       await snap(win, "97-window-bar-close-hover", theme);
-      await win.getByRole("button", { name: "Maximise" }).click();
-      await expect(win.getByRole("button", { name: "Restore" })).toBeVisible();
       await win.getByRole("button", { name: "Settings", exact: true }).click();
       await settings(win, "Appearance");
       await rest(win);

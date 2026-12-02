@@ -54,11 +54,16 @@ for (const [scheme, theme] of THEMES) {
       await expect(card(win)).toContainText("Card 2 begins.", { timeout: 60_000 });
       await expect(status(win)).toContainText("Lesson complete", { timeout: 60_000 });
       await snap(win, "04-lesson-complete-questions-getting-ready", theme);
+      await win.getByRole("button", { name: "On to the quick checks" }).click();
+      await win.getByText("Right answer 1", { exact: true }).click();
+      await win.getByRole("button", { name: "Next check" }).click();
+      await win.getByText("Right answer 2", { exact: true }).click();
       await win.getByRole("button", { name: "Next card" }).click();
-      await win.getByRole("button", { name: "Done reading" }).click();
+      await win.getByText("Right answer 3", { exact: true }).click();
+      await win.getByRole("button", { name: "Explain it" }).click();
       await expect(win.getByTestId("questions-waiting")).toBeVisible();
       await snap(win, "05-past-the-last-card-questions-getting-ready", theme);
-      await expect(card(win)).toHaveAttribute("data-state", "owed", { timeout: 120_000 });
+      await expect(win.getByTestId("explain")).toBeVisible({ timeout: 120_000 });
       await snap(win, "06-questions-ready", theme);
     } finally {
       await close();

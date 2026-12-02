@@ -60,9 +60,8 @@ for (const [scheme, theme] of THEMES) {
       const win = await start(app, scheme);
       await win.getByRole("button", { name: "Taps harness" }).click();
       const shape = (s: string) => win.getByTestId(`tap-${s}`);
-      await shape("choose").getByText("Doubling the partitions").click();
       await snap(win, "01-tap-choose-asking", theme);
-      await shape("choose").getByRole("button", { name: "Submit answer" }).click();
+      await shape("choose").getByText("Doubling the partitions").click();
       await expect(shape("choose").getByRole("button", { name: "Submit answer" })).toHaveCount(0);
       await snap(win, "02-tap-choose-wrong", theme);
       await shape("spot").getByText("Hash the key onto the ring.").click();
@@ -233,7 +232,6 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Practice" }).first().click();
       await win.getByText(/^Right \d$/).click();
       await snap(win, "20-practice-asking", theme);
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByTestId("thats-today")).toBeVisible();
       await snap(win, "21-practice-right", theme);
       await win.getByRole("button", { name: "Next question" }).click();
@@ -339,9 +337,8 @@ for (const [scheme, theme] of THEMES) {
     try {
       const win = await start(app, scheme);
       await win.locator('aside [data-space="Hashing"]').click();
-      await win.getByTestId("start-sitting").click();
-      await win.getByRole("button", { name: "Ask me" }).click();
-      await expect(win.getByTestId("practice-tag")).toBeVisible();
+      await win.getByTestId("start-review").click();
+      await expect(win.getByTestId("sitting-question")).toBeVisible();
       await snap(win, "50-sitting-practice-asking", theme);
       await win.getByText(/^Right \d$/).click();
       await expect(win.getByRole("button", { name: "Next", exact: true })).toBeVisible();
