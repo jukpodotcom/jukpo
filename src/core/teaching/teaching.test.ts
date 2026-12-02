@@ -20,7 +20,7 @@ import {
 } from "./bank";
 import { readCheck } from "./check";
 import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./lesson";
-import { appearsIn } from "./shared";
+import { appearsIn } from "./loose-match";
 import {
   CONTEXTS,
   bankReply,

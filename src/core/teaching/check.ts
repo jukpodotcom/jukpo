@@ -14,7 +14,7 @@ import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
 import { LESSON_TASK } from "./lesson";
-import { ReplyError, labels, labelled } from "./shared";
+import { ReplyError, labels, labelled } from "./labels";
 
 export const CHECK_TASK = "idea.check";
 declare module "../models/tasks" {

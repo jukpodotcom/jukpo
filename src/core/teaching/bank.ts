@@ -25,24 +25,10 @@ import { kindOf } from "../learning/kinds";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import type { Refusal } from "../models/model-error";
-import {
-  FILL_FORM,
-  FRAMES,
-  LABEL_FORM,
-  ReplyError,
-  SORT_FORM,
-  TAP_FORMS,
-  appearsIn,
-  frameFits,
-  labelled,
-  labels,
-  readFill,
-  readTap,
-  sameWords,
-  taughtSentence,
-  wordKey,
-  type PointInfo,
-} from "./shared";
+import { FRAMES, frameFits } from "./framings";
+import { ReplyError, labelled, labels, type PointInfo } from "./labels";
+import { appearsIn, sameWords, wordKey } from "./loose-match";
+import { FILL_FORM, LABEL_FORM, SORT_FORM, TAP_FORMS, readFill, readTap, taughtSentence } from "./tap-reading";
 
 export const BANK_TASK = "idea.bank";
 export const REFILL_TASK = "bank.refill";
