@@ -1193,9 +1193,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(log).not.toBeNull();
     // Both windows asked the model, but only the first to reach the record wrote.
     expect(await w.record.space(id).teaching.overview()).toBe(WORDS);
-    const again = await w.record
-      .space(id)
-      .teaching.setOverview("other", { provider: "claude-code", model: "x" }, { ifMissing: true });
+    const again = await w.record.space(id).teaching.setOverviewIfNone("other", { provider: "claude-code", model: "x" });
     expect(again).toBeNull();
   });
 
