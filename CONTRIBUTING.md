@@ -500,7 +500,7 @@ questions, whose number is known. Back at the head the walk is over. A dot is do
 - **One decision, in the core:** `study/plan.ts` says which steps there are, which is here, and which can be shown again
   (a done step whose words or answer are still to hand, and a card already written ahead, even of a lesson still being
   written); the session carries it as `plan` with every change. A sitting keeps what it has done as its own `plan`
-  (`sittings.ts`), and the rail draws it one level up: each of its steps a dot, the one under way with its idea's steps.
+  (`sitting-screen.ts`), and the rail draws it one level up: each of its steps a dot, the one under way with its idea's steps.
 - **Looking back** (`study.visit(key)`) puts a past step on screen as `look`, over the step the learner is at, which
   stays as it was underneath (a typed answer half-written, a question being marked); "Back to where you were"
   (`study.back()`) returns to it. A card read again changes nothing: how far the lesson was read is the step's.
