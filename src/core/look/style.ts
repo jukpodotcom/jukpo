@@ -33,7 +33,10 @@ export interface IconEntry {
 
 const labelOf = (id: string) => id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** The icons offered first when nothing is searched: the ones a learner's subjects most often want (study, science, language, music, making, places), before the rest of Lucide. */
+/**
+ * The icons offered first when nothing is searched: the ones a learner's subjects most often want (study, science,
+ * language, music, making, places), before the rest of Lucide.
+ */
 const FEATURED: readonly string[] = [
   "layers",
   "book-open",
@@ -190,10 +193,15 @@ export function whenIconsLoaded(): Promise<void> {
 }
 export const iconsLoaded = (): boolean => loaded !== null;
 
-/** Every Lucide icon: the featured ones first, in their order, then the rest alphabetically. Empty until `whenIconsLoaded()` has resolved. */
+/**
+ * Every Lucide icon: the featured ones first, in their order, then the rest alphabetically. Empty until
+ * `whenIconsLoaded()` has resolved.
+ */
 export const icons = (): readonly IconEntry[] => loaded?.all ?? [];
 
-/** What the record holds for "this Space has no icon": the learner took it off (a Space never given one holds nothing). */
+/**
+ * What the record holds for "this Space has no icon": the learner took it off (a Space never given one holds nothing).
+ */
 export const NO_ICON = "none";
 
 /** Names an earlier catalogue used that Lucide has since renamed. */
@@ -204,7 +212,10 @@ const RENAMED: Readonly<Record<string, string>> = {
   train: "train-front",
 };
 
-/** The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have); before the catalogue is loaded, any name of a catalogue name's shape. */
+/**
+ * The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have);
+ * before the catalogue is loaded, any name of a catalogue name's shape.
+ */
 export function iconOf(stored: string | null | undefined): string | null {
   if (!stored) return null;
   const name = RENAMED[stored] ?? stored;
@@ -223,10 +234,15 @@ export function newSpaceColour(used: readonly (string | null)[], random: RandomP
   for (const c of used) if (c !== null) count.set(hueOf(c), (count.get(hueOf(c)) ?? 0) + 1);
   const least = Math.min(...count.values());
   const tied = HUES.filter((h) => count.get(h) === least);
-  return colourOfHue(tied[below(tied.length, random)]!);
+  const chosen = tied[below(tied.length, random)];
+  if (chosen === undefined) throw new Error("No hue to choose from");
+  return colourOfHue(chosen);
 }
 
-/** A model's choice of hue: a whole number of degrees on a step of the ring (0 to 350, by 10), as a number or a numeral; anything else is no choice (null). */
+/**
+ * A model's choice of hue: a whole number of degrees on a step of the ring (0 to 350, by 10), as a number or a numeral;
+ * anything else is no choice (null).
+ */
 export function chosenHue(proposed: unknown): number | null {
   const n = typeof proposed === "string" && /^\d{1,3}$/.test(proposed.trim()) ? Number(proposed) : proposed;
   return typeof n === "number" && Number.isInteger(n) && HUES.includes(n) ? n : null;
@@ -318,7 +334,10 @@ const STOP = new Set([
   "using",
 ]);
 
-/** Picks the icons that might suit some words; only `iconShortlist()` makes one, so it never picks from a catalogue not yet loaded. */
+/**
+ * Picks the icons that might suit some words; only `iconShortlist()` makes one, so it never picks from a catalogue not
+ * yet loaded.
+ */
 export type IconShortlist = (text: string, limit?: number) => readonly string[];
 
 /**
@@ -361,7 +380,10 @@ export async function iconShortlist(): Promise<IconShortlist> {
   };
 }
 
-/** A model's choice of icon, kept only if it is one of the candidates it was offered (and in the catalogue); otherwise null. */
+/**
+ * A model's choice of icon, kept only if it is one of the candidates it was offered (and in the catalogue); otherwise
+ * null.
+ */
 export function chosenIcon(proposed: unknown, candidates: readonly string[]): string | null {
   if (typeof proposed !== "string") return null;
   const name = proposed.trim().toLowerCase();

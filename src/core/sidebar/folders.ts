@@ -48,26 +48,23 @@ export const serializeFolders = (
   of: state.of,
 });
 
+/** A stored folder id: any non-empty string, as stored (the sidebar file's ids need not carry the `f_` prefix). */
+const isStoredFolderId = (x: unknown): x is FolderId => typeof x === "string" && x !== "";
+
 /** The state as stored: anything unreadable is no folders; a malformed entry is dropped. */
 export function parseFolders(raw: unknown): Folders {
   if (!isObject(raw)) return noFolders();
   const seen = new Set<string>();
   const folders: Folder[] = [];
-  for (const f of Array.isArray(raw["folders"]) ? (raw["folders"] as unknown[]) : []) {
-    if (
-      !isObject(f) ||
-      typeof f["id"] !== "string" ||
-      f["id"] === "" ||
-      seen.has(f["id"]) ||
-      typeof f["title"] !== "string"
-    )
-      continue;
+  const stored: unknown = raw["folders"];
+  for (const f of Array.isArray(stored) ? stored : []) {
+    if (!isObject(f) || !isStoredFolderId(f["id"]) || seen.has(f["id"]) || typeof f["title"] !== "string") continue;
     seen.add(f["id"]);
-    folders.push({ id: f["id"] as FolderId, title: f["title"], open: f["open"] !== false });
+    folders.push({ id: f["id"], title: f["title"], open: f["open"] !== false });
   }
   const of: Record<string, FolderId> = {};
   for (const [space, folder] of Object.entries(isObject(raw["of"]) ? raw["of"] : {})) {
-    if (typeof folder === "string" && seen.has(folder)) of[space] = folder as FolderId;
+    if (isStoredFolderId(folder) && seen.has(folder)) of[space] = folder;
   }
   return { folders, of };
 }
@@ -111,7 +108,10 @@ export function moveTo(state: Folders, space: string, folder: FolderId | null): 
   return { ...state, of: to ? { ...rest, [space]: to } : rest };
 }
 
-/** A new, empty, open folder after the others, titled `named`, or "New folder", "New folder 2" and so on: the lowest number no folder has. */
+/**
+ * A new, empty, open folder after the others, titled `named`, or "New folder", "New folder 2" and so on: the lowest
+ * number no folder has.
+ */
 export function addFolder(state: Folders, id: FolderId, named?: string): Folders {
   const titles = new Set(state.folders.map((f) => f.title));
   let title = named ?? NEW_FOLDER;
@@ -132,15 +132,18 @@ export function setOpen(state: Folders, id: FolderId, open: boolean): Folders {
   return { ...state, folders: state.folders.map((f) => (f.id === id ? { ...f, open } : f)) };
 }
 
-/** `state` with the folder of `space` open, so its row is drawn: a Space opened from search must be visible in the sidebar. */
+/**
+ * `state` with the folder of `space` open, so its row is drawn: a Space opened from search must be visible in the
+ * sidebar.
+ */
 export function reveal(state: Folders, space: string): Folders {
   const folder = folderOf(state, space);
   return folder ? setOpen(state, folder.id, true) : state;
 }
 
 /**
- * `state` without the folder entries of Spaces erased from the record (Delete forever, here or on another device): unlike a Space
- * merely gone, one erased never comes back, so its entry is forgotten rather than ignored.
+ * `state` without the folder entries of Spaces erased from the record (Delete forever, here or on another device):
+ * unlike a Space merely gone, one erased never comes back, so its entry is forgotten rather than ignored.
  */
 export function forgetSpaces(state: Folders, gone: ReadonlySet<string>): Folders {
   if (!Object.keys(state.of).some((s) => gone.has(s))) return state;
@@ -156,7 +159,10 @@ export function deleteFolder(state: Folders, id: FolderId): Folders {
   };
 }
 
-/** What a Space was dropped on: a folder row, a Space row, or anything else (the heading, Home, "Move out of folder", empty room). */
+/**
+ * What a Space was dropped on: a folder row, a Space row, or anything else (the heading, Home, "Move out of folder",
+ * empty room).
+ */
 export type DropTarget =
   { readonly kind: "folder"; readonly id: FolderId } | { readonly kind: "space"; readonly id: string } | null;
 
@@ -209,10 +215,17 @@ export function pickerRows(state: Folders, space: string, query: string): Picker
 /** Whether a picker row can be picked: all but the Space's own folder. */
 export const choosable = (row: PickerRow): boolean => !(row.kind === "folder" && row.current);
 
-/** The row Up (-1) or Down (1) from `at`, passing over rows that cannot be chosen and staying put at the ends; `at` may be -1 for none. -1 if no row can be chosen. */
+/**
+ * The row Up (-1) or Down (1) from `at`, passing over rows that cannot be chosen and staying put at the ends; `at` may
+ * be -1 for none. -1 if no row can be chosen.
+ */
 export function stepRow(rows: readonly PickerRow[], at: number, delta: 1 | -1): number {
-  for (let i = at + delta; i >= 0 && i < rows.length; i += delta) if (choosable(rows[i]!)) return i;
-  if (at >= 0 && at < rows.length && choosable(rows[at]!)) return at;
+  for (let i = at + delta; i >= 0 && i < rows.length; i += delta) {
+    const row = rows[i];
+    if (row && choosable(row)) return i;
+  }
+  const here = rows[at];
+  if (here && choosable(here)) return at;
   return rows.findIndex(choosable);
 }
 

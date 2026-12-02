@@ -13,8 +13,9 @@ import type { HistoryShow } from "../record/timeline";
 import type { AreaView } from "../record/replay";
 
 /**
- * History: one Space's (`space`), or every Space's (null), at one picked day or every day (`day` null), showing every line,
- * the answers or the changes. The filter is the route's, so an idea opened from a row comes back to History as it was.
+ * History: one Space's (`space`), or every Space's (null), at one picked day or every day (`day` null), showing every
+ * line, the answers or the changes. The filter is the route's, so an idea opened from a row comes back to History as it
+ * was.
  */
 export interface HistoryRoute {
   readonly page: "history";
@@ -23,11 +24,17 @@ export interface HistoryRoute {
   readonly show: HistoryShow;
 }
 
-/** `area` names the area to unfold, Unsorted (`UNSORTED`) included: the one a Space shows for ideas that have none (AreaView's id). */
+/**
+ * `area` names the area to unfold, Unsorted (`UNSORTED`) included: the one a Space shows for ideas that have none
+ * (AreaView's id).
+ */
 export type Route =
   | { readonly page: "home" }
   | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaView["id"]; readonly idea?: IdeaId }
-  /** One idea, to study freely: see study.ts. `back` is History as it was left, when the idea was opened from one of its rows. */
+  /**
+   * One idea, to study freely: see study.ts. `back` is History as it was left, when the idea was opened from one of its
+   * rows.
+   */
   | { readonly page: "idea"; readonly space: SpaceId; readonly idea: IdeaId; readonly back?: HistoryRoute }
   | HistoryRoute
   /** A sitting in one Space: see sittings.ts. */
@@ -36,8 +43,8 @@ export type Route =
   /** The Archive: the archived Spaces, each to unarchive or delete forever. */
   | { readonly page: "archive" }
   /**
-   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: `SPACE_NOTEBOOK` or an idea's id).
-   * Not a page in a Space: being here leaves no place in one, and asks no Space's lesson work.
+   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: `SPACE_NOTEBOOK` or
+   * an idea's id). Not a page in a Space: being here leaves no place in one, and asks no Space's lesson work.
    */
   | NotesRoute;
 
@@ -60,7 +67,10 @@ export const historyRoute = (space: SpaceId | null, day: string | null = null): 
   show: "all",
 });
 
-/** Where the window goes from `route` when the Spaces for which `gone` says true are gone: Home if its Space is one; null if it may stay. */
+/**
+ * Where the window goes from `route` when the Spaces for which `gone` says true are gone: Home if its Space is one;
+ * null if it may stay.
+ */
 export function recovered(route: Route, gone: (space: SpaceId) => boolean): Route | null {
   if (route.page === "notes") return route.open && gone(route.open.space) ? { page: "notes" } : null;
   const space = spaceIn(route);

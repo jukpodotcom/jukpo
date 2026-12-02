@@ -21,7 +21,10 @@ interface UpdateLine {
   readonly checkDisabled: string | null;
   /** The version a restart would install, when there is one. */
   readonly restartTo: string | null;
-  /** True while the status will change by itself (a look or a download is under way), so the page should look again soon. */
+  /**
+   * True while the status will change by itself (a look or a download is under way), so the page should look again
+   * soon.
+   */
   readonly moving: boolean;
 }
 

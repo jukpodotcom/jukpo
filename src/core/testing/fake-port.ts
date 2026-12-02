@@ -14,8 +14,8 @@
  * start, before it has any effect, and release it when it chooses: two things
  * at once, made to meet in a known order. Time and randomness are the test's: `time.now` is set by hand, and
  * `seed` makes the random bytes repeatable (different seeds give different ids).
- * Files are as a disk's are, so a test cannot pass on a fake that behaves better: a size is UTF-8 bytes, and a modified time is
- * the clock's at the write and moves for nothing else (two writes with the clock still share one).
+ * Files are as a disk's are, so a test cannot pass on a fake that behaves better: a size is UTF-8 bytes, and a modified
+ * time is the clock's at the write and moves for nothing else (two writes with the clock still share one).
  */
 import { byteLength, hashText } from "../record/sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";

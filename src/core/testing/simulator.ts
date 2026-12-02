@@ -12,7 +12,7 @@
  */
 import { FakeDeviceFiles, FakeRecordFiles, fakePort, type FakePort } from "./fake-port";
 import { parseLine, type Parsed } from "../record/events";
-import type { SpaceId } from "../ids";
+import { isId, type SpaceId } from "../ids";
 import { openRecord, type LearningRecord } from "../record/record";
 
 const START = Date.UTC(2026, 10, 22, 9);
@@ -104,8 +104,9 @@ export class Simulation {
     const out = new Map<SpaceId, Parsed[]>();
     for (const d of this.devices) {
       for (const path of d.record.paths()) {
-        const space = /^spaces\/(s_[0-9a-z]{12})\/log\//.exec(path)?.[1] as SpaceId | undefined;
-        if (!space) continue;
+        const found = /^spaces\/(s_[0-9a-z]{12})\/log\//.exec(path)?.[1];
+        if (!isId("s", found)) continue;
+        const space = found;
         const list = out.get(space) ?? [];
         for (const line of (d.record.text(path) ?? "").split("\n")) {
           if (line.trim() === "") continue;

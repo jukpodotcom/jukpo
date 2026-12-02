@@ -1,8 +1,9 @@
 /**
- * The request and the reply's reader must agree: for each task whose reply is read by code, a reply built from what the task's
- * contract asks for (its shape) is accepted by the reader, and a reply that breaks one limit the contract states is refused, or
- * trimmed, as the reader documents. Each limit names the words of the contract that state it, so a change to the contract's
- * number fails here until the reader and this table are looked at together. No model is called: the replies are written by hand.
+ * The request and the reply's reader must agree: for each task whose reply is read by code, a reply built from what the
+ * task's contract asks for (its shape) is accepted by the reader, and a reply that breaks one limit the contract states
+ * is refused, or trimmed, as the reader documents. Each limit names the words of the contract that state it, so a
+ * change to the contract's number fails here until the reader and this table are looked at together. No model is
+ * called: the replies are written by hand.
  */
 import { describe, expect, it } from "vitest";
 import { iconShortlist } from "./look/style";
@@ -39,7 +40,10 @@ const icons = await iconShortlist();
 const json = JSON.stringify;
 const words = (n: number, word = "word") => Array.from({ length: n }, () => word).join(" ");
 
-/** What a reader does with a reply that breaks a limit: refuses it (a sentence), or gives this (a function that checks it). */
+/**
+ * What a reader does with a reply that breaks a limit: refuses it (a sentence), or gives this (a function that checks
+ * it).
+ */
 type Becomes = "refused" | ((got: never) => void);
 interface Limit {
   /** The words of the contract that state the limit. */
@@ -522,10 +526,10 @@ const ROWS: readonly Row[] = [
       },
       {
         says: "Never give each sentence its own paragraph",
-        reply: lessonWith(
-          (r) =>
-            (r.cards[0]!.text = `### Key point 1\n\n${["One.", "Two.", "Three.", "Four.", sentenceOf(1)].join("\n\n")}`),
-        ),
+        reply: lessonWith((r) => {
+          const sentences = ["One.", "Two.", "Three.", "Four.", sentenceOf(1)];
+          r.cards[0]!.text = `### Key point 1\n\n${sentences.join("\n\n")}`;
+        }),
         becomes: "refused",
       },
       {
@@ -869,22 +873,25 @@ describe("area.redraft: at most two for each refused idea", () => {
 });
 
 describe("area.redraft: each replacement names the refused idea it replaces", () => {
-  it("is stated, and finishIdeas puts each where the idea it names stood, using none that names no refused idea", () => {
-    expect(TASKS.info("area.redraft").prompt.contract).toContain(
-      '"replaces": the title of the refused idea it replaces',
-    );
-    const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
-    const screened = screenIdeas(ideas(big("First"), idea("Kept"), big("Last")));
-    const replacements = screenReplacements(
-      ideas(idea("Last part", { replaces: "Last" }), idea("Nameless"), idea("First part", { replaces: "first" })),
-    );
-    const got = finishIdeas(screened as never, replacements as never);
-    expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual([
-      "First part",
-      "Kept",
-      "Last part",
-    ]);
-  });
+  it(
+    "is stated, and finishIdeas puts each where the idea it names stood, using none that names no refused " + "idea",
+    () => {
+      expect(TASKS.info("area.redraft").prompt.contract).toContain(
+        '"replaces": the title of the refused idea it replaces',
+      );
+      const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
+      const screened = screenIdeas(ideas(big("First"), idea("Kept"), big("Last")));
+      const replacements = screenReplacements(
+        ideas(idea("Last part", { replaces: "Last" }), idea("Nameless"), idea("First part", { replaces: "first" })),
+      );
+      const got = finishIdeas(screened as never, replacements as never);
+      expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual([
+        "First part",
+        "Kept",
+        "Last part",
+      ]);
+    },
+  );
 });
 
 describe("a task's contract and the reader of its reply", () => {

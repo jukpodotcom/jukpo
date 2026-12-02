@@ -66,7 +66,10 @@ type Landing =
   | { readonly kind: "go"; readonly route: Route; readonly step: Step | null }
   | { readonly kind: "sitting"; readonly space: SpaceId; readonly intent: Intent };
 
-/** Where a place in `space` lands, given whether the Space still has an idea. An idea that is gone (removed, split, merged) is the Space's page. */
+/**
+ * Where a place in `space` lands, given whether the Space still has an idea. An idea that is gone (removed, split,
+ * merged) is the Space's page.
+ */
 export function landing(space: SpaceId, place: Place, has: (idea: IdeaId) => boolean): Landing {
   if (place.kind === "sitting") return { kind: "sitting", space, intent: place.intent };
   if (!has(place.idea)) return { kind: "go", route: { page: "space", space }, step: null };

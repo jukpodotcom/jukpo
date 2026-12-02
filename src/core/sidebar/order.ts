@@ -33,6 +33,15 @@ export function validSort(id: unknown): SortId {
   return SORTS.find((sort) => sort.id === id)?.id ?? DEFAULT_SORT;
 }
 
+const SORT_PARTS = {
+  "name-asc": ["name", "asc"],
+  "name-desc": ["name", "desc"],
+  "modified-desc": ["modified", "desc"],
+  "modified-asc": ["modified", "asc"],
+  "created-desc": ["created", "desc"],
+  "created-asc": ["created", "asc"],
+} as const satisfies Record<SortId, readonly ["name" | "modified" | "created", "asc" | "desc"]>;
+
 /** What a sort needs to know of a Space. */
 interface Sortable {
   readonly title: string;
@@ -52,7 +61,9 @@ export function compareNames(a: string, b: string): number {
   const x = plain(a).match(/\d+|\D+/g) ?? [];
   const y = plain(b).match(/\d+|\D+/g) ?? [];
   for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const [p, q] = [x[i]!, y[i]!];
+    const p = x[i];
+    const q = y[i];
+    if (p === undefined || q === undefined) break;
     if (/^\d/.test(p) && /^\d/.test(q)) {
       const [m, n] = [p.replace(/^0+(?=\d)/, ""), q.replace(/^0+(?=\d)/, "")];
       const order = m.length - n.length || compare(m, n);
@@ -67,7 +78,7 @@ export function compareNames(a: string, b: string): number {
 
 /** `items` in the order `sort` names. */
 export function orderSpaces<T extends Sortable>(items: readonly T[], sort: SortId): T[] {
-  const [by, way] = validSort(sort).split("-") as ["name" | "modified" | "created", "asc" | "desc"];
+  const [by, way] = SORT_PARTS[validSort(sort)];
   const sign = way === "desc" ? -1 : 1;
   const created = (s: Sortable) => s.created ?? 0;
   const key = by === "modified" ? (s: Sortable) => s.lastActivity ?? created(s) : by === "created" ? created : null;

@@ -1,12 +1,11 @@
 /**
  * A tutor's reply on screen is the idea's material on screen: it counts as read until it goes, like the lesson's cards.
  *
- * Owns: which reply this device counts as on screen (notes/reads, `tutorKey`). Hides: when a reply is on screen. A reply asked
- * for finishes and is kept when the learner leaves its idea's page (they find it there when they come back), so it is on
- * screen only while that page is, and only while its session offers the tutor (`IdeaSession.tutor`, what the page draws it by:
- * Explain it, for one, hides it).
- * A caller may rely on: the tutor's and the study's changes are watched here; `check` is for a route change, `beat` keeps a
- * reply on screen counted as read now.
+ * Owns: which reply this device counts as on screen (notes/reads, `tutorKey`). Hides: when a reply is on screen. A
+ * reply asked for finishes and is kept when the learner leaves its idea's page (they find it there when they come
+ * back), so it is on screen only while that page is, and only while its session offers the tutor (`IdeaSession.tutor`,
+ * what the page draws it by: Explain it, for one, hides it). A caller may rely on: the tutor's and the study's changes
+ * are watched here; `check` is for a route change, `beat` keeps a reply on screen counted as read now.
  */
 import type { IdeaId } from "../ids";
 import type { NotesDevice } from "../notes/notes-device";

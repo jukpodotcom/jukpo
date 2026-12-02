@@ -24,7 +24,10 @@ export interface Core {
   homeSummary(): Promise<HomeSummary>;
   /** Opens the learning record, making it (and this device's id) if the folder is new. */
   openRecord(): Promise<LearningRecord>;
-  /** Language models: replies, the learner's settings for them, the work they do, and the diagnostics page's view (models/models.ts). */
+  /**
+   * Language models: replies, the learner's settings for them, the work they do, and the diagnostics page's view
+   * (models/models.ts).
+   */
   readonly models: Models;
 }
 
