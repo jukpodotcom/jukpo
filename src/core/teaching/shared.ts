@@ -1,7 +1,7 @@
 /**
- * What the lesson, the bank and the check share: how a model's labels become
- * ids, how a sentence is found loosely in a lesson, and how a tap question is
- * read (its six shapes) into the form the record stores, how a fill question is read, and which framings suit which kind of question.
+ * What the lesson, the bank and the check share: how a model's labels become ids, how a sentence is found loosely in a
+ * lesson, and how a tap question is read (its six shapes) into the form the record stores, how a fill question is read,
+ * and which framings suit which kind of question.
  *
  * Hides: the label scheme (key points are P1, P2, …; a key point's wrong
  * answers P1.W1, P1.W2, …; cards C1, C2, …), the loose match (case, spacing,
@@ -28,7 +28,10 @@ import { Refusal } from "../models/model-error";
 /** A line of a question as the learner will see it: one line, in a form the renderer can show. */
 const shown = (value: unknown, max: number): string => repairMarkdown(line(value, max));
 
-/** A reply that cannot be used: the whole reply is refused, with a sentence for the learner and, when its caller recovers from it, a reason. */
+/**
+ * A reply that cannot be used: the whole reply is refused, with a sentence for the learner and, when its caller
+ * recovers from it, a reason.
+ */
 export class ReplyError extends Error {
   constructor(
     message: string,
@@ -48,15 +51,21 @@ export interface PointInfo {
   readonly id: KeyPointId;
   readonly label: string;
   readonly text: string;
-  /** Its wrong answers in order: `P1.W1` is the first. Their text and why are what a wrong option's feedback is made from. */
+  /**
+   * Its wrong answers in order: `P1.W1` is the first. Their text and why are what a wrong option's feedback is made
+   * from.
+   */
   readonly wrongs: readonly { readonly text: string; readonly why: string }[];
 }
 
+/** A key point's label and text, with the `source` it was made from, so a caller never looks it up by position. */
+export type Labelled<Source> = PointInfo & { readonly source: Source };
+
 /** The key points of an idea, labelled in order (P1, P2, …). */
-export function labelled(
-  points: readonly { id: KeyPointId; text: string; wrongs?: readonly { text: string; why: string }[] }[],
-): PointInfo[] {
-  return points.map((p, i) => ({ id: p.id, label: `P${i + 1}`, text: p.text, wrongs: p.wrongs ?? [] }));
+export function labelled<
+  Source extends { id: KeyPointId; text: string; wrongs?: readonly { text: string; why: string }[] },
+>(points: readonly Source[]): Labelled<Source>[] {
+  return points.map((p, i) => ({ id: p.id, label: `P${i + 1}`, text: p.text, wrongs: p.wrongs ?? [], source: p }));
 }
 
 /** The point a label names (case and spacing ignored), or a refusal of the whole reply. */
@@ -65,7 +74,8 @@ function label(value: unknown, points: readonly PointInfo[]): PointInfo {
   const found = points.find((p) => p.label === text);
   if (!found)
     throw new ReplyError(
-      `The model named a key point (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that the idea does not have.`,
+      `The model named a key point (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that \
+the idea does not have.`,
     );
   return found;
 }
@@ -90,7 +100,8 @@ function wrongOf(value: unknown, among: readonly PointInfo[]): { ref: WrongRef; 
   const wrong = point?.wrongs[index];
   if (!point || !wrong)
     throw new ReplyError(
-      `The model named a wrong answer (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that is not one of the key point's.`,
+      `The model named a wrong answer (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that \
+is not one of the key point's.`,
     );
   return { ref: { keyPoint: point.id, index }, text: wrong.text, why: wrong.why };
 }
@@ -103,13 +114,17 @@ const wordsOf = (text: string): string[] =>
     .replace(/[`*_~#>]/g, " ")
     .match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** A share of a sentence's words that must be found near each other for the sentence to be "in" the lesson when it is not there word for word. */
+/**
+ * A share of a sentence's words that must be found near each other for the sentence to be "in" the lesson when it is
+ * not there word for word.
+ */
 const LOOSE = 0.8;
 const LOOSE_MIN_WORDS = 4;
 
 /**
- * Whether `quoted` is in `text`: the same words in the same order ignoring case, spacing, punctuation and Markdown, or (for a
- * sentence of four words or more) at least four in five of its distinct words in one stretch of the text about its length.
+ * Whether `quoted` is in `text`: the same words in the same order ignoring case, spacing, punctuation and Markdown, or
+ * (for a sentence of four words or more) at least four in five of its distinct words in one stretch of the text about
+ * its length.
  */
 export function appearsIn(quoted: string, text: string): boolean {
   const need = wordsOf(quoted);
@@ -152,20 +167,44 @@ interface TapParts {
 
 /** How a model is to write a tap question: said once, shown in both the lesson's and the bank's prompts. */
 export const TAP_FORMS = `A tap question has a "shape". Each shape is written like this:
-- "choose": "options" has 3 or 4 items; exactly one is {"text": "...", "right": true}; every other is {"text": "...", "wrong": "P1.W2"}, naming a wrong answer of the key point (P1.W2 is the second wrong answer written under P1) that the option expresses. Make each wrong option a believable form of that mistake, never a joke and never one that gives the answer away.
+- "choose": "options" has 3 or 4 items; exactly one is {"text": "...", "right": true}; every other is {"text": "...", \
+"wrong": "P1.W2"}, naming a wrong answer of the key point (P1.W2 is the second wrong answer written under P1) that the \
+option expresses. Make each wrong option a believable form of that mistake, never a joke and never one that gives the \
+answer away.
 - "order": "items" lists 3 to 5 steps in their RIGHT order (the app scrambles them).
 - "match": "pairs" lists 3 to 5 {"left": "...", "right": "..."} that belong together (the app scrambles the right side).
-- "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": "P1.W2"} for the wrong one or ones (naming the wrong answer of the key point that the step expresses, or true if none fits) and {"text": "..."} for the rest. At least one is wrong and at least one is right.
-A question's "prompt" may use any of what the app can show; an option, item or pair is one short line and takes only inline \`code\`, **bold**, *italic* and $maths$ (no diagram, table or code fence).`;
+- "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": "P1.W2"} for the wrong one or ones \
+(naming the wrong answer of the key point that the step expresses, or true if none fits) and {"text": "..."} for the \
+rest. At least one is wrong and at least one is right.
+A question's "prompt" may use any of what the app can show; an option, item or pair is one short line and takes only \
+inline \`code\`, **bold**, *italic* and $maths$ (no diagram, table or code fence).`;
 
 /** The three more ways of asking that the app checks by itself, said once for the lesson's checks and the bank. */
-export const SORT_FORM = `- sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.`;
-export const FILL_FORM = `- fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).`;
-export const LABEL_FORM = `- label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], "extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), "extra" up to 3 more words that fit nowhere.`;
+export const SORT_FORM = `- sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", \
+"group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 \
+items, each group with at least one item; the items are things a learner can place by what the idea says, never by the \
+item's wording.`;
+export const FILL_FORM = `- fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers \
+by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A \
+cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": \
+["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a \
+fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, \
+"tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a \
+quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said \
+in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: \
+a typed question whose prompt has a blank in it).`;
+export const LABEL_FORM = `- label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], \
+"extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, \
+stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> \
+B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), \
+"extra" up to 3 more words that fit nowhere.`;
 
 export const FRAMES = ["predict", "teach", "cue"] as const;
 
-/** Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
+/**
+ * Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and
+ * cueing a recall are typed.
+ */
 export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
   if (question.form === "fill") return frame === "predict";
   if (question.form === "tap")
@@ -174,8 +213,8 @@ export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQues
 }
 
 /**
- * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key points
- * whose wrong answers a "choose" option may name (the question's own).
+ * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key
+ * points whose wrong answers a "choose" option may name (the question's own).
  */
 export function readTap(
   raw: Record<string, unknown>,
@@ -189,11 +228,17 @@ export function readTap(
   const { reason, ...plain } = read;
   const tap: TapParts = allow === "bank" && reason !== undefined ? read : plain;
   // The one rule for "does the key fit the shape" is the taps module's; options get stand-in ids only to be asked.
+  const standIn = (i: number): OptionId => `o_${String(i).padStart(12, "0")}`;
   const problem = validateTapQuestion({
     ...tap,
-    options: tap.options.map((o, i) => ({ ...o, id: `o_${String(i).padStart(12, "0")}` as OptionId })),
-    key: tap.key.map((i) => `o_${String(i).padStart(12, "0")}` as OptionId),
-  } as unknown as TapQuestion);
+    id: "q_000000000000",
+    keyPoints: [],
+    type: "recall",
+    taughtBy: { sentence: "" },
+    form: "tap",
+    options: tap.options.map((o, i) => ({ ...o, id: standIn(i) })),
+    key: tap.key.map(standIn),
+  });
   return problem === null ? tap : problem;
 }
 
@@ -250,7 +295,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
     // The right column is shifted by one, so no right option sits level with its partner.
     const n = pairs.length;
     const left = pairs.map((p) => ({ text: p.left, side: "left" as const }));
-    const right = pairs.map((_, j) => ({ text: pairs[(j + 1) % n]!.right, side: "right" as const }));
+    const right = pairs.map((_, j) => ({ text: pairs[(j + 1) % n]?.right ?? "", side: "right" as const }));
     return { shape, prompt, options: [...left, ...right], key: pairs.map((_, i) => n + ((i - 1 + n) % n)) };
   }
   if (shape === "spot") {
@@ -267,7 +312,8 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
     if (key.length === 0) return "spot needs at least one wrong step";
     // A wrong step may name the misconception it expresses; its why is the feedback, as for a wrong "choose" option.
     const options = texts.map((text, i) => {
-      const named = typeof items[i]!["wrong"] === "string" ? wrongOf(items[i]!["wrong"], among) : null;
+      const wrong = items[i]?.["wrong"];
+      const named = typeof wrong === "string" ? wrongOf(wrong, among) : null;
       return named ? { text, wrong: named.ref, feedback: named.why } : { text };
     });
     return { shape, prompt, options, key };
@@ -315,8 +361,9 @@ function readSort(raw: Record<string, unknown>, prompt: string): TapParts | stri
 }
 
 /**
- * A labelled diagram: "diagram" with `@1`, `@2`, … where the blanks are, "words" the words that go in them in that order,
- * and "extra" (up to 3) words that fit none. The core's validation (a drawable diagram that shows every blank) is `readTap`'s.
+ * A labelled diagram: "diagram" with `@1`, `@2`, … where the blanks are, "words" the words that go in them in that
+ * order, and "extra" (up to 3) words that fit none. The core's validation (a drawable diagram that shows every blank)
+ * is `readTap`'s.
  */
 function readLabel(raw: Record<string, unknown>, prompt: string): TapParts | string {
   const diagram = typeof raw["diagram"] === "string" ? raw["diagram"].replace(/\r\n?/g, "\n").trim() : "";
@@ -352,9 +399,9 @@ export const taughtSentence = (raw: Record<string, unknown>): string => sentence
 // ---- fill questions ------------------------------------------------------------------------------------------
 
 /**
- * A fill question's prompt and gaps from `raw`, or why it is not one. A text gap is {"accepted": ["...", ...]}; a number gap is
- * {"number": 4, "tolerance": 1, "unit": "km"} or a range {"min": 3, "max": 5, "unit": "km"}. The rules of what can be asked are
- * the fill module's; this only reads what the model wrote into them.
+ * A fill question's prompt and gaps from `raw`, or why it is not one. A text gap is {"accepted": ["...", ...]}; a
+ * number gap is {"number": 4, "tolerance": 1, "unit": "km"} or a range {"min": 3, "max": 5, "unit": "km"}. The rules of
+ * what can be asked are the fill module's; this only reads what the model wrote into them.
  */
 export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: FillGap[] } | string {
   const prompt = repairMarkdown(sentence(raw["prompt"], 500));

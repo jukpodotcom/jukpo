@@ -356,16 +356,20 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     expect(r.questions.map((q) => q.type)).toEqual(["recall", "apply"]);
     expect(r.dropped.misplaced).toBe(2);
   });
-  it("lets a fair version of each question the learner met before the lesson through, besides the practice asked for, by the label it replaces", () => {
-    const text = (over = {}) =>
-      JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2, over), question(1, 3)] });
-    const one = { points: bankInput().points.slice(0, 1) };
-    expect(first(text(), 2, one).questions).toHaveLength(2);
-    expect(first(text({ replaces: "M1" }), 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
-    expect(bankRequest(bankInput({ missed: ["Which keys move?"] })).messages[0]!.content).toContain(
-      '- M1: "Which keys move?"',
-    );
-  });
+  it(
+    "lets a fair version of each question the learner met before the lesson through, besides the practice asked " +
+      "for, by the label it replaces",
+    () => {
+      const text = (over = {}) =>
+        JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2, over), question(1, 3)] });
+      const one = { points: bankInput().points.slice(0, 1) };
+      expect(first(text(), 2, one).questions).toHaveLength(2);
+      expect(first(text({ replaces: "M1" }), 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
+      expect(bankRequest(bankInput({ missed: ["Which keys move?"] })).messages[0]!.content).toContain(
+        '- M1: "Which keys move?"',
+      );
+    },
+  );
   it("lets each missed question through once in all, not once on every key point", () => {
     const text = JSON.stringify({
       questions: [1, 2].flatMap((n) => [question(n, 0), question(n, 1), question(n, 2, { replaces: "M1" })]),
@@ -374,22 +378,26 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     expect(r.questions).toHaveLength(5);
     expect(r.dropped.misplaced).toBe(1);
   });
-  it("refuses a reply with no fair version of a question the learner met before the lesson, however many others it writes", () => {
-    const one = (missed: string[]) =>
-      bankInput({
-        points: bankInput()
-          .points.slice(0, 1)
-          .map((p) => ({ ...p, practice: 2 })),
-        missed,
-      });
-    const unlabelled = JSON.stringify({ questions: [0, 1, 2, 3].map((i) => question(1, i)) });
-    expect(refused(readBank(unlabelled, one(["Which keys move?"])))).toMatch(/fair version/);
-    // One of two: the other report would be answered by nothing.
-    const half = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2, { replaces: "M2" })] });
-    expect(refused(readBank(half, one(["Which keys move?", "Why?"])))).toMatch(/fair version/);
-    // A label that names no question asked about.
-    expect(refused(readBank(half, one(["Which keys move?"])))).toMatch(/M2/);
-  });
+  it(
+    "refuses a reply with no fair version of a question the learner met before the lesson, however many others it " +
+      "writes",
+    () => {
+      const one = (missed: string[]) =>
+        bankInput({
+          points: bankInput()
+            .points.slice(0, 1)
+            .map((p) => ({ ...p, practice: 2 })),
+          missed,
+        });
+      const unlabelled = JSON.stringify({ questions: [0, 1, 2, 3].map((i) => question(1, i)) });
+      expect(refused(readBank(unlabelled, one(["Which keys move?"])))).toMatch(/fair version/);
+      // One of two: the other report would be answered by nothing.
+      const half = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2, { replaces: "M2" })] });
+      expect(refused(readBank(half, one(["Which keys move?", "Why?"])))).toMatch(/fair version/);
+      // A label that names no question asked about.
+      expect(refused(readBank(half, one(["Which keys move?"])))).toMatch(/M2/);
+    },
+  );
   it("does not let a question it dropped keep another with the same prompt out", () => {
     const text = JSON.stringify({
       questions: [transfer(1, { prompt: "Same words." }), question(1, 1, { prompt: "Same words." })],
@@ -477,197 +485,223 @@ describe("a bank reply", () => {
     expect(r.questions).toHaveLength(2);
   });
 
-  it("reads every tap shape: order is scrambled with the right order as the key, match is shifted, spot names the wrong steps", () => {
-    const taps = [
-      { ...question(1, 0), shape: "order", options: undefined, items: ["first", "second", "third"], prompt: "Order." },
-      {
-        ...question(1, 2),
-        shape: "match",
-        options: undefined,
-        pairs: [
-          { left: "a", right: "1" },
-          { left: "b", right: "2" },
-          { left: "c", right: "3" },
-        ],
-        prompt: "Match.",
-      },
-      {
-        ...question(1, 4),
-        shape: "spot",
-        options: undefined,
-        items: [{ text: "ok" }, { text: "bad", wrong: "P1.W2" }, { text: "fine" }],
-        prompt: "Spot.",
-      },
-    ];
-    const r = bank(JSON.stringify({ questions: taps }), bankInput({ points: bankInput().points.slice(0, 1) }));
-    const [order, match, spot] = r.questions as unknown as {
-      options: { text: string; side?: string }[];
-      key: number[];
-    }[];
-    // The options are never in the right order; following the key gives it.
-    expect(order!.options.map((o) => o.text)).toEqual(["third", "second", "first"]);
-    expect(order!.key.map((i) => order!.options[i]!.text)).toEqual(["first", "second", "third"]);
-    expect(match!.options.map((o) => [o.side, o.text])).toEqual([
-      ["left", "a"],
-      ["left", "b"],
-      ["left", "c"],
-      ["right", "2"],
-      ["right", "3"],
-      ["right", "1"],
-    ]);
-    expect(match!.key.map((i) => match!.options[i]!.text)).toEqual(["1", "2", "3"]);
-    expect(spot!.key).toEqual([1]);
-    expect(spot!.options[1]).toMatchObject({ wrong: { keyPoint: K[0], index: 1 }, feedback: "y2" });
-  });
+  it(
+    "reads every tap shape: order is scrambled with the right order as the key, match is shifted, spot names the " +
+      "wrong steps",
+    () => {
+      const taps = [
+        {
+          ...question(1, 0),
+          shape: "order",
+          options: undefined,
+          items: ["first", "second", "third"],
+          prompt: "Order.",
+        },
+        {
+          ...question(1, 2),
+          shape: "match",
+          options: undefined,
+          pairs: [
+            { left: "a", right: "1" },
+            { left: "b", right: "2" },
+            { left: "c", right: "3" },
+          ],
+          prompt: "Match.",
+        },
+        {
+          ...question(1, 4),
+          shape: "spot",
+          options: undefined,
+          items: [{ text: "ok" }, { text: "bad", wrong: "P1.W2" }, { text: "fine" }],
+          prompt: "Spot.",
+        },
+      ];
+      const r = bank(JSON.stringify({ questions: taps }), bankInput({ points: bankInput().points.slice(0, 1) }));
+      const [order, match, spot] = r.questions as unknown as {
+        options: { text: string; side?: string }[];
+        key: number[];
+      }[];
+      // The options are never in the right order; following the key gives it.
+      expect(order!.options.map((o) => o.text)).toEqual(["third", "second", "first"]);
+      expect(order!.key.map((i) => order!.options[i]!.text)).toEqual(["first", "second", "third"]);
+      expect(match!.options.map((o) => [o.side, o.text])).toEqual([
+        ["left", "a"],
+        ["left", "b"],
+        ["left", "c"],
+        ["right", "2"],
+        ["right", "3"],
+        ["right", "1"],
+      ]);
+      expect(match!.key.map((i) => match!.options[i]!.text)).toEqual(["1", "2", "3"]);
+      expect(spot!.key).toEqual([1]);
+      expect(spot!.options[1]).toMatchObject({ wrong: { keyPoint: K[0], index: 1 }, feedback: "y2" });
+    },
+  );
 
-  it("reads a sort: the items are spread over the groups and the key names each item's group; a lesson's check may be one", () => {
-    const sort = {
-      ...question(1, 0),
-      shape: "sort",
-      options: undefined,
-      prompt: "Sort.",
-      groups: ["Fast", "Slow"],
-      items: [
-        { text: "a", group: "Fast" },
-        { text: "b", group: "Fast" },
-        { text: "c", group: "Slow" },
-        { text: "d", group: "Slow" },
-      ],
-    };
-    const r = bank(JSON.stringify({ questions: [sort] }), bankInput({ points: bankInput().points.slice(0, 1) }));
-    const q = r.questions[0] as unknown as { shape: string; options: { text: string; side?: string }[]; key: number[] };
-    expect(q.shape).toBe("sort");
-    expect(q.options.filter((o) => o.side === "left").map((o) => o.text)).toEqual(["a", "c", "b", "d"]);
-    expect(q.key.map((i) => q.options[i]!.text)).toEqual(["Fast", "Slow", "Fast", "Slow"]);
-    const bad = (over: Record<string, unknown>) =>
-      bank(
-        JSON.stringify({ questions: [{ ...sort, ...over }, question(1, 3)] }),
-        bankInput({ points: bankInput().points.slice(0, 1) }),
-      ).dropped.shape;
-    expect(bad({ groups: ["Fast"] })).toBe(1);
-    expect(
-      bad({
+  it(
+    "reads a sort: the items are spread over the groups and the key names each item's group; a lesson's check may " +
+      "be one",
+    () => {
+      const sort = {
+        ...question(1, 0),
+        shape: "sort",
+        options: undefined,
+        prompt: "Sort.",
+        groups: ["Fast", "Slow"],
         items: [
           { text: "a", group: "Fast" },
           { text: "b", group: "Fast" },
-          { text: "c", group: "Fast" },
-        ],
-      }),
-    ).toBe(1);
-    expect(
-      bad({
-        items: [
-          { text: "a", group: "Fast" },
-          { text: "b", group: "Medium" },
           { text: "c", group: "Slow" },
+          { text: "d", group: "Slow" },
         ],
-      }),
-    ).toBe(1);
-    expect(
-      bad({
-        items: [
-          { text: "a", group: "Fast" },
-          { text: "a", group: "Slow" },
-          { text: "c", group: "Slow" },
-        ],
-      }),
-    ).toBe(1);
-    const lesson = JSON.parse(lessonReply());
-    lesson.cards[0].check = { ...lesson.cards[0].check, ...sort, options: undefined };
-    const read = readLesson(JSON.stringify(lesson), lessonInput());
-    expect(read).not.toBeInstanceOf(Refusal);
-    expect((read as unknown as { checks: unknown[] }).checks[0]).toMatchObject({
-      form: "tap",
-      shape: "sort",
-      card: 0,
-      keyPoints: [K[0]],
-    });
-  });
+      };
+      const r = bank(JSON.stringify({ questions: [sort] }), bankInput({ points: bankInput().points.slice(0, 1) }));
+      const q = r.questions[0] as unknown as {
+        shape: string;
+        options: { text: string; side?: string }[];
+        key: number[];
+      };
+      expect(q.shape).toBe("sort");
+      expect(q.options.filter((o) => o.side === "left").map((o) => o.text)).toEqual(["a", "c", "b", "d"]);
+      expect(q.key.map((i) => q.options[i]!.text)).toEqual(["Fast", "Slow", "Fast", "Slow"]);
+      const bad = (over: Record<string, unknown>) =>
+        bank(
+          JSON.stringify({ questions: [{ ...sort, ...over }, question(1, 3)] }),
+          bankInput({ points: bankInput().points.slice(0, 1) }),
+        ).dropped.shape;
+      expect(bad({ groups: ["Fast"] })).toBe(1);
+      expect(
+        bad({
+          items: [
+            { text: "a", group: "Fast" },
+            { text: "b", group: "Fast" },
+            { text: "c", group: "Fast" },
+          ],
+        }),
+      ).toBe(1);
+      expect(
+        bad({
+          items: [
+            { text: "a", group: "Fast" },
+            { text: "b", group: "Medium" },
+            { text: "c", group: "Slow" },
+          ],
+        }),
+      ).toBe(1);
+      expect(
+        bad({
+          items: [
+            { text: "a", group: "Fast" },
+            { text: "a", group: "Slow" },
+            { text: "c", group: "Slow" },
+          ],
+        }),
+      ).toBe(1);
+      const lesson = JSON.parse(lessonReply());
+      lesson.cards[0].check = { ...lesson.cards[0].check, ...sort, options: undefined };
+      const read = readLesson(JSON.stringify(lesson), lessonInput());
+      expect(read).not.toBeInstanceOf(Refusal);
+      expect((read as unknown as { checks: unknown[] }).checks[0]).toMatchObject({
+        form: "tap",
+        shape: "sort",
+        card: 0,
+        keyPoints: [K[0]],
+      });
+    },
+  );
 
-  it("reads a labelled diagram: the blanks are the words in order, with spare words in the bank; it must be drawable and show every blank", () => {
-    const label = {
-      ...question(1, 0),
-      shape: "label",
-      options: undefined,
-      prompt: "Label it.",
-      diagram: 'flowchart LR\n  A["@1"] --> B["@2"]',
-      words: ["client", "server"],
-      extra: ["proxy"],
-    };
-    const one = bankInput({ points: bankInput().points.slice(0, 1) });
-    const r = bank(JSON.stringify({ questions: [label] }), one);
-    const q = r.questions[0] as unknown as {
-      shape: string;
-      diagram: string;
-      options: { text: string; side?: string }[];
-      key: number[];
-    };
-    expect(q).toMatchObject({ shape: "label", diagram: label.diagram });
-    expect(q.options.map((o) => [o.side, o.text])).toEqual([
-      ["left", "1"],
-      ["left", "2"],
-      ["right", "client"],
-      ["right", "server"],
-      ["right", "proxy"],
-    ]);
-    expect(q.key.map((i) => q.options[i]!.text)).toEqual(["client", "server"]);
-    const dropped = (over: Record<string, unknown>) =>
-      bank(JSON.stringify({ questions: [{ ...label, ...over }, question(1, 3)] }), one).dropped.shape;
-    expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["x"]' })).toBe(1);
-    expect(dropped({ diagram: 'pie\n "a": 1' })).toBe(1);
-    expect(dropped({ words: ["client", "client"] })).toBe(1);
-    expect(dropped({ extra: ["server"] })).toBe(1);
-    expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["@2"]\n```' })).toBe(1);
-  });
+  it(
+    "reads a labelled diagram: the blanks are the words in order, with spare words in the bank; it must be " +
+      "drawable and show every blank",
+    () => {
+      const label = {
+        ...question(1, 0),
+        shape: "label",
+        options: undefined,
+        prompt: "Label it.",
+        diagram: 'flowchart LR\n  A["@1"] --> B["@2"]',
+        words: ["client", "server"],
+        extra: ["proxy"],
+      };
+      const one = bankInput({ points: bankInput().points.slice(0, 1) });
+      const r = bank(JSON.stringify({ questions: [label] }), one);
+      const q = r.questions[0] as unknown as {
+        shape: string;
+        diagram: string;
+        options: { text: string; side?: string }[];
+        key: number[];
+      };
+      expect(q).toMatchObject({ shape: "label", diagram: label.diagram });
+      expect(q.options.map((o) => [o.side, o.text])).toEqual([
+        ["left", "1"],
+        ["left", "2"],
+        ["right", "client"],
+        ["right", "server"],
+        ["right", "proxy"],
+      ]);
+      expect(q.key.map((i) => q.options[i]!.text)).toEqual(["client", "server"]);
+      const dropped = (over: Record<string, unknown>) =>
+        bank(JSON.stringify({ questions: [{ ...label, ...over }, question(1, 3)] }), one).dropped.shape;
+      expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["x"]' })).toBe(1);
+      expect(dropped({ diagram: 'pie\n "a": 1' })).toBe(1);
+      expect(dropped({ words: ["client", "client"] })).toBe(1);
+      expect(dropped({ extra: ["server"] })).toBe(1);
+      expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["@2"]\n```' })).toBe(1);
+    },
+  );
 
-  it("reads a fill question: a cloze with accepted answers, a number with a tolerance or a range; a transfer case or a whole-idea question may not be one", () => {
-    const fill = (over: Record<string, unknown>) => ({
-      ...question(1, 0),
-      form: "fill",
-      shape: undefined,
-      options: undefined,
-      prompt: "The [[1]] node owns it.",
-      gaps: [{ accepted: ["next", "following"] }],
-      ...over,
-    });
-    const one = bankInput({ points: bankInput().points.slice(0, 1) });
-    const r = bank(
-      JSON.stringify({
-        questions: [
-          fill({}),
-          fill({ prompt: "How many keys?", gaps: [{ number: 100, tolerance: 20, unit: "keys" }] }),
-          fill({ prompt: "How many?", gaps: [{ min: 3, max: 5 }] }),
-        ],
-      }),
-      one,
-    );
-    expect(r.questions.map((q) => (q.form === "fill" ? q.gaps : null))).toEqual([
-      [{ kind: "text", accepted: ["next", "following"] }],
-      [{ kind: "number", value: 100, tolerance: 20, unit: "keys" }],
-      [{ kind: "number", value: 4, tolerance: 1 }],
-    ]);
-    const dropped = (over: Record<string, unknown>) =>
-      bank(JSON.stringify({ questions: [fill(over), question(1, 3)] }), one).dropped.shape;
-    expect(dropped({ gaps: [] })).toBe(1);
-    expect(dropped({ gaps: [{ accepted: ["a"] }, { accepted: ["b"] }, { accepted: ["c"] }] })).toBe(1);
-    expect(dropped({ gaps: [{ accepted: ["The Ring", "ring"] }] })).toBe(1);
-    expect(dropped({ gaps: [{ nothing: 1 }] })).toBe(1);
-    expect(dropped({ prompt: "No marker and two gaps [[1]]", gaps: [{ accepted: ["a"] }, { accepted: ["b"] }] })).toBe(
-      1,
-    );
-    expect(dropped({ gaps: [{ number: 1, tolerance: -1 }] })).toBe(1);
-    const t = bank(
-      JSON.stringify({
-        questions: [
-          fill({ type: "transfer", context: "the moon" }),
-          whole({ form: "fill", gaps: [{ accepted: ["x"] }] }),
-          question(1, 3),
-        ],
-      }),
-      bankInput(),
-    );
-    expect(t.questions).toHaveLength(1);
-  });
+  it(
+    "reads a fill question: a cloze with accepted answers, a number with a tolerance or a range; a transfer case " +
+      "or a whole-idea question may not be one",
+    () => {
+      const fill = (over: Record<string, unknown>) => ({
+        ...question(1, 0),
+        form: "fill",
+        shape: undefined,
+        options: undefined,
+        prompt: "The [[1]] node owns it.",
+        gaps: [{ accepted: ["next", "following"] }],
+        ...over,
+      });
+      const one = bankInput({ points: bankInput().points.slice(0, 1) });
+      const r = bank(
+        JSON.stringify({
+          questions: [
+            fill({}),
+            fill({ prompt: "How many keys?", gaps: [{ number: 100, tolerance: 20, unit: "keys" }] }),
+            fill({ prompt: "How many?", gaps: [{ min: 3, max: 5 }] }),
+          ],
+        }),
+        one,
+      );
+      expect(r.questions.map((q) => (q.form === "fill" ? q.gaps : null))).toEqual([
+        [{ kind: "text", accepted: ["next", "following"] }],
+        [{ kind: "number", value: 100, tolerance: 20, unit: "keys" }],
+        [{ kind: "number", value: 4, tolerance: 1 }],
+      ]);
+      const dropped = (over: Record<string, unknown>) =>
+        bank(JSON.stringify({ questions: [fill(over), question(1, 3)] }), one).dropped.shape;
+      expect(dropped({ gaps: [] })).toBe(1);
+      expect(dropped({ gaps: [{ accepted: ["a"] }, { accepted: ["b"] }, { accepted: ["c"] }] })).toBe(1);
+      expect(dropped({ gaps: [{ accepted: ["The Ring", "ring"] }] })).toBe(1);
+      expect(dropped({ gaps: [{ nothing: 1 }] })).toBe(1);
+      expect(
+        dropped({ prompt: "No marker and two gaps [[1]]", gaps: [{ accepted: ["a"] }, { accepted: ["b"] }] }),
+      ).toBe(1);
+      expect(dropped({ gaps: [{ number: 1, tolerance: -1 }] })).toBe(1);
+      const t = bank(
+        JSON.stringify({
+          questions: [
+            fill({ type: "transfer", context: "the moon" }),
+            whole({ form: "fill", gaps: [{ accepted: ["x"] }] }),
+            question(1, 3),
+          ],
+        }),
+        bankInput(),
+      );
+      expect(t.questions).toHaveLength(1);
+    },
+  );
 
   it("reads a reason on a choice in the bank, and drops it from a lesson's one-tap check", () => {
     const one = bankInput({ points: bankInput().points.slice(0, 1) });
@@ -688,53 +722,64 @@ describe("a bank reply", () => {
     expect(l.checks[0]).not.toHaveProperty("reason");
   });
 
-  it("reads a code question as typed, with its language and a reference kept as written; it may not be a transfer case or a whole-idea question", () => {
-    const one = bankInput({ points: bankInput().points.slice(0, 1) });
-    const code = (over: Record<string, unknown> = {}) => ({
-      ...question(1, 1),
-      language: "Python",
-      reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>",
-      ...over,
-    });
-    const r = bank(JSON.stringify({ questions: [code()] }), one);
-    expect(r.questions[0]).toMatchObject({
-      form: "typed",
-      language: "python",
-      reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>",
-    });
-    const dropped = (over: Record<string, unknown>) =>
-      bank(JSON.stringify({ questions: [code(over), question(1, 3)] }), one).dropped.shape;
-    expect(dropped({ language: "not a language!" })).toBe(1);
-    // No longer than the prompt asks: at most 15 lines.
-    expect(dropped({ reference: Array.from({ length: 15 }, (_, i) => `x = ${i}`).join("\n") })).toBe(0);
-    expect(dropped({ reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
-    expect(dropped({ type: "transfer", context: "the moon" })).toBe(1);
-    const t = bank(JSON.stringify({ questions: [code({ points: ["P1", "P2", "P3"] }), question(1, 3)] }), bankInput());
-    expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
-    // A typed question with no language is as before.
-    expect(bank(JSON.stringify({ questions: [question(1, 1)] }), one).questions[0]).not.toHaveProperty("language");
-  });
+  it(
+    "reads a code question as typed, with its language and a reference kept as written; it may not be a transfer " +
+      "case or a whole-idea question",
+    () => {
+      const one = bankInput({ points: bankInput().points.slice(0, 1) });
+      const code = (over: Record<string, unknown> = {}) => ({
+        ...question(1, 1),
+        language: "Python",
+        reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>",
+        ...over,
+      });
+      const r = bank(JSON.stringify({ questions: [code()] }), one);
+      expect(r.questions[0]).toMatchObject({
+        form: "typed",
+        language: "python",
+        reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>",
+      });
+      const dropped = (over: Record<string, unknown>) =>
+        bank(JSON.stringify({ questions: [code(over), question(1, 3)] }), one).dropped.shape;
+      expect(dropped({ language: "not a language!" })).toBe(1);
+      // No longer than the prompt asks: at most 15 lines.
+      expect(dropped({ reference: Array.from({ length: 15 }, (_, i) => `x = ${i}`).join("\n") })).toBe(0);
+      expect(dropped({ reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
+      expect(dropped({ type: "transfer", context: "the moon" })).toBe(1);
+      const t = bank(
+        JSON.stringify({ questions: [code({ points: ["P1", "P2", "P3"] }), question(1, 3)] }),
+        bankInput(),
+      );
+      expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
+      // A typed question with no language is as before.
+      expect(bank(JSON.stringify({ questions: [question(1, 1)] }), one).questions[0]).not.toHaveProperty("language");
+    },
+  );
 
-  it("reads a framing where it fits the mechanic: predict on a choice, a fill or a typed answer; teach and cue on a typed one; never on a whole-idea question", () => {
-    const one = bankInput({ points: bankInput().points.slice(0, 1) });
-    const kept = (over: Record<string, unknown>, i = 0) =>
-      bank(JSON.stringify({ questions: [question(1, i, over), question(1, 3)] }), one).questions.filter(
-        (q) => q.keyPoints.length === 1 && q.prompt === question(1, i, over).prompt,
-      )[0];
-    expect(kept({ frame: "predict" })).toMatchObject({ frame: "predict", shape: "choose" });
-    expect(kept({ frame: "predict" }, 1)).toMatchObject({ frame: "predict", form: "typed" });
-    expect(kept({ frame: "teach" }, 1)).toMatchObject({ frame: "teach" });
-    expect(kept({ frame: "cue" }, 1)).toMatchObject({ frame: "cue" });
-    expect(kept({})).not.toHaveProperty("frame");
-    const dropped = (q: Record<string, unknown>) =>
-      bank(JSON.stringify({ questions: [q, question(1, 3)] }), one).dropped.shape;
-    expect(dropped(question(1, 0, { frame: "teach" }))).toBe(1);
-    expect(dropped(question(1, 0, { frame: "cue" }))).toBe(1);
-    expect(dropped(question(1, 1, { frame: "nonsense" }))).toBe(1);
-    expect(dropped(question(1, 1, { frame: "teach", language: "python", reference: "x = 1" }))).toBe(1);
-    const t = bank(JSON.stringify({ questions: [whole({ frame: "teach" }), question(1, 3)] }), bankInput());
-    expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
-  });
+  it(
+    "reads a framing where it fits the mechanic: predict on a choice, a fill or a typed answer; teach and cue on a " +
+      "typed one; never on a whole-idea question",
+    () => {
+      const one = bankInput({ points: bankInput().points.slice(0, 1) });
+      const kept = (over: Record<string, unknown>, i = 0) =>
+        bank(JSON.stringify({ questions: [question(1, i, over), question(1, 3)] }), one).questions.filter(
+          (q) => q.keyPoints.length === 1 && q.prompt === question(1, i, over).prompt,
+        )[0];
+      expect(kept({ frame: "predict" })).toMatchObject({ frame: "predict", shape: "choose" });
+      expect(kept({ frame: "predict" }, 1)).toMatchObject({ frame: "predict", form: "typed" });
+      expect(kept({ frame: "teach" }, 1)).toMatchObject({ frame: "teach" });
+      expect(kept({ frame: "cue" }, 1)).toMatchObject({ frame: "cue" });
+      expect(kept({})).not.toHaveProperty("frame");
+      const dropped = (q: Record<string, unknown>) =>
+        bank(JSON.stringify({ questions: [q, question(1, 3)] }), one).dropped.shape;
+      expect(dropped(question(1, 0, { frame: "teach" }))).toBe(1);
+      expect(dropped(question(1, 0, { frame: "cue" }))).toBe(1);
+      expect(dropped(question(1, 1, { frame: "nonsense" }))).toBe(1);
+      expect(dropped(question(1, 1, { frame: "teach", language: "python", reference: "x = 1" }))).toBe(1);
+      const t = bank(JSON.stringify({ questions: [whole({ frame: "teach" }), question(1, 3)] }), bankInput());
+      expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
+    },
+  );
 
   it("keeps at most two questions of one kind for a key point, but does not cap the ordinary or a flaw", () => {
     const one = bankInput({ points: bankInput().points.slice(0, 1) });
@@ -871,7 +916,8 @@ describe("a refill reply", () => {
     expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
     const repeat = ok(readRefill(JSON.stringify({ questions: [question(1, 0), question(1, 3)] }), input()));
     expect(repeat.dropped.repeated).toBe(1);
-    // Only wanted if asked for: a transfer case when none is needed is left out; a whole-idea question is never in a refill.
+    // Only wanted if asked for: a transfer case when none is needed is left out; a whole-idea question is never in a
+    // refill.
     const none = ok(readRefill(refillReply(1, 1, true), input({ need: { practice: 1, transfer: false } })));
     expect(none.questions).toHaveLength(1);
     refused(readRefill(JSON.stringify({ questions: [whole()] }), input()));
@@ -941,30 +987,34 @@ describe("a refill reply", () => {
     ]);
   });
 
-  it("drops a transfer case whose context is in the lesson, in another question, or in one the idea had before (retired or not), and keeps one", () => {
-    const base = [0, 1, 2, 3].map((i) => question(1, i));
-    const r = ok(
-      readRefill(
-        JSON.stringify({
-          questions: [
-            ...base,
-            transfer(1, { context: "a bus ride", prompt: "T1." }),
-            transfer(1, { context: "Card 2 begins", prompt: "T2." }),
-            transfer(1, { context: "A Space Station 1", prompt: "T3." }),
-            transfer(1, { context: "the moon", prompt: "T4." }),
-            transfer(1, { context: "somewhere else entirely", prompt: "T5." }),
-          ],
-        }),
-        input({
-          need: { practice: 4, transfer: true },
-          have: { types: [], prompts: [] },
-          contexts: ["a space station 1"],
-        }),
-      ),
-    );
-    expect(r.dropped.transferContext).toBe(4);
-    expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
-  });
+  it(
+    "drops a transfer case whose context is in the lesson, in another question, or in one the idea had before " +
+      "(retired or not), and keeps one",
+    () => {
+      const base = [0, 1, 2, 3].map((i) => question(1, i));
+      const r = ok(
+        readRefill(
+          JSON.stringify({
+            questions: [
+              ...base,
+              transfer(1, { context: "a bus ride", prompt: "T1." }),
+              transfer(1, { context: "Card 2 begins", prompt: "T2." }),
+              transfer(1, { context: "A Space Station 1", prompt: "T3." }),
+              transfer(1, { context: "the moon", prompt: "T4." }),
+              transfer(1, { context: "somewhere else entirely", prompt: "T5." }),
+            ],
+          }),
+          input({
+            need: { practice: 4, transfer: true },
+            have: { types: [], prompts: [] },
+            contexts: ["a space station 1"],
+          }),
+        ),
+      );
+      expect(r.dropped.transferContext).toBe(4);
+      expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
+    },
+  );
 
   it("does not let a transfer case that was not asked for take a context from one that was", () => {
     const { space, idea, lesson, points: all } = bankInput();
@@ -1076,62 +1126,69 @@ describe("a bank written point by point", () => {
     expect(port.models.requests.map((r) => r.task)).toEqual([BANK_TASK, REFILL_TASK, REFILL_TASK, REFILL_TASK]);
     expect(got.batches.map((b) => b.questions.length)).toEqual([2, 2, 2]);
   });
-  it("still asks for the fair versions of the missed questions, on any key point, and fails if it cannot have them", async () => {
-    const port = fakePort({}, { now: 1 });
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    const fair = { ...question(2, 1), prompt: "Why is x odd, fairly?", replaces: "M1" };
-    port.models.script = (request) => [
-      request.task === BANK_TASK
-        ? cut
-        : request.messages[0]!.content.includes("fair version")
-          ? JSON.stringify({ questions: [fair] })
-          : refillAnswer(request.messages[0]!.content),
-    ];
-    const teaching = createTeaching(createModels(port.models, TASKS).asking);
-    const input = bankInput({
-      points: bankInput().points.map((p) => ({ ...p, practice: 2 })),
-      missed: ["Why is x odd?"],
-    });
-    const got = await teaching.bank(input).result;
-    const asked = port.models.requests.filter(
-      (r) => r.task === REFILL_TASK && r.messages[0]!.content.includes("fair version"),
-    );
-    expect(asked).toHaveLength(1);
-    expect(asked[0]!.messages[0]!.content).toContain('"Why is x odd?"');
-    expect(got.batches.flatMap((b) => b.questions.map((q) => q.prompt))).toContain("Why is x odd, fairly?");
-    port.models.script = (request) =>
-      request.task === BANK_TASK
-        ? [cut]
-        : request.messages[0]!.content.includes("fair version")
-          ? new Error("TIMEOUT: slow")
-          : [refillAnswer(request.messages[0]!.content)];
-    await expect(teaching.bank(input).result).rejects.toMatchObject({ code: "TIMEOUT" });
-  });
-  it("says which model wrote each key point's questions, when the refill task moves to another model meanwhile", async () => {
-    const port = fakePort({}, { now: 1 });
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    const models = createModels(port.models, TASKS);
-    let n = 0;
-    port.models.script = (request) => {
-      if (request.task === BANK_TASK) return [cut];
-      if (++n === 1) void models.settings.setTaskModel(REFILL_TASK, { provider: "codex", model: "gpt" });
-      return [refillAnswer(request.messages[0]!.content, ` #${n}`)];
-    };
-    const got = await createTeaching(models.asking).bank(
-      bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) }),
-    ).result;
-    expect(got.batches.map((b) => [b.questions[0]!.keyPoints[0], b.by.model])).toEqual([
-      [K[0], "sonnet"],
-      [K[1], "gpt"],
-      [K[2], "gpt"],
-    ]);
-  });
+  it(
+    "still asks for the fair versions of the missed questions, on any key point, and fails if it cannot have " + "them",
+    async () => {
+      const port = fakePort({}, { now: 1 });
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      const fair = { ...question(2, 1), prompt: "Why is x odd, fairly?", replaces: "M1" };
+      port.models.script = (request) => [
+        request.task === BANK_TASK
+          ? cut
+          : request.messages[0]!.content.includes("fair version")
+            ? JSON.stringify({ questions: [fair] })
+            : refillAnswer(request.messages[0]!.content),
+      ];
+      const teaching = createTeaching(createModels(port.models, TASKS).asking);
+      const input = bankInput({
+        points: bankInput().points.map((p) => ({ ...p, practice: 2 })),
+        missed: ["Why is x odd?"],
+      });
+      const got = await teaching.bank(input).result;
+      const asked = port.models.requests.filter(
+        (r) => r.task === REFILL_TASK && r.messages[0]!.content.includes("fair version"),
+      );
+      expect(asked).toHaveLength(1);
+      expect(asked[0]!.messages[0]!.content).toContain('"Why is x odd?"');
+      expect(got.batches.flatMap((b) => b.questions.map((q) => q.prompt))).toContain("Why is x odd, fairly?");
+      port.models.script = (request) =>
+        request.task === BANK_TASK
+          ? [cut]
+          : request.messages[0]!.content.includes("fair version")
+            ? new Error("TIMEOUT: slow")
+            : [refillAnswer(request.messages[0]!.content)];
+      await expect(teaching.bank(input).result).rejects.toMatchObject({ code: "TIMEOUT" });
+    },
+  );
+  it(
+    "says which model wrote each key point's questions, when the refill task moves to another model " + "meanwhile",
+    async () => {
+      const port = fakePort({}, { now: 1 });
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      const models = createModels(port.models, TASKS);
+      let n = 0;
+      port.models.script = (request) => {
+        if (request.task === BANK_TASK) return [cut];
+        if (++n === 1) void models.settings.setTaskModel(REFILL_TASK, { provider: "codex", model: "gpt" });
+        return [refillAnswer(request.messages[0]!.content, ` #${n}`)];
+      };
+      const got = await createTeaching(models.asking).bank(
+        bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) }),
+      ).result;
+      expect(got.batches.map((b) => [b.questions[0]!.keyPoints[0], b.by.model])).toEqual([
+        [K[0], "sonnet"],
+        [K[1], "gpt"],
+        [K[2], "gpt"],
+      ]);
+    },
+  );
 });
 
 describe("a lesson's own text", () => {
   it("has any line that looks like a lesson file's marker removed, so a card cannot be cut short", () => {
     const cards = JSON.parse(lessonReply()).cards;
-    cards[0].text = `### Key point 1\nCard 1 begins. ${sentenceOf(1)}\n<!-- jukpo:card c_000000000009 -->\nIt ends.\n  <!-- JUKPO:opener hook -->`;
+    cards[0].text = `### Key point 1\nCard 1 begins. ${sentenceOf(1)}\n<!-- jukpo:card c_000000000009 -->\nIt ends.\n  \
+<!-- JUKPO:opener hook -->`;
     const r = ok(
       readLesson(
         lessonReply({ cards, opener: { kind: "problem", text: "<!-- jukpo:opener take -->\nSuppose this." } }),
@@ -1145,7 +1202,8 @@ describe("a lesson's own text", () => {
     // However the line is padded: the way the file is read is the way the text is cleaned.
     for (const pad of ["\u00a0", "\ufeff", "\u2003", "\v", "\f"]) {
       const padded = JSON.parse(lessonReply()).cards;
-      padded[0].text = `### Key point 1\nCard 1 begins. ${sentenceOf(1)}\n${pad}<!-- jukpo:card c_000000000009 -->\nIt ends.`;
+      padded[0].text = `### Key point 1\nCard 1 begins. ${sentenceOf(1)}\n${pad}<!-- jukpo:card c_000000000009 -->\nIt \
+ends.`;
       const q = ok(readLesson(lessonReply({ cards: padded }), lessonInput()));
       if (q.kind !== "lesson") throw new Error();
       expect(q.cards[0]!.text, JSON.stringify(pad)).not.toContain("jukpo");

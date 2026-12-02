@@ -1,7 +1,7 @@
 /**
- * The shortlist for bridges: which pairs of ideas, one in the area just
- * opened and one in another Space, are worth asking a model about, worked out here, free, so the model only chooses from
- * a few and a Space with nothing alike costs no call.
+ * The shortlist for bridges: which pairs of ideas, one in the area just opened and one in another Space, are worth
+ * asking a model about, worked out here, free, so the model only chooses from a few and a Space with nothing alike
+ * costs no call.
  *
  * Hides: how likeness is scored (the words two ideas share, rarer words
  * counting more, in their titles, sentences and key points) and the limits
@@ -43,9 +43,12 @@ const MIN_SCORE = 1.5;
 const MIN_SHARED = 2;
 
 const STOP = new Set(
-  "the and for with that this from into are was were not but can how why what when who which their there than then them they have has had its you your our out use used using one two all any may more most each also about over under between within without such only just like very many much some other these those been being does did done will would should could able make makes made want need needs per via vs".split(
-    " ",
-  ),
+  (
+    "the and for with that this from into are was were not but can how why what when who which their there than then " +
+    "them they have has had its you your our out use used using one two all any may more most each also about over " +
+    "under between within without such only just like very many much some other these those been being does did " +
+    "done will would should could able make makes made want need needs per via vs"
+  ).split(" "),
 );
 
 /** The words of a text: lower case, at least 3 letters, without the commonest words, a plural as its singular. */
@@ -99,7 +102,8 @@ export function shortlist(
     for (const b of elsewhere) {
       const key = pairKey(a.id, b.id);
       if (taken.has(key) || buildsOn.has(key)) continue;
-      const shared = [...words.get(a.id)!].filter((w) => words.get(b.id)!.has(w));
+      const theirs = words.get(b.id) ?? new Set<string>();
+      const shared = [...(words.get(a.id) ?? [])].filter((w) => theirs.has(w));
       const score = shared.reduce((sum, w) => sum + weight(w), 0);
       if (shared.length >= MIN_SHARED && score >= MIN_SCORE) mine.push({ a, b, score });
     }

@@ -1,8 +1,8 @@
 /**
  * A name the learner typed, tidied by the model that drafts it: the same name with its spelling, capitals and spacing
  * fixed ("photosinthesis basic's" → "Photosynthesis basics"), never reworded. The reply that drafts an added idea's key
- * points, or an added area's ideas, carries the tidied name; this module is what the model is told (`TIDY_RULE`) and the
- * check that the reply kept to it (`tidied`).
+ * points, or an added area's ideas, carries the tidied name; this module is what the model is told (`TIDY_RULE`) and
+ * the check that the reply kept to it (`tidied`).
  *
  * Hides: what "the same name" means in code. Two names are the same name when, lower-cased, they are equal but for
  * spacing, hyphens and apostrophes; or when they have as many words and each word is within a few typing slips of its
@@ -16,9 +16,14 @@
 import { line } from "./text";
 
 /** What every prompt that tidies a name tells the model (one place, so the rule and the check above stay one). */
-export const TIDY_RULE = `the learner's name with only its spelling, capitals and spacing fixed: never reworded, shortened, lengthened or translated, and no word added, dropped or swapped for another. Write it as a title: a capital first letter, the rest as the words are normally written. If nothing needs fixing, give it exactly as the learner wrote it`;
+export const TIDY_RULE = `the learner's name with only its spelling, capitals and spacing fixed: never reworded, \
+shortened, lengthened or translated, and no word added, dropped or swapped for another. Write it as a title: a capital \
+first letter, the rest as the words are normally written. If nothing needs fixing, give it exactly as the learner \
+wrote it`;
 
-/** The tidied name the reply gave, if it is the learner's name tidied and not the same text; null: keep the learner's. */
+/**
+ * The tidied name the reply gave, if it is the learner's name tidied and not the same text; null: keep the learner's.
+ */
 export function tidied(learner: string, reply: unknown, max: number): string | null {
   const mine = line(learner, max);
   const theirs = line(reply, max);
@@ -37,7 +42,13 @@ function sameName(a: string, b: string): boolean {
   if (loose(a) === loose(b)) return true;
   const as = words(a);
   const bs = words(b);
-  return as.length === bs.length && as.every((w, i) => slips(w, bs[i]!) <= allowed(w, bs[i]!));
+  return (
+    as.length === bs.length &&
+    as.every((w, i) => {
+      const other = bs[i] ?? "";
+      return slips(w, other) <= allowed(w, other);
+    })
+  );
 }
 
 /** How many slips a word may have, by the longer of the two. */
@@ -53,14 +64,16 @@ function slips(x: string, y: string): number {
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) =>
     Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
   );
-  for (let i = 1; i <= a.length; i++) {
+  const cell = (i: number, j: number) => d[i]?.[j] ?? 0;
+  for (const [i, row] of d.entries()) {
+    if (i === 0) continue;
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let best = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      let best = Math.min(cell(i - 1, j) + 1, cell(i, j - 1) + 1, cell(i - 1, j - 1) + cost);
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
-        best = Math.min(best, d[i - 2]![j - 2]! + 1);
-      d[i]![j] = best;
+        best = Math.min(best, cell(i - 2, j - 2) + 1);
+      row[j] = best;
     }
   }
-  return d[a.length]![b.length]!;
+  return cell(a.length, b.length);
 }

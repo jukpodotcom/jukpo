@@ -15,7 +15,10 @@
  * (schema.ts) before anything is written.
  */
 
-/** The JSON value in a finished reply: the whole text, or the first `{` to the last `}` (a fence or a sentence around it is ignored). `undefined` if there is none. */
+/**
+ * The JSON value in a finished reply: the whole text, or the first `{` to the last `}` (a fence or a sentence around it
+ * is ignored). `undefined` if there is none.
+ */
 export function findJson(text: string): unknown {
   const whole = tryParse(text.trim());
   if (whole !== undefined) return whole;
@@ -24,7 +27,10 @@ export function findJson(text: string): unknown {
   return from >= 0 && to > from ? tryParse(text.slice(from, to + 1)) : undefined;
 }
 
-/** The JSON value a reply has said so far, with every open string, list and object closed; `undefined` if it has not begun an object yet. */
+/**
+ * The JSON value a reply has said so far, with every open string, list and object closed; `undefined` if it has not
+ * begun an object yet.
+ */
 export function partialJson(text: string): unknown {
   const from = text.indexOf("{");
   if (from < 0) return undefined;
@@ -54,7 +60,7 @@ function repair(text: string): string {
   let isKey = false;
   let escape = false;
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
+    const c = text.charAt(i);
     const top = stack[stack.length - 1];
     if (inString) {
       if (escape) escape = false;

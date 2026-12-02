@@ -57,7 +57,8 @@ describe("a lesson call's progress in the model work feed", () => {
     });
     await made.result;
     expect(w.seen.get("idea.lesson")).toEqual(["none", ...page]);
-    // The guess before the count is known is about one card per key point; the last card is never whole while it streams.
+    // The guess before the count is known is about one card per key point; the last card is never whole while it
+    // streams.
     expect(page).toEqual(["0 of 3", "1 of 3", "2 of 3"]);
     expect(w.models.work.activity.view().running).toEqual([]);
   });

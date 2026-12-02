@@ -48,15 +48,18 @@ describe("a lesson card's form", () => {
     expect(readLesson(withFirst(`## A heading\n${sentenceOf(1)}`), input)).toHaveProperty("kind", "lesson");
   });
   it("is refused when it is mostly one-sentence paragraphs, and kept when they are few", () => {
-    const chopped = `### Key point 1\n\nA leader is chosen.\n\n${sentenceOf(1)}\n\nFollowers wait.\n\nThey reply to the leader.`;
+    const chopped = `### Key point 1\n\nA leader is chosen.\n\n${sentenceOf(1)}\n\nFollowers wait.\n\nThey reply to \
+the leader.`;
     expect(readLesson(withFirst(chopped), input)).toMatchObject({
       why: expect.stringMatching(/group sentences into paragraphs/),
       reason: "chopped",
     });
-    const fine = `### Key point 1\n\nA leader is chosen. ${sentenceOf(1)}\n\nFollowers wait. They reply to the leader.\n\nOnly one leads.`;
+    const fine = `### Key point 1\n\nA leader is chosen. ${sentenceOf(1)}\n\nFollowers wait. They reply to the \
+leader.\n\nOnly one leads.`;
     expect(readLesson(withFirst(fine), input)).toHaveProperty("kind", "lesson");
     // Lists, quotes and captions are not prose paragraphs.
-    const listed = `### Key point 1\n\n${sentenceOf(1)}\n\nRules:\n\n- one\n- two\n\n> **Key idea:** One leads.\n\n*Notice the arrow.*`;
+    const listed = `### Key point 1\n\n${sentenceOf(1)}\n\nRules:\n\n- one\n- two\n\n> **Key idea:** One \
+leads.\n\n*Notice the arrow.*`;
     expect(readLesson(withFirst(listed), input)).toHaveProperty("kind", "lesson");
   });
   it("is checked after everything else, so only an otherwise good lesson is asked again", () => {
@@ -155,48 +158,56 @@ describe("a second try at a lesson's form", () => {
       `### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`,
     );
   });
-  it("streams the first reply only: a second, which re-sets the same lesson out, is stood for by the first, marked done", async () => {
-    const port = fakePort({}, { now: 1 });
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    const first = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
-    const replies = [
-      [first.slice(0, 200), first.slice(200)],
-      [withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)],
-    ];
-    port.models.script = () => replies.shift() ?? [];
-    const seen: { cards: number; done: boolean; opener: string }[] = [];
-    await createTeaching(createModels(port.models, TASKS).asking).lesson(
-      input,
-      (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener }),
-    ).result;
-    const last = seen.at(-1)!;
-    expect(last.done).toBe(true);
-    expect(last.cards).toBe(JSON.parse(first).cards.length);
-    expect(seen.filter((p) => p.done)).toHaveLength(1);
-  });
+  it(
+    "streams the first reply only: a second, which re-sets the same lesson out, is stood for by the first, marked " +
+      "done",
+    async () => {
+      const port = fakePort({}, { now: 1 });
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      const first = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
+      const replies = [
+        [first.slice(0, 200), first.slice(200)],
+        [withFirst(`### Key point 1\n\nCard 1 begins. ${sentenceOf(1)}`)],
+      ];
+      port.models.script = () => replies.shift() ?? [];
+      const seen: { cards: number; done: boolean; opener: string }[] = [];
+      await createTeaching(createModels(port.models, TASKS).asking).lesson(
+        input,
+        (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener }),
+      ).result;
+      const last = seen.at(-1)!;
+      expect(last.done).toBe(true);
+      expect(last.cards).toBe(JSON.parse(first).cards.length);
+      expect(seen.filter((p) => p.done)).toHaveLength(1);
+    },
+  );
 });
 
 describe("who wrote it", () => {
-  it("is the model that answered the call, even if the learner moves the task to another model while the call is being set up", async () => {
-    const port = fakePort({}, { now: 1 });
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    port.models.script = () => [lessonReply()];
-    // The learner moves the task to a model of its own just after the first read of the tiers.
-    const models = createModels(port.models, TASKS);
-    const underlying = port.models.tiers.bind(port.models);
-    let first = true;
-    port.models.tiers = async () => {
-      const taken = await underlying();
-      if (first) {
-        first = false;
-        await models.settings.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
-      }
-      return taken;
-    };
-    const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
-    const answered = port.models.requests.at(-1)!.model;
-    expect(got.by.model).toBe(answered.model);
-  });
+  it(
+    "is the model that answered the call, even if the learner moves the task to another model while the call is " +
+      "being set up",
+    async () => {
+      const port = fakePort({}, { now: 1 });
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      port.models.script = () => [lessonReply()];
+      // The learner moves the task to a model of its own just after the first read of the tiers.
+      const models = createModels(port.models, TASKS);
+      const underlying = port.models.tiers.bind(port.models);
+      let first = true;
+      port.models.tiers = async () => {
+        const taken = await underlying();
+        if (first) {
+          first = false;
+          await models.settings.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
+        }
+        return taken;
+      };
+      const got = await createTeaching(models.asking).lesson(input, () => undefined).result;
+      const answered = port.models.requests.at(-1)!.model;
+      expect(got.by.model).toBe(answered.model);
+    },
+  );
 });
 
 describe("how many checks a card and a key point get", () => {

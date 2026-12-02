@@ -1,28 +1,27 @@
 /**
- * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the validated
- * results that come back. This directory is the one place that knows every teaching prompt, every reply's schema, the labels
- * that stand for ids and the checks a finished reply passes (`lesson.ts`, `bank.ts`, `check.ts`, and what they share,
- * `shared.ts`). It never writes the record: study/ does, with what `result` resolved to.
+ * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the
+ * validated results that come back. This directory is the one place that knows every teaching prompt, every reply's
+ * schema, the labels that stand for ids and the checks a finished reply passes (`lesson.ts`, `bank.ts`, `check.ts`, and
+ * what they share, `shared.ts`). It never writes the record: study/ does, with what `result` resolved to.
  *
- * Hides: which tier answers (Standard writes; the check goes to a model on another provider if any is on); that a refused
- * reply is `INVALID`, recovered from by the refusal's reason and never its words (a lesson refused only for how it is set out
- * is asked for once more with what to fix, and a second refusal is final; a first bank that timed out or came back cut is
- * written again one key point at a time with the refill prompt); and how many calls a result took.
+ * Hides: which tier answers (Standard writes; the check goes to a model on another provider if any is on); that a
+ * refused reply is `INVALID`, recovered from by the refusal's reason and never its words (a lesson refused only for how
+ * it is set out is asked for once more with what to fix, and a second refusal is final; a first bank that timed out or
+ * came back cut is written again one key point at a time with the refill prompt); and how many calls a result took.
  *
  * What a caller may rely on:
- * - every operation returns `{ result, stop }`: `result` resolves with what the reader accepted and the model that wrote it
- *   (a first bank: in batches, each with the model that wrote it, so no question is credited to another call's model), or
- *   rejects with a `ModelError`; `stop()` is safe at any moment and ends the work with `STOPPED`;
+ * - every operation returns `{ result, stop }`: `result` resolves with what the reader accepted and the model that
+ * wrote it (a first bank: in batches, each with the model that wrote it, so no question is credited to another call's
+ * model), or rejects with a `ModelError`; `stop()` is safe at any moment and ends the work with `STOPPED`;
  * - a reply is held to what its request asked for (no more questions, of no other kind, than asked), and one left with
  *   nothing usable is refused, never resolved empty;
- * - `onPartial` hears what a lesson has said so far, only when it grew, and never after `result` has settled; a second reply
+ * - `onPartial` hears what a lesson has said so far, only when it grew, and never after `result` has settled; a second
+ *   reply
  *   that only sets the lesson out again is not streamed: the first reply's preview is sent once more, marked `done`.
  *
- * Design it twice
- * ---------------
- * Chosen: one function per kind of request, each returning `{ result, stop }` as `drafting/` does, because each has its own
- * input, output and checks. Rejected: one `teach(kind, input)` that returns a union; the caller would narrow it every time and
- * the prompts still would not share anything but streaming.
+ * Design it twice --------------- Chosen: one function per kind of request, each returning `{ result, stop }` as
+ * `drafting/` does, because each has its own input, output and checks. Rejected: one `teach(kind, input)` that returns
+ * a union; the caller would narrow it every time and the prompts still would not share anything but streaming.
  */
 import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
@@ -85,7 +84,10 @@ interface CheckedLesson {
   readonly independent: boolean;
 }
 
-/** An idea's first bank: its questions in batches by the model that wrote each, and what the reader dropped from the replies. */
+/**
+ * An idea's first bank: its questions in batches by the model that wrote each, and what the reader dropped from the
+ * replies.
+ */
 export interface WrittenBank {
   readonly batches: readonly AuthoredQuestions[];
   readonly dropped: Dropped;
@@ -100,8 +102,8 @@ export interface Teaching {
     work?: AskOptions["work"],
   ): Streamed<LessonResult>;
   /**
-   * An idea's first bank (Standard tier): one batch, or, if the whole reply cannot be had, one per key point that a refill call
-   * could write for.
+   * An idea's first bank (Standard tier): one batch, or, if the whole reply cannot be had, one per key point that a
+   * refill call could write for.
    */
   bank(
     input: BankInput,
@@ -122,31 +124,42 @@ const aboutOf = (input: {
   readonly about?: { readonly space: SpaceId; readonly idea: IdeaId };
 }): About => ({ name: input.idea.title, ...(input.about ?? {}) });
 
-/** A top-up for one key point (the bank written point by point) names it, so the lines for one idea do not read as a repeat; one for several is the idea's. */
+/**
+ * A top-up for one key point (the bank written point by point) names it, so the lines for one idea do not read as a
+ * repeat; one for several is the idea's.
+ */
 const refillAbout = (ask: RefillInput): About => {
-  const only = ask.points.length === 1 ? ask.points[0]!.point.text.trim().replace(/\s+/g, " ") : null;
+  const only = ask.points.length === 1 ? (ask.points[0]?.point.text.trim().replace(/\s+/g, " ") ?? null) : null;
   return only === null
     ? aboutOf(ask)
     : { ...aboutOf(ask), name: `${ask.idea.title} · ${only.length > 32 ? `${only.slice(0, 31).trimEnd()}…` : only}` };
 };
 
+const addDropped = (a: Dropped, b: Dropped): Dropped => ({
+  untaught: a.untaught + b.untaught,
+  shape: a.shape + b.shape,
+  transferContext: a.transferContext + b.transferContext,
+  repeated: a.repeated + b.repeated,
+  misplaced: a.misplaced + b.misplaced,
+});
+
 export function createTeaching(models: Asking): Teaching {
   return {
     lesson(input, onPartial, onStatus, work) {
-      // Set inside `preview.show`, which the compiler does not follow: hence the cast.
-      let shown = null as LessonPreview | null;
+      const shown: { preview: LessonPreview | null } = { preview: null };
       let stopped = false;
       let reply = "";
-      // The feed hears the cards the page would show as whole, of about how many: the page's count, from the same preview.
+      // The feed hears the cards the page would show as whole, of about how many: the page's count, from the same
+      // preview.
       const progress = () => {
-        if (!shown) return null;
-        const so = lessonSoFar(shown.cards, false, input.points.length);
+        if (!shown.preview) return null;
+        const so = lessonSoFar(shown.preview.cards, false, input.points.length);
         return { done: so.cards.length, of: so.of };
       };
       let current: Streamed<LessonResult> = streamed(models, LESSON_TASK, lessonRequest(input), {
         about: aboutOf(input),
         read: (t) => ((reply = t), readLesson(t, input)),
-        preview: { of: previewLesson, show: (preview) => ((shown = preview), onPartial(preview)) },
+        preview: { of: previewLesson, show: (preview) => ((shown.preview = preview), onPartial(preview)) },
         onStatus,
         work,
         progress,
@@ -158,9 +171,10 @@ export function createTeaching(models: Asking): Teaching {
           const redo =
             !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.reason) : null;
           if (!redo) throw e;
-          // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes; but only
+          // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes; but
+          // only
           // a first reply that ended whole (its JSON complete), so a card it was cut off in is never shown as whole.
-          if (shown && findJson(reply) !== undefined) onPartial({ ...shown, done: true });
+          if (shown.preview && findJson(reply) !== undefined) onPartial({ ...shown.preview, done: true });
           current = streamed(models, LESSON_TASK, redo.request, {
             about: aboutOf(input),
             read: redo.read,
@@ -193,13 +207,14 @@ export function createTeaching(models: Asking): Teaching {
           const { value, by } = await first.result;
           return { batches: [{ questions: value.questions, by }], dropped: value.dropped };
         } catch (e) {
-          // Too big a reply: it timed out, or came back cut. Ask for each key point alone, then for any missed question's fair version.
+          // Too big a reply: it timed out, or came back cut. Ask for each key point alone, then for any missed
+          // question's fair version.
           const m = e instanceof ModelError ? e : null;
           const cut = m?.code === "INVALID" && m.reason === NOT_JSON;
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
         }
         const batches: AuthoredQuestions[] = [];
-        const dropped = { untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 };
+        let dropped: Dropped = { untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 };
         let failure: unknown = null;
         for (const point of input.points) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
@@ -230,16 +245,18 @@ export function createTeaching(models: Asking): Teaching {
           try {
             const got = await one.result;
             batches.push({ questions: got.value.questions, by: got.by });
-            for (const k of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[k] += got.value.dropped[k];
+            dropped = addDropped(dropped, got.value.dropped);
           } catch (e) {
-            // One key point that cannot be had is left for the top-up; if none can, the idea fails with the last reason.
+            // One key point that cannot be had is left for the top-up; if none can, the idea fails with the last
+            // reason.
             if (stopped || (e instanceof ModelError && e.code === "STOPPED")) throw e;
             failure = e;
           }
         }
         if (batches.length === 0) throw failure;
         if (input.missed && input.missed.length > 0) {
-          // The fair versions the first bank was asked for, on whichever key point each is about: a rewrite that asked for them
+          // The fair versions the first bank was asked for, on whichever key point each is about: a rewrite that asked
+          // for them
           // answers the learner's "This wasn't taught" only with them, so one that cannot be had fails the bank.
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
           const questions = batches.flatMap((b) => b.questions);
@@ -266,7 +283,7 @@ export function createTeaching(models: Asking): Teaching {
           current = fair;
           const got = await fair.result;
           batches.push({ questions: got.value.questions, by: got.by });
-          for (const k of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[k] += got.value.dropped[k];
+          dropped = addDropped(dropped, got.value.dropped);
         }
         return { batches, dropped };
       })();
