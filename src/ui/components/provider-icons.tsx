@@ -1,10 +1,8 @@
 /**
- * Each provider's icon, the one table every place that names a provider draws from
- * (Settings' providers and tiers, the usage panel), so a provider looks the same wherever it shows.
- *
- * Claude, Codex and Antigravity show their makers' own marks, drawn in the text's colour, only to say
- * which product a row is; they are the makers' trademarks. The paths are from Lobe Icons (MIT).
- * An OpenAI-compatible address may be anyone's server, so it has a plain plug, not a maker's mark.
+ * Each provider's icon, the one table every place that names a provider draws from, so a provider looks the same
+ * wherever it shows. Claude, Codex and Antigravity show their makers' own marks (their trademarks; paths from Lobe
+ * Icons, MIT) only to say which product a row is. An OpenAI-compatible address may be anyone's server, so it has a
+ * plain plug.
  */
 import { Plug } from "lucide-react";
 import type { ComponentType, ReactNode, SVGProps } from "react";

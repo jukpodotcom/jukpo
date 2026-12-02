@@ -1,8 +1,7 @@
 /**
- * A past step looked at again from the plan rail (`session.look`), drawn in place of the step the learner is at,
- * which waits underneath as it was: the warm-up or a card to read again, or a question answered, shown with the
- * answer given and its feedback, read only, and "Try again", which asks it once more as practice. "Back to where
- * you were" is always the way on.
+ * A past step looked at again from the plan rail (`session.look`), drawn in place of the step the learner is at, which
+ * waits underneath as it was. A question is shown with the answer given, read only, and "Try again" asks it once more
+ * as practice. "Back to where you were" is always the way on.
  */
 import { useState } from "react";
 import type { IdeaSession, IdeaView, Look } from "../../../../core";
@@ -103,8 +102,7 @@ export function Looked({
                 <summary className="cursor-pointer select-none text-faint">{PLAN.firstAnswer}</summary>
                 <div className="mt-2 overflow-hidden rounded-control border border-line">
                   {typedWords}
-                  {/* The first answer is a past one: the session reports on the question asked again
-                     below it, so it carries no reports. */}
+                  {/* The first answer is a past one: the session reports on the question asked again below it. */}
                   <AskView ask={answered} rules={rules} head={{ activity: "practice", tag: true }} />
                 </div>
               </details>

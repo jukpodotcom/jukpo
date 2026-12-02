@@ -1,11 +1,8 @@
 /**
- * Where inline maths ends, once, for the notes editor and for model-written text.
- *
- * The rules are Pandoc's, which keep prices out of it: an opening `$` is followed by
- * something that is not a space, a closing one is preceded by something that is not,
- * and a single `$` closing is not followed by a digit ("$5 and $6" is text).
- *
- * Hides: those rules. Pure, so the editor's parser and the lessons' share it with no DOM.
+ * Where inline maths ends, once, for the notes editor and for model-written text. The rules are Pandoc's, which keep
+ * prices out of it: an opening `$` is followed by something that is not a space, a closing one is preceded by
+ * something that is not, and a single closing `$` is not followed by a digit ("$5 and $6" is text). Pure, so the
+ * editor's parser and the lessons' share it with no DOM.
  */
 
 const DOLLAR = 36;

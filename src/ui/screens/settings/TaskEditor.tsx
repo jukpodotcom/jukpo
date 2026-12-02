@@ -1,10 +1,7 @@
 /**
- * The editor for one task's instructions: the text to edit, the default beside
- * it on request, and below them the fixed part the app relies on, read-only.
- * Saved with Save (Reset to default puts the default text back, to be saved);
- * closing with unsaved text asks first. The editor closes only once the text
- * is saved and nothing was typed while it was being saved; when it cannot be,
- * the text stays and the reason shows here.
+ * The editor for one task's instructions: the text to edit, the default beside it on request, and below them the fixed
+ * part the app relies on, read-only. It closes only once the text is saved and nothing was typed while it was being
+ * saved; when it cannot be, the text stays and the reason shows here.
  */
 import { useRef, useState } from "react";
 import { MAX_INSTRUCTIONS, TASKS, countLine, fixedPart, type TaskId } from "../../../core";

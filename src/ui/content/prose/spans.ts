@@ -1,17 +1,12 @@
 /**
- * Where the learner's highlights fall in a piece of text, as pieces of its leaves (its runs of plain text, in
- * reading order), so each piece can be drawn marked and say which highlight it is.
+ * Where the learner's highlights fall in a piece of text, as pieces of its leaves (runs of plain text in reading
+ * order), so each piece can be drawn marked and say which highlight it is.
  *
- * Hides how a quote is found: it is what the learner selected, with its whitespace run together, so it is matched over
- * the whole text with whitespace runs counted as one space. It may cross bold words, inline code and the break between
- * two blocks (the caller gives a leaf of whitespace for each break); a leaf that is drawn rather than text (a formula)
- * is given as `UNMATCHED` and no quote matches through it. A quote is found once: at its place if it has one (`placeAt`
- * says where words selected are; of the appearances of its words, the one whose text around fits the place's best, then
- * the one nearest its count), else at its first appearance. So the same words highlighted at two places are two
- * highlights, both drawn. Where two overlap, the shorter keeps the overlap (of two the same length, the one listed
- * first), so each piece is one highlight's and one inside another can still be pressed. A highlight left with no piece
- * (not found, or the same words as another) is `missing`: the caller shows it some other way, so it is never lost from
- * sight.
+ * A quote is matched over the whole text with whitespace runs counted as one space, and may cross bold words, inline
+ * code and block breaks; a leaf that is drawn rather than text (a formula) is `UNMATCHED`, which no quote matches
+ * through. A quote is found once: at its place if it has one (`placeAt`: the appearance whose surroundings fit best),
+ * else at its first appearance. Where two overlap, the shorter keeps the overlap, so each piece is one highlight's. A
+ * highlight left with no piece is `missing`, so the caller shows it another way and it is never lost from sight.
  */
 
 import type { HighlightPlace } from "../../../core";
@@ -24,14 +19,14 @@ export interface Quote {
 }
 
 /**
- * How much of the text either side of the words a place keeps: enough to tell two appearances apart, little enough to
- * survive a nearby edit.
+ * How much text either side of the words a place keeps: enough to tell appearances apart, little enough to survive an
+ * edit.
  */
 const AROUND = 24;
 
 /**
- * A marked piece of one leaf: `[from, to)` in the leaf, the highlight it shows, and whether it is that highlight's
- * first and last piece.
+ * A marked piece of one leaf: `[from, to)` in the leaf, its highlight, and whether it is that highlight's first and
+ * last.
  */
 export interface Piece {
   readonly from: number;
@@ -77,9 +72,7 @@ function shared(a: string, b: string, fromEnd: boolean): number {
   return n;
 }
 
-/**
- * Where in `flat` the words of a quote start: the appearance its place says, or the first; -1 if they appear nowhere.
- */
+/** Where in `flat` the words of a quote start: the appearance its place says, or the first; -1 if nowhere. */
 function startOf(flat: string, words: string, place: HighlightPlace | undefined): number {
   const all = appearances(flat, words);
   const [firstAt] = all;
@@ -99,8 +92,8 @@ function startOf(flat: string, words: string, place: HighlightPlace | undefined)
 }
 
 /**
- * Which appearance of `quote` in the text words selected from `start` (a leaf and an offset in it) are: the one
- * starting nearest there, as a place to keep with the highlight. Null if the words do not appear in the text.
+ * Which appearance of `quote` the words selected from `start` (a leaf and an offset) are: the one starting nearest
+ * there. Null if the words do not appear in the text.
  */
 export function placeAt(
   leaves: readonly string[],
@@ -112,7 +105,6 @@ export function placeAt(
   const all = appearances(flat, words);
   const [firstAt] = all;
   if (firstAt === undefined) return null;
-  // The text is read in order, so the text before the start is the start of the text.
   const from = flatten([...leaves.slice(0, start.leaf), (leaves[start.leaf] ?? "").slice(0, start.offset)]).flat.length;
   let n = 0;
   let k = firstAt;

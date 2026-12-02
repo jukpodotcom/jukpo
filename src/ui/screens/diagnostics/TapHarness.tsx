@@ -1,10 +1,7 @@
 /**
- * A stand-in host for the tap components, for developers, the e2e tests and
- * the screens, apart from the idea page and sittings that host them. It is reached from the
- * diagnostics page (an unpackaged app started with JUKPO_DIAGNOSTICS=1), never
- * in a normal window. It does what a host does: lays a question out once per
- * showing, keeps the answer so far, checks it and shows the feedback. Its
- * questions are samples, not content.
+ * A stand-in host for the tap components, for developers, the e2e tests and the screens, apart from the idea page and
+ * sittings that host them. It is reached from the diagnostics page (an unpackaged app started with
+ * JUKPO_DIAGNOSTICS=1), never in a normal window. Its questions are samples, not content.
  */
 import { useMemo, useState } from "react";
 import {

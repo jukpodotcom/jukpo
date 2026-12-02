@@ -1,10 +1,7 @@
 /**
- * Syntax highlighting of a code block, with the notes editor's own language support and
- * token classes (`tok-*`, coloured in theme.css), fetched on first use as a chunk of its own.
- *
- * What a caller may rely on: `highlight` resolves with the code cut into runs, each with a
- * class or "", or with null when the language is not known or cannot be loaded (the code
- * stays plain). The runs, joined, are exactly the code.
+ * Syntax highlighting of a code block, with the notes editor's own language support, fetched on first use as a chunk of
+ * its own. Callers may rely on `highlight` resolving with the code cut into runs (each with a class or ""; joined,
+ * exactly the code), or with null when the language is not known or cannot be loaded.
  */
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";

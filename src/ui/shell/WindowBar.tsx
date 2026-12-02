@@ -1,11 +1,7 @@
 /**
- * The top bar of a window with no system frame (Linux, when "Window buttons" is
- * "Jukpo's own"): a strip in the frame colour that moves the window when dragged
- * (the system also maximises it on a double-click there) and holds − □ × at the
- * right. Each button is a labelled button, reachable by keyboard; the maximise
- * button's icon and label follow the window's state, which the platform reports
- * (a maximise by the keyboard or the system changes it too). Close is the window's
- * ordinary close, so what was typed is saved first.
+ * The top bar of a window with no system frame (Linux, when "Window buttons" is "Jukpo's own"): a strip that moves the
+ * window when dragged and holds − □ × at the right. The maximise button follows the window's state, which the platform
+ * reports. Close is the window's ordinary close, so what was typed is saved first.
  */
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect } from "react";

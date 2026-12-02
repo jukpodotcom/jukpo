@@ -1,22 +1,14 @@
 /**
- * Model-written text as the page shows it: Markdown (paragraphs, headings made small,
- * lists, quotes, tables, code with highlighting), maths, and Mermaid diagrams.
- * The one renderer for lessons, questions, feedback, the tutor and the big picture.
+ * Model-written text as the page shows it: Markdown, maths and Mermaid diagrams; the one renderer for lessons,
+ * questions, feedback, the tutor and the big picture.
  *
- * Hides: that the text is parsed to a tree (`parse.ts`) and drawn from it by React, never
- * as HTML, so a reply cannot put anything on the page that the learner did not see as
- * text; that maths, highlighting and diagrams are chunks fetched when first needed (the
- * source shows meanwhile, and stays if drawing fails).
+ * The text is parsed to a tree (`parse.ts`) and drawn by React, never as HTML, so a reply cannot put on the page
+ * anything the learner did not see as text. Maths, highlighting and diagrams are chunks fetched when first needed; the
+ * source shows meanwhile, and stays if drawing fails.
  *
- * Highlights (`marks`): the learner's highlighted passages are marked where they sit in
- * running text: paragraphs, list items, quotes, headings, table cells and inline code, across
- * bold words and from one paragraph into the next (`spans.ts` finds them). They are not marked
- * in code blocks, maths or diagrams (those are drawn, not text). Each marked piece carries its
- * highlight's id (`content/selection.ts` says how), so pressing it can offer that highlight;
- * one with words beside it has a small sign after it. `missingMarks` says which highlights
- * the text cannot show, so the caller can show them another way. The leaves highlights are
- * placed in are the ones a selection's place is read from: the text gives them to
- * `content/selection.ts` (`readingOrder`) and marks each text leaf it draws (`leafAt`).
+ * Highlights (`marks`) are marked where they sit in running text (`spans.ts` finds them), not in code, maths or
+ * diagrams; `missingMarks` says which the text cannot show, so the caller can show them another way. The leaves they
+ * are placed in are the ones a selection's place is read from (`readingOrder`, `leafAt` in `content/selection.ts`).
  */
 import { StickyNote } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -29,8 +21,8 @@ import { parse, type Block, type Inline } from "./parse";
 import { cx } from "../../components/cx";
 
 /**
- * A highlight as the text draws it: its id, the words kept, which appearance of them it is (none: the first), and
- * whether words are written beside it.
+ * A highlight as the text draws it: its id, the words, which appearance of them it is (none: the first), and a note
+ * flag.
  */
 export interface ProseMark {
   readonly id: string;
@@ -41,7 +33,7 @@ export interface ProseMark {
 
 /**
  * How the highlights fall in one text: its leaves, which leaf each text node is, and each leaf's marked pieces. Null
- * for a line, which is never highlighted.
+ * for a line.
  */
 type Drawing = {
   readonly leaves: readonly string[];
@@ -50,10 +42,7 @@ type Drawing = {
   readonly noted: ReadonlySet<string>;
 } | null;
 
-/**
- * The text's leaves in reading order (each text and inline code node), a space for each break between blocks, and a
- * stand-in for each formula.
- */
+/** The text's leaves in reading order, a space for each break between blocks, and a stand-in for each formula. */
 function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, number> } {
   const leaves: string[] = [];
   const at = new Map<Inline, number>();
@@ -130,7 +119,6 @@ function marked(node: Inline, text: string, d: Drawing, key: string): ReactNode 
         {text.slice(from, to)}
       </mark>,
     );
-    // Words beside it: a small sign after its last piece, which offers the highlight too.
     if (end && noted)
       out.push(
         <span
@@ -246,8 +234,8 @@ function Code({ lang, code }: { lang: string; code: string }) {
 }
 
 /**
- * A diagram: drawn when Mermaid arrives and the source is good; otherwise its source, with a quiet word. Its caption
- * (what to notice) sits under it, small and muted, whichever is shown.
+ * A diagram: drawn when Mermaid arrives and the source is good, else its source with a quiet word; the caption shows
+ * either way.
  */
 function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
   const under = caption ? (
@@ -407,10 +395,7 @@ function blocks(list: readonly Block[], marks: Drawing, key: string, tight = fal
   });
 }
 
-/**
- * `marks` are passages the learner highlighted: shown marked where they sit in running text.
- * `lead` sets the text as an introduction: a size up and quieter (a lesson's opener read through).
- */
+/** `marks` are passages the learner highlighted. `lead` sets the text as an introduction: a size up and quieter. */
 export function Prose({
   text,
   marks = NONE,
@@ -438,9 +423,8 @@ export function Prose({
 const NONE: readonly ProseMark[] = [];
 
 /**
- * One line of model-written text (a question, an option, a tip) as running text inside
- * something that takes only text (a button, a list item): `code`, **bold**, *italic* and $maths$ are drawn;
- * anything that is more than a paragraph is shown as the plain text it was.
+ * One line of model-written text as running text inside something that takes only text (a button, a list item);
+ * anything more than a paragraph is shown as the plain text it was.
  */
 export function Line({ text }: { text: string }) {
   const tree = parse(text);

@@ -1,15 +1,9 @@
 /**
- * The screens/archive/ folder: the Archive (this module) and the toast that
- * follows archiving a Space (UndoToast).
- *
- * The Archive: every archived Space, each with Unarchive and Delete forever.
- * Opened from "Archived" at the foot of the sidebar. Archiving keeps a Space
- * whole and out of the way; Delete forever is the only way anything is erased,
- * and it asks first, saying plainly what it reaches (this device now, the
- * learner's other devices as they sync, the Space's activity in their history)
- * and what it does not (copies a sync service or a backup already holds, what
- * a split or merge shared with another Space, a bridge's sentence). The list is
- * the workspace's; this only sets it out and asks before erasing.
+ * The Archive: every archived Space, each with Unarchive and Delete forever, opened from "Archived" at the foot of the
+ * sidebar. Delete forever is the only way anything is erased, and it asks first, saying plainly what it reaches (this
+ * device now, the learner's other devices as they sync, the Space's activity in their history) and what it does not
+ * (copies a sync service or a backup already holds, what a split or merge shared with another Space, a bridge's
+ * sentence). The list is the workspace's. The screens/archive/ folder also holds the toast that follows archiving.
  */
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { useState } from "react";

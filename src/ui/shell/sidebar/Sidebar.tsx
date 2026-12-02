@@ -1,16 +1,10 @@
 /**
- * The sidebar/ folder: the sidebar (this module), its rows (Rows, Marker), its
- * foot (Foot) and the Move to… picker (MoveDialog). The sort, the folders and
- * what a drop means are the core's (core/sidebar/).
+ * The sidebar: logo and search, Home and All notes, the Spaces group with its folders and Spaces, and its foot
+ * (Foot.tsx). The sidebar/ folder also holds its rows (Rows, Marker) and the Move to… picker (MoveDialog). The sort,
+ * the folders and what a drop means are the core's (core/sidebar/); its width is dragged and remembered by the
+ * workspace.
  *
- * The sidebar: logo and search at the top; Home and All notes; the Spaces group (a sort menu
- * and a + menu) with its folders and Spaces; at the bottom, its foot (Foot.tsx):
- * the Archive and Settings. Its width
- * is dragged on its right edge and remembered by the workspace.
- *
- * Drag and drop is dnd-kit: Spaces drag; folders, Spaces, Home, the "Spaces"
- * heading and the dashed move-out row are targets. This file only
- * turns what was dropped on into the core's `DropTarget`; what a drop means is
+ * Drag and drop is dnd-kit. This file only turns what was dropped on into the core's `DropTarget`; what a drop means is
  * `dropOnto` in the core.
  */
 import {
@@ -73,9 +67,7 @@ function targetOf(id: string): DropTarget {
 
 const navRow = "relative flex h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-body";
 
-/**
- * `drop`: a Space dropped on it comes out of its folder (Home); All notes is no place for a Space, so takes no drop.
- */
+/** `drop`: a Space dropped on it comes out of its folder (Home); All notes takes no drop. */
 function Nav({
   id,
   label,
@@ -112,8 +104,7 @@ function Nav({
 }
 
 /**
- * The "Spaces" heading with its sort and + menus; it is a drop target (a Space dropped on it comes out of its folder).
- * A component of its own because a drop target must be inside the drag context.
+ * The "Spaces" heading with its sort and + menus; a drop target of its own because it must be inside the drag context.
  */
 function Heading() {
   const ws = useWorkspace();
@@ -192,8 +183,7 @@ export function Sidebar({
   const [dragging, setDragging] = useState<SpaceId | null>(null);
   const [moving, setMoving] = useState<SpaceId | null>(null);
   const [styling, setStyling] = useState<SpaceId | null>(null);
-  // Each Space row's own button, by Space, so the focus can go back to a row found by id: a rename or a move does not
-  // lose it.
+  // Each Space row's own button, so the focus can go back to a row found by id after a rename or a move.
   const buttons = useRef(new Map<SpaceId, HTMLButtonElement>());
   const buttonRef = useCallback((id: SpaceId, button: HTMLButtonElement | null) => {
     if (button) buttons.current.set(id, button);
@@ -208,7 +198,6 @@ export function Sidebar({
   }, []);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  // On the New space page nothing in the sidebar is the current place (the + that opened it is pressed).
   const writing = useWork((w) => w.newSpace.open);
   const { route: current, editing } = snap;
   const route = writing ? null : current;
@@ -227,8 +216,7 @@ export function Sidebar({
     if (e.over && space) ws.sidebar.drop(space, targetOf(String(e.over.id)));
   };
 
-  // The width being dragged is the sidebar's own until the pointer is let go: only then does the workspace (and
-  // everything that reads it) hear of it.
+  // The width being dragged is the sidebar's own until the pointer is let go: only then does the workspace hear of it.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const startResize = useCallback(

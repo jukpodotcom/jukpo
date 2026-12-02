@@ -1,10 +1,7 @@
 /**
- * Buttons: the small set the window uses, all 28 px high with 12 px / 500
- * text. `primary` is the one action a view is for (monochrome: the fill is the
- * text colour; at most one per screen), `secondary` is bordered, `quiet` is a
- * ghost for rows' own controls and icon buttons, `danger` confirms a delete
- * (smaller, as it sits in a row). `icon` buttons are 22 px to look at and have
- * a 24 px hit area. A variant owns its whole look, so callers pass no sizes.
+ * Buttons: the small set the window uses. `primary` is the one action a view is for (at most one per screen),
+ * `secondary` is bordered, `quiet` is a ghost for rows' own controls and icon buttons, `danger` confirms a delete. A
+ * variant owns its whole look, so callers pass no sizes.
  */
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cx } from "./cx";

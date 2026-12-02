@@ -1,18 +1,12 @@
 /**
- * History's page (the route `{ page: "history" }`): one Space's, opened from its page, or every Space's,
- * opened from Home. At the top a switch (All · Answers · Changes) and the activity grid, whose days pick
- * one day to show alone (a chip with × puts every day back, as does picking the same day again); under
- * them the lines, a month heading where each month begins, each day on the left and its lines on a rule
- * beside it, newest first, a page of days at a time with "Show earlier" at the foot.
+ * History's page (the route `{ page: "history" }`): one Space's, opened from its page, or every Space's, opened from
+ * Home. A switch (All · Answers · Changes) and the activity grid, whose days pick one day to show alone, then the
+ * lines, newest first, a page of days at a time. An answer is a row of its own, never coloured by the result, with no
+ * score. A row whose idea can be opened opens it, and that idea's page offers Back to here: the filter is the route's,
+ * and the page count and scroll are kept here for that one return.
  *
- * An answer is a row of its own: the idea, the kind of question, how it went in words (never coloured by
- * the result, no score), its time, and the learner's own words under it (the first line, with "more").
- * A row whose idea can be opened opens it, and that idea's page offers Back to here: the filter is the
- * route's, and the page count and scroll are kept here for that one return. Across Spaces each line
- * shows its Space's tile and name.
- *
- * What each line says, which lines a page holds and where months begin are the core's (history.ts,
- * timeline.ts); this only sets them out.
+ * What each line says, which lines a page holds and where months begin are the core's (history.ts, timeline.ts); this
+ * only sets them out.
  */
 import {
   Archive,
@@ -68,10 +62,7 @@ const ICONS: Record<HistoryKind, typeof Plus> = {
 };
 const CHOICES = HISTORY_SHOWS.map((id) => ({ id, label: HISTORY.shows[id] }));
 
-/**
- * Where History was left when one of its rows opened an idea, by the route it was left at; taken by the visit that
- * comes back to that route.
- */
+/** Where History was left when one of its rows opened an idea, by route; taken by the visit that comes back to it. */
 const left = new Map<string, { pages: number; top: number }>();
 const keyOf = (r: HistoryRoute) => `${r.space ?? "all"}|${r.day ?? ""}|${r.show}`;
 
@@ -90,7 +81,6 @@ function Body({ route }: { route: HistoryRoute }) {
     return kept;
   });
   const [pages, setPages] = useState(back?.pages ?? 1);
-  // A new filter starts again at its first page.
   const filter = `${route.day}|${route.show}`;
   const [shownFor, setShownFor] = useState(filter);
   if (shownFor !== filter) {
@@ -105,7 +95,6 @@ function Body({ route }: { route: HistoryRoute }) {
   );
   const activity = useMemo(() => (read ? activityOf(read.entries) : []), [read]);
 
-  // Coming back from an idea: the scroll it was left at, once the lines are there to scroll.
   const restored = useRef(false);
   useLayoutEffect(() => {
     if (!back || restored.current || !timeline || !body.current) return;
@@ -210,10 +199,7 @@ function Body({ route }: { route: HistoryRoute }) {
   );
 }
 
-/**
- * The months, newest first, each with its days: the day on the left, its lines on a rule beside it. `spaces` is set
- * across Spaces, to show each line's.
- */
+/** The months, newest first, each with its days. `spaces` is set across Spaces, to show each line's. */
 function Lines({
   timeline,
   spaces,
@@ -263,10 +249,7 @@ function Lines({
 
 type Look = { readonly title: string; readonly icon: string | null; readonly colour: string | null } | undefined;
 
-/**
- * The Space a line is in, across Spaces: its tile and name, narrow, and the first thing on the row to give up room (the
- * idea is what the row is about).
- */
+/** The Space a line is in, across Spaces: narrow, and the first thing on the row to give up room. */
 function Where({ space }: { space: Look }) {
   if (!space) return null;
   return (

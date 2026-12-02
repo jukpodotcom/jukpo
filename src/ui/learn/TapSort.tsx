@@ -1,17 +1,10 @@
 /**
- * Sort into groups: the items to sort, and two to four groups. Drag an item into
- * a group (dnd-kit, a pointer), or choose it (Enter or Space on the item) and
- * then choose the group (Enter or Space on the group's heading), and it goes
- * there; choose a sorted item the same way to move it, or choose "Not sorted
- * yet" to take it out. Escape drops the choice. Every control is a button, so Tab
- * and Enter do all of it, and an item's name says where it is.
+ * Sort into groups: the items to sort, and two to four groups. Drag an item into a group (dnd-kit), or choose it (Enter
+ * or Space) and then choose the group's heading; choose "Not sorted yet" to take it out, Escape to drop the choice.
+ * Every control is a button, so Tab and Enter do all of it, and an item's name says where it is.
  *
- * The sorting is `value` itself: a slot per item holding its group's id or null
- * (`startingAnswer`); `answerOf(value)` says when every item is placed. Only the
- * item being held is the component's own state.
- *
- * Once answered, each item is a row, marked: in its group, or in the wrong one
- * with the group it belongs to named.
+ * The sorting is `value` itself: a slot per item holding its group's id or null (`startingAnswer`); `answerOf(value)`
+ * says when every item is placed. Only the item being held is the component's own state.
  */
 import {
   DndContext,
@@ -166,7 +159,7 @@ function Asking({ question, layout, value, onChange }: TapProps) {
 }
 
 /**
- * A group (or the pool of items not sorted yet): a drop target, whose heading is also the button that receives the
+ * A group (or the pool of items not sorted yet): a drop target whose heading is also the button that receives the
  * chosen item.
  */
 function Zone({

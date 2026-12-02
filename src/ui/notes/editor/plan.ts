@@ -1,24 +1,11 @@
 /**
- * What the live preview does to a note, as plain data: given the editor's
- * state, which ranges are hidden, which are styled and with what class, which
- * lines get a class, and which pieces are drawn in place of their source (a
- * checkbox, a bullet, rendered maths). Pure: no view, no DOM, so each rule is
- * tested over the syntax tree (plan.test.ts), and `decorations.ts` turns the
- * answer into CodeMirror decorations.
+ * What the live preview does to a note, as plain data: given the editor's state, which ranges are hidden or styled,
+ * which lines get a class, and which pieces are drawn in place of their source. Pure (no view, no DOM; tested in
+ * plan.test.ts); `decorations.ts` turns it into CodeMirror decorations.
  *
- * The idea, Obsidian's: the note is always its Markdown source, and marks that
- * only say how to draw (`#`, `**`, `[`…`](url)`, `>`, a fence) are hidden
- * *except where the cursor is*. "Where the cursor is" is the line, so a
- * paragraph is read as formatted text and the line being typed in is source;
- * a construct that spans lines (a fenced block, a block of maths) shows its
- * source while the cursor is anywhere in it. A selection counts as being where
- * it covers. An editor that does not have the focus shows no source at all.
- *
- * Hides: the syntax tree's node names, which pieces each construct is drawn
- * from (a link keeps its text and hides `[` and `](url)`; a task hides its list
- * mark and shows a checkbox), and what "active" means. Nothing here changes
- * the document: what is hidden or replaced is still in it, and copying, find
- * and undo see the source.
+ * The note is always its Markdown source: marks that only say how to draw are hidden except on the line the cursor is
+ * on (or anywhere in a construct that spans lines, or under a selection). An editor without the focus shows no source.
+ * Nothing here changes the document, so copying, find and undo see the source.
  */
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";

@@ -2,29 +2,16 @@
  * The page's selection and the learner's highlights, as the one toolbar by the selection needs them: where words may
  * be asked about or highlighted, what text they are, and which highlight a drawn mark is.
  *
- * Where: a selection is askable only if it begins and ends inside one element marked `askable()` (a lesson card, the
- * reading view, the opener there, the feedback on an answered question, the idea's note). A part of the page that
- * must not be asked about (a question still being answered) is simply never marked, so nothing has to remember to
- * refuse it. It may be highlighted only if it begins and ends in the text leaves of one text inside one element marked
- * `highlightable(card)` (a kept lesson's card) with nothing drawn between (a formula, a code block, a diagram, a rule),
- * so every highlight made can be drawn where it was made.
+ * A selection is askable only inside one element marked `askable()`, and highlightable only within one text under
+ * `highlightable(card)` with nothing drawn between (formula, code, diagram, rule), so every highlight can be drawn
+ * where it was made. A part of the page that must not be asked about is simply never marked.
  *
- * What: to ask, the selected text, with each formula touched given as its TeX source between dollars (what is drawn
- * is glyphs a model reads badly, and the copy a screen reader gets would say it twice) and code as its lines. How long
- * it may be and how it is tidied are the tutor's (`passageOf`), not this module's. To highlight, the words as seen,
- * their whitespace run together (what `content/prose/spans.ts` finds again), and which appearance of them in the card
- * they are: Prose gives each text it draws its leaves (`readingOrder`, the very leaves it places highlights in) and
- * marks each text leaf it draws (`leafAt`), so the place found here is read from the leaves drawn there, and nothing
- * here knows how Prose lays a text out.
+ * Asked text gives each formula as TeX between dollars and code as its lines; its length and tidying are the tutor's
+ * (`passageOf`). A highlight is the words as seen plus which appearance of them in the card they are, read from the
+ * leaves Prose draws (`readingOrder`, `leafAt`), so nothing here knows how Prose lays a text out.
  *
- * Which: each drawn piece of a highlight carries its id (`highlightPiece`); its first piece is the one the keyboard
- * reaches, as a button.
- *
- * From where: words asked about inside a card (`highlightable(card, n)`, which also says the card's place in its
- * lesson) keep that card, its place and the words' range (`Quoted`), so they can be shown again (`showQuoted`):
- * the card scrolled into view and the words painted in the selection colour for a moment, as a named CSS highlight
- * (`::highlight(quoted)` in the theme), never as a real selection, which would bring the toolbar back. Words since
- * drawn differently (the range collapsed or gone from the card) are not painted; the card is still scrolled to.
+ * Quoted words (`Quoted`) can be shown again (`showQuoted`) as a named CSS highlight (`::highlight(quoted)`), never a
+ * real selection, which would bring the toolbar back. Words since drawn differently are not painted.
  */
 
 import type { HighlightPlace } from "../../core";
@@ -42,10 +29,7 @@ const LEAF = "data-leaf";
 /** Each drawn text's leaves in reading order, by the element that draws it. */
 const texts = new WeakMap<Element, readonly string[]>();
 
-/**
- * Spread on the element that draws a text: `leaves` are the text's leaves in reading order, as `spans.ts` places
- * highlights in them (each a run of text, a break between blocks, or `UNMATCHED` for something drawn).
- */
+/** Spread on the element that draws a text: its `leaves` in reading order, as `spans.ts` places highlights in them. */
 export const readingOrder = (leaves: readonly string[]) => ({
   ref: (el: Element | null) => {
     if (el) texts.set(el, leaves);
@@ -76,10 +60,7 @@ export interface Quoted {
 export const cardOnPage = (card: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[${CARD}="${CSS.escape(card)}"]`);
 
-/**
- * Calls `change` whenever the page's elements change, so a caller can ask again whether a card is drawn; returns the
- * stop.
- */
+/** Calls `change` whenever the page's elements change; returns the stop. */
 export function watchPage(change: () => void): () => void {
   const watch = new MutationObserver(change);
   watch.observe(document.body, { childList: true, subtree: true });
@@ -93,9 +74,8 @@ const SHOWN_MS = 2000;
 let unpaint: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * Brings quoted words back into view: their card scrolled to the middle, the words painted for a moment. The scroll is
- * smooth, or at once when Reduce motion is on as App resolved it for the page (`data-motion` on <html>): a scroll asked
- * for by name overrides the theme's `scroll-behavior`, so it must read the setting itself.
+ * Brings quoted words back into view: their card scrolled to the middle, the words painted for a moment. It reads
+ * Reduce motion from `data-motion` on <html> itself, because a scroll asked for by name overrides `scroll-behavior`.
  */
 export function showQuoted(quoted: Quoted): void {
   const home = cardOnPage(quoted.card);
@@ -110,10 +90,7 @@ export function showQuoted(quoted: Quoted): void {
   unpaint = setTimeout(() => CSS.highlights.delete(QUOTED), SHOWN_MS);
 }
 
-/**
- * Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written
- * beside it.
- */
+/** Spread on each drawn piece of a highlight; the first is the button the keyboard reaches. */
 export function highlightPiece(
   id: string,
   first: boolean,
@@ -140,10 +117,7 @@ export function activate(id: string): () => void {
   return () => pieces.forEach((p) => p.removeAttribute("data-active"));
 }
 
-/**
- * Where a highlight is drawn on the page now: its pieces' bounds, its first piece (to give the focus back to), or null
- * if it is not drawn.
- */
+/** Where a highlight is drawn now: its pieces' bounds and its first piece, or null if it is not drawn. */
 export function highlightOnPage(id: string): { rect: DOMRect; first: HTMLElement } | null {
   const pieces = [...document.querySelectorAll<HTMLElement>(`mark[${HIGHLIGHT}="${CSS.escape(id)}"]`)];
   const [head] = pieces;
@@ -171,7 +145,6 @@ function texOf(el: Element): string | null {
 
 /** The text of a range, each formula in it as `$TeX$`. */
 export function textOfRange(range: Range): string {
-  // Inside one formula: the whole of it.
   const inside = elementOf(range.commonAncestorContainer)?.closest("[data-tex], .katex");
   if (inside) {
     const tex = texOf(inside);
@@ -223,10 +196,7 @@ function leafOf(node: Text): { el: Element; leaf: number; leaves: readonly strin
   return null;
 }
 
-/**
- * The selected words as a highlight keeps them, if they may be highlighted, with the card they are in and where in it
- * they are.
- */
+/** The selected words as a highlight keeps them, if they may be highlighted, with their card and place in it. */
 function toHighlight(
   sel: Selection,
   range: Range,
@@ -251,10 +221,7 @@ function toHighlight(
   };
 }
 
-/**
- * The selection, if anything may be done with it: where it is drawn (for the toolbar), its text if it may be asked
- * about (and, if that is in a card, where: `from`), and its card and words if it may be highlighted.
- */
+/** The selection, if anything may be done with it: where it is drawn, its askable text and its highlightable words. */
 export function selectionNow(): {
   rect: DOMRect;
   ask: string | null;

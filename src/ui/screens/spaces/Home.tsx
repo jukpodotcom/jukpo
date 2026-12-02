@@ -1,14 +1,8 @@
 /**
- * The screens/spaces/ folder is the pages about Spaces: Home (this module) with
- * its full graph (HomeGraph), a Space's page (SpacePage, AreasList), History,
- * one Space's or every Space's (HistoryPage), the New space page (NewSpacePage,
- * ConnectModel) and graph/, the picture both draw, with the activity grid.
- *
- * Home: a greeting and the date, the graph banner (every Space as a cluster,
- * with the bridges between them), one card of Space rows (the Spaces worked in
- * most recently first, each with its next idea and its counts), and 52 weeks of
- * activity, whose days open History at that day. A fresh record has none of
- * these and says how to begin. The banner opens the full graph (`HomeGraph.tsx`).
+ * Home: a greeting and the date, the graph banner (every Space as a cluster, with the bridges between them), one card
+ * of Space rows (most recently worked first, each with its next idea and counts), and 52 weeks of activity, whose days
+ * open History at that day. A fresh record has none of these and says how to begin. The screens/spaces/ folder is the
+ * pages about Spaces; the banner opens the full graph (`HomeGraph.tsx`).
  */
 import { cx } from "../../components/cx";
 import { ChevronRight, Plus } from "lucide-react";
@@ -109,8 +103,7 @@ export function Home() {
 
 function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHome>>; onExpand(): void }) {
   const ws = useWorkspace();
-  // Read through the subscription, so a folder renamed or a Space moved redraws its row whatever redraws (or does not
-  // redraw) this component's parent.
+  // Read through the subscription, so a folder renamed or a Space moved redraws its row whatever redraws the parent.
   const { folders } = useSnapshot().sidebar;
   const [all, setAll] = useState(false);
   const rows = all ? home.spaces : home.spaces.slice(0, SHOWN);

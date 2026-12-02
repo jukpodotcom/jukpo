@@ -1,12 +1,8 @@
 /**
- * The open notes panel: a header with the note picker (the shown note's name; the list of every note, and the way to
- * All notes, which holds every Space's), whether it is saved, export and close; under it the 30-minute line when it is
- * due; then the one note shown, or, for an idea with no note yet, what a note is for and a way to start one. Its state
- * is the Space's notebook session (core/notes/notebook.ts), not this component's, so drawing it again on another page
- * of the Space finds the note and the drafts as they were.
- *
- * What is only React's: the shown note's life on screen (ShownNote's
- * `useShownNote`), and showing the page's idea when the page changes idea.
+ * The open notes panel: a header with the note picker, whether it is saved, export and close; under it the 30-minute
+ * line when due; then the one note shown, or, for an idea with no note yet, what a note is for and a way to start one.
+ * Its state is the Space's notebook session (core/notes/notebook.ts), not this component's, so drawing it again on
+ * another page of the Space finds the note and the drafts as they were.
  */
 import { Check, Download, PanelRightClose } from "lucide-react";
 import { useEffect } from "react";

@@ -1,8 +1,7 @@
 /**
- * Reading from the workspace for a screen: the value of an async read, read
- * again whenever the record has been read again (`revision`) or what is asked
- * for changes. What was read for one key (another Space) is never shown for
- * another (`useAsync`'s key), so a slow read never shows an old Space.
+ * Reading from the workspace for a screen: the value of an async read, read again whenever the record has been read
+ * again (`revision`) or what is asked for changes. What was read for one key (another Space) is never shown for
+ * another (`useAsync`'s key).
  */
 import type { ActivityDay, HistoryRead, HomeView, NotesPageRead, SpaceId, SpaceView } from "../../core";
 import { useAsync } from "./useAsync";
@@ -42,10 +41,7 @@ export function useHome(): HomeView | null {
   return useRead("home", () => ws.pages.home());
 }
 
-/**
- * All notes' Spaces (their notes are each Space's notebook's: see screens/notes/); null while read, and until the
- * window has read the record.
- */
+/** All notes' Spaces (their notes are each Space's notebook's: see screens/notes/); null until the record is read. */
 export function useNotesPage(): NotesPageRead | null {
   const ws = useWorkspace();
   return useRead("notes", () => ws.pages.notes());

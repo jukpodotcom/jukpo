@@ -93,10 +93,8 @@ export function Head({
 }
 
 /**
- * The head's way on: one primary (the lesson, or practice once it is read), at most one secondary beside it (the
- * lesson again when practice is the primary, practice when the lesson was left halfway), and everything else in one
- * "More" menu at the right: I already know this, Too big, Too small, Report an error in this lesson. Back to Space is
- * the breadcrumb's; the next idea is offered where a round ends, not here.
+ * The head's way on: one primary, at most one secondary beside it, and everything else in one "More" menu at the right.
+ * Back to Space is the breadcrumb's; the next idea is offered where a round ends, not here.
  */
 export function HeadActions({
   head,

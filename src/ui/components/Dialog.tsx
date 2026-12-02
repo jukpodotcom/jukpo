@@ -1,18 +1,11 @@
 /**
- * The modal dialogs: Radix's, over a 30% scrim, with the panel look (page
- * fill, a border, a large shadow). Two kinds, each with its own look:
+ * The modal dialogs: Radix's, over a 30% scrim, with the panel look. `Dialog` has a title head with an optional
+ * subtitle and a ghost "Done" (or "Close"); `PaletteDialog` is lighter, set 88 px from the window's top, its head
+ * hidden but still read out, as the palette draws its own.
  *
- * - `Dialog`: radius 12, 20 px padding. Its head is the title (20/600), an
- *   optional 13 px muted subtitle, and a ghost "Done" (or "Close") on the
- *   right; it has no button bar at its foot.
- * - `PaletteDialog`: lighter (no padding, radius 10), 88 px from the window's
- *   top, its head hidden (still read out): the palette draws its own.
- *
- * Owns: the scrim and the panel's look, where each kind sits, naming the
- * dialog for screen readers (its title, and a description), and the focus: a
- * field marked `data-autofocus` takes it when the dialog opens (otherwise
- * Radix takes the first control), and when it closes it goes back to what had
- * it before, or to what `returnFocus` finds a turn later.
+ * Owns the scrim, where each kind sits, naming the dialog for screen readers, and the focus: a field marked
+ * `data-autofocus` takes it when the dialog opens (otherwise Radix takes the first control), and when it closes it goes
+ * back to what had it before, or to what `returnFocus` finds a turn later.
  */
 import * as D from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
@@ -34,15 +27,12 @@ export interface DialogProps extends Common {
   subtitle?: string;
   /** The word on the head's ghost button: "Done" (default) or "Close"; null for a form that has its own Cancel. */
   done?: "Done" | "Close" | null;
-  /**
-   * How far from the window's top it sits, in px (a list or a search that grows as it is used stays put); centred
-   * without it.
-   */
+  /** How far from the window's top it sits, in px, so a list that grows as it is used stays put; centred without it. */
   top?: number;
   /**
-   * What takes the focus once it has closed, found a turn later, once what closing changed is drawn (a Space's row
-   * after a move), for a dialog whose opener is gone (a menu) or is not where the focus belongs; null leaves the focus
-   * where it is. Without it, the focus goes back to what had it when the dialog opened.
+   * What takes the focus once it has closed, found a turn later once what closing changed is drawn, for a dialog whose
+   * opener is gone or is not where the focus belongs; null leaves it where it is. Without it, it goes back to what had
+   * it.
    */
   returnFocus?(): HTMLElement | null;
 }
@@ -80,8 +70,7 @@ export function Dialog({
       className={cx("rounded-panel p-5", top === undefined && "top-1/2 -translate-y-1/2", className)}
     >
       {children}
-      {/* Last in the document (the field a dialog opens on is the first thing to focus) and drawn at the head's
-          right. */}
+      {/* Last in the document, so the field a dialog opens on is focused first; drawn at the head's right. */}
       {done !== null && (
         <D.Close asChild>
           <Button variant="quiet" className="absolute right-3.5 top-4">

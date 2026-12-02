@@ -1,15 +1,10 @@
 /**
- * The "card" step: one card of the lesson, topped (the first card) by a hook or worked example the lesson opens with,
- * then its checks, none to two, asked in order under it (each answered one stays above the next), the first guess
- * pinned above the card (the check being asked says whether it counts, once; an answered check carries no reports: the
- * session reports on the check being asked, so only that one does), and Next, always in the foot: live once the check
- * on screen is answered, at once with none.
- * The card starts with its own text (its heading is its title): "Lesson · 1 of 3" is said once, by the idea's head
- * line.
- * A card of a lesson still being written shows its text plainly (no highlights, no reports: it has no id yet); while
- * only its opener is written, the opener alone, the card's text said to be coming. A card read while it was written,
- * with no check then, comes back as the check it owes, the card folded away if it reads as it did. Where Next goes is
- * the core's (`more`, then `then`): the card's next check, the next card, a check owed, or the end.
+ * The "card" step: one card of the lesson, topped (the first card) by a hook or worked example, then its checks (none
+ * to two) asked in order under it, the first guess pinned above, and Next always in the foot: live once the check on
+ * screen is answered, at once with none. An answered check carries no reports: the session reports on the check being
+ * asked. A card of a lesson still being written shows its text plainly (it has no id yet, so no highlights or reports).
+ * A card read while it was written, with no check then, comes back as the check it owes. Where Next goes is the core's
+ * (`more`, then `then`).
  */
 import type { IdeaSession, IdeaView } from "../../../../core";
 import { useWorkspace } from "../../../app/workspace";
@@ -87,8 +82,7 @@ export function LessonCard({
         <Part>
           {step.owed ? (
             <>
-              {/* Read while it was written, with no check then: the check now, the card tucked away if
-                 it reads as it did. */}
+              {/* Read while it was written, with no check then: the check now, the card tucked away if unchanged. */}
               {step.owed === "folded" ? (
                 <details data-testid="owed-card" className="text-small">
                   <summary className="cursor-pointer select-none text-soft">

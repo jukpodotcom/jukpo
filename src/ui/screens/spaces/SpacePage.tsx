@@ -1,13 +1,7 @@
 /**
- * A Space's page: its title bar (the name and the "…" menu, which renames it), its head (tile, name,
- * the next idea, and "The big picture" once it is written), a graph banner whose expand button opens the graph at full
- * size, the card
- * of areas, and this Space's activity: a day with something in it, or "Show all history", opens History. A page sent to
- * an
- * idea from the graph shows a strip with that idea on top and its area unfolded. A Space with
- * no areas offers "Draft its areas". The full graph is a whole-window view with a breadcrumb;
- * which view is shown, and which idea or area is chosen, is the route's, so a search result
- * opens straight onto it.
+ * A Space's page: its title bar, its head, a graph banner that expands to the full graph, the card of areas, and this
+ * Space's activity. A Space with no areas offers "Draft its areas". Which view is shown, and which idea or area is
+ * chosen, is the route's, so a search result opens straight onto it.
  */
 import { cx } from "../../components/cx";
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
@@ -44,7 +38,6 @@ export function SpacePage() {
   const route = snap.route;
   const entry = route.page === "space" ? snap.spaces.find((s) => s.id === route.space) : undefined;
   if (!entry || route.page !== "space") return <Page title="">{null}</Page>;
-  // Keyed by Space: moving to another Space starts its page fresh.
   return <SpaceBody key={entry.id} id={entry.id} title={entry.title} icon={entry.icon} colour={entry.colour} />;
 }
 
@@ -67,19 +60,16 @@ function SpaceBody({
   const notice = useWork((w) => w.notice);
   const hasModel = useHasModel();
   const drafting = useWork((w) => w.areaDrafts[id] !== undefined);
-  // An idea alone in the route is a view of the graph; an area (with or without the idea) is the page.
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
   const [left] = useState(() => ws.spaceViews.opening(id, route ?? {}));
-  // The page or the full graph: changed by the learner (Open the graph, Back) or by a route that names a target.
-  // Choosing an
-  // idea in the graph, or letting it go, changes only the route, and never leaves the graph.
+  // The page or the full graph: changed by the learner (Open the graph, Back) or by a route that names a target;
+  // choosing an idea in the graph only changes the route.
   const [graph, setGraph] = useState(wantsGraph(route) || left.graph);
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
 
-  // A search result or "Open in its area" says which view it wants (adjusting state while rendering, as React advises,
-  // not in an effect).
+  // A search result or "Open in its area" says which view it wants.
   const key = `${route?.idea ?? ""}|${route?.area ?? ""}`;
   const [seen, setSeen] = useState(key);
   if (seen !== key) {
@@ -87,11 +77,9 @@ function SpaceBody({
     if (route?.idea || route?.area) setGraph(wantsGraph(route));
   }
 
-  // Remembered as the learner goes: the view, and the idea chosen in the graph (choosing none is `select(null)`'s).
   useEffect(() => {
     ws.spaceViews.set(id, { graph, ...(route?.idea ? { idea: route.idea } : graph ? {} : { idea: null }) });
   }, [ws, id, graph, route?.idea]);
-  // The chosen idea comes back once the Space is read (an idea that is gone is not chosen).
   const restored = useRef(false);
   useEffect(() => {
     if (!view || restored.current) return;
@@ -100,9 +88,8 @@ function SpaceBody({
       ws.navigation.go({ page: "space", space: id, idea: left.idea });
   }, [view, ws, id, left]);
 
-  // The page scrolls back to where it was when it shows: on opening (`left.scroll` is null when the route names an idea
-  // or
-  // area, which scrolls to itself) and on Back from the graph (where it was when the graph opened).
+  // The page scrolls back to where it was: on opening (`left.scroll` is null when the route names an idea or area) and
+  // on Back from the graph.
   const body = useRef<HTMLDivElement>(null);
   const top = useRef(left.scroll);
   const restoreTo = useRef(left.scroll);
@@ -133,8 +120,6 @@ function SpaceBody({
 
   const aside = <Notes space={id} idea={route?.idea ?? null} />;
 
-  // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the
-  // page, the inspector beside it once an idea is chosen.
   if (graph && view) {
     return (
       <GraphView
@@ -189,7 +174,6 @@ function SpaceBody({
 
   const picked = view && route?.idea && route.area ? placeOf(view.state, route.idea) : null;
 
-  // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts it on the title.
   return (
     <Page
       title={title}
@@ -260,8 +244,7 @@ function SpaceBody({
               {title}
             </p>
           )}
-          {/* The subtitle, and beside it the big picture once the Space has one (it may be cut short;
-             the link never is). */}
+          {/* The subtitle, and beside it the big picture once the Space has one. */}
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-faint">
             {view && next && (
               <p className="flex min-w-0 items-center gap-1.5 truncate">
@@ -360,8 +343,8 @@ function SpaceBody({
 }
 
 /**
- * The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar; the camera the
- * graph was last left with, read as it opens.
+ * The whole-window graph: the breadcrumb, the finder and filter in the bar, and the camera the graph was last left
+ * with.
  */
 function GraphView({
   id,
@@ -421,10 +404,7 @@ function GraphView({
   );
 }
 
-/**
- * A Space with no areas while the model sketches them: the steps and the areas as they arrive, Cancel under; or, if it
- * failed, why, with the two ways on. (The invitation itself, "Draft its areas", is in the head.)
- */
+/** A Space with no areas while the model sketches them: the steps and areas as they arrive, or why it failed. */
 function DraftAreas({ id }: { id: SpaceId }) {
   const ws = useWorkspace();
   const job = useWork((w) => w.areaDrafts[id]);

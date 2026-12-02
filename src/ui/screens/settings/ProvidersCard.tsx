@@ -1,11 +1,8 @@
 /**
- * The Providers card: a row for each provider, in the core's (alphabetical)
- * order, with its state beside its name and a switch to turn it on or off,
- * opening onto what it is and what to do next: the numbered steps for this
- * computer (install command as text to copy, sign in), or for an
- * OpenAI-compatible server its address and key. What each row says is the
- * core's (providers.ts); the key goes to the main process in the same change as
- * the address and never comes back (only whether one is kept).
+ * The Providers card: a row for each provider with its state and a switch, opening onto what it is and what to do next:
+ * the steps for this computer, or for an OpenAI-compatible server its address and key. What each row says is the core's
+ * (providers.ts); the key goes to the main process in the same change as the address and never comes back (only
+ * whether one is kept).
  */
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -143,7 +140,6 @@ function PlanSteps({ plan, status, providers }: { plan: PlanId; status: Provider
   const cli = GUIDES[plan].cli;
   const [copied, setCopied] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
-  // "Copied" is true for a moment only, so a second copy is seen to happen.
   useEffect(() => {
     if (copied === null) return;
     const t = setTimeout(() => setCopied(null), 2000);

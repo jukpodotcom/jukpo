@@ -1,8 +1,6 @@
 /**
- * A stand-in host for the fill components, for developers, the e2e tests and the
- * screens (see TapHarness): reached from the diagnostics page, never in a normal
- * window. It keeps the entries, checks them with the core's `checkFill` and shows
- * the feedback. Its questions are samples, not content.
+ * A stand-in host for the fill components, for developers, the e2e tests and the screens (see TapHarness): reached from
+ * the diagnostics page, never in a normal window. Its questions are samples, not content.
  */
 import { useState } from "react";
 import { checkFill, tapGrade, type FillQuestion, type FillResult } from "../../../core";

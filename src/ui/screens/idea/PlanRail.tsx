@@ -1,17 +1,13 @@
 /**
  * The plan rail: the walk's steps beside the step on screen (the idea page's and a sitting's), as dots on a hairline,
- * folded to its dots until it is hovered or focused, when the names unfold over the card, and folded again by a
- * press (so what it showed is not under it). A dot is done, here or ahead, never right or wrong; a press on one that
- * can be shown shows it (`study.visit`), the one here goes back. In a sitting the rail is one level up: each of the
- * sitting's steps is a group, the one under way holding its idea's own steps. A narrow window shows a thin line of
- * the same steps over the card instead.
+ * folded until hovered or focused, then folded again by a press so what it showed is not under it. A dot is done, here
+ * or ahead, never right or wrong. In a sitting each of the sitting's steps is a group, the one under way holding its
+ * idea's own steps. A narrow window shows a thin line of the same steps instead (a container query).
  *
- * Hides: how the plan is drawn (rows of headings, dots and "…", their names and what a screen reader hears), the
- * dots as links (a step is somewhere to go, and its name must not be taken for one of the step's own buttons), the
- * roving focus inside the rail (one Tab stop; ↑/↓ move along it, Home and End to its ends, Enter or Space shows),
- * Alt+↑/↓ from anywhere on the page (`study.move`; not inside a code box, where it moves lines), and when the line
- * replaces the rail (the width of the step's column, a container query). It decides nothing about the plan: which
- * steps there are, which is here and which can be shown are the core's (`session.plan`, `sitting.plan`).
+ * The dots are links on purpose: a step is somewhere to go, and its name must not be taken for one of the step's own
+ * buttons. Focus roves inside the rail (one Tab stop); Alt+↑/↓ works from anywhere on the page (`study.move`), except
+ * inside a code box, where it moves lines. It decides nothing about the plan: which steps there are, which is here and
+ * which can be shown are the core's (`session.plan`, `sitting.plan`).
  */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Plan, PlanDot, PlanWhat, SittingPart, Study } from "../../../core";
@@ -34,7 +30,6 @@ type DotRow = Extract<Row, { type: "dot" }>;
 
 const nameOf = (what: PlanWhat, n: number): string => {
   switch (what.kind) {
-    // Under the Warm-up heading: what kind of way in it is.
     case "opener":
       return what.opener ? PLAN.openers[what.opener] : PLAN.groups.warmUp;
     case "card":
@@ -77,7 +72,6 @@ function sittingRows(parts: readonly SittingPart[], inner: Plan | null): Row[] {
       const text = p.idea ? `${PLAN.sitting[p.kind]} · ${p.idea}` : PLAN.sitting[p.kind];
       if (p.state === "here" && inner)
         return [{ type: "heading", text, sub: false }, ...planRows(inner, PLAN.walks[inner.walk], true)];
-      // A step of its own, with no steps inside: its dot says it, with no heading over it.
       return [
         {
           type: "dot",
@@ -117,8 +111,7 @@ export function PlanRail({
   const has = dots.length > 0;
   const [open, setOpen] = useState(false);
 
-  // Alt+↑/↓ from anywhere on the page: along the steps that can be shown. A code box keeps the keys (they move its
-  // lines).
+  // Alt+↑/↓ from anywhere on the page, along the steps that can be shown; a code box keeps the keys.
   useEffect(() => {
     if (!has) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -141,7 +134,6 @@ export function PlanRail({
 
   const stop = dots.find((d) => d.shown) ?? dots.find((d) => d.state === "here") ?? dots[0];
   if (!has || !stop) return <>{children}</>;
-  // Where the learner is, as the line says it: the first dot of the idea under way, in a sitting.
   const walk = plan ? PLAN.walks[plan.walk] : PLAN.walks.sitting;
   const inner = plan ? planRows(plan, walk, false).filter((r): r is DotRow => r.type === "dot") : dots;
   const here = inner.findIndex((d) => d.state === "here");
@@ -236,8 +228,7 @@ export function PlanRail({
               }
               return (
                 <li key={r.key ?? `d${i}`}>
-                  {/* A link: the rail is navigation among steps, apart from the step's own buttons
-                     ("Explain it", "Done"). */}
+                  {/* A link: the rail is navigation among steps, apart from the step's own buttons. */}
                   <button
                     type="button"
                     role="link"
@@ -281,8 +272,7 @@ export function PlanRail({
 }
 
 /**
- * A step's dot: filled in the text colour where the learner is, filled quietly when done, hollow ahead; a ring round
- * the one on screen.
+ * A step's dot: filled where the learner is, filled quietly when done, hollow ahead; a ring round the one on screen.
  */
 function Dot({ state, shown }: { state: PlanDot["state"]; shown: boolean }) {
   return (

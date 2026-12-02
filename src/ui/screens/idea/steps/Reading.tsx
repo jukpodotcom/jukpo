@@ -30,8 +30,7 @@ export function Reading({
       <Part>
         <ActivityHeader kind="reading" />
         <Hint mode={hint} />
-        {/* The opener is the way in, set apart as a quiet lead; each card is a section of its own,
-           ruled off from the one before. */}
+        {/* The opener is set apart as a quiet lead; each card is a section of its own. */}
         <div data-testid="lesson-opener" {...askable()} className="max-w-[68ch] border-l-2 border-line pl-4">
           <Prose text={step.opener} lead />
         </div>
@@ -52,8 +51,7 @@ export function Reading({
           </section>
         ))}
       </Part>
-      {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the
-         quiet choice. */}
+      {/* After reading, the way on is practice (when the lesson is done); going back is the quiet choice. */}
       <Foot
         quiet={
           <Objections

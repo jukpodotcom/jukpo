@@ -1,18 +1,10 @@
 /**
- * Self-marking: after sending, the learner's own answer and a good one sit
- * side by side, and under them each key point with the must-haves the answer
- * should have included. Nothing is ticked at the start: the learner compares
- * and decides. Each point says in words the mark its ticks work out to; a
- * "Change" link opens the four marks for that point alone.
+ * Self-marking: after sending, the learner's own answer and a good one sit side by side, and under them each key point
+ * with the must-haves the answer should have included. Nothing is ticked at the start: the learner compares and
+ * decides. Each point says in words the mark its ticks work out to; "Change" opens the four marks for that point.
  *
- * It only presents. The ticks and chosen marks are the host's (`value`,
- * `onChange`); the marks and the learner's grade come from the core
- * (`selfMarks`, `selfGrade`), so this draws no rule. `onDone` gives the grade
- * once every point has a mark (always, when each point has something to tick).
- *
- * It draws the parts of a step card: the head with what to do, the two answers
- * side by side (ruled down the middle), one ruled row per point, and the foot
- * with Save and the host's way out.
+ * It only presents. The ticks and chosen marks are the host's (`value`, `onChange`); the marks and the grade come from
+ * the core (`selfMarks`, `selfGrade`). `onDone` gives the grade once every point has a mark.
  */
 import {
   MARK_WORDS,
@@ -69,9 +61,7 @@ export function SelfMark({
   rules: { selfMark: { mostly: number } };
   /** The head's note (the practice note). */ note?: ReactNode;
   /** The way out, at the foot. */ leave?: ReactNode;
-  /**
-   * More quiet words at the foot's right, before the grader's (a line that more questions are being written).
-   */
+  /** More quiet words at the foot's right, before the grader's. */
   quiet?: ReactNode;
 }) {
   const [changing, setChanging] = useState<ReadonlySet<KeyPointId>>(new Set());

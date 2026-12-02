@@ -1,23 +1,14 @@
 /**
- * The one small toolbar by selected words on the idea page, and by a highlight the learner presses: everything that
- * can be done with words on the page, in one place, never two bars at once.
+ * The one small toolbar by selected words on the idea page, and by a highlight the learner presses: everything that can
+ * be done with words on the page, in one place, never two bars at once.
  *
  * - Words selected: **Highlight** and **Note** (in a kept lesson's card), **Ask about this** and **Explain this
- *   simpler** (wherever the tutor may be asked, `content/selection.ts` says where). Highlight applies at once and the
- *   toolbar becomes that highlight's; Note highlights the words and opens the note under them.
- * - A highlight pressed (or reached with Tab and opened with Enter): **Note** (add or edit) and **Remove**.
- * - The note: a small box under the highlighted words that saves as it is typed (and when it closes); Escape or a
- *   press elsewhere closes it, and the focus goes back to the highlight. Its words are the study session's
- *   (`Study.marginNote`), so a box put away before they were saved opens again with them.
+ *   simpler** (`content/selection.ts` says where). Highlight applies at once and the toolbar becomes that highlight's.
+ * - A highlight pressed: **Note** (add or edit) and **Remove**. The note box saves as it is typed; its words are the
+ *   study session's (`Study.marginNote`), so a box put away before they were saved opens again with them.
  *
- * Mounted once by the idea page around its steps (`SelectionTools`); the tutor panel, where it is shown, offers the
- * two ways of asking (`useOfferAsk`), so asking is offered exactly where the panel is and nowhere else.
- *
- * Hides: following the selection (made with the mouse, the keyboard or a screen reader: all the same
- * `selectionchange`), telling the window whether its right-click menu may offer the two ways of asking (only when
- * that changes, and "no" when this goes), Ctrl/Cmd+Shift+A, where the toolbar is drawn and when it hides (while the
- * pointer is still selecting, after Escape, when the selection goes), how the keyboard reaches it (Tab from the
- * selection, arrows along it), and the polite announcements.
+ * Mounted once by the idea page (`SelectionTools`); the tutor panel, where shown, offers the two ways of asking
+ * (`useOfferAsk`), so asking is offered exactly where the panel is.
  */
 import { cx } from "../../components/cx";
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
@@ -50,10 +41,7 @@ import { isIdOf } from "../../ids";
 import { useAnchored } from "./anchored";
 import { NoteBeside } from "./NoteBeside";
 
-/**
- * Asks about `passage`; `from` is the card it was selected in, when it was in one, so the tutor can show where it came
- * from.
- */
+/** Asks about `passage`; `from` is the card it was selected in, so the tutor can show where it came from. */
 type Ask = (what: AboutSelection, passage: string, from: Quoted | null) => void;
 
 /** What the toolbar is by. `at` is where the words were when it opened, for a highlight not drawn yet. */
@@ -69,7 +57,7 @@ type Showing =
   | { kind: "note"; id: EventId; at: DOMRect | null; note: MarginNote };
 
 /**
- * Where Tab and the arrows are the text's own (the note's editor, a box): the toolbar is not reached by Tab from there.
+ * Where Tab and the arrows are the text's own (the note's editor, a box): Tab does not reach the toolbar from there.
  */
 const editing = () => !!document.activeElement?.closest("[contenteditable='true'], textarea, input");
 
@@ -125,7 +113,6 @@ function Toolbar({
   const [pointerDown, setPointerDown] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [announce, setAnnounce] = useState("");
-  // Bumped on scroll and resize, so the toolbar follows the words.
   const [, follow] = useState(0);
   const bar = useRef<HTMLDivElement>(null);
   const now = useRef<Showing | null>(null);
@@ -136,7 +123,6 @@ function Toolbar({
     asking.current = ask;
   });
   const told = useRef(false);
-  // Where the focus was before Tab took it into the toolbar.
   const before = useRef<HTMLElement | null>(null);
   const mac = usePlatform() === "macos";
   const keys = mac ? "Command+Shift+A" : "Ctrl+Shift+A";
@@ -148,7 +134,6 @@ function Toolbar({
     asking.current(what, s.passage, s.from);
   }, []);
 
-  // The selection, and the window's menu told whether it may offer asking.
   useEffect(() => {
     const tell = (on: boolean) => {
       if (told.current === on) return;
@@ -212,14 +197,12 @@ function Toolbar({
     if (refocus && s && s.kind !== "selection") highlightOnPage(s.id)?.first.focus();
   }, []);
 
-  // Pointer, keys, and presses on a highlight.
   useEffect(() => {
     const inside = (t: EventTarget | null) =>
       t instanceof Node && !!(bar.current?.contains(t) || document.querySelector("[data-note-beside]")?.contains(t));
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || inside(e.target)) return;
       setPointerDown(true);
-      // A press elsewhere puts a highlight's toolbar away (a note saves as it closes).
       if (now.current && now.current.kind !== "selection") setShowing(null);
     };
     const up = () => setPointerDown(false);
@@ -250,14 +233,12 @@ function Toolbar({
         about("ask");
         return;
       }
-      // A highlight reached with Tab opens with Enter or Space, its toolbar focused.
       const on = highlightOf(document.activeElement);
       if ((e.key === "Enter" || e.key === " ") && isIdOf("e", on) && !inside(document.activeElement)) {
         e.preventDefault();
         setShowing({ kind: "highlight", id: on, at: null, focus: true });
         return;
       }
-      // From the selected words, Tab goes into the toolbar.
       if (
         e.key === "Tab" &&
         !e.shiftKey &&
@@ -283,16 +264,14 @@ function Toolbar({
     };
   }, [about, close]);
 
-  // The highlight acted on is shown so (drawn again when the record is read again, so looked for each time).
+  // The highlight acted on is looked up each time: it is drawn again when the record is read again.
   const active = showing && showing.kind !== "selection" ? showing.id : null;
   useEffect(() => (active === null ? undefined : activate(active)), [active, highlights]);
 
-  // A highlight's toolbar opened from the keyboard takes the focus.
   useEffect(() => {
     if (showing?.kind === "highlight" && showing.focus) bar.current?.querySelector("button")?.focus();
   }, [showing]);
 
-  // A highlight taken off elsewhere (the notes panel, another device) takes its toolbar with it.
   const gone = showing && showing.kind !== "selection" && !highlights.some((h) => h.id === showing.id);
   const known = useRef(new Set<string>());
   useEffect(() => {
@@ -303,8 +282,7 @@ function Toolbar({
   }, [gone, showing]);
 
   /**
-   * The note box on highlight `id`, its words the session's: taken as it opens, so what it saves goes to this Space
-   * whatever is shown by then.
+   * The note box on highlight `id`, its words the session's: taken as it opens, so what it saves goes to this Space.
    */
   const noteOn = (id: EventId, at: DOMRect | null): Showing => ({
     kind: "note",

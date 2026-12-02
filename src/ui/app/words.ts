@@ -1,16 +1,13 @@
 /**
- * The window's wording: what each screen says of its own things, in the learning design's words. Wording that a
- * screen's own logic chooses between sits beside that screen instead (Start's offer: screens/sitting/startOffer.ts).
+ * The window's wording, in the learning design's words. Wording that one screen's own logic chooses between sits
+ * beside that screen (Start's offer: screens/sitting/startOffer.ts).
  */
 import { plural, type Opener } from "../../core";
 
 /** The words the window uses for its own things, in one place: the learning design's (Space, area, idea, key point). */
 export const WORDS = {
   home: "Home",
-  /**
-   * The page that holds every Space's notes; "Notes" is the panel beside a Space's pages, so the two never share a
-   * label.
-   */
+  /** "Notes" is the panel beside a Space's pages, so the page holding every Space's notes is "All notes". */
   allNotes: "All notes",
   spaces: "Spaces",
   newSpace: "New space",
@@ -62,10 +59,7 @@ export const GUESS = {
   skip: "Skip",
 } as const;
 
-/**
- * Where the learner is, in the idea's head while they walk: three names, not one per activity. "Lesson" for the
- * lesson's steps, "Question" for a question asked outside it, "How you did" once a typed answer is in.
- */
+/** Where the learner is, in the idea's head while they walk: three names, not one per activity. */
 export const WHERE = {
   before: "Lesson \u00b7 before you read",
   card: (n: number, of: number, about: boolean) => `Lesson \u00b7 ${n} of ${about ? "about " : ""}${of}`,
@@ -111,11 +105,7 @@ export const SELF_MARK = {
 /** The mark a point's ticks work out to, in words beside the point: "→ Got it". */
 export const markResult = (word: string): string => `→ ${word}`;
 
-/**
- * Every learning activity's header: its title and the (i) that says why it is
- * there. One place, so the wording can be changed without touching a screen.
- * Each explanation is one to three plain sentences, true to what the app does.
- */
+/** Every learning activity's header: its title and the (i) saying why it is there, true to what the app does. */
 export const ACTIVITIES = {
   warmUp: {
     title: "Before you read",
@@ -281,10 +271,7 @@ export const ACTIVITIES = {
 } as const;
 export type ActivityKind = keyof typeof ACTIVITIES;
 
-/**
- * Which activity an opener is: the problem comes before the lesson is read; the others are ways into a fact, a
- * procedure or a viewpoint.
- */
+/** Which activity an opener is: the problem comes before the lesson is read; the others are ways into a lesson. */
 export const OPENER_ACTIVITY = {
   problem: "warmUp",
   hook: "hook",
@@ -294,9 +281,8 @@ export const OPENER_ACTIVITY = {
 export const WHY_THIS = "Why this?";
 
 /**
- * The practice note in a question's head, before and after the answer. Practice is never dismissed and never
- * discouraged: it strengthens the idea. The first answer on a point each day is a recall whenever it comes; a second
- * that day, a question seen lately or a guess is practice. `on` is when an answer here is a recall again, if known.
+ * Practice is never dismissed or discouraged. The first answer on a point each day is a recall; a second that day,
+ * a question seen lately or a guess is practice. `on` is when an answer here is a recall again, if known.
  */
 export const PRACTICE = {
   extra: (on: string | null) =>
@@ -316,10 +302,7 @@ export const PRACTICE = {
   wrong: "Good to catch this now \u2014 it\u2019ll come back to you sooner.",
 } as const;
 
-/**
- * What an answered question says, in one place: the verdict, the word beside each option, and the lines at the head and
- * foot.
- */
+/** What an answered question says: the verdict, the word beside each option, and the lines at its head and foot. */
 export const ANSWERED = {
   /** The whole tap's verdict. */
   right: "Right",
@@ -388,22 +371,16 @@ export const ANSWERED = {
   cancel: "Cancel",
 } as const;
 
-/**
- * Every wait in the learning flow says three things: what is happening, roughly how long, and what the learner
- * can do meanwhile. Never a dead end: each says the way on.
- */
+/** Every wait says what is happening, roughly how long, and what the learner can do meanwhile; never a dead end. */
 export const WAITING = {
-  /**
-   * On a practice question while the rest of the bank is being written (a round that has asked every question there
-   * is).
-   */
+  /** On a practice question while the rest of the bank is being written. */
   moreComing: "Writing more questions\u2026",
   writing: {
     title: "Writing your lesson",
     steps: ["Writing the lesson", "Getting your questions ready"],
     /**
-     * What the model is doing while no text comes, in words only ("thinking…"); null once it is writing. Never its
-     * seconds: a wait shows one clock, counted from when the learner began waiting, beside these words.
+     * What the model is doing while no text comes, in words only; null once it is writing. Never its seconds: a wait
+     * shows one clock, counted from when the learner began waiting.
      */
     modelDoing: (status: { phase: "thinking" | "working" | "writing" } | null): string | null =>
       status === null || status.phase === "writing" ? null : status.phase === "thinking" ? "thinking…" : "working…",
@@ -448,10 +425,7 @@ export const WAITING = {
     readSoFar: "What you’ve read so far",
     doneReading: "Done reading",
     openerStill: "Still being written… the rest of it appears here in a moment.",
-    /**
-     * Next, when it goes to a quick check owed by a card read while the lesson was written: from another owed check, or
-     * from a card.
-     */
+    /** Next, when it goes to a quick check owed by a card read while the lesson was written. */
     toChecks: (fromCheck: boolean) => (fromCheck ? "Next check" : "On to the quick checks"),
     owedCard: (n: number) => `Card ${n}, as you read it`,
   },
@@ -471,11 +445,7 @@ export const WAITING = {
   sittingClosing: "Closing the sitting… a moment.",
 } as const;
 
-/**
- * Prepare ahead, the one switch for model work the learner did not ask for (Settings › Model › Model work, and the foot
- * of the activity pill's list), and the two kinds of work that list names: what the learner asked for, and what Jukpo
- * prepares ahead.
- */
+/** Prepare ahead, the one switch for model work the learner did not ask for, and the two kinds of work listed. */
 export const PREPARE_AHEAD = {
   title: "Prepare ahead",
   help:
@@ -485,10 +455,7 @@ export const PREPARE_AHEAD = {
   ahead: "prepared ahead",
 } as const;
 
-/**
- * The heading of the activity pill's list: what runs and what waits, said apart ("1 running · 4 waiting"), never added
- * up.
- */
+/** The heading of the activity pill's list: what runs and what waits, said apart ("1 running · 4 waiting"). */
 export const workHeading = (running: number, waiting: number): string =>
   running + waiting === 0
     ? "Nothing running now"
@@ -496,10 +463,7 @@ export const workHeading = (running: number, waiting: number): string =>
         .filter((x) => x !== null)
         .join(" · ");
 
-/**
- * The sitting's own words: its steps, and "that's a full visit" (Start's are beside it, in
- * screens/sitting/startOffer.ts).
- */
+/** The sitting's own words: its steps, and "that's a full visit" (Start's are in screens/sitting/startOffer.ts). */
 export const SITTING = {
   everything: "A full visit",
   everythingDone: "That\u2019s a full visit.",
@@ -519,11 +483,7 @@ export const SITTING = {
   reteach: ACTIVITIES.reteach.title,
 } as const;
 
-/** The help line under a typed answer's box. */
-/**
- * The line over the box of a typed question of a kind that says how to answer it (the plain typed question has its
- * own).
- */
+/** The line over the box of a typed question of a kind that says how to answer it. */
 export const KIND_HINT: Partial<Record<ActivityKind, string>> = {
   predict: "Say what happens, and why.",
   teach: "Explain it in plain words, as you would to someone who has never heard of it.",
@@ -569,9 +529,7 @@ export const HISTORY = {
   drafted: "drafted",
 } as const;
 
-/**
- * Adding the learner's own area or idea to a Space: the dialogs, and the idea's row while its key points are drafted.
- */
+/** Adding the learner's own area or idea to a Space: the dialogs, and the idea's row while its points are drafted. */
 export const ADDING = {
   area: {
     open: "Add an area",
@@ -597,9 +555,7 @@ export const ADDING = {
     failed: "Jukpo could not add this idea",
     keyPointsSoFar: "Key points so far",
   },
-  /**
-   * A name the model tidied (spelling, capitals, spacing): said on the new row, with one click back to the learner's.
-   */
+  /** A name the model tidied: said on the new row, with one click back to the learner's. */
   tidied: {
     saved: (name: string) => `Saved as “${name}”`,
     keep: (name: string) => `Keep “${name}”`,
@@ -611,10 +567,7 @@ export const ADDING = {
     "Usually under a minute. You can open other ideas meanwhile; the idea appears in this area when it is ready.",
 } as const;
 
-/**
- * The plan rail beside a step: its groups, each step's name, what a screen reader hears of it, and the words of a
- * step looked at again. A step is done, here or ahead; never right or wrong.
- */
+/** The plan rail beside a step: its groups and step names. A step is done, here or ahead; never right or wrong. */
 export const PLAN = {
   label: "Steps",
   groups: { warmUp: "Warm-up", lesson: "Lesson", questions: "Questions", wrapUp: "Wrap-up" },
@@ -731,10 +684,7 @@ export const ALL_NOTES = {
   choose: "Choose a note on the left.",
 } as const;
 
-/**
- * How far a call in the model work list is, after its phase: the lesson page's own words ("card 2 of about 4"); null
- * when its caller cannot say.
- */
+/** How far a call in the model work list is, after its phase ("card 2 of about 4"); null when its caller cannot say. */
 export const callProgress = (progress: { readonly done: number; readonly of: number } | null): string | null =>
   progress === null ? null : WAITING.writing.cardsSoFar(progress.done, progress.of);
 

@@ -1,32 +1,24 @@
 /**
- * Drawing a Mermaid diagram as a safe SVG string, in the app's colours.
+ * Drawing a Mermaid diagram as a safe SVG string, in the app's colours. Mermaid is a large chunk fetched on the first
+ * diagram; its renders are taken one at a time (it keeps global state), with a time limit, and what it produces is
+ * sanitised (`svg.ts`).
  *
- * Hides: that Mermaid is a large chunk fetched on the first diagram, its configuration
- * (strict security level, no HTML labels, no click handlers, no error pictures of its own),
- * how the Graphite or Paper tokens become its theme, that its renders are taken one at a time
- * (it keeps global state), a time limit, and the sanitising of what it produces (`svg.ts`).
- *
- * What a caller may rely on: `drawDiagram` resolves with an SVG string that is safe to put
- * in the page, or rejects (for a source that is not drawn, does not parse, takes too long,
- * or yields nothing) and the caller shows the source instead. It puts nothing in the page (Mermaid
- * measures in a temporary element of its own in the body, which it removes).
+ * Callers may rely on `drawDiagram` resolving with an SVG string safe to put in the page, or rejecting (a source that
+ * is not drawn, does not parse, takes too long, or yields nothing), when they show the source instead.
  */
 import { cleanDiagram, diagramProblem } from "../../../core";
 import { DIAGRAM_ID, sanitizeSvg } from "./svg";
 
 const TIME_LIMIT_MS = 8000;
-/**
- * Set when a render took too long: Mermaid may be stuck, so no more diagrams are drawn this session (their source
- * shows).
- */
+/** Set when a render took too long: Mermaid may be stuck, so no more diagrams are drawn this session. */
 let stuck = false;
 
 /** The current value of one of the app's colour tokens (a theme sets them on the root). */
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
 /**
- * A CSS colour (an `oklch(…)` of the hue ring included) as `#rrggbb`: Mermaid's theme works on hex and rgb colours and
- * fails on others. Drawn on a one-pixel canvas, so the browser does the conversion.
+ * A CSS colour as `#rrggbb`: Mermaid's theme fails on colours that are not hex or rgb. Drawn on a canvas so the browser
+ * converts.
  */
 function hex(css: string): string {
   const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -38,10 +30,7 @@ function hex(css: string): string {
   return `#${[r, g, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/**
- * The colours of a chart's series, slices and sections: the app's accents, then hues of the Space ring at the theme's
- * lightness and chroma, so they read on Graphite and Paper alike.
- */
+/** The colours of a chart's series, slices and sections: the app's accents, then hues of the Space ring. */
 function series(): string[] {
   const accents = ["sage", "peach", "amber"].map((n) => hex(token(n)));
   const ring = [215, 275, 335, 175, 25, 120, 245, 305].map((deg) =>
@@ -117,7 +106,6 @@ function themeVariables(): Record<string, unknown> {
     altBackground: card,
     specialStateColor: soft,
     classText: ink,
-    // Pie: slice labels sit on the slice colour.
     pieTitleTextColor: ink,
     pieSectionTextColor: onColour,
     pieLegendTextColor: ink,
@@ -127,7 +115,6 @@ function themeVariables(): Record<string, unknown> {
     pieTitleTextSize: "14px",
     pieSectionTextSize: "12px",
     pieLegendTextSize: "13px",
-    // Quadrant chart: four quiet fills, the points in the first accent.
     quadrant1Fill: recessed,
     quadrant2Fill: card,
     quadrant3Fill: recessed,
@@ -143,7 +130,6 @@ function themeVariables(): Record<string, unknown> {
     quadrantTitleFill: ink,
     quadrantInternalBorderStrokeFill: line,
     quadrantExternalBorderStrokeFill: edge,
-    // XY chart: a series colour each, ink for text and the axes.
     xyChart: {
       backgroundColor: recessed,
       titleColor: ink,

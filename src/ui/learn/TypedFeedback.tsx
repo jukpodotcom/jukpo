@@ -1,23 +1,12 @@
 /**
- * What a typed answer earned, in the order the learner needs it: the whole
- * answer's word and the grader's one sentence; the question; one row per key
- * point (its mark, the point, the learner's own words that earned it; for a
- * point not Got it, what was missing; "Left out" for one it did not get to);
- * the learner's full answer and a complete answer, folded until asked for; one
- * re-teach, folded, for every point that needs it; and the foot.
- *
- * Model-first: it is drawn the moment the answer is sent, each point "Reading…"
- * until the grader's mark lands, and going on (the host's Next, live all along)
- * is agreeing with it. Where something is held against the learner (a point not
- * credited) the row offers "I did say that". Where the learner marked the answer
- * themselves (no model could read it then, or an older answer), their marks show
- * until the grader's, said to be provisional, and a mark of theirs the grader
- * read lower says so ("the lower counts"): that line exists only there.
+ * What a typed answer earned: the whole answer's word and the grader's sentence, the question, one row per key point,
+ * the learner's answer and a complete one (folded), one re-teach, and the foot. It is drawn the moment the answer is
+ * sent, each point "Reading…" until the grader's mark lands; where the learner marked it themselves, their marks show
+ * until the grader's, said to be provisional.
  *
  * It only presents. Whether marks agree, what the grader's reading counts as and whether "I did say that" is offered
- * are the core's (from evidence: `confirmed`, `grader`, `disputable`); this draws what it is told, plus the whole
- * answer's word from the marks shown (the core's `overallWord`), in the tone of its verdict (the core's `VERDICT`). A
- * button with no handler is not shown.
+ * are the core's (`confirmed`, `grader`, `disputable`); the whole answer's word is the core's `overallWord`, in the
+ * tone of its `VERDICT`. A button with no handler is not shown.
  */
 import type { ReactNode } from "react";
 import { MARK_WORDS, overallWord, VERDICT, type KeyPointId, type Mark } from "../../core";
@@ -50,8 +39,7 @@ export interface PointFeedback {
   /** "I did say that" is offered (the core's `disputable`). */
   disputable: boolean;
   /**
-   * The learner said "I did say that" of this point and the record has not settled it since (from the session: the
-   * core's `disputed`). Absent: not disputed.
+   * The learner said "I did say that" of this point and the record has not settled it since (the core's `disputed`).
    */
   disputed?: boolean;
   /** The mark the point counts as now (from evidence). */
@@ -65,8 +53,7 @@ export interface PointFeedback {
 const TONE: Record<Mark, Tone> = { gotIt: "right", mostly: "right", partly: "partly", notYet: "wrong" };
 
 /**
- * What a point is shown as now: the grader's mark once it has read it (Left out when it says the answer did not get to
- * it), else the learner's; null while neither is in.
+ * What a point is shown as now: the grader's mark once it has read it, else the learner's; null while neither is in.
  */
 function shownMark(p: PointFeedback): Mark | "untested" | null {
   if (p.model?.mark === "untested") return p.learner ?? "untested";
@@ -166,10 +153,7 @@ function Point({
 /** Each thing once, in the order first met. */
 const once = (xs: readonly string[]) => [...new Set(xs)];
 
-/**
- * The question, the learner's words and a complete answer, kept together; both answers are highlighted as code when the
- * answer is code.
- */
+/** The question, the learner's words and a complete answer; both answers are highlighted as code when it is code. */
 export interface CompareAnswers {
   prompt: string;
   yours: string;

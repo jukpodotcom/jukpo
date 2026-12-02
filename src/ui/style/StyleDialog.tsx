@@ -1,13 +1,10 @@
 /**
- * "Icon and colour": a hue ring (36 hues) and a searchable grid of every Lucide icon,
- * for one Space. A choice is applied at once (there is nothing to confirm: the tile in
- * the dialog's own head is the preview, and the sidebar changes behind it), and "Remove
- * icon" gives the Space no icon again. The hues and icons are the core's (`HUES`,
- * `searchIcons`, `NO_ICON`); the drawings are Lucide.tsx and the colours `hueCss`.
+ * "Icon and colour": a hue ring (36 hues) and a searchable grid of every Lucide icon, for one Space. A choice is
+ * applied at once (the tile in the dialog's head is the preview), and "Remove icon" gives the Space no icon again. The
+ * hues and icons are the core's (`HUES`, `searchIcons`, `NO_ICON`).
  *
- * The icon grid is virtualised (about 2,000 icons, a screenful drawn), is one radio group
- * and one tab stop, and the arrows walk it (Up and Down by rows). The ring is the same:
- * one tab stop, the arrows move the focus round it, Space or Enter chooses.
+ * The icon grid is virtualised (about 2,000 icons, a screenful drawn); the grid and the ring are each one tab stop,
+ * with the arrows walking them and Space or Enter choosing.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "../components/Button";
@@ -46,10 +43,9 @@ const CELL = 36;
 const VIEW = 300;
 
 /**
- * The grid of icons: only the rows in view (and a few beyond) are drawn. One radio group, one tab stop (the chosen
- * icon, else the first), the arrows walk it by one and by a row, Home and End go to its ends; the focus is kept on
- * the walked-to icon even when it has to be scrolled into view and drawn first. The icon that holds the tab stop
- * is always drawn, wherever the grid is scrolled to, so the grid can always be tabbed into.
+ * The grid of icons: only the rows in view (and a few beyond) are drawn. The focus is kept on the walked-to icon even
+ * when it has to be scrolled into view and drawn first, and the icon that holds the tab stop is always drawn, so the
+ * grid can always be tabbed into.
  */
 function IconGrid({
   icons,
@@ -64,7 +60,6 @@ function IconGrid({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const found = icons.findIndex((i) => i.id === chosen);
-  // Opens with the chosen icon in view, in the middle.
   const [top, setTop] = useState(found >= 0 ? Math.max(0, Math.floor(found / COLUMNS) * CELL - VIEW / 2) : 0);
   const [active, setActive] = useState(found >= 0 ? found : 0);
   const focusAfter = useRef(false);
@@ -86,7 +81,6 @@ function IconGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A walk by keyboard ends with the focus on the walked-to icon, once it is drawn.
   useEffect(() => {
     if (!focusAfter.current) return;
     focusAfter.current = false;
@@ -166,10 +160,7 @@ function IconGrid({
   );
 }
 
-/**
- * `returnFocus` finds what takes the focus when the dialog closes: the menu that opened it is gone, so the tile or row
- * of the Space does.
- */
+/** `returnFocus` finds what takes the focus when the dialog closes: the menu that opened it is gone. */
 export function StyleDialog({
   space,
   onClose,
@@ -210,9 +201,7 @@ function Chooser({ space }: { space: SpaceId }) {
   const style = styleOf(entry);
   const colour = hueCss(style.hue);
   const choose = (degrees: number) => void ws.spaces.setStyle(space, { colour: colourOfHue(degrees) });
-  // The ring is one radio group and one tab stop: the chosen hue. The arrows go round it moving the focus (a choice is
-  // written to the record, so one is made with Space or Enter, not by passing over a hue); Home and End go to the top
-  // and the last.
+  // A choice is written to the record, so one is made with Space or Enter, not by passing over a hue.
   const onRing = (e: KeyboardEvent<HTMLElement>) => {
     const by = HUE_STEP_BY_KEY[e.key];
     const active = document.activeElement;

@@ -1,25 +1,12 @@
 /**
- * The Space's areas as one card of ruled rows, every area drawn the same way so the list scans
- * as one: a lead glyph (the fold of an opened area, the work mark while it is drafted, a dashed
- * circle while it is not opened), its name and what it covers, how it stands ("6 ideas ·
- * 2 learning", "Not opened", the draft's step), and its one action (⋯, or Open) in a fixed slot.
- * The area holding the Next idea has an ink dot. An opened area is folded until the learner
- * unfolds it; the area holding the Next idea, the one the page was sent to, and one just opened
- * start unfolded. Its ideas hang under it in the same card, one line each (mark, name, its line),
- * and only the standings worth reading are written: Next (a solid ink pill on a row raised in the neutral hover shade:
- * where to start; no warm colour, which read as wrong),
- * Learning and the sage levels; New, the default, is left to the mark and to the row's description
- * for a screen reader. The note action is an icon that shows on hover or focus; an idea that has a
- * note always shows it. While the model drafts an area's ideas the row shows its
- * steps (Reading area, Drafting ideas · n so far, Saving ideas), the ideas arriving and Cancel;
- * if that fails, why, with Try again and Cancel. What is shown while it works is the
- * workspace's (`useWork().opening`), so leaving the page and coming back finds the draft still arriving.
+ * The Space's areas as one card of ruled rows, every area drawn the same way so the list scans as one: lead glyph,
+ * name, how it stands, and its one action in a fixed slot, with its ideas under it one line each. An opened area is
+ * folded until unfolded, except the one holding the Next idea, the one the page was sent to, and one just opened. Only
+ * the standings worth reading are written: New, the default, is left to the mark and the row's description. Next is a
+ * solid ink pill, not a warm colour, which read as wrong.
  *
- * The learner's own: a quiet "Add an area" at the list's foot (the new area is opened at once, and the focus follows
- * its draft as Open's does), and "Add an idea…" in an opened area's menu (its key points are drafted under the area's
- * ideas, with Cancel, a failure's Try again, and the focus on the new idea when it lands; `useWork().adding`). A name
- * the
- * model tidied says so under the area's row, or under the area's ideas for an idea, with Keep (`TidiedNote`).
+ * What shows while the model drafts is the workspace's (`useWork().opening`, `.adding`), so leaving the page and coming
+ * back finds the draft still arriving. A name the model tidied says so under its row, with Keep (`TidiedNote`).
  */
 import { ChevronRight, CircleDashed, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -71,7 +58,6 @@ export function AreasList({
   const noted = useNoted(state.id);
   const ws = useWorkspace();
   const ids = state.areas.map((a) => a.id).join("|");
-  // An area that is gone (split, merged) is forgotten.
   useEffect(() => ws.spaceViews.keepAreas(state.id, ids === "" ? [] : ids.split("|")), [ws, state.id, ids]);
   const [addingArea, setAddingArea] = useState(false);
   /** The area the learner has just added: its row takes the focus as Open would give it. */
@@ -180,7 +166,6 @@ function AreaRow({
     setWas(isOpened);
     if (isOpened) setFolded(false);
   }
-  // The page sent here (a search result, "Open in its area") unfolds it.
   const [sent, setSent] = useState(focused);
   if (sent !== focused) {
     setSent(focused);
@@ -220,8 +205,7 @@ function AreaRow({
     ws.work.stopOpening(id);
   };
 
-  // An idea the learner adds: its draft under the ideas, and where the focus goes as it moves on (as for opening,
-  // above).
+  // An idea the learner adds: its draft under the ideas, with the focus handled as for opening.
   const adding = useWork((w) => w.adding[area.id]);
   const [addOpen, setAddOpen] = useState(false);
   /** The idea just added, until the page shows it and it has the focus. */
@@ -236,12 +220,10 @@ function AreaRow({
     if (addPhase === "drafting") addStop.current?.focus();
     else if (addPhase === "failed") addRetry.current?.focus();
     else if (addPhase === null && landed.current === null) {
-      // Ended by Cancel, or by a failure put away: back to the area's menu.
       menu.current?.focus();
       addActed.current = false;
     }
   }, [addPhase]);
-  // The new idea takes the focus once the page shows it (which may be before or after the store says which it is).
   const focusLanded = () => {
     // Asked of the page, not of this render's props: the answer may come after the last render.
     const chip =
@@ -294,8 +276,7 @@ function AreaRow({
         if (focused && el) el.scrollIntoView?.({ block: "nearest" });
       }}
     >
-      {/* One anatomy for every area: what it is (a fold, a draft at work, or not opened yet), its name
-         and goal, how it stands, its one action. */}
+      {/* One anatomy for every area: glyph, name, how it stands, its one action. */}
       <div
         className={cx(
           "relative grid grid-cols-[16px_minmax(0,1fr)_auto_44px] items-center gap-x-3 py-2 pl-2.5 pr-3",
@@ -303,7 +284,6 @@ function AreaRow({
         )}
       >
         {isOpened && !job ? (
-          // The whole row folds and unfolds: the button's hit area covers it, under the row's own controls.
           <button
             type="button"
             aria-expanded={!folded}
@@ -458,7 +438,6 @@ function AreaRow({
       )}
 
       {!job && isOpened && !folded && (
-        // The ideas in the same card, one line each, on a guide from the area's fold.
         <ul aria-label="Ideas" className="mb-2 ml-[17px] mr-2 border-l border-line pl-2">
           {area.ideas.map((i) => {
             const standing = standingFor(how, i.id);
@@ -506,8 +485,7 @@ function AreaRow({
                     className="flex w-[72px] shrink-0 items-center justify-end text-tiny font-medium"
                     style={{ color: isNext ? undefined : STANDING_COLOUR[standing.level] }}
                   >
-                    {/* Next is the one word that must be found at a glance: a solid ink pill, the
-                       strongest thing in the list, and no colour. */}
+                    {/* Next must be found at a glance: a solid ink pill, the strongest thing in the list. */}
                     {isNext ? (
                       <span className="whitespace-nowrap rounded-full bg-ink px-2 py-0.5 font-semibold text-page">
                         {word}

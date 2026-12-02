@@ -1,7 +1,6 @@
 /**
- * A code box's length limit: what is put in is cut to the room left, and the code already there is never touched.
- * A change that would pass the limit keeps the start of each insertion, in order, while room lasts; the rest of it is
- * not taken (the count under the box shows the limit was met). The cursor stays after what was taken.
+ * A code box's length limit: what is put in is cut to the room left, and the code already there is never touched. A
+ * change that would pass the limit keeps the start of each insertion, in order, while room lasts.
  */
 import { EditorState, type ChangeSpec } from "@codemirror/state";
 

@@ -1,8 +1,6 @@
 /**
- * The tiers: Fast, Standard and Deep, each a model of any provider that is on
- * and available, chosen in a cascading menu: provider, then model, then (for a
- * model that comes in levels) thinking level. What each menu offers, and what
- * its closed button says, is the core's (tiers.ts).
+ * The tiers: Fast, Standard and Deep, each a model of any provider that is on and available, chosen in a cascading
+ * menu. What each menu offers, and what its closed button says, is the core's (tiers.ts).
  */
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -124,8 +122,7 @@ function TierSelect({
         <DropdownMenu.Trigger asChild>
           <SelectButton aria-label={`${label} model`}>{tierSummary(statuses, tiers, tier)}</SelectButton>
         </DropdownMenu.Trigger>
-        {/* The menu hangs from the button's left edge and its submenu opens to the right of the menu,
-           so neither covers the button. */}
+        {/* The menu hangs from the button's left edge and its submenu opens to the right of it. */}
         <DropdownMenu.Content align="start">
           <DropdownMenu.RadioGroup
             value={currentKey}

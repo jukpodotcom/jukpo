@@ -1,10 +1,7 @@
 /**
- * The reason given with a pick, and what the grader made of it: the learner's
- * line, then "Reading your reason…" while the grader is at it, "The grader will
- * read it later." when it is not going to now, and once it has read it the one
- * sentence it says, what was missing and what to look at. The pick itself is
- * already marked on its option; this is only about the why, so the words are
- * said once. It only presents what the core's `PointResult`s hold.
+ * The reason given with a pick, and what the grader made of it: the learner's line, then "Reading your reason…" while
+ * the grader is at it, and once it has read it the one sentence it says. The pick itself is already marked on its
+ * option; this is only about the why. It only presents what the core's `PointResult`s hold.
  */
 import type { PointResult } from "../../core";
 import { Eyebrow } from "../components/StepCard";

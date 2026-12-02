@@ -1,16 +1,11 @@
 /**
- * The live preview as CodeMirror decorations: `plan.ts`'s pieces turned into
- * line classes, mark classes, hidden ranges and widgets (bullet, checkbox,
- * KaTeX), kept in one state field so that block widgets (which a view plugin
- * may not provide) are allowed, and recomputed when the text, the selection,
- * the syntax tree or the focus changes.
+ * The live preview as CodeMirror decorations: `plan.ts`'s pieces turned into line classes, mark classes, hidden ranges
+ * and widgets, kept in one state field so block widgets (which a view plugin may not provide) are allowed, and
+ * recomputed when the text, selection, syntax tree or focus changes.
  *
- * Hides: CodeMirror's decoration API, the widgets' DOM, and that KaTeX and Mermaid
- * are loaded on first use (a formula shows its source until the library arrives,
- * then is drawn), so the editor itself does not carry them. A diagram is drawn by
- * the same function as a lesson's (`content/prose/diagram.ts`: one Mermaid setup, the same
- * refusal, strict configuration and SVG sanitising); it is drawn again when the
- * theme or text size changes, and keeps the old picture until the new one is ready.
+ * KaTeX and Mermaid are loaded on first use (a formula shows its source until the library arrives), so the editor does
+ * not carry them. A diagram is drawn by the same function as a lesson's (`content/prose/diagram.ts`), again when the
+ * theme or text size changes, keeping the old picture until the new one is ready.
  */
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
@@ -33,7 +28,6 @@ class MathWidget extends WidgetType {
     const el = document.createElement(this.block ? "div" : "span");
     el.className = this.block ? "cm-lp-math cm-lp-math-block" : "cm-lp-math";
     el.textContent = this.tex;
-    // A press on a formula puts the cursor at it, which opens its source for editing.
     el.addEventListener("mousedown", (e) => {
       e.preventDefault();
       view.dispatch({ selection: { anchor: view.posAtDOM(el) } });
@@ -66,7 +60,6 @@ class DiagramWidget extends WidgetType {
     el.className = "cm-lp-diagram";
     el.setAttribute("data-testid", "note-diagram-loading");
     el.setAttribute("aria-busy", "true");
-    // A press on the diagram puts the cursor at it, which opens its source for editing.
     el.addEventListener("mousedown", (e) => {
       e.preventDefault();
       view.dispatch({ selection: { anchor: view.posAtDOM(el) } });
@@ -150,7 +143,6 @@ class CheckboxWidget extends WidgetType {
     box.className = "cm-lp-checkbox";
     box.checked = this.checked;
     box.setAttribute("aria-label", this.checked ? "Done" : "Not done");
-    // The press toggles the task without moving the cursor into the line (which would show its source).
     box.addEventListener("mousedown", (e) => {
       e.preventDefault();
       toggleTaskAt(view, view.posAtDOM(box));
@@ -198,8 +190,8 @@ export function toDecorations(pieces: readonly Piece[]): DecorationSet {
 const focusChanged = StateEffect.define<boolean>();
 
 /**
- * The blocks of maths and diagrams drawn in place: from a state field, as CodeMirror requires, and found without
- * walking the text of the note.
+ * The blocks of maths and diagrams drawn in place: from a state field, as CodeMirror requires, found without walking
+ * the text.
  */
 const mathBlocks = StateField.define<{ set: DecorationSet; focused: boolean; tree: unknown }>({
   create: (state) => ({
@@ -225,8 +217,8 @@ const mathBlocks = StateField.define<{ set: DecorationSet; focused: boolean; tre
 const MARGIN = 2000;
 
 /**
- * Everything else of the live preview, for the part of the note that is on screen (and a margin): a long note costs
- * what the window shows.
+ * Everything else of the live preview, for the part of the note on screen (and a margin): a long note costs what the
+ * window shows.
  */
 const preview = ViewPlugin.fromClass(
   class {

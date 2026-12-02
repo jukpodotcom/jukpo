@@ -1,19 +1,11 @@
 /**
- * The graph's layout: where every idea sits, worked out once, by a force
- * simulation (d3-force) run to rest before anything is drawn.
+ * The graph's layout: where every idea sits, worked out once by a force simulation (d3-force) run to rest before
+ * anything is drawn. The forces and their strengths are hidden here.
  *
- * Hides: the forces and their strengths (a group's ideas are pulled to their
- * own centre and apart from each other, linked ideas toward each other,
- * bridges only a little), where a group's centre starts, and that the
- * simulation is made repeatable.
- *
- * What a caller may rely on: the layout is a pure function of the groups,
- * nodes and links and the seed (the order they are listed in does not matter,
- * and no clock, random number or screen size is read), so a Space looks the
- * same every time it is opened and in every screenshot; every coordinate is
- * finite and rounded to two places; a group with no node of its own is left
- * out (an area not opened yet, a Space with no ideas): nothing is drawn for it.
- * Used for a Space (groups are its areas) and for Home (groups are Spaces).
+ * Callers may rely on the layout being a pure function of the groups, nodes and links and the seed (listing order does
+ * not matter, and no clock, random number or screen size is read), so a Space looks the same every time. Every
+ * coordinate is finite and rounded to two places; a group with no node of its own is left out. It serves a Space
+ * (groups are its areas) and Home (groups are Spaces).
  */
 import {
   forceCollide,
@@ -91,10 +83,7 @@ interface Body extends SimulationNodeDatum {
   group: string;
 }
 
-/**
- * `aspect` is how much wider than tall the picture will be shown (1: square): the groups are spread across that width,
- * so a wide picture is filled and not a small cluster in its middle.
- */
+/** `aspect` is how much wider than tall the picture will be shown (1: square): groups spread across that width. */
 export function layoutGraph(
   groups: readonly LayoutGroup[],
   nodes: readonly LayoutNode[],

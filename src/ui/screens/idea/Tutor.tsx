@@ -1,26 +1,13 @@
 /**
- * "Explain it simpler" and "Ask anything" on the idea page: two ways to ask the
- * tutor about the idea, and its reply as it streams. The reply is text to read
- * (never graded, never kept); what it is built from is the core's.
+ * "Explain it simpler" and "Ask anything" on the idea page: two ways to ask the tutor about the idea, and its reply as
+ * it streams. The reply is text to read (never graded, never kept); what it is built from is the core's.
  *
- * Folded by default to one quiet "Ask about this idea", so it never competes with the step's one primary action;
- * opened, it is the two ways and the reply, and the ask box takes the focus. A reply on screen keeps it open.
+ * Folded by default to one quiet "Ask about this idea", so it never competes with the step's one primary action. Words
+ * selected on the page may be asked about too (the page's toolbar offers asking exactly while this panel is mounted,
+ * `useOfferAsk`); the quote goes with the next question, or is taken off with its ×, and Explain explains it meanwhile.
  *
- * Selected words on the page may be asked about too (from the page's one toolbar by the selection, which offers asking
- * exactly while this panel is mounted, `useOfferAsk`): "Explain this simpler" opens the panel and asks at once; "Ask
- * about this" opens it with the words quoted
- * above an empty ask box, which takes the focus. The quote goes with the next question, or is taken off with its ×;
- * while it is there, the panel's Explain explains the quote.
- *
- * The ask box is a composer: it grows with the question from one line to six, Enter asks and Shift+Enter starts a
- * new line (Enter that finishes an input method's composing is the method's), and the arrow beside it asks too.
- *
- * Quoted words selected in a lesson card say which ("Card 2 · The lesson"), under the quote and under the reply
- * about them, in a chip that scrolls back to the card and shows the words there for a moment.
- *
- * The reply as it arrives: each new block fades in and a solid caret follows the last (both CSS, `reply-stream` in
- * the theme, so Prose is untouched and Reduce motion simply shows the blocks), the work mark and Stop below it; once
- * it is done, a quiet Copy puts its text (the Markdown it was written in) on the clipboard.
+ * The reply's fade and caret are CSS (`reply-stream` in the theme), so Prose is untouched and Reduce motion simply
+ * shows the blocks.
  *
  * Adapted from Beautiful UI's StreamingText, StreamText, PromptBar and ContextCards (MIT, © 2026 Shane Levine); see
  * THIRD_PARTY_NOTICES.md.
@@ -44,7 +31,6 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   // The comment on a first guess has its own step; it is not this panel's reply.
   const mine = reply && reply.idea === idea ? reply : null;
   const [question, setQuestion] = useState("");
-  // The words quoted above the box, and the card they were selected in, if any.
   const [quote, setQuote] = useState<{ passage: string; from: Quoted | null } | null>(null);
   // The card the words of the reply on screen came from, if it is about words selected in one.
   const [replyFrom, setReplyFrom] = useState<Quoted | null>(null);
@@ -53,7 +39,6 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const panel = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const canAsk = !streaming && question.trim() !== "";
-  // The box's height follows its text, measured after each change and before it is painted.
   useLayoutEffect(() => {
     if (input.current) grow(input.current);
   }, [question]);
@@ -146,7 +131,6 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
-              // Enter asks; Shift+Enter is a new line; Enter while an input method is composing is the method's.
               if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
               e.preventDefault();
               e.currentTarget.form?.requestSubmit();
@@ -201,10 +185,7 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   );
 }
 
-/**
- * Where quoted words came from: a quiet chip naming their card ("Card 2 · The lesson") that brings the words back
- * into view. Shown only while that card is drawn on the page; words not from a card show nothing.
- */
+/** Where quoted words came from: a quiet chip naming their card that brings the words back into view. */
 function QuotedFrom({ from }: { from: Quoted | null }) {
   const drawn = useSyncExternalStore(watchPage, () => from !== null && cardOnPage(from.card) !== null);
   if (from === null || !drawn) return null;
@@ -263,9 +244,8 @@ function CopyReply({ text }: { text: string }) {
 }
 
 /**
- * Puts `text` on the clipboard as the copy the learner asked for, through the page's own copy (the press is the
- * gesture), so no port is needed: the main process grants the renderer no clipboard permission and no text-taking
- * clipboard operation.
+ * Puts `text` on the clipboard through the page's own copy (the press is the gesture): the main process grants the
+ * renderer no clipboard permission, so no port is needed.
  */
 function copyText(text: string): boolean {
   const put = (e: ClipboardEvent) => {

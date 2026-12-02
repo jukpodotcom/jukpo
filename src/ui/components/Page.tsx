@@ -1,16 +1,8 @@
 /**
- * The components/ folder is the shared kit: Radix primitives styled once
- * (Button, Card, Dialog, Menu, Controls, Tooltip), the page frame (this module),
- * the step card, marks and the small pieces several screens draw alike. A
- * component here knows no screen and no core rule; it takes what it draws.
- *
- * A page of the window: the 46 px title bar (title on the left, the page's
- * actions on the right, a hairline below) and, under it, a body that scrolls.
- * `Page` gives the body the centred column (the content width, 32 px sides);
- * `Frame` gives only the bar, for a page that lays out its own body (Settings).
- * A page that asks (`focusTitle`) gets the focus on its title when it opens
- * with the focus nowhere, so the next Tab starts in the page; anything already
- * focused, or an open dialog, keeps it.
+ * A page of the window: the 46 px title bar (title on the left, actions on the right) and, under it, a body that
+ * scrolls. `Page` gives the body the centred column; `Frame` gives only the bar, for a page that lays out its own body.
+ * A page that asks (`focusTitle`) gets the focus on its title when it opens with the focus nowhere; anything already
+ * focused, or an open dialog, keeps it. The components/ folder is the shared kit, and knows no screen and no core rule.
  */
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { cx } from "./cx";

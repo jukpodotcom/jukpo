@@ -1,15 +1,8 @@
 /**
- * The models diagnostics page: each provider's state and models, a choice of
- * model for the Standard tier, a one-shot prompt box, and this device's model
- * calls summed up per task (the call log: medians of time and tokens), so a
- * change to the learner's waits is judged on numbers. For developers and
- * the live check; the window shows it only when the app was started
- * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `ModelDiagnostics` and the
- * model settings (`modelSettings`), nothing else.
- *
- * This folder is that page and the stand-in hosts it shows the question kinds in
- * (`TapHarness`, `FillHarness`, `TypedHarness` with `CodeHarness`); none of it is
- * ever in a normal window.
+ * The models diagnostics page: each provider's state and models, a choice of model for the Standard tier, a one-shot
+ * prompt box, and this device's model calls summed up per task, so a change to the learner's waits is judged on
+ * numbers. The window shows it only when the app was started unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). This
+ * folder also holds the stand-in hosts that show the question kinds; none of it is ever in a normal window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -83,7 +76,6 @@ export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) 
   const [problem, setProblem] = useState<string | null>(null);
   const running = useRef<Completion | null>(null);
 
-  // The providers are looked at once the page opens (`checking` starts true), and again on "Check providers".
   const look = useCallback(
     () =>
       modelSettings

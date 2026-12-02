@@ -1,17 +1,11 @@
 /**
- * The screens/notes/ folder is All notes, the page under Home that holds every note: this module (the page and its
- * layout), the list (NoteList), the note (NotePane), the page when there is nothing yet (Empty) and its search field
- * (search.ts, which Ctrl+Shift+F reaches from anywhere).
+ * All notes, the page under Home that holds every note: the list (about 320 px; 272 in a narrower window) and the note
+ * shown beside it, with no notes panel (the panel is for the note of what is on screen, and points here). Everything a
+ * note is comes from its Space's notebook (core/notes/notebook.ts), the same session the panel draws, so a draft typed
+ * here is there, and the reverse.
  *
- * All notes: the list (about 320 px; 272 in a narrower window) and the note shown beside it; no notes panel on this
- * page (the panel is for the note of what is on screen, and points here with Open in All notes). Everything a note
- * is comes from its Space's notebook (core/notes/notebook.ts), the same session the panel draws, so a draft typed
- * here is there, and the reverse; what the list shows of it is core/notes/all-notes.ts's.
- *
- * Hides: the layout's three widths (two columns; two with the narrower list; and, when the page is too narrow for
- * two, the list or the note, one at a time, with a way back); which note is shown when none was asked for (the one
- * most recently written, shown as the page's choice, not the learner's, so nothing counts as read until they touch
- * it); the first visit's line (dismissed for good); how Ctrl+Shift+F (the shell's key) reaches the search here.
+ * When the page is too narrow for two columns it shows the list or the note, one at a time. With no note asked for, the
+ * most recently written is shown as the page's choice, not the learner's, so nothing counts as read until touched.
  */
 import { X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -38,10 +32,8 @@ import { Empty } from "./Empty";
 import { dropSearch, searchVisit } from "./search";
 
 /**
- * Below this width of the page the list or the note is shown, not both: the window below about 860 px with the sidebar
- * at
- * its usual width. It is the page that is measured, as it is the page that must hold two columns (a wider sidebar, or a
- * hidden one, moves it), so a 1024 px window keeps two.
+ * Below this width of the page the list or the note is shown, not both. The page is measured, not the window, as a
+ * wider or hidden sidebar moves it.
  */
 const TWO_COLUMNS = 860 - DEFAULT_WIDTH;
 /** Below this width the list is the narrower one. */
@@ -65,16 +57,13 @@ export function NotesPage() {
   }, [read, books]);
   const entries = useMemo(() => new Map((read?.spaces ?? []).map((s) => [s.entry.id, s.entry])), [read]);
   const loading = read === null || books.some((b) => b.view.status === "loading");
-  // What was read lately changes only as a notebook reads (it says so: `books`) or as time passes (`minute`): one
-  // function
-  // until then, so the list's work is not redone for nothing.
+  // What was read lately changes only as a notebook reads (`books`) or as time passes (`minute`).
   const minute = useNow(true, 60_000);
   const readLately = useCallback(
     (space: SpaceId, idea: IdeaId) => ws.notes.recentRead(space, idea) !== null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ws, books, minute],
   );
-  // The list follows the notes a beat behind what is typed: a keystroke redraws the editor, never the whole list first.
   const listSpaces = useDeferredValue(spaces);
   const listReadLately = useDeferredValue(readLately);
 
@@ -82,12 +71,8 @@ export function NotesPage() {
   const width = useWidth(box);
   const narrow = width !== null && width < TWO_COLUMNS;
 
-  // The note shown when none was asked for: the one most recently written, as the page's choice (two columns only).
-  // Chosen
-  // once the notes are read and kept while the learner has not chosen another, for as long as it is still a written
-  // note:
-  // one gone (its Space archived on another device, say) gives way to the newest left (adjusting state while rendering,
-  // as React advises, not in an effect).
+  // The note shown when none was asked for: the most recently written, kept while the learner has not chosen another;
+  // one gone (its Space archived on another device, say) gives way to the newest left.
   const now = useNow(false);
   const eligible = !route.open && !narrow && !loading;
   const [auto, setAuto] = useState<{ space: SpaceId; note: string } | null>(null);
@@ -105,9 +90,8 @@ export function NotesPage() {
   const shownEntry = shown ? entries.get(shown.space) : undefined;
   const book = shown ? books.find((b) => b.space === shown.space) : undefined;
 
-  // Ctrl/Cmd+Shift+F (the shell's key) while this page is shown: one column with a note open shows the list, whose
-  // field
-  // takes the cursor. The visit is the page's mounting, so the request ends with it.
+  // Ctrl/Cmd+Shift+F while this page is shown: one column with a note open shows the list, whose field takes the
+  // cursor.
   const onAsk = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     onAsk.current = () => {
@@ -128,7 +112,6 @@ export function NotesPage() {
         .then(() => open(space, idea)),
     [ws, open],
   );
-  // Nothing yet, and no note asked for (Start its notebook opens one that is still empty).
   const empty = !loading && !route.open && nothingYet(spaces);
   const fieldless = read !== null && empty;
   useEffect(() => {

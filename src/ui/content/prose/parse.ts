@@ -1,27 +1,15 @@
 /**
- * Model-written Markdown as a small tree the screen can draw: no HTML, no DOM, no React.
+ * Model-written Markdown as a small tree the screen can draw: no HTML, no DOM, no React. Reads CommonMark with tables
+ * and strikethrough (markdown-it, raw HTML off) and our own `$…$` / `$$…$$` maths (`../math`), and makes everything
+ * else inert before anything is drawn: raw HTML arrives as text, a link keeps its words and loses its address, an
+ * image keeps its description, and a heading becomes one of two small levels.
  *
- * Reads: CommonMark with tables and strikethrough (markdown-it, with raw HTML turned off),
- * and our own `$…$` / `$$…$$` maths (the notes editor's rules, `../math`). Everything else a
- * model might write is made inert here, before anything is drawn:
- * - raw HTML is not parsed, so it arrives as text;
- * - a link keeps its words and loses its address, an image keeps its description
- *   (nothing navigates and nothing remote is fetched, so there is no href or src to carry);
- * - a heading becomes one of two small levels (a card is not a page);
- * - `listed` first sets run-together steps on their own lines.
- * Two conventions the lesson prompt asks for are read as their own blocks: a
- * paragraph wholly in italics right after a diagram is that diagram's caption,
- * and a quote that begins "**Key idea:**" is a key idea (the label is the
- * renderer's to draw, so it is taken off the text).
+ * An italic-only paragraph after a diagram is its caption; a quote beginning "**Key idea:**" is a key idea (the label
+ * is the renderer's). `parse` never throws, and the tree has no field that can carry a URL or markup.
  *
- * Chosen over micromark/mdast (several packages for the same tree, and plugins for tables
- * and maths that are separate again) and over CodeMirror's Lezer Markdown (the notes' own
- * parser: its tree has no nesting for list items or emphasis that is easy to walk). Design
- * it twice: the other design, one parser for the notes and the cards, was rejected because
- * a note is edited live and a card is read once, and they want different trees.
- *
- * What a caller may rely on: `parse` never throws, and the tree it returns has no field
- * that can carry a URL or markup.
+ * Chosen over micromark/mdast (several packages for the same tree) and CodeMirror's Lezer Markdown (the notes' own
+ * parser, whose tree is hard to walk). One parser for notes and cards was rejected: a note is edited live and a card
+ * read once, and they want different trees.
  */
 import MarkdownIt from "markdown-it";
 import type { StateBlock, Token } from "markdown-it";
@@ -55,7 +43,6 @@ export type Block =
   | { readonly t: "hr" };
 
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: false });
-// Raw HTML is off by the option above; the references and the "text" rule need nothing more.
 
 md.inline.ruler.before("escape", "math_inline", (state, silent) => {
   const src = state.src;
@@ -109,10 +96,7 @@ md.block.ruler.before("fence", "math_block", (state, start, end, silent) => {
   return true;
 });
 
-/**
- * Adds running text to `out`, joined to the text before it: a passage a learner highlights may cross a line break, and
- * is found only in one run.
- */
+/** Adds running text to `out`, joined to the text before it: a highlighted passage may cross a line break. */
 function text(out: Inline[], v: string): void {
   const last = out[out.length - 1];
   if (last?.t === "text") out[out.length - 1] = { t: "text", v: last.v + v };
@@ -141,7 +125,6 @@ function inlines(tokens: readonly Token[]): Inline[] {
         out.push({ t: "math", tex: t.content });
         break;
       case "image":
-        // Never drawn: what it says it shows, as text.
         if (t.content !== "") text(out, t.content);
         break;
       case "strong_open":

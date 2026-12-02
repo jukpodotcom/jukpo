@@ -1,8 +1,7 @@
 /**
- * The "writing" step: the end of what is written, while the learner reads the lesson as it comes. Before the opening
- * (the two stages, what the model is doing), the next card (in the card's own place, said calmly; it appears on its
- * own), or, past the last card, the questions. Or the lesson could not be written: why, Try again, and what was read
- * kept on screen.
+ * The "writing" step: the end of what is written, while the learner reads the lesson as it comes: before the opening,
+ * the next card, or, past the last card, the questions. Or the lesson could not be written: why, Try again, and what
+ * was read kept on screen.
  */
 import type { IdeaSession } from "../../../../core";
 import { useWorkspace } from "../../../app/workspace";
@@ -110,7 +109,6 @@ export function Writing({
         </Foot>
       </StepCard>
     );
-  // Before the opening: what the model is doing, then how many cards have come.
   const stage = !l || l.step === "lesson" ? 0 : 1;
   const doing = WAITING.writing.modelDoing(l?.status ?? null);
   const noteText = stage === 0 ? (doing ?? WAITING.writing.cardsSoFar(0, 0)) : doing;

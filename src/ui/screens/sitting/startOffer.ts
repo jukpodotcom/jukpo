@@ -1,14 +1,11 @@
 /**
- * What Start's row says and offers for what the core says Start can offer (`Chosen`): its eyebrow, one sentence
- * saying exactly what the primary button does, the primary way in and the quiet single-part ways beside it.
+ * What Start's row says and offers for what the core says Start can offer (`Chosen`): its eyebrow, one sentence saying
+ * exactly what the primary button does, the primary way in and the quiet single-part ways beside it. What each way
+ * offers is the core's (`sittings.chosen`), read here as given.
  *
- * Owns Start's words and which intent each button is; hides how the cases are told apart. What each way offers and
- * whether a visit has something to do (`both`) or is practice are the core's (`sittings.chosen`), read here as given.
- *
- * The sentence must stay true to what `sittings.begin` runs for the primary's intent: "both" asks what is ready first
- * (what the next lesson builds on, then up to `reviewBlock` more), then gives the lesson, and ends at "a full visit",
- * where Keep going offers more. With nothing ready, "both" is the lesson alone, and with no lesson, review alone; it
- * never goes on to practice by itself, so practice is a sentence of its own, or a quiet way in beside a lesson.
+ * The sentence must stay true to what `sittings.begin` runs for the primary's intent: "both" asks what is ready first,
+ * then gives the lesson, and ends at "a full visit", where Keep going offers more. It never goes on to practice by
+ * itself, so practice is a sentence of its own, or a quiet way in beside a lesson.
  */
 import type { Chosen, Intent } from "../../../core";
 
@@ -29,10 +26,7 @@ export interface StartOffer {
   readonly sentence: string;
   /** The recommended way in: `both` only when it is a lesson and review together, else the one intent there is. */
   readonly primary: { readonly intent: Intent; readonly label: string };
-  /**
-   * Quiet single-part ways in, in the order they are drawn; none when the primary is already a single part and nothing
-   * else is left.
-   */
+  /** Quiet single-part ways in, in the order drawn; none when the primary is already a single part. */
   readonly others: readonly { readonly intent: Intent; readonly label: string }[];
 }
 

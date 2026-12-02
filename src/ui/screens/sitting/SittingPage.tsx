@@ -1,18 +1,10 @@
 /**
- * The screens/sitting/ folder: the sitting's page (this module) and Start
- * (Learn, Review or Both), which Home and a Space's page show.
- *
- * The sitting's page (the route `{ page: "sitting" }`): the one step the
- * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
- * the idea session's own step (`useStudy()`), drawn by the same components as
- * the idea page, beside the plan rail of what the sitting has done (`PlanRail`). It decides nothing: Next goes to the
- * sitting, which plans
- * again; a report on a question goes to the sitting, which moves on from it and says so; Stop goes to the close; at
- * "that's a full visit", Keep going
- * and Finish are the learner's. The close is one card, as the idea page's
- * result card is: what stuck first, then what moved, what comes ready next,
- * and why some answers were practice. It never shows a count of what waits,
- * a streak or red.
+ * The sitting's page (the route `{ page: "sitting" }`): the one step the sitting is at, drawn from `useSitting()`, and
+ * for a question or a lesson card the idea session's own step (`useStudy()`), drawn by the same components as the idea
+ * page, beside the plan rail. It decides nothing: Next, a report on a question and Stop go to the sitting, which
+ * plans again or moves on; at "that's a full visit", Keep going and Finish are the learner's. The close is one card:
+ * what stuck first, then what moved, what comes ready next, and why some answers were practice. It never shows a count
+ * of what waits, a streak or red. The screens/sitting/ folder also holds Start (Learn, Review or Both).
  */
 import { useEffect } from "react";
 import type { Close, IdeaSession, SittingState } from "../../../core";
@@ -34,7 +26,6 @@ const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 s
 export function SittingPage() {
   const ws = useWorkspace();
   const sitting = useSitting();
-  // The idea being asked or taught, whose note the panel shows (without counting it as read).
   const study = useStudy();
 
   // A sitting that is gone (the window was reloaded under it) leaves nothing to draw: back to Home.
@@ -227,10 +218,7 @@ function StepView({ sitting }: { sitting: SittingState }) {
   }
 }
 
-/**
- * A lesson as the idea page draws it: its session is the sitting's, so its ways out stop the sitting (steps/parts.tsx
- * `useWaysOut`).
- */
+/** A lesson as the idea page draws it: its session is the sitting's, so its ways out stop the sitting. */
 function Lesson({
   step,
   session,
@@ -258,10 +246,7 @@ function Lesson({
   );
 }
 
-/**
- * A full visit is done: Keep going (more review, another new idea, or practice, as offered) or Finish. The first
- * offered is the primary.
- */
+/** A full visit is done: Keep going (as offered) or Finish. The first offered is the primary. */
 function Everything({
   more,
   note,

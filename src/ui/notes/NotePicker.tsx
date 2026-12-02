@@ -1,15 +1,11 @@
 /**
- * The note picker at the top of the notes panel: the shown note's name with a
- * chevron, which opens a searchable list of every note the Space can have
- * (picker.ts says which, in what groups). Choosing a row shows that note, as
- * the learner's own choice. Its foot opens the shown note on All notes, the page
- * that holds every Space's notes (which, the other way, has Open idea).
+ * The note picker at the top of the notes panel: the shown note's name, which opens a searchable list of every note the
+ * Space can have (picker.ts says which, in what groups). Choosing a row shows that note, as the learner's own choice.
+ * Its foot opens the shown note on All notes.
  *
- * The keyboard: the trigger opens on Enter, Space or Down; the search field
- * has the focus while the list is open, Up and Down move through the rows
- * (wrapping), Home and End jump, Enter chooses, Escape closes and gives the
- * focus back to the trigger. The list is a combobox's listbox, so a screen
- * reader hears the active row as it moves.
+ * The search field keeps the focus while the list is open; Up and Down move through the rows (wrapping), Enter chooses,
+ * Escape closes and returns the focus to the trigger. The list is a combobox's listbox, so a screen reader hears the
+ * active row as it moves.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown, LibraryBig, Search } from "lucide-react";

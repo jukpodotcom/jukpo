@@ -1,8 +1,7 @@
 /**
- * Draws any Lucide icon by name. The drawings (every icon's lines, one JSON file
- * from `lucide-static`) are a chunk of their own, fetched the first time something
- * shows an icon and kept; until then an icon is a faint rounded square of its size. So the
- * window does not carry 2,000 drawings it never shows, and the picker can offer them all.
+ * Draws any Lucide icon by name. The drawings are one JSON file from `lucide-static`, a chunk of its own fetched the
+ * first time something shows an icon, so the window does not carry 2,000 drawings it never shows; until then an icon is
+ * a faint rounded square of its size.
  */
 import { createElement, useEffect, useState, type CSSProperties } from "react";
 

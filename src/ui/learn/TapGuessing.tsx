@@ -1,9 +1,7 @@
 import { cx } from "../components/cx";
 /**
- * The "Mostly guessing" tick beside Submit. The host reads its value and
- * passes it as the attempt's `guessing` (a right answer that was a guess is
- * practice, not a success; that rule lives in the cold rule, not here). A
- * native checkbox, so Tab focuses it and Space ticks it.
+ * The "Mostly guessing" tick beside Submit. The host reads its value and passes it as the attempt's `guessing` (the
+ * rule that a right guess is practice lives in the core). A native checkbox, so Tab focuses it and Space ticks it.
  */
 export function TapGuessing({
   checked,

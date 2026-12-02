@@ -1,7 +1,7 @@
 /**
- * The line under an added area or idea whose name the model tidied (spelling, capitals, spacing): "Saved as “…” ·
- * Keep “…”", with Keep putting the learner's own name back (`work.keepName`) and × putting the line away. Shown only
- * while the name is still the tidied one: renamed by any other way, the line has nothing left to say.
+ * The line under an added area or idea whose name the model tidied: "Saved as “…” · Keep “…”", with Keep putting the
+ * learner's own name back (`work.keepName`) and × putting the line away. Shown only while the name is still the tidied
+ * one.
  */
 import { cx } from "../../components/cx";
 import { X } from "lucide-react";

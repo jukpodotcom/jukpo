@@ -1,8 +1,6 @@
 /**
- * The practice note, so every question that is practice says so in the same
- * way: once, in the step's head. Before the answer it says why this is practice
- * and when the level moves; after it, a word on how it went. Practice is never
- * dismissed: it strengthens the idea, and the level moves at the next recall.
+ * The practice note, so every question that is practice says so in the same way: once, in the step's head. Practice is
+ * never dismissed: it strengthens the idea, and the level moves at the next recall.
  */
 import type { Tag } from "../../core";
 import { PRACTICE } from "../app/words";

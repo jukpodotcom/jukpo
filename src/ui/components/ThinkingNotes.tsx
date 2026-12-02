@@ -1,18 +1,12 @@
 /**
- * The model's thinking, quiet: a small button ("Show thinking") by a wait's status, and when pressed a collapsible
- * panel that streams the thoughts as plain text. Once the thinking is over (`settled`, given only where the thoughts
- * outlive the wait, as the tutor's do for its reply's life) the button reads "Thought for 12 s", with a chevron that
- * turns when the panel is open, so the thoughts can still be read after the reply has come.
+ * The model's thinking, quiet: a small button ("Show thinking") by a wait's status that opens a collapsible panel
+ * streaming the thoughts as plain text. Once the thinking is over (`settled`, given only where the thoughts outlive the
+ * wait) the button reads "Thought for 12 s", by the core's clock and never the window's.
  *
- * Responsible for: showing nothing at all unless there is thought text (the main process sends none unless the learner
- * allows it and the task is one whose thoughts may be shown, so no screen asks); keeping whether the panel is open on
- * this device (the appearance file) so it stays as the learner left it from one wait to the next; opening and closing
- * in one short ease (rows 0fr to 1fr, so the panel's own height is never measured), which `data-motion="reduced"` makes
- * instant through the theme; and following the text down unless the learner has scrolled up to read. Hides: that
- * thoughts are shown as text nodes only (never Markdown or HTML, so nothing a model thinks can draw anything), that a
- * closed panel is still mounted (hidden, so it is neither seen, read aloud nor focused, and can ease shut), and the
- * scroll arithmetic. A screen mounts it with the thoughts of its wait and, where the thinking has ended, how long it
- * took, by the core's clock and never the window's.
+ * It shows nothing unless there is thought text (the main process sends none unless the learner allows it). Thoughts
+ * are shown as text nodes only, never Markdown or HTML, so nothing a model thinks can draw anything. A closed panel is
+ * still mounted but hidden, so it is neither seen, read aloud nor focused, and can ease shut. Whether it is open is
+ * kept on this device (the appearance file).
  *
  * Adapted from Beautiful UI's ThinkingState (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
@@ -31,8 +25,7 @@ export function ThinkingNotes({
 }: {
   thoughts: string | undefined;
   /**
-   * The thinking is over and took `seconds` (whole, from the core): the button says so. Absent while the model still
-   * thinks.
+   * The thinking is over and took `seconds` (whole, from the core): the button says so. Absent while the model thinks.
    */
   settled?: { readonly seconds: number } | undefined;
   className?: string;
@@ -73,8 +66,7 @@ export function ThinkingNotes({
           />
         )}
       </button>
-      {/* `visibility` eases with the rows: it turns hidden only once the panel has closed, and visible as it starts to
-          open. The clip would cut a focus ring drawn outside the panel, so the panel draws its own inside. */}
+      {/* `visibility` eases with the rows; the clip would cut an outside focus ring, so the panel draws its own. */}
       <div
         className={cx(
           "grid w-full transition-[grid-template-rows,visibility] duration-150 ease-out",

@@ -1,14 +1,9 @@
 /**
- * Search (Ctrl/Cmd+K and the sidebar's button): a 720 px palette over the
- * window. What is findable, how it ranks and how a line is drawn (path before
- * the name, matched words bold, middle path parts shortened first) are the
- * core's (search.ts); this draws the results, walks them with Up and Down
- * (wrapping), and Enter opens. The field is a combobox over the list: it keeps the
- * focus, names the active result with `aria-activedescendant`, and the list is
- * scrolled so the active result is always in view. The pointer makes a result
- * active only when it moves: a list that opens, grows or scrolls under a resting
- * pointer (Chromium tells that as a move of zero) leaves the keyboard's choice alone.
- * A note whose idea's recall is due is listed with its snippet covered, as All notes draws it.
+ * Search (Ctrl/Cmd+K and the sidebar's button): a 720 px palette over the window. What is findable, how it ranks and
+ * how a line is drawn are the core's (search.ts); this draws the results, walks them with Up and Down, and Enter opens.
+ * The field is a combobox over the list: it keeps the focus and names the active result with `aria-activedescendant`.
+ * The pointer makes a result active only when it moves: a list that opens, grows or scrolls under a resting pointer
+ * (Chromium tells that as a move of zero) leaves the keyboard's choice alone.
  */
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -29,8 +24,7 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
       description="Find a Space, an area, an idea or a note"
       className="w-[720px] max-w-[calc(100vw-2rem)]"
     >
-      {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and
-          fresh results. */}
+      {/* Mounted only while open, so each opening starts with an empty search and fresh results. */}
       <Palette onDone={() => onOpenChange(false)} />
     </PaletteDialog>
   );
@@ -39,12 +33,9 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
 function Palette({ onDone }: { onDone(): void }) {
   const ws = useWorkspace();
   const { spaces, revision } = useSnapshot();
-  // What is findable is read when the palette opens, so it is never older than the sidebar, and read again if the
-  // record is read again while it is open (it may have been opened a moment after the window).
+  // Read when the palette opens, so never older than the sidebar, and again if the record is read again while open.
   const [found] = useAsync(() => ws.pages.search(), [ws, revision]);
-  // The notes take longer to read; the rest is there to use meanwhile.
   const [noteItems] = useAsync(() => ws.pages.searchNotes(), [ws, revision]);
-  // Spaces, areas and ideas are read when the palette opens; until then there is nothing to act on.
   const ready = found !== null;
   // An Enter pressed before they were read waits for them, and then opens the first result of the query as it is by
   // then.
@@ -66,7 +57,6 @@ function Palette({ onDone }: { onDone(): void }) {
     ws.navigation.open(hit.item.target);
     onDone();
   };
-  // The active result stays in view as the arrows walk the list (the first with its group's heading above it).
   useEffect(() => {
     const box = list.current;
     if (!box) return;
@@ -74,8 +64,7 @@ function Palette({ onDone }: { onDone(): void }) {
     else box.querySelector<HTMLElement>(`[id="${optionId(at)}"]`)?.scrollIntoView({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, hits]);
-  // Results of the current query are worked out on every render from what has been read; Enter acts on those, never on
-  // an older query's.
+  // Results are worked out on every render from what has been read; Enter acts on those, never on an older query's.
   useEffect(() => {
     if (!ready || !enterWaiting.current) return;
     enterWaiting.current = false;
@@ -112,7 +101,6 @@ function Palette({ onDone }: { onDone(): void }) {
               if (ready) choose(at);
               else enterWaiting.current = true;
             } else if (e.key === "Tab") {
-              // Tab walks the tabs (All, Spaces, Areas, Ideas); the focus stays in the field.
               e.preventDefault();
               const here = tabs.indexOf(tab);
               const next = tabs[(here + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length];

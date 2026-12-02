@@ -27,8 +27,7 @@ export function Practice({
   return (
     <StepCard label="Practice">
       {step.ask ? (
-        // The live region stays mounted (and empty) so the line is announced when it comes; it is the foot's quiet
-        // words, so the foot stays last.
+        // The live region stays mounted (and empty) so the line is announced when it comes.
         <AskView
           ask={step.ask}
           rules={rules}

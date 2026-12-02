@@ -1,12 +1,7 @@
 /**
- * Match the pairs: two columns. Choose a left item, then a right one, and they
- * are paired (both show the same number); choose a paired item again to undo
- * its pair. Every control is a button, so Tab and Enter do all of it, and a
- * paired item's name says its partner ("Mod N, paired with ...").
- *
- * The pairs are `value` itself: a slot per left item holding its right
- * partner's id or null (`startingAnswer`). Only the left item being held is
- * the component's own state. `answerOf(value)` says when every pair is made.
+ * Match the pairs: two columns. Choose a left item, then a right one, and they are paired; choose a paired item again
+ * to undo its pair. Every control is a button, so Tab and Enter do all of it. The pairs are `value` itself: a slot per
+ * left item holding its right partner's id or null (`startingAnswer`); `answerOf(value)` says when every pair is made.
  */
 import { useState } from "react";
 import { blankMark, type OptionId, type TapQuestion, type TapResult } from "../../core";

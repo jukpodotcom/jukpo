@@ -1,17 +1,11 @@
 /**
- * Customize by task: every task the app asks a model to do, grouped, each
- * with where it runs and a menu to move it to another tier or a model of its
- * own, and an editor for its instructions. What the rows say, what the menus
- * offer and what is saved are the core's (customize.ts, models.ts); this file
- * only lays them out and keeps what is being typed.
+ * Customize by task: every task the app asks a model to do, grouped, each with where it runs, a menu to move it to
+ * another tier or a model of its own, and an editor (`TaskEditor.tsx`) for its instructions. What the rows say, what
+ * the menus offer and what is saved are the core's (customize.ts, models.ts); this file only lays them out and keeps
+ * what is being typed.
  *
- * The editor (`TaskEditor.tsx`) shows the instructions to edit, the default
- * beside them on request, and below them the fixed part the app relies on,
- * read-only. A model change is saved at once (like the tiers); instructions
- * are saved with Save (Reset to default puts the default text back, to be
- * saved), and closing with unsaved text asks first. A changed row has its own Reset (its
- * model and its instructions); Reset all asks first. The failure notice
- * (`shell/CustomFailingNotice.tsx`) can open the list on a task.
+ * A model change is saved at once; instructions are saved with Save, and closing with unsaved text asks first. The
+ * failure notice (`shell/CustomFailingNotice.tsx`) can open the list on a task.
  */
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -40,9 +34,8 @@ import { Changed, TaskEditor } from "./TaskEditor";
 const readTasks = () => Promise.all([core.models.settings.tiers(), core.models.settings.taskSettings()]);
 
 /**
- * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above)
- * moves.
- * `run` makes a change and resolves with why it could not be made, or null once it was.
+ * The tiers and the task settings, read again after every change here and whenever `version` moves. `run` makes a
+ * change and resolves with why it could not be made, or null once it was.
  */
 function useTasks(version: number) {
   const [read, setRead] = useAsync(readTasks, [version]);

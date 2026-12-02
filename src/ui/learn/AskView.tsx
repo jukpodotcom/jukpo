@@ -1,31 +1,16 @@
 /**
- * The learn/ folder is the question kinds as a learner answers them: the taps
- * (Tap*), fills, typed answers, self-marking, what an answer earned and the
- * objections, with AskView (this module) putting one question on whatever page
- * hosts it. Every rule is the core's (learning/ and the study session); these
- * draw what they are given and report what the learner did.
+ * One question on the idea page or in a sitting, as the parts of the host's step card: the question as the tap or typed
+ * components draw it, what the answer earned, and the self-marking used only when no model can grade it now, each with
+ * its head and foot. The learn/ folder is the question kinds as a learner answers them; every rule is the core's
+ * (learning/ and the study session), which hands in the stage and feedback, so no combination with nothing to draw can
+ * arrive. It keeps only the tap in progress and the ticks.
  *
- * One question on the idea page or in a sitting, as the parts of the host's
- * step card: the question as the tap or typed components draw it, what the
- * answer earned (a typed one from the moment it is sent: the question stays
- * visible above the learner's words and a good answer, and the grader's marks
- * are drawn in as they land), and the self-marking used only when no model can
- * grade it now, each with its head and its foot.
- * It keeps only what no one else needs (the tap in progress, the ticks); every
- * rule is the study session's, which hands in the stage and the feedback. It
- * draws by case: the question's form and stage (`Ask`) say which part shows,
- * and the session cannot hand in a combination with nothing to draw.
+ * A host gives the head (`AskHead`) and, for the question being asked, its actions (`AskActions`): the reports, which
+ * act on the question drawn here, and the foot's ways on and out. A past question shown above gets none. The way on
+ * (`next`) shows once answered, the way out (`leave`) always.
  *
- * A host gives the head (`AskHead`) and, for the question being asked, its actions (`AskActions`): the reports ("This
- * wasn't taught", "Report an error"), which act on the question drawn here (and its answer), named to the session, and
- * the foot's ways on and out. A past question shown above the one being asked gets no actions.
- *
- * The practice note (whether this answer counts, and why) is said once, in the
- * head of whatever stage is showing. The way on (`next`) shows once answered
- * and the way out (`leave`) always; the foot holds them.
- *
- * Once answered, and not before, its words may be selected and asked about
- * (content/selection.ts): asking about a question still open would answer it.
+ * Words may be selected and asked about only once answered (content/selection.ts): asking about an open question
+ * would answer it.
  */
 import { useState, type ReactNode } from "react";
 import {
@@ -55,10 +40,7 @@ export interface AskProps {
   rules: IdeaSession["rules"];
   /** How it is headed. */
   head: AskHead;
-  /**
-   * What the host offers on the question being asked; none for a past one shown above it (only read: no reports, no
-   * foot of its own to act in).
-   */
+  /** What the host offers on the question being asked; none for a past one shown above it (read only). */
   actions?: AskActions;
 }
 
@@ -125,7 +107,6 @@ function Body({
   const quiet = actions?.quiet;
   const { study } = useWorkspace();
   const q = ask.question;
-  // A question of a kind with a name of its own is headed by it; the activity it is asked in follows.
   const kind = kindOf(q);
   const activity: ActivityKind | null = kind ?? given;
   const detail = kind && given ? [ACTIVITIES[given].title, givenDetail].filter(Boolean).join(" \u00b7 ") : givenDetail;

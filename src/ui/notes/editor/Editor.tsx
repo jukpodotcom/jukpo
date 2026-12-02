@@ -1,26 +1,13 @@
 /**
- * The editor/ folder is the notes' CodeMirror editor: this module, the live
- * preview as plain data (plan.ts, tested without a DOM), turned into decorations
- * (decorations.ts), maths added to the parser (syntax.ts), its keys (commands.ts)
- * and its look (theme.ts).
+ * The notes' CodeMirror 6 editor over the note's Markdown, with the live preview (plan.ts into decorations.ts, maths in
+ * syntax.ts, keys in commands.ts, look in theme.ts). It is its own chunk, loaded when the first card opens, and holds
+ * nothing the panel needs: the note's text is `value`, every change is `onChange`.
  *
- * The note editor: CodeMirror 6 over the note's Markdown with the live
- * preview (marks hidden except on the active line; maths drawn in place). It
- * is its own chunk, loaded when the first card opens, and holds nothing the
- * panel needs: the note's text is `value`, every change is `onChange`.
+ * `value` changing from outside replaces the document without calling `onChange`, and that is not an undo step, so undo
+ * never reverts to, or writes back, what the learner did not type. Tab is left alone, so the keyboard can always leave
+ * the editor. A note with Windows line ends keeps them.
  *
- * `value` changing from outside (a card taking the other device's text) replaces
- * the document without calling `onChange`; the editor's own changes do not loop
- * back. Undo and redo, find in note (Ctrl/Cmd+F), Markdown's list keys and
- * Ctrl/Cmd+B, I, E and Enter (tick a task) are bound; Tab is left alone, so the
- * keyboard can always leave the editor. A note with Windows line ends keeps them,
- * and text arriving from outside is not an undo step (so undo never reverts to,
- * or writes back, what the learner did not type; after "Take theirs", undo does
- * not bring the learner's old text back: it was theirs to give up).
- *
- * `api` lets the page put a block in where the learner's cursor was (a passage
- * quoted from the lesson): where it last was, if the note has had the cursor,
- * else at the end; the editor then has the focus.
+ * `api` lets the page put a block in where the cursor last was (else at the end); the editor then has the focus.
  */
 import { closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";

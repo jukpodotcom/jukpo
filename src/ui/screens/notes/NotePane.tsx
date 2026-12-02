@@ -1,17 +1,13 @@
 /**
- * The note shown on All notes: a header (where it is, Space › area › idea, the idea's level, when it was written,
- * whether it is saved, Open idea, the export menu), the 30-minute line as the panel draws it, then the note in the
- * panel's own editor (NoteView), and the highlights from the lesson with Quote, which puts the passage at the cursor
- * as a quote with its card: under the note, or in a margin column when the window is wide (1280 px or more). The
- * Space notebook lists the whole Space's highlights instead, by idea.
+ * The note shown on All notes: a header, the 30-minute line as the panel draws it, the note in the panel's own editor
+ * (NoteView), and the highlights from the lesson with Quote, under the note or in a margin column when the window is
+ * wide (1280 px or more).
  *
  * A note whose recall is due is covered (core/notes/notes-cover.ts's `dueCover`) with one decision: Start the recall,
- * or Show notes, which is the panel's Show notes: the learner's choice, so it counts as reading (and today's answer
- * is practice).
+ * or Show notes, the learner's choice, which counts as reading (and today's answer is practice).
  *
- * What is only React's: telling the notebook which note is shown (a note the learner opened counts as read; one the
- * page chose, or a covered one, does not until touched); its life on screen, the hint, the cover and the export's
- * "Exported to" line are the panel's too (notes/ShownNote). Everything else is the notebook's or the workspace's.
+ * What is only React's: telling the notebook which note is shown (one the learner opened counts as read; one the page
+ * chose, or a covered one, does not until touched). Everything else is the notebook's or the workspace's.
  */
 import {
   ArrowLeft,
@@ -103,11 +99,8 @@ export function NotePane({
   const now = useNow(true, 60_000);
   const title = noteTitle(view, note, space.state);
 
-  // Which note the notebook shows: the learner's choice counts as read, and gets the cursor (NoteView), unless it is
-  // covered;
-  // the page's does not until touched, even if the panel had the learner on that note (this page is a view of its own:
-  // `anew`).
-  // Choosing the note the page had picked (its row) is choosing it, as for any other.
+  // The learner's choice counts as read and gets the cursor (NoteView), unless covered; the page's does not until
+  // touched, even if the panel had the learner on that note (this page is a view of its own: `anew`).
   useEffect(() => {
     if (chosen && !due) notebook.show(note);
     else notebook.show(note, { page: true, anew: true });
@@ -115,9 +108,7 @@ export function NotePane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notebook, note, chosen]);
 
-  // On screen (after the notebook is told which note: the one shown before must not count). Shown by the learner's
-  // choice
-  // while it is on screen: the next note covers again, as the panel's next question does.
+  // On screen after the notebook is told which note (the one shown before must not count). The next note covers again.
   const { covered, show } = useShownNote(notebook, due ? note : null);
 
   const quote = (k: Kept, from = k.from) => api.current?.insert(quoteBlock(k.quote, from));
@@ -358,8 +349,7 @@ export function NotePane({
                 {ALL_NOTES.startRecall}
               </Button>
             )}
-            {/* The learner chose it: it counts as read (the panel's Show notes), and stays shown while
-               it is on screen. */}
+            {/* The learner chose it: it counts as read, and stays shown while it is on screen. */}
             <Button onClick={show}>{ALL_NOTES.showNotes}</Button>
           </NoteCover>
         )}
@@ -369,9 +359,8 @@ export function NotePane({
 }
 
 /**
- * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the
- * whole page).
- * Covered (a due idea's), its words are not read out anywhere, Quote's name included.
+ * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`). Covered, its words
+ * are not read out.
  */
 function Passage({
   kept,
