@@ -1,26 +1,13 @@
 /**
- * The device's call log: one line per model call, kept in the device folder so
- * a change to the learner's waits can be judged on numbers. The main process
- * writes the lines (it alone sees a call's clock and the tokens a provider
- * reports); the diagnostics page reads them back as a summary per task.
+ * The device's call log: one line per model call, kept in the device folder so a change to the learner's waits can be
+ * judged on numbers. The main process writes the lines; the diagnostics page reads them back as a summary per task.
  *
- * Hides: the line's shape, written and read here only (`model call key=value …`,
- * one word per value, "-" for what is not known), and how lines become a
- * summary (medians, so one stalled call does not hide the usual one).
+ * Hides: the line's shape (written and read here only), the file's name, that lines are only appended, and that the
+ * older half is dropped past `CALL_LOG_CAP`.
  *
- * What must stay true: a line holds names, sizes, counts and times, never any
- * of the prompt or the reply; a name is one word of visible ASCII, so nothing a
- * provider or a task says can forge a second line or a second key.
- *
- * Also hides the file: its name in the device folder, that lines are only
- * appended (one at a time, in order), and that it never grows past
- * `CALL_LOG_CAP`: past it, the older half is dropped.
- *
- * What a caller may rely on: `parseCall` returns null for any line that is not
- * a call (another log line, a line cut short) and never throws; `summarize`
- * reads any text, lines it cannot parse skipped; `add` never rejects (a log
- * that cannot be written is not the learner's problem) and `read` gives "" for
- * a log not written yet.
+ * Callers may rely on: a line holds names, sizes, counts and times, never any of the prompt or the reply, and a name is
+ * one word of visible ASCII so nothing can forge a second line or key; `parseCall` and `summarize` never throw (text
+ * that is not a call is skipped); `add` never rejects; `read` gives "" for a log not written yet.
  */
 import { DEVICE_FILES } from "../device/device-files";
 import { TIERS, type DeviceFiles, type ProviderId, type Tier } from "../port";
@@ -32,18 +19,13 @@ export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 /** One call, as the log keeps it. A count is null when it is not known (a provider that does not report tokens). */
 export interface CallLine {
   readonly task: string;
-  /**
-   * The tier whose model answered; "own" when the task has a model of its own; null when not said (an older line, the
-   * diagnostics box).
-   */
+  /** The tier whose model answered; "own" when the task has a model of its own; null when not said. */
   readonly tier: Tier | "own" | null;
   readonly provider: ProviderId | string;
   readonly model: string;
   /** Everything sent, in characters. */
   readonly promptChars: number;
-  /**
-   * As the provider counted them: all of the prompt (cached or not), the part of it read from its cache, and the reply.
-   */
+  /** As the provider counted them: all of the prompt (cached or not), the part read from its cache, and the reply. */
   readonly promptTokens: number | null;
   readonly cachedTokens: number | null;
   readonly outputTokens: number | null;
@@ -58,9 +40,7 @@ export interface CallLine {
 
 const PREFIX = "model call ";
 
-/**
- * A name as one word of the line: anything but visible ASCII becomes "?", so a name cannot forge a second line or key.
- */
+/** A name as one word of the line: anything but visible ASCII becomes "?", so a name cannot forge a line or key. */
 const word = (name: string): string => name.replace(/[^\x21-\x7e]/g, "?").slice(0, 200) || "-";
 const count = (n: number | null): string => (n === null ? "-" : String(Math.round(n)));
 

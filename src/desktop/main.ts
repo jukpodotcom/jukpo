@@ -1,15 +1,10 @@
 /**
- * The desktop adapter's entry: Electron's main process. Opens the window,
- * answers the bridge's channels with file adapters rooted at the record and
- * device folders, and locks the window down. Everything else (rules, record) lives in
- * the core, in the renderer. It is the composition root: the parts it wires
- * live in `bridge.ts` (what crosses), `serve.ts` (how it is answered), `files/` (the two folders), `window/`
- * (the window: made and wired by `window/window.ts`), `models/` (the providers and replies),
- * `shell.ts`, `updates.ts` and `machine.ts`.
+ * The desktop adapter's entry: Electron's main process, and the composition root. It opens the window, answers the
+ * bridge's channels (bridge.ts, serve.ts) with file adapters rooted at the record and device folders, and locks the
+ * window down.
  *
- * Trust: the renderer is treated as untrusted. It may call only the bridge's
- * methods, from the app's own page, with validated arguments; it cannot
- * navigate away, open windows, or hold any permission.
+ * Trust: the renderer is untrusted. It may call only the bridge's methods, from the app's own page, with validated
+ * arguments; it cannot navigate away, open windows, or hold any permission.
  */
 import { app, BrowserWindow, clipboard, dialog, session, shell, type OpenDialogOptions } from "electron";
 import { join } from "node:path";
@@ -36,10 +31,8 @@ const pagePath = join(__dirname, "../renderer/index.html");
 const pageUrl = devUrl ?? pathToFileURL(pagePath).href;
 
 /**
- * The diagnostics page (providers' states and a one-shot prompt box) is for
- * developers and the e2e test: only an unpackaged app, started with
- * JUKPO_DIAGNOSTICS=1, opens it. It is the page's query, so a packaged app's
- * window can never be told to show it.
+ * The diagnostics page is for developers and the e2e test: only an unpackaged app started with JUKPO_DIAGNOSTICS=1
+ * opens it.
  */
 const diagnostics = !app.isPackaged && process.env["JUKPO_DIAGNOSTICS"] === "1";
 
@@ -51,19 +44,14 @@ function isOwnPage(event: Sent): boolean {
   return devUrl ? url.startsWith(devUrl.split(/[?#]/)[0] ?? devUrl) : url === pageUrl;
 }
 
-/**
- * What answers the bridge, for this page only: the main process's handlers and the window's are all registered through
- * it.
- */
+/** What answers the bridge, for this page only. */
 const server = createServer(isOwnPage);
 
 let models: ModelsAdapter | null = null;
 
 /**
- * What the renderer may reach in the device folder is the core's own list
- * (DEVICE_VISIBLE): not Chromium's files, not the adapter's secrets, and not
- * settings.json, which says where the record is (only the adapter changes that,
- * so the renderer cannot redirect the record).
+ * The renderer reaches only the core's `DEVICE_VISIBLE` names in the device folder: not Chromium's files, the adapter's
+ * secrets, or settings.json, so it cannot redirect the record.
  */
 
 /** Returns the device folder, where the window finds the learner's choice of frame before it is made. */
@@ -75,8 +63,7 @@ async function registerPort(): Promise<string> {
     userData: app.getPath("userData"),
   });
   if (places.notice) console.warn(places.notice);
-  // If the record cannot be opened (a chosen folder is missing, settings are damaged), it is refused, never replaced by
-  // an empty one.
+  // A record that cannot be opened is refused, never replaced by an empty one.
   const record = places.problem
     ? refusingRecordFiles(places.problem.code, places.problem.message)
     : createRecordFiles(places.record);
@@ -99,8 +86,7 @@ async function registerPort(): Promise<string> {
     log,
   });
   models = adapter;
-  // A reply is answered per asking window (replies.ts): the window that asked gets its pieces, and can stop only its
-  // own.
+  // A reply is answered per asking window (replies.ts): that window gets its pieces, and can stop only its own.
   const replies = createReplies(adapter);
   server.serve("models", {
     calls: adapter,
@@ -134,11 +120,7 @@ async function registerPort(): Promise<string> {
   return places.device;
 }
 
-/**
- * Updating, off unless this build may (see updates.ts). The updater library is
- * loaded only then; it looks once, a little after start, and the learner can
- * look again from About.
- */
+/** Updating, off unless this build may (see updates.ts). The updater library is loaded only then. */
 async function createUpdatesPort(adapter: ModelsAdapter) {
   const host = {
     packaged: app.isPackaged,
@@ -168,8 +150,7 @@ function lockDown(): void {
   app.on("web-contents-created", (_e, contents) => {
     contents.on("will-navigate", (event) => event.preventDefault());
     contents.on("will-attach-webview", (event) => event.preventDefault());
-    // No new window, ever: the only addresses opened are the shell port's fixed ones (an install guide by
-    // provider id, in the system browser), never one the renderer chose.
+    // No new window, ever: the only addresses opened are the shell port's fixed ones, never one the renderer chose.
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
   });
 }
@@ -177,9 +158,7 @@ function lockDown(): void {
 /** Set when a quit begins (Cmd+Q, Quit): a window closed for it asks for the quit again when it is gone. */
 let quitting = false;
 
-/**
- * Where the window's parts are in the build, and the page it loads (with the diagnostics query when that page is on).
- */
+/** Where the window's parts are in the build, and the page it loads. */
 const windowParts = {
   preload: join(__dirname, "../preload/index.js"),
   icon: app.isPackaged ? null : join(__dirname, "../../build/icon.png"), // packaged apps get theirs from the installer
@@ -190,8 +169,8 @@ const windowParts = {
   quitting: () => quitting,
 };
 
-// One instance per user: two would both append to this device's logs and share one device id, which is
-// what the clone check exists to catch. A second launch only brings the first one forward.
+// One instance per user: two would both append to this device's logs and share one device id, which the clone check
+// exists to catch.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

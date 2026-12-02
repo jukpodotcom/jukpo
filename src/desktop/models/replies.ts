@@ -1,14 +1,10 @@
 /**
- * Replies under way for the bridge: which window asked for which, so that
- * `models:stop` ends one and a window that goes away (closed, reloaded,
- * crashed) ends all of its own. A reply's text goes back to the asking window
- * as `models:text` events tied to the caller's request id, and what the model
- * is doing before its text comes as `models:status` events likewise.
+ * Replies under way for the bridge: which window asked for which, so that `models:stop` ends one and a window that goes
+ * away (closed, reloaded, crashed) ends all of its own. Text and status go back to the asking window as `models:text`
+ * and `models:status` events tied to the caller's request id.
  *
- * Hides: that a window's lifetime is three events (destroyed, navigated,
- * render process gone) with one listener each per window, however many
- * replies it has, taken off when its last reply ends. A window can stop only
- * its own replies, and at most `most` run at once.
+ * Hides: that a window's lifetime is three events, with one listener each per window, removed when its last reply ends.
+ * A window can stop only its own replies, and at most `most` run at once.
  */
 import type { CompleteRequest, Completion, ModelsPort } from "../../core/port";
 

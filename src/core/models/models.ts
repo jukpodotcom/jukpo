@@ -1,51 +1,19 @@
 /**
- * The models/ folder owns every call to a language model that is not a prompt:
- * which model answers a task (models, tiers, tasks, task-settings), the
- * learner's settings for them and their words (model-settings, customize,
- * providers, usage, model-work-settings), the one error a reply fails with
- * (model-error), when each call runs and the feed of calls the status bar
- * shows (model-work, scheduler, activity) and a streamed reply as the work that
- * asks uses it (streamed).
- * What a model is asked lives with the work that asks it (drafting/,
- * teaching/, grading/, tutor/).
+ * Every call to a language model that is not a prompt: which model answers a task, the learner's settings for it, and
+ * the feed of calls the status bar shows. What a model is asked lives with the work that asks it.
  *
- * Models: the model work of the core in four parts, each given only to who
- * needs it: `asking` (here), what the rest of the core uses to get a reply
- * from a language model; `settings` (model-settings.ts), which model answers
- * what; `work` (model-work.ts), when calls run and the feed that shows them;
- * and `diagnostics` (here), a tier tried with no task, and the call log,
- * for the diagnostics page. Asking is given the task table (the core's entry
- * assembles it from the prompt folders' rows), so it names no task of its
- * own. A section says what it is doing (`task`, a row of the table), gives
- * the task's system prompt and the conversation, and gets text back, whole or
- * piece by piece.
+ * `Models` is four parts, each given only to who needs it: `asking` (a reply for a task, whole or piece by piece),
+ * `settings` (model-settings.ts), `work` (model-work.ts) and `diagnostics` (a tier tried with no task, and the call
+ * log). Asking is given the task table, so it names no task of its own.
  *
- * Hides, in one place each:
- * - which model answers a task: the learner's choice for that task on this
- *   device if they made one (another tier, or a model of its own; kept by
- *   model-settings.ts), else the task's tier; a tier with no model of its own
- *   uses Standard's;
- * - the system prompt sent: the learner's instructions for the task if they
- *   changed them, else the default, and then the task's contract, always last
- *   and never changed (tasks.ts `assemble`);
- * - that the reply may come from a CLI or a server, and the shape of a
- *   failure: every rejection is a `ModelError` with a code, whatever crossed
- *   the bridge (the port's errors name their code first: "SIGNED_OUT: ...").
+ * Hides, in one place each: which model answers a task (the learner's choice for it, else its tier, and a tier with no
+ * model uses Standard's); the system prompt sent (the learner's instructions if changed, then the task's fixed
+ * contract, always last); and the shape of a failure (every rejection is a `ModelError` with a code, whatever crossed
+ * the bridge).
  *
- * Every call, once its model is chosen, is put through the model work
- * (model-work.ts): it waits for its turn at the scheduler, and the model work
- * feed hears of it; once it starts it runs to its end unless its caller stops
- * it. What the feed hears is the call's purpose (its task's words, `about`),
- * the model and tier chosen, its status and how it ended. No content goes there.
- *
- * A caller may rely on: `ask` never throws, it returns a reply whose `result`
- * rejects; `stop()` is safe at any moment, including before the reply has
- * started; a custom prompt goes nowhere but the provider that answers the
- * task; and no provider, key or address is visible here.
- *
- * Design it twice: one `Models` with every member (asking, settings, the
- * waiting line, the feed, diagnostics) let any caller do all of it; its
- * callers each use one part, so each part is its own object.
+ * Callers may rely on: `ask` never throws, it returns a reply whose `result` rejects; `stop()` is safe at any moment,
+ * including before the reply has started; a custom prompt goes nowhere but the provider that answers the task; no
+ * provider, key or address is visible here; and no content reaches the feed.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
 import type {
@@ -77,35 +45,28 @@ export type { Work };
 export interface AskOptions<T = string> {
   /** Each piece of the reply as it is written. */
   readonly onText?: (text: string) => void;
-  /**
-   * How far the reply is, as its caller reads what it has had so far: asked after each piece has gone to `onText`, for
-   * the model work feed.
-   */
+  /** How far the reply is, as its caller reads what it has had so far: asked after each piece has gone to `onText`. */
   readonly progress?: () => CallProgress | null;
   /** What the model is doing before and while it writes (thinking, writing, and the seconds so far); no content. */
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
   readonly about?: About;
   /**
-   * The work it belongs to: who asked for it and how near it is (scheduler.ts). None: the learner asked for it, on what
-   * is on screen.
+   * The work it belongs to: who asked for it and how near it is (scheduler.ts). None: the learner asked, on what is on
+   * screen.
    */
   readonly work?: Work;
   /**
    * The task's checks: the value read from the whole reply (`by` answered it), or a `Refusal` saying why it was
-   * refused. A value is the reply's (and the task's run of refusals ends); a refusal rejects it as INVALID, with the
-   * refusal's sentence and reason. If the learner changed the task as it was sent, the error's message says that may be
-   * why (the reason stays as it was), and from the second refusal in a row `onCustomFailing`'s listeners hear of it. A
-   * refusal is the task's, not the call's: the model work feed says the call was answered. None: the value is the text
-   * as written.
+   * refused, which rejects the reply as INVALID. A refusal is the task's, not the call's: the feed still says the call
+   * was answered. None: the value is the text as written.
    */
   readonly read?: (text: string, by: ModelRef) => T | Refusal;
 }
 
 /**
- * An `onStatus` that tells `listener` only the thoughts, and only when they changed: for the callers that show a
- * model's thinking and nothing else about its status. What comes is the main process's to send (it sends none unless
- * the learner allows it).
+ * An `onStatus` that tells `listener` only the thoughts, and only when they changed. The main process sends none unless
+ * the learner allows it.
  */
 export function onThoughts(listener: (thoughts: string) => void): (status: ModelStatus) => void {
   let last = "";
@@ -117,8 +78,7 @@ export function onThoughts(listener: (thoughts: string) => void): (status: Model
 }
 
 /**
- * One reply under way for a task: the value read from it, and the model that answered it, as resolved for this very
- * call.
+ * One reply under way for a task: the value read from it, and the model that answered it, as resolved for this call.
  */
 interface Reply<T> {
   readonly result: Promise<{ readonly value: T; readonly by: ModelRef }>;
@@ -134,10 +94,8 @@ interface ElsewhereReply<T> {
 /** Replies from language models, for the work that asks for them. */
 export interface Asking {
   /**
-   * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt
-   * (`assemble`, with the learner's instructions if they changed them). `by` is the model that was asked, chosen once
-   * for this call, so a record of who answered cannot differ from who did even if the learner changes the task
-   * meanwhile.
+   * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt.
+   * `by` is chosen once for this call, so a record of who answered cannot differ from who did.
    */
   ask<T = string>(
     task: TaskId,
@@ -146,9 +104,8 @@ export interface Asking {
     options?: AskOptions<T>,
   ): Reply<T>;
   /**
-   * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one
-   * that wrote, chosen by `resolveElsewhere` with the providers as they are now; `independent` is false when none on
-   * another provider is on.
+   * One reply for `task` from a model on another provider than `notProvider`, so a check is not made by the one that
+   * wrote (`resolveElsewhere`); `independent` is false when no other provider is on.
    */
   askElsewhere<T = string>(
     task: TaskId,
@@ -177,16 +134,13 @@ export interface Models {
   readonly diagnostics: ModelDiagnostics;
 }
 
-/**
- * A model as the record names it (the port's `claude` is the record's `claude-code`): for a value written to the
- * record.
- */
+/** A model as the record names it (the port's `claude` is the record's `claude-code`). */
 export const refOf = (choice: ModelChoice): ModelRef => ({
   provider: RECORD_PROVIDER[choice.provider],
   model: choice.model,
 });
 
-/** The provider a model the record names is on, as the port names it: for a value read from the record. */
+/** The provider a model the record names is on, as the port names it. */
 export const providerOf = (ref: ModelRef): ProviderId => {
   const provider = PROVIDER_IDS.find((id) => RECORD_PROVIDER[id] === ref.provider);
   if (provider === undefined) throw new Error(`No provider is recorded as ${ref.provider}.`);
@@ -194,28 +148,22 @@ export const providerOf = (ref: ModelRef): ProviderId => {
 };
 
 /**
- * Who answers a call: the model, and the label the call log and the feed get (the tier whose model it is, "own" for a
- * task's own model, null for another tier's model checking elsewhere).
+ * Who answers a call: the model, and the label for the call log and feed (a tier, "own", or null when checking
+ * elsewhere).
  */
 interface Answerer {
   readonly model: ModelChoice;
   readonly label: Tier | "own" | null;
 }
 
-/**
- * `tier`'s model, and the tier it is: a tier with no model of its own uses Standard's (the one place that rule is).
- * Null if neither has one.
- */
+/** `tier`'s model, and the tier it is: a tier with no model of its own uses Standard's. Null if neither has one. */
 function tierAnswerer(tiers: Tiers, tier: Tier): Answerer | null {
   const label = tiers[tier] ? tier : "standard";
   const model = tiers[label];
   return model ? { model, label } : null;
 }
 
-/**
- * Who answers `task`: the learner's choice for it if any (a tier, or a model of its own), else its own tier
- * (`tierAnswerer`). Null if no model is chosen.
- */
+/** Who answers `task`: the learner's choice for it if any, else its own tier. Null if no model is chosen. */
 export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Answerer | null {
   const chosen = settings[task]?.model;
   return typeof chosen === "object"
@@ -224,12 +172,9 @@ export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettin
 }
 
 /**
- * Who checks `task`'s work on another provider than `notProvider`, so the check is not made by the one that wrote: the
- * task's own model first, then each tier's, passing over a provider `statuses` says is turned off (it would only
- * refuse; null, not yet known, passes over none). If none is elsewhere, the first on a provider that is on answers (the
- * task's own model if every one is off) and `independent` is false. The task's own answerer keeps its label; another
- * tier's model checking elsewhere has none. The one rule for both the check and Settings' warning about it
- * (customize.ts). Null if no model is chosen.
+ * Who checks `task`'s work on another provider than `notProvider`: the task's own model first, then each tier's,
+ * passing over a provider `statuses` says is off. If none is elsewhere, the first provider that is on answers and
+ * `independent` is false. The one rule for both the check and Settings' warning about it (customize.ts).
  */
 export function resolveElsewhere(
   tasks: TaskTable,
@@ -295,11 +240,7 @@ function deferred<T>(
 /** What the feed says of the diagnostics page's calls, which are no task's. */
 const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered" };
 
-/**
- * `tasks` is the task table (the core's entry assembles it from the prompt folders). `files` is the device folder,
- * where `tasks.json` and the work settings are kept; without it (tests), the settings live only as long as this object.
- * `clock` times the calls in the model work feed (one that stands still if none is given).
- */
+/** `files` is the device folder (without it, tests, settings last as long as this object); `clock` times the feed. */
 export function createModels(
   port: ModelsPort,
   tasks: TaskTable,
@@ -315,11 +256,7 @@ export function createModels(
     about,
   });
 
-  /**
-   * One reply from `answerer`'s model. The task's row says whether one JSON value is asked for (unless its reply is
-   * text) and whether its thoughts may be shown; the diagnostics page's calls are no task's: text, and no thoughts. A
-   * model chosen for the task itself that cannot be reached says so, so the learner knows where to look.
-   */
+  /** One reply from `answerer`'s model. A model chosen for the task itself that cannot be reached says so. */
   const send = async (
     call: WorkCall,
     answerer: Answerer,
@@ -367,10 +304,7 @@ export function createModels(
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
   const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) =>
     assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
-  /**
-   * `call`'s reply with its value: read by `read` once the call has ended (so the feed counts it answered), else the
-   * text.
-   */
+  /** `call`'s reply with its value read by `read` once the call has ended, so the feed counts it answered. */
   function reading<T, R extends { readonly text: string; readonly by: ModelRef; readonly sent: TaskSettings }>(
     task: TaskId,
     read: AskOptions<T>["read"],

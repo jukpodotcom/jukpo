@@ -1,14 +1,12 @@
 /**
- * One streamed reply for a task, as the work that asks for it (drafting/, teaching/) uses it: what the reply shows so
- * far, its status while it comes, and the value the task's checks read from it, with the model that wrote it.
+ * One streamed reply for a task, as the work that asks for it uses it: what the reply shows so far, its status while it
+ * comes, and the value the task's checks read from it, with the model that wrote it.
  *
- * Hides: that the pieces are gathered into the text so far, that a preview is told only when it changed (compared as
- * JSON), and that nothing is told once the result has settled. Whether one JSON value is asked for is the task row's
- * (models.ts).
+ * Hides: that pieces are gathered into the text so far, that a preview is told only when it changed, and that nothing
+ * is told once the result has settled.
  *
- * What a caller may rely on: `result` resolves with the value `read` accepted and `by`, the model that answered this
- * very call, or rejects with a `ModelError` (INVALID with the `Refusal`'s sentence and reason, when `read` refuses the
- * reply); `stop()` is safe at any moment.
+ * Callers may rely on: `result` resolves with the value `read` accepted and `by`, or rejects with a `ModelError`;
+ * `stop()` is safe at any moment.
  */
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";

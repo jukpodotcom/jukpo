@@ -1,17 +1,12 @@
 /**
- * "Which model does what": the three tiers, each a model of any provider that
- * is on and available. Pure.
+ * "Which model does what": the three tiers, each a model of any provider that is on and available. Pure.
  *
- * Responsible for what Settings offers for a tier and how a saved choice reads.
- * The rule "a tier with no model of its own uses Standard's" is `models.ts`'s;
- * here it only decides that Fast and Deep offer "Same as Standard" first.
+ * Responsible for what Settings offers for a tier and how a saved choice reads. The rule "a tier with no model of its
+ * own uses Standard's" is `models.ts`'s.
  *
- * Hides: that a model offered at several thinking levels is one entry with
- * levels ("Gemini 4 Neon": Low, Medium, High) rather than several models (its
- * provider says which entries are one model's levels, `ModelInfo.thinking`),
- * which level choosing the model picks (High, else the middle one), and that
- * a saved choice no provider offers any more stays visible, marked unavailable
- * once the providers have answered, so nothing changes unseen.
+ * Hides: that a model offered at several thinking levels is one entry with levels, which level choosing it picks (High,
+ * else the middle one), and that a saved choice no provider offers any more stays visible, marked unavailable, so
+ * nothing changes unseen.
  */
 import type { ModelChoice, ModelInfo, ProviderId, ProviderStatus, Tier, Tiers } from "../port";
 import { providerMaker, providerName } from "./providers";
@@ -26,17 +21,14 @@ export const TIER_INFO: readonly { readonly id: Tier; readonly label: string; re
 export const NO_TIERS: Tiers = { fast: null, standard: null, deep: null };
 
 export const SAME_AS_STANDARD = "Same as Standard";
-/**
- * What Standard's closed menu says with no model chosen (the error a call then fails with is models.ts's `NO_MODEL`).
- */
+/** What Standard's closed menu says with no model chosen. */
 export const CHOOSE_A_MODEL = "Choose a model";
 
 /** The level choosing a model picks, when its provider offers a level by this name. */
 const USUAL_LEVEL = "High";
 
 /**
- * One model in a provider's list. Choosing it picks `usual`; `levels`, lowest first, are empty for a model with no
- * thinking levels (a second, small select offers them once it is chosen).
+ * One model in a provider's list. Choosing it picks `usual`; `levels`, lowest first, are empty for a model with none.
  */
 interface ModelEntry {
   readonly label: string;
@@ -49,10 +41,7 @@ interface TierMenu {
   readonly same: boolean;
   /** A saved choice no provider offers now, kept first; `unavailable` once the providers have answered. */
   readonly kept: { readonly choice: ModelChoice; readonly label: string; readonly unavailable: boolean } | null;
-  /**
-   * Each provider that is on and available, alphabetically as given, with its models: two levels of menu, provider then
-   * model.
-   */
+  /** Each provider that is on and available, with its models: two levels of menu, provider then model. */
   readonly providers: readonly {
     readonly id: ProviderId;
     readonly name: string;
@@ -72,10 +61,7 @@ export const isModel = (entry: ModelEntry, choice: ModelChoice | null): boolean 
 const offered = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): ModelInfo | undefined =>
   statuses?.find((s) => s.id === choice.provider)?.models.find((m) => m.id === choice.model);
 
-/**
- * A saved model as a person reads it, with its level: its name if its provider lists it, else its id with a capital
- * ("haiku" is "Haiku").
- */
+/** A saved model as a person reads it: its name if its provider lists it, else its id with a capital. */
 export const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string =>
   offered(statuses, saved)?.name ?? saved.model.replace(/^./, (c) => c.toUpperCase());
 
@@ -123,10 +109,7 @@ export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tier
   return { same: tier !== "standard", kept, providers };
 }
 
-/**
- * The thinking levels of the model a tier has chosen, for the small select beside the menu; empty when the model has
- * none (or none is chosen).
- */
+/** The thinking levels of the model a tier has chosen, for the small select beside the menu; empty when none. */
 export function levelsOf(
   menu: TierMenu,
   current: ModelChoice | null,

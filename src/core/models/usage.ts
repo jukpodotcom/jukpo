@@ -1,14 +1,8 @@
 /**
- * Plan usage in words: what the Usage popover says about a provider's limits.
- * Pure.
+ * Plan usage in words: what the Usage popover says about a provider's limits. Pure.
  *
- * Hides how a window is named (five hours is the "Session", a week "Weekly", a
- * model's own limit names the model), how a reset is said ("resets in 2h 33m"),
- * and how near a limit is to full (`tone`).
- *
- * What a caller may rely on: every number said is the provider's own, rounded
- * to a whole percent; nothing is estimated, and a value the provider did not
- * give is left out of the words, never filled in.
+ * Hides how a window is named, how a reset is said, and how near a limit is to full (`tone`). Every number said is the
+ * provider's own, rounded to a whole percent; a value the provider did not give is left out, never filled in.
  */
 import type { UsageWindow } from "../port";
 
@@ -37,10 +31,7 @@ export function windowName(w: UsageWindow): string {
   return [length, w.scope].filter((x): x is string => x !== null).join(" · ") || "Limit";
 }
 
-/**
- * When the window starts again, from `now` (both in ms): "resets in 2h 33m", "resets in 4d 3h"; null if the provider
- * did not say.
- */
+/** When the window starts again, from `now` (both in ms): "resets in 2h 33m"; null if the provider did not say. */
 export function resetsIn(resetsAt: number | null, now: number): string | null {
   if (resetsAt === null) return null;
   const minutes = Math.ceil((resetsAt - now) / 60_000);

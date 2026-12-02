@@ -22,11 +22,9 @@ export interface FakeClaudeConfig {
   crash?: string;
   /**
    * Replies chosen by what was asked: the first whose `when` is in the system prompt or the message answers; anything
-   * else gets the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its
-   * pieces, as the top level does, or (`holdUntil`) stream its pieces and then end only once `release` has been called
-   * with that name: a test that looks at a reply under way chooses when it ends, however slow the machine. `holdAt`
-   * holds it before that piece instead of before the end: a test that looks at a reply half written (a lesson's card 2
-   * still to come) chooses when the rest comes.
+   * else gets the plain fields above. Each may stream slowly (`pieceDelayMs`), fail or hang after its pieces, or hold
+   * until `release` is called with its `holdUntil` name (or, with `holdAt`, before that piece), so a test that looks at
+   * a reply under way chooses when it ends, however slow the machine.
    */
   replies?: {
     when: string;

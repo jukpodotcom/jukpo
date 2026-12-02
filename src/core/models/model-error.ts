@@ -1,14 +1,12 @@
 /**
- * A reply that did not come, as one error type with a code. Its own module so
- * that the prompt modules (which refuse replies) and models.ts (which the task
- * table feeds) do not import each other.
+ * A reply that did not come, as one error type with a code. Its own module so the prompt modules and models.ts do not
+ * import each other.
  */
 import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
 
 /**
- * A reply a task's checks refused (`AskOptions.read`): `why` is the sentence for the learner, and `reason` the stable
- * name its caller tells it by when it recovers from it (a lesson set out wrongly, a bank cut off), else null. Its own
- * type, so no value a reply is read as (a tutor's text included) can be taken for a refusal, or a refusal for a value.
+ * A reply a task's checks refused (`AskOptions.read`): `why` is the sentence for the learner, `reason` the stable name
+ * its caller recovers by. Its own type, so no value a reply is read as can be taken for a refusal.
  */
 export class Refusal {
   constructor(
@@ -18,9 +16,8 @@ export class Refusal {
 }
 
 /**
- * A reply that did not come: `code` says what kind, `message` is safe to show the learner (and may say more than the
- * task's checks did, such as that the learner changed the task). `reason` is a `Refusal`'s, for an INVALID reply
- * refused with one: never shown.
+ * A reply that did not come: `code` says what kind, `message` is safe to show the learner. `reason` is a `Refusal`'s,
+ * never shown.
  */
 export class ModelError extends Error {
   constructor(
@@ -42,9 +39,7 @@ export function toModelError(e: unknown): ModelError {
   return code ? new ModelError(code, found?.[2] ?? text) : new ModelError("FAILED", text);
 }
 
-/**
- * What `run` brings, with any rejection as a `ModelError` (`toModelError`): what every models/ operation rejects with.
- */
+/** What `run` brings, with any rejection as a `ModelError`: what every models/ operation rejects with. */
 export async function guard<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -53,11 +48,7 @@ export async function guard<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Whether a code means no model will answer until the learner changes something in Settings › Model (none chosen, a
- * provider off, not installed, signed out, needing setup): the grader stops asking until the next flush, and the
- * screens link to Settings. Every code is decided here, so a code added to the port must be.
- */
+/** Whether a code means no model will answer until the learner changes Settings › Model. Every code is decided here. */
 const IN_SETTINGS: Readonly<Record<ModelErrorCode, boolean>> = {
   NO_MODEL: true,
   OFF: true,
@@ -70,9 +61,7 @@ const IN_SETTINGS: Readonly<Record<ModelErrorCode, boolean>> = {
   FAILED: false,
 };
 
-/**
- * Any work error's code (a model's, or the record's own): true only for a model that Settings › Model can bring back.
- */
+/** Whether a work error's code (a model's, or the record's own) is one Settings › Model can fix. */
 export const fixedInSettings = (code: string): boolean => {
   const known = MODEL_ERROR_CODES.find((c) => c === code);
   return known !== undefined && IN_SETTINGS[known];

@@ -1,17 +1,12 @@
 /**
- * The bridge's one table of sections. It is the only place that knows which port
- * methods cross the process boundary, under which channel names, and what
- * arguments each takes, and it drives all three ends: the preload builds
- * `window.jukpo` from it (`expose`), the main process answers every entry and
- * nothing else (serve.ts), and `checkArgs` validates every call from the renderer.
- * Each argument type names the TypeScript type it proves (`ArgTypes`), and each
- * section's table must match its port interface's parameter lists: a method added
- * to the port, or an argument whose port type drifts from what is checked here,
- * is a compile error here, so nothing can be exposed unvalidated.
+ * The bridge's one table of sections: the only place that knows which port methods cross the process boundary, under
+ * which channel names, and what arguments each takes. The preload builds `window.jukpo` from it (`expose`), the main
+ * process answers every entry and nothing else (serve.ts), and `checkArgs` validates every call from the renderer.
  *
- * Every port is a security boundary (AGENTS.md): fixed operations with typed,
- * validated arguments; never a command, an argument list or a URL chosen by
- * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
+ * Every port is a security boundary (AGENTS.md): fixed operations with typed, validated arguments, never a command, an
+ * argument list or a URL chosen by the renderer. Each section's table must match its port interface, so a method added
+ * to the port without validation is a compile error. Pure (no Node, no Electron), so the sandboxed preload can import
+ * it.
  */
 import { exportProblem } from "../core/notes/export-names";
 import { isId } from "../core/ids";
@@ -42,17 +37,8 @@ import {
 } from "../core/port";
 
 /**
- * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "recordPath": a string spelt
- * as a path into the record (record-path.ts: "/" between names, no "\", ".", ".." or empty name); "spaceId": a Space's
- * id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a
- * modified time and a content hash); the models port's: "boolean?" (may be left out), "boolean", "provider",
- * "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what
- * `setProvider` may change), "choice" (null or a provider and a model), "requestId" (the caller's name for a reply
- * under way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its
- * tier, a label for the call log only, never used to choose the model); "guided" (a provider with a CLI of its own: an
- * install guide and command, and a sign-in); the shell's: "folder" (the name of a folder an export makes: one safe
- * name, no separators) and "files" (an export's files: names ending in .md, flat or in one folder of the export, and
- * their text). A "?" one is the type of a parameter that may be left out.
+ * Each argument type, and the type `checkArgs` proves an argument of it to be. A "?" one is the type of a parameter
+ * that may be left out. A "completion"'s tier is a label for the call log only, never used to choose the model.
  */
 interface ArgTypes {
   string: string;
@@ -93,10 +79,7 @@ type ArgFor<T, Optional extends boolean> = {
         ? K
         : never;
 }[ArgType];
-/**
- * The argument types of a parameter list, one per parameter (one that may be left out reads as its type or undefined:
- * the "?" says so instead).
- */
+/** The argument types of a parameter list, one per parameter (a "?" says it may be left out). */
 type ArgsFor<P extends readonly unknown[]> = {
   readonly [K in keyof P]-?: object extends Pick<P, K> ? ArgFor<Exclude<P[K], undefined>, true> : ArgFor<P[K], false>;
 };
@@ -110,7 +93,7 @@ type TableFor<I> = { readonly [M in keyof I]: I[M] extends (...args: infer P) =>
 interface SectionPorts {
   record: RecordFiles;
   device: DeviceFiles;
-  /** The port's own methods, beside the sections. The clock and random bytes do not cross: the renderer has its own. */
+  /** The port's own methods, beside the sections. The renderer has its own clock and random bytes. */
   port: Omit<Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window" | "menu">;
   /** `complete` does not cross as itself: it is the stream below. */
   models: Omit<ModelsPort, "complete">;
@@ -123,11 +106,9 @@ interface SectionPorts {
 }
 
 /**
- * A section's streams, as they cross: calls whose answer the main process gives per asking window, so its handler is
- * given that window too. A reply crosses as the caller's request id and the request: the pieces come back as
- * `models:text` events carrying the id (the preload turns them into `onText`), what the model is doing meanwhile as
- * `models:status` events (into `onStatus`), the end as the call's answer; `stop` ends it by id (the preload's
- * `Completion.stop()`). A window can stop only its own replies.
+ * A section's streams: calls whose answer the main process gives per asking window. A reply's pieces come back as
+ * `models:text` events, its status as `models:status` events, and its end as the call's answer; a window can stop only
+ * its own replies.
  */
 interface SectionStreams {
   models: { complete(id: string, request: CompleteRequest): Promise<string>; stop(id: string): Promise<void> };
@@ -199,14 +180,12 @@ export const SECTIONS = {
   /** The updates port: three fixed operations; where updates come from is the main process's own. */
   updates: { calls: { status: [], check: [], restart: [] } },
   /**
-   * The window's buttons, for a window with no system frame: five operations on the one window, none with an argument,
-   * so there is nothing for a renderer to choose. Only that window's own top frame may call them (window.ts).
+   * The window's buttons, for a window with no system frame: no argument, so nothing for a renderer to choose. Only
+   * that window's own top frame may call them (window.ts).
    */
   window: { calls: { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } },
   /**
-   * The right-click menu: one boolean, whether it offers its two fixed entries for asking about the selection. No
-   * label, no command and no text crosses; which entry was chosen comes back as an event. Only the window's own top
-   * frame may call it.
+   * The right-click menu: one boolean, no label, command or text crosses. Only the window's own top frame may call it.
    */
   menu: { calls: { askable: ["boolean"] } },
 } as const satisfies SectionTables;
@@ -254,15 +233,10 @@ export const CLOSE_ASK = "window:before-close";
 export const CLOSE_DONE = "window:close-ready";
 /** Main tells the renderer, with a boolean, that the window was maximised or restored. */
 export const MAXIMIZED = "window:maximized";
-/**
- * Main tells the renderer which of the right-click menu's two entries for the selection was chosen: "ask" or "explain".
- */
+/** Main tells the renderer which of the right-click menu's two entries for the selection was chosen. */
 export const ABOUT_SELECTION_CHOSEN = "menu:about-selection";
 
-/**
- * The events main sends the renderer in reply, by channel name, with the arguments each carries: the preload listens
- * through this, so what it expects is the table's.
- */
+/** The events main sends the renderer in reply, by channel name: the preload listens through this. */
 export interface ReplyEvents {
   "models:text": [id: string, text: string];
   "models:status": [id: string, status: ModelStatus];
@@ -393,8 +367,7 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
     }
   });
-  // The core's one rule for what an export may be (export-names.ts): two names that are one on a Mac or Windows folder
-  // are refused here, not found out half-way through.
+  // The core's one rule for what an export may be: two names that are one on a Mac or Windows folder are refused here.
   if (types.includes("files")) {
     const problem = exportProblem(args[types.indexOf("folder")], args[types.indexOf("files")]);
     if (problem !== null) throw new TypeError(`${channel}: ${problem}`);

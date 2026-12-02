@@ -1,28 +1,16 @@
 /**
- * Google Antigravity through the person's own Antigravity CLI (`agy`), so a
- * Google AI plan can teach. Jukpo never handles a Google credential: `agy`
- * keeps the sign-in. Each call runs `agy acp` (its Agent Client Protocol
- * server, protocol version 1, JSON-RPC over stdio) in an empty folder of
- * Jukpo's own, appends Jukpo's system prompt to the agent's behind a rule to
- * answer in text alone, and offers it nothing: no client capability (no file
- * access, no terminal), every permission refused, any other request from it
- * answered "method not found". The session is closed afterwards.
+ * Google Antigravity through the person's own Antigravity CLI (`agy`), so a Google AI plan can teach. Jukpo never
+ * handles a Google credential: `agy` keeps the sign-in. Each call runs `agy acp` (JSON-RPC over stdio) in an empty
+ * folder of Jukpo's own, appends Jukpo's system prompt behind a rule to answer in text alone, and offers the agent
+ * nothing: no client capability, every permission refused, any other request answered "method not found".
  *
- * What this does not contain. The refusals cover what the agent asks of its
- * client (files, terminals, permissions). `agy` is a coding agent with tools
- * of its own, and no setting was found that turns them off; an action it
- * takes without asking permission is not stopped by Jukpo. Its working
- * folder is empty, but nothing confines reads to it: the agent may be able to
- * read any file the person can, and what finally keeps it to text is the
- * rule it is given. Needs a deliberate live test (never run for this
- * package): ask it to read a file outside the folder and to run a command, and
- * see what happens.
+ * What this does not contain: `agy` is a coding agent with tools of its own, and no setting was found that turns them
+ * off. An action it takes without asking permission is not stopped by Jukpo, and nothing confines its reads to the
+ * empty folder; what finally keeps it to text is the rule it is given. Never live-tested for this: ask it to read a
+ * file outside the folder and to run a command.
  *
- * Hides: the ACP calls and their order (initialize, session/new, set_model,
- * prompt, cancel, close, authenticate), how the models and the sign-in are
- * read (a new session lists the models; with nobody signed in it fails with
- * -32000), that `agy` writes a model's thinking level in its name ("Gemini 3
- * Pro (High)"), and how a conversation becomes one prompt.
+ * Hides: the ACP calls and their order, how the models and sign-in are read (with nobody signed in a new session fails
+ * with -32000), that `agy` writes a model's thinking level in its name, and how a conversation becomes one prompt.
  */
 import { isObject } from "../../core/record/schema";
 import type { ModelInfo } from "../../core/port";
@@ -73,16 +61,10 @@ export function tokensOf(usage: unknown): Tokens {
   };
 }
 
-/**
- * The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)" is Gemini 4 Neon at
- * XHigh.
- */
+/** The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)". */
 const LEVELS = ["Low", "Medium", "High", "XHigh", "Max"];
 
-/**
- * The models a `session/new` result offers: each model's levels together, where `agy` lists the first of them, and
- * lowest first.
- */
+/** The models a `session/new` result offers: each model's levels together, lowest first. */
 export function modelsOf(session: unknown): ModelInfo[] {
   const list = obj(obj(session)["models"])["availableModels"];
   const models = new Map<string, ModelInfo[]>();
@@ -189,8 +171,8 @@ export function createAntigravity(env: Environment): Provider {
 
     signIn(signal) {
       return withAgent(signal, async (rpc, _folder, hello) => {
-        // The agent says which ways it signs in; Google's browser flow is preferred, and an agent that lists none is
-        // assumed to have it.
+        // The agent says which ways it signs in; Google's browser flow is preferred, and none listed is assumed to have
+        // it.
         const methods = obj(hello)["authMethods"];
         const ids = (Array.isArray(methods) ? methods : [])
           .map((m) => obj(m)["id"])

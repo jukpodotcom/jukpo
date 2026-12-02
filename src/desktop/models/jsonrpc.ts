@@ -1,24 +1,15 @@
 /**
- * JSON-RPC 2.0 over a child's standard input and output, one message per
- * line: the transport under Codex's app-server and Antigravity's ACP agent.
+ * JSON-RPC 2.0 over a child's standard input and output, one message per line: the transport under Codex's app-server
+ * and Antigravity's ACP agent.
  *
- * Hides: framing, request ids, telling an answer from a notification from a
- * request from the peer, a log line on stdout that is not a message, and why
- * a peer that went away did (what it wrote on stderr, with paths hidden). It
- * knows no method: what a protocol's notifications mean and what its requests
- * are owed belong to the protocol, which sets `onNotification` and `onRequest`.
+ * Hides: framing, request ids, telling an answer from a notification from a request from the peer, a log line on
+ * stdout that is not a message, and why a peer that went away did (its stderr, with paths hidden). It knows no method:
+ * what a protocol's notifications mean and its requests are owed belong to the protocol. Written here rather than
+ * using @agentclientprotocol/sdk, because Codex needs the same transport and is not ACP.
  *
- * Why this and not @agentclientprotocol/sdk: Codex needs the same transport
- * and is not ACP, so the module exists either way; the ACP client Jukpo needs
- * is four calls (initialize, session/new, session/prompt, session/cancel) with
- * every client capability refused, which the SDK's connection would only wrap
- * again, and it would be one more dependency in the main process.
- *
- * A caller may rely on: `request` settles exactly once: with the result, with
- * an `RpcError` for an error answer, with the signal's reason if it aborts
- * (the deadline and stop are one signal), or with the `gone` fault if the
- * peer ends first. A request from the peer that nobody handles is answered
- * "method not found".
+ * Callers may rely on: `request` settles exactly once: with the result, an `RpcError`, the signal's reason if it
+ * aborts, or the `gone` fault if the peer ends first. A request from the peer that nobody handles is answered "method
+ * not found".
  */
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
@@ -82,8 +73,8 @@ export class RpcPeer {
   }
 
   /**
-   * A promise that rejects with `gone`'s fault when the peer ends and never settles otherwise: one more thing for a
-   * protocol to race its own outcome against.
+   * Rejects with `gone`'s fault when the peer ends and never settles otherwise: one more thing for a protocol to race
+   * against.
    */
   dies(): Promise<never> {
     const dead = this.gone.then((fault): never => {

@@ -1,14 +1,10 @@
 /**
- * How long one model call took, as the one entry the main process logs for it
- * (the core's call log says its shape), so a slow lesson can be told apart from
- * a slow model, a long prompt, a long reply or a retry. Measuring only: an
- * entry holds names, sizes, counts and times, never any of the prompt or the
- * reply.
+ * How long one model call took, as the one entry the main process logs for it (the core's call log says its shape), so
+ * a slow lesson can be told apart from a slow model, a long prompt, a long reply or a retry. An entry holds names,
+ * sizes, counts and times, never any of the prompt or the reply.
  *
- * Hides: the clock arithmetic (a time is milliseconds from the call's start;
- * null where it never happened, such as no text before a timeout). A caller
- * may rely on: `stop()` is the only thing it must call, once, with the outcome
- * and the tokens the provider reported, if it did.
+ * Hides: the clock arithmetic (null where a time never happened). Callers call `stop()` once, with the outcome and the
+ * provider's tokens if it reported any.
  */
 import type { CallLine, CallOutcome } from "../../core/models/call-log";
 import type { ProviderId, Tier } from "../../core/port";
