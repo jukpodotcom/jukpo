@@ -53,9 +53,15 @@ export interface SpaceWorkApi
   extends NewSpaceWork, AreaWork, Adding, Names, Pick<Overview, "ensureOverview" | "prepareOverview"> {
   state(): SpaceWork;
   dismissNotice(): void;
-  /** The Space is gone (deleted here or by sync): its areas' drafts are ended and their jobs dropped, and nothing they were doing is written. */
+  /**
+   * The Space is gone (deleted here or by sync): its areas' drafts are ended and their jobs dropped, and nothing they
+   * were doing is written.
+   */
   forgetSpace(space: SpaceId): void;
-  /** Called after any change to `state()`: the window's work has its own subscription, so a streamed chunk redraws only what shows it. */
+  /**
+   * Called after any change to `state()`: the window's work has its own subscription, so a streamed chunk redraws only
+   * what shows it.
+   */
   subscribe(listener: () => void): () => void;
 }
 
@@ -69,7 +75,10 @@ export interface WorkDeps {
   random: RandomPort;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
-  /** An area's ideas were written: the learner will open one of them next (its lessons can be written ahead). Must not throw. */
+  /**
+   * An area's ideas were written: the learner will open one of them next (its lessons can be written ahead). Must not
+   * throw.
+   */
   areaWritten?(space: SpaceId, area: AreaId): void;
   /** The Space on screen (null: none). Without it, every Space's automatic work counts as on screen. */
   shown?(): SpaceId | null;

@@ -39,7 +39,10 @@ import { UNSORTED, type SpaceState } from "../record/replay";
 export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
 export type SearchGroup = (typeof GROUPS)[number];
 
-/** Where choosing a result goes: a Space, and for an area or an idea that one; for a note, that note on All notes ("space" is the notebook). */
+/**
+ * Where choosing a result goes: a Space, and for an area or an idea that one; for a note, that note on All notes
+ * ("space" is the notebook).
+ */
 export interface SearchTarget {
   readonly space: SpaceId;
   readonly area?: AreaId;
@@ -96,7 +99,7 @@ export function searchItems(
           group: "Areas",
           title: area.title,
           path,
-          target: { space: space.id, area: area.id as AreaId },
+          target: { space: space.id, area: area.id },
         });
       for (const idea of area.ideas) {
         ideaItems.push({
@@ -104,13 +107,16 @@ export function searchItems(
           group: "Ideas",
           title: idea.title,
           path: real ? [...path, area.title] : path,
-          target: { space: space.id, ...(real ? { area: area.id as AreaId } : {}), idea: idea.id },
+          target: { space: space.id, ...(real ? { area: area.id } : {}), idea: idea.id },
         });
       }
     }
     for (const card of notes.get(space.id) ?? []) {
       const body = bodyOf(card.note.text);
-      const due = dueCover(card, card.kind === "idea" && readLately(space.id, card.key as IdeaId));
+      const due = dueCover(
+        card,
+        card.kind === "idea" && typeof card.ref === "object" && readLately(space.id, card.ref.idea),
+      );
       if (body !== "")
         noteItems.push({
           key: `note:${space.id}:${card.key}`,
@@ -126,7 +132,10 @@ export function searchItems(
   return [...spaceItems, ...areaItems, ...ideaItems, ...noteItems];
 }
 
-/** One character without case or accents, if that is still one character (the same length), else lower case, else itself. */
+/**
+ * One character without case or accents, if that is still one character (the same length), else lower case, else
+ * itself.
+ */
 function fold(char: string): string {
   for (const candidate of [char.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(), char.toLowerCase()])
     if (candidate.length === char.length) return candidate;
@@ -134,27 +143,40 @@ function fold(char: string): string {
 }
 const folded = (text: string): string => Array.from(text, fold).join("");
 
-/** What was typed, as the words to find: folded, and split at anything that is not a letter or a number, so "atp-synthase" looks for "atp" and "synthase" (and "c++" for "c"): punctuation is how a name is written, not what is searched for. */
+/**
+ * What was typed, as the words to find: folded, and split at anything that is not a letter or a number, so
+ * "atp-synthase" looks for "atp" and "synthase" (and "c++" for "c"): punctuation is how a name is written, not what is
+ * searched for.
+ */
 export function words(query: string): string[] {
   return folded(query)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
 
-/** Whether `word` begins somewhere in `text` that is not the middle of a word: "hash" in "consistent hashing" and in "(hash)". */
+/**
+ * Whether `word` begins somewhere in `text` that is not the middle of a word: "hash" in "consistent hashing" and in
+ * "(hash)".
+ */
 function startsAWord(text: string, word: string): boolean {
   for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1))
-    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return true;
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text.charAt(at - 1))) return true;
   return false;
 }
 
-/** Whether each of `typed` (see `words`) begins a word of `text`, ignoring case and accents: how the graphs find an idea ("cafe flo" finds "Café de Flore"). Nothing typed finds nothing. */
+/**
+ * Whether each of `typed` (see `words`) begins a word of `text`, ignoring case and accents: how the graphs find an idea
+ * ("cafe flo" finds "Café de Flore"). Nothing typed finds nothing.
+ */
 export function startsWords(text: string, typed: readonly string[]): boolean {
   const lower = folded(text);
   return typed.length > 0 && typed.every((word) => startsAWord(lower, word));
 }
 
-/** How well an item matches, lower being better, or null if a word is in neither its name nor its path. No words match everything equally. */
+/**
+ * How well an item matches, lower being better, or null if a word is in neither its name nor its path. No words match
+ * everything equally.
+ */
 function score(item: SearchItem, typed: readonly string[]): number | null {
   const title = folded(item.title);
   const path = item.path.map(folded);
@@ -236,7 +258,10 @@ interface Section {
 /** Results listed per group. */
 const GROUP_CAP = 6;
 
-/** The results for `query`, grouped in the order Spaces, Areas, Ideas; a group with none is left out. With nothing typed, the first items of each group as given. */
+/**
+ * The results for `query`, grouped in the order Spaces, Areas, Ideas; a group with none is left out. With nothing
+ * typed, the first items of each group as given.
+ */
 export function search(items: readonly SearchItem[], query: string, cap = GROUP_CAP): Section[] {
   const typed = words(query);
   const sections: Section[] = [];
@@ -286,22 +311,26 @@ export function shorten(path: readonly string[], title: string, budget: number):
       .slice(0, Math.max(to, 2) - 1)
       .join("")}…`;
   const parts = [...path];
+  const lengthAt = (at: number) => length(parts[at] ?? "");
   while (total(parts) > budget) {
     const over = total(parts) - budget;
     let longest = -1;
     for (let at = 1; at < parts.length; at++)
-      if (length(parts[at]!) > 2 && (longest === -1 || length(parts[at]!) >= length(parts[longest]!))) longest = at;
+      if (lengthAt(at) > 2 && (longest === -1 || lengthAt(at) >= lengthAt(longest))) longest = at;
     if (longest === -1) break;
     // Cut at least one character, or a part at three characters ("ab…" is still three) could never get shorter.
-    parts[longest] = cut(parts[longest]!, length(parts[longest]!) - Math.max(over, 1));
+    parts[longest] = cut(parts[longest] ?? "", lengthAt(longest) - Math.max(over, 1));
   }
   if (total(parts) > budget && parts.length > 2) parts.splice(1, parts.length - 1, "…");
-  if (total(parts) > budget && parts.length > 0 && length(parts[0]!) > 2)
-    parts[0] = cut(parts[0]!, length(parts[0]!) - (total(parts) - budget));
+  if (total(parts) > budget && parts.length > 0 && lengthAt(0) > 2)
+    parts[0] = cut(parts[0] ?? "", lengthAt(0) - (total(parts) - budget));
   return parts;
 }
 
-/** A result's line as drawn: the path parts and then the title, "Chemistry › Organic chemistry", where it matched, and how much of the start is the (quieter) path. */
+/**
+ * A result's line as drawn: the path parts and then the title, "Chemistry › Organic chemistry", where it matched, and
+ * how much of the start is the (quieter) path.
+ */
 interface Label {
   readonly text: string;
   /** The first `muted` characters of `text` are the path and its separators. */
@@ -350,8 +379,9 @@ export function runs(l: Label): { text: string; bold: boolean; muted: boolean }[
   }
   const points = [...cuts].filter((p) => p <= l.text.length).sort((a, b) => a - b);
   const out: { text: string; bold: boolean; muted: boolean }[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const [a, b] = [points[i]!, points[i + 1]!];
+  for (const [i, a] of points.entries()) {
+    const b = points[i + 1];
+    if (b === undefined) break;
     out.push({ text: l.text.slice(a, b), bold: l.bold.some(([x, y]) => a >= x && b <= y), muted: b <= l.muted });
   }
   return out;

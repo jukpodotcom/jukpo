@@ -27,9 +27,9 @@ export interface DraftArea {
 }
 
 /**
- * Where the New space page is: "write" (the composer), "ask" (the line named a whole discipline: `question`, which only
- * this stage has, offers focused Spaces to start with), "sketch" (the model is working, then the Space is saved: `phase`
- * says which), or "failed" (why, and Try again or change the words).
+ * Where the New space page is: "write" (the composer), "ask" (the line named a whole discipline: `question`, which
+ * only this stage has, offers focused Spaces to start with), "sketch" (the model is working, then the Space is saved:
+ * `phase` says which), or "failed" (why, and Try again or change the words).
  */
 export type NewSpaceStage =
   | { readonly stage: "ask"; readonly question: SpaceQuestion }
@@ -87,7 +87,9 @@ interface AddingState {
   readonly thoughts?: string;
 }
 
-/** An added area's or idea's name the reply tidied: what was saved, and the learner's own, which `keepName` puts back. */
+/**
+ * An added area's or idea's name the reply tidied: what was saved, and the learner's own, which `keepName` puts back.
+ */
 interface Tidied {
   readonly space: SpaceId;
   readonly saved: string;
@@ -99,7 +101,10 @@ interface Tidied {
 /** The Spaces' work in progress, as the UI draws it. */
 export interface SpaceWork {
   readonly newSpace: NewSpaceState;
-  /** Something to tell once: work that finished without writing (an area opened somewhere else meanwhile), or that was written with something missing (`commit`); cleared by `dismissNotice`. */
+  /**
+   * Something to tell once: work that finished without writing (an area opened somewhere else meanwhile), or that was
+   * written with something missing (`commit`); cleared by `dismissNotice`.
+   */
   readonly notice: string | null;
   /** Areas being opened, by id. An area not here is not being opened. */
   readonly opening: Readonly<Record<string, OpeningState>>;
@@ -132,14 +137,18 @@ export interface WorkStore {
   /** Sets, or (null) removes, one entry of a field kept by key. */
   put<F extends keyof Keyed>(field: F, key: string, next: Keyed[F][string] | null): void;
   subscribe(listener: () => void): () => void;
-  /** A new job, live from now; one before it of the same kind and key is no longer live (it has settled, or failed and is shown so). */
+  /**
+   * A new job, live from now; one before it of the same kind and key is no longer live (it has settled, or failed and
+   * is shown so).
+   */
   begin<K extends Kind>(kind: K, key: string, space: SpaceId, asked?: boolean): Job<K>;
   /** The live job of a kind for an area or Space, if there is one. */
   job<K extends Kind>(kind: K, key: string): Job<K> | undefined;
   live(job: Job): boolean;
   /**
-   * Starts the job's model request: `start` is called only while the job is live, and what it makes is stopped when the job
-   * ends. Answers that, or null if the job had already ended (stopped while its Space was read, say): then nothing is asked.
+   * Starts the job's model request: `start` is called only while the job is live, and what it makes is stopped when
+   * the job ends. Answers that, or null if the job had already ended (stopped while its Space was read, say): then
+   * nothing is asked.
    */
   ask<R extends { stop(): void }>(job: Job, start: () => R): R | null;
   /** Changes what a live job shows; null puts it away, and the job with it. Does nothing for a job no longer live. */
@@ -151,6 +160,8 @@ export interface WorkStore {
 }
 
 const idOf = (kind: Kind, key: string) => `${kind} ${key}`;
+
+const isKind = <K extends Kind>(job: Job, kind: K): job is Job<K> => job.kind === kind;
 
 export function createWorkStore(initial: SpaceWork): WorkStore {
   let state = initial;
@@ -164,7 +175,7 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
     for (const l of listeners) l();
   };
   const put = <F extends keyof Keyed>(field: F, key: string, next: Keyed[F][string] | null) => {
-    const { [key]: _gone, ...rest } = state[field] as Readonly<Record<string, Keyed[F][string]>>;
+    const { [key]: _gone, ...rest } = state[field];
     void _gone;
     set({ [field]: next ? { ...rest, [key]: next } : rest });
   };
@@ -173,7 +184,7 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
     if (!live(job)) return;
     jobs.delete(idOf(job.kind, job.key));
     requests.get(job)?.stop();
-    if (job.kind !== "overview") put(job.kind as keyof Shown, job.key, null);
+    if (job.kind !== "overview") put(job.kind, job.key, null);
   };
 
   return {
@@ -189,7 +200,10 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
       jobs.set(idOf(kind, key), job);
       return job;
     },
-    job: (kind, key) => jobs.get(idOf(kind, key)) as Job<typeof kind> | undefined,
+    job: (kind, key) => {
+      const found = jobs.get(idOf(kind, key));
+      return found && isKind(found, kind) ? found : undefined;
+    },
     live,
     ask(job, start) {
       if (!live(job)) return null;

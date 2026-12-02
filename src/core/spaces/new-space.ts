@@ -35,22 +35,35 @@ export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, ...WRITE, open: false,
 const stageOf = (page: NewSpaceState): NewSpaceStage =>
   page.stage === "ask" ? { stage: "ask", question: page.question } : { stage: page.stage, question: null };
 
-/** Areas as a draft shows them: `draft` keeps their keys apart from another draft's, so a streamed list keeps its places on screen. */
+/**
+ * Areas as a draft shows them: `draft` keeps their keys apart from another draft's, so a streamed list keeps its places
+ * on screen.
+ */
 const shownAreas = (draft: string, list: readonly { title: string; afterThis: string }[]): DraftArea[] =>
   list.map((a, i) => ({ key: `${draft}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" }));
 
 /** The New space page, and the areas of a Space that has none. */
 export interface NewSpaceWork {
-  /** The New space page: opens on the composer, empty, and asks whether a model is chosen; while a Space is being sketched it shows that sketch again instead. */
+  /**
+   * The New space page: opens on the composer, empty, and asks whether a model is chosen; while a Space is being
+   * sketched it shows that sketch again instead.
+   */
   openNewSpace(): void;
-  /** Leaves the page. A Space being sketched goes on being made (it appears in the sidebar when it is ready); a page not yet started is thrown away. */
+  /**
+   * Leaves the page. A Space being sketched goes on being made (it appears in the sidebar when it is ready); a page not
+   * yet started is thrown away.
+   */
   closeNewSpace(): void;
   setGoal(goal: string): void;
-  /** Sketches a Space from the goal (title, icon, areas) and saves it: resolves to the new Space and whether the page was still shown, or null if it could not be made (the state says why). */
+  /**
+   * Sketches a Space from the goal (title, icon, areas) and saves it: resolves to the new Space and whether the page
+   * was still shown, or null if it could not be made (the state says why).
+   */
   startNewSpace(): Promise<{ id: SpaceId; here: boolean } | null>;
   /**
-   * Answers the question the page is asking, with one new request that keeps the learner's line as context: a choice (by its place in
-   * the list), "keep" (the broad line mapped as it is), or other words. Like `startNewSpace` in what it returns; none of the three asks again.
+   * Answers the question the page is asking, with one new request that keeps the learner's line as context: a choice
+   * (by its place in the list), "keep" (the broad line mapped as it is), or other words. Like `startNewSpace` in what
+   * it returns; none of the three asks again.
    */
   answerQuestion(
     answer: { choice: number } | { keep: true } | { words: string },
@@ -64,7 +77,10 @@ export interface NewSpaceWork {
   stopAreaDraft(space: SpaceId): void;
 }
 
-/** What sketching a Space is given: whether a model is chosen, the drafts, the record, a colour's chance, and who hears the record change. */
+/**
+ * What sketching a Space is given: whether a model is chosen, the drafts, the record, a colour's chance, and who hears
+ * the record change.
+ */
 interface NewSpaceDeps {
   modelSettings: ModelSettings;
   drafting: Drafting;
@@ -143,8 +159,8 @@ export function createNewSpace(
         areas: shownAreas(`d${mine}`, done.areas),
         hasModel: true,
       });
-      // One change writes the Space, its icon and its areas.
-      // The model's hue, or else one of the least used by the learner's live Spaces: the colour is written with the Space.
+      // One change writes the Space, its icon and its areas. The model's hue, or else one of the least used by the
+      // learner's live Spaces: the colour is written with the Space.
       const colour =
         done.hue !== null
           ? colourOfHue(done.hue)
@@ -152,8 +168,8 @@ export function createNewSpace(
               (await record.spaces()).filter((e) => e.status === "live").map((e) => e.colour),
               deps.random,
             );
-      // Saved: the Space is the learner's whatever the listing after does. One that fails is said, and the Space is still landed on
-      // and its big picture started (the sidebar lists it at the next read).
+      // Saved: the Space is the learner's whatever the listing after does. One that fails is said, and the Space is
+      // still landed on and its big picture started (the sidebar lists it at the next read).
       const page = { ours: false, here: false };
       const saved = await commit(
         () =>
@@ -207,7 +223,8 @@ export function createNewSpace(
     },
     closeNewSpace() {
       const stage = store.state().newSpace.stage;
-      if (stage === "sketch" || stage === "ask") return form({ open: false }); // the Space goes on being made, and a question waits
+      // the Space goes on being made, and a question waits
+      if (stage === "sketch" || stage === "ask") return form({ open: false });
       drafting?.stop();
       drafting = null;
       epoch++;
@@ -274,7 +291,8 @@ export function createNewSpace(
         const done = await draft.result;
         if (!store.live(job)) return; // ended by the learner or by the Space going
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });
-        // One change, written only if the Space still has no areas (another window may have given it some while this drafted).
+        // One change, written only if the Space still has no areas (another window may have given it some while this
+        // drafted).
         const saved = await commit(
           () =>
             space.addAreas(

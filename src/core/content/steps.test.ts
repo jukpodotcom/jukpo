@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { grouped, listed, paragraphs } from "./steps";
 
 const EXAMPLE =
-  "To describe the load, follow these steps: 1. Trace the primary traffic: users hit the API. 2. Count incoming volume: 500 requests a second. 3. Size the payloads: about 2.5 KB each. 4. Multiply them. 5. State the result.";
+  "To describe the load, follow these steps: 1. Trace the primary traffic: users hit the API. 2. Count incoming " +
+  "volume: 500 requests a second. 3. Size the payloads: about 2.5 KB each. 4. Multiply them. 5. State the result.";
 
 describe("listed", () => {
   it("sets the owner's example on separate lines, lead-in kept", () => {
@@ -72,7 +73,9 @@ const CHOPPED = [
 describe("grouped", () => {
   it("joins the owner's one-sentence paragraphs into paragraphs of two or three, lists and lead-ins untouched", () => {
     expect(grouped(CHOPPED).split("\n\n")).toEqual([
-      "Under normal operation, exactly one node serves as the leader, while all others act as followers. Most nodes spend their lifetime as followers. Followers remain passive, responding only to requests from leaders and candidates.",
+      "Under normal operation, exactly one node serves as the leader, while all others act as followers. Most nodes " +
+        "spend their lifetime as followers. Followers remain passive, responding only to requests from leaders and " +
+        "candidates.",
       "Key rules for a follower:",
       "- It never sends requests on its own.\n- It redirects clients to the leader.",
       "If a follower hears nothing for a while, it becomes a candidate. It then asks the others for their votes.",

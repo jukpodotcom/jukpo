@@ -34,13 +34,18 @@ const items = searchItems([chem, bio, space(3, "Gone", [], "deleted")], folders)
 const lines = (q: string) => search(items, q).map((x) => `${x.group}: ${x.hits.map((h) => h.label.text).join(" | ")}`);
 
 describe("what is findable", () => {
-  it("every live Space, area and idea, grouped Spaces, Areas, Ideas, each with its path; never a folder or a deleted Space", () => {
-    expect(lines("")).toEqual([
-      "Spaces: Chemistry › Organic chemistry | Biology",
-      "Areas: Chemistry › Organic chemistry › Reactions | Biology › Cells",
-      "Ideas: Chemistry › Organic chemistry › Reactions › Substitution | Chemistry › Organic chemistry › Reactions › Elimination | Biology › Cells › Organelles | Biology › Loose idea",
-    ]);
-  });
+  it(
+    "every live Space, area and idea, grouped Spaces, Areas, Ideas, each with its path; never " +
+      "a folder or a deleted Space",
+    () => {
+      expect(lines("")).toEqual([
+        "Spaces: Chemistry › Organic chemistry | Biology",
+        "Areas: Chemistry › Organic chemistry › Reactions | Biology › Cells",
+        "Ideas: Chemistry › Organic chemistry › Reactions › Substitution | Chemistry › Organic chemistry › Reactions " +
+          "› Elimination | Biology › Cells › Organelles | Biology › Loose idea",
+      ]);
+    },
+  );
   it("an idea in Unsorted has no area in its path, and Unsorted is not an area", () => {
     expect(items.find((x) => x.title === "Loose idea")!.path).toEqual(["Biology"]);
     expect(items.some((x) => x.title === "Unsorted")).toBe(false);
@@ -56,7 +61,8 @@ describe("matching", () => {
   it("every word must be somewhere in the name or the path, in any order", () => {
     expect(lines("reactions chem")).toEqual([
       "Areas: Chemistry › Organic chemistry › Reactions",
-      "Ideas: Chemistry › Organic chemistry › Reactions › Substitution | Chemistry › Organic chemistry › Reactions › Elimination",
+      "Ideas: Chemistry › Organic chemistry › Reactions › Substitution | Chemistry › Organic chemistry › Reactions " +
+        "› Elimination",
     ]);
     expect(lines("zzz")).toEqual([]);
   });
@@ -89,15 +95,18 @@ describe("ranking", () => {
       target: { space: s(1) },
     }),
   );
-  it("name starts with the word, then a name word starts with it, then the name holds it, then only the path does", () => {
-    expect(search(set, "hash")[0]!.hits.map((h) => h.item.title)).toEqual([
-      "Hashing basics",
-      "Consistent hashing",
-      "Rehash",
-      "Cooking",
-      "Algorithms",
-    ]);
-  });
+  it(
+    "name starts with the word, then a name word starts with it, then the name holds it, then " + "only the path does",
+    () => {
+      expect(search(set, "hash")[0]!.hits.map((h) => h.item.title)).toEqual([
+        "Hashing basics",
+        "Consistent hashing",
+        "Rehash",
+        "Cooking",
+        "Algorithms",
+      ]);
+    },
+  );
   it("a name match always ranks above a path match, whatever the order given", () => {
     expect(search([...set].reverse(), "hash")[0]!.hits.map((h) => h.item.title)).toEqual([
       "Hashing basics",
@@ -216,23 +225,29 @@ describe("notes", () => {
 
   it("only notes with text beyond their title are findable, listed last, as Space › idea", () => {
     expect(notes("")).toEqual([
-      "Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 mechanism.",
+      "Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 " +
+        "mechanism.",
       "Biology › Organelles :: The mitochondria is the powerhouse of the cell — see also Substitution.",
     ]);
     expect(search(withNotes, "").map((x) => x.group)).toEqual(["Spaces", "Areas", "Ideas", "Notes"]);
   });
   it("is found by the words in its text, with a snippet around the match, and not by a name alone", () => {
     expect(notes("grignard")).toEqual([
-      "Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 mechanism.",
+      "Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 " +
+        "mechanism.",
     ]);
     // "Organelles" names the idea, so the Ideas group finds it; the note has no such word in its text.
     expect(notes("organelles")).toEqual([]);
     expect(notes("Substitution")).toEqual(["Biology › Organelles :: …of the cell — see also Substitution."]);
   });
-  it("a word of the name or path may join a word of the text, below a text-only match, and at least one word must be in the text", () => {
-    expect(notes("mitochondria biology")).toHaveLength(1);
-    expect(notes("biology")).toEqual([]);
-  });
+  it(
+    "a word of the name or path may join a word of the text, below a text-only match, and at " +
+      "least one word must be in the text",
+    () => {
+      expect(notes("mitochondria biology")).toHaveLength(1);
+      expect(notes("biology")).toEqual([]);
+    },
+  );
   it("the snippet starts near the match, cut with an ellipsis, and marks it", () => {
     const long = `${"word ".repeat(40)}needle ${"tail ".repeat(40)}`;
     const items = searchItems([chem], folders, new Map([[s(1), [card(i(101), "Substitution", `# S\n\n${long}`)]]]));
@@ -243,28 +258,32 @@ describe("notes", () => {
     expect(snip.text.length).toBeLessThanOrEqual(104);
     expect(snip.bold.map(([a, b]) => snip.text.slice(a, b))).toEqual(["needle"]);
   });
-  it("a note whose idea's recall is due says so, as All notes covers it; read lately, or the Space notebook, it is not", () => {
-    const ready = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") =>
-      ({ ...(card(key, title, text, kind) as object), ready: true }) as never;
-    const notes = new Map([
-      [
-        s(1),
+  it(
+    "a note whose idea's recall is due says so, as All notes covers it; read lately, or the " +
+      "Space notebook, it is not",
+    () => {
+      const ready = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") =>
+        ({ ...(card(key, title, text, kind) as object), ready: true }) as never;
+      const notes = new Map([
         [
-          ready("space", "Space notebook", "# N\n\nnotebook text", "space"),
-          ready(i(101), "Substitution", "# S\n\nthe answer"),
-          card(i(102), "Elimination", "# E\n\nnot due"),
+          s(1),
+          [
+            ready("space", "Space notebook", "# N\n\nnotebook text", "space"),
+            ready(i(101), "Substitution", "# S\n\nthe answer"),
+            card(i(102), "Elimination", "# E\n\nnot due"),
+          ],
         ],
-      ],
-    ]);
-    const due = (read: boolean) =>
-      Object.fromEntries(
-        searchItems([chem], folders, notes, () => read)
-          .filter((x) => x.group === "Notes")
-          .map((x) => [x.title, x.due]),
-      );
-    expect(due(false)).toEqual({ "Space notebook": false, Substitution: true, Elimination: false });
-    expect(due(true)).toEqual({ "Space notebook": false, Substitution: false, Elimination: false });
-  });
+      ]);
+      const due = (read: boolean) =>
+        Object.fromEntries(
+          searchItems([chem], folders, notes, () => read)
+            .filter((x) => x.group === "Notes")
+            .map((x) => [x.title, x.due]),
+        );
+      expect(due(false)).toEqual({ "Space notebook": false, Substitution: true, Elimination: false });
+      expect(due(true)).toEqual({ "Space notebook": false, Substitution: false, Elimination: false });
+    },
+  );
   it("choosing a note goes to its Space with that card", () => {
     expect(withNotes.find((x) => x.key === `note:${s(2)}:${i(201)}`)!.target).toEqual({ space: s(2), note: i(201) });
     expect(withNotes.find((x) => x.group === "Notes" && x.title === "Space notebook")!.target).toEqual({

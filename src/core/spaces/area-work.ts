@@ -3,10 +3,10 @@
  * writes the learner's area at once, then opens it as any area is opened).
  *
  * Hides: that a Space's areas are opened one at a time, in a line, so each sees the ideas the one before wrote (the
- * `known` it may build on), one waiting in it showing "queued"; that an area's ideas are written in one change only
- * if the area is still there and empty (if another window opened it meanwhile, the learner is told once, `notice`)
- * and none of their names is one the Space has then (each idea's name is its own: what builds on what is said by
- * name), with the name the reply tidied for an area the learner added (unless another area has it); that a reply with more
+ * `known` it may build on), one waiting in it showing "queued"; that an area's ideas are written in one change only if
+ * the area is still there and empty (if another window opened it meanwhile, the learner is told once, `notice`) and
+ * none of their names is one the Space has then (each idea's name is its own: what builds on what is said by name),
+ * with the name the reply tidied for an area the learner added (unless another area has it); that a reply with more
  * ideas than an area keeps is cut, and the learner told; and that once the ideas are written the lessons ahead are
  * told of (`areaWritten`) and bridges are proposed.
  */
@@ -26,13 +26,17 @@ export interface AreaWork {
   /** Ends an area's draft; nothing is written. */
   stopOpening(area: AreaId): void;
   /**
-   * Adds the learner's own area, after the last, with what it should cover, and opens it (its ideas are drafted as for any
-   * area, with the same Stop, failure and Try again). Answers the new area, or why nothing was written (the name, or the save).
+   * Adds the learner's own area, after the last, with what it should cover, and opens it (its ideas are drafted as for
+   * any area, with the same Stop, failure and Try again). Answers the new area, or why nothing was written (the name,
+   * or the save).
    */
   addArea(space: SpaceId, words: { title: string; covers: string }): Promise<{ area: AreaId } | { problem: string }>;
 }
 
-/** What opening areas is given: the drafts, the record, who hears it change, and who hears an area's ideas written (must not throw). */
+/**
+ * What opening areas is given: the drafts, the record, who hears it change, and who hears an area's ideas written (must
+ * not throw).
+ */
 interface AreaWorkDeps {
   drafting: Drafting;
   record(): LearningRecord | null;
@@ -48,7 +52,10 @@ export function createAreaWork(
   const { set, put, show } = store;
   /** The line each Space's areas are opened in, and how many of its areas are running or waiting in it. */
   const lines = new Map<SpaceId, { tail: Promise<void>; waiting: number }>();
-  /** Areas the learner has just added, not yet opened: their draft asks for the name tidied. Kept past a stopped or failed draft, until one is written. */
+  /**
+   * Areas the learner has just added, not yet opened: their draft asks for the name tidied. Kept past a stopped or
+   * failed draft, until one is written.
+   */
   const named = new Set<string>();
 
   /** An area being opened, or opened, is left alone. */
@@ -83,12 +90,16 @@ export function createAreaWork(
     try {
       const before = await space.state();
       const area = before.areas.find((a) => a.id === areaId);
-      if (!area || area.ideas.length > 0) return show(job, null); // gone, or opened meanwhile: the page already shows what is true
+      // gone, or opened meanwhile: the page already shows what is true
+      if (!area || area.ideas.length > 0) return show(job, null);
       const everyIdea = before.areas.flatMap((a) => a.ideas);
       const known = everyIdea.map((i) => i.title);
-      const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));
+      const titleOf = new Map<string, string>(everyIdea.map((i) => [i.id, i.title]));
       const links = everyIdea.flatMap((i) =>
-        i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])),
+        i.buildsOn.flatMap((on) => {
+          const title = titleOf.get(on);
+          return title === undefined ? [] : [[i.title, title] as const];
+        }),
       );
       // Asked only if not stopped while the Space was read (or while waiting in line).
       const draft = store.ask(job, () =>
@@ -116,10 +127,10 @@ export function createAreaWork(
       if (!store.live(job)) return;
       show(job, { phase: "writing", ideas: done.ideas, error: null });
 
-      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty
-      // and that no idea of these names came meanwhile (`unique`: the area fails, naming it, and Try again drafts around it), and takes the
-      // tidied name only if no other area has it then (a duplicate: the area keeps the learner's). Once it is written it is the learner's,
-      // whatever follows.
+      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is
+      // still there and empty and that no idea of these names came meanwhile (`unique`: the area fails, naming it, and
+      // Try again drafts around it), and takes the tidied name only if no other area has it then (a duplicate: the area
+      // keeps the learner's). Once it is written it is the learner's, whatever follows.
       const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
       const saved = await commit(
         () =>
@@ -142,7 +153,8 @@ export function createAreaWork(
         );
       else {
         named.delete(areaId);
-        // Whether the tidied name was taken is the record's to say: the name it saved. (Unread, the area shows no notice.)
+        // Whether the tidied name was taken is the record's to say: the name it saved. (Unread, the area shows no
+        // notice.)
         const name =
           done.tidied === null
             ? null
@@ -154,7 +166,8 @@ export function createAreaWork(
           put("tidied", areaId, { space: spaceId, saved: name, learner: area.title });
         if (done.cut)
           notices.push(
-            `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.`,
+            `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. ` +
+              "You can split the area from its menu.",
           );
       }
       if (saved.warning !== null) notices.push(saved.warning);
@@ -163,7 +176,8 @@ export function createAreaWork(
       deps.areaWritten?.(spaceId, areaId);
       void overview.proposeBridges(record, spaceId, areaId);
     } catch (e) {
-      // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not "failed".
+      // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not
+      // "failed".
       const error = refusal(e);
       show(job, error.code === "STOPPED" ? null : { phase: "failed", ideas: [], error });
     }
@@ -172,8 +186,8 @@ export function createAreaWork(
   return {
     openArea,
     stopOpening(area) {
-      // Ended, unless it is being written: one waiting in line is taken out of it, one drafting is stopped (or, if the model
-      // has not been asked yet, asks nothing), and a failure is put away. Nothing it was doing is written.
+      // Ended, unless it is being written: one waiting in line is taken out of it, one drafting is stopped (or, if the
+      // model has not been asked yet, asks nothing), and a failure is put away. Nothing it was doing is written.
       const job = store.job("opening", area);
       if (job && store.state().opening[area]?.phase !== "writing") store.end(job);
     },

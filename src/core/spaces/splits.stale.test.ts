@@ -1,6 +1,6 @@
 /**
- * A proposal is only applied to what the learner was shown: if another device changed the idea, area or Space meanwhile, nothing is
- * written and the learner is told. Two devices share one record.
+ * A proposal is only applied to what the learner was shown: if another device changed the idea, area or Space
+ * meanwhile, nothing is written and the learner is told. Two devices share one record.
  */
 import { describe, expect, it } from "vitest";
 import { createDrafting } from "../drafting";
@@ -147,14 +147,18 @@ describe("a proposal that went stale is refused, not applied", () => {
     expect(x.splits.state().proposal?.error?.message).toBe(STALE);
     expect((await x.ra.spaces()).filter((e) => e.status === "live")).toHaveLength(1);
   });
-  it("an idea split whose learner-named idea was renamed, or its line changed: the first part would put the old words back", async () => {
-    for (const change of [{ title: "Big, renamed" }, { afterThis: "Say it better." }]) {
-      const x = await two(plan);
-      await x.splits.propose(x.sid, idea(x));
-      await x.later(() => x.sb.set(x.idea, change));
-      await refused(x, await x.shape());
-    }
-  });
+  it(
+    "an idea split whose learner-named idea was renamed, or its line changed: the first part " +
+      "would put the old words back",
+    async () => {
+      for (const change of [{ title: "Big, renamed" }, { afterThis: "Say it better." }]) {
+        const x = await two(plan);
+        await x.splits.propose(x.sid, idea(x));
+        await x.later(() => x.sb.set(x.idea, change));
+        await refused(x, await x.shape());
+      }
+    },
+  );
   it("an area split whose learner-named area was renamed, its ideas untouched", async () => {
     const x = await two(
       JSON.stringify({
@@ -173,7 +177,8 @@ describe("a proposal that went stale is refused, not applied", () => {
   it("an unchanged proposal still applies", async () => {
     const x = await two(plan);
     await x.splits.propose(x.sid, idea(x));
-    await x.later(async () => void (await x.sb.addKeyPoint(x.other, "elsewhere"))); // another idea: not this one's business
+    // another idea: not this one's business
+    await x.later(async () => void (await x.sb.addKeyPoint(x.other, "elsewhere")));
     await x.splits.accept();
     expect(x.splits.state().proposal).toBeNull();
   });

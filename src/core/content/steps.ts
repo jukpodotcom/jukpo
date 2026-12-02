@@ -38,14 +38,14 @@ interface Hit {
 /** Splits `line` at `hits`: the lead-in, then each item. */
 function cut(line: string, hits: readonly Hit[]): { lead: string; items: string[] } {
   const items = hits.map((h, i) => line.slice(h.end, hits[i + 1]?.at ?? line.length).trim());
-  return { lead: line.slice(0, hits[0]!.at).trim(), items };
+  return { lead: line.slice(0, hits[0]?.at ?? 0).trim(), items };
 }
 
 function numbered(line: string): string[] | null {
   const hits: Hit[] = [];
   for (const m of masked(line).matchAll(/(^|\s)(\d{1,2})\. (?=\S)/g)) {
     if (Number(m[2]) !== hits.length + 1) continue;
-    hits.push({ at: m.index + m[1]!.length, end: m.index + m[0].length });
+    hits.push({ at: m.index + (m[1]?.length ?? 0), end: m.index + m[0].length });
   }
   if (hits.length < 2) return null;
   const { lead, items } = cut(line, hits);
@@ -57,10 +57,11 @@ function bulleted(line: string): string[] | null {
   if (/^\s*([-*+•] |\d+[.)] )/.test(line)) return null;
   const hits: Hit[] = [];
   for (const m of masked(line).matchAll(/(^|\s)([-•]) (?=\S)/g))
-    hits.push({ at: m.index + m[1]!.length, end: m.index + m[0].length });
+    hits.push({ at: m.index + (m[1]?.length ?? 0), end: m.index + m[0].length });
   const dash = hits.filter((h) => line[h.at] === "-");
   const dots = hits.filter((h) => line[h.at] === "•");
-  const used = dots.length >= 2 ? dots : dash.length >= 2 && /(:|^)\s*$/.test(line.slice(0, dash[0]!.at)) ? dash : null;
+  const used =
+    dots.length >= 2 ? dots : dash.length >= 2 && /(:|^)\s*$/.test(line.slice(0, dash[0]?.at ?? 0)) ? dash : null;
   if (!used) return null;
   const { lead, items } = cut(line, used);
   if (items.some((i) => i === "")) return null;
@@ -91,7 +92,10 @@ export function listed(text: string): string {
     .join("\n");
 }
 
-/** One block of a text (lines between blank lines; a fenced block is one block, blank lines and all), read for `grouped`. */
+/**
+ * One block of a text (lines between blank lines; a fenced block is one block, blank lines and all), read for
+ * `grouped`.
+ */
 interface Paragraph {
   readonly lines: readonly string[];
   /** Plain running prose: one line, none of the things `grouped` must not touch. */
@@ -103,13 +107,14 @@ interface Paragraph {
 const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019)\]*_]*(?=\s|$)/g;
 
 function read(lines: readonly string[]): Paragraph {
-  const only = lines.length === 1 ? lines[0]! : null;
+  const [first] = lines;
+  const only = lines.length === 1 && first !== undefined ? first : null;
   const t = only?.trim() ?? "";
   const plain =
     only !== null &&
     !/^\s/.test(only) &&
     !/^([-*+\u2022] |\d{1,9}[.)] |#|>|\||\$\$)/.test(t) &&
-    !pieces(t)[0]!.code &&
+    !pieces(t)[0]?.code &&
     !/^(\*\*|__|\*|_)[^*_][\s\S]*\1$/.test(t) &&
     !/:\W*$/.test(t);
   if (!plain) return { lines, prose: false, sentences: 0 };
@@ -152,22 +157,28 @@ function blocksOf(text: string): { gap: string; lines: string[] }[] {
 
 /** A plain paragraph of exactly one sentence, ending where the sentence does. */
 const single = (p: Paragraph): boolean =>
-  p.prose && p.sentences === 1 && /[.!?\u2026]["'\u201d\u2019)\]*_]*$/.test(p.lines[0]!.trim());
+  p.prose && p.sentences === 1 && /[.!?\u2026]["'\u201d\u2019)\]*_]*$/.test((p.lines[0] ?? "").trim());
 
 /** The most sentences `grouped` puts in one paragraph. */
 const MAX_GROUP = 3;
 
-/** `text` with each run of two or more one-sentence paragraphs joined into paragraphs of two or three (as even as they come); everything else untouched. */
+/**
+ * `text` with each run of two or more one-sentence paragraphs joined into paragraphs of two or three (as even as they
+ * come); everything else untouched.
+ */
 export function grouped(text: string): string {
   const blocks = blocksOf(text);
   const out: { gap: string; line: string }[] = [];
   let changed = false;
+  const singles = blocks.map((b) => single(read(b.lines)));
   for (let i = 0; i < blocks.length;) {
+    const block = blocks[i];
+    if (!block) break;
     let j = i;
-    while (j < blocks.length && single(read(blocks[j]!.lines))) j++;
+    while (singles[j]) j++;
     const run = j - i;
     if (run < 2) {
-      out.push({ gap: blocks[i]!.gap, line: blocks[i]!.lines.join("\n") });
+      out.push({ gap: block.gap, line: block.lines.join("\n") });
       i++;
       continue;
     }
@@ -176,12 +187,10 @@ export function grouped(text: string): string {
     let at = i;
     for (let g = 0; g < groups; g++) {
       const size = Math.ceil((j - at) / (groups - g));
+      const members = blocks.slice(at, at + size);
       out.push({
-        gap: blocks[at]!.gap,
-        line: blocks
-          .slice(at, at + size)
-          .map((b) => b.lines[0]!.trim())
-          .join(" "),
+        gap: members[0]?.gap ?? "",
+        line: members.map((b) => (b.lines[0] ?? "").trim()).join(" "),
       });
       at += size;
     }

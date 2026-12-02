@@ -79,37 +79,40 @@ async function world(
 }
 
 describe("making a Space from a line", () => {
-  it("sketches the Space (title, icon, areas) and saves it itself, in one change, when the whole reply is in", async () => {
-    const reply = JSON.stringify({
-      title: "Photosynthesis",
-      icon: "leaf",
-      contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"],
-      areas: [
-        { title: "Light reactions", afterThis: "Explain light capture." },
-        { title: "Calvin cycle", afterThis: "Trace carbon fixation." },
-      ],
-    });
-    const w = await world(() => [reply.slice(0, 40), reply.slice(40)]);
-    w.work.openNewSpace();
-    await w.settle();
-    expect(w.work.state().newSpace).toMatchObject({ open: true, stage: "write", hasModel: true });
-    w.work.setGoal("  how plants make leaf food ");
-    const made = w.work.startNewSpace();
-    expect(w.work.state().newSpace).toMatchObject({ stage: "sketch", phase: "drafting" });
-    // Nothing is in the record while it is being drafted.
-    expect(await w.record.spaces()).toEqual([]);
-    const result = await made;
-    expect(result).toMatchObject({ here: true });
-    expect(w.work.state().newSpace.open).toBe(false);
-    const state = await w.record.space(result!.id).state();
-    expect(state.title).toBe("Photosynthesis");
-    expect(state.icon).toBe("leaf");
-    expect(state.areas.map((a) => [a.title, a.by])).toEqual([
-      ["Light reactions", "model"],
-      ["Calvin cycle", "model"],
-    ]);
-    expect(w.changes()).toBeGreaterThan(0);
-  });
+  it(
+    "sketches the Space (title, icon, areas) and saves it itself, in one change, when the " + "whole reply is in",
+    async () => {
+      const reply = JSON.stringify({
+        title: "Photosynthesis",
+        icon: "leaf",
+        contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"],
+        areas: [
+          { title: "Light reactions", afterThis: "Explain light capture." },
+          { title: "Calvin cycle", afterThis: "Trace carbon fixation." },
+        ],
+      });
+      const w = await world(() => [reply.slice(0, 40), reply.slice(40)]);
+      w.work.openNewSpace();
+      await w.settle();
+      expect(w.work.state().newSpace).toMatchObject({ open: true, stage: "write", hasModel: true });
+      w.work.setGoal("  how plants make leaf food ");
+      const made = w.work.startNewSpace();
+      expect(w.work.state().newSpace).toMatchObject({ stage: "sketch", phase: "drafting" });
+      // Nothing is in the record while it is being drafted.
+      expect(await w.record.spaces()).toEqual([]);
+      const result = await made;
+      expect(result).toMatchObject({ here: true });
+      expect(w.work.state().newSpace.open).toBe(false);
+      const state = await w.record.space(result!.id).state();
+      expect(state.title).toBe("Photosynthesis");
+      expect(state.icon).toBe("leaf");
+      expect(state.areas.map((a) => [a.title, a.by])).toEqual([
+        ["Light reactions", "model"],
+        ["Calvin cycle", "model"],
+      ]);
+      expect(w.changes()).toBeGreaterThan(0);
+    },
+  );
 
   it("keeps an icon the model chose only if it was offered, and a Space with none has none", async () => {
     const w = await world(() => [
@@ -345,14 +348,18 @@ describe("opening an area", () => {
     expect(w.work.state().opening).toEqual({});
   });
 
-  it("says an area's ideas were written, once they are in the record (so the lessons met first can be written ahead), and not when it fails", async () => {
-    const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : ['{"bridges":[]}']));
-    await w.work.openArea(w.id, w.light);
-    expect(w.written).toEqual([[w.id, w.light]]);
-    const failing = await withSpace(() => ["not ideas"]);
-    await failing.work.openArea(failing.id, failing.light);
-    expect(failing.written).toEqual([]);
-  });
+  it(
+    "says an area's ideas were written, once they are in the record (so the lessons met first " +
+      "can be written ahead), and not when it fails",
+    async () => {
+      const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : ['{"bridges":[]}']));
+      await w.work.openArea(w.id, w.light);
+      expect(w.written).toEqual([[w.id, w.light]]);
+      const failing = await withSpace(() => ["not ideas"]);
+      await failing.work.openArea(failing.id, failing.light);
+      expect(failing.written).toEqual([]);
+    },
+  );
 
   it("streams the ideas as they arrive, and says it is drafting until it is written", async () => {
     const w = await withSpace(() => [IDEAS.slice(0, 120), IDEAS.slice(120, 260), IDEAS.slice(260)]);
@@ -418,24 +425,28 @@ describe("opening an area", () => {
     return id;
   };
 
-  it("proposes bridges to ideas in OTHER Spaces afterwards, from the shortlist, on the Fast tier, as the model's and suggested", async () => {
-    const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]));
-    await otherSpace(w.record);
-    await w.work.openArea(w.id, w.light);
-    await w.settle();
-    await w.settle();
-    const requests = w.port.models.requests.filter((r) => r.task === "bridge.suggest");
-    expect(requests).toHaveLength(1);
-    expect(requests[0]!.model).toEqual({ provider: "claude", model: "haiku" });
-    const bridges = await (await w.record.read()).bridges();
-    expect(bridges).toHaveLength(1);
-    expect(bridges[0]).toMatchObject({ sentence: "Both rely on a gradient.", state: "suggested", by: "model" });
-    // One end is in each Space.
-    const mine = (await w.space.state()).areas.flatMap((a) => a.ideas.map((i) => i.id));
-    expect(bridges[0]!.ends.filter((e) => mine.includes(e))).toHaveLength(1);
-    expect(requests[0]!.messages[0]!.content).toContain('(Space: "Cell energy"');
-    expect(requests[0]!.messages[0]!.content).toContain('(Space: "Photosynthesis"');
-  });
+  it(
+    "proposes bridges to ideas in OTHER Spaces afterwards, from the shortlist, on the Fast " +
+      "tier, as the model's and suggested",
+    async () => {
+      const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]));
+      await otherSpace(w.record);
+      await w.work.openArea(w.id, w.light);
+      await w.settle();
+      await w.settle();
+      const requests = w.port.models.requests.filter((r) => r.task === "bridge.suggest");
+      expect(requests).toHaveLength(1);
+      expect(requests[0]!.model).toEqual({ provider: "claude", model: "haiku" });
+      const bridges = await (await w.record.read()).bridges();
+      expect(bridges).toHaveLength(1);
+      expect(bridges[0]).toMatchObject({ sentence: "Both rely on a gradient.", state: "suggested", by: "model" });
+      // One end is in each Space.
+      const mine = (await w.space.state()).areas.flatMap((a) => a.ideas.map((i) => i.id));
+      expect(bridges[0]!.ends.filter((e) => mine.includes(e))).toHaveLength(1);
+      expect(requests[0]!.messages[0]!.content).toContain('(Space: "Cell energy"');
+      expect(requests[0]!.messages[0]!.content).toContain('(Space: "Photosynthesis"');
+    },
+  );
 
   it("a bridge request is prepared ahead, nearer when its Space is on screen, read live", async () => {
     let on: SpaceId | null = null;
@@ -512,25 +523,29 @@ describe("writes are all or nothing", () => {
     };
   };
 
-  it("a Space and its areas are one append: a failure leaves no Space and says so without a path, and the second try makes exactly one", async () => {
-    const w = await world(() => [SPACE]);
-    w.work.openNewSpace();
-    w.work.setGoal("chess");
-    failAppends(w, 1);
-    expect(await w.work.startNewSpace()).toBeNull();
-    const form = w.work.state().newSpace;
-    expect(form.stage).toBe("failed");
-    expect(form.error?.message).toBe("Something went wrong while saving, so nothing was changed. Try again.");
-    expect(JSON.stringify(form.error)).not.toContain("/home");
-    expect(await w.record.spaces()).toEqual([]);
-    const made = await w.work.startNewSpace();
-    const entries = await w.record.spaces();
-    expect(entries).toHaveLength(1);
-    expect((await w.record.space(made!.id).state()).areas.map((a) => a.title)).toEqual([
-      "Light reactions",
-      "Calvin cycle",
-    ]);
-  });
+  it(
+    "a Space and its areas are one append: a failure leaves no Space and says so without a " +
+      "path, and the second try makes exactly one",
+    async () => {
+      const w = await world(() => [SPACE]);
+      w.work.openNewSpace();
+      w.work.setGoal("chess");
+      failAppends(w, 1);
+      expect(await w.work.startNewSpace()).toBeNull();
+      const form = w.work.state().newSpace;
+      expect(form.stage).toBe("failed");
+      expect(form.error?.message).toBe("Something went wrong while saving, so nothing was changed. Try again.");
+      expect(JSON.stringify(form.error)).not.toContain("/home");
+      expect(await w.record.spaces()).toEqual([]);
+      const made = await w.work.startNewSpace();
+      const entries = await w.record.spaces();
+      expect(entries).toHaveLength(1);
+      expect((await w.record.space(made!.id).state()).areas.map((a) => a.title)).toEqual([
+        "Light reactions",
+        "Calvin cycle",
+      ]);
+    },
+  );
 
   it("an area's ideas are one append: a failure leaves the area empty and draftable", async () => {
     const w = await world((task) => (task === "area.open" ? [IDEAS] : ['{"bridges":[]}']));
@@ -575,107 +590,117 @@ describe("writes are all or nothing", () => {
 });
 
 describe("addIdeas and createSpace in the record", () => {
-  it("writes a Space with its areas in one append, and an area's ideas with their key points and builds-on in one", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    let appends = 0;
-    const real = port.record.appendText.bind(port.record);
-    port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
-    const id = await record.createSpace({ title: "S", areas: [{ title: "A" }, { title: "B", by: "model" }] });
-    expect(appends).toBe(1);
-    const [a] = (await record.space(id).state()).areas;
-    appends = 0;
-    const made = await record.space(id).addIdeas(
-      a!.id as AreaId,
-      [
-        { title: "One", kind: "fact", keyPoints: ["1a", "1b"] },
-        { title: "Two", kind: "concept", keyPoints: ["2a", "2b"], buildsOn: ["One", "Nothing", "Two"] },
-      ],
-      { ifEmpty: true },
-    );
-    expect(appends).toBe(1);
-    expect(made).toHaveLength(2);
-    const ideas = (await record.space(id).state()).areas[0]!.ideas;
-    expect(ideas.map((i) => [i.title, i.keyPoints.map((k) => k.text), i.buildsOn.length])).toEqual([
-      ["One", ["1a", "1b"], 0],
-      ["Two", ["2a", "2b"], 1],
-    ]);
-    expect(
-      await record
-        .space(id)
-        .addIdeas(a!.id as AreaId, [{ title: "Three", kind: "fact", keyPoints: [] }], { ifEmpty: true }),
-    ).toBeNull();
-    expect((await record.space(id).state()).areas[0]!.ideas).toHaveLength(2);
-  });
-
-  it("a backlink makes an existing idea build on a new one in the same single append, and touches nothing else of it", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const id = await record.createSpace({ title: "S", areas: [{ title: "A" }, { title: "B" }] });
-    const [a, b] = (await record.space(id).state()).areas;
-    await record.space(id).addIdeas(b!.id as AreaId, [
-      { title: "Old", kind: "procedure", afterThis: "Do it.", keyPoints: ["x", "y"] },
-      { title: "Other", kind: "fact", keyPoints: ["x", "y"] },
-    ]);
-    const before = (await record.space(id).state()).areas[1]!.ideas.find((i) => i.title === "Old")!;
-    let appends = 0;
-    const real = port.record.appendText.bind(port.record);
-    port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
-    const made = await record
-      .space(id)
-      .addIdeas(a!.id as AreaId, [{ title: "New", kind: "concept", keyPoints: ["1", "2"] }], {
-        ifEmpty: true,
-        backlinks: [
-          { from: "Old", to: "New" },
-          { from: "Nobody", to: "New" },
-          { from: "Old", to: "Nothing" },
+  it(
+    "writes a Space with its areas in one append, and an area's ideas with their key points " + "and builds-on in one",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      let appends = 0;
+      const real = port.record.appendText.bind(port.record);
+      port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
+      const id = await record.createSpace({ title: "S", areas: [{ title: "A" }, { title: "B", by: "model" }] });
+      expect(appends).toBe(1);
+      const [a] = (await record.space(id).state()).areas;
+      appends = 0;
+      const made = await record.space(id).addIdeas(
+        a!.id as AreaId,
+        [
+          { title: "One", kind: "fact", keyPoints: ["1a", "1b"] },
+          { title: "Two", kind: "concept", keyPoints: ["2a", "2b"], buildsOn: ["One", "Nothing", "Two"] },
         ],
-      });
-    expect(appends).toBe(1);
-    const state = await record.space(id).state();
-    const old = state.areas[1]!.ideas.find((i) => i.title === "Old")!;
-    expect(old.buildsOn).toEqual([made![0]]);
-    expect({ ...old, buildsOn: [] }).toEqual({ ...before, buildsOn: [] });
-    expect(state.areas[1]!.ideas.find((i) => i.title === "Other")!.buildsOn).toEqual([]);
-    // Not written at all when the area was not empty: no backlink either.
-    appends = 0;
-    expect(
-      await record.space(id).addIdeas(a!.id as AreaId, [{ title: "Again", kind: "fact", keyPoints: ["1", "2"] }], {
-        ifEmpty: true,
-        backlinks: [{ from: "Other", to: "Again" }],
-      }),
-    ).toBeNull();
-    expect(appends).toBe(0);
-    expect((await record.space(id).state()).areas[1]!.ideas.find((i) => i.title === "Other")!.buildsOn).toEqual([]);
-  });
+        { ifEmpty: true },
+      );
+      expect(appends).toBe(1);
+      expect(made).toHaveLength(2);
+      const ideas = (await record.space(id).state()).areas[0]!.ideas;
+      expect(ideas.map((i) => [i.title, i.keyPoints.map((k) => k.text), i.buildsOn.length])).toEqual([
+        ["One", ["1a", "1b"], 0],
+        ["Two", ["2a", "2b"], 1],
+      ]);
+      expect(
+        await record
+          .space(id)
+          .addIdeas(a!.id as AreaId, [{ title: "Three", kind: "fact", keyPoints: [] }], { ifEmpty: true }),
+      ).toBeNull();
+      expect((await record.space(id).state()).areas[0]!.ideas).toHaveLength(2);
+    },
+  );
+
+  it(
+    "a backlink makes an existing idea build on a new one in the same single append, and " +
+      "touches nothing else of it",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const id = await record.createSpace({ title: "S", areas: [{ title: "A" }, { title: "B" }] });
+      const [a, b] = (await record.space(id).state()).areas;
+      await record.space(id).addIdeas(b!.id as AreaId, [
+        { title: "Old", kind: "procedure", afterThis: "Do it.", keyPoints: ["x", "y"] },
+        { title: "Other", kind: "fact", keyPoints: ["x", "y"] },
+      ]);
+      const before = (await record.space(id).state()).areas[1]!.ideas.find((i) => i.title === "Old")!;
+      let appends = 0;
+      const real = port.record.appendText.bind(port.record);
+      port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
+      const made = await record
+        .space(id)
+        .addIdeas(a!.id as AreaId, [{ title: "New", kind: "concept", keyPoints: ["1", "2"] }], {
+          ifEmpty: true,
+          backlinks: [
+            { from: "Old", to: "New" },
+            { from: "Nobody", to: "New" },
+            { from: "Old", to: "Nothing" },
+          ],
+        });
+      expect(appends).toBe(1);
+      const state = await record.space(id).state();
+      const old = state.areas[1]!.ideas.find((i) => i.title === "Old")!;
+      expect(old.buildsOn).toEqual([made![0]]);
+      expect({ ...old, buildsOn: [] }).toEqual({ ...before, buildsOn: [] });
+      expect(state.areas[1]!.ideas.find((i) => i.title === "Other")!.buildsOn).toEqual([]);
+      // Not written at all when the area was not empty: no backlink either.
+      appends = 0;
+      expect(
+        await record.space(id).addIdeas(a!.id as AreaId, [{ title: "Again", kind: "fact", keyPoints: ["1", "2"] }], {
+          ifEmpty: true,
+          backlinks: [{ from: "Other", to: "Again" }],
+        }),
+      ).toBeNull();
+      expect(appends).toBe(0);
+      expect((await record.space(id).state()).areas[1]!.ideas.find((i) => i.title === "Other")!.buildsOn).toEqual([]);
+    },
+  );
 });
 
 describe("areas of a Space, written in one change", () => {
-  it("addAreas writes all of them in one append, in order after the last, or none when ifEmpty finds areas", async () => {
-    const port = fakePort();
-    const record = await openRecord(port);
-    const id = await record.createSpace({ title: "S" });
-    let appends = 0;
-    const real = port.record.appendText.bind(port.record);
-    port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
-    const ids = await record
-      .space(id)
-      .addAreas([{ title: "One", by: "model" }, { title: "Two", afterThis: "Say it." }, { title: "Three" }], {
-        ifEmpty: true,
-      });
-    expect(appends).toBe(1);
-    expect(ids).toHaveLength(3);
-    expect((await record.space(id).state()).areas.map((a) => [a.title, a.afterThis, a.by])).toEqual([
-      ["One", "", "model"],
-      ["Two", "Say it.", "learner"],
-      ["Three", "", "learner"],
-    ]);
-    appends = 0;
-    expect(await record.space(id).addAreas([{ title: "Late" }], { ifEmpty: true })).toBeNull();
-    expect(appends).toBe(0);
-    await record.space(id).addAreas([{ title: "Four" }]);
-    expect((await record.space(id).state()).areas.map((a) => a.title)).toEqual(["One", "Two", "Three", "Four"]);
-  });
+  it(
+    "addAreas writes all of them in one append, in order after the last, or none when ifEmpty " + "finds areas",
+    async () => {
+      const port = fakePort();
+      const record = await openRecord(port);
+      const id = await record.createSpace({ title: "S" });
+      let appends = 0;
+      const real = port.record.appendText.bind(port.record);
+      port.record.appendText = async (p: string, t: string) => (appends++, real(p, t));
+      const ids = await record
+        .space(id)
+        .addAreas([{ title: "One", by: "model" }, { title: "Two", afterThis: "Say it." }, { title: "Three" }], {
+          ifEmpty: true,
+        });
+      expect(appends).toBe(1);
+      expect(ids).toHaveLength(3);
+      expect((await record.space(id).state()).areas.map((a) => [a.title, a.afterThis, a.by])).toEqual([
+        ["One", "", "model"],
+        ["Two", "Say it.", "learner"],
+        ["Three", "", "learner"],
+      ]);
+      appends = 0;
+      expect(await record.space(id).addAreas([{ title: "Late" }], { ifEmpty: true })).toBeNull();
+      expect(appends).toBe(0);
+      await record.space(id).addAreas([{ title: "Four" }]);
+      expect((await record.space(id).state()).areas.map((a) => a.title)).toEqual(["One", "Two", "Three", "Four"]);
+    },
+  );
   it("Draft its areas that fails while writing leaves none of them", async () => {
     const w = await world(() => [SPACE]);
     const id = await w.record.createSpace({ title: "Chess" });
@@ -691,38 +716,47 @@ describe("areas of a Space, written in one change", () => {
 });
 
 describe("opening areas in the order the learner likes", () => {
-  it("an idea of an area opened first builds on a new idea of an area opened later, when the reply says so", async () => {
-    const reply = (title: string, backlinks: unknown[] = []) =>
-      JSON.stringify({
-        ideas: [
-          { title, kind: "concept", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn: [] },
-          { title: `${title} two`, kind: "concept", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn: [title] },
-          { title: `${title} three`, kind: "fact", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn: [] },
-        ],
-        backlinks,
-      });
-    let next = reply("Later");
-    const w = await world((task) => (task === "area.open" ? [next] : [BRIDGES]));
-    const id = await w.record.createSpace({ title: "S", areas: [{ title: "First" }, { title: "Second" }] });
-    const [first, second] = (await w.record.space(id).state()).areas;
-    // The second area is opened first.
-    next = reply("Earlier");
-    await w.work.openArea(id, second!.id as AreaId);
-    // Then the first: one of the second's ideas cannot be learned without one of the first's new ones.
-    next = reply("Later", [
-      { from: "Earlier two", to: "Later" },
-      { from: "Earlier two", to: "Later three" },
-    ]);
-    await w.work.openArea(id, first!.id as AreaId);
-    const state = await w.record.space(id).state();
-    const later = state.areas[0]!.ideas.find((i) => i.title === "Later")!;
-    const laterThree = state.areas[0]!.ideas.find((i) => i.title === "Later three")!;
-    const earlierTwo = state.areas[1]!.ideas.find((i) => i.title === "Earlier two")!;
-    expect(earlierTwo.buildsOn).toEqual(
-      expect.arrayContaining([later.id, laterThree.id, state.areas[1]!.ideas.find((i) => i.title === "Earlier")!.id]),
-    );
-    expect(earlierTwo.buildsOn).toHaveLength(3);
-  });
+  it(
+    "an idea of an area opened first builds on a new idea of an area opened later, when the " + "reply says so",
+    async () => {
+      const reply = (title: string, backlinks: unknown[] = []) =>
+        JSON.stringify({
+          ideas: [
+            { title, kind: "concept", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn: [] },
+            {
+              title: `${title} two`,
+              kind: "concept",
+              sampleQuestion: "Why?",
+              keyPoints: ["a", "b"],
+              buildsOn: [title],
+            },
+            { title: `${title} three`, kind: "fact", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn: [] },
+          ],
+          backlinks,
+        });
+      let next = reply("Later");
+      const w = await world((task) => (task === "area.open" ? [next] : [BRIDGES]));
+      const id = await w.record.createSpace({ title: "S", areas: [{ title: "First" }, { title: "Second" }] });
+      const [first, second] = (await w.record.space(id).state()).areas;
+      // The second area is opened first.
+      next = reply("Earlier");
+      await w.work.openArea(id, second!.id as AreaId);
+      // Then the first: one of the second's ideas cannot be learned without one of the first's new ones.
+      next = reply("Later", [
+        { from: "Earlier two", to: "Later" },
+        { from: "Earlier two", to: "Later three" },
+      ]);
+      await w.work.openArea(id, first!.id as AreaId);
+      const state = await w.record.space(id).state();
+      const later = state.areas[0]!.ideas.find((i) => i.title === "Later")!;
+      const laterThree = state.areas[0]!.ideas.find((i) => i.title === "Later three")!;
+      const earlierTwo = state.areas[1]!.ideas.find((i) => i.title === "Earlier two")!;
+      expect(earlierTwo.buildsOn).toEqual(
+        expect.arrayContaining([later.id, laterThree.id, state.areas[1]!.ideas.find((i) => i.title === "Earlier")!.id]),
+      );
+      expect(earlierTwo.buildsOn).toHaveLength(3);
+    },
+  );
 });
 
 describe("an idea's name is its own in its Space: what builds on what is said by name", () => {
@@ -736,51 +770,58 @@ describe("an idea's name is its own in its Space: what builds on what is said by
   });
   const OPENED = JSON.stringify({ ideas: [idea("pump"), idea("Turbine", ["Pump"])] });
 
-  it("a drafted idea named like one the Space has is redrafted, never written twice, and what builds on the name builds on the Space's", async () => {
-    const w = await world((task) =>
-      task === "area.open" ? [OPENED] : task === "area.redraft" ? ['{"ideas":[]}'] : [BRIDGES],
-    );
-    const id = await w.record.createSpace({ title: "Power", areas: [{ title: "Water" }, { title: "Wind" }] });
-    const [water, wind] = (await w.record.space(id).state()).areas;
-    const [pump] = (await w.record
-      .space(id)
-      .addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
-    await w.work.openArea(id, wind!.id as AreaId);
-    // The redraft was asked to replace it, naming the idea the Space has.
-    expect(w.port.models.requests.find((r) => r.task === "area.redraft")!.messages[0]!.content).toContain(
-      "already has an idea called",
-    );
-    const state = await w.record.space(id).state();
-    expect(state.areas.flatMap((a) => a.ideas.map((i) => i.title))).toEqual(["Pump", "Turbine"]);
-    expect(state.areas[1]!.ideas[0]!.buildsOn).toEqual([pump]);
-  });
+  it(
+    "a drafted idea named like one the Space has is redrafted, never written twice, and what " +
+      "builds on the name builds on the Space's",
+    async () => {
+      const w = await world((task) =>
+        task === "area.open" ? [OPENED] : task === "area.redraft" ? ['{"ideas":[]}'] : [BRIDGES],
+      );
+      const id = await w.record.createSpace({ title: "Power", areas: [{ title: "Water" }, { title: "Wind" }] });
+      const [water, wind] = (await w.record.space(id).state()).areas;
+      const [pump] = (await w.record
+        .space(id)
+        .addIdeas(water!.id as AreaId, [{ title: "Pump", kind: "concept", keyPoints: ["x", "y"] }]))!;
+      await w.work.openArea(id, wind!.id as AreaId);
+      // The redraft was asked to replace it, naming the idea the Space has.
+      expect(w.port.models.requests.find((r) => r.task === "area.redraft")!.messages[0]!.content).toContain(
+        "already has an idea called",
+      );
+      const state = await w.record.space(id).state();
+      expect(state.areas.flatMap((a) => a.ideas.map((i) => i.title))).toEqual(["Pump", "Turbine"]);
+      expect(state.areas[1]!.ideas[0]!.buildsOn).toEqual([pump]);
+    },
+  );
 
-  it("a name the Space came to have while the ideas were drafted is refused where they are written, and nothing is", async () => {
-    let go!: () => void;
-    const gate = new Promise<void>((r) => (go = r));
-    const w = await world((task) =>
-      task === "area.open" ? [JSON.stringify({ ideas: [idea("Rotor"), idea("Turbine", ["Rotor"])] })] : [BRIDGES],
-    );
-    const real = w.port.models.complete.bind(w.port.models);
-    w.port.models.complete = (request, onText, onStatus) => {
-      const inner = real(request, onText, onStatus);
-      return { ...inner, result: gate.then(() => inner.result) };
-    };
-    const id = await w.record.createSpace({ title: "Power", areas: [{ title: "Water" }, { title: "Wind" }] });
-    const [water, wind] = (await w.record.space(id).state()).areas;
-    const opening = w.work.openArea(id, wind!.id as AreaId);
-    while (w.port.models.requests.length === 0) await w.settle();
-    await w.record
-      .space(id)
-      .addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
-    go();
-    await opening;
-    expect(w.work.state().opening[wind!.id]).toMatchObject({
-      phase: "failed",
-      error: { code: "RECORD", message: "This Space already has an idea called “turbine”." },
-    });
-    expect((await w.record.space(id).state()).areas[1]!.ideas).toEqual([]);
-  });
+  it(
+    "a name the Space came to have while the ideas were drafted is refused where they are " + "written, and nothing is",
+    async () => {
+      let go!: () => void;
+      const gate = new Promise<void>((r) => (go = r));
+      const w = await world((task) =>
+        task === "area.open" ? [JSON.stringify({ ideas: [idea("Rotor"), idea("Turbine", ["Rotor"])] })] : [BRIDGES],
+      );
+      const real = w.port.models.complete.bind(w.port.models);
+      w.port.models.complete = (request, onText, onStatus) => {
+        const inner = real(request, onText, onStatus);
+        return { ...inner, result: gate.then(() => inner.result) };
+      };
+      const id = await w.record.createSpace({ title: "Power", areas: [{ title: "Water" }, { title: "Wind" }] });
+      const [water, wind] = (await w.record.space(id).state()).areas;
+      const opening = w.work.openArea(id, wind!.id as AreaId);
+      while (w.port.models.requests.length === 0) await w.settle();
+      await w.record
+        .space(id)
+        .addIdeas(water!.id as AreaId, [{ title: "turbine", kind: "concept", keyPoints: ["x", "y"] }]);
+      go();
+      await opening;
+      expect(w.work.state().opening[wind!.id]).toMatchObject({
+        phase: "failed",
+        error: { code: "RECORD", message: "This Space already has an idea called “turbine”." },
+      });
+      expect((await w.record.space(id).state()).areas[1]!.ideas).toEqual([]);
+    },
+  );
 });
 
 describe("opening several areas, and a Space that goes", () => {
@@ -819,28 +860,32 @@ describe("opening several areas, and a Space that goes", () => {
     return { ...w, id, light: light!, calvin: calvin! };
   }
 
-  it("opens one area at a time: the second waits, shows as queued, and sees the first's ideas as ones it may build on", async () => {
-    const w = await two();
-    w.port.models.script = (r) =>
-      r.task === "area.open"
-        ? r.messages[0]!.content.includes('Area to open: "Calvin"')
-          ? [CALVIN_ONLY]
-          : [LIGHT_ONLY]
-        : ['{"bridges":[]}'];
-    const first = w.work.openArea(w.id, w.light);
-    const second = w.work.openArea(w.id, w.calvin);
-    expect(w.work.state().opening[w.light]?.phase).toBe("drafting");
-    expect(w.work.state().opening[w.calvin]?.phase).toBe("queued");
-    await Promise.all([first, second]);
-    const asked = w.port.models.requests.filter((r) => r.task === "area.open");
-    expect(asked).toHaveLength(2);
-    expect(asked[0]!.messages[0]!.content).toContain('"Light"');
-    expect(asked[1]!.messages[0]!.content).toContain('- "Proton gradient"');
-    const state = await w.record.space(w.id).state();
-    // Its idea builds on the first area's: the title resolved to an id across areas.
-    const fixation = state.areas[1]!.ideas[0]!;
-    expect(fixation.buildsOn).toEqual([state.areas[0]!.ideas[2]!.id]);
-  });
+  it(
+    "opens one area at a time: the second waits, shows as queued, and sees the first's ideas " +
+      "as ones it may build on",
+    async () => {
+      const w = await two();
+      w.port.models.script = (r) =>
+        r.task === "area.open"
+          ? r.messages[0]!.content.includes('Area to open: "Calvin"')
+            ? [CALVIN_ONLY]
+            : [LIGHT_ONLY]
+          : ['{"bridges":[]}'];
+      const first = w.work.openArea(w.id, w.light);
+      const second = w.work.openArea(w.id, w.calvin);
+      expect(w.work.state().opening[w.light]?.phase).toBe("drafting");
+      expect(w.work.state().opening[w.calvin]?.phase).toBe("queued");
+      await Promise.all([first, second]);
+      const asked = w.port.models.requests.filter((r) => r.task === "area.open");
+      expect(asked).toHaveLength(2);
+      expect(asked[0]!.messages[0]!.content).toContain('"Light"');
+      expect(asked[1]!.messages[0]!.content).toContain('- "Proton gradient"');
+      const state = await w.record.space(w.id).state();
+      // Its idea builds on the first area's: the title resolved to an id across areas.
+      const fixation = state.areas[1]!.ideas[0]!;
+      expect(fixation.buildsOn).toEqual([state.areas[0]!.ideas[2]!.id]);
+    },
+  );
 
   it("Stop on a queued area takes it out of the line; nothing is asked or written for it", async () => {
     const w = await two();
@@ -853,75 +898,89 @@ describe("opening several areas, and a Space that goes", () => {
     expect((await w.record.space(w.id).state()).areas[1]!.ideas).toEqual([]);
   });
 
-  it("Stop pressed the moment an area shows as drafting, before the Space has been read, asks nothing and writes nothing", async () => {
-    const w = await two();
-    const turn = w.work.openArea(w.id, w.light);
-    expect(w.work.state().opening[w.light]?.phase).toBe("drafting");
-    w.work.stopOpening(w.light);
-    await turn;
-    expect(w.work.state().opening).toEqual({});
-    expect(w.port.models.requests.filter((r) => r.task === "area.open")).toHaveLength(0);
-    expect((await w.record.space(w.id).state()).areas[0]!.ideas).toEqual([]);
-  });
+  it(
+    "Stop pressed the moment an area shows as drafting, before the Space has been read, asks " +
+      "nothing and writes nothing",
+    async () => {
+      const w = await two();
+      const turn = w.work.openArea(w.id, w.light);
+      expect(w.work.state().opening[w.light]?.phase).toBe("drafting");
+      w.work.stopOpening(w.light);
+      await turn;
+      expect(w.work.state().opening).toEqual({});
+      expect(w.port.models.requests.filter((r) => r.task === "area.open")).toHaveLength(0);
+      expect((await w.record.space(w.id).state()).areas[0]!.ideas).toEqual([]);
+    },
+  );
 
-  it("a Space deleted while its area drafts: the draft is ended, its job dropped, nothing written, no failure shown", async () => {
-    const pieces = Array.from({ length: 40 }, (_, i) => LIGHT_ONLY.slice(i * 8, i * 8 + 8));
-    let id = "";
-    let gone = false;
-    const w = await two((work) => {
-      if (!gone && id && Object.values(work.state().opening).some((o) => o.ideas.length > 0)) {
-        gone = true;
-        work.forgetSpace(id as never);
-      }
-    });
-    id = w.id;
-    w.port.models.script = () => pieces;
-    await w.work.openArea(w.id, w.light);
-    await w.record.archiveSpace(w.id);
-    expect(w.work.state().opening).toEqual({});
-    expect(w.work.state().notice).toBeNull();
-    expect((await w.record.space(w.id).state()).areas.flatMap((a) => a.ideas)).toEqual([]);
-  });
+  it(
+    "a Space deleted while its area drafts: the draft is ended, its job dropped, nothing " +
+      "written, no failure shown",
+    async () => {
+      const pieces = Array.from({ length: 40 }, (_, i) => LIGHT_ONLY.slice(i * 8, i * 8 + 8));
+      let id = "";
+      let gone = false;
+      const w = await two((work) => {
+        if (!gone && id && Object.values(work.state().opening).some((o) => o.ideas.length > 0)) {
+          gone = true;
+          work.forgetSpace(id as never);
+        }
+      });
+      id = w.id;
+      w.port.models.script = () => pieces;
+      await w.work.openArea(w.id, w.light);
+      await w.record.archiveSpace(w.id);
+      expect(w.work.state().opening).toEqual({});
+      expect(w.work.state().notice).toBeNull();
+      expect((await w.record.space(w.id).state()).areas.flatMap((a) => a.ideas)).toEqual([]);
+    },
+  );
 
-  it("the work has its own subscription: it is told of every streamed chunk, and the workspace's snapshot is not", async () => {
-    const { createWorkspace } = await import("../workspace/workspace");
-    const port = fakePort();
-    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-    port.models.script = () => Array.from({ length: 30 }, (_, i) => IDEAS.slice(i * 8, i * 8 + 8));
-    const ws = createWorkspace(port);
-    await ws.start();
-    ws.work.openNewSpace();
-    await settle();
-    ws.work.setGoal("x");
-    let snapshots = 0;
-    let works = 0;
-    ws.subscribe(() => snapshots++);
-    ws.work.subscribe(() => works++);
-    void ws.work.startNewSpace();
-    await settle();
-    expect(works).toBeGreaterThan(2);
-    expect(snapshots).toBe(0);
-  });
+  it(
+    "the work has its own subscription: it is told of every streamed chunk, and the " + "workspace's snapshot is not",
+    async () => {
+      const { createWorkspace } = await import("../workspace/workspace");
+      const port = fakePort();
+      await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+      port.models.script = () => Array.from({ length: 30 }, (_, i) => IDEAS.slice(i * 8, i * 8 + 8));
+      const ws = createWorkspace(port);
+      await ws.start();
+      ws.work.openNewSpace();
+      await settle();
+      ws.work.setGoal("x");
+      let snapshots = 0;
+      let works = 0;
+      ws.subscribe(() => snapshots++);
+      ws.work.subscribe(() => works++);
+      void ws.work.startNewSpace();
+      await settle();
+      expect(works).toBeGreaterThan(2);
+      expect(snapshots).toBe(0);
+    },
+  );
 });
 
 describe("a Space that goes, or an area removed, while its ideas are drafted", () => {
   const pieces = Array.from({ length: 40 }, (_, i) => IDEAS.slice(i * 14, i * 14 + 14));
 
-  it("when the Space is forgotten as the reply ends: no failed job, no notice, no write, no bridge request", async () => {
-    const w = await world((t) => (t === "area.open" ? [IDEAS] : [BRIDGES]));
-    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
-    await w.record.createSpace({ title: "Other", areas: [{ title: "Proton gradient things" }] });
-    const area = (await w.record.space(id as never).state()).areas[0]!.id as AreaId;
-    // The Space is deleted while the write is in flight: forgetting it, then the write failing as read-only.
-    const opening = w.work.openArea(id as never, area);
-    await w.record.archiveSpace(id as never);
-    w.work.forgetSpace(id as never);
-    await opening;
-    await w.settle();
-    expect(w.work.state().opening).toEqual({});
-    expect(w.work.state().notice).toBeNull();
-    expect(w.port.models.requests.filter((r) => r.task === "bridge.suggest")).toEqual([]);
-  });
+  it(
+    "when the Space is forgotten as the reply ends: no failed job, no notice, no write, no " + "bridge request",
+    async () => {
+      const w = await world((t) => (t === "area.open" ? [IDEAS] : [BRIDGES]));
+      const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
+      await w.record.createSpace({ title: "Other", areas: [{ title: "Proton gradient things" }] });
+      const area = (await w.record.space(id as never).state()).areas[0]!.id as AreaId;
+      // The Space is deleted while the write is in flight: forgetting it, then the write failing as read-only.
+      const opening = w.work.openArea(id as never, area);
+      await w.record.archiveSpace(id as never);
+      w.work.forgetSpace(id as never);
+      await opening;
+      await w.settle();
+      expect(w.work.state().opening).toEqual({});
+      expect(w.work.state().notice).toBeNull();
+      expect(w.port.models.requests.filter((r) => r.task === "bridge.suggest")).toEqual([]);
+    },
+  );
 
   it("an area another device removed meanwhile: nothing is written, and the learner is told", async () => {
     let id = "";
@@ -1016,27 +1075,30 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(ideas.map((i) => i.sampleQuestion)).toEqual(["Why?", "Why?", "Why?"]);
   });
 
-  it("refused ideas are redrafted once before anything is written; an area with nothing left writes nothing", async () => {
-    const broad = idea("Broad", { keyPoints: ["1", "2", "3", "4", "5"] });
-    const w = await world((task) =>
-      task === "area.redraft"
-        ? [JSON.stringify({ ideas: [idea("Narrower", { replaces: "Broad" })] })]
-        : task === "area.open"
-          ? [JSON.stringify({ ideas: [idea("A"), idea("B"), broad] })]
-          : ['{"bridges":[]}'],
-    );
-    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
-    const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
-    await w.work.openArea(id, area);
-    expect((await w.record.space(id).state()).areas[0]!.ideas.map((i) => i.title)).toEqual(["A", "B", "Narrower"]);
+  it(
+    "refused ideas are redrafted once before anything is written; an area with nothing left " + "writes nothing",
+    async () => {
+      const broad = idea("Broad", { keyPoints: ["1", "2", "3", "4", "5"] });
+      const w = await world((task) =>
+        task === "area.redraft"
+          ? [JSON.stringify({ ideas: [idea("Narrower", { replaces: "Broad" })] })]
+          : task === "area.open"
+            ? [JSON.stringify({ ideas: [idea("A"), idea("B"), broad] })]
+            : ['{"bridges":[]}'],
+      );
+      const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
+      const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
+      await w.work.openArea(id, area);
+      expect((await w.record.space(id).state()).areas[0]!.ideas.map((i) => i.title)).toEqual(["A", "B", "Narrower"]);
 
-    const bad = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [broad] })] : ["no"]));
-    const id2 = await bad.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
-    const area2 = (await bad.record.space(id2).state()).areas[0]!.id as AreaId;
-    await bad.work.openArea(id2, area2);
-    expect(bad.work.state().opening[area2]).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
-    expect((await bad.record.space(id2).state()).areas[0]!.ideas).toEqual([]);
-  });
+      const bad = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [broad] })] : ["no"]));
+      const id2 = await bad.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
+      const area2 = (await bad.record.space(id2).state()).areas[0]!.id as AreaId;
+      await bad.work.openArea(id2, area2);
+      expect(bad.work.state().opening[area2]).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+      expect((await bad.record.space(id2).state()).areas[0]!.ideas).toEqual([]);
+    },
+  );
 
   it("writes the big picture once the Space is made, from the Standard model, and never a second", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
@@ -1054,56 +1116,64 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
   });
 
-  it("starts the big picture the moment the Space is written, as the learner's work: it runs with Prepare ahead off, and the Space does not wait for it", async () => {
-    const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
-    const models = createModels(w.port.models, TASKS);
-    await models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
-    const work = createSpaceWork({
-      modelSettings: models.settings,
-      modelWork: models.work,
-      drafting: createDrafting(models.asking),
-      random: w.port.random,
-      record: () => w.record,
-      changed: async () => {},
-    });
-    work.openNewSpace();
-    await w.settle();
-    work.setGoal("photosynthesis");
-    const made = await work.startNewSpace();
-    // The Space is there and the page may open; the big picture is being written, not yet in the record.
-    expect(made).not.toBeNull();
-    expect(await w.record.space(made!.id).overview()).toBeNull();
-    for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
-    expect(w.port.models.requests.map((r) => r.task)).toEqual(["space.create", "space.overview"]);
-    expect(await w.record.space(made!.id).overview()).toBe(WORDS);
-    // The feed counts it as the learner's: what they started by making the Space.
-    expect(models.work.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({
-      asked: true,
-      outcome: { kind: "done" },
-    });
-  });
+  it(
+    "starts the big picture the moment the Space is written, as the learner's work: it runs " +
+      "with Prepare ahead off, and the Space does not wait for it",
+    async () => {
+      const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
+      const models = createModels(w.port.models, TASKS);
+      await models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
+      const work = createSpaceWork({
+        modelSettings: models.settings,
+        modelWork: models.work,
+        drafting: createDrafting(models.asking),
+        random: w.port.random,
+        record: () => w.record,
+        changed: async () => {},
+      });
+      work.openNewSpace();
+      await w.settle();
+      work.setGoal("photosynthesis");
+      const made = await work.startNewSpace();
+      // The Space is there and the page may open; the big picture is being written, not yet in the record.
+      expect(made).not.toBeNull();
+      expect(await w.record.space(made!.id).overview()).toBeNull();
+      for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
+      expect(w.port.models.requests.map((r) => r.task)).toEqual(["space.create", "space.overview"]);
+      expect(await w.record.space(made!.id).overview()).toBe(WORDS);
+      // The feed counts it as the learner's: what they started by making the Space.
+      expect(models.work.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({
+        asked: true,
+        outcome: { kind: "done" },
+      });
+    },
+  );
 
-  it("a Space saved whose listing then fails is still the learner's: it is landed on, its big picture is started, and the failure is said", async () => {
-    const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
-    const work = createSpaceWork({
-      modelSettings: w.models.settings,
-      modelWork: w.models.work,
-      drafting: createDrafting(w.models.asking),
-      random: w.port.random,
-      record: () => w.record,
-      changed: async () => {
-        throw new Error("the disk went away");
-      },
-    });
-    work.openNewSpace();
-    await w.settle();
-    work.setGoal("photosynthesis");
-    const made = await work.startNewSpace();
-    expect(made).toMatchObject({ here: true });
-    expect(work.state().notice).not.toBeNull();
-    for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
-    expect(await w.record.space(made!.id).overview()).toBe(WORDS);
-  });
+  it(
+    "a Space saved whose listing then fails is still the learner's: it is landed on, its big " +
+      "picture is started, and the failure is said",
+    async () => {
+      const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
+      const work = createSpaceWork({
+        modelSettings: w.models.settings,
+        modelWork: w.models.work,
+        drafting: createDrafting(w.models.asking),
+        random: w.port.random,
+        record: () => w.record,
+        changed: async () => {
+          throw new Error("the disk went away");
+        },
+      });
+      work.openNewSpace();
+      await w.settle();
+      work.setGoal("photosynthesis");
+      const made = await work.startNewSpace();
+      expect(made).toMatchObject({ here: true });
+      expect(work.state().notice).not.toBeNull();
+      for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
+      expect(await w.record.space(made!.id).overview()).toBe(WORDS);
+    },
+  );
 
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
@@ -1150,41 +1220,45 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect((await w.record.space(id).state()).overview?.by.model).toBe(answered);
   });
 
-  it("opening its page asks for it prepared ahead: nothing with Prepare ahead off; on, a Start meanwhile makes it the learner's", async () => {
-    const w = await world(() => [WORDS]);
-    const models = createModels(w.port.models, TASKS);
-    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
-    const work = createSpaceWork({
-      modelSettings: models.settings,
-      modelWork: models.work,
-      drafting: createDrafting(models.asking),
-      random: w.port.random,
-      record: () => w.record,
-      changed: async () => {},
-    });
-    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
-    await work.prepareOverview(id);
-    expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(0);
-    // On: the page's retry is prepared ahead; the learner's Start while it runs makes it theirs, with no second call.
-    await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
-    let release!: () => void;
-    const held = new Promise<void>((r) => (release = r));
-    const base = w.port.models.complete.bind(w.port.models);
-    w.port.models.complete = (...args) => {
-      const reply = base(...args);
-      return { result: held.then(() => reply.result), stop: reply.stop };
-    };
-    const opened = work.prepareOverview(id);
-    for (let i = 0; i < 20 && models.work.activity.view().running.length === 0; i++) await w.settle();
-    expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
-    await work.ensureOverview(id);
-    for (let i = 0; i < 5; i++) await w.settle();
-    expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", true]]);
-    release();
-    await opened;
-    expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
-    expect(await w.record.space(id).overview()).toBe(WORDS);
-  });
+  it(
+    "opening its page asks for it prepared ahead: nothing with Prepare ahead off; on, a Start " +
+      "meanwhile makes it the learner's",
+    async () => {
+      const w = await world(() => [WORDS]);
+      const models = createModels(w.port.models, TASKS);
+      await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
+      const work = createSpaceWork({
+        modelSettings: models.settings,
+        modelWork: models.work,
+        drafting: createDrafting(models.asking),
+        random: w.port.random,
+        record: () => w.record,
+        changed: async () => {},
+      });
+      const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
+      await work.prepareOverview(id);
+      expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(0);
+      // On: the page's retry is prepared ahead; the learner's Start while it runs makes it theirs, with no second call.
+      await models.work.setSettings({ callsAtOnce: 4, prepareAhead: true });
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      const base = w.port.models.complete.bind(w.port.models);
+      w.port.models.complete = (...args) => {
+        const reply = base(...args);
+        return { result: held.then(() => reply.result), stop: reply.stop };
+      };
+      const opened = work.prepareOverview(id);
+      for (let i = 0; i < 20 && models.work.activity.view().running.length === 0; i++) await w.settle();
+      expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
+      await work.ensureOverview(id);
+      for (let i = 0; i < 5; i++) await w.settle();
+      expect(models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", true]]);
+      release();
+      await opened;
+      expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
+      expect(await w.record.space(id).overview()).toBe(WORDS);
+    },
+  );
 
   it("a Start while the page's try reads the settings, with Prepare ahead off, still has it written", async () => {
     const w = await world(() => [WORDS]);

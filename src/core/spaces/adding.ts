@@ -19,10 +19,10 @@ import { ADD_LIMITS, newIdeaProblem } from "./names";
 /** The learner's own idea, added to an opened area. */
 export interface Adding {
   /**
-   * Adds the learner's own idea to an opened area: the model drafts its key points within the Space and the area, and the
-   * idea is written, last in the area, only once the whole draft has passed (a New idea, named by the learner, its key points
-   * by the model). Answers the new idea, or null if nothing was written (the state says why). Does nothing while the area
-   * has an idea being added, or for a name `newIdeaProblem` refuses.
+   * Adds the learner's own idea to an opened area: the model drafts its key points within the Space and the area, and
+   * the idea is written, last in the area, only once the whole draft has passed (a New idea, named by the learner, its
+   * key points by the model). Answers the new idea, or null if nothing was written (the state says why). Does nothing
+   * while the area has an idea being added, or for a name `newIdeaProblem` refuses.
    */
   addIdea(space: SpaceId, area: AreaId, words: { title: string; about: string }): Promise<IdeaId | null>;
   /** Try again, after an added idea failed, with the learner's words as they were. */
@@ -45,7 +45,8 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
   async function addNow(spaceId: SpaceId, areaId: AreaId, title: string, about: string): Promise<IdeaId | null> {
     const record = deps.record();
     if (!record || title === "") return null;
-    // Only the live job may change the state or write: one ended (Stop, Cancel, its Space going) that settles later, even after a new Add, does nothing.
+    // Only the live job may change the state or write: one ended (Stop, Cancel, its Space going) that settles later,
+    // even after a new Add, does nothing.
     const job = store.begin("adding", areaId, spaceId);
     let keyPoints: readonly string[] = [];
     let thoughts = "";
@@ -85,13 +86,15 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
       if (!draft) return null;
       const done = await draft.result;
       if (!store.live(job)) return null;
-      // The duplicate check holds for the tidied name too: an idea the Space has is refused, as the learner's own name would be.
+      // The duplicate check holds for the tidied name too: an idea the Space has is refused, as the learner's own name
+      // would be.
       const tidiedProblem = done.title !== title ? newIdeaProblem(before, done.title) : null;
       if (tidiedProblem) return (failed({ code: "RECORD", message: tidiedProblem }), null);
       show(job, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
-      // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
-      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's
-      // queue, which refuses with the name it found). Once it is written it is the learner's, whatever follows.
+      // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after
+      // the area's last idea, and only if the area is still live and no idea of this name came meanwhile (both checked
+      // inside the record's queue, which refuses with the name it found). Once it is written it is the learner's,
+      // whatever follows.
       const saved = await commit(
         () => space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }),
         deps.changed,
