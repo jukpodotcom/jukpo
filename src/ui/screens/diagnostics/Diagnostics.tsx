@@ -79,7 +79,7 @@ export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) 
   const look = useCallback(
     () =>
       modelSettings
-        .providers(true)
+        .checkProviders()
         .then(setProviders, (e: unknown) => setProblem(learnerMessage(e)))
         .finally(() => setChecking(false)),
     [],

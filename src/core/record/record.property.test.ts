@@ -294,7 +294,11 @@ async function run(sim: Simulation, op: Op, step: number) {
         }
         break;
       case 25:
-        if (idea && ideas.length > 1) await space.outline.setBuildsOn(idea.id, pick(ideas, op.c)!.id, op.a % 4 !== 0);
+        if (idea && ideas.length > 1) {
+          const on = pick(ideas, op.c)!.id;
+          if (op.a % 4 !== 0) await space.outline.buildOn(idea.id, on);
+          else await space.outline.stopBuildingOn(idea.id, on);
+        }
         break;
       case 26:
         await space.outline.set(space.id, { title: text });

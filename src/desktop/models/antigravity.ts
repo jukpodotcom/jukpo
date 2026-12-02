@@ -12,10 +12,10 @@ import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
 import {
-  notInstalled,
   systemPrompt,
   tokenCount,
   transcript,
+  whenInstalled,
   whileLive,
   type Activity,
   type Environment,
@@ -24,7 +24,6 @@ import {
 } from "./provider";
 import type { Tokens } from "./timing";
 
-const NOT_INSTALLED = notInstalled("antigravity");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Antigravity is not signed in. Sign in from Settings, then try again.");
 
 /** The error code `agy` answers a session with when nobody is signed in. */
@@ -97,11 +96,10 @@ export function newSession(folder: string, system: string, json = false) {
 export function createAntigravity(env: Environment): Provider {
   /** Runs `use` against a started, greeted agent, which is gone afterwards. */
   async function withAgent<T>(
+    agy: string,
     signal: AbortSignal,
     use: (rpc: RpcPeer, folder: string, hello: unknown) => Promise<T>,
   ): Promise<T> {
-    const agy = env.find("agy");
-    if (!agy) throw NOT_INSTALLED;
     const folder = await env.workFolder();
     const proc = await env.launcher.start(agy, ["acp", "--disable-telemetry"], folder);
     const stop = killOnAbort(proc, signal);
@@ -136,11 +134,10 @@ export function createAntigravity(env: Environment): Provider {
   const close = (rpc: RpcPeer, session: unknown, signal: AbortSignal) =>
     rpc.request("session/close", { sessionId: obj(session)["sessionId"] }, signal).catch(() => undefined);
 
-  return {
-    async status(signal) {
-      if (!env.find("agy")) return { state: "not-installed", models: [], account: null, detail: null };
+  return whenInstalled(() => env.find("agy"), "antigravity", {
+    async status(agy, signal) {
       try {
-        return await withAgent(signal, async (rpc, folder) => {
+        return await withAgent(agy, signal, async (rpc, folder) => {
           try {
             const session = await rpc.request("session/new", newSession(folder, ""), signal);
             await close(rpc, session, signal);
@@ -163,8 +160,8 @@ export function createAntigravity(env: Environment): Provider {
       }
     },
 
-    signIn(signal) {
-      return withAgent(signal, async (rpc, _folder, hello) => {
+    signIn(agy, signal) {
+      return withAgent(agy, signal, async (rpc, _folder, hello) => {
         // The agent says which ways it signs in; Google's browser flow is preferred, and none listed is assumed to have
         // it.
         const methods = obj(hello)["authMethods"];
@@ -182,8 +179,8 @@ export function createAntigravity(env: Environment): Provider {
       });
     },
 
-    stream(job: Job, onText, signal, onActivity) {
-      return withAgent(signal, async (rpc, folder) => {
+    stream(agy, job: Job, onText, signal, onActivity) {
+      return withAgent(agy, signal, async (rpc, folder) => {
         let session: unknown;
         try {
           session = await rpc.request("session/new", newSession(folder, job.system, job.json), signal);
@@ -237,5 +234,5 @@ export function createAntigravity(env: Environment): Provider {
         return tokensOf(obj(result)["usage"]);
       });
     },
-  };
+  });
 }

@@ -111,7 +111,7 @@ async function seeded(home: string) {
       // Each idea builds on the one before it in its area.
       for (const area of state.areas)
         for (let i = 1; i < area.ideas.length; i++)
-          await s.record.space(id).outline.setBuildsOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
+          await s.record.space(id).outline.buildOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
       await s.record.space(id).outline.set(id, { colour: style.colour, ...(style.icon ? { icon: style.icon } : {}) });
       // How the learner stands: in each area the first idea is held, the second opened and being learned, the rest not
       // started.

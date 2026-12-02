@@ -32,7 +32,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
         env: process.env,
         limits: { check: 90_000, reply: 240_000 },
       });
-      await adapter.providers(true);
+      await adapter.checkProviders();
       await adapter.setTier("standard", { provider: "claude", model: "haiku" });
       const port = { ...fakePort({}, { now: Date.now() }), models: adapter };
       const models = createModels(adapter, TASKS);
