@@ -1,18 +1,10 @@
 /**
- * Folders: how a learner groups Spaces in the sidebar, one level deep, for
- * organising only. A folder has a name, an open or closed state and the Spaces
- * in it; it is not part of the learning record (it is kept per device, in
- * the device folder's sidebar.json) and holds no learning.
+ * Folders: how a learner groups Spaces in the sidebar, one level deep, kept per device and not part of the record.
+ * Owns every rule about them: the stored shape, the order, where a Space can move and what a drop means. Immutable:
+ * a function returns the state it was given when nothing changes.
  *
- * Responsible for every rule about folders in one place: the stored shape, the
- * order they are listed in, where a Space can be moved and what a drop means.
- * Pure and immutable: each function returns the state it was given when
- * nothing changes.
- *
- * Defined out of existence: the state is never asked to be consistent. A Space
- * that is gone, or that names a folder that is gone, simply has no folder
- * (`arrange` ignores it), so no deletion has to repair it. A Space not here yet
- * (another device's, still syncing) keeps its folder until it arrives.
+ * The state is never asked to be consistent: a Space that is gone, or names a folder that is gone, simply has no
+ * folder, so no deletion has to repair it. A Space not here yet (still syncing) keeps its folder until it arrives.
  */
 import type { FolderId } from "../ids";
 import { orderFolders, plain, type SortId } from "./order";
@@ -34,13 +26,14 @@ const NEW_FOLDER = "New folder";
 
 export const noFolders = (): Folders => ({ folders: [], of: {} });
 
-/** What a sidebar row is: a folder, or a Space and the folder it is drawn in (null: at the top level). */
-/** A folder row says how many Spaces are in it, whether or not they are drawn. */
+/**
+ * A sidebar row: a folder (with how many Spaces are in it, drawn or not), or a Space and its folder (null: top level).
+ */
 export type Entry<S> =
   | { readonly kind: "folder"; readonly folder: Folder; readonly count: number }
   | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
 
-/** The state as stored, two fields of the sidebar's file (store.ts): what `parseFolders` reads back. */
+/** The state as stored: what `parseFolders` reads back. */
 export const serializeFolders = (
   state: Folders,
 ): { readonly folders: readonly Folder[]; readonly of: Readonly<Record<string, FolderId>> } => ({
@@ -48,7 +41,7 @@ export const serializeFolders = (
   of: state.of,
 });
 
-/** A stored folder id: any non-empty string, as stored (the sidebar file's ids need not carry the `f_` prefix). */
+/** Any non-empty string: stored ids need not carry the `f_` prefix. */
 const isStoredFolderId = (x: unknown): x is FolderId => typeof x === "string" && x !== "";
 
 /** The state as stored: anything unreadable is no folders; a malformed entry is dropped. */
@@ -79,11 +72,8 @@ export const isInFolder = (state: Folders, space: string): boolean => folderOf(s
 export const folderTitleOf = (state: Folders, space: string): string | null => folderOf(state, space)?.title ?? null;
 
 /**
- * The sidebar's order, as entries. `ordered` is the Spaces in the learner's
- * sort. Folders come first, ordered among themselves (order.ts), each followed
- * by its Spaces in the sort, an empty folder included; then the Spaces in no
- * folder, in the sort. A closed folder's Spaces are here too: what the
- * sidebar draws leaves them out (`rows`, store.ts), search keeps them.
+ * The sidebar's order, as entries: folders first, each followed by its Spaces, then the Spaces in no folder.
+ * `ordered` is the Spaces in the learner's sort. A closed folder's Spaces are here too; `rows` leaves them out.
  */
 export function arrange<S extends { readonly id: string }>(
   ordered: readonly S[],
@@ -109,8 +99,7 @@ export function moveTo(state: Folders, space: string, folder: FolderId | null): 
 }
 
 /**
- * A new, empty, open folder after the others, titled `named`, or "New folder", "New folder 2" and so on: the lowest
- * number no folder has.
+ * A new, empty, open folder titled `named`, or "New folder", "New folder 2" and so on: the lowest number no folder has.
  */
 export function addFolder(state: Folders, id: FolderId, named?: string): Folders {
   const titles = new Set(state.folders.map((f) => f.title));
@@ -132,19 +121,13 @@ export function setOpen(state: Folders, id: FolderId, open: boolean): Folders {
   return { ...state, folders: state.folders.map((f) => (f.id === id ? { ...f, open } : f)) };
 }
 
-/**
- * `state` with the folder of `space` open, so its row is drawn: a Space opened from search must be visible in the
- * sidebar.
- */
+/** `state` with the folder of `space` open: a Space opened from search must be visible in the sidebar. */
 export function reveal(state: Folders, space: string): Folders {
   const folder = folderOf(state, space);
   return folder ? setOpen(state, folder.id, true) : state;
 }
 
-/**
- * `state` without the folder entries of Spaces erased from the record (Delete forever, here or on another device):
- * unlike a Space merely gone, one erased never comes back, so its entry is forgotten rather than ignored.
- */
+/** `state` without the entries of erased Spaces: unlike one merely gone, an erased Space never comes back. */
 export function forgetSpaces(state: Folders, gone: ReadonlySet<string>): Folders {
   if (!Object.keys(state.of).some((s) => gone.has(s))) return state;
   return { ...state, of: Object.fromEntries(Object.entries(state.of).filter(([s]) => !gone.has(s))) };
@@ -159,17 +142,13 @@ export function deleteFolder(state: Folders, id: FolderId): Folders {
   };
 }
 
-/**
- * What a Space was dropped on: a folder row, a Space row, or anything else (the heading, Home, "Move out of folder",
- * empty room).
- */
+/** What a Space was dropped on: a folder row, a Space row, or anything else (null). */
 export type DropTarget =
   { readonly kind: "folder"; readonly id: FolderId } | { readonly kind: "space"; readonly id: string } | null;
 
 /**
- * What dropping `space` onto `onto` means, by what the sidebar drew: onto a
- * folder, into it; onto a Space listed under a folder, into that folder; onto
- * anything else (a Space at the top level, the heading, nothing), out of its folder.
+ * What dropping `space` onto `onto` means: onto a folder or a Space under one, into that folder; onto anything else,
+ * out of its folder.
  */
 export function dropOnto(state: Folders, space: string, onto: DropTarget): Folders {
   if (onto?.kind === "folder") return moveTo(state, space, onto.id);
@@ -194,11 +173,8 @@ function matches(title: string, query: string): boolean {
 }
 
 /**
- * The rows of the picker for `space` and what was typed: "No folder" first
- * (only for a Space in a folder), then every folder by name, A to Z (the
- * Space's own marked and not choosable), then the new-folder row last: what was
- * typed, unless a folder has exactly that name. Typing keeps the rows whose
- * name has every word.
+ * The rows of the picker for `space` and what was typed: "No folder" (only for a Space in a folder), every folder by
+ * name (the Space's own is not choosable), then a new-folder row unless a folder has exactly the typed name.
  */
 export function pickerRows(state: Folders, space: string, query: string): PickerRow[] {
   const typed = query.trim();
@@ -215,10 +191,7 @@ export function pickerRows(state: Folders, space: string, query: string): Picker
 /** Whether a picker row can be picked: all but the Space's own folder. */
 export const choosable = (row: PickerRow): boolean => !(row.kind === "folder" && row.current);
 
-/**
- * The row Up (-1) or Down (1) from `at`, passing over rows that cannot be chosen and staying put at the ends; `at` may
- * be -1 for none. -1 if no row can be chosen.
- */
+/** The row Up (-1) or Down (1) from `at` (-1 for none), skipping rows that cannot be chosen; -1 if none can. */
 export function stepRow(rows: readonly PickerRow[], at: number, delta: 1 | -1): number {
   for (let i = at + delta; i >= 0 && i < rows.length; i += delta) {
     const row = rows[i];
@@ -230,9 +203,8 @@ export function stepRow(rows: readonly PickerRow[], at: number, delta: 1 | -1): 
 }
 
 /**
- * Picking `row` for `space`: the folders after it, and `rename`, the id of a
- * folder just made without a name, which the caller then starts renaming
- * (else null). `makeId` is called only when a folder is made.
+ * Picking `row` for `space`: the folders after it, and `rename`, a folder just made without a name for the caller to
+ * rename.
  */
 export function pick(
   state: Folders,

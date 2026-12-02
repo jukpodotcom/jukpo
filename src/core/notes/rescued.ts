@@ -1,13 +1,7 @@
 /**
- * A note's unsaved text, when its Space was erased on another device, as a
- * Markdown file the learner owns: `Rescued notes/<Space title> – <day>.md` in
- * the record's folder.
- *
- * Hides: the file's name (the title made safe for any file system, a number
- * added rather than overwrite a file that is there) and its layout. What a
- * caller may rely on: it never overwrites a file; the folder is outside
- * `spaces/` and `erased/`, so erasing a Space never touches it; it rejects if
- * nothing could be written, and then nothing is half written.
+ * A note's unsaved text, when its Space was erased on another device, as a Markdown file the learner owns. Hides the
+ * file's name and layout. It never overwrites a file; the folder is outside `spaces/` and `erased/`, so erasing a
+ * Space never touches it; it rejects if nothing could be written, and then nothing is half written.
  */
 import type { RecordFiles } from "../port";
 import type { Stash } from "./notes-device";
@@ -15,7 +9,7 @@ import { safeName } from "./export-names";
 
 export const RESCUED_FOLDER = "Rescued notes";
 
-/** Writes the drafts (one after another, each under its own rule) and returns the file's path. */
+/** Writes the drafts and returns the file's path. */
 export async function rescueNotes(record: RecordFiles, title: string, drafts: Stash, day: string): Promise<string> {
   const text = `${Object.values(drafts)
     .map((d) => d.text.trimEnd())

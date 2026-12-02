@@ -1,16 +1,9 @@
 /**
- * Where the window reopens: how Jukpo finds its window again at launch, as pure functions over
- * `window.json` (the window's size, place and maximised or full-screen state; per device, never
- * synced). The page is not reopened: a restart is a fresh session and starts on Home (places.ts
- * keeps where the learner was in each Space, for the session only).
- *
- * Hides: that the file reads as "nothing remembered" when missing, torn or from a newer Jukpo,
- * field by field; that a window is only put where a screen can show it (a place that is off every
- * screen, or on a screen that is gone, is the system's own placing, and a size is brought within
- * the screen and above a floor); and that a platform that does not let an app place its windows
- * (Wayland) keeps size and state but not position.
- *
- * What a caller may rely on: nothing here reads or writes the record.
+ * Where the window reopens, as pure functions over `window.json` (size, place and maximised or full-screen state; per
+ * device, never synced). The page is not reopened: a restart starts on Home. Hides that a missing, torn or newer file
+ * is "nothing remembered", that a window is only put where a screen can show it (else the system places it, and a size
+ * is kept within the screen and above a floor), and that a platform that cannot place windows (Wayland) keeps size
+ * and state but not position.
  */
 import { isObject } from "../record/schema";
 
@@ -21,18 +14,13 @@ export interface Rect {
   readonly height: number;
 }
 
-/**
- * The window as it was left: the size and place it has when not maximised or full screen, and which of those it was in.
- */
+/** The window as it was left: its size and place when not maximised or full screen, and which of those it was in. */
 export interface WindowState extends Rect {
   readonly maximized: boolean;
   readonly fullscreen: boolean;
 }
 
-/**
- * What a new window is made with. `at` is null when the system places it (centred where it can be, else wherever the
- * compositor chooses).
- */
+/** What a new window is made with. `at` is null when the system places it. */
 export interface WindowStart {
   readonly width: number;
   readonly height: number;
@@ -42,9 +30,9 @@ export interface WindowStart {
 }
 
 const WINDOW_DEFAULT = { width: 960, height: 640 } as const;
-/** The smallest window a stored size can bring back: a damaged file cannot make a window that cannot be used. */
+/** The smallest window a stored size can bring back, so a damaged file cannot make an unusable one. */
 const WINDOW_MIN = { width: 480, height: 360 } as const;
-/** How much of a stored window must be on a screen for its place to be kept: enough to find and drag it. */
+/** How much of a stored window must be on a screen to keep its place: enough to find and drag it. */
 const WINDOW_VISIBLE = { width: 120, height: 60 } as const;
 
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -78,13 +66,12 @@ const overlap = (a: Rect, b: Rect): { width: number; height: number } => ({
 });
 
 /**
- * The window to open. `screens` are the work areas of the screens there are now, the primary first;
- * `canPlace` is whether the platform lets an app choose where its window goes (Wayland does not).
+ * The window to open. `screens` are the work areas there are now, the primary first; `canPlace` is false where an app
+ * cannot choose its window's place (Wayland).
  */
 export function windowToStart(saved: WindowState | null, screens: readonly Rect[], canPlace: boolean): WindowStart {
   const primary = screens[0];
   if (!saved) return { ...WINDOW_DEFAULT, at: null, maximized: false, fullscreen: false };
-  // Never larger than the screen it will be on, never smaller than the floor.
   const fit = (size: number, floor: number, room: number | undefined) => Math.max(floor, Math.min(size, room ?? size));
   const onScreen = canPlace
     ? screens.find(
@@ -99,7 +86,7 @@ export function windowToStart(saved: WindowState | null, screens: readonly Rect[
   const height = fit(saved.height, WINDOW_MIN.height, room?.height);
   let at: WindowStart["at"] = null;
   if (canPlace && onScreen) at = { x: saved.x, y: saved.y };
-  // A place that cannot be shown: centred on the primary screen.
+  // A place that cannot be shown is centred on the primary screen.
   else if (canPlace && primary)
     at = {
       x: Math.round(primary.x + (primary.width - width) / 2),
