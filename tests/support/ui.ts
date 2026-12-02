@@ -24,10 +24,15 @@ export async function openPlus(win: Page, item: "New space" | "New folder") {
   await win.getByRole("menuitem", { name: item }).click();
 }
 
-/** How long to wait for something the app does in the background (the fake model's reply, a diagram drawn): a shared CI machine, a Mac's above all, is several times slower than a desk. */
+/**
+ * How long to wait for something the app does in the background (the fake model's reply, a diagram drawn): a shared CI
+ * machine, a Mac's above all, is several times slower than a desk.
+ */
 export const patiently = (ms: number): number => (process.env["CI"] ? ms * 3 : ms);
 
-/** Makes a Space on the New space page: the words are its title (the fake model names it for them), and it saves itself. */
+/**
+ * Makes a Space on the New space page: the words are its title (the fake model names it for them), and it saves itself.
+ */
 export async function newSpace(win: Page, name: string) {
   await openPlus(win, "New space");
   const page = win.getByRole("region", { name: "New space" });
@@ -112,7 +117,10 @@ async function dragOnce(win: Page, from: Locator, to: Locator) {
   });
 }
 
-/** A drop is over: the drag library swallows the click that follows one for a moment (a person never clicks that fast), so this waits until a click reaches the page again. */
+/**
+ * A drop is over: the drag library swallows the click that follows one for a moment (a person never clicks that fast),
+ * so this waits until a click reaches the page again.
+ */
 export async function dropped(win: Page) {
   await expect
     .poll(() =>
@@ -128,7 +136,10 @@ export async function dropped(win: Page) {
     .toBe(true);
 }
 
-/** What the record folder holds, asked of the port the window was given: proof that the window, the core, the port and the adapter are joined, with nothing on screen for it. */
+/**
+ * What the record folder holds, asked of the port the window was given: proof that the window, the core, the port and
+ * the adapter are joined, with nothing on screen for it.
+ */
 export const recordNames = (win: Page): Promise<string[]> =>
   win.evaluate(async () => {
     const port = (window as unknown as { jukpo: { record: { list(path: string): Promise<{ name: string }[]> } } })
@@ -139,7 +150,10 @@ export const recordNames = (win: Page): Promise<string[]> =>
 /** The window is up: its first screen is drawn. */
 export const windowUp = (win: Page) => expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
 
-/** A screenshot of the main screens, taken once every transition has finished and the window has drawn (a switch half-way across is no picture). */
+/**
+ * A screenshot of the main screens, taken once every transition has finished and the window has drawn (a switch
+ * half-way across is no picture).
+ */
 export async function shot(win: Page, name: string) {
   await win.evaluate(async () => {
     await Promise.all(
@@ -165,7 +179,10 @@ export const focusedName = (win: Page): Promise<string> =>
     );
   });
 
-/** Presses Tab until the focus is on something named (or whose text is) `name`; fails after `limit` presses. For tests that use the keyboard and nothing else. */
+/**
+ * Presses Tab until the focus is on something named (or whose text is) `name`; fails after `limit` presses. For tests
+ * that use the keyboard and nothing else.
+ */
 export async function tabTo(win: Page, name: string | RegExp, limit = 60): Promise<void> {
   for (let n = 0; n < limit; n++) {
     await win.keyboard.press("Tab");
@@ -175,7 +192,10 @@ export async function tabTo(win: Page, name: string | RegExp, limit = 60): Promi
   throw new Error(`Tab did not reach "${name}" in ${limit} presses; the focus is on "${await focusedName(win)}"`);
 }
 
-/** Puts a Space in a folder through its "…" menu and Move to…, which is what a person without a pointer does (and is deterministic: a drag is not). */
+/**
+ * Puts a Space in a folder through its "…" menu and Move to…, which is what a person without a pointer does (and is
+ * deterministic: a drag is not).
+ */
 export async function moveTo(win: Page, spaceName: string, folderName: string) {
   await win.locator(`aside [data-space="${spaceName}"]`).first().hover();
   await win

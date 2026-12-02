@@ -1,4 +1,7 @@
-/** While a question is being answered the notes panel keeps its place and its note is hidden behind a blur until the learner shows it. */
+/**
+ * While a question is being answered the notes panel keeps its place and its note is hidden behind a blur until the
+ * learner shows it.
+ */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -27,48 +30,56 @@ const panel = (win: Page) => win.getByTestId("notes-panel");
 const body = (win: Page) => win.getByTestId("notes-scroll");
 const cover = (win: Page) => win.getByTestId("notes-cover");
 
-test("on a question the open panel keeps its width and its picker, and its note is blurred behind a calm cover; Show notes reveals it and makes the answer practice", async () => {
-  const { app, close } = await launch({ before: (h) => seeded(h) });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    await expect(panel(win)).toBeVisible();
-    await expect(cover(win)).toHaveCount(0);
-    await expect(body(win)).toContainText("My words about the ring.");
-    const width = (await panel(win).boundingBox())!.width;
+test(
+  "on a question the open panel keeps its " +
+    "width and its picker, and its note is " +
+    "blurred behind a calm " +
+    "cover; Show notes " +
+    "reveals it and makes the answer practice",
+  async () => {
+    const { app, close } = await launch({ before: (h) => seeded(h) });
+    try {
+      const win = await app.firstWindow();
+      await open(win);
+      await expect(panel(win)).toBeVisible();
+      await expect(cover(win)).toHaveCount(0);
+      await expect(body(win)).toContainText("My words about the ring.");
+      const width = (await panel(win).boundingBox())!.width;
 
-    await win.getByRole("button", { name: "Practice" }).first().click();
-    await expect(win.getByTestId("practice-tag")).toHaveCount(0);
+      await win.getByRole("button", { name: "Practice" }).first().click();
+      await expect(win.getByTestId("practice-tag")).toHaveCount(0);
 
-    // Still open at the same width; the picker and header are crisp; the note is hidden from the eye and from assistive technology.
-    await expect(panel(win)).toBeVisible();
-    expect((await panel(win).boundingBox())!.width).toBe(width);
-    await expect(cover(win)).toContainText("Notes are hidden while you answer");
-    await expect(cover(win)).toContainText("Reading them now would make this answer practice.");
-    await expect(body(win)).toHaveAttribute("aria-hidden", "true");
-    await expect(body(win)).toHaveCSS("filter", /blur/);
-    await expect(win.getByTestId("note-picker")).toBeVisible();
-    await expect(win.getByTestId("note-picker")).not.toHaveCSS("filter", /blur/);
-    await shot(win, "notes-covered");
+      // Still open at the same width; the picker and header are crisp; the note is hidden from the eye and from
+      // assistive technology.
+      await expect(panel(win)).toBeVisible();
+      expect((await panel(win).boundingBox())!.width).toBe(width);
+      await expect(cover(win)).toContainText("Notes are hidden while you answer");
+      await expect(cover(win)).toContainText("Reading them now would make this answer practice.");
+      await expect(body(win)).toHaveAttribute("aria-hidden", "true");
+      await expect(body(win)).toHaveCSS("filter", /blur/);
+      await expect(win.getByTestId("note-picker")).toBeVisible();
+      await expect(win.getByTestId("note-picker")).not.toHaveCSS("filter", /blur/);
+      await shot(win, "notes-covered");
 
-    // Showing is the learner's choice: it counts as reading, so the question says it is practice.
-    await win.getByRole("button", { name: "Show notes" }).click();
-    await expect(cover(win)).toHaveCount(0);
-    await expect(body(win)).not.toHaveAttribute("aria-hidden", "true");
-    await expect(body(win)).toContainText("My words about the ring.");
-    await expect(win.getByTestId("practice-tag")).toContainText("You read this");
+      // Showing is the learner's choice: it counts as reading, so the question says it is practice.
+      await win.getByRole("button", { name: "Show notes" }).click();
+      await expect(cover(win)).toHaveCount(0);
+      await expect(body(win)).not.toHaveAttribute("aria-hidden", "true");
+      await expect(body(win)).toContainText("My words about the ring.");
+      await expect(win.getByTestId("practice-tag")).toContainText("You read this");
 
-    // Revealed for this question; the next one covers the notes again.
-    await win.getByText(/^Right \d$/).click();
-    await expect(win.getByTestId("practice-note")).toBeVisible();
-    await expect(cover(win)).toHaveCount(0);
-    await win.getByRole("button", { name: "Next question" }).click();
-    await expect(cover(win)).toBeVisible();
-    await expect(panel(win)).toBeVisible();
-  } finally {
-    await close();
-  }
-});
+      // Revealed for this question; the next one covers the notes again.
+      await win.getByText(/^Right \d$/).click();
+      await expect(win.getByTestId("practice-note")).toBeVisible();
+      await expect(cover(win)).toHaveCount(0);
+      await win.getByRole("button", { name: "Next question" }).click();
+      await expect(cover(win)).toBeVisible();
+      await expect(panel(win)).toBeVisible();
+    } finally {
+      await close();
+    }
+  },
+);
 
 test("the cover is reached and used from the keyboard, and respects reduced motion", async () => {
   const { app, close } = await launch({ before: (h) => seeded(h) });
@@ -94,26 +105,32 @@ test("the cover is reached and used from the keyboard, and respects reduced moti
   }
 });
 
-test("while the notes are covered the picker lists the notes without their words, and opening it is not reading", async () => {
-  const { app, close } = await launch({ before: (h) => seeded(h) });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    await win.getByRole("button", { name: "Practice" }).first().click();
-    await expect(cover(win)).toBeVisible();
-    await win.getByTestId("note-picker").click();
-    const list = win.getByRole("listbox", { name: "Notes" });
-    await expect(list.getByRole("option").first()).toBeVisible();
-    await expect(list).not.toContainText("My words about the ring.");
-    await win.keyboard.press("Escape");
-    await expect(cover(win)).toBeVisible();
-    await expect(win.getByTestId("practice-tag")).toHaveCount(0);
+test(
+  "while the notes are covered " +
+    "the picker lists the notes " +
+    "without their words, and " +
+    "opening it is not reading",
+  async () => {
+    const { app, close } = await launch({ before: (h) => seeded(h) });
+    try {
+      const win = await app.firstWindow();
+      await open(win);
+      await win.getByRole("button", { name: "Practice" }).first().click();
+      await expect(cover(win)).toBeVisible();
+      await win.getByTestId("note-picker").click();
+      const list = win.getByRole("listbox", { name: "Notes" });
+      await expect(list.getByRole("option").first()).toBeVisible();
+      await expect(list).not.toContainText("My words about the ring.");
+      await win.keyboard.press("Escape");
+      await expect(cover(win)).toBeVisible();
+      await expect(win.getByTestId("practice-tag")).toHaveCount(0);
 
-    // Shown by the learner's choice, the picker gives the words again.
-    await win.getByRole("button", { name: "Show notes" }).click();
-    await win.getByTestId("note-picker").click();
-    await expect(list).toContainText("My words about the ring.");
-  } finally {
-    await close();
-  }
-});
+      // Shown by the learner's choice, the picker gives the words again.
+      await win.getByRole("button", { name: "Show notes" }).click();
+      await win.getByTestId("note-picker").click();
+      await expect(list).toContainText("My words about the ring.");
+    } finally {
+      await close();
+    }
+  },
+);

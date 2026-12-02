@@ -1,4 +1,7 @@
-/** Support for the objections' tests and screens: a Ring idea with more key points, opened with a fake model whose log the test can read. */
+/**
+ * Support for the objections' tests and screens: a Ring idea with more key points, opened with a fake model whose log
+ * the test can read.
+ */
 import { rm } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { fakeSpacesModel } from "./fakes";
@@ -7,7 +10,10 @@ import { DAY, open, ring } from "./ring";
 import { seed, type Seeder } from "./seed";
 import { scratchDir } from "./scratch";
 
-/** The Ring idea with two more key points (four more with `five`) (so its lesson, written afresh, can name P1 to P3) and, if asked, a neighbour. */
+/**
+ * The Ring idea with two more key points (four more with `five`) (so its lesson, written afresh, can name P1 to P3)
+ * and, if asked, a neighbour.
+ */
 export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: boolean; five?: boolean } = {}) {
   await ring(s, options.unread ? {} : { readCardsAt: Date.now() - 2 * DAY });
   const handle = s.record.space((await s.record.spaces())[0]!.id as never);

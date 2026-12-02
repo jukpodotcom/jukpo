@@ -365,7 +365,11 @@ for (const [scheme, theme] of THEMES) {
           const note = await handle.startNote({ idea: idea.id });
           await handle.writeNote(
             { idea: idea.id },
-            "# Ring\n\nKeys sit on a circle. A node owns the arc before it, so a new node only takes keys from its next neighbour.",
+            "# Ring\n\nKeys " +
+              "sit on a circle. " +
+              "A node owns the arc before " +
+              "it, so a new node only takes " +
+              "keys from its next neighbour.",
             note,
           );
         });

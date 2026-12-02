@@ -1,4 +1,7 @@
-/** Support for the rich-text tests and screens: a lesson written by the fake model with a table, maths, code, HTML and a diagram in its first card, opened in both themes. */
+/**
+ * Support for the rich-text tests and screens: a lesson written by the fake model with a table, maths, code, HTML and a
+ * diagram in its first card, opened in both themes.
+ */
 import { rm } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { cardText, lessonReply, sentenceOf } from "../../src/core/teaching/fixtures";
@@ -15,10 +18,18 @@ export const card = (diagram: string) =>
     `### Light and colour\nCard 1 begins. ${sentenceOf(1)} It ends.`,
     "| Light | Absorbed |\n| --- | --- |\n| Red | **yes** |\n| Green | `no` |",
     "The energy of a photon is $E = h\\nu$, and across a membrane:\n\n$$\\Delta G = -nF\\Delta\\psi$$",
-    "Photosynthesis: $\\ce{6CO2 + 6H2O ->[light] C6H12O6 + 6O2}$, with $\\ce{Fe^3+}$ at $\\pu{0.5 mol/L}$:\n\n$$\\ce{CH4 + 2O2 -> CO2 + 2H2O}$$",
+    "Photosynthesis: $\\ce{6CO2 + 6H2O " +
+      "->[light] C6H12O6 + 6O2}$, with " +
+      "$\\ce{Fe^3+}$ at " +
+      "$\\pu{0.5 mol/L}$:\n" +
+      "\n$$\\ce{CH4 + 2O2 -> CO2 + 2H2O}$$",
     "```mermaid\n" + diagram + "\n```",
     '```python\nprint("light")\n```',
-    '<script>window.hacked = 1</script> <img src=x onerror="window.hacked = 2"> [a link](https://example.com) ![remote](https://example.com/x.png)',
+    "<script>window.hacked = 1</script> " +
+      "<img src=x " +
+      'onerror="window.hacked = ' +
+      '2"> [a link](https://example.com) ' +
+      "![remote](https://example.com/x.png)",
   ].join("\n\n");
 
 export const FLOW =
@@ -27,12 +38,21 @@ export const FLOW =
 /** One small, valid diagram of each kind added after the first four. */
 export const NEW_KINDS = {
   xychart:
-    'xychart-beta\n  title "Rate by temperature"\n  x-axis ["10", "20", "30", "40"]\n  y-axis "Rate" 0 --> 10\n  bar [2, 4, 7, 9]\n  line [2, 4, 7, 9]',
+    'xychart-beta\n  title "Rate by ' +
+    'temperature"\n  x-axis ' +
+    '["10", "20", "30", ' +
+    '"40"]\n  y-axis "Rate" 0 --> 10\n  ' +
+    "bar [2, 4, 7, 9]\n  line [2, 4, 7, 9]",
   pie: 'pie title Air\n  "Nitrogen" : 78\n  "Oxygen" : 21\n  "Other" : 1',
   timeline: "timeline TD\n  title Atomic models\n  1803 : Dalton\n  1897 : Thomson\n  1911 : Rutherford\n  1913 : Bohr",
   mindmap: "mindmap\n  root((Cell))\n    Nucleus\n      DNA\n    Mitochondria\n      ATP\n    Membrane",
   quadrant:
-    "quadrantChart\n  title Trade-offs\n  x-axis Low cost --> High cost\n  y-axis Low value --> High value\n  quadrant-1 Do now\n  quadrant-2 Plan\n  quadrant-3 Skip\n  quadrant-4 Avoid\n  A: [0.3, 0.7]\n  B: [0.8, 0.2]",
+    "quadrantChart\n  title Trade-offs\n" +
+    "  x-axis Low cost --> High cost\n  " +
+    "y-axis Low value --> High value\n  " +
+    "quadrant-1 Do now\n  quadrant-2 Plan\n" +
+    "  quadrant-3 Skip\n  quadrant-4 Avoid\n" +
+    "  A: [0.3, 0.7]\n  B: [0.8, 0.2]",
 } as const;
 
 const OPENERS = {

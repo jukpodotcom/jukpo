@@ -1,4 +1,7 @@
-/** A Space's colour is a hue: chosen on the ring in Icon and colour (with the keyboard too), and seen at once in the sidebar's dot, the tile and the graph; a colour an earlier version stored is read as its nearest hue. */
+/**
+ * A Space's colour is a hue: chosen on the ring in Icon and colour (with the keyboard too), and seen at once in the
+ * sidebar's dot, the tile and the graph; a colour an earlier version stored is read as its nearest hue.
+ */
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
@@ -15,7 +18,8 @@ test("a hue is chosen on the ring with the keyboard and seen in the sidebar dot,
     await win.getByRole("button", { name: "Icon and colour" }).first().click();
     const ring = win.getByRole("radiogroup", { name: "Hue" });
     await expect(ring.getByRole("radio")).toHaveCount(36);
-    // The ring is one tab stop (the chosen hue; a Space nobody coloured has one fixed by its id); the arrows move round it and Space chooses.
+    // The ring is one tab stop (the chosen hue; a Space nobody coloured has one fixed by its id); the arrows move round
+    // it and Space chooses.
     const stops = await ring
       .getByRole("radio")
       .evaluateAll((els) =>

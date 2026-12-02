@@ -84,36 +84,49 @@ describe("the same words in two places", () => {
     expect(both.missing).toEqual([]);
   });
 
-  it("one made before places were kept is at the first, as it always was; the same words at its place again are not drawn twice", () => {
-    expect(short(placeQuotes(leaves, [q("old", "the network")]).pieces)[2]).toEqual([[0, 11, "<old>"]]);
-    const first = placeAt(leaves, { leaf: 2, offset: 0 }, "the network")!;
-    expect(
-      placeQuotes(leaves, [q("old", "the network"), { id: "new", quote: "the network", place: first }]).missing,
-    ).toEqual(["new"]);
-  });
+  it(
+    "one made before " +
+      "places were kept " +
+      "is at the first, as it always " +
+      "was; the same words at its " +
+      "place again are not drawn twice",
+    () => {
+      expect(short(placeQuotes(leaves, [q("old", "the network")]).pieces)[2]).toEqual([[0, 11, "<old>"]]);
+      const first = placeAt(leaves, { leaf: 2, offset: 0 }, "the network")!;
+      expect(
+        placeQuotes(leaves, [q("old", "the network"), { id: "new", quote: "the network", place: first }]).missing,
+      ).toEqual(["new"]);
+    },
+  );
 
-  it("the text either side finds the place when the text has changed a little; the count settles what it cannot", () => {
-    const at = placeAt(leaves, second, "the network")!;
-    // A sentence with the words put in before both: the count is now wrong, the text around still right.
-    const edited = [
-      "Over the network.",
-      "\n",
-      "Packets cross the network in hops.",
-      "\n",
-      "Each hop, the network forwards them on.",
-    ];
-    const drawn = short(placeQuotes(edited, [{ id: "b", quote: "the network", place: at }]).pieces);
-    expect(drawn).toEqual([[], [], [], [], [[10, 21, "<b>"]]]);
-    // Nothing around fits any more: the appearance it was counted as.
-    const plain = ["the network the network the network"];
-    expect(
-      short(
-        placeQuotes(plain, [{ id: "b", quote: "the network", place: { n: 1, before: "zzz", after: "zzz" } }]).pieces,
-      ),
-    ).toEqual([[[12, 23, "<b>"]]]);
-    // Fewer appearances than its count: the nearest there is.
-    expect(
-      short(placeQuotes(["only the network here"], [{ id: "b", quote: "the network", place: at }]).pieces),
-    ).toEqual([[[5, 16, "<b>"]]]);
-  });
+  it(
+    "the text either side finds " +
+      "the place when the text " +
+      "has changed a little; the " +
+      "count settles what it cannot",
+    () => {
+      const at = placeAt(leaves, second, "the network")!;
+      // A sentence with the words put in before both: the count is now wrong, the text around still right.
+      const edited = [
+        "Over the network.",
+        "\n",
+        "Packets cross the network in hops.",
+        "\n",
+        "Each hop, the network forwards them on.",
+      ];
+      const drawn = short(placeQuotes(edited, [{ id: "b", quote: "the network", place: at }]).pieces);
+      expect(drawn).toEqual([[], [], [], [], [[10, 21, "<b>"]]]);
+      // Nothing around fits any more: the appearance it was counted as.
+      const plain = ["the network the network the network"];
+      expect(
+        short(
+          placeQuotes(plain, [{ id: "b", quote: "the network", place: { n: 1, before: "zzz", after: "zzz" } }]).pieces,
+        ),
+      ).toEqual([[[12, 23, "<b>"]]]);
+      // Fewer appearances than its count: the nearest there is.
+      expect(
+        short(placeQuotes(["only the network here"], [{ id: "b", quote: "the network", place: at }]).pieces),
+      ).toEqual([[[5, 16, "<b>"]]]);
+    },
+  );
 });

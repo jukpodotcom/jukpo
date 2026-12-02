@@ -33,7 +33,8 @@ test("All notes, every state, both themes", async () => {
     await scaled(app, win);
     await openAllNotes(win);
     await win.getByTestId("notes-page-hint").getByRole("button", { name: "Dismiss" }).click();
-    // Ring is due until its material is read; the Space notebook counts for every idea of its Space, so this comes first.
+    // Ring is due until its material is read; the Space notebook counts for every idea of its Space, so this comes
+    // first.
     for (const [scheme, theme] of THEMES) {
       await win.emulateMedia({ colorScheme: scheme });
       await row(win, "Ring").click();

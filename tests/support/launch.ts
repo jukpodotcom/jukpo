@@ -23,7 +23,10 @@ export interface Launched {
   /** The folder passed as --user-data-dir, which the single-instance lock is per. */
   userData: string;
   close(): Promise<void>;
-  /** Quits the app and starts it again on the same folders: a learner who closed it and came back. `whileClosed` runs between the two (a sync that changed the record, say). The new app is `app`'s successor; use the returned one. */
+  /**
+   * Quits the app and starts it again on the same folders: a learner who closed it and came back. `whileClosed` runs
+   * between the two (a sync that changed the record, say). The new app is `app`'s successor; use the returned one.
+   */
   reopen(whileClosed?: () => Promise<void>): Promise<ElectronApplication>;
 }
 
@@ -32,19 +35,32 @@ export async function launch(
     executablePath?: string;
     env?: Record<string, string>;
     before?: (home: string) => Promise<void>;
-    /** No model is chosen at all (the default is a fake `claude`, chosen for the Standard and Fast tiers, that names a Space for the words it is asked about). */ noModel?: boolean;
-    /** Leave the record's place to the app (JUKPO_HOME unset, the data folder inside the throwaway root), so the learner may choose it. `home` is then the root, and the device folder is `userData`. */ ownPlace?: boolean;
+    /**
+     * No model is chosen at all (the default is a fake `claude`, chosen for the Standard and Fast tiers, that names a
+     * Space for the words it is asked about).
+     */
+    noModel?: boolean;
+    /**
+     * Leave the record's place to the app (JUKPO_HOME unset, the data folder inside the throwaway root), so the learner
+     * may choose it. `home` is then the root, and the device folder is `userData`.
+     */
+    ownPlace?: boolean;
   } = {},
 ): Promise<Launched> {
-  // A run started outside `scripts/on-display.mjs` (the npm scripts use it) would open its windows on the desktop of whoever is at
-  // the machine: Electron picks Wayland from either variable, even with DISPLAY pointing at a virtual X server.
+  // A run started outside `scripts/on-display.mjs` (the npm scripts use it) would open its windows on the desktop of
+  // whoever is at the machine: Electron picks Wayland from either variable, even with DISPLAY pointing at a virtual X
+  // server.
   if (
     process.platform === "linux" &&
     (process.env["WAYLAND_DISPLAY"] || process.env["XDG_SESSION_TYPE"] === "wayland") &&
     process.env["JUKPO_E2E_VISIBLE"] !== "1"
   ) {
     throw new Error(
-      "These tests would open windows on your desktop. Run them through the npm scripts or `node scripts/on-display.mjs npx playwright test …`, or set JUKPO_E2E_VISIBLE=1 to watch them.",
+      "These tests would open " +
+        "windows on your desktop. " +
+        "Run them through the npm scripts or `node " +
+        "scripts/on-display.mjs npx playwright test " +
+        "…`, or set JUKPO_E2E_VISIBLE=1 to watch them.",
     );
   }
   const root = await scratchDir("jukpo-e2e-");
@@ -57,7 +73,8 @@ export async function launch(
     join(home, "record", "jukpo-record.json"),
     `${JSON.stringify({ format: 1, id: "r_000000000001", created: 1 })}\n`,
   );
-  // Unless a test brings its own models, one fake `claude` answers, and names a Space for the words it is asked about: that is how a test makes a Space.
+  // Unless a test brings its own models, one fake `claude` answers, and names a Space for the words it is asked about:
+  // that is how a test makes a Space.
   let models = opts.env;
   if (!models && !opts.executablePath && opts.noModel) {
     // No model, and no real CLI of the developer's either: an empty folder on the PATH, and a HOME of its own.
@@ -74,7 +91,11 @@ export async function launch(
         {
           when: "You start a learner's Space",
           reply: [
-            '{"title":"__GOAL__","contexts":["a lab","a garden","a classroom","a farm","a kitchen","a hospital"],"areas":[{"title":"First area","afterThis":"Say what it is."}]}',
+            '{"title":"__GOAL__","contexts":["a ' +
+              'lab","a garden","a classroom","a farm","a ' +
+              'kitchen","a ' +
+              'hospital"],"areas":[{"title":"First ' +
+              'area","afterThis":"Say what it is."}]}',
           ],
         },
       ],
@@ -88,15 +109,20 @@ export async function launch(
     await mkdir(home, { recursive: true });
     await writeFile(
       join(home, "settings.json"),
-      `${JSON.stringify({ models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } } } })}\n`,
+      `${JSON.stringify({
+        models: {
+          tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } },
+        },
+      })}\n`,
     );
   }
   // A test may put things in the record before the app starts (a record that another device wrote, say).
   await opts.before?.(home);
-  // The packaged app runs with Chromium's sandbox on, as shipped (on a Linux runner that forbids unprivileged user namespaces, the
-  // release workflow relaxes that: see CONTRIBUTING, "Linux sandbox"). Playwright adds --no-sandbox to every Electron launch on Linux
-  // unless `chromiumSandbox` is true, so the packaged app asks for it; the app run from the source folder is not the shipped one
-  // (its Electron binary has no setuid chrome-sandbox) and keeps Playwright's default.
+  // The packaged app runs with Chromium's sandbox on, as shipped (on a Linux runner that forbids unprivileged user
+  // namespaces, the release workflow relaxes that: see CONTRIBUTING, "Linux sandbox"). Playwright adds --no-sandbox to
+  // every Electron launch on Linux unless `chromiumSandbox` is true, so the packaged app asks for it; the app run from
+  // the source folder is not the shipped one (its Electron binary has no setuid chrome-sandbox) and keeps Playwright's
+  // default.
   const userDataPath = join(root, "user-data");
   const userData = `--user-data-dir=${userDataPath}`;
   const start = () =>
@@ -111,11 +137,12 @@ export async function launch(
         ...(opts.ownPlace ? { XDG_DATA_HOME: join(root, "data") } : {}),
       },
     });
-  // Playwright's `trace` and `screenshot` options only reach its own `page` fixture, never an app started by `_electron.launch`, so
-  // the trace is kept here. A test body's error is not recorded until its `finally` has run, so a failure cannot be seen from `close`,
-  // and tracing every run to keep the failing ones made the whole suite about a third slower. So a first run records nothing; a retry
-  // (CI retries a failed test once: playwright.config.ts) or a run with JUKPO_TRACE=1 writes its trace and a screenshot of each window
-  // into the test's output folder, and `preserveOutput: "failures-only"` deletes the folders of the tests that passed.
+  // Playwright's `trace` and `screenshot` options only reach its own `page` fixture, never an app started by
+  // `_electron.launch`, so the trace is kept here. A test body's error is not recorded until its `finally` has run, so
+  // a failure cannot be seen from `close`, and tracing every run to keep the failing ones made the whole suite about a
+  // third slower. So a first run records nothing; a retry (CI retries a failed test once: playwright.config.ts) or a
+  // run with JUKPO_TRACE=1 writes its trace and a screenshot of each window into the test's output folder, and
+  // `preserveOutput: "failures-only"` deletes the folders of the tests that passed.
   const tracing = test.info().retry > 0 || process.env["JUKPO_TRACE"] === "1";
   const traced = async (a: ElectronApplication) => {
     if (tracing) await a.context().tracing.start({ screenshots: true, snapshots: true });

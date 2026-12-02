@@ -1,16 +1,18 @@
 /**
- * Proves each closed set of words the app decides once is spelled out only by the module that owns it: the Unsorted area's
- * id, the Space notebook's key and title, the lesson opener kinds, the idea kinds, the question types, the marks, the tap
- * shapes and those that pair options, what an answer counts as, where it was given and why it is practice, the device drafts
- * folder and the event envelope's version. Anywhere else in src a copy is a second
- * place one change would have to edit, so it imports the owner's constant instead. Test files may spell a value out to pin it,
- * and are not read.
+ * Proves each closed set of words the app decides once is spelled out only by the module that owns it: the Unsorted
+ * area's id, the Space notebook's key and title, the lesson opener kinds, the idea kinds, the question types, the
+ * marks, the tap shapes and those that pair options, what an answer counts as, where it was given and why it is
+ * practice, the device drafts folder and the event envelope's version. Anywhere else in src a copy is a second place
+ * one change would have to edit, so it imports the owner's constant instead. Test files may spell a value out to pin
+ * it, and are not read.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** Every source file under `dir`, test files and the test scaffolding in core/testing (which pins values too) left out. */
+/**
+ * Every source file under `dir`, test files and the test scaffolding in core/testing (which pins values too) left out.
+ */
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
@@ -56,7 +58,8 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
       new RegExp(`!==\\s*${OPENER}\\s*&&[^\\n]*!==\\s*${OPENER}`),
     ],
   },
-  // A list or union of them, prose that names all four as words (`"fact", "concept", "procedure" or "viewpoint"`, each with or without a gloss), or a template of them.
+  // A list or union of them, prose that names all four as words (`"fact", "concept", "procedure" or "viewpoint"`, each
+  // with or without a gloss), or a template of them.
   {
     what: "the idea kinds",
     owner: "src/core/types.ts",

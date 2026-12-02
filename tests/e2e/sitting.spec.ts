@@ -1,7 +1,8 @@
 /**
- * Start and the sitting, on a Space whose lessons and banks are in the record and whose evidence is back-dated: what only a window
- * shows (a take typed at one opener is not in the next one's box; the keyboard-only path). What a visit plans and asks is the
- * core's (src/core/learning/sitting.test.ts, src/core/study/sittings.test.ts); a sitting's window smoke is plan-rail.spec.ts's.
+ * Start and the sitting, on a Space whose lessons and banks are in the record and whose evidence is back-dated: what
+ * only a window shows (a take typed at one opener is not in the next one's box; the keyboard-only path). What a visit
+ * plans and asks is the core's (src/core/learning/sitting.test.ts, src/core/study/sittings.test.ts); a sitting's window
+ * smoke is plan-rail.spec.ts's.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
@@ -16,7 +17,10 @@ async function openSpace(win: Page) {
   await win.locator("[data-area]").first().waitFor();
 }
 
-/** The lesson of a new idea read through from its opener: each card's tap answered, Explain it marked (this model cannot grade it), and its end. */
+/**
+ * The lesson of a new idea read through from its opener: each card's tap answered, Explain it marked (this model cannot
+ * grade it), and its end.
+ */
 async function readLesson(win: Page) {
   for (const n of [1, 2]) {
     await win.getByText(`Right ${n}`, { exact: true }).click();
@@ -76,9 +80,11 @@ test("Start is on the Space's page, not on Home, and the path is keyboard-only",
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("sitting-question")).toBeVisible();
     await expect(win.getByText(/min left/)).toHaveCount(0);
-    // Whatever is asked (a miss is taught and asked again), each question is answered, and sent on, with the keyboard alone.
+    // Whatever is asked (a miss is taught and asked again), each question is answered, and sent on, with the keyboard
+    // alone.
     for (let n = 0; n < 6 && (await win.getByTestId("sitting-everything").count()) === 0; n++) {
-      // The first question is reached by Tab from Start's press; a later one starts from the page's top, so the focus is put on its first option.
+      // The first question is reached by Tab from Start's press; a later one starts from the page's top, so the focus
+      // is put on its first option.
       if (n === 0)
         for (
           let i = 0;
@@ -92,7 +98,8 @@ test("Start is on the Space's page, not on Home, and the path is keyboard-only",
       // Answered: the focus is on Next.
       await expect.poll(focused).toContain("Next");
       await win.keyboard.press("Enter");
-      // The answered question is gone: the next one (its Next not live yet), a miss taught again, or a full visit has replaced it.
+      // The answered question is gone: the next one (its Next not live yet), a miss taught again, or a full visit has
+      // replaced it.
       await expect(
         win.getByTestId("sitting-question").getByRole("button", { name: "Next", disabled: false }),
       ).toHaveCount(0);
@@ -110,7 +117,8 @@ test("Start is on the Space's page, not on Home, and the path is keyboard-only",
       }
       await expect(win.getByTestId("sitting-question").or(win.getByTestId("sitting-everything"))).toBeVisible();
     }
-    // A full visit: the focus is on its first button (Keep going when something is offered, else Finish), and Finish is at most a Tab away.
+    // A full visit: the focus is on its first button (Keep going when something is offered, else Finish), and Finish is
+    // at most a Tab away.
     await expect(win.getByTestId("sitting-everything")).toBeVisible();
     await expect.poll(focused).toMatch(/Keep going|Finish/);
     if ((await focused()).includes("Keep going")) await win.keyboard.press("Tab");

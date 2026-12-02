@@ -57,7 +57,8 @@ describe("the Space hues", () => {
   it("are 36, one every 10 degrees", () => {
     expect(HUES).toHaveLength(36);
   });
-  // A hue is also text: the letter on its own tile (an 8% tint of itself on the card) and the "Activity · this space" label on the page.
+  // A hue is also text: the letter on its own tile (an 8% tint of itself on the card) and the "Activity · this space"
+  // label on the page.
   for (const t of THEMES) {
     it(`reads as text (4.5:1) on its own 8% tint over the card and on the page in ${t.name}`, () => {
       const l = Number(variable(t.selector, "--hue-l"));

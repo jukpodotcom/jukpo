@@ -1,7 +1,7 @@
 /**
- * A page of the screens' own: the tutor's settled thinking ("Thought for 12 s") as it sits in the reply, drawn by the real
- * ThinkingNotes with the window's theme, on a stand-in workspace that holds only whether the panel is open. The real
- * window shows it only once the tutor's reply passes `settled`; until then this is where it is seen.
+ * A page of the screens' own: the tutor's settled thinking ("Thought for 12 s") as it sits in the reply, drawn by the
+ * real ThinkingNotes with the window's theme, on a stand-in workspace that holds only whether the panel is open. The
+ * real window shows it only once the tutor's reply passes `settled`; until then this is where it is seen.
  * `?open` opens the panel; `data-theme` follows the colour scheme the window is told.
  */
 import { StrictMode } from "react";
@@ -13,9 +13,20 @@ import { Prose } from "../../../src/ui/content/prose/Prose";
 import "./fixture.css";
 
 const THOUGHTS =
-  "They ask why only the neighbour loses keys. The ring orders the nodes by hash; a new node takes the arc just before it, so the keys on that arc move from the next node and no other. I will say it with the clock-face picture they already have, then the one-line rule.";
+  "They ask why only the neighbour loses keys. " +
+  "The ring orders the nodes by hash; a new node " +
+  "takes the arc just before it, so the keys " +
+  "on that arc move from the next node and no " +
+  "other. I will say it with the clock-face picture " +
+  "they already have, then the one-line rule.";
 const REPLY =
-  "Picture the ring as a clock face. Each node sits at one hour, and each key belongs to the first node clockwise from it.\n\nA new node lands between two others and takes only the keys on the arc just before it, which were the next node's. Every other key still finds the same node, so nothing else moves.";
+  "Picture the ring as a clock face. Each " +
+  "node sits at one hour, and each key " +
+  "belongs to the first node clockwise from " +
+  "it.\n\nA new node lands between two " +
+  "others and takes only the keys on the arc just before it, which were the " +
+  "next node's. Every other key still finds " +
+  "the same node, so nothing else moves.";
 
 document.documentElement.dataset["theme"] = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 

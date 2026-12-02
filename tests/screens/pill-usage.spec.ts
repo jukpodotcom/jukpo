@@ -1,8 +1,8 @@
 /**
- * The activity pill and plan usage, both themes, into test-results/screens/13x-<name>-<graphite|paper>.png: the
- * pill while a lesson is written (on the idea's page, and away from it with its clock), its list opened upwards,
- * "✓ Lesson ready", a failure with its reason and Try again, the list with the calls waiting unfolded, a lesson
- * part-written with its ring and "card 2 of about 3", and its Prepare ahead switch, and the Usage popover from the sidebar's foot. Three
+ * The activity pill and plan usage, both themes, into test-results/screens/13x-<name>-<graphite|paper>.png: the pill
+ * while a lesson is written (on the idea's page, and away from it with its clock), its list opened upwards, "✓ Lesson
+ * ready", a failure with its reason and Try again, the list with the calls waiting unfolded, a lesson part-written with
+ * its ring and "card 2 of about 3", and its Prepare ahead switch, and the Usage popover from the sidebar's foot. Three
  * providers in use: Claude (a session at 100%, a week, a model's week, extra usage off), Codex (a session and a week,
  * its credits) and Antigravity, which reports nothing.
  */
@@ -46,9 +46,9 @@ const partWritten = (): string[] => {
 };
 
 /**
- * The window with the fake model (thinking `think` ms before it writes; a lesson that fails, if `fail`; every lesson stopped
- * part-way through its third card, if `partWritten`), in `scheme`; `seeded` in place of the one bare Space, and `rules` in the
- * device folder, if given.
+ * The window with the fake model (thinking `think` ms before it writes; a lesson that fails, if `fail`; every lesson
+ * stopped part-way through its third card, if `partWritten`), in `scheme`; `seeded` in place of the one bare Space, and
+ * `rules` in the device folder, if given.
  */
 async function withModel(
   scheme: "dark" | "light",
@@ -116,7 +116,11 @@ for (const [scheme, theme] of THEMES) {
       // A still frame of the burst: the leaves held part-way down at their faintest.
       await win.addStyleTag({
         content:
-          ".pill-leaf { animation: none !important; opacity: 0.3 !important; transform: translate(0, 12px) rotate(30deg) !important; }",
+          ".pill-leaf { animation: none " +
+          "!important; opacity: " +
+          "0.3 !important; " +
+          "transform: translate(0, 12px) " +
+          "rotate(30deg) !important; }",
       });
       await rest(win);
       await snap(win, "138-pill-leaves-falling", theme);
@@ -151,45 +155,54 @@ for (const [scheme, theme] of THEMES) {
     });
   });
 
-  test(`the pill's list with the calls waiting unfolded (prepared ahead, the Space on screen's) and the Prepare ahead switch, in ${theme}`, async () => {
-    const days = Date.now() - 10 * 86_400_000;
-    const seeded: Parameters<typeof seed>[1] = async (s) => {
-      await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, days);
-      await s.space("Optics", { Light: ["Refraction", "Reflection", "Lenses"] }, days);
-    };
-    await withModel(
-      scheme,
-      { think: 60_000, partWritten: true, seeded, rules: { callsAtOnce: 2, background: true } },
-      async (win) => {
-        const pill = win.getByTestId("activity-pill");
-        await win.locator('aside [data-space="Hashing"]').click();
-        await expect(pill).toBeVisible({ timeout: 20_000 });
-        await win.locator('aside [data-space="Optics"]').click();
-        await pill.click();
-        const list = win.getByTestId("activity-list");
-        await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
-        // Hashing's lesson runs, prepared ahead, in its one slot; Optics's work, the Space on screen's, waits.
-        const refraction = list.getByTestId("activity-queued").filter({ hasText: "Writing the lesson for Refraction" });
-        await expect(refraction).toContainText("prepared ahead", { timeout: 20_000 });
-        const arcs = list.getByTestId("activity-call").filter({ hasText: "Arcs" });
-        await expect(arcs).toContainText("prepared ahead");
-        // Two cards of Arcs's lesson are whole: the ring is two thirds round, and the row says so in words.
-        await expect(arcs).toContainText("card 2 of about 3", { timeout: 20_000 });
-        await expect(arcs.getByTestId("activity-ring")).toHaveAttribute("data-done", "2");
-        // The arc's ease to where it is, over.
-        await win.evaluate(() =>
-          Promise.all(
-            document
-              .getAnimations()
-              .filter((a) => a instanceof CSSTransition)
-              .map((a) => a.finished),
-          ),
-        );
-        await win.mouse.move(1400, 300);
-        await snap(win, "136-pill-list-waiting-unfolded", theme);
-      },
-    );
-  });
+  test(
+    `the pill's list with the calls ` +
+      `waiting unfolded ` +
+      `(prepared ahead, ` +
+      `the Space on screen's) and the ` +
+      `Prepare ahead switch, in ${theme}`,
+    async () => {
+      const days = Date.now() - 10 * 86_400_000;
+      const seeded: Parameters<typeof seed>[1] = async (s) => {
+        await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, days);
+        await s.space("Optics", { Light: ["Refraction", "Reflection", "Lenses"] }, days);
+      };
+      await withModel(
+        scheme,
+        { think: 60_000, partWritten: true, seeded, rules: { callsAtOnce: 2, background: true } },
+        async (win) => {
+          const pill = win.getByTestId("activity-pill");
+          await win.locator('aside [data-space="Hashing"]').click();
+          await expect(pill).toBeVisible({ timeout: 20_000 });
+          await win.locator('aside [data-space="Optics"]').click();
+          await pill.click();
+          const list = win.getByTestId("activity-list");
+          await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
+          // Hashing's lesson runs, prepared ahead, in its one slot; Optics's work, the Space on screen's, waits.
+          const refraction = list
+            .getByTestId("activity-queued")
+            .filter({ hasText: "Writing the lesson for Refraction" });
+          await expect(refraction).toContainText("prepared ahead", { timeout: 20_000 });
+          const arcs = list.getByTestId("activity-call").filter({ hasText: "Arcs" });
+          await expect(arcs).toContainText("prepared ahead");
+          // Two cards of Arcs's lesson are whole: the ring is two thirds round, and the row says so in words.
+          await expect(arcs).toContainText("card 2 of about 3", { timeout: 20_000 });
+          await expect(arcs.getByTestId("activity-ring")).toHaveAttribute("data-done", "2");
+          // The arc's ease to where it is, over.
+          await win.evaluate(() =>
+            Promise.all(
+              document
+                .getAnimations()
+                .filter((a) => a instanceof CSSTransition)
+                .map((a) => a.finished),
+            ),
+          );
+          await win.mouse.move(1400, 300);
+          await snap(win, "136-pill-list-waiting-unfolded", theme);
+        },
+      );
+    },
+  );
 
   test(`“Lesson ready”, then a failed call with its reason and Try again, in ${theme}`, async () => {
     await withModel(scheme, { think: 0 }, async (win) => {

@@ -12,7 +12,10 @@
  */
 export const settle = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-/** Settles until `ok()` holds; fails the test (rather than hanging) if it never does. Takes no wall-clock time: each round is one `settle`. */
+/**
+ * Settles until `ok()` holds; fails the test (rather than hanging) if it never does. Takes no wall-clock time: each
+ * round is one `settle`.
+ */
 export async function until(ok: () => boolean, rounds = 1_000): Promise<void> {
   for (let i = 0; i < rounds && !ok(); i++) await settle();
   if (!ok()) throw new Error("until: the condition never became true");

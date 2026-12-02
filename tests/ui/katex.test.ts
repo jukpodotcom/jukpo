@@ -40,8 +40,15 @@ describe("chemistry in maths (mhchem)", () => {
       expect(html, tex).not.toMatch(/<a |href=|<img|<script|onerror|href=|class="x"|id="x"|style="color:red"/);
     }
   });
-  it("keeps the limits: an expansion bomb is refused, and a long formula is for the caller to show as source", async () => {
-    expect(await draw("\\def\\a{\\a\\a}\\ce{\\a}")).toContain("katex-error");
-    expect(MAX_TEX).toBe(2000);
-  });
+  it(
+    "keeps the limits: an " +
+      "expansion bomb " +
+      "is refused, and " +
+      "a long formula is for the " +
+      "caller to show as source",
+    async () => {
+      expect(await draw("\\def\\a{\\a\\a}\\ce{\\a}")).toContain("katex-error");
+      expect(MAX_TEX).toBe(2000);
+    },
+  );
 });

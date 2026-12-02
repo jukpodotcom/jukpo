@@ -1,4 +1,7 @@
-/** The idea page, on a Space whose lesson and bank are already in the record (the fake model is not asked to write them). */
+/**
+ * The idea page, on a Space whose lesson and bank are already in the record (the fake model is not asked to write
+ * them).
+ */
 import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { fakeSpacesModel } from "../support/fakes";
@@ -9,78 +12,91 @@ import { scratchDir } from "../support/scratch";
 
 const ASKED = "Only one part misbehaved.";
 
-test("a New idea: a guess at its opening problem, the cards with their taps, Explain it with the guess pinned above, and it is Learning", async () => {
-  // Steps the lesson ran together in its opener, and bullets on its first card, as stored.
-  const text = {
-    opener:
-      "To describe the load, follow these steps: 1. Trace the primary traffic: users hit the API. 2. Count incoming volume: 500 a second. 3. Size the payloads: about 2.5 KB. 4. Multiply them. 5. State it.",
-    card: "Card one keeps these: - speed - cost - safety",
-  };
-  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { text })) });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    await win.getByRole("button", { name: "Start the lesson" }).click();
-    await expect(win.getByTestId("idea-where")).toHaveText("Lesson · before you read");
-    // Steps a lesson ran together are drawn as a numbered list, bullets as a bulleted one.
-    const steps = win.getByTestId("opener").getByRole("list");
-    await expect(steps.getByRole("listitem")).toHaveCount(5);
-    await expect(steps.getByRole("listitem").nth(1)).toHaveText("Count incoming volume: 500 a second.");
-    await expect(win.getByTestId("opener")).toContainText("To describe the load, follow these steps:");
-    const send = win.getByRole("button", { name: "Read the lesson" });
-    await expect(send).toBeDisabled();
-    await win.getByRole("textbox", { name: "What do you think?" }).fill(ASKED);
-    await send.click();
-    // No acknowledgement screen: card one, the guess one quiet line above it, and the head one line too.
-    await expect(win.getByTestId("lesson-card")).toContainText("Card one");
-    await expect(win.getByTestId("lesson-card").getByRole("listitem")).toHaveText(["speed", "cost", "safety"]);
-    await expect(win.getByTestId("guess-pin")).toContainText("Your first guess");
-    await expect(win.getByTestId("guess-pin")).toContainText(ASKED);
-    await expect(win.getByTestId("idea-where")).toHaveText("Lesson · 1 of 3");
-    await win.getByText("Right 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Next card" }).click();
-    await expect(win.getByTestId("lesson-card")).toContainText("Card two");
-    await win.getByText("Right 2", { exact: true }).click();
-    await win.getByRole("button", { name: "Next card" }).click();
-    await expect(win.getByTestId("lesson-card")).toContainText("Card three");
-    await win.getByRole("button", { name: "Explain it", exact: true }).click();
-    // While answering, the guess is still pinned above Explain it.
-    await expect(win.getByTestId("explain")).toBeVisible();
-    await expect(win.getByTestId("idea-where")).toHaveText("Lesson · wrap-up");
-    await expect(win.getByTestId("guess-pin")).toContainText(ASKED);
-    expect(
-      await win.evaluate(
-        () =>
-          document
-            .querySelector('[data-testid="guess-pin"]')!
-            .compareDocumentPosition(document.querySelector('[data-testid="explain"]')!) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBeTruthy();
-    await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
-    await win.keyboard.press("ControlOrMeta+Enter");
-    // Answered at once, with its question still above the learner's answer and a good one; this model cannot grade it, so the learner marks it.
-    await expect(win.getByTestId("answered-question")).toContainText("Explain the ring.");
-    await expect(win.getByTestId("answer-compare").or(win.getByTestId("self-mark")).first()).toBeVisible();
-    // Once feedback takes over, the old guess is available but folded away.
-    await expect(win.getByTestId("guess-pin")).toContainText("before the lesson");
-    await expect(win.getByTestId("guess-pin")).not.toHaveAttribute("open", "");
-    await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Save my marks" }).click();
-    // Every point covered: no question follows, and the lesson ends with one clear way forward.
-    await win.getByRole("button", { name: "Next", exact: true }).click();
-    const end = win.getByTestId("lesson-end");
-    await expect(end).toContainText("Lesson complete");
-    await expect(end.getByTestId("lesson-end-level")).toHaveText("RingLearning");
-    await expect(end).toContainText("Practice now if you want. Coming back later is a stronger memory check.");
-    await expect(end).not.toContainText("Lesson · done");
-    // Practice is the secondary action and lands on a question.
-    await end.getByRole("button", { name: "Practice this idea" }).click();
-    await expect(win.getByTestId("ask")).toBeVisible();
-  } finally {
-    await close();
-  }
-});
+test(
+  "a New idea: a guess " +
+    "at its opening " +
+    "problem, the cards with their " +
+    "taps, Explain it with the guess " +
+    "pinned above, and it is Learning",
+  async () => {
+    // Steps the lesson ran together in its opener, and bullets on its first card, as stored.
+    const text = {
+      opener:
+        "To describe the load, follow " +
+        "these steps: 1. Trace the primary " +
+        "traffic: users hit the API. 2. " +
+        "Count incoming volume: 500 a second. " +
+        "3. Size the payloads: about 2.5 " +
+        "KB. 4. Multiply them. 5. State it.",
+      card: "Card one keeps these: - speed - cost - safety",
+    };
+    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { text })) });
+    try {
+      const win = await app.firstWindow();
+      await open(win);
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await expect(win.getByTestId("idea-where")).toHaveText("Lesson · before you read");
+      // Steps a lesson ran together are drawn as a numbered list, bullets as a bulleted one.
+      const steps = win.getByTestId("opener").getByRole("list");
+      await expect(steps.getByRole("listitem")).toHaveCount(5);
+      await expect(steps.getByRole("listitem").nth(1)).toHaveText("Count incoming volume: 500 a second.");
+      await expect(win.getByTestId("opener")).toContainText("To describe the load, follow these steps:");
+      const send = win.getByRole("button", { name: "Read the lesson" });
+      await expect(send).toBeDisabled();
+      await win.getByRole("textbox", { name: "What do you think?" }).fill(ASKED);
+      await send.click();
+      // No acknowledgement screen: card one, the guess one quiet line above it, and the head one line too.
+      await expect(win.getByTestId("lesson-card")).toContainText("Card one");
+      await expect(win.getByTestId("lesson-card").getByRole("listitem")).toHaveText(["speed", "cost", "safety"]);
+      await expect(win.getByTestId("guess-pin")).toContainText("Your first guess");
+      await expect(win.getByTestId("guess-pin")).toContainText(ASKED);
+      await expect(win.getByTestId("idea-where")).toHaveText("Lesson · 1 of 3");
+      await win.getByText("Right 1", { exact: true }).click();
+      await win.getByRole("button", { name: "Next card" }).click();
+      await expect(win.getByTestId("lesson-card")).toContainText("Card two");
+      await win.getByText("Right 2", { exact: true }).click();
+      await win.getByRole("button", { name: "Next card" }).click();
+      await expect(win.getByTestId("lesson-card")).toContainText("Card three");
+      await win.getByRole("button", { name: "Explain it", exact: true }).click();
+      // While answering, the guess is still pinned above Explain it.
+      await expect(win.getByTestId("explain")).toBeVisible();
+      await expect(win.getByTestId("idea-where")).toHaveText("Lesson · wrap-up");
+      await expect(win.getByTestId("guess-pin")).toContainText(ASKED);
+      expect(
+        await win.evaluate(
+          () =>
+            document
+              .querySelector('[data-testid="guess-pin"]')!
+              .compareDocumentPosition(document.querySelector('[data-testid="explain"]')!) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ).toBeTruthy();
+      await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
+      await win.keyboard.press("ControlOrMeta+Enter");
+      // Answered at once, with its question still above the learner's answer and a good one; this model cannot grade
+      // it, so the learner marks it.
+      await expect(win.getByTestId("answered-question")).toContainText("Explain the ring.");
+      await expect(win.getByTestId("answer-compare").or(win.getByTestId("self-mark")).first()).toBeVisible();
+      // Once feedback takes over, the old guess is available but folded away.
+      await expect(win.getByTestId("guess-pin")).toContainText("before the lesson");
+      await expect(win.getByTestId("guess-pin")).not.toHaveAttribute("open", "");
+      await win.getByRole("checkbox", { name: "only nearby keys" }).check();
+      await win.getByRole("button", { name: "Save my marks" }).click();
+      // Every point covered: no question follows, and the lesson ends with one clear way forward.
+      await win.getByRole("button", { name: "Next", exact: true }).click();
+      const end = win.getByTestId("lesson-end");
+      await expect(end).toContainText("Lesson complete");
+      await expect(end.getByTestId("lesson-end-level")).toHaveText("RingLearning");
+      await expect(end).toContainText("Practice now if you want. Coming back later is a stronger memory check.");
+      await expect(end).not.toContainText("Lesson · done");
+      // Practice is the secondary action and lands on a question.
+      await end.getByRole("button", { name: "Practice this idea" }).click();
+      await expect(win.getByTestId("ask")).toBeVisible();
+    } finally {
+      await close();
+    }
+  },
+);
 
 test("the lesson's path is keyboard-only, and the focus follows each step", async () => {
   const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });
@@ -134,7 +150,8 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.getByRole("textbox", { name: "Your answer" }).focus();
     await win.keyboard.type("Only the keys next to the new node move.");
     await win.keyboard.press("ControlOrMeta+Enter");
-    // Sending writes the answer first: the ticks appear a moment later, and the focus is on the first of them when they do.
+    // Sending writes the answer first: the ticks appear a moment later, and the focus is on the first of them when they
+    // do.
     await expect(win.getByTestId("self-mark")).toBeVisible();
     await expect.poll(async () => win.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("checkbox");
     await tabTo((a) => a.type === "checkbox");
@@ -163,38 +180,44 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
   }
 });
 
-test("a lesson whose model thinks first says so in words, with one clock for the wait, then shows the opening as it comes", async () => {
-  const scratch = await scratchDir("jukpo-e2e-idea-");
-  const model = await fakeSpacesModel(scratch, 0, 5000);
-  const { app, close } = await launch({
-    env: model.env,
-    before: async (h) => (await model.choose(h), await seed(h, bare)),
-  });
-  try {
-    const win = await app.firstWindow();
-    await open(win, "Vnodes");
-    await win.getByRole("button", { name: "Start the lesson" }).click();
-    const writing = win.getByTestId("lesson-writing");
-    await expect(writing).toContainText("thinking…");
-    // One clock, counted from when the learner began waiting: never the model's own seconds beside it.
-    await expect(writing).toContainText(/\d+ s/, { timeout: 6000 });
-    const durations = async () => (await win.locator("body").innerText()).match(/\d+ s\b/g) ?? [];
-    // Read every 100 ms, so the clock's fourth second is seen well before the model's 5 s of thinking are over.
-    await expect
-      .poll(async () => Number(/(\d+) s/.exec((await writing.textContent()) ?? "")?.[1] ?? 0), { intervals: [100] })
-      .toBeGreaterThanOrEqual(4);
-    expect(await durations()).toHaveLength(1);
-    // The thought itself is not shown unless asked for (its closed panel is there, hidden, so it can ease open).
-    await expect(writing.getByText("private thought", { exact: false })).toBeHidden();
-    await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
-    // Reading on, the line above says what the writing is doing in words, with no clock: the learner is not waiting.
-    await expect(win.getByTestId("writing-status")).toBeVisible();
-    expect(await durations()).toHaveLength(0);
-  } finally {
-    await close();
-    await rm(scratch, { recursive: true, force: true });
-  }
-});
+test(
+  "a lesson whose model thinks " +
+    "first says so in words, with " +
+    "one clock for the wait, then " +
+    "shows the opening as it comes",
+  async () => {
+    const scratch = await scratchDir("jukpo-e2e-idea-");
+    const model = await fakeSpacesModel(scratch, 0, 5000);
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (await model.choose(h), await seed(h, bare)),
+    });
+    try {
+      const win = await app.firstWindow();
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      const writing = win.getByTestId("lesson-writing");
+      await expect(writing).toContainText("thinking…");
+      // One clock, counted from when the learner began waiting: never the model's own seconds beside it.
+      await expect(writing).toContainText(/\d+ s/, { timeout: 6000 });
+      const durations = async () => (await win.locator("body").innerText()).match(/\d+ s\b/g) ?? [];
+      // Read every 100 ms, so the clock's fourth second is seen well before the model's 5 s of thinking are over.
+      await expect
+        .poll(async () => Number(/(\d+) s/.exec((await writing.textContent()) ?? "")?.[1] ?? 0), { intervals: [100] })
+        .toBeGreaterThanOrEqual(4);
+      expect(await durations()).toHaveLength(1);
+      // The thought itself is not shown unless asked for (its closed panel is there, hidden, so it can ease open).
+      await expect(writing.getByText("private thought", { exact: false })).toBeHidden();
+      await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
+      // Reading on, the line above says what the writing is doing in words, with no clock: the learner is not waiting.
+      await expect(win.getByTestId("writing-status")).toBeVisible();
+      expect(await durations()).toHaveLength(0);
+    } finally {
+      await close();
+      await rm(scratch, { recursive: true, force: true });
+    }
+  },
+);
 
 test("a step's header has an (i) that opens with the keyboard, says why, and closes with Escape", async () => {
   const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });
@@ -220,41 +243,49 @@ test("a step's header has an (i) that opens with the keyboard, says why, and clo
   }
 });
 
-test("the head offers one primary, at most one more beside it, and the rest in its More menu; the tutor is folded", async () => {
-  const { app, close } = await launch({
-    before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })),
-  });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    const head = win.getByTestId("idea-head").locator("..");
-    await expect(win.getByRole("button", { name: "Practice", exact: true })).toBeFocused();
-    await expect(win.getByRole("button", { name: "Read the lesson" })).toBeVisible();
-    for (const gone of ["I already know this", "Too big", "Too small", "Back to Space"])
-      await expect(head.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
-    await expect(head.getByRole("button", { name: /^Next: / })).toHaveCount(0);
-    await win.getByRole("button", { name: "More for this idea" }).click();
-    for (const item of ["I already know this", "Too big…", "Too small…", "Report an error in this lesson…"])
-      await expect(win.getByRole("menuitem", { name: item })).toBeVisible();
-    await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
-    await expect(win.getByTestId("objection-form")).toBeVisible();
-    await win.keyboard.press("Escape");
-    await expect(win.getByRole("button", { name: "More for this idea" })).toBeFocused();
-    // Sent from the head, the form goes, the page says what happens, and the way on is back and focused.
-    await win.getByRole("button", { name: "More for this idea" }).click();
-    await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
-    await win.getByTestId("objection-note").fill("Card two is wrong.");
-    await win.getByTestId("objection-send").click();
-    await expect(win.getByTestId("objection-form")).toHaveCount(0);
-    await expect(win.getByTestId("idea-notice")).toContainText("written again");
-    await expect(win.getByRole("button", { name: /^(Practice|Start the lesson|Continue the lesson)$/ })).toBeFocused();
-    // The tutor: one quiet way in, opened with the keyboard, the ask box focused.
-    await expect(win.getByRole("button", { name: "Explain it simpler" })).toHaveCount(0);
-    await win.getByRole("button", { name: "Ask about this idea" }).focus();
-    await win.keyboard.press("Enter");
-    await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
-    await expect(win.getByRole("button", { name: "Explain it simpler" })).toBeVisible();
-  } finally {
-    await close();
-  }
-});
+test(
+  "the head offers one primary, " +
+    "at most one more beside " +
+    "it, and the rest in its More " +
+    "menu; the tutor is folded",
+  async () => {
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })),
+    });
+    try {
+      const win = await app.firstWindow();
+      await open(win);
+      const head = win.getByTestId("idea-head").locator("..");
+      await expect(win.getByRole("button", { name: "Practice", exact: true })).toBeFocused();
+      await expect(win.getByRole("button", { name: "Read the lesson" })).toBeVisible();
+      for (const gone of ["I already know this", "Too big", "Too small", "Back to Space"])
+        await expect(head.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
+      await expect(head.getByRole("button", { name: /^Next: / })).toHaveCount(0);
+      await win.getByRole("button", { name: "More for this idea" }).click();
+      for (const item of ["I already know this", "Too big…", "Too small…", "Report an error in this lesson…"])
+        await expect(win.getByRole("menuitem", { name: item })).toBeVisible();
+      await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
+      await expect(win.getByTestId("objection-form")).toBeVisible();
+      await win.keyboard.press("Escape");
+      await expect(win.getByRole("button", { name: "More for this idea" })).toBeFocused();
+      // Sent from the head, the form goes, the page says what happens, and the way on is back and focused.
+      await win.getByRole("button", { name: "More for this idea" }).click();
+      await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
+      await win.getByTestId("objection-note").fill("Card two is wrong.");
+      await win.getByTestId("objection-send").click();
+      await expect(win.getByTestId("objection-form")).toHaveCount(0);
+      await expect(win.getByTestId("idea-notice")).toContainText("written again");
+      await expect(
+        win.getByRole("button", { name: /^(Practice|Start the lesson|Continue the lesson)$/ }),
+      ).toBeFocused();
+      // The tutor: one quiet way in, opened with the keyboard, the ask box focused.
+      await expect(win.getByRole("button", { name: "Explain it simpler" })).toHaveCount(0);
+      await win.getByRole("button", { name: "Ask about this idea" }).focus();
+      await win.keyboard.press("Enter");
+      await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
+      await expect(win.getByRole("button", { name: "Explain it simpler" })).toBeVisible();
+    } finally {
+      await close();
+    }
+  },
+);

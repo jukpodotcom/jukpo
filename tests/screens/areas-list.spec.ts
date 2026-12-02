@@ -1,9 +1,9 @@
 /**
  * A big Space's areas list, both themes, into test-results/screens/areas-<nn>-<name>-<graphite|paper>.png: eleven areas
- * (eight opened, forty-four ideas, three not opened), each with what it covers and each idea with its line, some ideas held,
- * some being learned, two with a note. The page as it opens (the Next idea's area unfolded), every opened area unfolded,
- * an area being drafted beside the others, the keyboard's focus on an idea row, and the narrow window. Against the fake
- * model and a seeded record; like the other screens it asserts only that each state was reached.
+ * (eight opened, forty-four ideas, three not opened), each with what it covers and each idea with its line, some ideas
+ * held, some being learned, two with a note. The page as it opens (the Next idea's area unfolded), every opened area
+ * unfolded, an area being drafted beside the others, the keyboard's focus on an idea row, and the narrow window.
+ * Against the fake model and a seeded record; like the other screens it asserts only that each state was reached.
  */
 import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
@@ -227,7 +227,12 @@ test("a big Space's areas list", async () => {
         {
           when: 'Area to open: "Rate limiting"',
           reply: [
-            '{"ideas":[{"title":"Token bucket","kind":"concept","afterThis":"Allow bursts up to a limit.","keyPoints":["Tokens refill"]},{"title":"Sliding window","kind":"concept","afterThis":"Count requests in the last minute.","keyPoints":[',
+            '{"ideas":[{"title":"Token ' +
+              'bucket","kind":"concept","afterThis":"Allow bursts ' +
+              'up to a limit.","keyPoints":["Tokens ' +
+              'refill"]},{"title":"Sliding ' +
+              'window","kind":"concept","afterThis":"Count ' +
+              'requests in the last minute.","keyPoints":[',
           ],
           pieceDelayMs: 20,
           hang: true,

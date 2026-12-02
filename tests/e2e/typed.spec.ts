@@ -1,4 +1,7 @@
-/** The typed-answer components (question, self-marking, feedback), driven with the keyboard only, in the diagnostics page's harness. */
+/**
+ * The typed-answer components (question, self-marking, feedback), driven with the keyboard only, in the diagnostics
+ * page's harness.
+ */
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
 
@@ -56,8 +59,8 @@ test("a typed answer is sent, self-marked and shown with the model's late grade,
     await expect(feedback.getByTestId("typed-point").first()).toContainText(/Got it|Mostly/);
     await expect(feedback.getByTestId("feedback-summary")).toBeVisible();
 
-    // It disagrees: what was missing (from the must-haves), the line saying the marks differ (the learner marked it: only then),
-    // one re-teach, folded, and the learner may say they did say it, or report.
+    // It disagrees: what was missing (from the must-haves), the line saying the marks differ (the learner marked it:
+    // only then), one re-teach, folded, and the learner may say they did say it, or report.
     await win.getByRole("button", { name: "Model disagrees" }).click();
     await expect(feedback.getByTestId("point-missing").first()).toContainText("Missing:");
     await expect(feedback.getByTestId("point-tip")).toHaveCount(0);

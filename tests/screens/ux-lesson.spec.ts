@@ -1,7 +1,7 @@
 /**
  * The lesson set out for reading, both themes, into test-results/ux-lesson/<stage>-<name>-<graphite|paper>.png
- * (`UX_STAGE` names the stage, "after" by default, so the same shots can be taken of an earlier build):
- * the readable lesson's first card, the readable lesson read through, and an old lesson of one-sentence paragraphs read through.
+ * (`UX_STAGE` names the stage, "after" by default, so the same shots can be taken of an earlier build): the readable
+ * lesson's first card, the readable lesson read through, and an old lesson of one-sentence paragraphs read through.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { CHOPPED, READABLE_KEPT, onCard, onReading } from "../support/reading";

@@ -1,4 +1,7 @@
-/** A Space with back-dated evidence shows Learned, Holding · worth revisiting, Next and New (by its mark, and to a screen reader) in its areas list. */
+/**
+ * A Space with back-dated evidence shows Learned, Holding · worth revisiting, Next and New (by its mark, and to a
+ * screen reader) in its areas list.
+ */
 import { expect, test } from "@playwright/test";
 import type { Grade, Mark } from "../../src/core/types";
 import { launch } from "../support/launch";
@@ -42,7 +45,8 @@ test("the areas list and the graph show each idea's level, and what is worth rev
             grades: form === "tap" ? [code(kp, "gotIt")] : typed(kp, "gotIt"),
           });
         };
-        // Reflection: Learned long ago, held after its 14-day gap and a transfer case, and not seen for far more than twice its gap.
+        // Reflection: Learned long ago, held after its 14-day gap and a transfer case, and not seen for far more than
+        // twice its gap.
         s.clock.now = now - 300 * DAY;
         await handle.set(reflection.id, { opened: true });
         const t0 = now - 300 * DAY;

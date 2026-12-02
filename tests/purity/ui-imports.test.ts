@@ -19,7 +19,9 @@ describe("the UI reaches the core only through its index", () => {
   it.each([
     [
       "a value",
-      'import { DEFAULT_WORK_SETTINGS } from "../../../core/models/model-work-settings";\nexport const x = DEFAULT_WORK_SETTINGS;',
+      "import { DEFAULT_WORK_SETTINGS } from " +
+        '"../../../core/models/model-work-settings";\n' +
+        "export const x = DEFAULT_WORK_SETTINGS;",
     ],
     ["a type", 'import type { Port } from "../../../core/port";\nexport type X = Port;'],
     ["a re-export", 'export { createCore } from "../../../core/index";'],
@@ -30,7 +32,11 @@ describe("the UI reaches the core only through its index", () => {
   it("accepts the index", async () => {
     expect(
       await errors(
-        'import { createCore, type Port } from "../../../core";\nexport const x: [typeof createCore, Port?] = [createCore];',
+        "import { createCore, type " +
+          'Port } from "../../../core";\n' +
+          "export const x: [typeof " +
+          "createCore, Port?] " +
+          "= [createCore];",
       ),
     ).toBe(0);
   });
