@@ -87,13 +87,6 @@ export const corePurityRules = {
   ],
 };
 
-/**
- * Where the rules above are not yet kept, one entry per folder. Each folder's fix removes its entry, so the list only
- * shrinks; a file outside it is held to every rule now.
- */
-const STILL_TO_FIX = [
-];
-
 export default tseslint.config(
   { ignores: ["out/", "dist/", "node_modules/", "test-results/", "playwright-report/", "tests/purity/probes/"] },
   js.configs.recommended,
@@ -112,14 +105,6 @@ export default tseslint.config(
   {
     files: ["**/*.test.{ts,tsx}", "tests/**"],
     rules: {
-      "@typescript-eslint/consistent-type-assertions": "off",
-      "@typescript-eslint/no-non-null-assertion": "off",
-    },
-  },
-  {
-    files: STILL_TO_FIX,
-    rules: {
-      "@stylistic/max-len": "off",
       "@typescript-eslint/consistent-type-assertions": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
     },
