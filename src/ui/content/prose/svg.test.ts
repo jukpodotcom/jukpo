@@ -8,7 +8,9 @@ describe("the gate for Mermaid's SVG", () => {
   it("keeps a plain picture, with its style and its own arrowheads", () => {
     const out = sanitizeSvg(
       wrap(
-        '<style>#diagram-1 .node{fill:#fff;stroke:url(#grad)}</style><defs><marker id="m"><path d="M0 0"/></marker></defs><g class="node"><rect width="4" height="4" marker-end="url(#m)"/><text>Hi</text></g>',
+        "<style>#diagram-1 .node{fill:#fff;stroke:url(#grad)}</style><defs>" +
+          '<marker id="m"><path d="M0 0"/></marker></defs><g class="node">' +
+          '<rect width="4" height="4" marker-end="url(#m)"/><text>Hi</text></g>',
       ),
     );
     expect(out).toContain("<rect");
@@ -19,7 +21,13 @@ describe("the gate for Mermaid's SVG", () => {
   it("takes out scripts, handlers, foreignObject, images, links, animation and use", () => {
     const out = sanitizeSvg(
       wrap(
-        '<script>window.x=1</script><rect onclick="x()" onload="y()" width="1" height="1"/><foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img src=x onerror=z()></div></foreignObject><image href="https://evil.example/a.png"/><a href="javascript:alert(1)"><text>l</text></a><animate attributeName="x" to="1"/><set attributeName="href" to="javascript:1"/><use href="https://evil.example/a.svg#b"/>',
+        "<script>window.x=1</script>" +
+          '<rect onclick="x()" onload="y()" width="1" height="1"/><foreignObject>' +
+          '<div xmlns="http://www.w3.org/1999/xhtml"><img src=x onerror=z()></div>' +
+          '</foreignObject><image href="https://evil.example/a.png"/>' +
+          '<a href="javascript:alert(1)"><text>l</text></a>' +
+          '<animate attributeName="x" to="1"/><set attributeName="href" to="javascript:1"/>' +
+          '<use href="https://evil.example/a.svg#b"/>',
       ),
     );
     expect(out).not.toMatch(
@@ -42,7 +50,8 @@ describe("the gate for Mermaid's SVG", () => {
     expect(
       sanitizeSvg(
         wrap(
-          '<rect fill="url(https://evil.example/a.svg#x)" filter="url(//evil.example/f)" mask="url(http://evil.example)" width="1" height="1"/>',
+          '<rect fill="url(https://evil.example/a.svg#x)" filter="url(//evil.example/f)" ' +
+            'mask="url(http://evil.example)" width="1" height="1"/>',
         ),
       ),
     ).not.toMatch(/evil/);

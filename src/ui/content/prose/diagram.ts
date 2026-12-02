@@ -15,15 +15,18 @@ import { cleanDiagram, diagramProblem } from "../../../core";
 import { DIAGRAM_ID, sanitizeSvg } from "./svg";
 
 const TIME_LIMIT_MS = 8000;
-/** Set when a render took too long: Mermaid may be stuck, so no more diagrams are drawn this session (their source shows). */
+/**
+ * Set when a render took too long: Mermaid may be stuck, so no more diagrams are drawn this session (their source
+ * shows).
+ */
 let stuck = false;
 
 /** The current value of one of the app's colour tokens (a theme sets them on the root). */
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
 /**
- * A CSS colour (an `oklch(…)` of the hue ring included) as `#rrggbb`: Mermaid's theme works on hex and rgb colours and fails on others.
- * Drawn on a one-pixel canvas, so the browser does the conversion.
+ * A CSS colour (an `oklch(…)` of the hue ring included) as `#rrggbb`: Mermaid's theme works on hex and rgb colours and
+ * fails on others. Drawn on a one-pixel canvas, so the browser does the conversion.
  */
 function hex(css: string): string {
   const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -35,7 +38,10 @@ function hex(css: string): string {
   return `#${[r, g, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The colours of a chart's series, slices and sections: the app's accents, then hues of the Space ring at the theme's lightness and chroma, so they read on Graphite and Paper alike. */
+/**
+ * The colours of a chart's series, slices and sections: the app's accents, then hues of the Space ring at the theme's
+ * lightness and chroma, so they read on Graphite and Paper alike.
+ */
 function series(): string[] {
   const accents = ["sage", "peach", "amber"].map((n) => hex(token(n)));
   const ring = [215, 275, 335, 175, 25, 120, 245, 305].map((deg) =>
@@ -54,7 +60,7 @@ function themeVariables(): Record<string, unknown> {
   const line = token("line");
   const colours = series();
   const onColour = token("primary-ink");
-  const nth = (n: number) => colours[n % colours.length]!;
+  const nth = (n: number) => colours[n % colours.length] ?? "";
   const scale: Record<string, string> = {};
   for (let i = 0; i < 12; i++) {
     scale[`cScale${i}`] = nth(i);
@@ -169,8 +175,12 @@ async function draw(source: string): Promise<string> {
     securityLevel: "strict",
     theme: "base",
     themeVariables: themeVariables(),
-    // The timeline draws its axis and arrowheads in black and its title in a large size, as attributes: these rules, scoped to the diagram by Mermaid, take their place.
-    themeCSS: `line[stroke="black"] { stroke: ${token("soft")}; } marker path { fill: ${token("soft")}; stroke: ${token("soft")}; } text[font-size="4ex"] { font-size: 14px; }`,
+    // The timeline draws its axis and arrowheads in black and its title in a large size, as attributes: these rules,
+    // scoped to the diagram by Mermaid, take their place.
+    themeCSS:
+      `line[stroke="black"] { stroke: ${token("soft")}; } ` +
+      `marker path { fill: ${token("soft")}; stroke: ${token("soft")}; } ` +
+      `text[font-size="4ex"] { font-size: 14px; }`,
     suppressErrorRendering: true,
     htmlLabels: false,
     flowchart: { htmlLabels: false, useMaxWidth: true, minNodeWidth: 0, nodeSpacing: 30, rankSpacing: 30 },

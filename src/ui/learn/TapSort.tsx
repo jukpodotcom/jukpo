@@ -30,7 +30,7 @@ import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
 import { Line } from "../content/prose/Prose";
 
-const POOL = "pool" as OptionId;
+const POOL = "pool";
 
 export function TapSort(props: TapProps) {
   return props.result ? <Answered question={props.question} result={props.result} /> : <Asking {...props} />;
@@ -85,7 +85,11 @@ function Asking({ question, layout, value, onChange }: TapProps) {
     setHeld(null);
   };
   const dropped = (e: DragEndEvent) => {
-    if (e.over) place(e.active.id as OptionId, e.over.id === POOL ? null : (e.over.id as OptionId));
+    const item = items.find((x) => x.id === e.active.id);
+    if (!e.over || !item) return;
+    if (e.over.id === POOL) return place(item.id, null);
+    const group = groups.find((g) => g.id === e.over?.id);
+    if (group) place(item.id, group.id);
   };
   const chosen = (id: OptionId) => setHeld(held === id ? null : id);
 
@@ -161,7 +165,10 @@ function Asking({ question, layout, value, onChange }: TapProps) {
   );
 }
 
-/** A group (or the pool of items not sorted yet): a drop target, whose heading is also the button that receives the chosen item. */
+/**
+ * A group (or the pool of items not sorted yet): a drop target, whose heading is also the button that receives the
+ * chosen item.
+ */
 function Zone({
   id,
   title,
@@ -172,7 +179,7 @@ function Zone({
   count,
   children,
 }: {
-  id: OptionId;
+  id: OptionId | typeof POOL;
   title: string;
   heldText: string | null;
   onChoose(): void;

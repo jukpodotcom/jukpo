@@ -158,7 +158,8 @@ export const SpaceRow = memo(
             )}
             {...attributes}
             {...listeners}
-            // Dragging is for the pointer; the row's own button and "…" menu are what the keyboard and screen readers use.
+            // Dragging is for the pointer; the row's own button and "…" menu are what the keyboard and screen readers
+            // use.
             role={undefined}
             tabIndex={undefined}
             aria-roledescription={undefined}

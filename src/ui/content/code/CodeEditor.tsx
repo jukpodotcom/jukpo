@@ -11,9 +11,9 @@
  * is the question's Submit. The box says all this in a line under it, and its
  * accessible name is `label`.
  *
- * `value` changing from outside replaces the document without calling
- * `onChange`. The code is never run, and is never shown as anything but text.
- * More than `maxLength` characters is not taken: a paste is cut to the room left, never the code already there (`keepWithin`). Its name, description and `disabled` follow the props.
+ * `value` changing from outside replaces the document without calling `onChange`. The code is never run, and is never
+ * shown as anything but text. More than `maxLength` characters is not taken: a paste is cut to the room left, never the
+ * code already there (`keepWithin`). Its name, description and `disabled` follow the props.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab } from "@codemirror/commands";
@@ -106,6 +106,8 @@ export default function CodeEditor({
   });
 
   useEffect(() => {
+    const parent = host.current;
+    if (parent === null) return;
     // Esc says "the next Tab is the learner's, not the editor's"; any other key, or leaving, takes it back.
     let escaped = false;
     const leaving =
@@ -119,7 +121,7 @@ export default function CodeEditor({
       };
     const tab: Command = (v) => (v.state.selection.ranges.some((r) => !r.empty) ? indentMore(v) : insertTab(v));
     const v = new EditorView({
-      parent: host.current!,
+      parent,
       state: EditorState.create({
         doc: value,
         extensions: [
@@ -173,7 +175,8 @@ export default function CodeEditor({
     view.current?.dispatch({ effects: props.current.reconfigure(propsOf(label, describedBy, disabled)) });
   }, [label, describedBy, disabled]);
 
-  // The language is loaded as its own chunk; until it is, the code is plain (never the last language's), and a language that is not known stays plain.
+  // The language is loaded as its own chunk; until it is, the code is plain (never the last language's), and a language
+  // that is not known stays plain.
   const [support] = useAsync(
     () => LanguageDescription.matchLanguageName(languages, language, true)?.load() ?? Promise.resolve(null),
     [],

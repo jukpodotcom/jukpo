@@ -52,7 +52,10 @@ export function UsagePopover({
           collisionPadding={8}
           aria-label="Usage"
           data-testid="usage-popover"
-          className="z-50 flex max-h-[80vh] w-[380px] flex-col overflow-hidden rounded-menu border border-line bg-page text-small shadow-float"
+          className={cx(
+            "z-50 flex max-h-[80vh] w-[380px] flex-col overflow-hidden rounded-menu border border-line bg-page",
+            "text-small shadow-float",
+          )}
         >
           <UsagePanel />
         </Popover.Content>

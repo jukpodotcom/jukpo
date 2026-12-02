@@ -105,14 +105,17 @@ describe("a highlight's place", () => {
       expect(drawnAt(card(TEXT, [{ id: "h", quote: "the ring", place }])), `appearance ${nth}`).toBe(nth);
   });
 
-  it("is taken from the leaves Prose draws in: each appearance selected is the one drawn, and counted as before", () => {
-    const host = card(TEXT);
-    for (const { nth, place: kept } of KEPT) {
-      const place = select(host, "the ring", nth)!.highlight!.place!;
-      expect(place.n, `appearance ${nth}`).toBe(kept.n);
-      expect(drawnAt(card(TEXT, [{ id: "h", quote: "the ring", place }])), `appearance ${nth}`).toBe(nth);
-    }
-  });
+  it(
+    "is taken from the leaves Prose draws in: each appearance selected is the one drawn, and counted as " + "before",
+    () => {
+      const host = card(TEXT);
+      for (const { nth, place: kept } of KEPT) {
+        const place = select(host, "the ring", nth)!.highlight!.place!;
+        expect(place.n, `appearance ${nth}`).toBe(kept.n);
+        expect(drawnAt(card(TEXT, [{ id: "h", quote: "the ring", place }])), `appearance ${nth}`).toBe(nth);
+      }
+    },
+  );
 
   it("is not offered for words in something drawn (a code block), nor across something drawn (a rule)", () => {
     expect(select(card(TEXT), "the ring", 7)?.highlight ?? null).toBeNull();

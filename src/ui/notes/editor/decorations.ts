@@ -197,7 +197,10 @@ export function toDecorations(pieces: readonly Piece[]): DecorationSet {
 
 const focusChanged = StateEffect.define<boolean>();
 
-/** The blocks of maths and diagrams drawn in place: from a state field, as CodeMirror requires, and found without walking the text of the note. */
+/**
+ * The blocks of maths and diagrams drawn in place: from a state field, as CodeMirror requires, and found without
+ * walking the text of the note.
+ */
 const mathBlocks = StateField.define<{ set: DecorationSet; focused: boolean; tree: unknown }>({
   create: (state) => ({
     set: toDecorations(plan(state, { ranges: state.selection.ranges, focused: false }, { blocks: "only" })),
@@ -221,7 +224,10 @@ const mathBlocks = StateField.define<{ set: DecorationSet; focused: boolean; tre
 /** How much beyond the screen is decorated, in characters, so a short scroll shows no undecorated text. */
 const MARGIN = 2000;
 
-/** Everything else of the live preview, for the part of the note that is on screen (and a margin): a long note costs what the window shows. */
+/**
+ * Everything else of the live preview, for the part of the note that is on screen (and a margin): a long note costs
+ * what the window shows.
+ */
 const preview = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;

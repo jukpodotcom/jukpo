@@ -1,4 +1,7 @@
-/** A name edited in place: Enter or leaving the field keeps it, Escape does not. It opens with the caret after the name, so typing adds to it. */
+/**
+ * A name edited in place: Enter or leaving the field keeps it, Escape does not. It opens with the caret after the name,
+ * so typing adds to it.
+ */
 import { useEffect, useRef } from "react";
 
 export function InlineRename({

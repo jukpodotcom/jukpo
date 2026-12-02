@@ -8,8 +8,12 @@ import { useEffect, useState } from "react";
 import { learnerMessage, TASKS, type TaskId } from "../../core";
 import { Button } from "../components/Button";
 import { core, workspace } from "../app/core";
+import { cx } from "../components/cx";
 
-/** A task the failure notice asked to show: the card opens on it and its editor, when it is next shown or at once if it is. */
+/**
+ * A task the failure notice asked to show: the card opens on it and its editor, when it is next shown or at once if it
+ * is.
+ */
 let asked: TaskId | null = null;
 const askedListeners = new Set<() => void>();
 function showTask(task: TaskId) {
@@ -34,8 +38,8 @@ export function onAsked(listener: () => void): () => void {
 }
 
 /**
- * Said once a changed task's replies keep failing the app's checks: what may be why, and the way back (reset the task, or open
- * it in the list). Several such tasks are one notice. Shown over any page, as the workspace's own notices are.
+ * Said once a changed task's replies keep failing the app's checks: what may be why, and the way back (reset the task,
+ * or open it in the list). Several such tasks are one notice. Shown over any page, as the workspace's own notices are.
  */
 export function CustomFailingNotice() {
   const [tasks, setTasks] = useState<readonly TaskId[]>([]);
@@ -56,7 +60,10 @@ export function CustomFailingNotice() {
     <div
       role="alert"
       data-testid="custom-failing"
-      className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-md flex-col gap-2 rounded-panel border border-line bg-card p-3 text-body shadow-float"
+      className={cx(
+        "fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-md flex-col gap-2",
+        "rounded-panel border border-line bg-card p-3 text-body shadow-float",
+      )}
     >
       <p>
         <span className="font-medium">“{name}” keeps failing.</span>{" "}

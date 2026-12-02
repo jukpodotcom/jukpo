@@ -65,7 +65,10 @@ export function Part({
   );
 }
 
-/** The foot: the way on (the primary first, then the way out) on the left, the quiet actions ("This wasn't taught · Report an error") on the right. */
+/**
+ * The foot: the way on (the primary first, then the way out) on the left, the quiet actions ("This wasn't taught ·
+ * Report an error") on the right.
+ */
 export function Foot({ children, quiet }: { children?: ReactNode; quiet?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-5 py-3">

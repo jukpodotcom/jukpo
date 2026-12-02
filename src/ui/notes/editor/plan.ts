@@ -55,9 +55,10 @@ export interface Where {
 const HEADING = /^ATXHeading([1-6])$/;
 
 /**
- * What to work out: `from`/`to` limit it to a range of the document (the part that is on screen, so a long note costs what
- * the window shows), and `blocks` splits the blocks of maths drawn in place (which CodeMirror only accepts from a state field)
- * from everything else (and the same for diagrams): "only" gives just those, quickly (without walking text), "skip" everything but them.
+ * What to work out: `from`/`to` limit it to a range of the document (the part that is on screen, so a long note costs
+ * what the window shows), and `blocks` splits the blocks of maths drawn in place (which CodeMirror only accepts from a
+ * state field) from everything else (and the same for diagrams): "only" gives just those, quickly (without walking
+ * text), "skip" everything but them.
  */
 export interface Scope {
   readonly from?: number;
@@ -66,8 +67,10 @@ export interface Scope {
 }
 
 /** Nodes that hold text and no other block, so a walk for blocks of maths need not go into them. */
-const LEAVES =
-  /^(Paragraph|FencedCode|CodeBlock|ATXHeading\d|SetextHeading\d|Table|HTMLBlock|LinkReference|CommentBlock|ProcessingInstructionBlock)$/;
+const LEAVES = new RegExp(
+  "^(Paragraph|FencedCode|CodeBlock|ATXHeading\\d|SetextHeading\\d|Table|HTMLBlock|LinkReference|CommentBlock|" +
+    "ProcessingInstructionBlock)$",
+);
 
 /** The source of a closed, non-empty ```mermaid fence, else null. */
 export function mermaidSource(
@@ -129,7 +132,8 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
       ) {
         return false;
       } else if (blocks === "skip" && name === "BlockMath") {
-        // Drawn in place only if closed and away from the cursor, and then it is the state field's; otherwise its source is styled here.
+        // Drawn in place only if closed and away from the cursor, and then it is the state field's; otherwise its
+        // source is styled here.
         const text = doc.sliceString(node.from, node.to);
         const inner = text.length >= 4 && text.startsWith("$$") && text.endsWith("$$") ? text.slice(2, -2).trim() : "";
         if (inner !== "" && !active(node.from, node.to)) return false;
@@ -165,10 +169,10 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
         }
         case "Link": {
           const marks = node.node.getChildren("LinkMark");
-          // An inline link, `[text](address)`: the text is drawn as a link, and `[` and `](address)` go. Other forms are left as written.
-          if (marks.length >= 4 && doc.sliceString(marks[1]!.to, marks[1]!.to + 1) === "(") {
-            const open = marks[0]!;
-            const close = marks[1]!;
+          // An inline link, `[text](address)`: the text is drawn as a link, and `[` and `](address)` go. Other forms
+          // are left as written.
+          const [open, close] = marks;
+          if (marks.length >= 4 && open && close && doc.sliceString(close.to, close.to + 1) === "(") {
             out.push({ kind: "mark", from: open.to, to: close.from, cls: "cm-lp-link" });
             if (!active(node.from, node.to)) {
               hide(open.from, open.to);
@@ -245,7 +249,8 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
           const d = display ? 2 : 1;
           const inner = text.length >= 2 * d && text.endsWith("$".repeat(d)) ? text.slice(d, -d).trim() : "";
           const closed = inner !== "";
-          // A formula that runs over lines is drawn only as a block: a replacement over a line break is the state field's to make.
+          // A formula that runs over lines is drawn only as a block: a replacement over a line break is the state
+          // field's to make.
           const oneLine = doc.lineAt(node.from).number === doc.lineAt(node.to).number;
           const drawn = closed && !active(node.from, node.to) && (block || oneLine);
           if (blocks === "only") {

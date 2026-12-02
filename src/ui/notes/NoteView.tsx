@@ -17,6 +17,7 @@ import type { CardView, Notebook } from "../../core";
 import type { EditorApi } from "./editor/Editor";
 import { Button } from "../components/Button";
 import { askable } from "../content/selection";
+import { cx } from "../components/cx";
 
 // The editor, CodeMirror and its Markdown language are their own chunk, fetched when the first note is shown.
 const Editor = lazy(() => import("./editor/Editor"));
@@ -27,7 +28,11 @@ export const SAVE_AFTER_MS = 800;
 /** The last `revealed` each notebook has been answered with. */
 const answered = new WeakMap<Notebook, number>();
 
-/** `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about (the page's own idea's note). `onApi`: what All notes may do to the editor (Quote), given once it is made. `bare`: no padding of its own (the page lays the note out). */
+/**
+ * `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about
+ * (the page's own idea's note). `onApi`: what All notes may do to the editor (Quote), given once it is made. `bare`: no
+ * padding of its own (the page lays the note out).
+ */
 export function NoteView({
   card,
   notebook,
@@ -96,7 +101,10 @@ export function NoteView({
           </p>
           <pre
             data-testid="elsewhere-text"
-            className="max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans text-small text-soft"
+            className={cx(
+              "max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans",
+              "text-small text-soft",
+            )}
           >
             {card.elsewhere}
           </pre>
@@ -117,7 +125,12 @@ export function NoteView({
         >
           <p className="font-semibold">A copy left by sync</p>
           <p className="break-all text-tiny text-faint">{copy.name}</p>
-          <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans text-small text-soft">
+          <pre
+            className={cx(
+              "max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans",
+              "text-small text-soft",
+            )}
+          >
             {copy.text}
           </pre>
           <div className="flex flex-wrap gap-2">
@@ -164,8 +177,10 @@ function Purpose({ kind }: { kind: CardView["kind"] }) {
   return (
     <p data-testid="note-purpose" className="mt-1 text-small text-faint">
       {kind === "space"
-        ? "For what belongs to no one idea: links, questions to come back to, plans. Plain text; **bold**, lists and $maths$ work."
-        : "In your own words: what this idea says and why it holds. Writing it yourself is a kind of recall; copying is not."}
+        ? "For what belongs to no one idea: links, questions to come back to, plans. Plain text; **bold**, " +
+          "lists and $maths$ work."
+        : "In your own words: what this idea says and why it holds. Writing it yourself is a kind of recall; " +
+          "copying is not."}
     </p>
   );
 }

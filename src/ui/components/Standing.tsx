@@ -1,8 +1,8 @@
 /**
- * An idea's mark: a filled centre inside a ring of four quarter bars with round
- * ends, drawn in a 32-unit box. The lit bars (none for New, up to four for Mastered) take the level's colour (sage from Learned; learning ink), amber
- * when the idea is worth revisiting; unlit bars are `soft` at 27% and a neutral centre is `soft`
- * at 60%. "Next", the one idea to work on, has an ink dot at the ring's edge (never a warm colour: it read as wrong).
+ * An idea's mark: a filled centre inside a ring of four quarter bars with round ends, drawn in a 32-unit box. The lit
+ * bars (none for New, up to four for Mastered) take the level's colour (sage from Learned; learning ink), amber when
+ * the idea is worth revisiting; unlit bars are `soft` at 27% and a neutral centre is `soft` at 60%. "Next", the one
+ * idea to work on, has an ink dot at the ring's edge (never a warm colour: it read as wrong).
  *
  * What an idea's level is, and which idea is next, is the core's (learning/); here are
  * only the words and colours that go with it, so the mark and the lists that carry its words
@@ -19,8 +19,8 @@ export interface Standing {
 }
 
 /** An idea's standing, read from the Space's learning. An idea it does not know reads as New. */
-export function standingFor(learning: SpaceLearning, idea: IdeaId | string): Standing {
-  const s = learning.ideas.get(idea as IdeaId);
+export function standingFor(learning: SpaceLearning, idea: IdeaId): Standing {
+  const s = learning.ideas.get(idea);
   return { level: s?.level ?? "new", worth: s?.worthRevisiting ?? false, next: learning.here === idea };
 }
 
@@ -28,12 +28,18 @@ export function standingFor(learning: SpaceLearning, idea: IdeaId | string): Sta
 export const nextOf = (state: SpaceState, learning: SpaceLearning): IdeaPlace | null =>
   learning.here ? placeOf(state, learning.here) : null;
 
-/** The word beside the mark: the level ("Learned"), and for the idea marked next "Next" (a New one) or "Continue" (one under way). */
+/**
+ * The word beside the mark: the level ("Learned"), and for the idea marked next "Next" (a New one) or "Continue" (one
+ * under way).
+ */
 export const standingWord = (s: Standing): string =>
   s.next ? (s.level === "new" ? "Next" : "Continue") : LEVEL_WORDS[s.level];
-/** What a line about an idea says of how it is going, in order: the cards left of a lesson left halfway, and how long it is remembered. Each line joins them, with its own words, by " · ". */
-export function progressWords(learning: SpaceLearning, idea: IdeaId | string): string[] {
-  const s = learning.ideas.get(idea as IdeaId);
+/**
+ * What a line about an idea says of how it is going, in order: the cards left of a lesson left halfway, and how long it
+ * is remembered. Each line joins them, with its own words, by " · ".
+ */
+export function progressWords(learning: SpaceLearning, idea: IdeaId): string[] {
+  const s = learning.ideas.get(idea);
   return [s?.lesson ? cardsLeft(s.lesson) : null, s?.rememberedFor ? rememberedFor(s.rememberedFor) : null].filter(
     (w) => w !== null,
   );
@@ -58,11 +64,16 @@ const BARS: Record<Level, number> = { new: 0, learning: 1, learned: 2, holding: 
 const quarter = (cx: number, cy: number, r: number, from: number) => {
   const a = ((from + 14) * Math.PI) / 180;
   const b = ((from + 76) * Math.PI) / 180;
-  return `M${cx + r * Math.cos(a)},${cy + r * Math.sin(a)} A${r},${r} 0 0 1 ${cx + r * Math.cos(b)},${cy + r * Math.sin(b)}`;
+  const start = `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
+  const end = `${cx + r * Math.cos(b)},${cy + r * Math.sin(b)}`;
+  return `M${start} A${r},${r} 0 0 1 ${end}`;
 };
 
 /** The mark centred at (x, y) with the given radius, for use inside an <svg>. */
-/** `scale` is the camera's zoom: strokes are drawn in screen pixels, so a mark that is small on screen keeps a legible ring. */
+/**
+ * `scale` is the camera's zoom: strokes are drawn in screen pixels, so a mark that is small on screen keeps a legible
+ * ring.
+ */
 export function MarkAt({
   x,
   y,

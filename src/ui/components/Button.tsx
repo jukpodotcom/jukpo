@@ -15,7 +15,9 @@ const VARIANTS: Record<Variant, string> = {
   primary: "bg-primary text-primary-ink hover:opacity-90 disabled:bg-hover disabled:text-faint disabled:opacity-100",
   secondary: "border border-edge text-ink hover:bg-hover disabled:opacity-50",
   quiet:
-    "font-normal text-faint hover:bg-hover hover:text-ink disabled:opacity-45 data-[state=open]:bg-hover data-[state=open]:text-ink aria-pressed:bg-hover aria-pressed:text-ink aria-expanded:bg-hover aria-expanded:text-ink",
+    "font-normal text-faint hover:bg-hover hover:text-ink disabled:opacity-45 data-[state=open]:bg-hover " +
+    "data-[state=open]:text-ink aria-pressed:bg-hover aria-pressed:text-ink aria-expanded:bg-hover " +
+    "aria-expanded:text-ink",
   danger: "bg-danger text-danger-ink hover:opacity-90",
 };
 
@@ -35,7 +37,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap text-small font-medium transition-colors disabled:pointer-events-none",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap text-small font-medium",
+        "transition-colors disabled:pointer-events-none",
         icon
           ? "relative size-5.5 rounded-chip after:absolute after:-inset-px after:content-['']"
           : small
@@ -52,7 +55,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 /** The key shown inside a button ("Start ↵"): a small keycap. */
 export function Keycap({ children }: { children: string }) {
   return (
-    <kbd className="inline-flex h-4.5 items-center rounded-key border border-line bg-recessed px-1.5 font-mono text-eyebrow font-normal text-ink">
+    <kbd
+      className={cx(
+        "inline-flex h-4.5 items-center rounded-key border border-line bg-recessed px-1.5 font-mono text-eyebrow",
+        "font-normal text-ink",
+      )}
+    >
       {children}
     </kbd>
   );

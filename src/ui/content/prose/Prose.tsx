@@ -26,8 +26,12 @@ import type { HighlightPlace } from "../../../core";
 import { highlightPiece, leafAt, readingOrder } from "../selection";
 import { UNMATCHED, placeQuotes, type Piece } from "./spans";
 import { parse, type Block, type Inline } from "./parse";
+import { cx } from "../../components/cx";
 
-/** A highlight as the text draws it: its id, the words kept, which appearance of them it is (none: the first), and whether words are written beside it. */
+/**
+ * A highlight as the text draws it: its id, the words kept, which appearance of them it is (none: the first), and
+ * whether words are written beside it.
+ */
 export interface ProseMark {
   readonly id: string;
   readonly quote: string;
@@ -35,7 +39,10 @@ export interface ProseMark {
   readonly noted: boolean;
 }
 
-/** How the highlights fall in one text: its leaves, which leaf each text node is, and each leaf's marked pieces. Null for a line, which is never highlighted. */
+/**
+ * How the highlights fall in one text: its leaves, which leaf each text node is, and each leaf's marked pieces. Null
+ * for a line, which is never highlighted.
+ */
 type Drawing = {
   readonly leaves: readonly string[];
   readonly at: ReadonlyMap<Inline, number>;
@@ -43,7 +50,10 @@ type Drawing = {
   readonly noted: ReadonlySet<string>;
 } | null;
 
-/** The text's leaves in reading order (each text and inline code node), a space for each break between blocks, and a stand-in for each formula. */
+/**
+ * The text's leaves in reading order (each text and inline code node), a space for each break between blocks, and a
+ * stand-in for each formula.
+ */
 function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, number> } {
   const leaves: string[] = [];
   const at = new Map<Inline, number>();
@@ -96,20 +106,26 @@ export function missingMarks(text: string, marks: readonly ProseMark[]): string[
 /** A leaf's text with its marked pieces drawn as marks. */
 function marked(node: Inline, text: string, d: Drawing, key: string): ReactNode {
   const leaf = d?.at.get(node);
-  const pieces = leaf === undefined ? [] : d!.pieces[leaf]!;
+  if (d === null || leaf === undefined) return text;
+  const pieces = d.pieces[leaf] ?? [];
   if (pieces.length === 0) return text;
   const out: ReactNode[] = [];
   let last = 0;
   for (const { from, to, id, first, last: end } of pieces) {
     if (from > last) out.push(text.slice(last, from));
-    const noted = d!.noted.has(id);
+    const noted = d.noted.has(id);
     out.push(
       // One highlight in several pieces reads as one: only its ends are rounded.
       <mark
         key={`${key}-${from}`}
         data-testid="highlight"
         {...highlightPiece(id, first, noted)}
-        className={`cursor-pointer bg-amber/25 text-ink hover:bg-amber/40 focus-visible:outline-2 focus-visible:outline-ring data-[active]:bg-amber/45 ${first ? "rounded-l-chip" : ""} ${end ? "rounded-r-chip" : ""}`}
+        className={cx(
+          "cursor-pointer bg-amber/25 text-ink hover:bg-amber/40 focus-visible:outline-2",
+          "focus-visible:outline-ring data-[active]:bg-amber/45",
+          first && "rounded-l-chip",
+          end && "rounded-r-chip",
+        )}
       >
         {text.slice(from, to)}
       </mark>,
@@ -136,10 +152,12 @@ function marked(node: Inline, text: string, d: Drawing, key: string): ReactNode 
 function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] {
   return nodes.map((n, i) => {
     const k = `${key}.${i}`;
+    const leaf = d?.at.get(n);
+    const leafProps = leaf === undefined ? {} : leafAt(leaf);
     switch (n.t) {
       case "text":
         return d ? (
-          <span key={k} {...leafAt(d.at.get(n)!)}>
+          <span key={k} {...leafProps}>
             {marked(n, n.v, d, k)}
           </span>
         ) : (
@@ -147,11 +165,7 @@ function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] 
         );
       case "code":
         return (
-          <code
-            key={k}
-            {...(d ? leafAt(d.at.get(n)!) : {})}
-            className="rounded-chip bg-hover px-1 font-mono text-small"
-          >
+          <code key={k} {...leafProps} className="rounded-chip bg-hover px-1 font-mono text-small">
             {marked(n, n.v, d, k)}
           </code>
         );
@@ -231,7 +245,10 @@ function Code({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-/** A diagram: drawn when Mermaid arrives and the source is good; otherwise its source, with a quiet word. Its caption (what to notice) sits under it, small and muted, whichever is shown. */
+/**
+ * A diagram: drawn when Mermaid arrives and the source is good; otherwise its source, with a quiet word. Its caption
+ * (what to notice) sits under it, small and muted, whichever is shown.
+ */
 function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
   const under = caption ? (
     <figcaption data-testid="diagram-caption" className="text-small text-faint">
@@ -247,7 +264,8 @@ function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
 }
 
 function Drawn({ source }: { source: string }) {
-  // A picture is shown only for the source it was drawn for: a new source shows loading, never the last one's picture; a new theme redraws behind the one shown.
+  // A picture is shown only for the source it was drawn for: a new source shows loading, never the last one's picture;
+  // a new theme redraws behind the one shown.
   const theme = useTheme();
   const [state] = useAsync<{ svg: string } | "failed">(
     () =>
@@ -275,7 +293,10 @@ function Drawn({ source }: { source: string }) {
       data-testid="diagram"
       role="img"
       aria-label={`Diagram. ${source}`}
-      className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+      className={cx(
+        "max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto",
+        "[&_svg]:h-auto [&_svg]:max-w-full",
+      )}
       dangerouslySetInnerHTML={{ __html: state.svg }}
     />
   );
@@ -423,6 +444,7 @@ const NONE: readonly ProseMark[] = [];
  */
 export function Line({ text }: { text: string }) {
   const tree = parse(text);
-  const only = tree.length === 1 && tree[0]!.t === "p" ? tree[0] : null;
+  const [first] = tree;
+  const only = tree.length === 1 && first?.t === "p" ? first : null;
   return <>{only ? inline(only.c, null, "l") : text}</>;
 }

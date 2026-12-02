@@ -36,7 +36,10 @@ const MODEL_EVERY = 15_000;
 /** The providers in use before the first answer: none, and no word from them. */
 const NOT_READ = { inUse: [], statuses: null };
 
-/** What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again now. */
+/**
+ * What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again
+ * now.
+ */
 export function useUsage(): {
   readonly usage: readonly ProviderUsage[] | null;
   readonly refreshing: ReadonlySet<ProviderId>;
@@ -59,7 +62,10 @@ export function useUsage(): {
   return { usage, refreshing, refresh };
 }
 
-/** The providers some tier or task points at (`providersInUse`), and what the providers last said; read again after each call and on focus. */
+/**
+ * The providers some tier or task points at (`providersInUse`), and what the providers last said; read again after each
+ * call and on focus.
+ */
 export function useInUse(): {
   readonly inUse: readonly ProviderId[];
   readonly statuses: readonly ProviderStatus[] | null;

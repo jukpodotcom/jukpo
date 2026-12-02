@@ -37,7 +37,8 @@ const STEP = 16;
 export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) {
   const ws = useWorkspace();
   const { notesOpen: open, route } = useSnapshot();
-  // While a question is being answered the panel keeps its place and width, and only its note is hidden (see core/notes/notes-cover.ts).
+  // While a question is being answered the panel keeps its place and width, and only its note is hidden (see
+  // core/notes/notes-cover.ts).
   const cover = coverOf(
     route.page === "space" || route.page === "idea" || route.page === "sitting" ? route.page : "other",
     useStudy(),
@@ -60,7 +61,8 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
     return () => window.removeEventListener("keydown", onKey);
   }, [ws]);
 
-  // The focus follows the panel: into it when it opens, back to the rail when it closes (unless it was elsewhere on the page).
+  // The focus follows the panel: into it when it opens, back to the rail when it closes (unless it was elsewhere on the
+  // page).
   useEffect(() => {
     const want = focusAfter.current;
     focusAfter.current = null;
@@ -121,7 +123,10 @@ function Rail({ space, onOpen, ref }: { space: SpaceId; onOpen(): void; ref: Rea
           aria-label={label}
           aria-expanded={false}
           onClick={onOpen}
-          className="group flex flex-1 flex-col items-center gap-2 pt-3 text-faint outline-none hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink"
+          className={cx(
+            "group flex flex-1 flex-col items-center gap-2 pt-3 text-faint outline-none hover:bg-hover",
+            "hover:text-ink focus-visible:bg-hover focus-visible:text-ink",
+          )}
         >
           <NotebookPen className="size-4 shrink-0" aria-hidden />
           <span aria-hidden className="text-small font-medium [writing-mode:vertical-rl]">
@@ -131,7 +136,10 @@ function Rail({ space, onOpen, ref }: { space: SpaceId; onOpen(): void; ref: Rea
             <span
               aria-hidden
               data-testid="notes-count"
-              className="min-w-4.5 rounded-full bg-selected px-1 text-center text-tiny font-medium text-soft group-hover:text-ink"
+              className={cx(
+                "min-w-4.5 rounded-full bg-selected px-1 text-center text-tiny font-medium text-soft",
+                "group-hover:text-ink",
+              )}
             >
               {written}
             </span>
@@ -142,13 +150,19 @@ function Rail({ space, onOpen, ref }: { space: SpaceId; onOpen(): void; ref: Rea
   );
 }
 
-/** The open panel at the learner's width, with the handle on its left edge: drag it, or focus it and use the arrows; a double click or Enter goes back to the first width. */
+/**
+ * The open panel at the learner's width, with the handle on its left edge: drag it, or focus it and use the arrows; a
+ * double click or Enter goes back to the first width.
+ */
 function Sized({ children }: { children: React.ReactNode }) {
   const ws = useWorkspace();
   const saved = useSnapshot().notesWidth;
   const [live, setLive] = useState<number | null>(null);
   const box = useRef<HTMLElement>(null);
-  /** Ends the drag under way, if any, without keeping its width: its window listeners and the page's cursor are the panel's, so they go with it. */
+  /**
+   * Ends the drag under way, if any, without keeping its width: its window listeners and the page's cursor are the
+   * panel's, so they go with it.
+   */
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => endDrag.current?.(), []);
   const width = live ?? saved;
@@ -168,7 +182,8 @@ function Sized({ children }: { children: React.ReactNode }) {
     if (e.button !== 0) return;
     e.preventDefault();
     endDrag.current?.();
-    // The drag is followed on the window, as the sidebar's is: if the panel draws its edge again mid-drag, the old element's capture and listeners go with it, and the width would stop where it was.
+    // The drag is followed on the window, as the sidebar's is: if the panel draws its edge again mid-drag, the old
+    // element's capture and listeners go with it, and the width would stop where it was.
     e.currentTarget.setPointerCapture(e.pointerId);
     const pointer = e.pointerId;
     const startX = e.clientX;
@@ -181,7 +196,8 @@ function Sized({ children }: { children: React.ReactNode }) {
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return;
-      // Moves are delivered once a frame, so under load the last one may only be told by the release: take its place too. A cancel's place is not the pointer's.
+      // Moves are delivered once a frame, so under load the last one may only be told by the release: take its place
+      // too. A cancel's place is not the pointer's.
       if (ev.type === "pointerup") move(ev);
       end();
       commit(last);
@@ -248,7 +264,8 @@ function Sized({ children }: { children: React.ReactNode }) {
         <span
           aria-hidden
           className={cx(
-            "absolute bottom-0 left-[2px] top-0 w-0.5 transition-colors group-hover:bg-edge group-focus-visible:bg-focus",
+            "absolute bottom-0 left-[2px] top-0 w-0.5 transition-colors group-hover:bg-edge",
+            "group-focus-visible:bg-focus",
             live !== null ? "bg-edge" : "bg-transparent",
           )}
         />

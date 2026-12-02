@@ -92,9 +92,12 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
   };
 
   // dnd-kit's own announcements name ids; these say the step's words and its place.
+  const optionOf = (id: unknown) => value.find((v) => v === id);
   const say = (id: unknown, verb: string, over?: unknown) => {
-    const name = texts.get(id as OptionId) ?? "";
-    const at = value.indexOf((over ?? id) as OptionId) + 1;
+    const option = optionOf(id);
+    const name = (option && texts.get(option)) ?? "";
+    const target = optionOf(over ?? id);
+    const at = target ? value.indexOf(target) + 1 : 0;
     return `${verb} ${name}${at ? `, position ${at} of ${value.length}` : ""}`;
   };
   const announcements = {
@@ -106,7 +109,9 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
   };
 
   const dropped = (e: DragEndEvent) => {
-    if (e.over && e.active.id !== e.over.id) move(e.active.id as OptionId, value.indexOf(e.over.id as OptionId), false);
+    const active = optionOf(e.active.id);
+    const over = optionOf(e.over?.id);
+    if (active && over && active !== over) move(active, value.indexOf(over), false);
   };
 
   return (
@@ -182,7 +187,10 @@ function Row({
             onKey(e.key);
           }
         }}
-        className="inline-flex size-5.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-chip text-faint hover:bg-hover hover:text-ink"
+        className={cx(
+          "inline-flex size-5.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-chip",
+          "text-faint hover:bg-hover hover:text-ink",
+        )}
       >
         <GripVertical className="size-3.5" aria-hidden />
       </button>

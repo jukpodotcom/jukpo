@@ -63,7 +63,10 @@ export function Foot({ stacked = false }: { /** The collapsed rail's: one above 
           <span
             aria-hidden
             data-testid="archived-count"
-            className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-line bg-card px-0.5 text-eyebrow font-medium tabular-nums text-soft"
+            className={cx(
+              "absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full",
+              "border border-line bg-card px-0.5 text-eyebrow font-medium tabular-nums text-soft",
+            )}
           >
             {count}
           </span>

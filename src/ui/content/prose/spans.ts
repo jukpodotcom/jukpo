@@ -2,15 +2,16 @@
  * Where the learner's highlights fall in a piece of text, as pieces of its leaves (its runs of plain text, in
  * reading order), so each piece can be drawn marked and say which highlight it is.
  *
- * Hides how a quote is found: it is what the learner selected, with its whitespace run together, so it is matched
- * over the whole text with whitespace runs counted as one space. It may cross bold words, inline code and the break
- * between two blocks (the caller gives a leaf of whitespace for each break); a leaf that is drawn rather than text
- * (a formula) is given as `UNMATCHED` and no quote matches through it. A quote is found once: at its place if it has
- * one (`placeAt` says where words selected are; of the appearances of its words, the one whose text around fits the
- * place's best, then the one nearest its count), else at its first appearance. So the same words highlighted at two
- * places are two highlights, both drawn. Where two overlap, the shorter keeps the overlap (of two the same length, the one listed first), so each piece is
- * one highlight's and one inside another can still be pressed. A highlight left with no piece (not found, or the
- * same words as another) is `missing`: the caller shows it some other way, so it is never lost from sight.
+ * Hides how a quote is found: it is what the learner selected, with its whitespace run together, so it is matched over
+ * the whole text with whitespace runs counted as one space. It may cross bold words, inline code and the break between
+ * two blocks (the caller gives a leaf of whitespace for each break); a leaf that is drawn rather than text (a formula)
+ * is given as `UNMATCHED` and no quote matches through it. A quote is found once: at its place if it has one (`placeAt`
+ * says where words selected are; of the appearances of its words, the one whose text around fits the place's best, then
+ * the one nearest its count), else at its first appearance. So the same words highlighted at two places are two
+ * highlights, both drawn. Where two overlap, the shorter keeps the overlap (of two the same length, the one listed
+ * first), so each piece is one highlight's and one inside another can still be pressed. A highlight left with no piece
+ * (not found, or the same words as another) is `missing`: the caller shows it some other way, so it is never lost from
+ * sight.
  */
 
 import type { HighlightPlace } from "../../../core";
@@ -22,10 +23,16 @@ export interface Quote {
   readonly place?: HighlightPlace;
 }
 
-/** How much of the text either side of the words a place keeps: enough to tell two appearances apart, little enough to survive a nearby edit. */
+/**
+ * How much of the text either side of the words a place keeps: enough to tell two appearances apart, little enough to
+ * survive a nearby edit.
+ */
 const AROUND = 24;
 
-/** A marked piece of one leaf: `[from, to)` in the leaf, the highlight it shows, and whether it is that highlight's first and last piece. */
+/**
+ * A marked piece of one leaf: `[from, to)` in the leaf, the highlight it shows, and whether it is that highlight's
+ * first and last piece.
+ */
 export interface Piece {
   readonly from: number;
   readonly to: number;
@@ -37,7 +44,10 @@ export interface Piece {
 /** A leaf that stands for something drawn, not text: nothing is matched through it. */
 export const UNMATCHED = "￼";
 
-/** The text with each whitespace run as one space, and for each character of each leaf, where it is in that text (-1: before any). */
+/**
+ * The text with each whitespace run as one space, and for each character of each leaf, where it is in that text (-1:
+ * before any).
+ */
 function flatten(leaves: readonly string[]): { flat: string; at: number[][] } {
   let flat = "";
   const at: number[][] = leaves.map((leaf) =>
@@ -67,21 +77,25 @@ function shared(a: string, b: string, fromEnd: boolean): number {
   return n;
 }
 
-/** Where in `flat` the words of a quote start: the appearance its place says, or the first; -1 if they appear nowhere. */
+/**
+ * Where in `flat` the words of a quote start: the appearance its place says, or the first; -1 if they appear nowhere.
+ */
 function startOf(flat: string, words: string, place: HighlightPlace | undefined): number {
   const all = appearances(flat, words);
-  if (all.length === 0) return -1;
-  if (!place) return all[0]!;
+  const [firstAt] = all;
+  if (firstAt === undefined) return -1;
+  if (!place) return firstAt;
   let best = 0;
+  let bestAt = firstAt;
   let bestFit = -1;
   all.forEach((k, i) => {
     const fit =
       shared(place.before, flat.slice(Math.max(0, k - place.before.length), k), true) +
       shared(place.after, flat.slice(k + words.length, k + words.length + place.after.length), false);
     if (fit > bestFit || (fit === bestFit && Math.abs(i - place.n) < Math.abs(best - place.n)))
-      [best, bestFit] = [i, fit];
+      [best, bestAt, bestFit] = [i, k, fit];
   });
-  return all[best]!;
+  return bestAt;
 }
 
 /**
@@ -96,14 +110,15 @@ export function placeAt(
   const { flat } = flatten(leaves);
   const words = wordsOf(quote);
   const all = appearances(flat, words);
-  if (all.length === 0) return null;
+  const [firstAt] = all;
+  if (firstAt === undefined) return null;
   // The text is read in order, so the text before the start is the start of the text.
   const from = flatten([...leaves.slice(0, start.leaf), (leaves[start.leaf] ?? "").slice(0, start.offset)]).flat.length;
   let n = 0;
-  all.forEach((k, i) => {
-    if (Math.abs(k - from) < Math.abs(all[n]! - from)) n = i;
+  let k = firstAt;
+  all.forEach((at, i) => {
+    if (Math.abs(at - from) < Math.abs(k - from)) [n, k] = [i, at];
   });
-  const k = all[n]!;
   return {
     n,
     before: flat.slice(Math.max(0, k - AROUND), k),
@@ -128,8 +143,8 @@ export function placeQuotes(
     const out: { from: number; to: number; id: string; first: boolean; last: boolean }[] = [];
     let offset = 0;
     [...leaf].forEach((ch, j) => {
-      const k = at[i]![j]!;
-      const id = k < 0 ? null : owner[k]!;
+      const k = at[i]?.[j] ?? -1;
+      const id = k < 0 ? null : (owner[k] ?? null);
       const before = out[out.length - 1];
       if (id !== null && before?.id === id && before.to === offset) before.to = offset + ch.length;
       else if (id !== null) out.push({ from: offset, to: offset + ch.length, id, first: false, last: false });
