@@ -198,7 +198,7 @@ describe("Spaces", () => {
         const [area] = (await rec.space(id).state()).areas;
         const [i] = (await rec
           .space(id)
-          .addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
+          .outline.addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
         return { id, idea: i! };
       };
       const plants = await make("Plants", "Proton gradient");
@@ -584,8 +584,8 @@ describe("a lesson the learner started finishes wherever they go", () => {
     const area = (await h.state()).areas[0]!.id as AreaId;
     const ideas: IdeaId[] = [];
     for (const title of ["One", "Two"]) {
-      const idea = await h.addIdea(area, { title, kind: "concept" });
-      for (const n of [1, 2, 3]) await h.addKeyPoint(idea, `${title} point ${n}`);
+      const idea = await h.outline.addIdea(area, { title, kind: "concept" });
+      for (const n of [1, 2, 3]) await h.outline.addKeyPoint(idea, `${title} point ${n}`);
       ideas.push(idea);
     }
     port.models.script = (request) =>
@@ -689,12 +689,12 @@ describe("notes", () => {
     const id = await named(w, "Stoicism");
     const handle = (await openRecord(port)).space(id);
     const area = (await handle.state()).areas[0]!.id as AreaId;
-    const idea = await handle.addIdea(area, { title: "Dichotomy", kind: "concept" });
+    const idea = await handle.outline.addIdea(area, { title: "Dichotomy", kind: "concept" });
     // A kept lesson: the tutor, which works from it, is offered on the idea's page.
     if (lesson)
-      await handle.setLesson(idea, {
+      await handle.teaching.setLesson(idea, {
         opener: { kind: "hook", text: "Hi" },
-        cards: [{ text: "Card", keyPoints: [await handle.addKeyPoint(idea, "A point")] }],
+        cards: [{ text: "Card", keyPoints: [await handle.outline.addKeyPoint(idea, "A point")] }],
         by: { provider: "claude-code", model: "m" },
       });
     await w.refresh();
@@ -713,8 +713,13 @@ describe("notes", () => {
   it("the words beside a highlight that are not saved yet are written as the window closes", async () => {
     const t = await withNotes(fakePort(), true);
     const handle = (await openRecord(t.port)).space(t.id);
-    const lesson = (await handle.lesson(t.idea))!;
-    const h = await handle.highlight({ idea: t.idea, lesson: lesson.id, card: lesson.cards[0]!.card, quote: "Card" });
+    const lesson = (await handle.teaching.lesson(t.idea))!;
+    const h = await handle.evidence.highlight({
+      idea: t.idea,
+      lesson: lesson.id,
+      card: lesson.cards[0]!.card,
+      quote: "Card",
+    });
     await t.w.refresh();
     // Typed, and the window closed before the box's pause saved it.
     t.w.study.marginNote(t.id, h, "").type("why a ring");
@@ -789,7 +794,7 @@ describe("notes", () => {
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
     const { w, port, id, idea } = await withNotes();
     const handle = (await openRecord(port)).space(id);
-    const h = await handle.highlight({
+    const h = await handle.evidence.highlight({
       idea: idea as never,
       lesson: lessonId("a".repeat(32)),
       card: "c_000000000001" as never,
@@ -934,9 +939,9 @@ describe("notes", () => {
       const { w, port, id, idea } = await withNotes();
       await w.notes.add(id, idea);
       const handle = (await openRecord(port)).space(id);
-      const before = await handle.readNote({ idea });
+      const before = await handle.notes.read({ idea });
       w.notes.notebook(id).edit(idea, "# Dichotomy\n\nmine");
-      await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
+      await handle.notes.write({ idea }, "# Dichotomy\n\ntheirs", before);
       for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
         w.dismissNotice();
         expect(await w.notes.export(scope)).toBeNull();
@@ -1066,11 +1071,15 @@ describe("lesson work a Space owes is settled in the background", () => {
     const record = await openRecord(port);
     const sid = await record.createSpace({ title: "Light", areas: [{ title: "First" }] });
     const space = record.space(sid);
-    await space.set(sid, { contexts: CONTEXTS });
+    await space.outline.set(sid, { contexts: CONTEXTS });
     const area = (await space.state()).areas[0]!.id;
-    const idea = await space.addIdea(area as AreaId, { title: "Capture", kind: "concept", afterThis: "Say it." });
-    for (const n of [1, 2, 3]) await space.addKeyPoint(idea, `Key point ${n}`);
-    await space.set(idea, { opened: true });
+    const idea = await space.outline.addIdea(area as AreaId, {
+      title: "Capture",
+      kind: "concept",
+      afterThis: "Say it.",
+    });
+    for (const n of [1, 2, 3]) await space.outline.addKeyPoint(idea, `Key point ${n}`);
+    await space.outline.set(idea, { opened: true });
     const lessons = createLessons({
       modelWork: createModels(port.models, TASKS).work,
       teaching: createTeaching(createModels(port.models, TASKS).asking),
@@ -1088,7 +1097,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     const port = fakePort();
     const o = await owed(port);
     const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
-    await o.space.report({ what: "notTaught", idea: o.idea, question: asked.id });
+    await o.space.evidence.report({ what: "notTaught", idea: o.idea, question: asked.id });
     expect(rewritten(port)).toBe(1);
     const w = createWorkspace(port);
     await w.start();
@@ -1120,7 +1129,7 @@ describe("lesson work a Space owes is settled in the background", () => {
       await settle();
       expect(port.models.requests.length).toBe(before);
       const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
-      await o.space.report({ what: "notTaught", idea: o.idea, question: asked.id });
+      await o.space.evidence.report({ what: "notTaught", idea: o.idea, question: asked.id });
       await w.refresh();
       await until(() => rewritten(port) === 2);
       expect(rewritten(port)).toBe(2);
@@ -1132,8 +1141,12 @@ describe("lesson work a Space owes is settled in the background", () => {
     const port = fakePort();
     const o = await owed(port);
     const area = (await o.space.state()).areas[0]!.id;
-    const next = await o.space.addIdea(area as AreaId, { title: "Next", kind: "concept", afterThis: "Say it." });
-    for (const n of [1, 2, 3]) await o.space.addKeyPoint(next, `Key point ${n}`);
+    const next = await o.space.outline.addIdea(area as AreaId, {
+      title: "Next",
+      kind: "concept",
+      afterThis: "Say it.",
+    });
+    for (const n of [1, 2, 3]) await o.space.outline.addKeyPoint(next, `Key point ${n}`);
     const w = createWorkspace(port);
     await w.start();
     await w.lessons.idle();
@@ -1160,8 +1173,8 @@ describe("starting a sitting", () => {
     const id = await r.createSpace({ title: "Sitting", areas: [{ title: "Alpha" }] });
     const h = r.space(id);
     const area = (await h.state()).areas[0]!.id as AreaId;
-    const idea = await h.addIdea(area, { title: "One", kind: "concept" });
-    for (const n of [1, 2, 3]) await h.addKeyPoint(idea, `Point ${n}`);
+    const idea = await h.outline.addIdea(area, { title: "One", kind: "concept" });
+    for (const n of [1, 2, 3]) await h.outline.addKeyPoint(idea, `Point ${n}`);
     port.models.script = (request) =>
       request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"];
     const underlying = port.models.complete.bind(port.models);
@@ -1242,8 +1255,8 @@ describe("where the learner was in each Space", () => {
     const r = await openRecord(port);
     const a = await r.createSpace({ title: "Alpha", areas: [{ title: "First" }] });
     const area = (await r.space(a).state()).areas[0]!.id as AreaId;
-    const one = await r.space(a).addIdea(area, { title: "One", kind: "concept" });
-    const two = await r.space(a).addIdea(area, { title: "Two", kind: "concept" });
+    const one = await r.space(a).outline.addIdea(area, { title: "One", kind: "concept" });
+    const two = await r.space(a).outline.addIdea(area, { title: "Two", kind: "concept" });
     const b = await r.createSpace({ title: "Beta", areas: [{ title: "Second" }] });
     await w.refresh();
     return { w, port, r, a, b, one, two };
@@ -1284,7 +1297,7 @@ describe("where the learner was in each Space", () => {
     const { w, r, a, one } = await twoSpaces();
     w.navigation.go({ page: "idea", space: a, idea: one });
     w.navigation.go({ page: "home" });
-    await r.space(a).remove(one);
+    await r.space(a).outline.remove(one);
     await w.refresh();
     w.navigation.go({ page: "space", space: a });
     await until(() => w.snapshot().route.page !== "home");
@@ -1648,8 +1661,8 @@ it(
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
     const h = record.space(id);
-    const i = await h.addIdea((await h.state()).areas[0]!.id as AreaId, { title: "An idea", kind: "concept" });
-    for (const n of [1, 2, 3]) await h.addKeyPoint(i, `Key point ${n}`);
+    const i = await h.outline.addIdea((await h.state()).areas[0]!.id as AreaId, { title: "An idea", kind: "concept" });
+    for (const n of [1, 2, 3]) await h.outline.addKeyPoint(i, `Key point ${n}`);
     const models = createModels(port.models, TASKS, port.device);
     // Its own models, so it takes no part in the settings changes below.
     const earlier = createModels(port.models, TASKS);
@@ -1664,7 +1677,7 @@ it(
     await seed.ensure(id, i);
     await seed.idle();
     const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
-    await h.report({ what: "notTaught", idea: i, question: q.id });
+    await h.evidence.report({ what: "notTaught", idea: i, question: q.id });
     await models.work.setSettings({ callsAtOnce: 4, prepareAhead: false });
     const w = createWorkspace(port, models);
     await w.start();

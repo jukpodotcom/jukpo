@@ -20,15 +20,15 @@ export async function gradingWorld(rules?: string) {
   const record: LearningRecord = await openRecord(port);
   const space: SpaceId = await record.createSpace({ title: "Hashing" });
   const handle: SpaceHandle = record.space(space);
-  const area = await handle.addArea({ title: "Rings" });
-  const idea: IdeaId = await handle.addIdea(area, { title: "Consistent hashing", kind: "concept" });
-  const k1: KeyPointId = await handle.addKeyPoint(idea, "Only nearby keys move");
-  const k2: KeyPointId = await handle.addKeyPoint(idea, "They move to the new node");
-  await handle.addMustHave(k1, "keys between the new node and its predecessor");
-  await handle.addMustHave(k1, "no other key moves");
-  await handle.addMustHave(k2, "to the new node");
+  const area = await handle.outline.addArea({ title: "Rings" });
+  const idea: IdeaId = await handle.outline.addIdea(area, { title: "Consistent hashing", kind: "concept" });
+  const k1: KeyPointId = await handle.outline.addKeyPoint(idea, "Only nearby keys move");
+  const k2: KeyPointId = await handle.outline.addKeyPoint(idea, "They move to the new node");
+  await handle.outline.addMustHave(k1, "keys between the new node and its predecessor");
+  await handle.outline.addMustHave(k1, "no other key moves");
+  await handle.outline.addMustHave(k2, "to the new node");
   const asked = async (): Promise<QuestionId> =>
-    handle.addQuestion(
+    handle.teaching.addQuestion(
       {
         form: "typed",
         keyPoints: [k1, k2],
@@ -43,7 +43,7 @@ export async function gradingWorld(rules?: string) {
   /** Records a typed answer from this device, as the answers service would. */
   const answer = (text: string, q: QuestionId = question, at?: number): Promise<EventId> => {
     if (at !== undefined) port.time.now = at;
-    return handle.recordAttempt({
+    return handle.evidence.recordAttempt({
       idea,
       keyPoints: [k1, k2],
       question: q,

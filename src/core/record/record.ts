@@ -800,7 +800,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       // next read of that Space's notes.
       for (const id of into)
         await space(id)
-          .readNote(SPACE_NOTEBOOK)
+          .notes.read(SPACE_NOTEBOOK)
           .catch(() => undefined);
       return into;
     },
@@ -872,5 +872,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
 }
 
-export type { SpaceHandle, NewIdea } from "./space";
+export type { SpaceHandle } from "./space";
+export type { NewIdea } from "./space-outline";
 export { RecordError, writeRefusal } from "./context";

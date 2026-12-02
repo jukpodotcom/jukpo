@@ -121,12 +121,12 @@ async function world(options: Options = {}) {
   const lessons = make();
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);
-  await space.set(sid, { contexts: CONTEXTS });
+  await space.outline.set(sid, { contexts: CONTEXTS });
   const area = (await space.state()).areas[0]!.id as never;
   const idea = async (title: string, kind: IdeaKind = "concept", on?: string) => {
-    const id = await space.addIdea(area, { title, kind, afterThis: `Do ${title}.` });
-    for (const n of [1, 2, 3]) await space.addKeyPoint(id, `${title} key point ${n}`);
-    if (on) await space.setBuildsOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
+    const id = await space.outline.addIdea(area, { title, kind, afterThis: `Do ${title}.` });
+    for (const n of [1, 2, 3]) await space.outline.addKeyPoint(id, `${title} key point ${n}`);
+    if (on) await space.outline.setBuildsOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
     return id;
   };
   const view = async (id: string) => (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === id)!;
@@ -145,11 +145,11 @@ async function world(options: Options = {}) {
   const other = async (title: string) => {
     const id = await record.createSpace({ title, kind: "knowledge", areas: [{ title: "Only" }] });
     const handle = record.space(id);
-    await handle.set(id, { contexts: CONTEXTS });
+    await handle.outline.set(id, { contexts: CONTEXTS });
     const at = (await handle.state()).areas[0]!.id as never;
     const add = async (name: string) => {
-      const i = await handle.addIdea(at, { title: name, kind: "concept", afterThis: `Do ${name}.` });
-      for (const n of [1, 2, 3]) await handle.addKeyPoint(i, `${name} key point ${n}`);
+      const i = await handle.outline.addIdea(at, { title: name, kind: "concept", afterThis: `Do ${name}.` });
+      for (const n of [1, 2, 3]) await handle.outline.addKeyPoint(i, `${name} key point ${n}`);
       return i;
     };
     return { id, handle, add };
@@ -158,7 +158,7 @@ async function world(options: Options = {}) {
   const seeAll = async (id: string, n = 0) => {
     const point = (await view(id)).keyPoints[n]!;
     for (const q of point.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
-      await space.recordAttempt({
+      await space.evidence.recordAttempt({
         idea: id as never,
         keyPoints: [point.id],
         question: q.id,
@@ -246,7 +246,7 @@ describe("writing a lesson", () => {
     ).toBe(true);
     expect(tasks(w.calls)).toEqual([LESSON_TASK, "idea.bank"]);
     expect(w.changes()).toBeGreaterThan(0);
-    const read = await w.space.lesson(id);
+    const read = await w.space.teaching.lesson(id);
     expect(read?.cards.map((c) => c.text.split("\n")[0])).toEqual([
       "### Key point 1",
       "### Key point 2",
@@ -566,7 +566,7 @@ describe("the first bank is only what a first practice needs", () => {
       // point.
       const first = (await w.view(id)).keyPoints[0]!;
       for (const q of [first.bank.find((x) => x.card)!, first.bank.find((x) => !x.card && x.keyPoints.length === 1)!]) {
-        await w.space.recordAttempt({
+        await w.space.evidence.recordAttempt({
           idea: id as never,
           keyPoints: [first.id],
           question: q.id,
@@ -607,7 +607,7 @@ describe("the first bank is only what a first practice needs", () => {
       // held.
       for (const k of (await w.view(id)).keyPoints) {
         for (const q of [k.bank.find((x) => x.card)!, k.bank.find((x) => !x.card && x.keyPoints.length === 1)!]) {
-          await w.space.recordAttempt({
+          await w.space.evidence.recordAttempt({
             idea: id as never,
             keyPoints: [k.id],
             question: q.id,
@@ -714,12 +714,12 @@ describe("preparing what the learner meets next, in order", () => {
   async function twoAreas(options: Options = {}) {
     const w = await world(options);
     const first = (await w.space.state()).areas[0]!.id;
-    const second = await w.space.addArea({ title: "Dark" });
+    const second = await w.space.outline.addArea({ title: "Dark" });
     const a = [await w.idea("A1"), await w.idea("A2"), await w.idea("A3")];
     const b: string[] = [];
     for (const title of ["B1", "B2", "B3"]) {
-      const id = await w.space.addIdea(second, { title, kind: "concept", afterThis: `Do ${title}.` });
-      for (const n of [1, 2, 3]) await w.space.addKeyPoint(id, `${title} key point ${n}`);
+      const id = await w.space.outline.addIdea(second, { title, kind: "concept", afterThis: `Do ${title}.` });
+      for (const n of [1, 2, 3]) await w.space.outline.addKeyPoint(id, `${title} key point ${n}`);
       b.push(id);
     }
     return { ...w, first, second, a, b };
@@ -729,9 +729,9 @@ describe("preparing what the learner meets next, in order", () => {
 
   it("only the next idea: three areas written, each preparing from the Space, write one lesson ahead", async () => {
     const w = await twoAreas();
-    const third = await w.space.addArea({ title: "Third" });
-    const c = await w.space.addIdea(third, { title: "C1", kind: "concept", afterThis: "Do C1." });
-    for (const n of [1, 2, 3]) await w.space.addKeyPoint(c, `C1 key point ${n}`);
+    const third = await w.space.outline.addArea({ title: "Third" });
+    const c = await w.space.outline.addIdea(third, { title: "C1", kind: "concept", afterThis: "Do C1." });
+    for (const n of [1, 2, 3]) await w.space.outline.addKeyPoint(c, `C1 key point ${n}`);
     await Promise.all([w.lessons.prepare(w.sid), w.lessons.prepare(w.sid), w.lessons.prepare(w.sid)]);
     await w.lessons.prepare(w.sid);
     await w.lessons.idle();
@@ -751,7 +751,7 @@ describe("preparing what the learner meets next, in order", () => {
     expect((await w.view(w.b[1]!)).lesson).toBeNull();
     // Asked again, nothing is written twice; with the next opened, the one after it is prepared.
     await w.lessons.prepare(w.sid, { area: w.second as never });
-    await w.space.set(w.b[0] as never, { opened: true });
+    await w.space.outline.set(w.b[0] as never, { opened: true });
     await w.lessons.prepare(w.sid, { idea: w.b[0] as never });
     expect(written(w)).toEqual(["B1", "B2"]);
     await w.lessons.idle();
@@ -806,7 +806,7 @@ describe("upkeep never runs on by itself", () => {
           : small(r);
       const w = await world({ reply: one });
       const id = await w.idea("A");
-      await w.space.set(id as never, { opened: true });
+      await w.space.outline.set(id as never, { opened: true });
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       expect(refills(w)).toBe(0);
@@ -814,7 +814,7 @@ describe("upkeep never runs on by itself", () => {
       // idea) is asked.
       const idea = await w.view(id);
       for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
-        await w.space.recordAttempt({
+        await w.space.evidence.recordAttempt({
           idea: id as never,
           keyPoints: [idea.keyPoints[0]!.id],
           question: q.id,
@@ -852,7 +852,7 @@ describe("upkeep never runs on by itself", () => {
     async () => {
       const w = await world({ reply: (r) => (r.task === "bank.refill" ? "nonsense" : small(r)) });
       const id = await w.idea("A");
-      await w.space.set(id as never, { opened: true });
+      await w.space.outline.set(id as never, { opened: true });
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       // The learner asks for more once: the refill fails.
@@ -871,7 +871,7 @@ describe("upkeep never runs on by itself", () => {
   it("a new reason (an answer made a question seen) is asked for at once, pause or not", async () => {
     const w = await world({ reply: (r) => (r.task === "bank.refill" ? "nonsense" : small(r)) });
     const id = await w.idea("A");
-    await w.space.set(id as never, { opened: true });
+    await w.space.outline.set(id as never, { opened: true });
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
     const first = refills(w);
@@ -881,7 +881,7 @@ describe("upkeep never runs on by itself", () => {
       0,
       2,
     )) {
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: id as never,
         keyPoints: [idea.keyPoints[0]!.id],
         question: q.id,
@@ -959,7 +959,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       // ahead.
       w.lessons.focus(null);
       const gone = (await w.view(id)).keyPoints[0]!.bank.find((q) => !q.card && q.keyPoints.length === 1)!;
-      await w.space.retireQuestion(gone.id, "reported");
+      await w.space.teaching.retireQuestion(gone.id, "reported");
       expect(
         w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: gone, retired: true, note: null }),
       ).toBe("replace");
@@ -993,7 +993,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       await w.lessons.idle();
       const points = (await w.view(id)).keyPoints;
       const gone = [0, 1].map((n) => points[n]!.bank.find((q) => !q.card && q.keyPoints.length === 1)!);
-      for (const q of gone) await w.space.retireQuestion(q.id, "reported");
+      for (const q of gone) await w.space.teaching.retireQuestion(q.id, "reported");
       // Both withdrawn before upkeep runs: one call asks for both replacements.
       for (const q of gone)
         w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: q, retired: true, note: null });
@@ -1037,7 +1037,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       const gone = (await w.view(id)).keyPoints[0]!.bank.filter((q) => !q.card && q.keyPoints.length === 1).slice(0, 2);
-      for (const q of gone) await w.space.retireQuestion(q.id, "reported");
+      for (const q of gone) await w.space.teaching.retireQuestion(q.id, "reported");
       for (const q of gone)
         w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: q, retired: true, note: null });
       await w.lessons.idle();
@@ -1247,13 +1247,13 @@ describe("the idea on screen goes first in the waiting line", () => {
     await w.lessons.idle();
     // Its first key point's questions answered: it is about to run out. The learner has read it: the next New idea is
     // another.
-    await w.space.set(x as never, { opened: true });
+    await w.space.outline.set(x as never, { opened: true });
     const idea = await w.view(x);
     for (const q of idea.keyPoints[0]!.bank.filter((b) => b.type !== "transfer" && b.keyPoints.length === 1).slice(
       0,
       6,
     )) {
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: x as never,
         keyPoints: [idea.keyPoints[0]!.id],
         question: q.id,
@@ -1336,7 +1336,7 @@ describe("the Space on screen goes first in the waiting line", () => {
     for (const i of ideas) {
       const point = (await away.handle.state()).areas[0]!.ideas.find((x) => x.id === i)!.keyPoints[0]!;
       for (const q of point.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
-        await away.handle.recordAttempt({
+        await away.handle.evidence.recordAttempt({
           idea: i as never,
           keyPoints: [point.id],
           question: q.id,
@@ -1573,7 +1573,7 @@ describe("the independent check", () => {
     const w = await world();
     const id = await w.idea("A concept");
     await w.lessons.ensure(w.sid, id);
-    await w.space.report({ what: "error", idea: id });
+    await w.space.evidence.report({ what: "error", idea: id });
     expect((await w.view(id)).frozen).toBe(true);
     await w.lessons.settle(w.sid);
     await w.lessons.idle();
@@ -1596,7 +1596,7 @@ describe("a bank kept up", () => {
   ) => {
     const idea = await w.view(id);
     const point = idea.keyPoints[0]!;
-    await w.space.recordAttempt({
+    await w.space.evidence.recordAttempt({
       idea: idea.id,
       keyPoints: [point.id],
       question: question as never,
@@ -1648,7 +1648,7 @@ describe("a bank kept up", () => {
       0,
       6,
     )) {
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: id as never,
         keyPoints: [idea.keyPoints[0]!.id],
         question: q.id,
@@ -1661,7 +1661,7 @@ describe("a bank kept up", () => {
       });
     }
     w.port.record.put(`spaces/${w.sid}/lessons/${id}/${fileOf(idea.lesson!.id)}.md`, "not yet synced");
-    expect((await w.space.lesson(id))?.syncing).toBe(true);
+    expect((await w.space.teaching.lesson(id))?.syncing).toBe(true);
     const calls = w.calls.length;
     await w.lessons.maintain(w.sid, id);
     expect(w.calls.length).toBe(calls);
@@ -1717,7 +1717,7 @@ describe("a tap question is kept only if its key fits its shape", () => {
       taughtBy: { sentence: "s" },
     };
     await expect(
-      w.space.addQuestions(
+      w.space.teaching.addQuestions(
         [bad],
         { lesson: lessonId("0".repeat(32)), cards: [] },
         { provider: "claude-code", model: "m" },
@@ -1756,8 +1756,8 @@ describe("what the learner reported", () => {
     const w = await world();
     const id = await w.idea("A concept");
     await w.lessons.ensure(w.sid, id);
-    const lesson = (await w.space.lesson(id))!;
-    await w.space.report({ what: "error", idea: id, card: lesson.cards[1]!.card, note: "it says 3, it is 4" });
+    const lesson = (await w.space.teaching.lesson(id))!;
+    await w.space.evidence.report({ what: "error", idea: id, card: lesson.cards[1]!.card, note: "it says 3, it is 4" });
     await w.lessons.regenerate(w.sid, id);
     const text = lessonCalls(w)[1]!.text;
     expect(text).toContain(`An error was reported in this card: ${JSON.stringify(lesson.cards[1]!.text)}`);
@@ -1776,7 +1776,12 @@ describe("what the learner reported", () => {
       await w.lessons.ensure(w.sid, id);
       const before = await w.view(id);
       const asked = before.keyPoints[0]!.bank[0]!;
-      await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said what it costs" });
+      await w.space.evidence.report({
+        what: "notTaught",
+        idea: id,
+        question: asked.id,
+        note: "never said what it costs",
+      });
       expect((await w.view(id)).keyPoints[0]!.bank.map((q) => q.id)).toContain(asked.id);
       expect((await w.view(id)).frozen).toBe(false);
       await w.lessons.regenerate(w.sid, id);
@@ -1802,8 +1807,8 @@ describe("what the learner reported", () => {
       const point = (await w.view(id)).keyPoints[0]!;
       const size = point.bank.length;
       const gone = point.bank.find((q) => q.type !== "transfer" && q.keyPoints.length === 1)!;
-      await w.space.report({ what: "error", idea: id, question: gone.id, note: "two answers are right" });
-      await w.space.retireQuestion(gone.id, "reported");
+      await w.space.evidence.report({ what: "error", idea: id, question: gone.id, note: "two answers are right" });
+      await w.space.teaching.retireQuestion(gone.id, "reported");
       expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(size - 1);
       const calls = w.calls.length;
       expect(
@@ -1843,7 +1848,7 @@ describe("what the learner reported", () => {
       (q) => q.type !== "transfer" && q.keyPoints.length === 1,
     ).slice(0, 2);
     expect(gone).toHaveLength(2);
-    for (const q of gone) await w.space.retireQuestion(q.id, "reported");
+    for (const q of gone) await w.space.teaching.retireQuestion(q.id, "reported");
     const calls = w.calls.length;
     for (const q of gone)
       w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: q, retired: true, note: null });
@@ -1864,16 +1869,16 @@ describe("what the learner reported", () => {
       await first;
       await w.lessons.idle();
       const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
-      await w.space.report({
+      await w.space.evidence.report({
         what: "error",
         idea: id,
-        card: (await w.space.lesson(id))!.cards[0]!.card,
+        card: (await w.space.teaching.lesson(id))!.cards[0]!.card,
         note: "card is wrong",
       });
       const running = w.lessons.regenerate(w.sid, id);
       await w.tick();
       // While that one is being written, the learner says a question was not taught.
-      await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
+      await w.space.evidence.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
       await w.release();
       await running;
       await w.release();
@@ -1897,17 +1902,17 @@ describe("what the learner reported", () => {
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
-      await w.space.report({
+      await w.space.evidence.report({
         what: "error",
         idea: id,
-        card: (await w.space.lesson(id))!.cards[0]!.card,
+        card: (await w.space.teaching.lesson(id))!.cards[0]!.card,
         note: "card is wrong",
       });
       bankDown = true;
       await w.lessons.regenerate(w.sid, id);
       expect(w.lessons.lessonState(id)?.phase).toBe("failed");
       // After it failed, and before the retry, the learner says a question was not taught.
-      await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
+      await w.space.evidence.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
       bankDown = false;
       w.port.time.now += RETRY_FIRST_MS;
       await w.lessons.regenerate(w.sid, id);
@@ -1931,7 +1936,7 @@ describe("what the learner reported", () => {
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
-      await w.space.report({ what: "notTaught", idea: id, question: asked.id });
+      await w.space.evidence.report({ what: "notTaught", idea: id, question: asked.id });
       await w.lessons.settle(w.sid);
       await w.lessons.idle();
       const lessonCalls = () => w.calls.filter((c) => c.task === "idea.lesson").length;
@@ -1941,7 +1946,7 @@ describe("what the learner reported", () => {
       for (let n = 0; n < 2; n++) await w.lessons.regenerate(w.sid, id);
       expect(w.lessons.answerReport(w.sid, id, ON_LESSON)).toBe("capped");
       const again = (await w.view(id)).keyPoints[0]!.bank[0]!;
-      await w.space.report({ what: "notTaught", idea: id, question: again.id });
+      await w.space.evidence.report({ what: "notTaught", idea: id, question: again.id });
       const before = lessonCalls();
       await w.lessons.settle(w.sid);
       await w.lessons.idle();
@@ -1985,8 +1990,8 @@ describe("what the learner reported", () => {
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       const lessonCalls = () => w.calls.filter((c) => c.task === "idea.lesson");
-      const card = (await w.space.lesson(id))!.cards[0]!.card;
-      await w.space.report({ what: "error", idea: id, card, note: "card is wrong" });
+      const card = (await w.space.teaching.lesson(id))!.cards[0]!.card;
+      await w.space.evidence.report({ what: "error", idea: id, card, note: "card is wrong" });
       expect(
         w.lessons.answerReport(w.sid, id, { what: "error", on: "card", retired: false, note: "card is wrong" }),
       ).toBe("rewrite");
@@ -1994,7 +1999,7 @@ describe("what the learner reported", () => {
       expect(lessonCalls()).toHaveLength(2);
       expect(lessonCalls()[1]!.text).toContain("card is wrong");
       const q = (await w.view(id)).keyPoints[0]!.bank[0]!;
-      await w.space.report({ what: "notTaught", idea: id, question: q.id, note: "never said" });
+      await w.space.evidence.report({ what: "notTaught", idea: id, question: q.id, note: "never said" });
       expect(
         w.lessons.answerReport(w.sid, id, {
           what: "notTaught",
@@ -2108,11 +2113,11 @@ describe("what the learner reported", () => {
       const lesson = { what: "error", on: "lesson", retired: false, note: null } as const;
       // A report's rewrite under way (one more of the day's), then a second report while Prepare ahead is off: one is
       // left for it.
-      await w.space.report({ what: "error", idea: id, note: "first" });
+      await w.space.evidence.report({ what: "error", idea: id, note: "first" });
       expect(w.lessons.answerReport(w.sid, id, lesson)).toBe("rewrite");
       await vi.waitFor(() => expect(w.lessons.lessonState(id)?.phase).toBe("writing"));
       await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
-      await w.space.report({ what: "error", idea: id, note: "second" });
+      await w.space.evidence.report({ what: "error", idea: id, note: "second" });
       expect(w.lessons.answerReport(w.sid, id, lesson)).toBe("rewrite");
       // Its rewrite is held back while Prepare ahead is off.
       await w.tick();
@@ -2214,7 +2219,7 @@ describe("the learner is never kept waiting by work prepared ahead", () => {
       0,
       6,
     )) {
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: id as never,
         keyPoints: [idea.keyPoints[0]!.id],
         question: q.id,
@@ -2525,7 +2530,7 @@ describe("a replacement transfer case", () => {
     await w.lessons.maintain(w.sid, id, true);
     const idea = await w.view(id);
     const transfer1 = idea.keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
-    await w.space.recordAttempt({
+    await w.space.evidence.recordAttempt({
       idea: id as never,
       keyPoints: [idea.keyPoints[0]!.id],
       question: transfer1.id,
@@ -2577,7 +2582,7 @@ describe("trying again", () => {
     await w.lessons.regenerate(w.sid, id);
     expect(w.lessons.lessonState(id)?.phase).toBe("failed");
     const [first] = (await w.view(id)).keyPoints;
-    await w.space.remove(first!.id);
+    await w.space.outline.remove(first!.id);
     bad = false;
     w.port.time.now += RETRY_FIRST_MS;
     await w.lessons.regenerate(w.sid, id);

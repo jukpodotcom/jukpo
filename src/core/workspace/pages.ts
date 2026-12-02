@@ -216,7 +216,7 @@ export function createPages({ clock, state, listing, archiving, offers, recent }
           listing
             .record()
             ?.space(id)
-            .overview()
+            .teaching.overview()
             .catch(() => null) ?? null
         );
       },

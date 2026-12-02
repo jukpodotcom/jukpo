@@ -25,9 +25,9 @@ async function world(options: { reasoned?: boolean } = {}) {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "Ring", kind: "fact" });
-  const kp = await space.addKeyPoint(idea, "Only nearby keys move");
+  const area = await space.outline.addArea({ title: "A" });
+  const idea = await space.outline.addIdea(area, { title: "Ring", kind: "fact" });
+  const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const typed = (n: number) => ({
     keyPoints: [kp],
     type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
@@ -47,7 +47,7 @@ async function world(options: { reasoned?: boolean } = {}) {
     key: [0],
     reason: "Why?",
   });
-  await space.setTeaching(idea, {
+  await space.teaching.setTeaching(idea, {
     lesson: { opener: { kind: "hook", text: "Why it matters." }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
     checklist: [],
@@ -62,9 +62,9 @@ async function world(options: { reasoned?: boolean } = {}) {
     ],
   });
   port.time.now = 1_000 * DAY - 2 * DAY;
-  await space.set(idea, { opened: true });
-  const lesson = (await space.lesson(idea))!;
-  for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+  await space.outline.set(idea, { opened: true });
+  const lesson = (await space.teaching.lesson(idea))!;
+  for (const c of lesson.cards) await space.outline.set(idea, { progress: { lesson: lesson.id, card: c.card } });
   port.time.now = 1_000 * DAY;
 
   let held: { attempt: EventId; settle(graded: boolean): void }[] = [];
@@ -112,7 +112,7 @@ async function world(options: { reasoned?: boolean } = {}) {
     held = [];
     for (const h of now) {
       if (mark)
-        await space.addGrade(h.attempt, {
+        await space.evidence.addGrade(h.attempt, {
           by: { kind: "model", ...MODEL },
           summary: "Read.",
           points: { [kp]: { mark, quote: "keys" } },
@@ -306,7 +306,8 @@ describe("a round with no question to ask", () => {
     async () => {
       const w = await world();
       const bank = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank;
-      for (const q of bank.filter((b) => b.type !== "transfer")) await w.space.retireQuestion(q.id, "reported");
+      for (const q of bank.filter((b) => b.type !== "transfer"))
+        await w.space.teaching.retireQuestion(q.id, "reported");
       await w.study.open(w.spaceId, w.idea);
       await w.study.practice();
       await settle();

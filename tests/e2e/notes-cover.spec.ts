@@ -17,8 +17,8 @@ async function seeded(home: string) {
     const spaces = await s.record.spaces();
     const handle = s.record.space(spaces[0]!.id as never);
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
-    const note = await handle.startNote({ idea: idea.id });
-    await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", note);
+    const note = await handle.notes.start({ idea: idea.id });
+    await handle.notes.write({ idea: idea.id }, "# Ring\n\nMy words about the ring.", note);
   });
   await writeFile(
     join(home, "notes.json"),

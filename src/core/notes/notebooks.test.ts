@@ -143,7 +143,10 @@ describe("the window's notebooks", () => {
   it("keep every draft on this device while the window closes, each until its own write lands", async () => {
     const t = await setup();
     const space = t.record.space(t.spaceId);
-    const a = await space.addIdea(await space.addArea({ title: "Control" }), { title: "Dichotomy", kind: "concept" });
+    const a = await space.outline.addIdea(await space.outline.addArea({ title: "Control" }), {
+      title: "Dichotomy",
+      kind: "concept",
+    });
     const nb = t.notebooks.get(t.spaceId);
     await nb.add(a);
     nb.edit("space", "# Stoicism\n\nfirst");

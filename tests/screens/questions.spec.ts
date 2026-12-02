@@ -362,8 +362,8 @@ for (const [scheme, theme] of THEMES) {
           await ring(s, { readCardsAt: Date.now() - 2 * DAY });
           const handle = s.record.space((await s.record.spaces())[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
-          const note = await handle.startNote({ idea: idea.id });
-          await handle.writeNote(
+          const note = await handle.notes.start({ idea: idea.id });
+          await handle.notes.write(
             { idea: idea.id },
             "# Ring\n\nKeys " +
               "sit on a circle. " +

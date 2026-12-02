@@ -49,17 +49,18 @@ async function world(specs: Spec[]) {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const areas = new Map<string, Awaited<ReturnType<typeof space.addArea>>>();
+  const areas = new Map<string, Awaited<ReturnType<typeof space.outline.addArea>>>();
   const ideas: { id: IdeaId; points: KeyPointId[] }[] = [];
   const byTitle = new Map<string, IdeaId>();
   for (const spec of specs) {
-    if (!areas.has(spec.area ?? "A")) areas.set(spec.area ?? "A", await space.addArea({ title: spec.area ?? "A" }));
-    const idea = await space.addIdea(areas.get(spec.area ?? "A")!, { title: spec.title, kind: "concept" });
+    if (!areas.has(spec.area ?? "A"))
+      areas.set(spec.area ?? "A", await space.outline.addArea({ title: spec.area ?? "A" }));
+    const idea = await space.outline.addIdea(areas.get(spec.area ?? "A")!, { title: spec.title, kind: "concept" });
     byTitle.set(spec.title, idea);
-    for (const on of spec.buildsOn ?? []) await space.setBuildsOn(idea, byTitle.get(on)!);
+    for (const on of spec.buildsOn ?? []) await space.outline.setBuildsOn(idea, byTitle.get(on)!);
     const points: KeyPointId[] = [];
     for (let i = 0; i < (spec.points ?? 1); i++)
-      points.push(await space.addKeyPoint(idea, `${spec.title} point ${i + 1}`));
+      points.push(await space.outline.addKeyPoint(idea, `${spec.title} point ${i + 1}`));
     const tap = (kp: KeyPointId, n: number) => ({
       keyPoints: [kp],
       type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
@@ -70,7 +71,7 @@ async function world(specs: Spec[]) {
       options: [{ text: "right" }, { text: "wrong" }],
       key: [0],
     });
-    await space.setTeaching(idea, {
+    await space.teaching.setTeaching(idea, {
       lesson: {
         opener: { kind: "problem", text: "o" },
         cards: [
@@ -105,10 +106,10 @@ async function world(specs: Spec[]) {
     });
     if (spec.readDaysAgo !== null) {
       port.time.now = NOW - spec.readDaysAgo * DAY;
-      await space.set(idea, { opened: true });
-      const lesson = (await space.lesson(idea))!;
+      await space.outline.set(idea, { opened: true });
+      const lesson = (await space.teaching.lesson(idea))!;
       const cards = spec.half ? lesson.cards.slice(0, 1) : lesson.cards;
-      for (const c of cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+      for (const c of cards) await space.outline.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     }
     const state = await space.state();
     const view = state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
@@ -116,7 +117,7 @@ async function world(specs: Spec[]) {
       port.time.now = NOW - ago * DAY;
       for (const kp of points) {
         const id = view.keyPoints.find((k) => k.id === kp)!.bank.filter((b) => b.form === "tap")[n % 6]!.id;
-        await space.recordAttempt({
+        await space.evidence.recordAttempt({
           idea,
           keyPoints: [kp],
           question: id,
@@ -193,7 +194,7 @@ async function visit(
       // A re-ask is practice; a review question and practice count as any answer does.
       const reask = item.kind === "reask";
       const why = reask ? { why: "reAsk" as const } : {};
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: ideaOf(item)!,
         keyPoints: [point],
         question: k.bank[n % k.bank.length]!.id,
@@ -294,7 +295,8 @@ describe("choosing the Space", () => {
       "withdrawn starts no review",
     async () => {
       const w = await world([{ title: "A", readDaysAgo: 3 }]);
-      for (const q of w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank) await w.space.retireQuestion(q.id, "reported");
+      for (const q of w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank)
+        await w.space.teaching.retireQuestion(q.id, "reported");
       const state = await w.space.state();
       const after = { state, learning: learningOf(state, R, NOW) };
       expect(after.learning.ready).toHaveLength(1);
@@ -472,7 +474,7 @@ describe("a miss", () => {
       ]);
       const [a, b] = w.state.areas[0]!.ideas;
       const miss = (idea: typeof a, why?: "reAsk") =>
-        w.space.recordAttempt({
+        w.space.evidence.recordAttempt({
           idea: idea!.id,
           keyPoints: [idea!.keyPoints[0]!.id],
           question: idea!.keyPoints[0]!.bank[0]!.id,
@@ -622,7 +624,7 @@ describe("the close", () => {
     const [a, b] = w.state.areas[0]!.ideas;
     const sitting = "t_000000000001" as never;
     const k = (i: typeof a) => i!.keyPoints[0]!;
-    await w.space.recordAttempt({
+    await w.space.evidence.recordAttempt({
       idea: a!.id,
       keyPoints: [k(a).id],
       question: k(a).bank[0]!.id,
@@ -634,7 +636,7 @@ describe("the close", () => {
       sitting,
       grades: [{ by: { kind: "code" }, points: { [k(a).id]: { mark: "gotIt" } } }],
     });
-    await w.space.recordAttempt({
+    await w.space.evidence.recordAttempt({
       idea: b!.id,
       keyPoints: [k(b).id],
       question: k(b).bank[1]!.id,
@@ -677,7 +679,7 @@ describe("the close, on answers not yet settled", () => {
     const sitting = "t_000000000002" as never;
     const whole = idea.keyPoints[0]!.bank.find((q) => q.form === "typed")!;
     for (const k of idea.keyPoints) {
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: idea.id,
         keyPoints: [k.id],
         question: whole.id,
@@ -724,7 +726,7 @@ describe("the close, on answers not yet settled", () => {
       const marks: Grade[] = [
         { by: { kind: "learner" }, points: Object.fromEntries(both.map((k) => [k, { mark: "gotIt", ticked: [] }])) },
       ];
-      await w.space.recordAttempt({
+      await w.space.evidence.recordAttempt({
         idea: idea.id,
         keyPoints: both,
         question: whole.id,
@@ -797,7 +799,7 @@ describe("a step passed over (no question to give)", () => {
     expect(plan.next(c)).not.toEqual(question);
 
     // A point missed today is owed a re-ask; with no question to ask it with, it is owed nothing more.
-    await w.space.recordAttempt({
+    await w.space.evidence.recordAttempt({
       idea: w.ideas[0]!.id,
       keyPoints: [w.ideas[0]!.points[0]!],
       question: w.state.areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id,
@@ -827,8 +829,11 @@ describe("a practice step with no question to give", () => {
     const port = fakePort({}, { now: NOW });
     const record = await openRecord(port);
     const space = record.space(await record.createSpace({ title: "S" }));
-    const idea = await space.addIdea(await space.addArea({ title: "A" }), { title: "Idea", kind: "concept" });
-    const kp = await space.addKeyPoint(idea, "Point");
+    const idea = await space.outline.addIdea(await space.outline.addArea({ title: "A" }), {
+      title: "Idea",
+      kind: "concept",
+    });
+    const kp = await space.outline.addKeyPoint(idea, "Point");
     const tap = (n: number, what: "check" | "practice" | "transfer") => ({
       keyPoints: [kp],
       type: what === "transfer" ? ("transfer" as const) : (["recall", "apply", "tellApart"] as const)[n % 3]!,
@@ -840,16 +845,16 @@ describe("a practice step with no question to give", () => {
       options: [{ text: "right" }, { text: "wrong" }],
       key: [0],
     });
-    await space.setTeaching(idea, {
+    await space.teaching.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
       checklist: [],
       questions: [{ questions: questions.map((q, n) => tap(n, q)), by: MODEL }],
     });
     port.time.now = NOW - 3 * DAY;
-    await space.set(idea, { opened: true });
-    const lesson = (await space.lesson(idea))!;
-    await space.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[0]!.card } });
+    await space.outline.set(idea, { opened: true });
+    const lesson = (await space.teaching.lesson(idea))!;
+    await space.outline.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[0]!.card } });
     port.time.now = NOW;
     const state = await space.state();
     return { space, state, learning: learningOf(state, R, NOW), kp, view: state.areas[0]!.ideas[0]! };
@@ -879,7 +884,7 @@ describe("a practice step with no question to give", () => {
   it("is not practisable when its ordinary question is held back by a report that it was not taught", async () => {
     const w = await begun(["practice", "transfer"]);
     const question = w.view.keyPoints[0]!.bank.find((q) => q.type !== "transfer")!;
-    await w.space.report({ what: "notTaught", idea: w.view.id, question: question.id });
+    await w.space.evidence.report({ what: "notTaught", idea: w.view.id, question: question.id });
     const state = await w.space.state();
     expect(state.areas[0]!.ideas[0]!.keyPoints[0]!.held).toEqual([question.id]);
     expect(practisable(state, learningOf(state, R, NOW))).toEqual([]);

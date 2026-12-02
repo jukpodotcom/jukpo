@@ -23,10 +23,10 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
   const now = Date.now();
   const id = await s.space(title, {}, now - 300 * DAY);
   const handle = s.record.space(id as never);
-  const area = await handle.addArea({ title: "Partitioning" });
+  const area = await handle.outline.addArea({ title: "Partitioning" });
   for (const spec of specs) {
-    const idea = await handle.addIdea(area, { title: spec.title, kind: "concept" });
-    const kp = await handle.addKeyPoint(idea, `${spec.title} in a sentence`);
+    const idea = await handle.outline.addIdea(area, { title: spec.title, kind: "concept" });
+    const kp = await handle.outline.addKeyPoint(idea, `${spec.title} in a sentence`);
     const tap = (n: number, card?: number) => ({
       keyPoints: [kp],
       type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
@@ -38,7 +38,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
       options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }],
       key: [0],
     });
-    await handle.setTeaching(idea, {
+    await handle.teaching.setTeaching(idea, {
       lesson: {
         opener: spec.take
           ? { kind: "take", text: `What is your take on ${spec.title}?` }
@@ -79,17 +79,17 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
     });
     if (spec.readDaysAgo !== null) {
       s.clock.now = now - spec.readDaysAgo * DAY;
-      await handle.set(idea, { opened: true });
-      const lesson = (await handle.lesson(idea))!;
+      await handle.outline.set(idea, { opened: true });
+      const lesson = (await handle.teaching.lesson(idea))!;
       for (const c of spec.half ? lesson.cards.slice(0, 2) : lesson.cards)
-        await handle.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+        await handle.outline.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     }
     const bank = (await handle.state()).areas[0]!.ideas.find((i) => i.id === idea)!.keyPoints[0]!.bank.filter(
       (q) => q.form === "tap" && q.card === undefined,
     );
     for (const [n, ago] of (spec.successesDaysAgo ?? []).entries()) {
       s.clock.now = now - ago * DAY;
-      await handle.recordAttempt({
+      await handle.evidence.recordAttempt({
         idea,
         keyPoints: [kp],
         question: bank[n]!.id,

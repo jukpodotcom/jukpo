@@ -26,7 +26,7 @@ export interface Scene {
 async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, string, string]) {
   const handle = s.record.space(spaceId as never);
   const kp = (await handle.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.keyPoints[0]!.id;
-  await handle.setTeaching(idea, {
+  await handle.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "problem", text: "Think first." },
       cards: cards.map((text) => ({ text, keyPoints: [kp] })),
@@ -50,7 +50,7 @@ async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, s
       },
     ],
   });
-  return handle.lesson(idea);
+  return handle.teaching.lesson(idea);
 }
 
 export async function notesScene(home: string): Promise<Scene> {
@@ -62,39 +62,48 @@ export async function notesScene(home: string): Promise<Scene> {
     const part = (await h.state()).areas[0]!;
     const ringId = part.ideas[0]!.id;
     s.clock.now = Date.now();
-    const vnodes = await h.addIdea(part.id as never, { title: "Vnodes", kind: "concept" });
-    await h.addKeyPoint(vnodes, "Many points per node");
-    await h.addIdea(part.id as never, { title: "Spread", kind: "concept" });
-    const ringLesson = (await h.lesson(ringId))!;
-    await h.highlight({ idea: ringId, lesson: ringLesson.id, card: ringLesson.cards[1]!.card, quote: "few move" });
+    const vnodes = await h.outline.addIdea(part.id as never, { title: "Vnodes", kind: "concept" });
+    await h.outline.addKeyPoint(vnodes, "Many points per node");
+    await h.outline.addIdea(part.id as never, { title: "Spread", kind: "concept" });
+    const ringLesson = (await h.teaching.lesson(ringId))!;
+    await h.evidence.highlight({
+      idea: ringId,
+      lesson: ringLesson.id,
+      card: ringLesson.cards[1]!.card,
+      quote: "few move",
+    });
     const vLesson = (await teach(s, hashing, vnodes, [
       "Each node owns many small arcs.",
       "A quorum of vnodes spreads the load evenly.",
       "Weights follow capacity.",
     ]))!;
-    await h.highlight({
+    await h.evidence.highlight({
       idea: vnodes,
       lesson: vLesson.id,
       card: vLesson.cards[1]!.card,
       quote: "A quorum of vnodes spreads the load",
     });
-    await h.highlight({
+    await h.evidence.highlight({
       idea: vnodes,
       lesson: vLesson.id,
       card: vLesson.cards[2]!.card,
       quote: "Weights follow capacity",
     });
-    await h.writeNote({ idea: ringId }, "# Ring\n\nMy words about the ring.", await h.readNote({ idea: ringId }));
-    await h.writeNote({ idea: vnodes }, "# Vnodes\n\nSmall arcs smooth the load.", await h.readNote({ idea: vnodes }));
-    await h.writeNote("space", "# Hashing\n\nIs a quorum the same as a majority?", await h.readNote("space"));
+    await h.notes.write({ idea: ringId }, "# Ring\n\nMy words about the ring.", await h.notes.read({ idea: ringId }));
+    await h.notes.write(
+      { idea: vnodes },
+      "# Vnodes\n\nSmall arcs smooth the load.",
+      await h.notes.read({ idea: vnodes }),
+    );
+    await h.notes.write("space", "# Hashing\n\nIs a quorum the same as a majority?", await h.notes.read("space"));
 
     const stoicism = await s.space("Stoicism", { Control: ["Dichotomy", "Premeditation"] }, Date.now() - 20 * DAY);
     const st = s.record.space(stoicism as never);
     const dichotomy = (await st.state()).areas[0]!.ideas[0]!.id;
-    await st.writeNote(
+    await st.notes.write(
       { idea: dichotomy },
       "# Dichotomy\n\nSome things are up to us.",
-      await st.readNote({ idea: dichotomy }),
+      await st.notes.read({ idea: dichotomy }),
     );
     // Written three days ago: Recent has it under Last 7 days.
     const when = new Date(Date.now() - 3 * DAY);

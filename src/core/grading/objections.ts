@@ -22,7 +22,7 @@ import type { CardId, EventId, IdeaId, QuestionId } from "../ids";
 import { cleanNote } from "../record/note";
 import type { SpaceHandle } from "../record/space";
 
-type Space = Pick<SpaceHandle, "state" | "report" | "retireQuestion">;
+type Space = Pick<SpaceHandle, "state" | "evidence" | "teaching">;
 
 /**
  * Whether `question` is in some unretired bank of the Space: the bank lists only questions that have not been retired.
@@ -56,16 +56,16 @@ export async function report(
   const said = cleanNote(note);
   const words = said === null ? {} : { note: said };
   if (objection.on === "card") {
-    await space.report({ what, idea: objection.idea, card: objection.card, ...words });
+    await space.evidence.report({ what, idea: objection.idea, card: objection.card, ...words });
     return false;
   }
   if (objection.on === "lesson") {
-    await space.report({ what, idea: objection.idea, ...words });
+    await space.evidence.report({ what, idea: objection.idea, ...words });
     return false;
   }
   const { idea, question, attempt } = objection;
-  await space.report({ what, idea, question, ...(attempt ? { attempt } : {}), ...words });
+  await space.evidence.report({ what, idea, question, ...(attempt ? { attempt } : {}), ...words });
   if (what !== "error" || !(await isLive(space, question))) return false;
-  await space.retireQuestion(question, "reported");
+  await space.teaching.retireQuestion(question, "reported");
   return true;
 }

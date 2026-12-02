@@ -33,8 +33,8 @@ async function seeded(home: string, options: { card?: string } = {}) {
     const spaces = await s.record.spaces();
     const handle = s.record.space(spaces[0]!.id as never);
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
-    const note = await handle.startNote({ idea: idea.id });
-    await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", note);
+    const note = await handle.notes.start({ idea: idea.id });
+    await handle.notes.write({ idea: idea.id }, "# Ring\n\nMy words about the ring.", note);
   });
 }
 
@@ -450,21 +450,26 @@ test(
           await ring(s, { readCardsAt: Date.now() - 2 * DAY });
           const handle = s.record.space((await s.record.spaces())[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
-          await handle.writeNote(
+          await handle.notes.write(
             { idea: idea.id },
             "# Ring\n\nMy words about the ring.",
-            await handle.startNote({ idea: idea.id }),
+            await handle.notes.start({ idea: idea.id }),
           );
-          const lesson = (await handle.lesson(idea.id))!;
+          const lesson = (await handle.teaching.lesson(idea.id))!;
           const card = lesson.cards[0]!.card;
-          await handle.highlight({
+          await handle.evidence.highlight({
             idea: idea.id,
             lesson: lesson.id,
             card,
             quote: "Card one",
             note: "made with the old bar",
           });
-          await handle.highlight({ idea: idea.id, lesson: lesson.id, card, quote: "words no longer in the card" });
+          await handle.evidence.highlight({
+            idea: idea.id,
+            lesson: lesson.id,
+            card,
+            quote: "words no longer in the card",
+          });
         }),
     });
     try {

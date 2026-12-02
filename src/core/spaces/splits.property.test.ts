@@ -40,24 +40,24 @@ describe("a split then a merge", () => {
         const record = await openRecord(port);
         const id = await record.createSpace({ title: "S" });
         const space = record.space(id);
-        const [area] = (await space.addAreas([{ title: "A" }]))!;
-        const idea = await space.addIdea(area!, { title: "I", kind: "concept" });
+        const [area] = (await space.outline.addAreas([{ title: "A" }]))!;
+        const idea = await space.outline.addIdea(area!, { title: "I", kind: "concept" });
         const kps: KeyPointId[] = [];
-        for (let n = 0; n < s.points; n++) kps.push(await space.addKeyPoint(idea, `P${n}`));
-        const file = await space.setLesson(idea, {
+        for (let n = 0; n < s.points; n++) kps.push(await space.outline.addKeyPoint(idea, `P${n}`));
+        const file = await space.teaching.setLesson(idea, {
           opener: { kind: "hook", text: "h" },
           cards: [{ text: "c", keyPoints: kps }],
           by: { provider: "claude-code", model: "y" },
         });
-        await space.set(idea, {
+        await space.outline.set(idea, {
           opened: true,
-          progress: { lesson: file, card: (await space.lesson(idea))!.cards[0]!.card },
+          progress: { lesson: file, card: (await space.teaching.lesson(idea))!.cards[0]!.card },
         } as never);
         for (const a of s.answers) {
           port.time.now += a.days * DAY;
           const kp = kps[a.point % s.points]!;
           const text = "some typed words here";
-          await space.recordAttempt({
+          await space.evidence.recordAttempt({
             idea,
             keyPoints: [kp],
             question: `q_00000000${String(++q).padStart(4, "0")}` as never,
@@ -88,7 +88,7 @@ describe("a split then a merge", () => {
         const right = kps.filter((_, n) => !s.split[n]);
         fc.pre(left.length > 0 && right.length > 0);
         const promised = splitLevels(before[0]!, [left, right], record.rules, port.time.now);
-        const [a, b] = await space.splitIdea(idea, [
+        const [a, b] = await space.outline.splitIdea(idea, [
           { title: "L", keyPoints: left },
           { title: "R", keyPoints: right },
         ]);
@@ -100,7 +100,7 @@ describe("a split then a merge", () => {
         // And back: a merge of the second into the first.
         const [ia, ib] = [split.find((i) => i.id === a)!, split.find((i) => i.id === b)!];
         const said = mergeLevels(ib, ia, record.rules, port.time.now);
-        await space.mergeIdeas([b!], a!);
+        await space.outline.mergeIdeas([b!], a!);
         const merged = await ideasOf();
         expect(evidenceOf(merged)).toEqual(want);
         const after = learningOf(await space.state(), record.rules, port.time.now);

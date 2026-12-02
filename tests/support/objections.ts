@@ -19,12 +19,12 @@ export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: 
   const handle = s.record.space((await s.record.spaces())[0]!.id as never);
   const state = await handle.state();
   const idea = state.areas[0]!.ideas[0]!;
-  await handle.addKeyPoint(idea.id, "Second point");
-  await handle.addKeyPoint(idea.id, "Third point");
-  if (options.five) for (const text of ["Fourth point", "Fifth point"]) await handle.addKeyPoint(idea.id, text);
+  await handle.outline.addKeyPoint(idea.id, "Second point");
+  await handle.outline.addKeyPoint(idea.id, "Third point");
+  if (options.five) for (const text of ["Fourth point", "Fifth point"]) await handle.outline.addKeyPoint(idea.id, text);
   if (options.neighbour)
-    await handle.addKeyPoint(
-      await handle.addIdea(state.areas[0]!.id as never, { title: "Next", kind: "concept" }),
+    await handle.outline.addKeyPoint(
+      await handle.outline.addIdea(state.areas[0]!.id as never, { title: "Next", kind: "concept" }),
       "Next in a sentence",
     );
 }

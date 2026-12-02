@@ -231,7 +231,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
           level: entryAt(levels, i),
         }));
         writer = async () => {
-          const ids = await handle.splitIdea(
+          const ids = await handle.outline.splitIdea(
             idea.id,
             named.map((p, i) => ({
               title: p.title,
@@ -251,7 +251,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
             let linksLost = false;
             for (const [i, id] of ids.entries()) {
               const before = ids[i - 1];
-              if (before !== undefined) await handle.setBuildsOn(id, before).catch(() => void (linksLost = true));
+              if (before !== undefined)
+                await handle.outline.setBuildsOn(id, before).catch(() => void (linksLost = true));
             }
             deps.regenerate?.(space, ids);
             return linksLost ? LINKS_LOST : null;
@@ -268,7 +269,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const level = mergeLevels(small, into, r, now);
         opening = base(space, offer, small.title);
         writer = async () => {
-          await handle.mergeIdeas([small.id], into.id, {
+          await handle.outline.mergeIdeas([small.id], into.id, {
             expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) },
           });
           return async () => (deps.regenerate?.(space, [into.id]), null);
@@ -306,7 +307,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const mine1 = area.by === "learner";
         const named = plan.parts.map((p, i) => ({ ...p, title: i === 0 && mine1 ? area.title : p.title }));
         writer = async () => {
-          await handle.splitArea(
+          await handle.outline.splitArea(
             offer.area,
             named.map((p, i) => ({
               title: p.title,
@@ -362,7 +363,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
             if (Object.keys(style).length > 0)
               await record
                 .space(id)
-                .set(id, style)
+                .outline.set(id, style)
                 .catch(() => void (styleLost = true));
           }
           if (options.folder) deps.folder?.(current.title, made);

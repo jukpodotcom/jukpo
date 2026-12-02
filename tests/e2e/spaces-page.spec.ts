@@ -258,7 +258,7 @@ test(
           home,
           async (s) => {
             const photo = (await s.record.spaces()).find((e) => e.title === "Photosynthesis")!;
-            await s.record.space(photo.id).addKeyPoint(stubbed as never, "Written on another device");
+            await s.record.space(photo.id).outline.addKeyPoint(stubbed as never, "Written on another device");
           },
           { ids: 777 },
         );

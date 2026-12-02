@@ -44,20 +44,20 @@ for (const [scheme, theme] of THEMES) {
           });
           const handle = s.record.space((await s.record.spaces())[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
-          await handle.writeNote(
+          await handle.notes.write(
             { idea: idea.id },
             "# Ring\n\nMy words: a new node only takes keys from its neighbour.\n",
-            await handle.startNote({ idea: idea.id }),
+            await handle.notes.start({ idea: idea.id }),
           );
-          const lesson = (await handle.lesson(idea.id))!;
-          await handle.highlight({
+          const lesson = (await handle.teaching.lesson(idea.id))!;
+          await handle.evidence.highlight({
             idea: idea.id,
             lesson: lesson.id,
             card: lesson.cards[0]!.card,
             quote: "each key belongs to the first node clockwise from it",
             note: "Clockwise, always: never the nearest.",
           });
-          await handle.highlight({
+          await handle.evidence.highlight({
             idea: idea.id,
             lesson: lesson.id,
             card: lesson.cards[0]!.card,

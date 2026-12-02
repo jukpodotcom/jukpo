@@ -96,7 +96,7 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
       // inside the record's queue, which refuses with the name it found). Once it is written it is the learner's,
       // whatever follows.
       const saved = await commit(
-        () => space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }),
+        () => space.outline.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }),
         deps.changed,
       );
       if ("refused" in saved) return (failed(saved.refused), null);

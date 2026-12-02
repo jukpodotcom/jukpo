@@ -20,7 +20,7 @@ import type { KeyPointId, OptionId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
 import { TAP_SHAPES, type FillGap, type TapQuestion } from "../types";
-import type { TeachingQuestion, WrongRef } from "../record/space";
+import type { TeachingQuestion, WrongRef } from "../record/space-teaching";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../content/rich";
 import { Refusal } from "../models/model-error";

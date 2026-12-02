@@ -107,7 +107,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const handle = screen.spaceOf();
     if (!handle || !screen.session) return null;
     // A lesson that cannot be read is the same as none kept: it is written again.
-    return handle.lesson(screen.session.idea).catch(() => null);
+    return handle.teaching.lesson(screen.session.idea).catch(() => null);
   };
 
   /**
@@ -150,7 +150,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const handle = screen.requireSpace();
     // The lesson remembers it, and the notes rule sees it on screen.
     const lost = m.read
-      ? await keep(handle.set(session.idea, { progress: { lesson: lesson.id, card: card.card } }))
+      ? await keep(handle.outline.set(session.idea, { progress: { lesson: lesson.id, card: card.card } }))
       : null;
     shownCards(g, r);
     const checks = m.check ? checksOf(r.view, card.card) : [];
@@ -269,9 +269,9 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (!handle || !r || !live(g)) return;
     screen.keepLesson(g, lesson);
     // The first write that fails is the one said; the rest are still tried (each card read is its own fact).
-    let lost: unknown = r.view.opened ? null : await keep(handle.set(idea, { opened: true }));
+    let lost: unknown = r.view.opened ? null : await keep(handle.outline.set(idea, { opened: true }));
     for (const i of s.read)
-      lost ??= await keep(handle.set(idea, { progress: { lesson: lesson.id, card: cardAt(lesson, i) } }));
+      lost ??= await keep(handle.outline.set(idea, { progress: { lesson: lesson.id, card: cardAt(lesson, i) } }));
     if (s.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.id, s.guess, space);
     if (!live(g)) return;
     const job = head.lessonStateOf();
@@ -325,7 +325,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const kept = m.kept;
     screen.keepLesson(g, kept);
     recalls.delete(w);
-    const lost = r.view.opened ? null : await keep(screen.requireSpace().set(idea, { opened: true }));
+    const lost = r.view.opened ? null : await keep(screen.requireSpace().outline.set(idea, { opened: true }));
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = head.lessonStateOf();
     // Started while its first questions are still being written (prepared ahead): they are the learner's now.
@@ -346,7 +346,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   /** "Read the lesson" after a miss: the kept lesson, opened at the card that teaches the key point missed. */
   const teach = async ({ s: { idea }, g }: Current, lesson: LessonRead, missed: KeyPointId, r: Read): Promise<void> => {
     screen.keepLesson(g, lesson);
-    const lost = r.view.opened ? null : await keep(screen.requireSpace().set(idea, { opened: true }));
+    const lost = r.view.opened ? null : await keep(screen.requireSpace().outline.set(idea, { opened: true }));
     await go(g, reading.teaching(idea, lesson, missed));
     if (lost) screen.fail(g, lost);
   };

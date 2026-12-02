@@ -17,9 +17,9 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "Ring", kind: "concept" });
-  const kp = await space.addKeyPoint(idea, "Only nearby keys move");
+  const area = await space.outline.addArea({ title: "A" });
+  const idea = await space.outline.addIdea(area, { title: "Ring", kind: "concept" });
+  const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const tap = (n: number, card?: number) => ({
     keyPoints: [kp],
     type: "recall" as const,
@@ -40,7 +40,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     reference: "r",
   };
   const transfer = { ...typed, type: "transfer" as const, prompt: "Transfer" };
-  await space.setTeaching(idea, {
+  await space.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "problem", text: "o" },
       cards: [
@@ -70,9 +70,9 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   });
   if (options.readDaysAgo !== undefined) {
     port.time.now = 1_000 * DAY - options.readDaysAgo * DAY;
-    await space.set(idea, { opened: true });
-    const lesson = (await space.lesson(idea))!;
-    for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+    await space.outline.set(idea, { opened: true });
+    const lesson = (await space.teaching.lesson(idea))!;
+    for (const c of lesson.cards) await space.outline.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
   const asked = {
@@ -385,8 +385,8 @@ describe("studying an idea", () => {
       await w.study.next();
     }
     // The seventh is a repeat; then the top-up lands, and its question comes next.
-    const lesson = (await w.space.lesson(w.idea))!;
-    await w.space.addQuestions(
+    const lesson = (await w.space.teaching.lesson(w.idea))!;
+    await w.space.teaching.addQuestions(
       [
         {
           keyPoints: [w.kp],
@@ -559,7 +559,7 @@ describe("the 30-minute rule, in one module", () => {
       expect(w.study.state()).toBeNull();
       expect(await margin(w, h, "after leaving")).toBe("saved");
       expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("after leaving");
-      await w.space.unhighlight(h);
+      await w.space.evidence.unhighlight(h);
       expect(await margin(w, h, "too late")).toBe("failed");
     },
   );
@@ -660,7 +660,7 @@ describe("the 30-minute rule, in one module", () => {
       expect(w.study.state()!.step.kind).toBe("explain");
       await w.study.sendTyped("Only the keys next to the new node move.", false);
       await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } });
-      expect((await w.space.readNote({ idea: w.idea })).text).toBe(
+      expect((await w.space.notes.read({ idea: w.idea })).text).toBe(
         "# Ring\n\nOnly the keys next to the new node move.\n",
       );
     },
@@ -738,7 +738,10 @@ describe("I already know this", () => {
         if (step.ask.question.form === "typed") {
           // The model reads it as Not yet.
           const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
-          await w.space.addGrade(attempt, { by: { kind: "model", ...MODEL }, points: { [w.kp]: { mark: "notYet" } } });
+          await w.space.evidence.addGrade(attempt, {
+            by: { kind: "model", ...MODEL },
+            points: { [w.kp]: { mark: "notYet" } },
+          });
           await settle();
         }
         await w.study.next();
@@ -774,7 +777,7 @@ describe("I already know this", () => {
         // Finish before the model has read it: the run waits for the grade, it is not judged on the pick alone.
         await w.study.next();
         expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "reading" });
-        await w.space.addGrade(attempt, {
+        await w.space.evidence.addGrade(attempt, {
           by: { kind: "model", ...MODEL },
           points: { [w.kp]: { mark: "gotIt", quote: "Only nearby keys move" } },
         } as never);
@@ -803,7 +806,7 @@ describe("I already know this, before the rest of the bank is written", () => {
   it("with no unseen case yet, asks nothing, says so, and asks for the rest of the bank", async () => {
     const w = await world({ readDaysAgo: 2 });
     for (const k of (await w.space.state()).areas[0]!.ideas[0]!.keyPoints)
-      for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.retireQuestion(q.id, "spent");
+      for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.teaching.retireQuestion(q.id, "spent");
     await w.study.open(w.spaceId, w.idea);
     await w.study.knowIt();
     expect(w.study.state()!.step.kind).toBe("head");
@@ -823,9 +826,10 @@ describe("I already know this, before the rest of the bank is written", () => {
       });
       const points = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints;
       for (const k of points)
-        for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.retireQuestion(q.id, "spent");
-      const lesson = (await w.space.lesson(w.idea))!;
-      await w.space.addQuestions(
+        for (const q of k.bank.filter((x) => x.type === "transfer"))
+          await w.space.teaching.retireQuestion(q.id, "spent");
+      const lesson = (await w.space.teaching.lesson(w.idea))!;
+      await w.space.teaching.addQuestions(
         [
           {
             keyPoints: [w.kp],
@@ -854,14 +858,14 @@ describe("I already know this, before the rest of the bank is written", () => {
     const spent = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) =>
       k.bank.filter((x) => x.type === "transfer"),
     );
-    for (const q of spent) await w.space.retireQuestion(q.id, "spent");
+    for (const q of spent) await w.space.teaching.retireQuestion(q.id, "spent");
     await w.study.open(w.spaceId, w.idea);
     await w.study.knowIt();
     await w.study.recordChanged();
     expect(w.study.state()!.notice?.kind).toBe("knowItWaits");
     // The rest of the bank arrives, with an unseen case.
-    const lesson = (await w.space.lesson(w.idea))!;
-    await w.space.addQuestions(
+    const lesson = (await w.space.teaching.lesson(w.idea))!;
+    await w.space.teaching.addQuestions(
       [{ ...spent[0]!, id: undefined, prompt: "A new place: what then?" } as never],
       { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) },
       { provider: "claude-code", model: "sonnet" },
@@ -893,12 +897,18 @@ describe("where the learner is, when it cannot be written", () => {
   const unwritable = (w: Awaited<ReturnType<typeof world>>) => {
     const record = {
       ...w.record,
-      space: (id: never) => ({
-        ...w.record.space(id),
-        set: async () => {
-          throw new Error("disk full");
-        },
-      }),
+      space: (id: never) => {
+        const real = w.record.space(id);
+        return {
+          ...real,
+          outline: {
+            ...real.outline,
+            set: async () => {
+              throw new Error("disk full");
+            },
+          },
+        };
+      },
     };
     return createStudy({ ...w.deps, record: () => record } as never);
   };
@@ -1087,7 +1097,10 @@ describe("what a report does", () => {
       const other = (await idea(w)).keyPoints[0]!.bank.find((q) => q.id !== ask.question.id)!;
       const elsewhere = await w.record.createSpace({ title: "T" });
       const there = w.record.space(elsewhere);
-      const away = await there.addIdea(await there.addArea({ title: "B" }), { title: "Away", kind: "concept" });
+      const away = await there.outline.addIdea(await there.outline.addArea({ title: "B" }), {
+        title: "Away",
+        kind: "concept",
+      });
       const reported = w.study.report("notTaught", "question", "not taught", { question: other.id as `q_${string}` });
       const opened = w.study.open(elsewhere, away);
       await Promise.all([reported, opened]);
@@ -1133,7 +1146,7 @@ describe("what a report does", () => {
 describe("too big and too small", () => {
   it("too big shows the split proposal for the idea and writes nothing", async () => {
     const w = await world();
-    await w.space.addKeyPoint(w.idea, "a second key point");
+    await w.space.outline.addKeyPoint(w.idea, "a second key point");
     await w.study.open(w.spaceId, w.idea);
     await w.study.size("tooBig");
     expect(w.asked.propose).toEqual([{ kind: "splitIdea", idea: w.idea, why: "asked" }]);
@@ -1142,7 +1155,7 @@ describe("too big and too small", () => {
 
   it("too big says why not while another proposal is open, and while the idea's lesson is being written", async () => {
     const w = await world();
-    await w.space.addKeyPoint(w.idea, "a second key point");
+    await w.space.outline.addKeyPoint(w.idea, "a second key point");
     await w.study.open(w.spaceId, w.idea);
     w.asked.busy = true;
     await w.study.size("tooBig");
@@ -1179,8 +1192,8 @@ describe("too big and too small", () => {
       text: expect.stringMatching(/only idea in its area/),
     });
     const area = (await w.space.state()).areas[0]!.id as never;
-    const other = await w.space.addIdea(area, { title: "Next", kind: "concept" });
-    await w.space.addKeyPoint(other, "k");
+    const other = await w.space.outline.addIdea(area, { title: "Next", kind: "concept" });
+    await w.space.outline.addKeyPoint(other, "k");
     await w.study.size("tooSmall");
     expect(w.asked.propose).toEqual([{ kind: "mergeIdea", idea: w.idea, into: other }]);
     expect(w.study.state()!.notice).toBeNull();
@@ -1212,10 +1225,10 @@ describe("work that finishes after the screen has moved on", () => {
   /** Another idea in the same area, with a tap question and a fill question of its own. */
   async function another(w: Awaited<ReturnType<typeof world>>, title: string) {
     const area = (await w.space.state()).areas[0]!.id as never;
-    const idea = await w.space.addIdea(area, { title, kind: "concept" });
-    const kp = await w.space.addKeyPoint(idea, `${title} point`);
+    const idea = await w.space.outline.addIdea(area, { title, kind: "concept" });
+    const kp = await w.space.outline.addKeyPoint(idea, `${title} point`);
     const base = { keyPoints: [kp], type: "recall" as const, taughtBy: { sentence: "t" } };
-    await w.space.setTeaching(idea, {
+    await w.space.teaching.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
       checklist: [],
@@ -1439,14 +1452,17 @@ describe("work that finishes after the screen has moved on", () => {
     const w = await world({ readDaysAgo: 2 });
     const elsewhere = await w.record.createSpace({ title: "T" });
     const there = w.record.space(elsewhere);
-    const theirs = await there.addIdea(await there.addArea({ title: "A" }), { title: "X", kind: "concept" });
+    const theirs = await there.outline.addIdea(await there.outline.addArea({ title: "A" }), {
+      title: "X",
+      kind: "concept",
+    });
     await w.study.open(w.spaceId, w.idea);
     await w.study.readLesson();
     const card = (w.study.state()!.step as unknown as { cards: { id: never; text: string }[] }).cards[0]!;
     // The record reads in turn behind its writes: a write held keeps the highlight's read waiting while the other idea
     // opens.
     const writing = w.port.record.hold("appendText");
-    const before = w.space.set(w.idea, { take: "mine" });
+    const before = w.space.outline.set(w.idea, { take: "mine" });
     await writing.reached;
     const marking = w.study.highlight(card.id, card.text);
     const opening = w.study.open(elsewhere, theirs);
@@ -1466,13 +1482,17 @@ describe("work that finishes after the screen has moved on", () => {
     let failNext = false;
     const space = (id: never) => {
       const h = real.space(id) as unknown as Record<string | symbol, unknown>;
+      const evidence = h["evidence"] as Record<string, (...x: unknown[]) => Promise<unknown>>;
       return new Proxy(h, {
         get(t, k) {
-          if (k === write)
-            return async (...a: unknown[]) => {
-              const out = await (t[k] as (...x: unknown[]) => Promise<unknown>)(...a);
-              failNext = true;
-              return out;
+          if (k === "evidence")
+            return {
+              ...evidence,
+              [write]: async (...a: unknown[]) => {
+                const out = await evidence[write]?.(...a);
+                failNext = true;
+                return out;
+              },
             };
           if (k === "state" && failNext)
             return () => ((failNext = false), Promise.reject(new Error("READ: the disk went away")));
@@ -1610,7 +1630,7 @@ describe("work that finishes after the screen has moved on", () => {
       // A write ahead of the answer keeps its first read waiting, so the idea opened again reads before the answer is
       // written.
       const ahead = w.port.record.hold("appendText");
-      const before = w.space.set(w.idea, { take: "mine" });
+      const before = w.space.outline.set(w.idea, { take: "mine" });
       await ahead.reached;
       const given = w.right();
       await w.study.leave();

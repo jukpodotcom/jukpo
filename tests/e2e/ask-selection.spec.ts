@@ -200,10 +200,10 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
         await ring(s, { readCardsAt: Date.now() - 2 * DAY });
         const handle = s.record.space((await s.record.spaces())[0]!.id as never);
         const idea = (await handle.state()).areas[0]!.ideas[0]!;
-        await handle.writeNote(
+        await handle.notes.write(
           { idea: idea.id },
           "# Ring\n\nMy words about the ring.",
-          await handle.startNote({ idea: idea.id }),
+          await handle.notes.start({ idea: idea.id }),
         );
       });
     },

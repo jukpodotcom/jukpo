@@ -24,8 +24,11 @@ async function world() {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const idea = await space.addIdea(await space.addArea({ title: "A" }), { title: "Ring", kind: "concept" });
-  const kp = await space.addKeyPoint(idea, "Only nearby keys move");
+  const idea = await space.outline.addIdea(await space.outline.addArea({ title: "A" }), {
+    title: "Ring",
+    kind: "concept",
+  });
+  const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const tap = (card: number) => ({
     keyPoints: [kp],
     type: "recall" as const,
@@ -37,7 +40,7 @@ async function world() {
     options: [{ text: "right" }, { text: "wrong" }],
     key: [0],
   });
-  await space.setTeaching(idea, {
+  await space.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "problem", text: "o" },
       cards: [0, 1, 2].map((n) => ({ text: `c${n + 1}`, keyPoints: [kp] })),
@@ -96,10 +99,10 @@ const askOf = (study: Study): Ask | null => (study.state()!.step as { ask?: Ask 
 describe("an unsent answer", () => {
   it("comes back on its question when the idea is opened again, in the session and after a restart", async () => {
     const w = await world();
-    await w.space.set(w.idea, { opened: true });
-    const lesson = (await w.space.lesson(w.idea))!;
+    await w.space.outline.set(w.idea, { opened: true });
+    const lesson = (await w.space.teaching.lesson(w.idea))!;
     w.port.time.now -= 2 * DAY;
-    for (const c of lesson.cards) await w.space.set(w.idea, { progress: { lesson: lesson.id, card: c.card } });
+    for (const c of lesson.cards) await w.space.outline.set(w.idea, { progress: { lesson: lesson.id, card: c.card } });
     w.port.time.now += 2 * DAY;
     const typedOn = async (study: Study) => {
       await study.open(w.spaceId, w.idea);
@@ -137,7 +140,7 @@ describe("an Explain it's words", () => {
     expect(w.study.state()!.step.kind).toBe("explain");
     await w.study.sendTyped("Only the keys next to the new node move.", false);
     expect(askOf(w.study)!.stage).not.toBe("marking");
-    expect((await w.space.readNote({ idea: w.idea })).text).toBe(
+    expect((await w.space.notes.read({ idea: w.idea })).text).toBe(
       "# Ring\n\nOnly the keys next to the new node move.\n",
     );
   });

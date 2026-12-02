@@ -17,8 +17,8 @@ async function seeded(home: string, ideas = ["Dichotomy", "Premeditation"]) {
     id = await s.space("Stoicism", { Control: ideas }, Date.parse("2026-10-01T10:00:00Z"));
     const handle = s.record.space(id as never);
     const dichotomy = (await handle.state()).areas[0]!.ideas[0]!;
-    const note = await handle.startNote({ idea: dichotomy.id });
-    await handle.writeNote(
+    const note = await handle.notes.start({ idea: dichotomy.id });
+    await handle.notes.write(
       { idea: dichotomy.id },
       "# Dichotomy\n\nSome things are up to us: the mitochondria of Stoic ethics.",
       note,
@@ -533,7 +533,7 @@ test("with many notes the picker finds one by its name, and the editor keeps the
           Area: Array.from({ length: 30 }, (_, n) => `Idea ${String(n).padStart(2, "0")}`),
         });
         const handle = s.record.space(id as never);
-        for (const idea of (await handle.state()).areas[0]!.ideas) await handle.startNote({ idea: idea.id });
+        for (const idea of (await handle.state()).areas[0]!.ideas) await handle.notes.start({ idea: idea.id });
       });
     },
   });

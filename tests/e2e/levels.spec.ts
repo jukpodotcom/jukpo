@@ -33,7 +33,7 @@ test("the areas list and the graph show each idea's level, and what is worth rev
         const give = async (idea: typeof refraction, at: number, form: "tap" | "typed", question?: string) => {
           s.clock.now = at;
           const kp = idea.keyPoints[0]!.id;
-          await handle.recordAttempt({
+          await handle.evidence.recordAttempt({
             idea: idea.id,
             keyPoints: [kp],
             question: (question ?? `q_00000000${String(++n).padStart(4, "0")}`) as never,
@@ -48,13 +48,13 @@ test("the areas list and the graph show each idea's level, and what is worth rev
         // Reflection: Learned long ago, held after its 14-day gap and a transfer case, and not seen for far more than
         // twice its gap.
         s.clock.now = now - 300 * DAY;
-        await handle.set(reflection.id, { opened: true });
+        await handle.outline.set(reflection.id, { opened: true });
         const t0 = now - 300 * DAY;
         await give(reflection, t0, "typed");
         await give(reflection, t0 + 2 * DAY, "tap");
         await give(reflection, t0 + 4 * DAY, "tap");
         s.clock.now = t0 + 17 * DAY;
-        const transfer = await handle.addQuestion(
+        const transfer = await handle.teaching.addQuestion(
           {
             keyPoints: [reflection.keyPoints[0]!.id],
             type: "transfer",
@@ -68,7 +68,7 @@ test("the areas list and the graph show each idea's level, and what is worth rev
         await give(reflection, t0 + 18 * DAY, "typed", transfer);
         // Refraction: Learned this week.
         s.clock.now = now - 6 * DAY;
-        await handle.set(refraction.id, { opened: true });
+        await handle.outline.set(refraction.id, { opened: true });
         await give(refraction, now - 6 * DAY, "typed");
         await give(refraction, now - 4 * DAY, "tap");
         await give(refraction, now - 2 * DAY, "tap");

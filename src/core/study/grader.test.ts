@@ -321,12 +321,12 @@ describe("the criteria an answer is graded against", () => {
         },
       ],
     });
-    await w.handle.setTeaching(w.idea, teaching("OLD criterion", "old question?"));
+    await w.handle.teaching.setTeaching(w.idea, teaching("OLD criterion", "old question?"));
     const oldQuestion = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find(
       (q) => q.prompt === "old question?",
     )!;
-    await w.handle.setTeaching(w.idea, teaching("NEW criterion", "new question?"));
-    await w.handle.recordAttempt({
+    await w.handle.teaching.setTeaching(w.idea, teaching("NEW criterion", "new question?"));
+    await w.handle.evidence.recordAttempt({
       idea: w.idea,
       keyPoints: [w.k1],
       question: oldQuestion.id,
@@ -367,7 +367,7 @@ describe("whose answers", () => {
     const handle = theirs.space(w.space);
     const q = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
     other.time.now = 2;
-    await handle.recordAttempt({
+    await handle.evidence.recordAttempt({
       idea: w.idea,
       keyPoints: [w.k1],
       question: q.id,
@@ -389,8 +389,8 @@ describe("whose answers", () => {
     const w = await gradingWorld();
     await w.answer("   ", w.question, 1);
     const bad = await w.answer("word word bad", w.question, 2);
-    await w.handle.report({ what: "error", idea: w.idea, question: w.question, attempt: bad });
-    await w.handle.recordAttempt({
+    await w.handle.evidence.report({ what: "error", idea: w.idea, question: w.question, attempt: bad });
+    await w.handle.evidence.recordAttempt({
       idea: w.idea,
       keyPoints: [w.k1],
       question: w.question,
@@ -533,16 +533,16 @@ describe("an answer the model cannot grade", () => {
     poisoned(w);
     const other = await w.record.createSpace({ title: "Other" });
     const h = w.record.space(other);
-    const area = await h.addArea({ title: "A" });
-    const idea = await h.addIdea(area, { title: "I", kind: "fact" });
-    const k = await h.addKeyPoint(idea, "P");
-    await h.addMustHave(k, "m");
-    const q = await h.addQuestion(
+    const area = await h.outline.addArea({ title: "A" });
+    const idea = await h.outline.addIdea(area, { title: "I", kind: "fact" });
+    const k = await h.outline.addKeyPoint(idea, "P");
+    await h.outline.addMustHave(k, "m");
+    const q = await h.teaching.addQuestion(
       { form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } },
       REF,
     );
     await w.answer("poison one", w.question, 1);
-    await h.recordAttempt({
+    await h.evidence.recordAttempt({
       idea,
       keyPoints: [k],
       question: q,
@@ -622,9 +622,12 @@ describe("a failure to save", () => {
       space: () => ({
         ...real,
         state: () => real.state(),
-        addGrade: async (...args: Parameters<typeof real.addGrade>) => {
-          if (++writes === 2) throw new Error("disk full");
-          return real.addGrade(...args);
+        evidence: {
+          ...real.evidence,
+          addGrade: async (...args: Parameters<typeof real.evidence.addGrade>) => {
+            if (++writes === 2) throw new Error("disk full");
+            return real.evidence.addGrade(...args);
+          },
         },
       }),
     } as unknown as typeof w.record;
@@ -725,7 +728,7 @@ describe("a reason given with a pick", () => {
    * pick checked by code.
    */
   async function reasoned(w: World, why: string, wrong = false) {
-    const q = await w.handle.addQuestion(
+    const q = await w.handle.teaching.addQuestion(
       {
         form: "tap",
         shape: "choose",
@@ -741,7 +744,7 @@ describe("a reason given with a pick", () => {
     );
     const options = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((b) => b.id === q)!;
     if (options.form !== "tap") throw new Error();
-    return w.handle.recordAttempt({
+    return w.handle.evidence.recordAttempt({
       idea: w.idea,
       keyPoints: [w.k1],
       question: q,

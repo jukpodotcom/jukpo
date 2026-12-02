@@ -42,7 +42,7 @@ export const lessonText = (lesson: {
 
 /** The idea's lesson in the record, and its text; null if it has none. */
 export async function textOf(handle: SpaceHandle, idea: IdeaId) {
-  const lesson = await handle.lesson(idea);
+  const lesson = await handle.teaching.lesson(idea);
   return lesson ? { lesson, text: lessonText(lesson) } : null;
 }
 

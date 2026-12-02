@@ -77,10 +77,10 @@ export async function seed(
       const id = await record.createSpace({ title });
       const handle = record.space(id);
       for (const [area, ideas] of Object.entries(areas)) {
-        const a = await handle.addArea({ title: area });
+        const a = await handle.outline.addArea({ title: area });
         for (const idea of ideas) {
-          const i = await handle.addIdea(a, { title: idea, kind: "concept" });
-          await handle.addKeyPoint(i, `${idea} in a sentence`);
+          const i = await handle.outline.addIdea(a, { title: idea, kind: "concept" });
+          await handle.outline.addKeyPoint(i, `${idea} in a sentence`);
         }
       }
       return id;
@@ -90,7 +90,11 @@ export async function seed(
       const handle = record.space(space as never);
       const state = await handle.state();
       const idea = state.areas.flatMap((a) => a.ideas)[0]!;
-      await handle.recordAttempt({ idea: idea.id, keyPoints: [idea.keyPoints[0]!.id], ...noQuestion } as never);
+      await handle.evidence.recordAttempt({
+        idea: idea.id,
+        keyPoints: [idea.keyPoints[0]!.id],
+        ...noQuestion,
+      } as never);
     },
   };
   await build(seeder);

@@ -37,7 +37,7 @@ async function seeded(home: string) {
     const kp = idea.keyPoints[0]!.id as KeyPointId;
     for (const ago of ANSWERED) {
       s.clock.now = noon(ago);
-      const id = await handle.recordAttempt({
+      const id = await handle.evidence.recordAttempt({
         idea: idea.id as IdeaId,
         keyPoints: [kp],
         question: "q_000000000001",
@@ -48,14 +48,14 @@ async function seeded(home: string) {
         via: "sitting",
         grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }],
       } as never);
-      await handle.addGrade(id, {
+      await handle.evidence.addGrade(id, {
         by: { kind: "model", provider: "claude-code", model: "m" },
         points: { [kp]: { mark: "gotIt", quote: "Light slows down in glass" } },
       });
     }
     // A change on an answered day: that day has both.
     s.clock.now = noon(1) + 3600_000;
-    await handle.set(state.areas[0]!.id as AreaId, { title: "Light and lenses" });
+    await handle.outline.set(state.areas[0]!.id as AreaId, { title: "Light and lenses" });
   });
 }
 

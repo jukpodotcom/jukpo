@@ -312,9 +312,9 @@ describe("what a learner says against a question", () => {
       const w = await gradingWorld();
       const a1 = await w.answer("one", w.question, 1);
       const a2 = await w.answer("two", w.question, 2);
-      await w.handle.dispute(a1, w.k1);
+      await w.handle.evidence.dispute(a1, w.k1);
       expect(await bankOf(w)).toEqual([w.question]);
-      await w.handle.dispute(a2);
+      await w.handle.evidence.dispute(a2);
       expect(await bankOf(w)).toEqual([]);
       const evidence = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
       expect(evidence.map((e) => e.disputed)).toEqual([true, true]);
@@ -328,30 +328,30 @@ describe("what a learner says against a question", () => {
     const a2 = await w.answer("two", w.question, 2);
     const other = fakePort({}, { record: w.port.record, machine: "machine-2", seed: 9 });
     const theirs = (await openRecord(other)).space(w.space);
-    await w.handle.dispute(a1);
-    await theirs.dispute(a2);
+    await w.handle.evidence.dispute(a1);
+    await theirs.evidence.dispute(a2);
     expect(await bankOf(w)).toEqual([]);
     expect((await theirs.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank).toEqual([]);
   });
   it("the threshold is the rules' own", async () => {
     const w = await gradingWorld('{"retireDisputes":1}');
-    await w.handle.dispute(await w.answer("one", w.question, 1));
+    await w.handle.evidence.dispute(await w.answer("one", w.question, 1));
     expect(await bankOf(w)).toEqual([]);
   });
   it("two disputes of one answer are one", async () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
-    await w.handle.dispute(a1, w.k1);
-    await w.handle.dispute(a1, w.k2);
+    await w.handle.evidence.dispute(a1, w.k1);
+    await w.handle.evidence.dispute(a1, w.k2);
     expect(await bankOf(w)).toEqual([w.question]);
   });
   it("a disputed answer that was then reported as an error no longer counts", async () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
     const a2 = await w.answer("two", w.question, 2);
-    await w.handle.dispute(a1);
-    await w.handle.dispute(a2);
-    await w.handle.report({ what: "error", idea: w.idea, attempt: a2 });
+    await w.handle.evidence.dispute(a1);
+    await w.handle.evidence.dispute(a2);
+    await w.handle.evidence.report({ what: "error", idea: w.idea, attempt: a2 });
     expect(await bankOf(w)).toEqual([w.question]);
   });
   it("a report on a question cancels its answer and retires the question", async () => {
@@ -404,7 +404,7 @@ describe("what a learner says against a question", () => {
     async () => {
       const w = await gradingWorld();
       const by = { provider: "claude-code", model: "m" } as const;
-      await w.handle.setLesson(w.idea, {
+      await w.handle.teaching.setLesson(w.idea, {
         opener: { kind: "hook", text: "Hi" },
         cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }],
         by,
@@ -423,9 +423,9 @@ describe("what a learner says against a question", () => {
         checklist: [],
         questions: [{ questions: [], by: by }],
       };
-      await w.handle.setTeaching(w.idea, { ...draft, told: [first!.id] });
+      await w.handle.teaching.setTeaching(w.idea, { ...draft, told: [first!.id] });
       expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints.map((c) => c.id)).toEqual([second!.id]);
-      await w.handle.setTeaching(w.idea, {
+      await w.handle.teaching.setTeaching(w.idea, {
         ...draft,
         lesson: { ...draft.lesson, cards: [{ text: "Card three", keyPoints: [w.k1, w.k2] }] },
         told: [second!.id],
@@ -441,7 +441,7 @@ describe("what a learner says against a question", () => {
       await report(w.handle, "notTaught", { on: "question", idea: w.idea, question: w.question });
       const point = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!;
       expect(point.held).toEqual([w.question]);
-      await w.handle.setLesson(w.idea, {
+      await w.handle.teaching.setLesson(w.idea, {
         opener: { kind: "hook", text: "Hi" },
         cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }],
         by: { provider: "claude-code", model: "m" },
@@ -453,7 +453,7 @@ describe("what a learner says against a question", () => {
   );
   it("a note that arrived from another device is cleaned when read, whatever it holds", async () => {
     const w = await gradingWorld();
-    await w.handle.report({ what: "error", idea: w.idea, note: `a\n\u0007${"y".repeat(500)}` });
+    await w.handle.evidence.report({ what: "error", idea: w.idea, note: `a\n\u0007${"y".repeat(500)}` });
     const note = (await w.handle.state()).areas[0]!.ideas[0]!.reports[0]!.note!;
     expect(note.startsWith("a y")).toBe(true);
     expect(Array.from(note).length).toBe(NOTE_MAX);
@@ -463,19 +463,19 @@ describe("what a learner says against a question", () => {
       "with the words the learner gave",
     async () => {
       const w = await gradingWorld();
-      await w.handle.setLesson(w.idea, {
+      await w.handle.teaching.setLesson(w.idea, {
         opener: { kind: "hook", text: "Hi" },
         cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }],
         by: { provider: "claude-code", model: "m" },
       });
-      const lesson = (await w.handle.lesson(w.idea))!;
+      const lesson = (await w.handle.teaching.lesson(w.idea))!;
       await report(w.handle, "error", { on: "question", idea: w.idea, question: w.question }, "the question is odd");
       expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints).toEqual([]);
       await report(w.handle, "error", { on: "card", idea: w.idea, card: lesson.cards[0]!.card }, "it says 3, it is 4");
       expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints).toMatchObject([
         { what: "error", note: "it says 3, it is 4", card: lesson.cards[0]!.card },
       ]);
-      await w.handle.setLesson(w.idea, {
+      await w.handle.teaching.setLesson(w.idea, {
         opener: { kind: "hook", text: "Hi" },
         cards: [{ text: "Card two", keyPoints: [w.k1, w.k2] }],
         by: { provider: "claude-code", model: "m" },
@@ -485,19 +485,19 @@ describe("what a learner says against a question", () => {
   );
   it("a report on a card freezes the idea and leaves its questions alone", async () => {
     const w = await gradingWorld();
-    await w.handle.setLesson(w.idea, {
+    await w.handle.teaching.setLesson(w.idea, {
       opener: { kind: "hook", text: "Hi" },
       cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }],
       by: { provider: "claude-code", model: "m" },
     });
-    const lesson = (await w.handle.lesson(w.idea))!;
+    const lesson = (await w.handle.teaching.lesson(w.idea))!;
     await report(w.handle, "notTaught", { on: "card", idea: w.idea, card: lesson.cards[0]!.card });
     expect((await w.handle.state()).areas[0]!.ideas[0]!.frozen).toBe(true);
     expect(await bankOf(w)).toEqual([w.question]);
   });
   it("a report on the lesson as a whole freezes the idea and touches no question", async () => {
     const w = await gradingWorld();
-    await w.handle.setLesson(w.idea, {
+    await w.handle.teaching.setLesson(w.idea, {
       opener: { kind: "hook", text: "Hi" },
       cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }],
       by: { provider: "claude-code", model: "m" },
@@ -508,7 +508,7 @@ describe("what a learner says against a question", () => {
   });
   it("a report on a question already retired writes no second retirement", async () => {
     const w = await gradingWorld();
-    await w.handle.retireQuestion(w.question, "spent");
+    await w.handle.teaching.retireQuestion(w.question, "spent");
     await report(w.handle, "error", { on: "question", idea: w.idea, question: w.question });
     const history = await w.handle.history();
     expect(history.filter((h) => /retire/i.test(JSON.stringify(h))).length).toBeLessThanOrEqual(1);

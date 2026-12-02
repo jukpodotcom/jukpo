@@ -102,7 +102,10 @@ test(
         async (s) => {
           const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
           const space = s.record.space(plants.id);
-          await space.addIdea((await space.state()).areas[0]!.id as never, { title: "Photolysis", kind: "concept" });
+          await space.outline.addIdea((await space.state()).areas[0]!.id as never, {
+            title: "Photolysis",
+            kind: "concept",
+          });
         },
         { ids: 777 },
       );
@@ -154,7 +157,7 @@ test("Home's graph keeps its zoom when the record is read again and its picture 
         const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
         const space = s.record.space(plants.id);
         const idea = (await space.state()).areas[0]!.ideas[0]!;
-        await space.set(idea.id, { title: "Proton gradient, renamed" });
+        await space.outline.set(idea.id, { title: "Proton gradient, renamed" });
       },
       { ids: 777 },
     );

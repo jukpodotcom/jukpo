@@ -338,7 +338,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     switch (item.kind) {
       case "overview": {
         // An overview that cannot be read is left out of the sitting's step.
-        const markdown = (await handle.overview().catch(() => null)) ?? "";
+        const markdown = (await handle.teaching.overview().catch(() => null)) ?? "";
         if (!going(g)) return;
         publish({ step: { kind: "overview", markdown }, plan: begun({ kind: "overview", idea: "" }) });
         return;
@@ -346,7 +346,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       case "reteach": {
         const view = ideaIn(got.state, item.idea);
         // A lesson that cannot be read is not re-taught from: the sitting goes on with its questions.
-        const lesson = await handle.lesson(item.idea).catch(() => null);
+        const lesson = await handle.teaching.lesson(item.idea).catch(() => null);
         if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
         const cards = (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(item.point)).map((c) => c.text);
@@ -428,7 +428,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const view = ideaIn(state, idea);
     // A lesson that cannot be read gives no recap.
     const lesson = await spaceOf(r.space)
-      ?.lesson(idea)
+      ?.teaching.lesson(idea)
       .catch(() => null);
     const progress = view?.progress;
     if (!progress || !lesson) return null;
