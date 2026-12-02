@@ -2,19 +2,9 @@
  * Drafting the ideas of an area: the model drafts its ideas, each with key points and what it builds on, and code
  * judges them by the size test.
  *
- * Hides the prompts, the reply's shape, the preview of a reply still being written, and the size test as code (what
- * makes an idea refused, and how refused ideas are replaced once: `screenIdeas`, `redraftRequest`, `finishIdeas`).
- *
- * Callers may rely on: `finishIdeas` returns one or more ideas (up to a sanity cap) with distinct titles, each passing
- * the size test, or says why not. A `buildsOn` that names nothing known, the idea itself or a later one is dropped, so
- * new ideas cannot make a cycle; the caller turns the titles into ids. An idea may not take a title the Space has,
- * because the record refuses a second one (record/names.ts).
- *
- * Backlinks are an existing idea that needs a new one (at most 8), so areas opened in any order connect. One that
- * names an unknown idea, repeats, or would close a cycle is dropped; the rest keep the reply's order.
- *
- * For an area the learner named (`named`), the first reply also gives "name", the learner's name tidied (tidy.ts), read
- * by `tidiedArea`.
+ * Hides the prompts, the reply's shape and the size test (`screenIdeas`, `redraftRequest`, `finishIdeas`). Callers may
+ * rely on: `finishIdeas` returns ideas with distinct titles that each pass the size test, or says why not; a `buildsOn`
+ * or backlink that names nothing known or would close a cycle is dropped; the caller turns titles into ids.
  */
 import { IDEA_KINDS, type IdeaKind } from "../types";
 import { Refusal } from "../models/model-error";

@@ -1,15 +1,10 @@
 /**
- * Model settings: the learner's choices of which model answers what. The tiers' models are the port's; what the
- * learner changed about each task on this device is kept here, in the task settings file (task-settings.ts).
+ * Model settings: the learner's choices of which model answers what. What the learner changed about each task on this
+ * device is kept in the task settings file (task-settings.ts).
  *
- * Owns: the one change to that file at a time, the rules a change must keep, and a changed task's run of refused
- * replies: from the second in a row `onCustomFailing`'s listeners hear of it.
- *
- * Hides: that the file is read again for every call (another window may have changed it), and that any change starts
- * every run of refusals afresh.
- *
- * Callers may rely on: every operation rejects only with a `ModelError` (INVALID for a change the rules refuse), and
- * changes apply in the order asked, each to the file as it is then.
+ * Owns the one change to that file at a time and the rules a change must keep. Callers may rely on: every operation
+ * rejects only with a `ModelError` (INVALID for a change the rules refuse), and changes apply in the order asked, each
+ * to the file as it is then.
  */
 import type { DeviceFiles, ModelsPort, ProviderId, ProviderUsage, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";

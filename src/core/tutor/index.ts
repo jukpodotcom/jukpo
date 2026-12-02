@@ -1,16 +1,10 @@
 /**
  * The tutor: "Explain it simpler" and "Ask anything" on one idea, or on a passage the learner selected. A reply is
- * written from the lesson and the learner's own note and highlights, streamed as plain text. Nothing it says is graded
- * or kept in the record: this module has no way to write it.
+ * streamed plain text; nothing it says is graded or kept in the record, and this module has no way to write it.
  *
- * Hides: the prompts (prompt.ts), the Standard tier, that a reply arrives in pieces, that the learner's words are data
- * in the message and not instructions, and the one state a screen draws (`state()`). It is one session per window, so a
- * reply survives the learner moving between steps of the idea's page.
- *
- * Callers may rely on: no method throws; one reply at a time (asking again stops the one under way); `stop` is safe at
- * any moment and leaves the text so far; a failed reply leaves `error` and no text or thoughts; `thought` is there
- * exactly when `thoughts` is and the thinking is over; `state()` is a new object after every change and `subscribe` is
- * told.
+ * Hides the prompts (prompt.ts), the Standard tier and the one state a screen draws (`state()`), one session per
+ * window. Callers may rely on: no method throws; one reply at a time; `stop` is safe at any moment and leaves the text
+ * so far; `state()` is a new object after every change and `subscribe` is told.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { onThoughts, toModelError, type Asking } from "../models/models";

@@ -2,16 +2,9 @@
  * The session on screen: the one `IdeaSession` the idea page draws, and who may change it. study.ts and the modules it
  * is made of all change the page through this object; nothing here writes the record.
  *
- * A session has a generation, taken when an idea is opened, so work that outlives its session cannot reach the next
- * session's page (`live(g)` is false, `publish(g, …)` does nothing). The generation is the idea's lifetime and the turn
- * is the question's (a step put on screen ends it); they stay two counters, since one bumped by every step would drop a
- * late notice or the round's "more are being written" line, and one bumped only by a new idea would let an old
- * question's answer change the new one. A run of "I already know this" ends with the first step that is not one of its
- * own, so no intent has to remember to end it.
- *
- * `emit` is for changes made with a ticket and for the page being left. `start` ends nothing itself: the caller closes
- * the session first. `read` of the open idea waits for its answers still being written; `read(on)` (an answer's own
- * steps) never does, since it would wait on itself.
+ * Hides the generation and turn counters that stop work outliving its session or its question from reaching the next
+ * page. Callers may rely on: `live(g)` is false and `publish(g, ...)` does nothing once the session has moved on;
+ * `start` ends nothing itself, the caller closes the session first.
  */
 import { learnerMessage } from "../learner-message";
 import type { EventId, IdeaId, SittingId, SpaceId } from "../ids";

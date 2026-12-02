@@ -1,15 +1,9 @@
 /**
- * Starting and ending child processes. The one place the adapter calls `spawn`: always with no shell (a program and an
- * argument list, never a command line), a working folder given by the caller, and every process remembered so that
- * `killAll` (at app quit) leaves none behind.
- *
- * Hides: Node's ChildProcess (a `Proc` is what the adapters see), that a spawn failure arrives as an event, that a
- * process that ignores SIGTERM is killed for good two seconds later (on Windows `taskkill /T /F` ends the whole tree),
- * and that a broken pipe to a process that already left is not an error. `killAll()` also closes the launcher for good:
- * a spawn still under way is ended with the rest, and a later `start` rejects (STOPPED), so no child outlives quit.
+ * Starting and ending child processes. The one place the adapter calls `spawn`: always with no shell, a working folder
+ * given by the caller, and every process remembered so that `killAll` (at app quit) leaves none behind.
  *
  * Callers may rely on: `start` rejects (FAILED, with the errno but no path) rather than returning a process that never
- * started; `kill()` is safe at any time; `exited` resolves once, with the exit code.
+ * started; `kill()` is safe at any time; `exited` resolves once; after `killAll()` a later `start` rejects (STOPPED).
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

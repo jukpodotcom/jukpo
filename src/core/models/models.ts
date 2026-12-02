@@ -2,18 +2,9 @@
  * Every call to a language model that is not a prompt: which model answers a task, the learner's settings for it, and
  * the feed of calls the status bar shows. What a model is asked lives with the work that asks it.
  *
- * `Models` is four parts, each given only to who needs it: `asking` (a reply for a task, whole or piece by piece),
- * `settings` (model-settings.ts), `work` (model-work.ts) and `diagnostics` (a tier tried with no task, and the call
- * log). Asking is given the task table, so it names no task of its own.
- *
- * Hides, in one place each: which model answers a task (the learner's choice for it, else its tier, and a tier with no
- * model uses Standard's); the system prompt sent (the learner's instructions if changed, then the task's fixed
- * contract, always last); and the shape of a failure (every rejection is a `ModelError` with a code, whatever crossed
- * the bridge).
- *
- * Callers may rely on: `ask` never throws, it returns a reply whose `result` rejects; `stop()` is safe at any moment,
- * including before the reply has started; a custom prompt goes nowhere but the provider that answers the task; no
- * provider, key or address is visible here; and no content reaches the feed.
+ * Hides which model answers a task, the system prompt sent (the task's fixed contract always last) and the shape of a
+ * failure. Callers may rely on: `ask` never throws, it returns a reply whose `result` rejects; `stop()` is safe at any
+ * moment; no provider, key or address is visible here; no content reaches the feed.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
 import type {

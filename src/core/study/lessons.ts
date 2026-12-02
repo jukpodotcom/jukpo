@@ -1,17 +1,11 @@
 /**
  * The lesson cache: which ideas have a lesson and a question bank, and when the work that writes them runs. The work
- * itself lives in writing.ts, upkeep.ts and check.ts; this decides when each runs, for whom, and what follows it, and
- * keeps one `lessonState(idea)` per idea for the screens to draw.
+ * itself lives in writing.ts, upkeep.ts and check.ts; this decides when each runs and for whom, and keeps one
+ * `lessonState(idea)` per idea for the screens to draw.
  *
- * Work is either asked for by the learner (it finishes wherever they go and whatever Prepare ahead says; only Stop or
- * its Space going ends it) or prepared ahead (it waits for Prepare ahead, and for a pause after a failure). Ahead work
- * the learner then asks for becomes theirs, never the other way. Where the learner is only orders the waiting line. An
- * idea's lesson is written once however often it is asked for. `WHY` is the one policy every start goes by.
- *
- * No method throws; a failure is in the idea's state (`error`) and the record is as it was. `stop` is safe at any
- * moment and nothing is written after it. `ensure` and `regenerate` finish when the lesson is written (or has failed),
- * never waiting for its check, a regeneration that follows it, or upkeep: those go on quietly (`idle` waits for them).
- * The day's rewrites and the failed checks are kept in the device folder, so a restart lifts neither cap.
+ * Callers may rely on: an idea's lesson is written once however often it is asked for; learner-asked work finishes
+ * wherever they go; no method throws (a failure is the idea's `error`); `stop` is safe at any moment and nothing is
+ * written after it.
  */
 import { isId, type IdeaId, type SpaceId } from "../ids";
 import { NEAR, type Demand } from "../models/models";

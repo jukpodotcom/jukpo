@@ -1,30 +1,11 @@
 /**
  * The sitting planner: what to do next in a visit, and how a visit is told when it closes. The service that runs a
- * sitting (`sittings.ts`) keeps one `Visit`, does what `next` says, tells it each step that is over (`done`) and what
- * Keep going chose (`keepGoing`), and writes nothing the planner decides.
+ * sitting (`sittings.ts`) keeps one `Visit` and does what `next` says.
  *
  * Hides the plan, which is never made as a list: `next` is asked again after every answer from the record and what the
- * visit has done (`Progress`), so stopping costs nothing. A visit has an intent (`learn`, `review`, `both`, `practice`)
- * and goes, in order:
- * - a Space's first visit opens with its big picture;
- * - a point missed today is re-taught once, then asked again in a new form after `relearnSpacing` other questions,
- * until
- *   right once or `relearnTries` re-asks;
- * - before any lesson, review: the ready points the next lesson builds on, then (`review`, `both`) others, riskiest
- *   first, `both` stopping at `reviewBlock`;
- * - for `learn` and `both`, the half-finished idea, else the next new idea, once;
- * - then the misses still owed a re-ask, whatever the spacing;
- * - for `practice` (and Keep going's Practise), round and round until the learner stops, weakest point first;
- * - then "that's a full visit", which offers Keep going. A visit never passes steps over without end: past
- *   `MAX_PASSED_OVER` in a row it is the full visit.
- *
- * `chooseSpace` picks the Space for an intent (for review, the most at-risk ready points). `closeOf` says what stuck
- * and
- * what moved from confirmed grades only: a typed answer the model has not read yet is named as waiting, never counted.
- *
- * Callers may rely on: everything here but a `Visit` is pure; `next` never says "close" (only the learner stops a
- * visit), gives the same until told `done`, and never gives the same step twice for what `done` was told; no number of
- * the learning design is written here (see rules.ts).
+ * visit has done, so stopping costs nothing (docs/decisions/0005-intents-and-sessions.md). Callers may rely on:
+ * everything here but a `Visit` is pure; `next` never says "close" (only the learner stops), gives the same step until
+ * told `done`, and never gives a step twice; no number of the learning design is written here (see rules.ts).
  */
 import { plural } from "../counts";
 import type { IdeaId, KeyPointId, SittingId } from "../ids";

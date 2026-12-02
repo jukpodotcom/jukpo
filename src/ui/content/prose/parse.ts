@@ -1,15 +1,10 @@
 /**
- * Model-written Markdown as a small tree the screen can draw: no HTML, no DOM, no React. Reads CommonMark with tables
- * and strikethrough (markdown-it, raw HTML off) and our own `$…$` / `$$…$$` maths (`../math`), and makes everything
- * else inert before anything is drawn: raw HTML arrives as text, a link keeps its words and loses its address, an
- * image keeps its description, and a heading becomes one of two small levels.
+ * Model-written Markdown as a small tree the screen can draw: no HTML, no DOM, no React. Everything else is made inert
+ * before anything is drawn: raw HTML arrives as text, a link keeps its words and loses its address, an image keeps its
+ * description.
  *
- * An italic-only paragraph after a diagram is its caption; a quote beginning "**Key idea:**" is a key idea (the label
- * is the renderer's). `parse` never throws, and the tree has no field that can carry a URL or markup.
- *
- * Chosen over micromark/mdast (several packages for the same tree) and CodeMirror's Lezer Markdown (the notes' own
- * parser, whose tree is hard to walk). One parser for notes and cards was rejected: a note is edited live and a card
- * read once, and they want different trees.
+ * `parse` never throws, and the tree has no field that can carry a URL or markup. Not shared with the notes' parser: a
+ * note is edited live and a card read once, and they want different trees.
  */
 import MarkdownIt from "markdown-it";
 import type { StateBlock, Token } from "markdown-it";

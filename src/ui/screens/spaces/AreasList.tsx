@@ -1,12 +1,8 @@
 /**
- * The Space's areas as one card of ruled rows, every area drawn the same way so the list scans as one: lead glyph,
- * name, how it stands, and its one action in a fixed slot, with its ideas under it one line each. An opened area is
- * folded until unfolded, except the one holding the Next idea, the one the page was sent to, and one just opened. Only
- * the standings worth reading are written: New, the default, is left to the mark and the row's description. Next is a
- * solid ink pill, not a warm colour, which read as wrong.
- *
- * What shows while the model drafts is the workspace's (`useWork().opening`, `.adding`), so leaving the page and coming
- * back finds the draft still arriving. A name the model tidied says so under its row, with Keep (`TidiedNote`).
+ * The Space's areas as one card of ruled rows, each area drawn the same way, with its ideas under it one line each.
+ * An opened area is folded until unfolded, except the one holding the Next idea, the one the page was sent to, and one
+ * just opened. What shows while the model drafts is the workspace's (`useWork()`), so leaving the page and coming back
+ * finds the draft still arriving.
  */
 import { ChevronRight, CircleDashed, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

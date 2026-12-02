@@ -2,22 +2,9 @@
  * Schedule: when a key point comes back, and what gap a recall survived. Deterministic, no model call.
  *
  * Hides the gap table and how a point moves along it (`Track`). The gaps are minimums, never deadlines, and readiness
- * is only what the app suggests: an answer before it counts all the same (cold.ts).
- * - A "day" is the cold window (16 hours), so a gap of N days is N × 24 h less the 8 h the window leaves.
- * - An exposure is a first read of a card that teaches the point, or any answer on it that was not cancelled. A recall
- *   survived the time since the last exposure before it; a point never exposed survived nothing (null).
- * - A success (Got it or Mostly) moves the step up when it proves the current step's gap, and up to Holding's step at
- *   once below it. Before `learnedSuccesses` successes the step is at most the successes. An early success never
- *   postpones a point.
- * - Partly holds the step; Not yet steps back one; either brings the point back after `retryDays`.
- * - A passed "I already know this" run puts a point with fewer than the Learned successes at Holding's step and counts
- *   it as having them.
- * - A point never read and never answered has no readiness (`readyAt` null) and nothing is held against its first cold
- *   answer.
- *
- * Callers may rely on: every function is pure and returns a new Track; `advance` and `expose` are applied in the order
- * of events; a practice answer moves nothing but the exposure, except that a stated error brings the point back within
- * a retry.
+ * is only what the app suggests: an answer before it counts all the same (cold.ts). Callers may rely on: every
+ * function is pure and returns a new Track, `advance` and `expose` are applied in the order of events, and a practice
+ * answer moves nothing but the exposure.
  */
 import type { AttemptCounts, Mark } from "../types";
 import { succeeded } from "./evidence";

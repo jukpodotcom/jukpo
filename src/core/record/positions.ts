@@ -1,16 +1,10 @@
 /**
- * Fractional positions: how order is kept without lists. Every sibling has a `Pos`, a string compared by code unit; a
- * move or insertion makes one new `Pos` between two neighbours and touches nothing else, so two devices moving
- * different siblings never write the same register.
+ * Fractional positions: how order is kept without lists. A move or insertion makes one new `Pos` between two neighbours
+ * and touches nothing else, so two devices moving different siblings never write the same register.
  *
- * What a caller may rely on:
- * - `between(a, b)` is a valid `Pos` strictly between `a` and `b` (null is "no neighbour").
- * - A valid `Pos` is non-empty, of 0-9a-z, and does not end in "0", so there is always room before it.
- * - Two devices making a position in the same gap may make the same one; equal positions are ordered by id (see
- *   replay), so the order stays total.
- * - `makeRoom(order, index, count)` is the one way to place siblings among others: the new ones land at `index`, in
- *   order, whatever ties the others have, because the few tied siblings a position alone cannot get past are moved too.
- * - `spread(n)` gives n increasing positions, for events that place several things at once.
+ * Callers may rely on: `between(a, b)` is a valid `Pos` strictly between `a` and `b` (null is "no neighbour"); equal
+ * positions are ordered by id (see replay), so the order stays total; `makeRoom(order, index, count)` is the one way to
+ * place siblings among others; `spread(n)` gives n increasing positions.
  */
 export type Pos = string;
 

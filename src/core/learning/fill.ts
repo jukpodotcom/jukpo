@@ -2,15 +2,9 @@
  * Fill: checking what a learner typed into the gaps of a question, by code. A cloze has one or two text gaps, each with
  * accepted words; a number gap has a value, a tolerance and a unit.
  *
- * Hides what "the same answer" means: text is compared after `normalise` (case, accents, spacing, hyphens, a leading
- * article and end punctuation are ignored; no spelling guesses), a number within its tolerance, edges included.
- *
- * Callers may rely on:
- * - `checkFill` never throws: a blank entry is wrong; an entry that cannot be read as a number, or names another unit,
- *   is flagged `unreadable`, not counted or recorded.
- * - A question is right only when every gap is; the grade is the tap's (`tapGrade`).
- * - `validateFillQuestion` says whether a question can be asked and answered.
- * - `promptParts` cuts a prompt at its gap markers (`[[1]]`); a gap with no marker is drawn after the prompt.
+ * Hides what "the same answer" means (text is compared after `normalise`; a number within its tolerance). Callers may
+ * rely on: `checkFill` never throws; a blank entry is wrong, an unreadable number is flagged `unreadable` and not
+ * counted; a question is right only when every gap is; the grade is the tap's (`tapGrade`).
  */
 import type { FillGap, FillQuestion } from "../types";
 

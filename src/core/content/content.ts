@@ -1,16 +1,10 @@
 /**
- * Generated lessons and overviews, kept as Markdown files named by the hash of their bytes and written once. A change
- * is a new file and a new event naming it, so two devices writing the same content write the same bytes to the same
- * name and a sync has nothing to merge.
+ * Generated lessons and overviews, kept as Markdown files named by the hash of their bytes and written once, so two
+ * devices writing the same content write the same file and a sync has nothing to merge
+ * (docs/decisions/0003-the-learning-record.md).
  *
- * What callers may rely on:
- * - `writeContent` returns only once the bytes are under their hash; a damaged file in the way is copied to the
- *   device's `damaged/` and replaced (the one rewrite of a record file besides a note's), and a write that cannot be
- *   made throws, so no event names it.
- * - `readContent` looks in every folder of the Space's replay set, and a file whose bytes do not match its name is set
- *   aside and read as absent, so the caller regenerates it.
- * - A lesson's cards are marked by comment lines (invisible in Obsidian); `parseLesson` joins one-sentence paragraphs
- *   (`grouped`) without changing the file.
+ * Callers may rely on: `writeContent` returns only once the bytes are under their hash, or throws so no event names
+ * them; `readContent` reads a file whose bytes do not match its name as absent, so the caller regenerates it.
  */
 import { hashText, type Hash } from "../record/sha256";
 import { RecordError } from "../record/context";

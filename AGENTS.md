@@ -3,6 +3,9 @@
 Binding for every agent and person working in this repository. Details are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+The structural choices behind this layout, and their reasons, are in [`docs/decisions/`](docs/decisions/README.md);
+read the ones your change touches, and add one when a change makes a new structural choice.
+
 ## Design rules (Ousterhout, _A Philosophy of Software Design_)
 
 - **Deep modules.** A module hides a decision behind a small interface. Each

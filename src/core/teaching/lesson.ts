@@ -2,18 +2,10 @@
  * Writing an idea's lesson: the prompt, the shape of the reply, and every check a finished reply must pass before
  * anything of it is kept.
  *
- * Hides how a lesson opens for each kind of idea, the labels the prompt uses (P1, P1.W1, …) and their mapping back to
- * ids, the preview of a lesson still being written, and the other thing the model may answer: "this is several ideas".
- *
- * A reply is accepted whole or refused with a sentence for the learner. Among the rules: the opener's kind is the
- * idea's; 2 to 6 cards cover every key point; each key point has at least one check and no more than `checksFor` its
- * weight (a surplus is dropped, later first); a line that looks like a lesson file's own marker
- * (`<!-- jukpo: ... -->`) is removed, so a reply cannot cut a card short. The two form refusals (a card without a
- * heading, or chopped into one-sentence paragraphs) are checked last, so `lessonRedo` can ask for just that fix.
- *
- * Callers may rely on: `readLesson` never throws and returns the lesson with key points as ids (cards, wrong answers
- * and checks named by place, as `Space.setTeaching` takes them) or a `Refusal`. `lessonRedo` is null unless the refusal
- * is a form one.
+ * Hides how a lesson opens for each kind of idea and the labels the prompt uses with their mapping back to ids. A reply
+ * is accepted whole or refused with a sentence for the learner. Callers may rely on: `readLesson` never throws and
+ * returns the lesson with key points as ids (as `Space.setTeaching` takes them) or a `Refusal`; `lessonRedo` is null
+ * unless the refusal is only one of form.
  */
 import { cleanNote } from "../record/note";
 import { isMarkerLine } from "../content/content";

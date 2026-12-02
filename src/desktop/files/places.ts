@@ -2,22 +2,10 @@
  * Where the two folders are, and how the learner changes where the record is. Done before the core starts, because it
  * needs absolute paths, which the core never sees.
  *
- * The device folder is Electron's per-user data folder (`userData`). The record is, first match wins:
- * `JUKPO_HOME/record` (tests; `settings.json` is ignored), the folder the learner chose (`record.path` in
- * `settings.json`), or the default place (`$XDG_DATA_HOME/Jukpo/record` on Linux, `record/` inside `userData`
- * elsewhere), never `userData` itself. The record is never the device folder nor a folder holding it, judged by real
- * places (links followed), because its adapter would reach the device folder's hidden files that the renderer must not.
- *
- * Never silently a fresh record: if a chosen folder is missing or `settings.json` cannot be read or parsed,
- * `preparePlaces` reports a `problem` (not a rejection, so the window still opens to say it) and every record call
- * fails, rather than starting an empty record somewhere else. Only the default place may be created fresh.
- *
- * Moving the record happens at the NEXT START, before the core opens anything, so no writer runs while files are
- * copied: `requestRecordFolder` only saves the request (`record.next`), and `planRecordMove` decides what it means. A
- * copy is made in a hidden sibling, checked against the original, then renamed into place; the old record is kept. If
- * the move fails the current record stays in use and `notice` says why in fixed words, never a place on this computer.
- * A leftover sibling (saved as `record.staging`) is removed only once it proves to be a copy Jukpo made: the setting
- * alone is never proof. `settings.json` is changed only under its `record` key, through settings.ts.
+ * Callers may rely on: never silently a fresh record (a chosen folder that is missing or an unreadable `settings.json`
+ * is a reported `problem` and every record call fails); the record is never the device folder nor a folder holding it;
+ * moving the record happens at the next start, by a checked copy, and the old record is kept; a failed move leaves the
+ * current record in use with a notice that names no place on this computer.
  */
 import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";

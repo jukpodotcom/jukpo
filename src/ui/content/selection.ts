@@ -2,16 +2,9 @@
  * The page's selection and the learner's highlights, as the one toolbar by the selection needs them: where words may
  * be asked about or highlighted, what text they are, and which highlight a drawn mark is.
  *
- * A selection is askable only inside one element marked `askable()`, and highlightable only within one text under
- * `highlightable(card)` with nothing drawn between (formula, code, diagram, rule), so every highlight can be drawn
- * where it was made. A part of the page that must not be asked about is simply never marked.
- *
- * Asked text gives each formula as TeX between dollars and code as its lines; its length and tidying are the tutor's
- * (`passageOf`). A highlight is the words as seen plus which appearance of them in the card they are, read from the
- * leaves Prose draws (`readingOrder`, `leafAt`), so nothing here knows how Prose lays a text out.
- *
- * Quoted words (`Quoted`) can be shown again (`showQuoted`) as a named CSS highlight (`::highlight(quoted)`), never a
- * real selection, which would bring the toolbar back. Words since drawn differently are not painted.
+ * A selection is askable only inside an element marked `askable()` and highlightable only within one text under
+ * `highlightable(card)`, so every highlight can be drawn where it was made. Nothing here knows how Prose lays a text
+ * out. Quoted words are shown again as a named CSS highlight, never a real selection.
  */
 
 import type { HighlightPlace } from "../../core";

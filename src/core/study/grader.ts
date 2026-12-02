@@ -1,16 +1,10 @@
 /**
- * The grader: gets the model's reading of typed answers and writes it to the record as `grade` events, each answer at
- * once when it is marked (`answered`), the rest in batches (`flush`). It is work the learner is owed, so it runs
- * whatever Prepare ahead says; an answer just given goes first.
+ * The grader: gets the model's reading of typed answers and writes it to the record as `grade` events. It is work the
+ * learner is owed, so it runs whatever Prepare ahead says.
  *
  * There is no queue to lose: an answer is waiting exactly when the record holds a typed answer of this device that no
- * model has graded, so a restart or failed call forgets nothing and a retry is the next trigger. Not defended against:
- * a model that swaps two answers' labels (the quote check catches it only for a Got it or Mostly), and answers of a
- * gone device (each device grades its own).
- *
- * Nothing here throws. A failure writes nothing, leaves the answers waiting, shows in `state().failed`, and is retried
- * by the next trigger. A reply is validated whole (grading/grade.ts) before anything is written, and a Got it or Mostly
- * without a quote is written as the model said it (replay reads it as Partly).
+ * model has graded. Nothing here throws: a failure writes nothing, shows in `state().failed`, and is retried by the
+ * next trigger. A reply is validated whole (grading/grade.ts) before anything is written.
  */
 import type { EventId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Hash } from "../record/sha256";

@@ -1,15 +1,10 @@
 /**
  * The learner's own Markdown, the record's one mutable kind of file: `notes/space.md` is the Space's notebook and
- * `notes/ideas/<ideaId>.md` an idea's note. Plain Markdown with no front matter, so Obsidian opens the folder; Jukpo
- * writes `# <title>` when it creates a note and never touches it again.
+ * `notes/ideas/<ideaId>.md` an idea's note. Plain Markdown with no front matter, so Obsidian opens the folder.
  *
- * Hides paths, the expected write, conflict copies, and what a split or merge does to notes. Callers may rely on:
- * - a note is written only if it is still what the editor read: the `version` from the read goes back with the write,
- *   and if a sync changed the file meanwhile the write is refused and nothing is lost;
- * - conflict copies a sync tool leaves come back with the note, as they are, and are never merged. The port cannot
- *   remove a file, so a copy is dismissed per device (notebook.ts);
- * - an idea made by a split shows its source's note, read-only (`inherited`), until it has one of its own;
- * - a note is never deleted with its idea: it is listed as a removed note.
+ * Callers may rely on: a note is written only if it is still what the editor read, otherwise the write is refused and
+ * nothing is lost; a sync tool's conflict copies come back with the note and are never merged; a note is never deleted
+ * with its idea.
  */
 import { isId, type IdeaId } from "../ids";
 import type { DirEntry, Expect, Port } from "../port";

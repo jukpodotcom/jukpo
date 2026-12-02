@@ -1,45 +1,12 @@
 /**
  * The learning record: the one module the UI uses to open the record, list, create, split, merge, archive and delete
- * Spaces, hold the bridges between them, and (through a `SpaceHandle`, space.ts) read and change one Space.
+ * Spaces, and (through a `SpaceHandle`, space.ts) read and change one Space. It hides the event log, sync and file
+ * rules (docs/decisions/0003-the-learning-record.md): a caller holds ids, never events, clocks or paths.
  *
- * What it hides, each one decision in one place:
- * - The event log: every change is an event appended to this device's own file, a Space's state is the replay of all
- *   devices' events, and everything about their order (ids, clock, positions between siblings, versions). A caller
- *   holds ids of things, never events, clocks or paths, and never decides where a new sibling goes beyond "first",
- *   "last" or "after this one".
- * - Sync: other devices' events arrive as files and reads fold in what changed. Replay converges, so there are no
- *   conflicts for a caller to merge. That does not promise every intent lands: a change worked out from what a Space
- *   held (a split of these areas, an order of this list) throws `RecordError("stale")` and writes nothing if another
- *   device has changed that since, and a change to a Space another device archived, deleted, split or merged away is
- *   refused once this device has read that.
- * - Which files may be written and how: logs are only appended, generated content is written once under its hash, and
- *   a note is written again only if unchanged since it was read. The one repair is a generated file whose bytes do not
- *   match its name, set aside and replaced only while it is still exactly that file (content.ts).
- * - Identity: this device's id, and the notice that it changed (a copied device folder, a clone writing as this one).
- * - Erasure: which folders "Delete forever" takes, the record-wide markers that make every device do the same, and
- *   where the lines this device kept aside for them are (erase.ts holds the rule, which the port applies too). Which
- *   erased Spaces this device may forget its leftovers for is said by `sweep()` and `eraseSpace()`, and is none on a
- *   record made by a newer Jukpo. The forgetting is the caller's to run, so a removal that fails or hangs never holds
- *   up a read of the record.
- *
- * What a caller may rely on: nothing here throws for a missing, torn or unreadable part of the record (such lines and
- * files are skipped, and never overwritten but by that repair). A Space that cannot be changed (archived, deleted,
- * retired, waiting for its first event, or made by a newer Jukpo) says so in its state, and its edits, splits and
- * merges throw `RecordError("read-only")` (`"not-found"` while it waits). A record whose marker is damaged does not
- * open (`RecordError("damaged")`) and nothing is written to it.
- *
- * Design it twice. Chosen: intent methods on a Space handle where an intent means more than one event or needs what
- * only this module knows (`addIdea`, `moveKeyPoint`, `splitIdea`, `recordAttempt`), and `set(id, change)` /
- * `remove(id)` for the rest. Replay's rules work per field and per placement, so the unit of change that matters is
- * the intent, and a method can compute what only the module can (where "after this one" is now) and return precise
- * types. Rejected: one `edit(change: Edit)` union, which is the same list of intents spelled as data with one return
- * type, and a draft the caller edits and the core diffs, which cannot tell a split or merge from a delete and some
- * creates and cannot say where a sibling goes without exposing positions.
- *
- * What is read across Spaces (the list, its change token, the bridges, the activity, every Space's state) comes from
- * one `read()`, a `Reading`: each Space's logs are read once per reading, however many a window draws. Chosen over
- * each method reading for itself (a refresh once read every Space fifteen times) and over a cache between readings,
- * which would have to guess when sync made it stale; the caller decides when to read again.
+ * Callers may rely on: nothing throws for a missing, torn or unreadable part of the record; a Space that cannot be
+ * changed says so in its state and its edits throw `RecordError("read-only")`; a change worked out from a Space that
+ * another device has since changed throws `"stale"` and writes nothing. Why intents, and why one `read()` per
+ * refresh: docs/decisions/0005-intents-and-sessions.md.
  */
 import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";

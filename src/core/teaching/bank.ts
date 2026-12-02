@@ -1,19 +1,11 @@
 /**
  * Writing an idea's question bank: the grid prompt, the shape of the reply, and the filters a finished reply passes.
- * The same rules serve a refill (more questions for key points running out, all in one call) and a whole-idea question
- * on its own.
+ * The same rules serve a refill and a whole-idea question on its own.
  *
- * Hides that the first bank, before the lesson is ready, asks for only what a first practice needs, since the reply's
- * length is the learner's wait; refills write the rest later (upkeep). So the reader holds every reply to what its
- * request asked for (a `Quota`) and counts what is dropped by reason. Also hidden: the labels (P1, P1.W2, M1) and
- * their mapping back, the tap rules (`shared.ts`), and two filters: a question is dropped if the lesson sentence it
- * names is not in the lesson, and a transfer case is dropped if its context is in the lesson or any other question.
- * How many a key point still needs is `learning/bank.ts`'s to say.
- *
- * Callers may rely on: `readBank` and `readRefill` never throw. They return only questions that passed every rule,
- * ready for `Space.addQuestions`, or a `Refusal` (whose reason is `NOT_JSON` for a reply that is not JSON, as a
- * cut-off one is not). A missed question's fair version names it (`"replaces": "M1"`), and a reply without one for each
- * is refused, so a rewrite never answers a "not taught" report with nothing.
+ * Hides the labels with their mapping back and why the first bank asks for only what a first practice needs (the
+ * reply's length is the learner's wait). Callers may rely on: `readBank` and `readRefill` never throw; they return only
+ * questions that passed every rule, ready for `Space.addQuestions`, or a `Refusal`. How many a point needs is
+ * `learning/bank.ts`'s to say.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";
