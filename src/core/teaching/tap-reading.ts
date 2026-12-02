@@ -1,129 +1,19 @@
 /**
- * What the lesson, the bank and the check share: how a model's labels become ids, how a sentence is found loosely in a
- * lesson, how tap and fill questions are read into the form the record stores, and which framings suit which question.
- *
- * Hides the label scheme (P1, P1.W1, C1), the loose match (case, spacing, punctuation and Markdown ignored; a few
- * changed words tolerated), and what each tap shape stores (an `order`'s options scrambled with `key` as the right
- * order, a `match`'s two columns with `key` naming partners, a `spot`'s steps with `key` naming the wrong ones).
- *
- * Callers may rely on: nothing here throws except `label`, with a `ReplyError`, for a reply that names something that
- * is not there; `readTap` returns a tap question's parts or the reason it is not one.
+ * Tap and fill questions as a model writes them: the wording that asks for each shape, and reading a reply into the
+ * form the record stores (an `order`'s options scrambled with `key` as the right order, a `match`'s two columns with
+ * `key` naming partners, a `spot`'s steps with `key` naming the wrong ones). `readTap` and `readFill` return the parts
+ * or the reason the reply is not one; a bad name in them is a `ReplyError`.
  */
-import type { KeyPointId, OptionId } from "../ids";
+import type { OptionId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
 import { TAP_SHAPES, type FillGap, type TapQuestion } from "../types";
-import type { TeachingQuestion, WrongRef } from "../record/space-teaching";
+import type { WrongRef } from "../record/space-teaching";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../content/rich";
-import { Refusal } from "../models/model-error";
+import { wrongOf, type PointInfo } from "./labels";
 
 const shown = (value: unknown, max: number): string => repairMarkdown(line(value, max));
-
-/** The whole reply is refused, with a sentence for the learner and, if the caller recovers from it, a reason. */
-export class ReplyError extends Error {
-  constructor(
-    message: string,
-    readonly reason: string | null = null,
-  ) {
-    super(message);
-  }
-
-  get refusal(): Refusal {
-    return new Refusal(this.message, this.reason);
-  }
-}
-
-export interface PointInfo {
-  readonly id: KeyPointId;
-  readonly label: string;
-  readonly text: string;
-  /** In order: `P1.W1` is the first. A wrong option's feedback is made from their text and why. */
-  readonly wrongs: readonly { readonly text: string; readonly why: string }[];
-}
-
-/** The `source` is kept so a caller never looks a key point up by position. */
-export type Labelled<Source> = PointInfo & { readonly source: Source };
-
-export function labelled<
-  Source extends { id: KeyPointId; text: string; wrongs?: readonly { text: string; why: string }[] },
->(points: readonly Source[]): Labelled<Source>[] {
-  return points.map((p, i) => ({ id: p.id, label: `P${i + 1}`, text: p.text, wrongs: p.wrongs ?? [], source: p }));
-}
-
-function label(value: unknown, points: readonly PointInfo[]): PointInfo {
-  const text = typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() : "";
-  const found = points.find((p) => p.label === text);
-  if (!found)
-    throw new ReplyError(
-      `The model named a key point (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that \
-the idea does not have.`,
-    );
-  return found;
-}
-
-/** `value` may be a list or a lone string; none, or a repeat, is a refusal. */
-export function labels(value: unknown, points: readonly PointInfo[]): PointInfo[] {
-  const list = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
-  const out: PointInfo[] = [];
-  for (const item of list) {
-    const found = label(item, points);
-    if (!out.includes(found)) out.push(found);
-  }
-  if (out.length === 0) throw new ReplyError("The model left out which key point a part is about.");
-  return out;
-}
-
-/** A name that is not there refuses the reply. */
-function wrongOf(value: unknown, among: readonly PointInfo[]): { ref: WrongRef; text: string; why: string } {
-  const m = typeof value === "string" ? /^(P\d+)\.W(\d+)$/.exec(value.replace(/\s+/g, "").toUpperCase()) : null;
-  const point = m ? among.find((p) => p.label === m[1]) : undefined;
-  const index = m ? Number(m[2]) - 1 : -1;
-  const wrong = point?.wrongs[index];
-  if (!point || !wrong)
-    throw new ReplyError(
-      `The model named a wrong answer (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that \
-is not one of the key point's.`,
-    );
-  return { ref: { keyPoint: point.id, index }, text: wrong.text, why: wrong.why };
-}
-
-// ---- finding a sentence in a lesson --------------------------------------------------------------
-
-const wordsOf = (text: string): string[] =>
-  text
-    .toLowerCase()
-    .replace(/[`*_~#>]/g, " ")
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/** The share of a sentence's words that must be found near each other to count as "in" the lesson. */
-const LOOSE = 0.8;
-const LOOSE_MIN_WORDS = 4;
-
-/** The same words in order, or (four words or more) four in five of them in one stretch about its length. */
-export function appearsIn(quoted: string, text: string): boolean {
-  const need = wordsOf(quoted);
-  if (need.length === 0) return false;
-  const have = wordsOf(text);
-  const joined = ` ${have.join(" ")} `;
-  if (joined.includes(` ${need.join(" ")} `)) return true;
-  const wanted = new Set(need);
-  if (need.length < LOOSE_MIN_WORDS) return false;
-  const span = Math.ceil(need.length * 1.5) + 2;
-  for (let from = 0; from < have.length; from++) {
-    const near = new Set(have.slice(from, from + span));
-    let hit = 0;
-    for (const w of wanted) if (near.has(w)) hit++;
-    if (hit / wanted.size >= LOOSE) return true;
-  }
-  return false;
-}
-
-export const wordKey = (text: string): string => wordsOf(text).join(" ");
-
-export const sameWords = (a: string, b: string): boolean => wordsOf(a).join(" ") === wordsOf(b).join(" ");
-
-// ---- tap questions -------------------------------------------------------------------------------------------
 
 const MIN_OPTIONS = 3;
 const MAX_CHOOSE = 4;
@@ -169,16 +59,6 @@ export const LABEL_FORM = `- label: {"form": "tap", "shape": "label", "diagram":
 stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> \
 B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), \
 "extra" up to 3 more words that fit nowhere.`;
-
-export const FRAMES = ["predict", "teach", "cue"] as const;
-
-/** Predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
-export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
-  if (question.form === "fill") return frame === "predict";
-  if (question.form === "tap")
-    return frame === "predict" && question.shape === "choose" && question.reason === undefined;
-  return question.language === undefined;
-}
 
 /** A tap question's parts from `raw`, or why it is not one. `among` are the key points a "choose" may name. */
 export function readTap(

@@ -1,7 +1,7 @@
 /**
  * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the
  * validated results that come back. The one place that knows every teaching prompt, reply schema and check
- * (`lesson.ts`, `bank.ts`, `check.ts`, and `shared.ts`). It never writes the record: study/ does.
+ * (`lesson.ts`, `bank.ts`, `check.ts` and the modules they read replies with). It never writes the record: study/ does.
  *
  * Hides which tier answers, that a refused reply is `INVALID` and recovered from by the refusal's reason, never its
  * words (a lesson refused only for how it is set out is asked once more; a first bank that timed out or came back cut
