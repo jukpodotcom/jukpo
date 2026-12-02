@@ -61,8 +61,15 @@ const FILE_BYTES = 185;
 
 /** A title as a file's name (without ".md"): NFC, never empty ("Untitled"), never a path, never reserved, at most `max` bytes. */
 export function safeName(title: string, max = FILE_BYTES): string {
-  let name = title.normalize("NFC").replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
-  name = cutBytes(name, max).trim().replace(/[. ]+$/g, "");
+  let name = title
+    .normalize("NFC")
+    .replace(FORBIDDEN, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[. ]+|[. ]+$/g, "");
+  name = cutBytes(name, max)
+    .trim()
+    .replace(/[. ]+$/g, "");
   if (name === "") name = "Untitled";
   return unreserved(name);
 }
@@ -74,11 +81,20 @@ export const collisionKey = (name: string): string => name.normalize("NFC").toLo
  * What a file or folder name of an export may be: one level, no separators or characters a file system forbids, not a dot
  * name, in NFC, at most `MAX_NAME` UTF-8 bytes, and not a name Windows reserves.
  */
-// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
-export const isExportName = (x: unknown): x is string => typeof x === "string" && x.length >= 1 && utf8Length(x) <= MAX_NAME && x === x.normalize("NFC") && !/[\\/:*?"<>|\u0000-\u001f]/.test(x) && !/^\.+$/.test(x) && !/^[. ]|[. ]$/.test(x) && !isReserved(x);
+export const isExportName = (x: unknown): x is string =>
+  typeof x === "string" &&
+  x.length >= 1 &&
+  utf8Length(x) <= MAX_NAME &&
+  x === x.normalize("NFC") &&
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
+  !/[\\/:*?"<>|\u0000-\u001f]/.test(x) &&
+  !/^\.+$/.test(x) &&
+  !/^[. ]|[. ]$/.test(x) &&
+  !isReserved(x);
 
 /** What one file of an export may be called: a safe name ending in ".md", flat or in one folder of the export ("Stoicism/space.md"); never deeper, never a path out of it. */
-const isExportFile = (name: string): boolean => name.endsWith(".md") && name.split("/").length <= 2 && name.split("/").every(isExportName);
+const isExportFile = (name: string): boolean =>
+  name.endsWith(".md") && name.split("/").length <= 2 && name.split("/").every(isExportName);
 
 /**
  * What is wrong with an export, as it reaches the platform, or null if nothing: `folder` a name (`isExportName`), `files` a
@@ -94,7 +110,13 @@ export function exportProblem(folder: unknown, files: unknown): string | null {
   const folders = new Set<string>();
   let chars = 0;
   for (const f of files as unknown[]) {
-    if (!isObject(f) || !Object.keys(f).every((k) => k === "name" || k === "text") || typeof f["name"] !== "string" || typeof f["text"] !== "string") return "Markdown files must be a name and its text each, and nothing else";
+    if (
+      !isObject(f) ||
+      !Object.keys(f).every((k) => k === "name" || k === "text") ||
+      typeof f["name"] !== "string" ||
+      typeof f["text"] !== "string"
+    )
+      return "Markdown files must be a name and its text each, and nothing else";
     const name = f["name"];
     if (!isExportFile(name)) return "Markdown files must be named as Markdown files";
     if (seen.has(collisionKey(name))) return "Markdown files must be named differently on a Mac or Windows folder";

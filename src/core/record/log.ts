@@ -31,7 +31,22 @@
  *   but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
-import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, type Line, pack, parseLine, type Parsed, type SingleEvent, type Stamp, unpack } from "./events";
+import {
+  compareEvents,
+  compareHlc,
+  CURRENT_VERSION,
+  type Draft,
+  type Event,
+  type Hlc,
+  isStructuralKind,
+  type Line,
+  pack,
+  parseLine,
+  type Parsed,
+  type SingleEvent,
+  type Stamp,
+  unpack,
+} from "./events";
 import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
@@ -54,7 +69,10 @@ export const logPath = (home: string, dev: DeviceId, month: string) => `${logDir
  * `<month>.jsonl` in it is a log: anything else there (a sync tool's folder, a stray file) is never read as one, by any reader
  * of the record. Erasure alone looks further (`everyFileOfLogs`).
  */
-export async function* logFiles<E extends { name: string; kind: "file" | "dir" }>(files: { list(path: string): Promise<E[]> }, home: string): AsyncGenerator<{ path: string; dev: DeviceId; month: string; entry: E }> {
+export async function* logFiles<E extends { name: string; kind: "file" | "dir" }>(
+  files: { list(path: string): Promise<E[]> },
+  home: string,
+): AsyncGenerator<{ path: string; dev: DeviceId; month: string; entry: E }> {
   for (const dev of await files.list(logDir(home))) {
     const name = dev.name;
     if (dev.kind !== "dir" || !isId("d", name)) continue;
@@ -70,7 +88,10 @@ export async function* logFiles<E extends { name: string; kind: "file" | "dir" }
  * Every file anywhere under `home`'s log folder, whatever its folder or name: what erasure reads for a newer Jukpo's line, which stops it (never to find it gone). A newer Jukpo may lay its
  * logs out in a way `logFiles` does not recognise, and Delete forever cannot be undone, so nothing there goes unread before it.
  */
-export async function* everyFileOfLogs(files: { list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]> }, home: string): AsyncGenerator<string> {
+export async function* everyFileOfLogs(
+  files: { list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]> },
+  home: string,
+): AsyncGenerator<string> {
   const folders = [logDir(home)];
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     for (const entry of await files.list(folder)) {
@@ -89,7 +110,10 @@ class LogFolder {
   private readonly sizes = new Map<string, number>();
   readonly home: string;
   /** `space`: the Space whose log this is; none for the record's own. */
-  constructor(private readonly files: LogReads, private readonly space: SpaceId | undefined) {
+  constructor(
+    private readonly files: LogReads,
+    private readonly space: SpaceId | undefined,
+  ) {
     this.home = homeOf(space);
   }
 
@@ -181,14 +205,19 @@ export class Scope {
     };
     const space = this.options.space;
     /** The folders of the replay set, as the fold knows it now, not yet read. */
-    const unread = () => [space, ...this.seeds, ...(space ? this.fold.lineageOf(space) : [])].filter((member) => !this.folders.has(homeOf(member)));
+    const unread = () =>
+      [space, ...this.seeds, ...(space ? this.fold.lineageOf(space) : [])].filter(
+        (member) => !this.folders.has(homeOf(member)),
+      );
     for (;;) {
       for (const member of unread()) this.folders.set(homeOf(member), new LogFolder(this.port.record, member));
       for (const folder of this.folders.values()) await folder.refresh(sink);
       // Read again only if what was read names a folder not yet read (a lineage found), not once more for every folder just added.
       let learned = unread().length > 0;
       if (discover && this.options.discover && space) {
-        const lacking = [space, ...this.fold.lineageOf(space)].filter((member) => !this.fold.entities.get(member)?.created);
+        const lacking = [space, ...this.fold.lineageOf(space)].filter(
+          (member) => !this.fold.entities.get(member)?.created,
+        );
         if (lacking.length > 0) {
           // Asked once per member until the list of Spaces changes: a Space that cannot be placed yet does not make every read look at all the others.
           const listing = (await this.port.record.list(SPACES_FOLDER)).map((e) => `${e.name}:${e.modified}`).join(",");
@@ -214,7 +243,8 @@ export class Scope {
 
   /** The clock for the next event this device writes, given what it has seen. */
   nextHlc(now: number, batchLast: Hlc | null): Hlc {
-    let m = batchLast !== null && (this.ownMax === null || compareHlc(batchLast, this.ownMax) > 0) ? batchLast : this.ownMax;
+    let m =
+      batchLast !== null && (this.ownMax === null || compareHlc(batchLast, this.ownMax) > 0) ? batchLast : this.ownMax;
     const reach = now + DAY;
     if (this.maxOther !== null && this.maxOther[0] <= reach) {
       if (m === null || compareHlc(this.maxOther, m) > 0) m = this.maxOther;
@@ -242,7 +272,10 @@ export class Scope {
    * was found meanwhile (nothing was written; the events are made again,
    * under a new id).
    */
-  async append(plan: () => readonly Draft[] | Promise<readonly Draft[]>, also: readonly Scope[] = []): Promise<Event[]> {
+  async append(
+    plan: () => readonly Draft[] | Promise<readonly Draft[]>,
+    also: readonly Scope[] = [],
+  ): Promise<Event[]> {
     const scopes = [this, ...also.filter((s) => s !== this)];
     for (;;) {
       // Read first, so a clone's events are seen before the id is used; then make a new id if it was.
@@ -264,11 +297,25 @@ export class Scope {
         // After the batch's last, or else after the last this device wrote anywhere: never below it, in any Space.
         const floor = events.length > 0 ? events[events.length - 1]!.h : this.identity.floor;
         const h = scopes.map((s) => s.nextHlc(now, floor)).reduce((a, b) => (compareHlc(a, b) >= 0 ? a : b));
-        const envelope = { id: newId("e", this.port.random), v: CURRENT_VERSION, h, dev, at: now, tz: this.port.clock.utcOffset(now), ...(isStructuralKind(draft.kind) ? { map: true } : {}) };
+        const envelope = {
+          id: newId("e", this.port.random),
+          v: CURRENT_VERSION,
+          h,
+          dev,
+          at: now,
+          tz: this.port.clock.utcOffset(now),
+          ...(isStructuralKind(draft.kind) ? { map: true } : {}),
+        };
         events.push({ ...envelope, ...draft } as Event);
       }
       const line = pack(events);
-      if (!(await this.identity.willWrite(line.h, events.map((e) => e.id)))) continue;
+      if (
+        !(await this.identity.willWrite(
+          line.h,
+          events.map((e) => e.id),
+        ))
+      )
+        continue;
       for (const scope of scopes) await scope.write(line, now);
       return events;
     }
@@ -280,7 +327,8 @@ export class Scope {
     await this.port.record.appendText(path, `${JSON.stringify(line)}\n`);
     const after = await this.port.record.stat(path);
     if (after) this.folders.get(home)?.setSize(path, after.size);
-    if (this.fold.add({ kind: "event", event: line, ...(this.options.space ? { log: this.options.space } : {}) })) this.track(line);
+    if (this.fold.add({ kind: "event", event: line, ...(this.options.space ? { log: this.options.space } : {}) }))
+      this.track(line);
   }
 }
 
@@ -310,7 +358,11 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
 }
 
 /** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */
-export async function linesAfter(port: Port, space: SpaceId, stamp: Stamp): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
+export async function linesAfter(
+  port: Port,
+  space: SpaceId,
+  stamp: Stamp,
+): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
   const out: { dev: DeviceId; month: string; lines: string[] }[] = [];
   const seen = new Set<string>(); // a repeated event (a file copied under another name) is one event
   for await (const { path, dev, month } of logFiles(port.record, spaceHome(space))) {

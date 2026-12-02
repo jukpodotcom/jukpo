@@ -12,7 +12,19 @@ import { useWorkspace } from "../../../app/workspace";
 
 const KIND = { fact: "Fact", concept: "Concept", procedure: "Procedure", viewpoint: "Viewpoint" } as const;
 
-export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view: SpaceView; idea: IdeaId | null; onSelect(id: IdeaId): void; onClose(): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void }) {
+export function Inspector({
+  view,
+  idea,
+  onSelect,
+  onClose,
+  onOpenArea,
+}: {
+  view: SpaceView;
+  idea: IdeaId | null;
+  onSelect(id: IdeaId): void;
+  onClose(): void;
+  onOpenArea(area: AreaView["id"], idea: IdeaId): void;
+}) {
   const ws = useWorkspace();
   const noted = useNoted(view.state.id);
   const all = view.state.areas.flatMap((area) => area.ideas.map((i) => ({ idea: i, area })));
@@ -32,9 +44,21 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
   );
 
   return (
-    <aside aria-label="Idea" data-testid="inspector" className="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-card p-4 text-body">
+    <aside
+      aria-label="Idea"
+      data-testid="inspector"
+      className="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-card p-4 text-body"
+    >
       <div>
-        <div className="flex items-center justify-between text-eyebrow font-semibold uppercase tracking-wide text-faint"><span>Idea details</span><span className="flex items-center gap-2"><span>{KIND[i.kind]}</span><Button variant="quiet" icon aria-label="Close the details" onClick={onClose}><X className="size-3" /></Button></span></div>
+        <div className="flex items-center justify-between text-eyebrow font-semibold uppercase tracking-wide text-faint">
+          <span>Idea details</span>
+          <span className="flex items-center gap-2">
+            <span>{KIND[i.kind]}</span>
+            <Button variant="quiet" icon aria-label="Close the details" onClick={onClose}>
+              <X className="size-3" />
+            </Button>
+          </span>
+        </div>
         <h3 data-testid="inspector-title" className="mt-0.5 text-heading font-semibold">
           {i.title}
         </h3>
@@ -91,9 +115,19 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
         ) : (
           <ul className="space-y-2">
             {bridges.map((b) => (
-              <li key={b.id} data-bridge={b.id} data-state={b.state} className="rounded-row border border-line bg-recessed p-2.5">
+              <li
+                key={b.id}
+                data-bridge={b.id}
+                data-state={b.state}
+                className="rounded-row border border-line bg-recessed p-2.5"
+              >
                 <div>
-                  <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.navigation.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
+                  <button
+                    type="button"
+                    data-bridge-to={b.other.space}
+                    className="text-sage-ink underline-offset-2 hover:underline"
+                    onClick={() => ws.navigation.go({ page: "space", space: b.other.space, idea: b.other.idea })}
+                  >
                     {b.other.title}
                   </button>
                   <span className="text-faint"> — in {b.other.spaceTitle}</span>
@@ -119,7 +153,9 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
         )}
       </section>
 
-      <Button onClick={() => void ws.notes.add(view.state.id, i.id)}>{noted.has(i.id) ? "Open its note" : "Add a note"}</Button>
+      <Button onClick={() => void ws.notes.add(view.state.id, i.id)}>
+        {noted.has(i.id) ? "Open its note" : "Add a note"}
+      </Button>
       <Button onClick={() => onOpenArea(area.id, i.id)}>Open in its area</Button>
     </aside>
   );

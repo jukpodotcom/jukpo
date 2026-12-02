@@ -23,4 +23,5 @@ export function parseMarker(text: string): { readonly format: number; readonly i
 }
 
 /** Whether a marker's text says the record was made by a newer Jukpo: frozen, nothing in it changed or erased. */
-export const isFrozen = (text: string | null): boolean => (text === null ? false : (parseMarker(text)?.format ?? 0) > FORMAT);
+export const isFrozen = (text: string | null): boolean =>
+  text === null ? false : (parseMarker(text)?.format ?? 0) > FORMAT;

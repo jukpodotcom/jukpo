@@ -53,7 +53,8 @@ type Option = TapQuestion["options"][number];
 /** The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels): the one list of them. */
 const PAIRING_SHAPES = ["match", "sort", "label"] as const;
 type PairingShape = (typeof PAIRING_SHAPES)[number];
-const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape => (PAIRING_SHAPES as readonly string[]).includes(shape);
+const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape =>
+  (PAIRING_SHAPES as readonly string[]).includes(shape);
 
 export interface TapResult {
   readonly right: boolean;
@@ -94,11 +95,13 @@ const LABEL_SPARE_WORDS = 3;
 
 const BLANK = /@([1-9])(?![0-9])/g;
 /** The blanks a diagram's source names (`@1`, `@2`, …), each once, in order. */
-export const blanksOf = (diagram: string): number[] => [...new Set([...diagram.matchAll(BLANK)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+export const blanksOf = (diagram: string): number[] =>
+  [...new Set([...diagram.matchAll(BLANK)].map((m) => Number(m[1])))].sort((a, b) => a - b);
 /** The blank as the diagram and the lists beside it name it: "Blank 1", "Blank 2", … (plain words we write, at the size of the other labels, where a circled digit is drawn far smaller; no label of the model's is ever trusted to draw one). */
 export const blankMark = (n: number): string => `Blank ${n}`;
 /** The diagram's source with each blank drawn as its number. */
-export const numberedDiagram = (diagram: string): string => diagram.replace(BLANK, (_, n: string) => blankMark(Number(n)));
+export const numberedDiagram = (diagram: string): string =>
+  diagram.replace(BLANK, (_, n: string) => blankMark(Number(n)));
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const distinct = (ids: readonly string[]) => new Set(ids).size === ids.length;
@@ -123,13 +126,22 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
   }
   const text = (id: OptionId) => byId.get(id)?.text ?? "";
   const lefts = question.options.filter((o) => o.side === "left");
-  const answer = isPairing(question.shape) ? lefts.map((l, i) => `${l.text} → ${text(key[i] as OptionId)}`) : key.map(text);
-  const feedbackFrom = question.shape === "choose" ? given.filter((id) => !key.includes(id)) : question.shape === "spot" ? key : [];
+  const answer = isPairing(question.shape)
+    ? lefts.map((l, i) => `${l.text} → ${text(key[i] as OptionId)}`)
+    : key.map(text);
+  const feedbackFrom =
+    question.shape === "choose" ? given.filter((id) => !key.includes(id)) : question.shape === "spot" ? key : [];
   const shown = new Set(right ? [] : feedbackFrom);
   const feedback = right ? [] : feedbackFrom.flatMap((id) => byId.get(id)?.feedback ?? []);
   const marks = new Map<OptionId, OptionMark>();
   const mark = (id: OptionId, verdict: OptionMark["verdict"], extra: Partial<OptionMark> = {}) =>
-    marks.set(id, { verdict, feedback: shown.has(id) ? (byId.get(id)?.feedback ?? null) : null, placed: null, partner: null, ...extra });
+    marks.set(id, {
+      verdict,
+      feedback: shown.has(id) ? (byId.get(id)?.feedback ?? null) : null,
+      placed: null,
+      partner: null,
+      ...extra,
+    });
   switch (question.shape) {
     case "choose":
     case "spot":
@@ -148,7 +160,11 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
     case "match":
     case "sort":
     case "label":
-      lefts.forEach((l, i) => mark(l.id, given[i] !== undefined && given[i] === key[i] ? "right" : "wrong", { partner: (key[i] as OptionId | undefined) ?? null }));
+      lefts.forEach((l, i) =>
+        mark(l.id, given[i] !== undefined && given[i] === key[i] ? "right" : "wrong", {
+          partner: (key[i] as OptionId | undefined) ?? null,
+        }),
+      );
       break;
   }
   return { right, feedback, answer, given: [...given], marks };
@@ -165,7 +181,9 @@ export function tapGrade(question: Pick<TapQuestion, "keyPoints">, result: Pick<
   return { by: { kind: "code" }, points: Object.fromEntries(question.keyPoints.map((k) => [k, { mark }])) };
 }
 
-export type TapLayout = { readonly shape: PairingShape; readonly left: readonly Option[]; readonly right: readonly Option[] } | { readonly shape: Exclude<TapQuestion["shape"], PairingShape>; readonly options: readonly Option[] };
+export type TapLayout =
+  | { readonly shape: PairingShape; readonly left: readonly Option[]; readonly right: readonly Option[] }
+  | { readonly shape: Exclude<TapQuestion["shape"], PairingShape>; readonly options: readonly Option[] };
 
 /** A whole number in [0, n), uniform, from the port's bytes (rejection sampling on 16 bits). */
 export function below(n: number, random: RandomPort): number {
@@ -199,7 +217,15 @@ export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout 
   const options = question.options;
   let shown = shuffled(options, random);
   // An order must not arrive solved. Rotating is deterministic and cannot loop.
-  if (question.shape === "order" && options.length > 1 && same(shown.map((o) => o.id), question.key)) shown = [...shown.slice(1), shown[0] as Option];
+  if (
+    question.shape === "order" &&
+    options.length > 1 &&
+    same(
+      shown.map((o) => o.id),
+      question.key,
+    )
+  )
+    shown = [...shown.slice(1), shown[0] as Option];
   return { shape: question.shape, options: shown };
 }
 
@@ -237,9 +263,12 @@ export function validateTapQuestion(question: TapQuestion): string | null {
   const ids = options.map((o) => o.id);
   if (options.length < 2) return "A tap question needs at least two options.";
   if (!distinct(ids)) return "Two options share an id.";
-  if ((shape !== "sort" && !distinct(key)) || !key.every((k) => ids.includes(k))) return "The key must name distinct options of the question.";
-  if (question.reason !== undefined && (shape !== "choose" || question.reason.trim() === "")) return "Only a choice takes a reason, and it is not blank.";
-  if (!isPairing(shape) && options.some((o) => o.side !== undefined)) return "Only a match, a sort or a label has a side on its options.";
+  if ((shape !== "sort" && !distinct(key)) || !key.every((k) => ids.includes(k)))
+    return "The key must name distinct options of the question.";
+  if (question.reason !== undefined && (shape !== "choose" || question.reason.trim() === ""))
+    return "Only a choice takes a reason, and it is not blank.";
+  if (!isPairing(shape) && options.some((o) => o.side !== undefined))
+    return "Only a match, a sort or a label has a side on its options.";
   switch (shape) {
     case "choose":
       return key.length === 1 ? null : "A choice has exactly one right option.";
@@ -251,32 +280,41 @@ export function validateTapQuestion(question: TapQuestion): string | null {
       if (options.some((o) => o.side === undefined)) return "Every option of a sort is on a side.";
       const items = options.filter((o) => o.side === "left");
       const groups = options.filter((o) => o.side === "right");
-      if (items.length < SORT_ITEMS.min || items.length > SORT_ITEMS.max) return `A sort has ${SORT_ITEMS.min} to ${SORT_ITEMS.max} items.`;
-      if (groups.length < SORT_GROUPS.min || groups.length > SORT_GROUPS.max) return `A sort has ${SORT_GROUPS.min} to ${SORT_GROUPS.max} groups.`;
-      if (key.length !== items.length || !key.every((k) => groups.some((g) => g.id === k))) return "A sort's key names one group for each item.";
+      if (items.length < SORT_ITEMS.min || items.length > SORT_ITEMS.max)
+        return `A sort has ${SORT_ITEMS.min} to ${SORT_ITEMS.max} items.`;
+      if (groups.length < SORT_GROUPS.min || groups.length > SORT_GROUPS.max)
+        return `A sort has ${SORT_GROUPS.min} to ${SORT_GROUPS.max} groups.`;
+      if (key.length !== items.length || !key.every((k) => groups.some((g) => g.id === k)))
+        return "A sort's key names one group for each item.";
       return groups.every((g) => key.includes(g.id)) ? null : "Every group of a sort must take at least one item.";
     }
     case "label": {
       if (options.some((o) => o.side === undefined)) return "Every option of a label question is on a side.";
       const blanks = options.filter((o) => o.side === "left");
       const words = options.filter((o) => o.side === "right");
-      if (blanks.length < LABEL_BLANKS.min || blanks.length > LABEL_BLANKS.max) return `A diagram has ${LABEL_BLANKS.min} to ${LABEL_BLANKS.max} blanks.`;
-      if (words.length < blanks.length || words.length > blanks.length + LABEL_SPARE_WORDS) return "The word bank has a word for each blank, and not many more.";
+      if (blanks.length < LABEL_BLANKS.min || blanks.length > LABEL_BLANKS.max)
+        return `A diagram has ${LABEL_BLANKS.min} to ${LABEL_BLANKS.max} blanks.`;
+      if (words.length < blanks.length || words.length > blanks.length + LABEL_SPARE_WORDS)
+        return "The word bank has a word for each blank, and not many more.";
       if (blanks.some((b, i) => b.text !== String(i + 1))) return "The blanks are named 1, 2, 3, … in order.";
-      if (key.length !== blanks.length || !key.every((k) => words.some((w) => w.id === k))) return "A label question's key names one word for each blank.";
+      if (key.length !== blanks.length || !key.every((k) => words.some((w) => w.id === k)))
+        return "A label question's key names one word for each blank.";
       const diagram = question.diagram ?? "";
       // The diagram is drawn inside a fence of ours: it may not close it.
       if (/```|~~~/.test(diagram)) return "A diagram has no code fence in it.";
       const problem = diagramProblem(diagram);
       if (problem) return problem;
       const found = blanksOf(diagram);
-      return found.length === blanks.length && found.every((n, i) => n === i + 1) ? null : "The diagram must show every blank, and no other.";
+      return found.length === blanks.length && found.every((n, i) => n === i + 1)
+        ? null
+        : "The diagram must show every blank, and no other.";
     }
     case "match": {
       if (options.some((o) => o.side === undefined)) return "Every option of a match is on a side.";
       const lefts = options.filter((o) => o.side === "left");
       const rights = options.filter((o) => o.side === "right");
-      if (lefts.length !== rights.length || lefts.length < 2) return "A match has the same number of options on each side, at least two.";
+      if (lefts.length !== rights.length || lefts.length < 2)
+        return "A match has the same number of options on each side, at least two.";
       if (key.length !== lefts.length) return "A match's key names one right option for each left option.";
       return key.every((k) => rights.some((r) => r.id === k)) ? null : "A match's key must name right-hand options.";
     }

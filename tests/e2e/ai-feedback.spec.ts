@@ -20,16 +20,40 @@ const sent = (win: import("@playwright/test").Page) =>
   })();
 
 const reply = (mark: string) =>
-  JSON.stringify({ answers: [{ answer: "A1", summary: "You named the keys but not why the rest stay.", points: { P1: { mark, quote: "Only the keys next to the new node move", missing: "It does not say that every other key stays put.", tip: "Look at what happens to the rest of the ring." } } }] });
+  JSON.stringify({
+    answers: [
+      {
+        answer: "A1",
+        summary: "You named the keys but not why the rest stay.",
+        points: {
+          P1: {
+            mark,
+            quote: "Only the keys next to the new node move",
+            missing: "It does not say that every other key stays put.",
+            tip: "Look at what happens to the rest of the ring.",
+          },
+        },
+      },
+    ],
+  });
 const pieces = (text: string) => [text.slice(0, 40), text.slice(40)];
 
 test("a typed answer is graded by the model at once: the question and marks lead, the full answers are optional, each thing is said once", async () => {
   const scratch = await scratchDir("jukpo-e2e-feedback-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (
+      await model.choose(h),
+      await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))
+    ),
+  });
   try {
     // The grade is held until the test has seen the answer being read, so how long that takes does not matter.
-    await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: pieces(reply("partly")), holdUntil: "grade" }, ...model.replies()] });
+    await model.claude.configure({
+      ...(await model.claude.config()),
+      replies: [{ when: GRADE_MARKER, reply: pieces(reply("partly")), holdUntil: "grade" }, ...model.replies()],
+    });
     const win = await app.firstWindow();
     await open(win);
     await win.getByRole("button", { name: "Practice" }).first().click();
@@ -71,7 +95,9 @@ test("a typed answer is graded by the model at once: the question and marks lead
 });
 
 test("with no model, How you did shows the learner's own marks and says the grader will read it later", async () => {
-  const { app, close } = await launch({ before: async (h) => seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] })) });
+  const { app, close } = await launch({
+    before: async (h) => seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] })),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);

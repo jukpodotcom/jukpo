@@ -16,7 +16,16 @@ export const HUES: readonly number[] = Array.from({ length: 36 }, (_, i) => i * 
 /** Sage's nearest hue: a Space nobody has coloured still reads as one. */
 export const DEFAULT_HUE = 130;
 
-const LEGACY: Readonly<Record<string, number>> = { sage: 130, peach: 20, sky: 210, lilac: 260, rose: 340, amber: 40, teal: 180, stone: 50 };
+const LEGACY: Readonly<Record<string, number>> = {
+  sage: 130,
+  peach: 20,
+  sky: 210,
+  lilac: 260,
+  rose: 340,
+  amber: 40,
+  teal: 180,
+  stone: 50,
+};
 
 /** The hue of whatever a record holds as a Space's colour. */
 export function hueOf(colour: string | null | undefined): number {
@@ -38,4 +47,3 @@ export function fallbackColour(id: string): string {
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
   return colourOfHue(HUES[h % HUES.length]!);
 }
-

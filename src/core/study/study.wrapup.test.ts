@@ -26,34 +26,96 @@ async function world(grading: () => Grading) {
   const k1 = await space.addKeyPoint(idea, "Only nearby keys move");
   const k2 = await space.addKeyPoint(idea, "Virtual nodes even the load");
   const tap = (kp: KeyPointId, n: number, card?: number) => ({
-    keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, ...(card === undefined ? {} : { card }),
-    prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0],
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "tap" as const,
+    shape: "choose" as const,
+    taughtBy: { sentence: "t" },
+    ...(card === undefined ? {} : { card }),
+    prompt: `q${n}`,
+    options: [{ text: "right" }, { text: "wrong" }],
+    key: [0],
   });
-  const typed = (kp: KeyPointId, n: number) => ({ keyPoints: [kp], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: `t${n}`, reference: "r" });
-  const whole = { keyPoints: [k1, k2], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: "Bank's own prompt", reference: "A good answer." };
+  const typed = (kp: KeyPointId, n: number) => ({
+    keyPoints: [kp],
+    type: "apply" as const,
+    form: "typed" as const,
+    taughtBy: { sentence: "t" },
+    prompt: `t${n}`,
+    reference: "r",
+  });
+  const whole = {
+    keyPoints: [k1, k2],
+    type: "apply" as const,
+    form: "typed" as const,
+    taughtBy: { sentence: "t" },
+    prompt: "Bank's own prompt",
+    reference: "A good answer.",
+  };
   await space.setTeaching(idea, {
-    lesson: { opener: { kind: "hook", text: "Why it matters." }, cards: [{ text: "c1", keyPoints: [k1] }, { text: "c2", keyPoints: [k2] }], by: MODEL },
-    criteria: [{ keyPoint: k1, mustHaves: ["m1"], wrongs: [] }, { keyPoint: k2, mustHaves: ["m2"], wrongs: [] }], checklist: [],
+    lesson: {
+      opener: { kind: "hook", text: "Why it matters." },
+      cards: [
+        { text: "c1", keyPoints: [k1] },
+        { text: "c2", keyPoints: [k2] },
+      ],
+      by: MODEL,
+    },
+    criteria: [
+      { keyPoint: k1, mustHaves: ["m1"], wrongs: [] },
+      { keyPoint: k2, mustHaves: ["m2"], wrongs: [] },
+    ],
+    checklist: [],
     // Card 1 has two checks, card 2 none.
-    questions: [{ questions: [tap(k1, 1, 0), tap(k1, 2, 0), whole, typed(k1, 3), tap(k1, 4), typed(k2, 5), tap(k2, 6)], by: MODEL }],
+    questions: [
+      {
+        questions: [tap(k1, 1, 0), tap(k1, 2, 0), whole, typed(k1, 3), tap(k1, 4), typed(k2, 5), tap(k2, 6)],
+        by: MODEL,
+      },
+    ],
   });
   const sent: { attempt: EventId; guess: string | undefined }[] = [];
   const reported: { prompt: string | null; what: string; on: string }[] = [];
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: (_s: string, _i: string, r: { what: string; on: string; question?: { prompt: string } }) => { reported.push({ prompt: r.question?.prompt ?? null, what: r.what, on: r.on }); return "replace"; }, maintain: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined };
+  const lessons = {
+    lessonState: () => null,
+    ensure: async () => undefined,
+    answerReport: (_s: string, _i: string, r: { what: string; on: string; question?: { prompt: string } }) => {
+      reported.push({ prompt: r.question?.prompt ?? null, what: r.what, on: r.on });
+      return "replace";
+    },
+    maintain: async () => undefined,
+    prepare: async () => undefined,
+    focus: () => undefined,
+    subscribe: () => () => undefined,
+  };
   const deps = {
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: { propose: async () => undefined, busy: () => false },
     grading: {
       answered: async (_s: string, attempt: EventId, extra?: { guess?: string }) => {
         sent.push({ attempt, guess: extra?.guess });
         const marks = grading();
         if (!marks) return false;
-        await space.addGrade(attempt, { by: { kind: "model", ...MODEL }, summary: "Fair.", points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark, quote: "the keys next to it move" }])) });
+        await space.addGrade(attempt, {
+          by: { kind: "model", ...MODEL },
+          summary: "Fair.",
+          points: Object.fromEntries(
+            Object.entries(marks).map(([k, mark]) => [k, { mark, quote: "the keys next to it move" }]),
+          ),
+        });
         return true;
       },
       flush: async () => undefined,
       subscribe: () => () => undefined,
     },
-    reads: { show: () => null, hide: () => undefined, recent: () => null }, noteStarted: () => undefined, changed: async () => undefined,
+    reads: { show: () => null, hide: () => undefined, recent: () => null },
+    noteStarted: () => undefined,
+    changed: async () => undefined,
   };
   const study = createStudy(deps as never);
   const step = (): Step => study.state()!.step;
@@ -88,7 +150,10 @@ describe("a report or a dispute on a past question", () => {
     await w.pick("right");
     const second = (w.step() as Extract<Step, { kind: "card" }>).ask!;
     expect(second.question.prompt).toBe("q2");
-    await w.study.report("error", "question", "This option is wrong.", { question: card.answered[0]!.question.id, ...(card.answered[0]!.attempt ? { attempt: card.answered[0]!.attempt } : {}) });
+    await w.study.report("error", "question", "This option is wrong.", {
+      question: card.answered[0]!.question.id,
+      ...(card.answered[0]!.attempt ? { attempt: card.answered[0]!.attempt } : {}),
+    });
     expect(w.reported).toEqual([{ prompt: "q1", what: "error", on: "question" }]);
     const attempts = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence);
     // The answer to q2 stands; the answer to q1 is the one set aside.
@@ -128,7 +193,10 @@ describe("a disputed key point", () => {
     expect(w.ask().typed!.map((p) => p.disputed)).toEqual([false, false]);
     await w.study.dispute(w.k1);
     await w.settle();
-    expect(w.ask().typed!.map((p) => [p.id, p.disputed])).toEqual([[w.k1, true], [w.k2, false]]);
+    expect(w.ask().typed!.map((p) => [p.id, p.disputed])).toEqual([
+      [w.k1, true],
+      [w.k2, false],
+    ]);
   });
 });
 
@@ -138,7 +206,13 @@ describe("a lesson's cards", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.continueLesson();
     // No opener step: the hook is the top of card 1.
-    expect(w.step()).toMatchObject({ kind: "card", index: 0, opener: { kind: "hook", text: "Why it matters." }, more: 1, answered: [] });
+    expect(w.step()).toMatchObject({
+      kind: "card",
+      index: 0,
+      opener: { kind: "hook", text: "Why it matters." },
+      more: 1,
+      answered: [],
+    });
     expect(w.ask().question.prompt).toBe("q1");
     // Not answered yet: Next does nothing.
     await w.study.next();
@@ -173,10 +247,18 @@ describe("Explain it", () => {
   it("asks the authored question whose prompt and reference cover every key point, and is answered the moment it is sent", async () => {
     const w = await world(() => ({ [w.k1]: "gotIt", [w.k2]: "gotIt" }));
     await w.toExplain();
-    expect(w.ask().question).toMatchObject({ prompt: "Bank's own prompt", reference: "A good answer.", keyPoints: [w.k1, w.k2] });
+    expect(w.ask().question).toMatchObject({
+      prompt: "Bank's own prompt",
+      reference: "A good answer.",
+      keyPoints: [w.k1, w.k2],
+    });
     await w.study.sendTyped("Only the keys next to it move, and virtual nodes even the load.", false);
     // At once: answered, the learner's words kept beside a good answer, the grader at work.
-    expect(w.ask()).toMatchObject({ stage: "answered", sent: "Only the keys next to it move, and virtual nodes even the load.", reading: true });
+    expect(w.ask()).toMatchObject({
+      stage: "answered",
+      sent: "Only the keys next to it move, and virtual nodes even the load.",
+      reading: true,
+    });
     await w.settle();
     expect(w.ask()).toMatchObject({ stage: "answered", pending: false, summary: "Fair." });
     expect(w.ask().typed!.map((p) => p.mark)).toEqual(["gotIt", "gotIt"]);
@@ -281,7 +363,10 @@ describe("Explain it", () => {
     await w.study.sendTyped("Only the keys next to it move.", false);
     await w.settle();
     expect(w.ask().stage).toBe("marking");
-    await w.study.marked({ by: { kind: "learner" }, points: { [w.k1]: { mark: "gotIt" }, [w.k2]: { mark: "notYet" } } } as never);
+    await w.study.marked({
+      by: { kind: "learner" },
+      points: { [w.k1]: { mark: "gotIt" }, [w.k2]: { mark: "notYet" } },
+    } as never);
     expect(w.ask()).toMatchObject({ stage: "answered", pending: true, reading: false });
     await w.study.next();
     expect(w.step()).toMatchObject({ kind: "recall" });
@@ -290,9 +375,21 @@ describe("Explain it", () => {
 });
 
 describe("recallPoints", () => {
-  const p = (id: string, mark: Mark | null, model: Mark | "untested" | null, learner: Mark | null = null) => ({ id: id as KeyPointId, mark, model: model === null ? null : { mark: model }, learner });
+  const p = (id: string, mark: Mark | null, model: Mark | "untested" | null, learner: Mark | null = null) => ({
+    id: id as KeyPointId,
+    mark,
+    model: model === null ? null : { mark: model },
+    learner,
+  });
   it("is the points marked Partly or Not yet, or left out, in order; nothing while a mark is still to come", () => {
-    expect(recallPoints([p("a", "gotIt", "gotIt"), p("b", "partly", "mostly"), p("c", null, "untested"), p("d", "notYet", "notYet")])).toEqual(["b", "c", "d"]);
+    expect(
+      recallPoints([
+        p("a", "gotIt", "gotIt"),
+        p("b", "partly", "mostly"),
+        p("c", null, "untested"),
+        p("d", "notYet", "notYet"),
+      ]),
+    ).toEqual(["b", "c", "d"]);
     expect(recallPoints([p("a", "gotIt", "gotIt"), p("b", null, null)])).toEqual([]);
     expect(recallPoints([p("a", "partly", null, "partly"), p("b", "gotIt", null, "gotIt")])).toEqual(["a"]);
   });

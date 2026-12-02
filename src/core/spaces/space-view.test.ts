@@ -6,9 +6,27 @@ import { createSpaceViews, FRESH } from "./space-view";
 async function setup() {
   const port = fakePort();
   const errors: unknown[] = [];
-  const device = createNotesDevice(port.device, () => 0, (e) => errors.push(e));
+  const device = createNotesDevice(
+    port.device,
+    () => 0,
+    (e) => errors.push(e),
+  );
   await device.load();
-  return { port, device, views: createSpaceViews(device), reopen: async () => { await device.flush(); const d = createNotesDevice(port.device, () => 0, () => undefined); await d.load(); return createSpaceViews(d); } };
+  return {
+    port,
+    device,
+    views: createSpaceViews(device),
+    reopen: async () => {
+      await device.flush();
+      const d = createNotesDevice(
+        port.device,
+        () => 0,
+        () => undefined,
+      );
+      await d.load();
+      return createSpaceViews(d);
+    },
+  };
 }
 
 describe("how each Space's page was left", () => {

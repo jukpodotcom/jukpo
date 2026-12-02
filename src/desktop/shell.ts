@@ -20,7 +20,13 @@ import type { AppInfo, ExportFile, PlanId, Platform, ShellPort, StorageInfo } fr
 import type { MovePlan } from "./files/places";
 import { exportProblem } from "../core/notes/export-names";
 import { GUIDES, installCommand } from "../core/models/providers";
-import { cancelRecordFolderRequest, pendingRecordFolder, planRecordMove, requestRecordFolder, type Problem } from "./files/places";
+import {
+  cancelRecordFolderRequest,
+  pendingRecordFolder,
+  planRecordMove,
+  requestRecordFolder,
+  type Problem,
+} from "./files/places";
 
 export interface ShellHost {
   version: string;
@@ -62,7 +68,13 @@ export function createShell(host: ShellHost): ShellPort {
   async function storage(): Promise<StorageInfo> {
     const pending = await pendingRecordFolder(host.device);
     const next = pending ? await planRecordMove(host.device, host.record, pending) : null;
-    return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: howOf(next) } : null, problem: host.problem?.message ?? null, notice: host.notice ?? null, fixedBy: host.fixedBy ?? null };
+    return {
+      inUse: display(host.record, home),
+      next: next ? { where: display(next.where, home), how: howOf(next) } : null,
+      problem: host.problem?.message ?? null,
+      notice: host.notice ?? null,
+      fixedBy: host.fixedBy ?? null,
+    };
   }
 
   return {
@@ -81,12 +93,16 @@ export function createShell(host: ShellHost): ShellPort {
     },
     storage,
     async chooseRecordFolder() {
-      if (host.fixedBy) throw new Error(`EFIXED: the record's folder is set by ${host.fixedBy}, so it cannot be changed here`);
+      if (host.fixedBy)
+        throw new Error(`EFIXED: the record's folder is set by ${host.fixedBy}, so it cannot be changed here`);
       const chosen = await host.pickFolder("Choose a folder for the record");
       if (chosen === null) return null;
       // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its place.
       const plan = await planRecordMove(host.device, host.record, chosen);
-      if (host.problem && plan.kind !== "use") throw new Error("ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing");
+      if (host.problem && plan.kind !== "use")
+        throw new Error(
+          "ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing",
+        );
       if (plan.kind === "refuse") throw new Error(`${plan.code}: ${plan.message}`);
       await requestRecordFolder(host.device, chosen);
       return storage();
@@ -115,10 +131,13 @@ export function createShell(host: ShellHost): ShellPort {
       try {
         for (let n = 1; made === null; n++) {
           const name = join(chosen, n === 1 ? folder : `${folder} ${n}`);
-          made = await mkdir(name).then(() => (folders.push(name), name), (e: NodeJS.ErrnoException) => {
-            if (e.code === "EEXIST") return null;
-            throw e;
-          });
+          made = await mkdir(name).then(
+            () => (folders.push(name), name),
+            (e: NodeJS.ErrnoException) => {
+              if (e.code === "EEXIST") return null;
+              throw e;
+            },
+          );
         }
         const inner = new Set<string>();
         for (const f of files) {

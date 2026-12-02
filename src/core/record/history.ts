@@ -31,7 +31,20 @@ import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
 import type { By, Grade, Question } from "../types";
 import { readAnswer, succeeded, wordsOf } from "../learning/evidence";
 
-export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted" | "archived" | "unarchived" | "answer";
+export type HistoryKind =
+  | "created"
+  | "renamed"
+  | "style"
+  | "area"
+  | "opened"
+  | "idea"
+  | "removed"
+  | "merged"
+  | "split"
+  | "deleted"
+  | "archived"
+  | "unarchived"
+  | "answer";
 
 /** What kind of question an answer was to, in the learner's words. */
 export const ASKED_WORDS = {
@@ -107,7 +120,17 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
   const later = afterAttempts(events);
 
   const push = (e: Event, kind: HistoryKind, text: string, by: By | null = null, run?: Run, answer?: AnswerLine) => {
-    const line: Line = { id: e.id, space, at: e.at, tz: e.tz, day: dayOf(e.at, e.tz), kind, text, by, ...(answer ? { answer } : {}) };
+    const line: Line = {
+      id: e.id,
+      space,
+      at: e.at,
+      tz: e.tz,
+      day: dayOf(e.at, e.tz),
+      kind,
+      text,
+      by,
+      ...(answer ? { answer } : {}),
+    };
     out.push(line);
     if (run) runs.set(line, run);
   };
@@ -130,7 +153,12 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
           push(e, "renamed", `Space renamed from ${quoted(names.get(e.space))} to ${quoted(title)}`);
           names.set(e.space, title);
         }
-        if (icon !== undefined || colour !== undefined) push(e, "style", `Changed the Space's ${icon !== undefined && colour !== undefined ? "icon and colour" : icon !== undefined ? "icon" : "colour"}`);
+        if (icon !== undefined || colour !== undefined)
+          push(
+            e,
+            "style",
+            `Changed the Space's ${icon !== undefined && colour !== undefined ? "icon and colour" : icon !== undefined ? "icon" : "colour"}`,
+          );
         break;
       }
       case "area.create": {
@@ -146,14 +174,25 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
       case "idea.create": {
         names.set(e.idea, e.title);
         const area = quoted(names.get(e.area));
-        const more = continued((r): r is Extract<Run, { area: string }> => "area" in r && r.area === e.area && r.by === e.by);
+        const more = continued(
+          (r): r is Extract<Run, { area: string }> => "area" in r && r.area === e.area && r.by === e.by,
+        );
         if (more) {
           more.run.count += 1;
           more.run.titles.push(e.title);
-          more.line.text = e.by === "model" ? `Opened ${area}: ${plural(more.run.count, "idea")} drafted` : `Added ${plural(more.run.count, "idea")} to ${area}: ${more.run.titles.map(quoted).join(", ")}`;
+          more.line.text =
+            e.by === "model"
+              ? `Opened ${area}: ${plural(more.run.count, "idea")} drafted`
+              : `Added ${plural(more.run.count, "idea")} to ${area}: ${more.run.titles.map(quoted).join(", ")}`;
         } else {
-          const text = e.by === "model" ? `Opened ${area}: 1 idea drafted` : `Added the idea ${quoted(e.title)} to ${area}`;
-          push(e, e.by === "model" ? "opened" : "idea", text, e.by, { area: e.area, by: e.by, count: 1, titles: [e.title] });
+          const text =
+            e.by === "model" ? `Opened ${area}: 1 idea drafted` : `Added the idea ${quoted(e.title)} to ${area}`;
+          push(e, e.by === "model" ? "opened" : "idea", text, e.by, {
+            area: e.area,
+            by: e.by,
+            count: 1,
+            titles: [e.title],
+          });
         }
         break;
       }
@@ -161,7 +200,11 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
       case "idea.set": {
         const id = e.kind === "area.set" ? e.area : e.idea;
         if (e.set.title !== undefined) {
-          push(e, "renamed", `${e.kind === "area.set" ? "Area" : "Idea"} renamed from ${quoted(names.get(id))} to ${quoted(e.set.title)}`);
+          push(
+            e,
+            "renamed",
+            `${e.kind === "area.set" ? "Area" : "Idea"} renamed from ${quoted(names.get(id))} to ${quoted(e.set.title)}`,
+          );
           names.set(id, e.set.title);
         }
         break;
@@ -173,10 +216,18 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
         push(e, "removed", `Removed the idea ${quoted(names.get(e.idea))}`);
         break;
       case "area.merge":
-        push(e, "merged", `Merged ${e.from.map((a) => quoted(names.get(a))).join(", ")} into ${quoted(names.get(e.into))}`);
+        push(
+          e,
+          "merged",
+          `Merged ${e.from.map((a) => quoted(names.get(a))).join(", ")} into ${quoted(names.get(e.into))}`,
+        );
         break;
       case "idea.merge":
-        push(e, "merged", `Merged ${e.from.map((a) => quoted(names.get(a))).join(", ")} into ${quoted(names.get(e.into))}`);
+        push(
+          e,
+          "merged",
+          `Merged ${e.from.map((a) => quoted(names.get(a))).join(", ")} into ${quoted(names.get(e.into))}`,
+        );
         break;
       case "area.split":
       case "idea.split": {
@@ -190,12 +241,34 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
         push(e, "split", `Split this Space into ${e.into.map((p) => quoted(p.title)).join(", ")}`);
         break;
       case "space.merge":
-        push(e, "merged", `Merged ${e.from.filter((s) => s !== e.into).map((s) => quoted(names.get(s))).join(", ") || "other Spaces"} into ${quoted(names.get(e.into))}`);
+        push(
+          e,
+          "merged",
+          `Merged ${
+            e.from
+              .filter((s) => s !== e.into)
+              .map((s) => quoted(names.get(s)))
+              .join(", ") || "other Spaces"
+          } into ${quoted(names.get(e.into))}`,
+        );
         break;
       case "attempt": {
         const title = names.get(e.idea) ?? "An idea";
-        const answer: AnswerLine = { idea: opens(e.idea) ? e.idea : null, title, asked: askedOf(e, later.questions.get(e.question)), result: resultOf(e, later), words: answerWords(e) };
-        push(e, "answer", `${answer.asked}: ${quoted(title)}${answer.result ? ` · ${answer.result}` : ""}`, null, undefined, answer);
+        const answer: AnswerLine = {
+          idea: opens(e.idea) ? e.idea : null,
+          title,
+          asked: askedOf(e, later.questions.get(e.question)),
+          result: resultOf(e, later),
+          words: answerWords(e),
+        };
+        push(
+          e,
+          "answer",
+          `${answer.asked}: ${quoted(title)}${answer.result ? ` · ${answer.result}` : ""}`,
+          null,
+          undefined,
+          answer,
+        );
         break;
       }
       case "space.delete":
@@ -243,7 +316,9 @@ function askedOf(a: EventOf<"attempt">, question: Pick<Question, "type"> | undef
 function resultOf(a: EventOf<"attempt">, later: Later): ResultWord | null {
   if (later.disputed.has(a.id)) return RESULT_WORDS.disputed;
   const grades = [...a.grades, ...(later.grades.get(a.id) ?? [])];
-  const read = [...new Set(a.keyPoints)].map((kp) => readAnswer({ form: a.form, answer: a.answer, grades, disputed: false }, kp));
+  const read = [...new Set(a.keyPoints)].map((kp) =>
+    readAnswer({ form: a.form, answer: a.answer, grades, disputed: false }, kp),
+  );
   if (read.some((r) => r.outcome?.pending || (r.outcome === null && !r.leftOut))) return RESULT_WORDS.pending;
   const marks = read.flatMap((r) => (r.outcome ? [r.outcome.mark] : []));
   if (marks.length === 0) return null;
@@ -252,7 +327,8 @@ function resultOf(a: EventOf<"attempt">, later: Later): ResultWord | null {
 }
 
 /** The learner's own words in an answer: what they typed, a choice's reason, or the gaps they filled. */
-const answerWords = (a: EventOf<"attempt">): string => ("gaps" in a.answer ? a.answer.gaps.filter((g) => g.trim() !== "").join(" · ") : wordsOf(a.answer)).trim();
+const answerWords = (a: EventOf<"attempt">): string =>
+  ("gaps" in a.answer ? a.answer.gaps.filter((g) => g.trim() !== "").join(" · ") : wordsOf(a.answer)).trim();
 
 /** Entries grouped by day, the newest day first and the newest entry first within it. */
 export function groupByDay(entries: readonly HistoryEntry[]): HistoryDay[] {
@@ -292,7 +368,10 @@ export function addActivity(lists: readonly (readonly ActivityDay[])[]): Activit
 
 /** What happened on a day, in words: "12 answers, 3 changes", "1 answer", "Nothing". */
 export function activityWords(d: Pick<ActivityDay, "answers" | "changes">): string {
-  const parts = [d.answers > 0 ? plural(d.answers, "answer") : "", d.changes > 0 ? plural(d.changes, "change") : ""].filter(Boolean);
+  const parts = [
+    d.answers > 0 ? plural(d.answers, "answer") : "",
+    d.changes > 0 ? plural(d.changes, "change") : "",
+  ].filter(Boolean);
   return parts.length ? parts.join(", ") : "Nothing";
 }
 
@@ -323,4 +402,5 @@ export function activityGrid(days: readonly ActivityDay[], today: string, weeks:
   return out;
 }
 
-const dayNumber = (day: string) => Math.floor(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000);
+const dayNumber = (day: string) =>
+  Math.floor(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000);

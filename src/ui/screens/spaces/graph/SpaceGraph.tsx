@@ -24,7 +24,23 @@ import { spaceGraph } from "./graphModel";
  * the graph owns what they filter. `kept` is the camera the graph was left with, put back only on the picture it was set on
  * (an area opened since, say, is a new picture, fitted afresh); `onCamera` is told each one as it moves.
  */
-export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, kept, onCamera }: { kept: KeptCamera | null; onCamera(camera: KeptCamera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void; tools: HTMLElement | null }) {
+export function SpaceGraph({
+  view,
+  selected,
+  onSelect,
+  onOpenArea,
+  tools,
+  kept,
+  onCamera,
+}: {
+  kept: KeptCamera | null;
+  onCamera(camera: KeptCamera): void;
+  view: SpaceView;
+  selected: IdeaId | null;
+  onSelect(id: IdeaId | null): void;
+  onOpenArea(area: AreaView["id"], idea: IdeaId): void;
+  tools: HTMLElement | null;
+}) {
   const { state, learning } = view;
   const model = useMemo(() => spaceGraph({ state, learning, bridges: view.bridges }), [state, learning, view.bridges]);
   const toolbar = useGraphToolbar({ model, plural: "Areas", singular: "area", onPick: (id) => onSelect(id as IdeaId) });
@@ -34,11 +50,30 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, kept, 
       {tools && createPortal(toolbar.bar, tools)}
       <div className="relative min-w-0 flex-1 bg-canvas">
         <div className="h-full">
-          {model.nodes.length === 0 && <p className="absolute inset-x-0 top-1/3 text-center text-body text-faint">No ideas yet. Open an area to draft its ideas.</p>}
-          <GraphCanvas graph={model} mode={{ kind: "ideas", selected, choose: (id) => onSelect(id as IdeaId | null), tools: toolbar.tools, memory: { camera: kept, keep: onCamera } }} />
+          {model.nodes.length === 0 && (
+            <p className="absolute inset-x-0 top-1/3 text-center text-body text-faint">
+              No ideas yet. Open an area to draft its ideas.
+            </p>
+          )}
+          <GraphCanvas
+            graph={model}
+            mode={{
+              kind: "ideas",
+              selected,
+              choose: (id) => onSelect(id as IdeaId | null),
+              tools: toolbar.tools,
+              memory: { camera: kept, keep: onCamera },
+            }}
+          />
         </div>
       </div>
-      <Inspector view={view} idea={selected} onSelect={(id) => onSelect(id)} onClose={() => onSelect(null)} onOpenArea={onOpenArea} />
+      <Inspector
+        view={view}
+        idea={selected}
+        onSelect={(id) => onSelect(id)}
+        onClose={() => onSelect(null)}
+        onOpenArea={onOpenArea}
+      />
     </div>
   );
 }

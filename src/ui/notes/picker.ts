@@ -30,10 +30,16 @@ export interface PickerArea {
   readonly ideas: readonly { readonly id: string; readonly title: string }[];
 }
 
-const matches = (query: string, ...texts: (string | null)[]) => texts.some((t) => t !== null && t.toLowerCase().includes(query));
+const matches = (query: string, ...texts: (string | null)[]) =>
+  texts.some((t) => t !== null && t.toLowerCase().includes(query));
 
 /** `areas` is null while the Space is being read: the ideas with a note are listed from the cards meanwhile. */
-export function pickerGroups(cards: readonly CardView[], areas: readonly PickerArea[] | null, idea: string | null, search: string): PickerGroup[] {
+export function pickerGroups(
+  cards: readonly CardView[],
+  areas: readonly PickerArea[] | null,
+  idea: string | null,
+  search: string,
+): PickerGroup[] {
   const query = search.trim().toLowerCase();
   const byKey = new Map(cards.map((c) => [c.key, c]));
   const row = (key: string, title: string): PickerRow => {
@@ -48,13 +54,21 @@ export function pickerGroups(cards: readonly CardView[], areas: readonly PickerA
 
   push("Space", [row(SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE)]);
   const known = areas ?? groupCards(cards);
-  const titleOf = (key: string) => known.flatMap((a) => a.ideas).find((i) => i.id === key)?.title ?? byKey.get(key)?.title ?? null;
+  const titleOf = (key: string) =>
+    known.flatMap((a) => a.ideas).find((i) => i.id === key)?.title ?? byKey.get(key)?.title ?? null;
   const here = idea !== null ? titleOf(idea) : null;
   if (idea !== null && here !== null) push("This idea", [row(idea, here)]);
   for (const area of known) {
-    push(area.title, area.ideas.filter((i) => i.id !== idea).map((i) => row(i.id, i.title)), area.title);
+    push(
+      area.title,
+      area.ideas.filter((i) => i.id !== idea).map((i) => row(i.id, i.title)),
+      area.title,
+    );
   }
-  push("Removed ideas", cards.filter((c) => c.kind === "removed").map((c) => row(c.key, c.title)));
+  push(
+    "Removed ideas",
+    cards.filter((c) => c.kind === "removed").map((c) => row(c.key, c.title)),
+  );
   return groups;
 }
 

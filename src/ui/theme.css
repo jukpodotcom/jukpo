@@ -28,14 +28,62 @@
  */
 @import "tailwindcss";
 
-@font-face { font-family: "Geist"; font-weight: 400; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-Regular.ttf") format("truetype"); }
-@font-face { font-family: "Geist"; font-weight: 400; font-style: italic; font-display: block; src: url("./fonts/geist/Geist-Italic.ttf") format("truetype"); }
-@font-face { font-family: "Geist"; font-weight: 500; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-Medium.ttf") format("truetype"); }
-@font-face { font-family: "Geist"; font-weight: 600; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-SemiBold.ttf") format("truetype"); }
-@font-face { font-family: "Geist"; font-weight: 700; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-Bold.ttf") format("truetype"); }
-@font-face { font-family: "Geist Mono"; font-weight: 400; font-style: normal; font-display: block; src: url("./fonts/geist/GeistMono-Regular.ttf") format("truetype"); }
-@font-face { font-family: "Geist Mono"; font-weight: 400; font-style: italic; font-display: block; src: url("./fonts/geist/GeistMono-Italic.ttf") format("truetype"); }
-@font-face { font-family: "Geist Mono"; font-weight: 700; font-style: normal; font-display: block; src: url("./fonts/geist/GeistMono-Bold.ttf") format("truetype"); }
+@font-face {
+  font-family: "Geist";
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  src: url("./fonts/geist/Geist-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist";
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+  src: url("./fonts/geist/Geist-Italic.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist";
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+  src: url("./fonts/geist/Geist-Medium.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist";
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+  src: url("./fonts/geist/Geist-SemiBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("./fonts/geist/Geist-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  src: url("./fonts/geist/GeistMono-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+  src: url("./fonts/geist/GeistMono-Italic.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("./fonts/geist/GeistMono-Bold.ttf") format("truetype");
+}
 
 :root,
 :root[data-theme="dark"] {
@@ -112,10 +160,18 @@
   --content-width: 740px;
   --scrim: rgb(0 0 0 / 0.3);
 }
-:root[data-text="small"] { --text-scale: 0.9; }
-:root[data-text="large"] { --text-scale: 1.15; }
-:root[data-width="narrow"] { --content-width: 640px; }
-:root[data-width="wide"] { --content-width: 960px; }
+:root[data-text="small"] {
+  --text-scale: 0.9;
+}
+:root[data-text="large"] {
+  --text-scale: 1.15;
+}
+:root[data-width="narrow"] {
+  --content-width: 640px;
+}
+:root[data-width="wide"] {
+  --content-width: 960px;
+}
 
 @theme inline {
   --spacing: 4px;
@@ -183,48 +239,88 @@
 }
 
 @layer base {
-html {
-  /* The base is 13 px at Default; the type scale multiplies it, spacing does not. */
-  font-size: calc(13px * var(--text-scale));
-}
-html, body, #root { height: 100%; }
-body {
-  margin: 0;
-  background: var(--surface);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  -webkit-font-smoothing: antialiased;
-}
-button, input { font: inherit; color: inherit; }
-* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-::selection { background: var(--selection); }
-/* Quoted words shown again in their card, for a moment (`showQuoted`): the selection's colour, no motion. */
-::highlight(quoted) { background-color: var(--selection); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  html {
+    /* The base is 13 px at Default; the type scale multiplies it, spacing does not. */
+    font-size: calc(13px * var(--text-scale));
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  ::selection {
+    background: var(--selection);
+  }
+  /* Quoted words shown again in their card, for a moment (`showQuoted`): the selection's colour, no motion. */
+  ::highlight(quoted) {
+    background-color: var(--selection);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 
 /* The "Worth a check" bar breathes, in eighths (and so does the activity pill's dot). */
 @keyframes pulse-check {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 
 /* The activity pill: it rises in as model work begins; a brief "✓ Lesson ready" fades at its end. */
 @keyframes pill-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 @keyframes pill-done {
-  0%, 80% { opacity: 1; }
-  100% { opacity: 0; }
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 /* The pill's leaves when work ends: each falls once and a little sideways, turning slowly, fading in and out; transform and opacity only. */
 @keyframes leaf-fall {
-  0% { opacity: 0; transform: translate(0, -14px) rotate(var(--r0)); }
-  15%, 75% { opacity: var(--o); }
-  100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--r1)); }
+  0% {
+    opacity: 0;
+    transform: translate(0, -14px) rotate(var(--r0));
+  }
+  15%,
+  75% {
+    opacity: var(--o);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), 40px) rotate(var(--r1));
+  }
 }
 .pill-leaf {
   position: absolute;
@@ -241,13 +337,25 @@ button, input { font: inherit; color: inherit; }
  * Shimmer, sweeps from soft to ink and back, slowly (2.4 s): the words stay at least soft, which reads on every surface.
  */
 @keyframes pixel-on {
-  0%, 100% { opacity: 0.15; }
-  18%, 42% { opacity: 1; }
-  62% { opacity: 0.15; }
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  18%,
+  42% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.15;
+  }
 }
 @keyframes shimmer-text {
-  from { background-position: 150% center; }
-  to { background-position: -50% center; }
+  from {
+    background-position: 150% center;
+  }
+  to {
+    background-position: -50% center;
+  }
 }
 .work-mark {
   display: grid;
@@ -276,7 +384,9 @@ button, input { font: inherit; color: inherit; }
  */
 .reply-stream > div > * {
   transition: opacity 150ms ease-out;
-  @starting-style { opacity: 0; }
+  @starting-style {
+    opacity: 0;
+  }
 }
 .reply-stream[data-streaming] > div > :last-child::after {
   content: "";
@@ -288,9 +398,18 @@ button, input { font: inherit; color: inherit; }
   background: var(--ink);
 }
 @media (forced-colors: active) {
-  .work-mark > span { forced-color-adjust: none; background: CanvasText; }
-  .shimmer { color: CanvasText; background: none; }
-  .reply-stream[data-streaming] > div > :last-child::after { forced-color-adjust: none; background: CanvasText; }
+  .work-mark > span {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .shimmer {
+    color: CanvasText;
+    background: none;
+  }
+  .reply-stream[data-streaming] > div > :last-child::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 /*
@@ -311,10 +430,22 @@ button, input { font: inherit; color: inherit; }
   position: absolute;
   inset: 0;
 }
-.pane-foot > span:nth-child(1) { backdrop-filter: blur(0.5px); mask-image: linear-gradient(to bottom, transparent 0%, #000 25%, #000 50%, transparent 75%); }
-.pane-foot > span:nth-child(2) { backdrop-filter: blur(1px); mask-image: linear-gradient(to bottom, transparent 25%, #000 50%, #000 75%, transparent 100%); }
-.pane-foot > span:nth-child(3) { backdrop-filter: blur(2px); mask-image: linear-gradient(to bottom, transparent 50%, #000 75%, #000 100%); }
-.pane-foot > span:nth-child(4) { backdrop-filter: blur(4px); mask-image: linear-gradient(to bottom, transparent 75%, #000 100%); }
+.pane-foot > span:nth-child(1) {
+  backdrop-filter: blur(0.5px);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 25%, #000 50%, transparent 75%);
+}
+.pane-foot > span:nth-child(2) {
+  backdrop-filter: blur(1px);
+  mask-image: linear-gradient(to bottom, transparent 25%, #000 50%, #000 75%, transparent 100%);
+}
+.pane-foot > span:nth-child(3) {
+  backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to bottom, transparent 50%, #000 75%, #000 100%);
+}
+.pane-foot > span:nth-child(4) {
+  backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to bottom, transparent 75%, #000 100%);
+}
 .pane-foot::after {
   content: "";
   position: absolute;
@@ -322,11 +453,17 @@ button, input { font: inherit; color: inherit; }
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--page) 70%, transparent));
 }
 @supports not (backdrop-filter: blur(1px)) {
-  .pane-foot > span { display: none; }
+  .pane-foot > span {
+    display: none;
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .pane-foot > span { display: none; }
-  .pane-foot::after { background: linear-gradient(to bottom, transparent, var(--page)); }
+  .pane-foot > span {
+    display: none;
+  }
+  .pane-foot::after {
+    background: linear-gradient(to bottom, transparent, var(--page));
+  }
 }
 
 /* Reduce motion: honoured everywhere, whatever a component asks for. */
@@ -338,14 +475,42 @@ button, input { font: inherit; color: inherit; }
   scroll-behavior: auto !important;
 }
 /* Still, the work mark keeps saying "working": its centre cell lit, its label plain ink. */
-:root[data-motion="reduced"] .work-mark > span:nth-child(5) { opacity: 1; }
-:root[data-motion="reduced"] .shimmer { background: none; color: var(--ink); }
+:root[data-motion="reduced"] .work-mark > span:nth-child(5) {
+  opacity: 1;
+}
+:root[data-motion="reduced"] .shimmer {
+  background: none;
+  color: var(--ink);
+}
 
 /* Paper is the only theme that needs saying: Graphite is the default look. */
 @custom-variant light (:where([data-theme="light"]) &);
 
 /* Code in a fence, coloured by the classes of @lezer/highlight's classHighlighter: the notes editor and the lesson cards share them. */
-.tok-keyword, .tok-operatorKeyword, .tok-controlKeyword, .tok-definitionKeyword, .tok-moduleKeyword { color: var(--sage-ink); }
-.tok-string, .tok-string2, .tok-regexp, .tok-number, .tok-bool, .tok-null, .tok-atom { color: var(--amber); }
-.tok-comment, .tok-lineComment, .tok-blockComment { color: var(--faint); font-style: italic; }
-.tok-typeName, .tok-className, .tok-propertyName { color: var(--soft); }
+.tok-keyword,
+.tok-operatorKeyword,
+.tok-controlKeyword,
+.tok-definitionKeyword,
+.tok-moduleKeyword {
+  color: var(--sage-ink);
+}
+.tok-string,
+.tok-string2,
+.tok-regexp,
+.tok-number,
+.tok-bool,
+.tok-null,
+.tok-atom {
+  color: var(--amber);
+}
+.tok-comment,
+.tok-lineComment,
+.tok-blockComment {
+  color: var(--faint);
+  font-style: italic;
+}
+.tok-typeName,
+.tok-className,
+.tok-propertyName {
+  color: var(--soft);
+}

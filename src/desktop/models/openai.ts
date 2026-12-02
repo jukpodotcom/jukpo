@@ -18,7 +18,15 @@
  * before they are cut to an excerpt (a cut first could leave the key's start).
  */
 import { excerpt, Fault } from "./fault";
-import { systemPrompt, tokenCount, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import {
+  systemPrompt,
+  tokenCount,
+  whileLive,
+  type Activity,
+  type Environment,
+  type Job,
+  type Provider,
+} from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
 export interface ApiConfig {
@@ -26,7 +34,10 @@ export interface ApiConfig {
   readonly key: string | null;
 }
 
-const headers = (key: string | null, extra: Record<string, string> = {}): Record<string, string> => ({ ...(key ? { authorization: `Bearer ${key}` } : {}), ...extra });
+const headers = (key: string | null, extra: Record<string, string> = {}): Record<string, string> => ({
+  ...(key ? { authorization: `Bearer ${key}` } : {}),
+  ...extra,
+});
 /** `text` with every copy of `key` put as "<key>". */
 const hide = (text: string, key: string | null): string => (key ? text.split(key).join("<key>") : text);
 const endpoint = (base: string, path: string) => `${base.replace(/\/+$/, "")}/${path}`;
@@ -81,7 +92,8 @@ async function explain(res: Response, host: string): Promise<Fault> {
     // not JSON
   }
   const why = said ?? (body.trim() || "no explanation given");
-  if (res.status === 401 || res.status === 403) return new Fault("NEEDS_SETUP", `${host} did not accept the key (HTTP ${res.status}): ${why}`);
+  if (res.status === 401 || res.status === 403)
+    return new Fault("NEEDS_SETUP", `${host} did not accept the key (HTTP ${res.status}): ${why}`);
   return new Fault("FAILED", `${host} answered HTTP ${res.status}: ${why}`);
 }
 
@@ -91,7 +103,11 @@ async function explain(res: Response, host: string): Promise<Fault> {
  * "working". (`thoughtOf` reads the reasoning's text.) Null for a delta that proves nothing (the role).
  */
 export function activityOf(delta: Json): Activity | null {
-  if (["reasoning_content", "reasoning", "thinking"].some((k) => typeof delta[k] === "string" && delta[k] !== "") || (Array.isArray(delta["reasoning_details"]) && delta["reasoning_details"].length > 0)) return "thinking";
+  if (
+    ["reasoning_content", "reasoning", "thinking"].some((k) => typeof delta[k] === "string" && delta[k] !== "") ||
+    (Array.isArray(delta["reasoning_details"]) && delta["reasoning_details"].length > 0)
+  )
+    return "thinking";
   return Array.isArray(delta["tool_calls"]) && delta["tool_calls"].length > 0 ? "working" : null;
 }
 
@@ -107,14 +123,22 @@ export function thoughtOf(delta: Json): string | null {
 /** What a chunk's `usage` counted: the prompt, the part of it the server had cached (where it says), and the reply. */
 export function tokensOf(usage: unknown): Tokens {
   const u = obj(usage);
-  return { prompt: tokenCount(u["prompt_tokens"]), cached: tokenCount(obj(u["prompt_tokens_details"])["cached_tokens"]), output: tokenCount(u["completion_tokens"]) };
+  return {
+    prompt: tokenCount(u["prompt_tokens"]),
+    cached: tokenCount(obj(u["prompt_tokens_details"])["cached_tokens"]),
+    output: tokenCount(u["completion_tokens"]),
+  };
 }
 
 export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>): Provider {
   /** A request that failed before any answer, as a fixed sentence naming at most the cause's code. */
   const unreachable = (host: string, e: unknown): Fault => {
     const why = obj(obj(e)["cause"]);
-    if (typeof why["message"] === "string" && /redirect/i.test(why["message"])) return new Fault("FAILED", `${host} redirected the request, which Jukpo does not follow (the key would go with it). Use the address it redirects to.`);
+    if (typeof why["message"] === "string" && /redirect/i.test(why["message"]))
+      return new Fault(
+        "FAILED",
+        `${host} redirected the request, which Jukpo does not follow (the key would go with it). Use the address it redirects to.`,
+      );
     const first = Array.isArray(why["errors"]) ? obj(why["errors"][0]) : {};
     const cause = why["code"] ?? first["code"];
     return new Fault("FAILED", `Cannot reach ${host}${typeof cause === "string" ? ` (${cause})` : ""}.`);
@@ -130,7 +154,8 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
   return {
     async status(signal) {
       const { baseUrl, key } = await config();
-      if (baseUrl === "") return { state: "needs-setup", models: [], account: null, detail: "Give the API's base URL." };
+      if (baseUrl === "")
+        return { state: "needs-setup", models: [], account: null, detail: "Give the API's base URL." };
       const host = hostOf(baseUrl);
       try {
         const res = await env.fetch(endpoint(baseUrl, "models"), { headers: headers(key), signal, redirect: "error" });
@@ -144,12 +169,21 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           // reported below as having no list
         }
         const listed = obj(parsed)["data"];
-        if (!Array.isArray(listed)) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no list of models.`);
-        const models = listed.map((m) => obj(m)["id"]).filter((id): id is string => typeof id === "string").map((id) => ({ id, name: id }));
+        if (!Array.isArray(listed))
+          throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no list of models.`);
+        const models = listed
+          .map((m) => obj(m)["id"])
+          .filter((id): id is string => typeof id === "string")
+          .map((id) => ({ id, name: id }));
         return { state: "available", models, account: null, detail: null };
       } catch (e) {
         const fault = leaving(host, key, signal, e);
-        return { state: fault.code === "NEEDS_SETUP" ? "needs-setup" : "error", models: [], account: null, detail: fault.detail };
+        return {
+          state: fault.code === "NEEDS_SETUP" ? "needs-setup" : "error",
+          models: [],
+          account: null,
+          detail: fault.detail,
+        };
       }
     },
 
@@ -162,11 +196,20 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
       const body = {
         model: job.model,
         stream: true,
-        messages: [...(system ? [{ role: "system", content: system }] : []), ...job.messages.map((m) => ({ role: m.role, content: m.content }))],
+        messages: [
+          ...(system ? [{ role: "system", content: system }] : []),
+          ...job.messages.map((m) => ({ role: m.role, content: m.content })),
+        ],
         ...(job.json ? { response_format: { type: "json_object" } } : {}),
       };
       try {
-        const res = await env.fetch(endpoint(baseUrl, "chat/completions"), { method: "POST", headers: headers(key, { "content-type": "application/json" }), body: JSON.stringify(body), signal, redirect: "error" });
+        const res = await env.fetch(endpoint(baseUrl, "chat/completions"), {
+          method: "POST",
+          headers: headers(key, { "content-type": "application/json" }),
+          body: JSON.stringify(body),
+          signal,
+          redirect: "error",
+        });
         if (!res.ok) throw await explain(res, host);
         if (!res.body) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no body.`);
         const decoder = new TextDecoder();
@@ -183,7 +226,9 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           } catch {
             throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: a piece of its stream is not JSON.`);
           }
-          const error = [obj(event["error"])["message"], event["error"]].find((c): c is string => typeof c === "string");
+          const error = [obj(event["error"])["message"], event["error"]].find(
+            (c): c is string => typeof c === "string",
+          );
           if (error !== undefined) throw new Fault("FAILED", `${host} stopped the reply: ${error}`);
           if (event["usage"] !== undefined && event["usage"] !== null) tokens = tokensOf(event["usage"]);
           const choice = obj(Array.isArray(event["choices"]) ? event["choices"][0] : null);

@@ -22,7 +22,13 @@ import { useAsync } from "../../app/useAsync";
 
 export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   return (
-    <PaletteDialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area, an idea or a note" className="w-[720px] max-w-[calc(100vw-2rem)]">
+    <PaletteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Search"
+      description="Find a Space, an area, an idea or a note"
+      className="w-[720px] max-w-[calc(100vw-2rem)]"
+    >
       {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and fresh results. */}
       <Palette onDone={() => onOpenChange(false)} />
     </PaletteDialog>
@@ -128,8 +134,16 @@ function Palette({ onDone }: { onDone(): void }) {
           </Tab>
         ))}
       </div>
-      <div ref={list} id={listId} role="listbox" aria-label="Results" className="min-h-[60px] max-h-[340px] overflow-y-auto pb-1">
-        {sections.length === 0 && <p className="px-4 py-3.5 text-body text-faint">{query.trim() ? "No results" : "Nothing to search yet"}</p>}
+      <div
+        ref={list}
+        id={listId}
+        role="listbox"
+        aria-label="Results"
+        className="min-h-[60px] max-h-[340px] overflow-y-auto pb-1"
+      >
+        {sections.length === 0 && (
+          <p className="px-4 py-3.5 text-body text-faint">{query.trim() ? "No results" : "Nothing to search yet"}</p>
+        )}
         {sections.map((section) => (
           <div key={section.group} role="group" aria-label={section.group}>
             <div className="px-3 pb-[3px] pt-2 text-tiny font-medium text-faint">{section.group}</div>
@@ -143,20 +157,41 @@ function Palette({ onDone }: { onDone(): void }) {
                   aria-selected={i === at}
                   onMouseMove={(e) => (e.movementX !== 0 || e.movementY !== 0) && setAt(i)}
                   onClick={() => choose(i)}
-                  className={cx("mx-1 flex cursor-default items-center gap-2 rounded-control px-2 text-body", hit.snippet ? "min-h-10 py-1" : "h-7.5", i === at && "bg-selected")}
+                  className={cx(
+                    "mx-1 flex cursor-default items-center gap-2 rounded-control px-2 text-body",
+                    hit.snippet ? "min-h-10 py-1" : "h-7.5",
+                    i === at && "bg-selected",
+                  )}
                 >
-                  <span aria-hidden className="size-[7px] shrink-0 rounded-full" style={{ background: colourVar(spaces.find((s) => s.id === hit.item.target.space)?.colour ?? null) }} />
+                  <span
+                    aria-hidden
+                    className="size-[7px] shrink-0 rounded-full"
+                    style={{
+                      background: colourVar(spaces.find((s) => s.id === hit.item.target.space)?.colour ?? null),
+                    }}
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
                       {runs(hit.label).map((r, k) => (
-                        <span key={k} className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-ink")}>
+                        <span
+                          key={k}
+                          className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-ink")}
+                        >
                           {r.text}
                         </span>
                       ))}
                     </span>
                     {hit.snippet && (
                       // A due idea's note: found, but its words covered (blurred, and not read out) as All notes covers them.
-                      <span data-testid="note-snippet" data-covered={hit.item.due || undefined} aria-hidden={hit.item.due || undefined} className={cx("block truncate text-small text-faint", hit.item.due && "select-none blur-[3.5px]")}>
+                      <span
+                        data-testid="note-snippet"
+                        data-covered={hit.item.due || undefined}
+                        aria-hidden={hit.item.due || undefined}
+                        className={cx(
+                          "block truncate text-small text-faint",
+                          hit.item.due && "select-none blur-[3.5px]",
+                        )}
+                      >
                         {runs({ text: hit.snippet.text, muted: 0, bold: hit.snippet.bold }).map((r, k) => (
                           <span key={k} className={cx(r.bold && "font-semibold text-ink")}>
                             {r.text}

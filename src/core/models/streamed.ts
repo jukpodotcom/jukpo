@@ -32,7 +32,12 @@ export interface StreamedOptions<T, P> {
   readonly progress?: AskOptions["progress"];
 }
 
-export function streamed<T, P = never>(models: Asking, task: TaskId, request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] }, options: StreamedOptions<T, P>): Streamed<T> {
+export function streamed<T, P = never>(
+  models: Asking,
+  task: TaskId,
+  request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] },
+  options: StreamedOptions<T, P>,
+): Streamed<T> {
   const { preview, onStatus, work, progress } = options;
   let text = "";
   let last = "";
@@ -53,6 +58,9 @@ export function streamed<T, P = never>(models: Asking, task: TaskId, request: { 
       preview.show(partial);
     },
   });
-  void reply.result.then(() => (settled = true), () => (settled = true));
+  void reply.result.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
   return reply;
 }

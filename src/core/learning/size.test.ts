@@ -25,8 +25,21 @@ let counter = 0;
 const nextQuestion = () => `q_00000000${String(++counter).padStart(4, "0")}` as never;
 const answer = (w: W, idea: IdeaId, kp: KeyPointId, mark: Mark, text = "some words here") =>
   w.space.recordAttempt({
-    idea, keyPoints: [kp], question: nextQuestion(), prompt: "p", form: text === "" ? "tap" : "typed", answer: text === "" ? { options: [] } : { text }, counts: "cold", via: "sitting",
-    grades: text === "" ? [{ by: { kind: "code" }, points: { [kp]: { mark } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark } } }, { by: { kind: "model", provider: "claude-code", model: "y" }, points: { [kp]: { mark, quote: text } } }],
+    idea,
+    keyPoints: [kp],
+    question: nextQuestion(),
+    prompt: "p",
+    form: text === "" ? "tap" : "typed",
+    answer: text === "" ? { options: [] } : { text },
+    counts: "cold",
+    via: "sitting",
+    grades:
+      text === ""
+        ? [{ by: { kind: "code" }, points: { [kp]: { mark } } }]
+        : [
+            { by: { kind: "learner" }, points: { [kp]: { mark } } },
+            { by: { kind: "model", provider: "claude-code", model: "y" }, points: { [kp]: { mark, quote: text } } },
+          ],
   });
 
 async function idea(w: W, points: number, title = "I") {
@@ -38,7 +51,11 @@ async function idea(w: W, points: number, title = "I") {
 
 /** The idea's lesson, read: its key points start their clocks, so a later answer can count as cold. */
 async function read(w: W, i: IdeaId, kps: KeyPointId[]) {
-  const file = await w.space.setLesson(i, { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: kps }], by: { provider: "claude-code", model: "y" } });
+  const file = await w.space.setLesson(i, {
+    opener: { kind: "hook", text: "h" },
+    cards: [{ text: "c", keyPoints: kps }],
+    by: { provider: "claude-code", model: "y" },
+  });
   const lesson = (await w.space.lesson(i))!;
   await w.space.set(i, { opened: true, progress: { lesson: file, card: lesson.cards[0]!.card } });
 }
@@ -64,9 +81,26 @@ describe("when an idea is offered a split", () => {
       }
       return offers(await w.state(), R, w.port.time.now).map((o) => o.kind);
     };
-    expect(await run([["partly", "partly"], ["partly", "partly"], ["partly", "partly"]])).toEqual(["splitIdea"]);
-    expect(await run([["partly", "partly"], ["partly", "partly"]])).toEqual([]);
-    expect(await run([["partly", "partly"], ["partly", "partly"], ["partly", "gotIt"]])).toEqual([]);
+    expect(
+      await run([
+        ["partly", "partly"],
+        ["partly", "partly"],
+        ["partly", "partly"],
+      ]),
+    ).toEqual(["splitIdea"]);
+    expect(
+      await run([
+        ["partly", "partly"],
+        ["partly", "partly"],
+      ]),
+    ).toEqual([]);
+    expect(
+      await run([
+        ["partly", "partly"],
+        ["partly", "partly"],
+        ["partly", "gotIt"],
+      ]),
+    ).toEqual([]);
   });
 });
 
@@ -84,13 +118,17 @@ describe("when an idea is offered a merge", () => {
   });
 
   it("not with a miss, a long typed answer, or too few successes", async () => {
-    for (const [text, marks] of [["a long typed answer here", ["gotIt", "gotIt", "gotIt"]], ["ion", ["gotIt", "notYet", "gotIt", "gotIt"]], ["ion", ["gotIt", "gotIt"]]] as const) {
+    for (const [text, marks] of [
+      ["a long typed answer here", ["gotIt", "gotIt", "gotIt"]],
+      ["ion", ["gotIt", "notYet", "gotIt", "gotIt"]],
+      ["ion", ["gotIt", "gotIt"]],
+    ] as const) {
       const typedLast = text;
       const w = await world();
       await idea(w, 2, "first");
       const small = await idea(w, 1, "small");
       await read(w, small.i, small.kps);
-    w.port.time.now += 3 * DAY;
+      w.port.time.now += 3 * DAY;
       for (const m of marks) {
         await answer(w, small.i, small.kps[0]!, m, "");
         w.port.time.now += 3 * DAY;
@@ -108,8 +146,12 @@ describe("what the learner's own too big and too small come to", () => {
     const w = await world();
     const two = await idea(w, 2, "two");
     const one = await idea(w, 1, "one");
-    expect(asked(await w.state(), await view(w, two.i), "tooBig")).toEqual({ offer: { kind: "splitIdea", idea: two.i, why: "asked" } });
-    expect(asked(await w.state(), await view(w, one.i), "tooBig")).toMatchObject({ cannot: expect.stringContaining("one key point") });
+    expect(asked(await w.state(), await view(w, two.i), "tooBig")).toEqual({
+      offer: { kind: "splitIdea", idea: two.i, why: "asked" },
+    });
+    expect(asked(await w.state(), await view(w, one.i), "tooBig")).toMatchObject({
+      cannot: expect.stringContaining("one key point"),
+    });
     // Asked for, it is never one of the offers made unasked.
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
   });
@@ -117,22 +159,35 @@ describe("what the learner's own too big and too small come to", () => {
   it("too small: a merge into the neighbour size.ts picks (the idea it builds on, else the one before, else the one after); alone, a reason", async () => {
     const w = await world();
     const only = await idea(w, 1, "only");
-    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toMatchObject({ cannot: expect.stringContaining("only idea in its area") });
+    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toMatchObject({
+      cannot: expect.stringContaining("only idea in its area"),
+    });
     const second = await idea(w, 1, "second");
     const third = await idea(w, 1, "third");
-    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: only.i, into: second.i } });
-    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: third.i, into: second.i } });
+    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toEqual({
+      offer: { kind: "mergeIdea", idea: only.i, into: second.i },
+    });
+    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
+      offer: { kind: "mergeIdea", idea: third.i, into: second.i },
+    });
     await w.space.setBuildsOn(third.i, only.i);
-    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: third.i, into: only.i } });
+    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({
+      offer: { kind: "mergeIdea", idea: third.i, into: only.i },
+    });
   });
 
   it("an idea waiting for its lesson to be written again gives a reason; so does a join from Unsorted", async () => {
     const w = await world();
     const two = await idea(w, 2, "two");
-    expect(asked(await w.state(), { ...(await view(w, two.i)), frozen: true }, "tooBig")).toMatchObject({ cannot: expect.stringContaining("written again") });
+    expect(asked(await w.state(), { ...(await view(w, two.i)), frozen: true }, "tooBig")).toMatchObject({
+      cannot: expect.stringContaining("written again"),
+    });
     const state = await w.state();
     const stray = await view(w, two.i);
-    const unsorted = { ...state, areas: [{ ...state.areas[0]!, id: "unsorted" as never, ideas: [stray, { ...stray, id: "i_other" as never }] }] };
+    const unsorted = {
+      ...state,
+      areas: [{ ...state.areas[0]!, id: "unsorted" as never, ideas: [stray, { ...stray, id: "i_other" as never }] }],
+    };
     expect(asked(unsorted, stray, "tooSmall")).toMatchObject({ cannot: expect.stringContaining("Unsorted") });
   });
 
@@ -170,7 +225,11 @@ describe("dismissed offers", () => {
     for (const bad of [null, "", "{torn", "[]", "7"]) expect(parseDismissed(bad)).toEqual({});
     expect(parseDismissed('{"a":1,"b":"x"}')).toEqual({ a: 1 });
     // Old dismissals are dropped when a new one is added.
-    expect(Object.keys(dismiss(d, { kind: "mergeIdea", idea: "i_000000000002", into: "i_000000000001" } as never, 100 + 31 * DAY, R))).toEqual(["mergeIdea:i_000000000002"]);
+    expect(
+      Object.keys(
+        dismiss(d, { kind: "mergeIdea", idea: "i_000000000002", into: "i_000000000001" } as never, 100 + 31 * DAY, R),
+      ),
+    ).toEqual(["mergeIdea:i_000000000002"]);
   });
 });
 

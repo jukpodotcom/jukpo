@@ -45,11 +45,15 @@ test("each tap shape can be answered with the keyboard alone", async () => {
       await handle.focus();
       // The focus is focused once; every further arrow press must find it where the last one left it.
       for (let guard = 0; guard < 4; guard++) {
-        const at = Number(/position (\d+) of/.exec((await win.locator(":focus").getAttribute("aria-label")) ?? "")?.[1]) - 1;
+        const at =
+          Number(/position (\d+) of/.exec((await win.locator(":focus").getAttribute("aria-label")) ?? "")?.[1]) - 1;
         if (at === target) break;
         await key(at > target ? "ArrowUp" : "ArrowDown");
       }
-      await expect(win.locator(":focus")).toHaveAttribute("aria-label", new RegExp(`^${text}, position ${target + 1} of 3`));
+      await expect(win.locator(":focus")).toHaveAttribute(
+        "aria-label",
+        new RegExp(`^${text}, position ${target + 1} of 3`),
+      );
     }
     await order.getByRole("button", { name: "Submit answer" }).focus();
     await key("Enter");

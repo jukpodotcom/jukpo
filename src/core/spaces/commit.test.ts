@@ -15,12 +15,42 @@ import { settle } from "../../../tests/support/settle";
 const IDEAS = JSON.stringify({
   name: "Leaf structure",
   ideas: [
-    { title: "Leaf layers", kind: "concept", afterThis: "Describe a leaf's layers.", sampleQuestion: "What are a leaf's layers?", keyPoints: ["The epidermis covers it", "The mesophyll holds the chloroplasts"], buildsOn: [] },
-    { title: "Stomata", kind: "concept", afterThis: "Explain what stomata do.", sampleQuestion: "What do stomata do?", keyPoints: ["They let gases in and out", "Guard cells open and close them"], buildsOn: ["Leaf layers"] },
+    {
+      title: "Leaf layers",
+      kind: "concept",
+      afterThis: "Describe a leaf's layers.",
+      sampleQuestion: "What are a leaf's layers?",
+      keyPoints: ["The epidermis covers it", "The mesophyll holds the chloroplasts"],
+      buildsOn: [],
+    },
+    {
+      title: "Stomata",
+      kind: "concept",
+      afterThis: "Explain what stomata do.",
+      sampleQuestion: "What do stomata do?",
+      keyPoints: ["They let gases in and out", "Guard cells open and close them"],
+      buildsOn: ["Leaf layers"],
+    },
   ],
 });
-const IDEA = JSON.stringify({ idea: { name: "Why leaves are green", kind: "concept", afterThis: "Explain why leaves look green.", sampleQuestion: "Why do most leaves look green?", keyPoints: ["Chlorophyll absorbs red and blue light", "Green light is reflected"], buildsOn: [] } });
-const AREAS = JSON.stringify({ title: "Chess", contexts: ["a club", "a park", "a school", "a cafe", "a train", "a tournament"], areas: [{ title: "Openings", afterThis: "Start a game well." }, { title: "Endgames", afterThis: "Finish a won game." }] });
+const IDEA = JSON.stringify({
+  idea: {
+    name: "Why leaves are green",
+    kind: "concept",
+    afterThis: "Explain why leaves look green.",
+    sampleQuestion: "Why do most leaves look green?",
+    keyPoints: ["Chlorophyll absorbs red and blue light", "Green light is reflected"],
+    buildsOn: [],
+  },
+});
+const AREAS = JSON.stringify({
+  title: "Chess",
+  contexts: ["a club", "a park", "a school", "a cafe", "a train", "a tournament"],
+  areas: [
+    { title: "Openings", afterThis: "Start a game well." },
+    { title: "Endgames", afterThis: "Finish a won game." },
+  ],
+});
 /** The window is told it could not read the record again: the change is saved, and may not show yet. */
 const UNREAD = /could not be read again/;
 
@@ -33,7 +63,11 @@ async function world(script: (request: CompleteRequest) => readonly string[] | E
   const record = await openRecord(port);
   let unreadable = false;
   const work = createSpaceWork({
-    modelSettings: models.settings, modelWork: models.work, drafting: createDrafting(models.asking), random: port.random, record: () => record,
+    modelSettings: models.settings,
+    modelWork: models.work,
+    drafting: createDrafting(models.asking),
+    random: port.random,
+    record: () => record,
     changed: async () => {
       if (unreadable) throw new Error("EACCES: permission denied, scandir '/home/someone/record/spaces'");
     },

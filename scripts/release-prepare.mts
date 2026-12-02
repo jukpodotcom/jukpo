@@ -11,7 +11,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { insertSection, lastRelease, mergedSince, parseVersion, section, type MergedPr } from "./changelog.mts";
 
-const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+const run = (cmd: string, args: string[]) =>
+  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
 /** Tags are fetched first: a clone that lacks them would take every pull request as new. Fails if they cannot be fetched. */
 function lastTag(): { name: string; time: string } | null {
@@ -25,7 +26,10 @@ function lastTag(): { name: string; time: string } | null {
 }
 
 function setVersion(file: string, version: string): void {
-  const json = JSON.parse(readFileSync(file, "utf8")) as { version?: string; packages?: Record<string, { version?: string }> };
+  const json = JSON.parse(readFileSync(file, "utf8")) as {
+    version?: string;
+    packages?: Record<string, { version?: string }>;
+  };
   json.version = version;
   if (json.packages?.[""]) json.packages[""].version = version;
   writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
@@ -34,7 +38,20 @@ function setVersion(file: string, version: string): void {
 function main(): void {
   const version = parseVersion(process.argv[2] ?? "");
   const tag = lastTag();
-  const prs = JSON.parse(run("gh", ["pr", "list", "--state", "merged", "--base", "main", "--limit", "500", "--json", "number,title,mergedAt"])) as MergedPr[];
+  const prs = JSON.parse(
+    run("gh", [
+      "pr",
+      "list",
+      "--state",
+      "merged",
+      "--base",
+      "main",
+      "--limit",
+      "500",
+      "--json",
+      "number,title,mergedAt",
+    ]),
+  ) as MergedPr[];
   const merged = mergedSince(prs, tag?.time ?? null);
 
   setVersion("package.json", version);
@@ -45,10 +62,17 @@ function main(): void {
   } catch {
     // no changelog yet
   }
-  writeFileSync("CHANGELOG.md", insertSection(old, version, section(version, new Date().toISOString().slice(0, 10), merged)));
+  writeFileSync(
+    "CHANGELOG.md",
+    insertSection(old, version, section(version, new Date().toISOString().slice(0, 10), merged)),
+  );
 
-  console.log(`Version ${version}; ${merged.length} merged pull request${merged.length === 1 ? "" : "s"} since ${tag?.name ?? "the beginning"}.`);
-  console.log("Review CHANGELOG.md, commit the two changes, merge, then tag (see CONTRIBUTING.md, Releasing). Nothing was tagged or pushed.");
+  console.log(
+    `Version ${version}; ${merged.length} merged pull request${merged.length === 1 ? "" : "s"} since ${tag?.name ?? "the beginning"}.`,
+  );
+  console.log(
+    "Review CHANGELOG.md, commit the two changes, merge, then tag (see CONTRIBUTING.md, Releasing). Nothing was tagged or pushed.",
+  );
 }
 
 try {

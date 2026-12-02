@@ -70,7 +70,10 @@ export function createRound(rules: () => Rules): Round {
   return {
     asked,
     get offer() {
-      return offersLesson(given.map((g) => g.right), rules());
+      return offersLesson(
+        given.map((g) => g.right),
+        rules(),
+      );
     },
     get lastMissed() {
       return given.findLast((g) => g.right === false)?.question.keyPoints[0] ?? null;

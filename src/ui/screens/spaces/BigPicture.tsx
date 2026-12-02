@@ -19,10 +19,25 @@ export function BigPictureLink({ space, title }: { space: SpaceId; title: string
   const link = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button ref={link} type="button" data-testid="big-picture-link" onClick={() => setOpen(true)} className="shrink-0 rounded-control text-faint underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-focus">
+      <button
+        ref={link}
+        type="button"
+        data-testid="big-picture-link"
+        onClick={() => setOpen(true)}
+        className="shrink-0 rounded-control text-faint underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+      >
         The big picture
       </button>
-      <Dialog open={open} onOpenChange={setOpen} title="The big picture" subtitle={title} done="Close" top={56} returnFocus={() => link.current} className="max-h-[calc(100vh-112px)] w-[var(--content-width)] max-w-[calc(100vw-2rem)]">
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="The big picture"
+        subtitle={title}
+        done="Close"
+        top={56}
+        returnFocus={() => link.current}
+        className="max-h-[calc(100vh-112px)] w-[var(--content-width)] max-w-[calc(100vw-2rem)]"
+      >
         {open && <Body space={space} />}
       </Dialog>
     </>

@@ -22,7 +22,15 @@ import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, Refusal, guard } from "./model-error";
 import type { TaskId, TaskTable } from "./tasks";
-import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
+import {
+  cleanInstructions,
+  parseTaskSettings,
+  serializeTaskSettings,
+  withTask,
+  type TaskModel,
+  type TaskSetting,
+  type TaskSettings,
+} from "./task-settings";
 
 export interface ModelSettings {
   /** The tiers' models, as the port keeps them (the core reads them: whether a model is chosen at all, the providers in use). The other model settings are the port's, read and changed there. */
@@ -68,12 +76,19 @@ const mayBeWhy = (setting: TaskSetting): string =>
 function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting | null {
   const model = s[task]?.model;
   const instructions = s[tasks.instructionsTask(task)]?.instructions;
-  return model === undefined && instructions === undefined ? null : { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) };
+  return model === undefined && instructions === undefined
+    ? null
+    : { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) };
 }
 
 /** The providers some tier or task points at, in the providers' order: the ones whose usage the learner cares about. */
 export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId[] {
-  const used = new Set<ProviderId>([...TIERS.map((t) => tiers[t]?.provider), ...Object.values(settings).map((s) => (typeof s?.model === "object" ? s.model.provider : undefined))].filter((p): p is ProviderId => p !== undefined));
+  const used = new Set<ProviderId>(
+    [
+      ...TIERS.map((t) => tiers[t]?.provider),
+      ...Object.values(settings).map((s) => (typeof s?.model === "object" ? s.model.provider : undefined)),
+    ].filter((p): p is ProviderId => p !== undefined),
+  );
   return PROVIDER_IDS.filter((p) => used.has(p));
 }
 
@@ -111,16 +126,22 @@ export function createModelSettings(port: ModelsPort, tasks: TaskTable, files: D
     setTaskModel: (task, model) =>
       guard(async () => {
         const id = known(task);
-        const valid = model === null || (typeof model === "string" ? TIERS.includes(model) : PROVIDER_IDS.includes(model.provider) && isModelId(model.model.trim()));
+        const valid =
+          model === null ||
+          (typeof model === "string"
+            ? TIERS.includes(model)
+            : PROVIDER_IDS.includes(model.provider) && isModelId(model.model.trim()));
         if (!valid) throw new ModelError("INVALID", "A task runs on a tier, or on a provider's model.");
-        const kept = model === null || typeof model === "string" ? model : { provider: model.provider, model: model.model.trim() };
+        const kept =
+          model === null || typeof model === "string" ? model : { provider: model.provider, model: model.model.trim() };
         await change((s) => withTask(s, id, { model: kept }));
       }),
     setTaskInstructions: (task, instructions) =>
       guard(async () => {
         const id = known(task);
         const follows = tasks.info(id).follows;
-        if (follows) throw new ModelError("INVALID", `This task follows the instructions of “${tasks.info(follows).name}”.`);
+        if (follows)
+          throw new ModelError("INVALID", `This task follows the instructions of “${tasks.info(follows).name}”.`);
         const clean = instructions === null ? null : cleanInstructions(instructions);
         const kept = clean === null || clean === tasks.info(id).prompt.instructions ? null : clean;
         await change((s) => withTask(s, id, { instructions: kept }));

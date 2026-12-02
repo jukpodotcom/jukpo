@@ -20,10 +20,28 @@ function harness(initial: WorkSettings = { callsAtOnce: 4, prepareAhead: true })
     scheduler.schedule({ provider, ...(work ? { work } : {}) }, () => {
       let resolve!: (text: string) => void;
       let reject!: (error: Error) => void;
-      const result = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
-      const call: Started = { provider, name, resolve: (text) => { call.ended = true; resolve(text); }, stopped: false, ended: false };
+      const result = new Promise<string>((yes, no) => {
+        resolve = yes;
+        reject = no;
+      });
+      const call: Started = {
+        provider,
+        name,
+        resolve: (text) => {
+          call.ended = true;
+          resolve(text);
+        },
+        stopped: false,
+        ended: false,
+      };
       started.push(call);
-      return { result, stop: () => { call.stopped = true; reject(new Error("STOPPED: Stopped.")); } };
+      return {
+        result,
+        stop: () => {
+          call.stopped = true;
+          reject(new Error("STOPPED: Stopped."));
+        },
+      };
     });
   const set = (next: WorkSettings) => {
     settings = next;
@@ -35,7 +53,9 @@ function harness(initial: WorkSettings = { callsAtOnce: 4, prepareAhead: true })
   return { scheduler, started, ask, set, running, end, stoppedAny };
 }
 
-const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const tick = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 const ahead = (distance: number = NEAR.space): Work => ({ asked: () => false, distance: () => distance });
 const asked = (distance: number = NEAR.idea): Work => ({ asked: () => true, distance: () => distance });
 
@@ -146,7 +166,13 @@ describe("the scheduler", () => {
     h.ask("learner", "claude");
     const names = () => h.scheduler.waiting().map((w) => (w.asked ? "asked" : "ahead"));
     expect(names()).toEqual(["asked", "asked", "ahead", "ahead", "ahead"]);
-    expect(h.scheduler.waiting().map((w) => w.request.work)).toEqual([undefined, expect.anything(), expect.anything(), expect.anything(), moving]);
+    expect(h.scheduler.waiting().map((w) => w.request.work)).toEqual([
+      undefined,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      moving,
+    ]);
     // The learner moves to the idea the moving work is for: it comes first among what is prepared ahead, and nothing else changes.
     where = NEAR.idea;
     h.scheduler.refresh();

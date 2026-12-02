@@ -37,15 +37,30 @@ export interface StartOffer {
 export function startOffer(c: Pick<Chosen, "learn" | "review" | "practice" | "both">): StartOffer {
   const eyebrow = c.learn?.continued ? START.pickUp : START.upNext;
   // Nothing to learn or review: the core offers practice in their place.
-  if (!c.both) return { eyebrow, sentence: "Practice what you\u2019ve begun.", primary: { intent: "practice", label: "Practice" }, others: [] };
-  if (!c.learn) return { eyebrow, sentence: "Review what\u2019s ready.", primary: { intent: "review", label: "Review" }, others: [] };
+  if (!c.both)
+    return {
+      eyebrow,
+      sentence: "Practice what you\u2019ve begun.",
+      primary: { intent: "practice", label: "Practice" },
+      others: [],
+    };
+  if (!c.learn)
+    return {
+      eyebrow,
+      sentence: "Review what\u2019s ready.",
+      primary: { intent: "review", label: "Review" },
+      others: [],
+    };
   const lesson = `${c.learn.continued ? "continue" : "learn"} ${c.learn.title}`;
   if (c.review) {
     return {
       eyebrow,
       sentence: `Review what\u2019s ready, then ${lesson}.`,
       primary: { intent: "both", label: "Start" },
-      others: [{ intent: "learn", label: START.onlyLesson }, { intent: "review", label: START.onlyReview }],
+      others: [
+        { intent: "learn", label: START.onlyLesson },
+        { intent: "review", label: START.onlyReview },
+      ],
     };
   }
   return {

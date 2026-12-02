@@ -19,7 +19,11 @@ const own = async (home: string) => {
   await mkdir(home, { recursive: true });
   await writeFile(join(home, "appearance.json"), `${JSON.stringify({ format: 1, windowButtons: "own" })}\n`);
 };
-const state = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]!; return { minimized: w.isMinimized(), maximized: w.isMaximized(), visible: w.isVisible() }; });
+const state = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]!;
+    return { minimized: w.isMinimized(), maximized: w.isMaximized(), visible: w.isVisible() };
+  });
 /** Whether something maximises a window here: asks once, and puts the window back. */
 const hasWindowManager = (app: ElectronApplication) =>
   app.evaluate(async ({ BrowserWindow }) => {
@@ -44,9 +48,19 @@ const standIn = (app: ElectronApplication) =>
     g.maximizeCalls = [];
     let maximized = false;
     w.isMaximized = () => maximized;
-    w.maximize = () => { g.maximizeCalls.push("maximize"); maximized = true; w.emit("maximize"); };
-    w.minimize = () => { g.maximizeCalls.push("minimize"); };
-    w.unmaximize = () => { g.maximizeCalls.push("unmaximize"); maximized = false; w.emit("unmaximize"); };
+    w.maximize = () => {
+      g.maximizeCalls.push("maximize");
+      maximized = true;
+      w.emit("maximize");
+    };
+    w.minimize = () => {
+      g.maximizeCalls.push("minimize");
+    };
+    w.unmaximize = () => {
+      g.maximizeCalls.push("unmaximize");
+      maximized = false;
+      w.emit("unmaximize");
+    };
   });
 const bar = (win: Page) => win.getByTestId("window-bar");
 
@@ -58,7 +72,10 @@ test("the setting is System until it is changed, is kept on this device, and say
     expect(await win.evaluate(() => window.jukpo.window.frame())).toBe("system");
     await expect(bar(win)).toHaveCount(0);
     await win.getByRole("button", { name: "Settings", exact: true }).click();
-    await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
+    await win
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("button", { name: "Appearance" })
+      .click();
     await expect(win.getByRole("radio", { name: "System" })).toHaveCount(2); // Theme's and this one's
     const group = win.getByRole("radiogroup", { name: "Window buttons" });
     await expect(group.getByRole("radio", { name: "System" })).toBeChecked();
@@ -66,7 +83,9 @@ test("the setting is System until it is changed, is kept on this device, and say
     await group.getByRole("radio", { name: "Jukpo’s own" }).click();
     // The frame is made at start: this window keeps its frame, and the bar is not drawn yet.
     await expect(bar(win)).toHaveCount(0);
-    await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")).windowButtons).toBe("own");
+    await expect
+      .poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")).windowButtons)
+      .toBe("own");
     // A restart starts on Home, with the window's own buttons.
     win = await (await reopen()).firstWindow();
     await windowUp(win);
@@ -104,11 +123,14 @@ test("Jukpo's own: labelled buttons minimise, maximise and restore the window an
     await expect(win.getByRole("button", { name: "Restore" })).toBeVisible();
     await win.getByRole("button", { name: "Restore" }).click();
     await expect.poll(async () => (await state(app)).maximized).toBe(false);
-        await expect(win.getByRole("button", { name: "Maximise" })).toBeVisible();
+    await expect(win.getByRole("button", { name: "Maximise" })).toBeVisible();
 
     await win.getByRole("button", { name: "Minimise" }).click();
     if (managed) await expect.poll(async () => (await state(app)).minimized).toBe(true);
-    else await expect.poll(() => app.evaluate(() => (globalThis as unknown as { maximizeCalls: string[] }).maximizeCalls)).toEqual(["maximize", "unmaximize", "minimize"]);
+    else
+      await expect
+        .poll(() => app.evaluate(() => (globalThis as unknown as { maximizeCalls: string[] }).maximizeCalls))
+        .toEqual(["maximize", "unmaximize", "minimize"]);
   } finally {
     await close();
   }
@@ -120,7 +142,11 @@ test("Jukpo's own: close runs what the window saves before it goes, then the win
     const win = await app.firstWindow();
     await windowUp(win);
     // What the workspace registers at start is what a typed note's save is; this is one more, so the order is seen.
-    await win.evaluate(() => window.jukpo.window.beforeClose(async () => void (await window.jukpo.device.writeText("drafts/closing.txt", "saved before close"))));
+    await win.evaluate(() =>
+      window.jukpo.window.beforeClose(
+        async () => void (await window.jukpo.device.writeText("drafts/closing.txt", "saved before close")),
+      ),
+    );
     const closed = app.waitForEvent("close");
     await win.getByRole("button", { name: "Close" }).click();
     await closed;
@@ -135,8 +161,21 @@ test("the buttons' operations are the only window calls, take nothing, and canno
   try {
     const win = await app.firstWindow();
     await windowUp(win);
-    expect(await win.evaluate(() => Object.keys(window.jukpo.window).sort())).toEqual(["beforeClose", "close", "frame", "isMaximized", "minimize", "onMaximized", "toggleMaximize"]);
-    const refused = await win.evaluate(() => (window.jukpo.window.minimize as unknown as (x: unknown) => Promise<unknown>)({ id: 1 }).then(() => "ok", (e: Error) => e.message));
+    expect(await win.evaluate(() => Object.keys(window.jukpo.window).sort())).toEqual([
+      "beforeClose",
+      "close",
+      "frame",
+      "isMaximized",
+      "minimize",
+      "onMaximized",
+      "toggleMaximize",
+    ]);
+    const refused = await win.evaluate(() =>
+      (window.jukpo.window.minimize as unknown as (x: unknown) => Promise<unknown>)({ id: 1 }).then(
+        () => "ok",
+        (e: Error) => e.message,
+      ),
+    );
     expect(refused).toContain("expected 0 arguments");
     expect((await state(app)).minimized).toBe(false);
   } finally {

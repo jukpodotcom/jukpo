@@ -58,20 +58,43 @@ const CHECK_PROMPT: SystemPrompt = { instructions: CHECK_INSTRUCTIONS, contract:
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const CHECK_ROWS: readonly TaskInfo[] = [
-  { id: CHECK_TASK, group: "teaching", tier: "deep", thoughts: true, prompt: CHECK_PROMPT, independentOf: LESSON_TASK, name: "Check a lesson", line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.", activity: { doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`, done: "Lesson checked", retried: true } },
+  {
+    id: CHECK_TASK,
+    group: "teaching",
+    tier: "deep",
+    thoughts: true,
+    prompt: CHECK_PROMPT,
+    independentOf: LESSON_TASK,
+    name: "Check a lesson",
+    line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.",
+    activity: {
+      doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`,
+      done: "Lesson checked",
+      retried: true,
+    },
+  },
 ];
 
 const j = (text: string) => JSON.stringify(text);
 
-export function checkRequest(input: CheckInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
+export function checkRequest(input: CheckInput): {
+  system: SystemPrompt;
+  messages: { role: "user"; content: string }[];
+} {
   const points = labelled(input.points);
-  const content = [`Idea: ${j(input.idea.title)} (${input.idea.kind})`, "Key points:", ...points.map((p) => `- ${p.label}: ${j(p.text)}`), `The lesson: ${j(input.lesson)}`].join("\n");
+  const content = [
+    `Idea: ${j(input.idea.title)} (${input.idea.kind})`,
+    "Key points:",
+    ...points.map((p) => `- ${p.label}: ${j(p.text)}`),
+    `The lesson: ${j(input.lesson)}`,
+  ].join("\n");
   return { system: CHECK_PROMPT, messages: [{ role: "user", content }] };
 }
 
 export function readCheck(text: string, input: CheckInput): Verdict | Refusal {
   const value = asObject(findJson(text));
-  if (!value || typeof value["ok"] !== "boolean") return new Refusal("The checking model did not say whether the lesson is right.");
+  if (!value || typeof value["ok"] !== "boolean")
+    return new Refusal("The checking model did not say whether the lesson is right.");
   if (value["ok"]) return { ok: true, keyPoints: [], why: null };
   const why = sentence(value["why"], 500);
   if (why === "") return new Refusal("The checking model found a mistake but did not say what.");

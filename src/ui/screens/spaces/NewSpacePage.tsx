@@ -27,7 +27,14 @@ import { ConnectModel } from "./ConnectModel";
 import { ModelLink } from "../../components/ModelLink";
 import { useWork, useWorkspace } from "../../app/workspace";
 
-const EXAMPLES = ["Organic chemistry for the MCAT", "Thinking, Fast and Slow", "How the immune system fights infection", "Music theory for guitarists", "Index fund investing basics", "System design for interviews"];
+const EXAMPLES = [
+  "Organic chemistry for the MCAT",
+  "Thinking, Fast and Slow",
+  "How the immune system fights infection",
+  "Music theory for guitarists",
+  "Index fund investing basics",
+  "System design for interviews",
+];
 
 export function NewSpacePage() {
   const ws = useWorkspace();
@@ -41,7 +48,14 @@ export function NewSpacePage() {
         onKeyDown={(e) => {
           if (e.defaultPrevented) return;
           // On a question the digits pick (unless the learner is typing).
-          if (stage === "ask" && /^[1-4]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
+          if (
+            stage === "ask" &&
+            /^[1-4]$/.test(e.key) &&
+            !e.metaKey &&
+            !e.ctrlKey &&
+            !e.altKey &&
+            !(e.target instanceof HTMLInputElement)
+          ) {
             e.preventDefault();
             void ws.work.answerQuestion({ choice: Number(e.key) - 1 });
             return;
@@ -79,7 +93,9 @@ function Write() {
         <label className="block text-display font-semibold" htmlFor="goal">
           What do you want to learn?
         </label>
-        <p className="text-body leading-[1.5] text-faint">Write it however it comes: a subject, a book or course, or something you want to be able to do.</p>
+        <p className="text-body leading-[1.5] text-faint">
+          Write it however it comes: a subject, a book or course, or something you want to be able to do.
+        </p>
         <div className="mt-2 flex items-start gap-2 rounded-panel border border-edge bg-input py-1.5 pl-4 pr-1.5 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]">
           <TextArea
             id="goal"
@@ -100,7 +116,9 @@ function Write() {
             Create space <Keycap>↵</Keycap>
           </Button>
         </div>
-        <p className="text-small text-faint">Jukpo names it and sketches its areas. Nothing is tested, and you can rename it from the sidebar anytime.</p>
+        <p className="text-small text-faint">
+          Jukpo names it and sketches its areas. Nothing is tested, and you can rename it from the sidebar anytime.
+        </p>
       </section>
       {form.hasModel === false && (
         <div style={{ order: -3 }}>
@@ -111,7 +129,18 @@ function Write() {
         <p className="text-tiny font-medium text-faint">For example</p>
         <div className="flex flex-wrap gap-2">
           {EXAMPLES.map((x) => (
-            <button key={x} type="button" tabIndex={-1} onClick={() => api.setGoal(x)} className={cx("h-7 rounded-full border px-3 text-small", form.goal === x ? "border-ring bg-selected text-ink" : "border-line bg-card text-soft hover:bg-hover hover:text-ink")}>
+            <button
+              key={x}
+              type="button"
+              tabIndex={-1}
+              onClick={() => api.setGoal(x)}
+              className={cx(
+                "h-7 rounded-full border px-3 text-small",
+                form.goal === x
+                  ? "border-ring bg-selected text-ink"
+                  : "border-line bg-card text-soft hover:bg-hover hover:text-ink",
+              )}
+            >
               {x}
             </button>
           ))}
@@ -145,12 +174,25 @@ function Ask() {
         </h2>
         <p className="text-body text-faint">Pick one, say it another way, or keep your own words.</p>
       </div>
-      <div role="group" aria-label="Choices" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card">
+      <div
+        role="group"
+        aria-label="Choices"
+        className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card"
+      >
         {f.question.choices.map((choice, i) => (
-          <button key={choice} ref={i === 0 ? first : undefined} type="button" onClick={() => void api.answerQuestion({ choice: i })} className="group flex h-11 w-full items-center gap-3 px-4 text-left text-body hover:bg-hover focus-visible:bg-hover">
+          <button
+            key={choice}
+            ref={i === 0 ? first : undefined}
+            type="button"
+            onClick={() => void api.answerQuestion({ choice: i })}
+            className="group flex h-11 w-full items-center gap-3 px-4 text-left text-body hover:bg-hover focus-visible:bg-hover"
+          >
             <Keycap>{String(i + 1)}</Keycap>
             <span className="flex-1 font-medium">{choice}</span>
-            <ArrowRight aria-hidden className="size-3.5 text-faint opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+            <ArrowRight
+              aria-hidden
+              className="size-3.5 text-faint opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+            />
           </button>
         ))}
       </div>
@@ -205,15 +247,30 @@ function Sketch() {
       <div className="flex flex-col gap-2">
         <p className="text-small text-faint">You wrote “{f.goal.trim()}”</p>
         <div className="flex items-center gap-3">
-          {f.title !== "" && f.icon !== null && <SpaceTile space={{ icon: f.icon, colour: null, title: f.title }} size="lg" />}
+          {f.title !== "" && f.icon !== null && (
+            <SpaceTile space={{ icon: f.icon, colour: null, title: f.title }} size="lg" />
+          )}
           <h2 className="text-display font-semibold">{f.title !== "" ? f.title : "Sketching your space"}</h2>
         </div>
-        <p className="text-body text-faint">{f.title !== "" ? "Areas appear as Jukpo writes them. Nothing is saved until all of them are in." : "Jukpo is reading what you wrote and outlining the areas it covers."}</p>
+        <p className="text-body text-faint">
+          {f.title !== ""
+            ? "Areas appear as Jukpo writes them. Nothing is saved until all of them are in."
+            : "Jukpo is reading what you wrote and outlining the areas it covers."}
+        </p>
       </div>
-      <Steps className="text-body" labels={["Reading what you wrote", "Sketching the areas", "Saving your space"]} step={step} note={f.areas.length > 0 ? { at: 1, text: `${f.areas.length} so far` } : undefined} />
+      <Steps
+        className="text-body"
+        labels={["Reading what you wrote", "Sketching the areas", "Saving your space"]}
+        step={step}
+        note={f.areas.length > 0 ? { at: 1, text: `${f.areas.length} so far` } : undefined}
+      />
       <ThinkingNotes thoughts={f.phase === "drafting" ? f.thoughts : undefined} />
       {f.areas.length > 0 && (
-        <ul aria-label="Areas so far" data-testid="sketched-areas" className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-panel border border-line bg-card px-4 py-3 text-small shadow-card">
+        <ul
+          aria-label="Areas so far"
+          data-testid="sketched-areas"
+          className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-panel border border-line bg-card px-4 py-3 text-small shadow-card"
+        >
           {f.areas.map((a) => (
             <li key={a.key} className="flex items-center gap-2">
               <span aria-hidden className="size-1 shrink-0 rounded-full bg-soft" />
@@ -223,7 +280,12 @@ function Sketch() {
         </ul>
       )}
       <div>
-        <Button variant="quiet" aria-label="Cancel" onClick={() => ws.work.stopDrafting()} disabled={f.phase === "saving"}>
+        <Button
+          variant="quiet"
+          aria-label="Cancel"
+          onClick={() => ws.work.stopDrafting()}
+          disabled={f.phase === "saving"}
+        >
           Cancel <Keycap>Esc</Keycap>
         </Button>
         <p className="mt-2 px-2.5 text-tiny text-faint">{WAITING.newSpace}</p>
@@ -244,7 +306,11 @@ function Failed() {
         <p className="text-body text-faint">Nothing was saved. Try again, or change what you wrote.</p>
       </div>
       {f.error && (
-        <p role="alert" data-testid="draft-error" className="rounded-row border border-line border-l-2 border-l-danger bg-card px-4 py-3 text-small">
+        <p
+          role="alert"
+          data-testid="draft-error"
+          className="rounded-row border border-line border-l-2 border-l-danger bg-card px-4 py-3 text-small"
+        >
           {f.error.message} <ModelLink error={f.error} onGo={() => ws.work.closeNewSpace()} />
         </p>
       )}

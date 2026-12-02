@@ -41,7 +41,8 @@ export type Reads = Readonly<Record<string, { readonly at: number; readonly open
 export function markOpen(reads: Reads, open: ReadonlySet<string>, now: number): Reads {
   const next: Record<string, { at: number; open: boolean }> = {};
   // A card that was open and is not any more was read until now.
-  for (const [key, r] of Object.entries(reads)) next[key] = !isCards(key) && (open.has(key) || r.open) ? { at: now, open: open.has(key) } : r;
+  for (const [key, r] of Object.entries(reads))
+    next[key] = !isCards(key) && (open.has(key) || r.open) ? { at: now, open: open.has(key) } : r;
   for (const key of open) next[key] = { at: now, open: true };
   return next;
 }
@@ -93,10 +94,12 @@ export const HINT_LINES = 3;
  * with no ready points, the line (`hintText`) until it has been seen three
  * times, then a small clock icon with the line on hover.
  */
-export const hintMode = (seen: number, ready: boolean): "line" | "icon" | null => (!ready ? null : seen < HINT_LINES ? "line" : "icon");
+export const hintMode = (seen: number, ready: boolean): "line" | "icon" | null =>
+  !ready ? null : seen < HINT_LINES ? "line" : "icon";
 
 /** The line that says the rule, for a window of `minutes` (the rules' `notesMinutes`). */
-export const hintText = (minutes: number): string => `Reading this makes answers on it practice for the next ${minutes === 1 ? "minute" : `${minutes} minutes`}.`;
+export const hintText = (minutes: number): string =>
+  `Reading this makes answers on it practice for the next ${minutes === 1 ? "minute" : `${minutes} minutes`}.`;
 
 /**
  * Whether an idea's material was read within `windowMs` (the rules' `notesMinutes`) before `now`, and until when; null if not:
@@ -115,8 +118,20 @@ export interface Seen {
  * The idea's lesson cards on screen at `now` (`ready`: the idea has key points ready): `seen` with the cards open, the hint's
  * line counted once per opening (shown again, the heartbeat, is not a new opening), and how the hint shows.
  */
-export function showCards<T extends Seen>(seen: T, idea: IdeaId, ready: boolean, now: number): { readonly seen: T; readonly hint: ReturnType<typeof hintMode> } {
+export function showCards<T extends Seen>(
+  seen: T,
+  idea: IdeaId,
+  ready: boolean,
+  now: number,
+): { readonly seen: T; readonly hint: ReturnType<typeof hintMode> } {
   const opening = seen.reads[cardsKey(idea)]?.open !== true;
   const hint = hintMode(seen.hintSeen, ready);
-  return { seen: { ...seen, reads: setShown(seen.reads, cardsKey(idea), true, now), hintSeen: seen.hintSeen + (opening && hint === "line" ? 1 : 0) }, hint };
+  return {
+    seen: {
+      ...seen,
+      reads: setShown(seen.reads, cardsKey(idea), true, now),
+      hintSeen: seen.hintSeen + (opening && hint === "line" ? 1 : 0),
+    },
+    hint,
+  };
 }

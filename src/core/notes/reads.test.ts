@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { cardsKey, HINT_LINES, hintMode, hintText, markOpen, readLately, recentRead, setShown, settle, showCards, tutorKey } from "./reads";
+import {
+  cardsKey,
+  HINT_LINES,
+  hintMode,
+  hintText,
+  markOpen,
+  readLately,
+  recentRead,
+  setShown,
+  settle,
+  showCards,
+  tutorKey,
+} from "./reads";
 import { DEFAULT_RULES } from "../learning/rules";
 
 const MIN = 60_000;
@@ -9,12 +21,20 @@ const WINDOW = DEFAULT_RULES.notesMinutes * MIN;
 describe("the 30-minute rule's data", () => {
   it("an open card is read now, however long ago it was written down", () => {
     const reads = markOpen({}, new Set(["idea:a"]), 0);
-    expect(recentRead(reads, ["idea:a"], 5 * 60 * MIN, WINDOW)).toEqual({ open: true, at: 5 * 60 * MIN, until: 5 * 60 * MIN + WINDOW });
+    expect(recentRead(reads, ["idea:a"], 5 * 60 * MIN, WINDOW)).toEqual({
+      open: true,
+      at: 5 * 60 * MIN,
+      until: 5 * 60 * MIN + WINDOW,
+    });
   });
 
   it("a closed card is read until 30 minutes after it closed, and not at exactly 30", () => {
     const reads = markOpen(markOpen({}, new Set(["idea:a"]), 0), new Set(), 10 * MIN);
-    expect(recentRead(reads, ["idea:a"], 10 * MIN, WINDOW)).toMatchObject({ open: false, at: 10 * MIN, until: 40 * MIN });
+    expect(recentRead(reads, ["idea:a"], 10 * MIN, WINDOW)).toMatchObject({
+      open: false,
+      at: 10 * MIN,
+      until: 40 * MIN,
+    });
     expect(recentRead(reads, ["idea:a"], 40 * MIN - 1, WINDOW)).not.toBeNull();
     expect(recentRead(reads, ["idea:a"], 40 * MIN, WINDOW)).toBeNull();
   });
@@ -47,7 +67,9 @@ describe("the 30-minute rule's data", () => {
   });
 
   it("the hint says the window the rules name", () => {
-    expect(hintText(DEFAULT_RULES.notesMinutes)).toBe("Reading this makes answers on it practice for the next 30 minutes.");
+    expect(hintText(DEFAULT_RULES.notesMinutes)).toBe(
+      "Reading this makes answers on it practice for the next 30 minutes.",
+    );
     expect(hintText(45)).toContain("the next 45 minutes.");
     expect(hintText(1)).toContain("the next minute.");
   });
@@ -75,7 +97,10 @@ describe("lesson cards are a source of the same rule", () => {
     const reads = setShown({}, cardsKey(idea), true, 0);
     const later = settle(reads, 24 * 60 * MIN, WINDOW);
     expect(recentRead(later, [cardsKey(idea)], 24 * 60 * MIN, WINDOW)).toBeNull();
-    expect(recentRead(settle(reads, 10 * MIN, WINDOW), [cardsKey(idea)], 10 * MIN, WINDOW)).toMatchObject({ open: false, at: 0 });
+    expect(recentRead(settle(reads, 10 * MIN, WINDOW), [cardsKey(idea)], 10 * MIN, WINDOW)).toMatchObject({
+      open: false,
+      at: 0,
+    });
   });
 
   it("a longer or shorter window moves both edges", () => {
@@ -88,9 +113,15 @@ describe("lesson cards are a source of the same rule", () => {
     let reads = setShown({}, tutorKey("i_a" as never), true, 0);
     reads = markOpen(reads, new Set(["idea:i_a"]), 5 * MIN);
     expect(reads[tutorKey("i_a" as never)]).toEqual({ at: 0, open: true });
-    expect(recentRead(reads, [tutorKey("i_a" as never)], 20 * MIN, 30 * MIN)).toMatchObject({ open: true, at: 20 * MIN });
+    expect(recentRead(reads, [tutorKey("i_a" as never)], 20 * MIN, 30 * MIN)).toMatchObject({
+      open: true,
+      at: 20 * MIN,
+    });
     reads = setShown(reads, tutorKey("i_a" as never), false, 21 * MIN);
-    expect(recentRead(reads, [tutorKey("i_a" as never)], 50 * MIN, 30 * MIN)).toMatchObject({ open: false, at: 21 * MIN });
+    expect(recentRead(reads, [tutorKey("i_a" as never)], 50 * MIN, 30 * MIN)).toMatchObject({
+      open: false,
+      at: 21 * MIN,
+    });
     expect(recentRead(reads, [tutorKey("i_a" as never)], 51 * MIN, 30 * MIN)).toBeNull();
   });
 });
@@ -100,7 +131,8 @@ describe("an idea's material", () => {
   const idea = "i_a" as never;
 
   it("is the Space's notebook, the idea's note, its cards and a tutor's reply, and no other idea's", () => {
-    for (const key of ["space:s_1", "idea:i_a", cardsKey(idea), tutorKey(idea)]) expect(readLately(markOpen({}, new Set([key]), 0), space, idea, MIN, WINDOW), key).not.toBeNull();
+    for (const key of ["space:s_1", "idea:i_a", cardsKey(idea), tutorKey(idea)])
+      expect(readLately(markOpen({}, new Set([key]), 0), space, idea, MIN, WINDOW), key).not.toBeNull();
     expect(readLately(setShown({}, cardsKey("i_b" as never), true, 0), space, idea, MIN, WINDOW)).toBeNull();
   });
 

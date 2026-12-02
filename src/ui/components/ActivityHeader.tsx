@@ -17,11 +17,23 @@ import type { ReactNode } from "react";
 import { ACTIVITIES, WHY_THIS, type ActivityKind } from "../app/words";
 import { Button } from "./Button";
 
-export function ActivityHeader({ kind, detail, status, note }: { kind: ActivityKind | null; /** After the title: "Lesson · card 1 of 3". */ detail?: string; /** The verdict, once there is one: announced as it appears. */ status?: ReactNode; /** A muted line at the right. */ note?: ReactNode }) {
+export function ActivityHeader({
+  kind,
+  detail,
+  status,
+  note,
+}: {
+  kind: ActivityKind | null;
+  /** After the title: "Lesson · card 1 of 3". */ detail?: string;
+  /** The verdict, once there is one: announced as it appears. */ status?: ReactNode;
+  /** A muted line at the right. */ note?: ReactNode;
+}) {
   if (kind === null) {
     return (
       <div data-testid="activity-header" className="flex flex-col gap-0.5 empty:hidden">
-        <span role="status" className="inline-flex empty:hidden">{status}</span>
+        <span role="status" className="inline-flex empty:hidden">
+          {status}
+        </span>
         {note && <div className="text-small text-faint">{note}</div>}
       </div>
     );
@@ -39,13 +51,21 @@ export function ActivityHeader({ kind, detail, status, note }: { kind: ActivityK
               </Button>
             </Popover.Trigger>
             <Popover.Portal>
-              <Popover.Content side="bottom" align="start" sideOffset={6} data-testid="activity-why" className="z-50 w-72 rounded-menu border border-line bg-page p-3 text-small text-soft shadow-float">
+              <Popover.Content
+                side="bottom"
+                align="start"
+                sideOffset={6}
+                data-testid="activity-why"
+                className="z-50 w-72 rounded-menu border border-line bg-page p-3 text-small text-soft shadow-float"
+              >
                 {why}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
         </div>
-        <span role="status" className="inline-flex">{status}</span>
+        <span role="status" className="inline-flex">
+          {status}
+        </span>
       </div>
       {note && <div className="text-small text-faint">{note}</div>}
     </div>

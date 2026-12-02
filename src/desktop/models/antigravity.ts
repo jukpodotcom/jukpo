@@ -28,7 +28,17 @@ import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { notInstalled, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import {
+  notInstalled,
+  systemPrompt,
+  tokenCount,
+  transcript,
+  whileLive,
+  type Activity,
+  type Environment,
+  type Job,
+  type Provider,
+} from "./provider";
 import type { Tokens } from "./timing";
 
 const NOT_INSTALLED = notInstalled("antigravity");
@@ -55,7 +65,11 @@ export function thoughtOf(update: Record<string, unknown>): string | null {
 /** What a `session/prompt` result's `usage` counted, where the agent says it (the protocol leaves it optional). */
 export function tokensOf(usage: unknown): Tokens {
   const u = obj(usage);
-  return { prompt: tokenCount(u["inputTokens"]), cached: tokenCount(u["cachedReadTokens"]), output: tokenCount(u["outputTokens"]) };
+  return {
+    prompt: tokenCount(u["inputTokens"]),
+    cached: tokenCount(u["cachedReadTokens"]),
+    output: tokenCount(u["outputTokens"]),
+  };
 }
 
 /** The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)" is Gemini 4 Neon at XHigh. */
@@ -72,21 +86,33 @@ export function modelsOf(session: unknown): ModelInfo[] {
     const name = typeof model["name"] === "string" && model["name"] !== "" ? model["name"] : id;
     // "Claude Sonnet (Thinking)" is a model of its own: only a level `agy` uses makes an entry a level of a model.
     const found = /^(.*\S)\s*\(([^()]+)\)$/.exec(name);
-    const info: ModelInfo = found && LEVELS.includes(found[2]!) ? { id, name, thinking: { model: found[1]!, level: found[2]! } } : { id, name };
+    const info: ModelInfo =
+      found && LEVELS.includes(found[2]!)
+        ? { id, name, thinking: { model: found[1]!, level: found[2]! } }
+        : { id, name };
     const key = info.thinking?.model ?? `\u0000${id}`;
     models.set(key, [...(models.get(key) ?? []), info]);
   }
-  return [...models.values()].flatMap((levels) => levels.sort((a, b) => LEVELS.indexOf(a.thinking?.level ?? "") - LEVELS.indexOf(b.thinking?.level ?? "")));
+  return [...models.values()].flatMap((levels) =>
+    levels.sort((a, b) => LEVELS.indexOf(a.thinking?.level ?? "") - LEVELS.indexOf(b.thinking?.level ?? "")),
+  );
 }
 
 /** The `session/new` parameters: the empty folder, no MCP servers, and Jukpo's system prompt after the rule to only write. */
 export function newSession(folder: string, system: string, json = false) {
-  return { cwd: folder, mcpServers: [], _meta: { antigravity: { systemPrompt: { append: systemPrompt(system, { json, textOnly: true }) } } } };
+  return {
+    cwd: folder,
+    mcpServers: [],
+    _meta: { antigravity: { systemPrompt: { append: systemPrompt(system, { json, textOnly: true }) } } },
+  };
 }
 
 export function createAntigravity(env: Environment): Provider {
   /** Runs `use` against a started, greeted agent, which is gone afterwards. */
-  async function withAgent<T>(signal: AbortSignal, use: (rpc: RpcPeer, folder: string, hello: unknown) => Promise<T>): Promise<T> {
+  async function withAgent<T>(
+    signal: AbortSignal,
+    use: (rpc: RpcPeer, folder: string, hello: unknown) => Promise<T>,
+  ): Promise<T> {
     const agy = env.find("agy");
     if (!agy) throw NOT_INSTALLED;
     const folder = await env.workFolder();
@@ -99,13 +125,19 @@ export function createAntigravity(env: Environment): Provider {
       throw new RpcError(-32601, `${method} is not offered`);
     };
     try {
-      const hello = await rpc.request("initialize", {
-        protocolVersion: 1,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: "jukpo", version: env.version },
-      }, signal).catch((e: unknown) => {
-        throw e instanceof RpcError ? new Fault("FAILED", `Antigravity would not start: ${excerpt(e.message)}`) : e;
-      });
+      const hello = await rpc
+        .request(
+          "initialize",
+          {
+            protocolVersion: 1,
+            clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+            clientInfo: { name: "jukpo", version: env.version },
+          },
+          signal,
+        )
+        .catch((e: unknown) => {
+          throw e instanceof RpcError ? new Fault("FAILED", `Antigravity would not start: ${excerpt(e.message)}`) : e;
+        });
       return await use(rpc, folder, hello);
     } finally {
       stop();
@@ -127,13 +159,19 @@ export function createAntigravity(env: Environment): Provider {
             await close(rpc, session, signal);
             return { state: "available" as const, models: modelsOf(session), account: null, detail: null };
           } catch (e) {
-            if (e instanceof RpcError && e.code === AUTH_REQUIRED) return { state: "signed-out" as const, models: [], account: null, detail: null };
+            if (e instanceof RpcError && e.code === AUTH_REQUIRED)
+              return { state: "signed-out" as const, models: [], account: null, detail: null };
             throw e;
           }
         });
       } catch (e) {
         signal.throwIfAborted();
-        const detail = e instanceof Fault ? e.detail : e instanceof RpcError ? `Antigravity did not answer: ${excerpt(e.message)}` : "Antigravity did not answer.";
+        const detail =
+          e instanceof Fault
+            ? e.detail
+            : e instanceof RpcError
+              ? `Antigravity did not answer: ${excerpt(e.message)}`
+              : "Antigravity did not answer.";
         return { state: "error", models: [], account: null, detail };
       }
     },
@@ -141,11 +179,16 @@ export function createAntigravity(env: Environment): Provider {
     signIn(signal) {
       return withAgent(signal, async (rpc, _folder, hello) => {
         // The agent says which ways it signs in; Google's browser flow is preferred, and an agent that lists none is assumed to have it.
-        const ids = (Array.isArray(obj(hello)["authMethods"]) ? (obj(hello)["authMethods"] as unknown[]) : []).map((m) => obj(m)["id"]).filter((id): id is string => typeof id === "string");
-        if (Array.isArray(obj(hello)["authMethods"]) && ids.length === 0) throw new Fault("FAILED", "Antigravity offers no way to sign in from here.");
+        const ids = (Array.isArray(obj(hello)["authMethods"]) ? (obj(hello)["authMethods"] as unknown[]) : [])
+          .map((m) => obj(m)["id"])
+          .filter((id): id is string => typeof id === "string");
+        if (Array.isArray(obj(hello)["authMethods"]) && ids.length === 0)
+          throw new Fault("FAILED", "Antigravity offers no way to sign in from here.");
         const methodId = ids.includes("oauth-personal") ? "oauth-personal" : (ids[0] ?? "oauth-personal");
         await rpc.request("authenticate", { methodId }, signal).catch((e: unknown) => {
-          throw e instanceof RpcError ? new Fault("FAILED", `Signing in with Google did not finish: ${excerpt(e.message)}`) : e;
+          throw e instanceof RpcError
+            ? new Fault("FAILED", `Signing in with Google did not finish: ${excerpt(e.message)}`)
+            : e;
         });
       });
     },
@@ -156,16 +199,21 @@ export function createAntigravity(env: Environment): Provider {
         try {
           session = await rpc.request("session/new", newSession(folder, job.system, job.json), signal);
         } catch (e) {
-          if (e instanceof RpcError) throw e.code === AUTH_REQUIRED ? SIGNED_OUT : new Fault("FAILED", `Antigravity could not start: ${excerpt(e.message)}`);
+          if (e instanceof RpcError)
+            throw e.code === AUTH_REQUIRED
+              ? SIGNED_OUT
+              : new Fault("FAILED", `Antigravity could not start: ${excerpt(e.message)}`);
           throw e;
         }
         const sessionId = obj(session)["sessionId"];
         if (job.model !== "") {
-          await rpc.request("session/set_model", { sessionId, modelId: job.model }, signal).catch(async (e: unknown) => {
-            if (!(e instanceof RpcError)) throw e;
-            await close(rpc, session, signal);
-            throw new Fault("FAILED", `Antigravity has no model "${excerpt(job.model, 80)}": ${excerpt(e.message)}`);
-          });
+          await rpc
+            .request("session/set_model", { sessionId, modelId: job.model }, signal)
+            .catch(async (e: unknown) => {
+              if (!(e instanceof RpcError)) throw e;
+              await close(rpc, session, signal);
+              throw new Fault("FAILED", `Antigravity has no model "${excerpt(job.model, 80)}": ${excerpt(e.message)}`);
+            });
         }
         rpc.onNotification = (method, params) => {
           if (method !== "session/update") return;
@@ -180,9 +228,13 @@ export function createAntigravity(env: Environment): Provider {
           const activity = activityOf(kind);
           if (activity) onActivity?.(activity, thoughtOf(update) ?? undefined);
         };
-        const answer = rpc.request("session/prompt", { sessionId, prompt: [{ type: "text", text: transcript(job.messages) }] }, signal).catch((e: unknown) => {
-          throw e instanceof RpcError ? new Fault("FAILED", `Antigravity could not answer: ${excerpt(e.message)}`) : e;
-        });
+        const answer = rpc
+          .request("session/prompt", { sessionId, prompt: [{ type: "text", text: transcript(job.messages) }] }, signal)
+          .catch((e: unknown) => {
+            throw e instanceof RpcError
+              ? new Fault("FAILED", `Antigravity could not answer: ${excerpt(e.message)}`)
+              : e;
+          });
         let result: unknown;
         try {
           result = await whileLive(signal, Promise.race([answer, rpc.dies()]));

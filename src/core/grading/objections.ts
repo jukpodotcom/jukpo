@@ -31,13 +31,23 @@ async function isLive(space: Pick<SpaceHandle, "state">, question: QuestionId): 
 }
 
 export type Objection =
-  | { readonly on: "question"; readonly idea: IdeaId; readonly question: QuestionId; /** The answer just given, if there is one. */ readonly attempt?: EventId }
+  | {
+      readonly on: "question";
+      readonly idea: IdeaId;
+      readonly question: QuestionId;
+      /** The answer just given, if there is one. */ readonly attempt?: EventId;
+    }
   | { readonly on: "card"; readonly idea: IdeaId; readonly card: CardId }
   /** The lesson as a whole (no card, no question): replay freezes the idea's evidence until a new lesson is shown. */
   | { readonly on: "lesson"; readonly idea: IdeaId };
 
 /** "This wasn't taught" (`notTaught`) or "Report an error" (`error`), with what the learner said, if anything. True if this call retired the question (so only one caller replaces it). */
-export async function report(space: Space, what: "notTaught" | "error", objection: Objection, note?: string | null): Promise<boolean> {
+export async function report(
+  space: Space,
+  what: "notTaught" | "error",
+  objection: Objection,
+  note?: string | null,
+): Promise<boolean> {
   const said = cleanNote(note);
   const words = said === null ? {} : { note: said };
   if (objection.on === "card") {

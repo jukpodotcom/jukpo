@@ -172,7 +172,8 @@ export interface ProviderPatch {
  * letters, digits and . _ : @ / [ ] -, at most 200 in all. No space, line break or leading "-", so an id cannot be read as a
  * command-line option or forge a line of a log. The bridge, the models adapter and the task settings all check it.
  */
-export const isModelId = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/.test(x);
+export const isModelId = (x: unknown): x is string =>
+  typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/.test(x);
 
 export interface ModelChoice {
   readonly provider: ProviderId;
@@ -203,7 +204,17 @@ export interface CompleteRequest {
 }
 
 /** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."): the one list a code is read back from (models/model-error.ts). */
-export const MODEL_ERROR_CODES = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "STOPPED", "TIMEOUT", "INVALID", "FAILED"] as const;
+export const MODEL_ERROR_CODES = [
+  "NO_MODEL",
+  "OFF",
+  "NOT_INSTALLED",
+  "SIGNED_OUT",
+  "NEEDS_SETUP",
+  "STOPPED",
+  "TIMEOUT",
+  "INVALID",
+  "FAILED",
+] as const;
 export type ModelErrorCode = (typeof MODEL_ERROR_CODES)[number];
 
 /**
@@ -297,7 +308,11 @@ export interface ModelsPort {
    */
   usage(inUse: readonly ProviderId[], refresh?: ProviderId): Promise<ProviderUsage[]>;
   /** One reply; `onText` gets each piece as it is written, `onStatus` what the model is doing meanwhile (about once a second until text comes). */
-  complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion;
+  complete(
+    request: CompleteRequest,
+    onText: (text: string) => void,
+    onStatus?: (status: ModelStatus) => void,
+  ): Completion;
 }
 
 export type Platform = "macos" | "windows" | "linux";
@@ -316,7 +331,10 @@ export interface StorageInfo {
   /** The record folder in use now. */
   readonly inUse: string;
   /** A folder chosen to be used from the next start, and what that start will do with it ("refused": nothing, the record stays); null if none was chosen. */
-  readonly next: { readonly where: string; readonly how: "uses-existing" | "copies" | "copies-into-jukpo" | "refused" } | null;
+  readonly next: {
+    readonly where: string;
+    readonly how: "uses-existing" | "copies" | "copies-into-jukpo" | "refused";
+  } | null;
   /** Why the record cannot be opened, if it cannot. Then only a folder that already holds a record can be chosen. */
   readonly problem: string | null;
   /** What happened to a move at the start (it failed and the record stayed where it was), to say once; null if nothing. */

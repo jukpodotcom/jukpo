@@ -14,6 +14,9 @@ export function packagedExecutable(): string {
         ? ["mac-arm64", "mac", "mac-universal"].map((d) => join(dist, d, "Jukpo.app", "Contents", "MacOS", "Jukpo"))
         : [join(dist, "win-unpacked", "Jukpo.exe")];
   const found = candidates.find(existsSync);
-  if (!found) throw new Error(`No packaged app to test (run \`npm run package:dir\`). Looked for:\n${candidates.map((c) => `  ${c}`).join("\n")}`);
+  if (!found)
+    throw new Error(
+      `No packaged app to test (run \`npm run package:dir\`). Looked for:\n${candidates.map((c) => `  ${c}`).join("\n")}`,
+    );
   return found;
 }

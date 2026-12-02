@@ -30,7 +30,10 @@ export interface WindowOptions {
   /** The frame chosen once at start (window-controls.ts's `frameFor`). */
   readonly frame: "system" | "own";
   /** The device folder's files, where the window's last size, place and state are kept (window-state.ts). */
-  readonly memory: { readText(path: string): Promise<string | null>; writeText(path: string, text: string): Promise<void> };
+  readonly memory: {
+    readText(path: string): Promise<string | null>;
+    writeText(path: string, text: string): Promise<void>;
+  };
   /** The preload script's path. */
   readonly preload: string;
   /** The window's icon, or null where the installer gives it one. */
@@ -43,7 +46,15 @@ export interface WindowOptions {
   quitting(): boolean;
 }
 
-export async function openWindow({ frame, memory, preload, icon, page, server, quitting }: WindowOptions): Promise<void> {
+export async function openWindow({
+  frame,
+  memory,
+  preload,
+  icon,
+  page,
+  server,
+  quitting,
+}: WindowOptions): Promise<void> {
   const area = (d: Electron.Display) => d.workArea;
   const primary = screen.getPrimaryDisplay();
   const screens = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map(area);
@@ -71,8 +82,33 @@ export async function openWindow({ frame, memory, preload, icon, page, server, q
   win.once("ready-to-show", () => win.show());
   // Writes begun and not yet finished: a close waits for them, or a quit would drop the size just saved.
   const writing = new Set<Promise<void>>();
-  const watch = watchWindow(win, { write: (text) => { const w = memory.writeText(WINDOW_FILE, text).catch(() => undefined).finally(() => writing.delete(w)); writing.add(w); }, later: (run, ms) => void setTimeout(run, ms) }, start.maximized || start.fullscreen ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height } : null);
-  for (const event of ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "minimize", "restore"] as const) win.on(event as "resize", () => watch.changed());
+  const watch = watchWindow(
+    win,
+    {
+      write: (text) => {
+        const w = memory
+          .writeText(WINDOW_FILE, text)
+          .catch(() => undefined)
+          .finally(() => writing.delete(w));
+        writing.add(w);
+      },
+      later: (run, ms) => void setTimeout(run, ms),
+    },
+    start.maximized || start.fullscreen
+      ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height }
+      : null,
+  );
+  for (const event of [
+    "resize",
+    "move",
+    "maximize",
+    "unmaximize",
+    "enter-full-screen",
+    "leave-full-screen",
+    "minimize",
+    "restore",
+  ] as const)
+    win.on(event as "resize", () => watch.changed());
   win.on("close", () => watch.closing());
   // Before the window goes, the renderer saves what was typed (closing.ts).
   const closing = createClosing({
@@ -112,8 +148,15 @@ export async function openWindow({ frame, memory, preload, icon, page, server, q
         if (e.kind === "separator") return { type: "separator" };
         if (e.kind === "role") return { role: e.role, enabled: e.enabled };
         if (e.kind === "suggestion") return { label: e.word, click: () => win.webContents.replaceMisspelling(e.word) };
-        if (e.kind === "about") return { label: ABOUT_SELECTION[e.what], click: () => !win.isDestroyed() && win.webContents.send(ABOUT_SELECTION_CHOSEN, e.what) };
-        return { label: "Add to dictionary", click: () => win.webContents.session.addWordToSpellCheckerDictionary(e.word) };
+        if (e.kind === "about")
+          return {
+            label: ABOUT_SELECTION[e.what],
+            click: () => !win.isDestroyed() && win.webContents.send(ABOUT_SELECTION_CHOSEN, e.what),
+          };
+        return {
+          label: "Add to dictionary",
+          click: () => win.webContents.session.addWordToSpellCheckerDictionary(e.word),
+        };
       }),
     );
     menu.popup({ window: win });

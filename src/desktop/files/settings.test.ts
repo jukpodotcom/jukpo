@@ -16,7 +16,10 @@ vi.mock("node:fs/promises", async (original) => {
   const isSettings = (p: unknown) => typeof p === "string" && p.endsWith("settings.json");
   return {
     ...real,
-    readFile: ((path: string, options: unknown) => (isSettings(path) ? Promise.resolve().then(() => readFileSync(path, options as BufferEncoding)) : real.readFile(path, options as BufferEncoding))) as typeof real.readFile,
+    readFile: ((path: string, options: unknown) =>
+      isSettings(path)
+        ? Promise.resolve().then(() => readFileSync(path, options as BufferEncoding))
+        : real.readFile(path, options as BufferEncoding)) as typeof real.readFile,
     rename: async (from: string, to: string) => {
       if (isSettings(to) && gate.armed) {
         gate.armed = false;
@@ -46,8 +49,15 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a set
     const { chmod } = await import("node:fs/promises");
     await chmod(join(device, "settings.json"), 0o000);
     try {
-      for (const read of [() => readSettings(device), () => createStore(device).settings(), () => requestRecordFolder(device, join(device, "x"))]) {
-        const message = await read().then(() => "read", (e: Error) => e.message);
+      for (const read of [
+        () => readSettings(device),
+        () => createStore(device).settings(),
+        () => requestRecordFolder(device, join(device, "x")),
+      ]) {
+        const message = await read().then(
+          () => "read",
+          (e: Error) => e.message,
+        );
         expect(message).toBe("EACCES: settings.json cannot be read");
       }
     } finally {
@@ -74,7 +84,10 @@ describe("settings.json, written by the models' settings and by the record's pla
       await new Promise((resolve) => setImmediate(resolve));
       gate.release();
       await Promise.all([a, b]);
-      const saved = JSON.parse(await readFile(join(device, "settings.json"), "utf8")) as Record<string, Record<string, unknown>>;
+      const saved = JSON.parse(await readFile(join(device, "settings.json"), "utf8")) as Record<
+        string,
+        Record<string, unknown>
+      >;
       expect(saved["appearance"]).toEqual({ theme: "dark" });
       expect(saved["record"]?.["next"]).toBe(join(device, "elsewhere"));
       expect(saved["models"]?.["providers"]).toMatchObject({ claude: { enabled: false } });

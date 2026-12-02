@@ -24,14 +24,38 @@ async function world(options: { reasoned?: boolean } = {}) {
   const area = await space.addArea({ title: "A" });
   const idea = await space.addIdea(area, { title: "Ring", kind: "fact" });
   const kp = await space.addKeyPoint(idea, "Only nearby keys move");
-  const typed = (n: number) => ({ keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[n % 3]!, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: `t${n}`, reference: "r" });
+  const typed = (n: number) => ({
+    keyPoints: [kp],
+    type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
+    form: "typed" as const,
+    taughtBy: { sentence: "t" },
+    prompt: `t${n}`,
+    reference: "r",
+  });
   const choice = (n: number) => ({
-    keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, prompt: `c${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0], reason: "Why?",
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "tap" as const,
+    shape: "choose" as const,
+    taughtBy: { sentence: "t" },
+    prompt: `c${n}`,
+    options: [{ text: "right" }, { text: "wrong" }],
+    key: [0],
+    reason: "Why?",
   });
   await space.setTeaching(idea, {
     lesson: { opener: { kind: "hook", text: "Why it matters." }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [{ questions: [...(options.reasoned ? [choice(1), choice(2), choice(3)] : [typed(1), typed(2), typed(3), typed(4)]), { ...typed(9), type: "transfer" as const }], by: MODEL }],
+    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+    checklist: [],
+    questions: [
+      {
+        questions: [
+          ...(options.reasoned ? [choice(1), choice(2), choice(3)] : [typed(1), typed(2), typed(3), typed(4)]),
+          { ...typed(9), type: "transfer" as const },
+        ],
+        by: MODEL,
+      },
+    ],
   });
   port.time.now = 1_000 * DAY - 2 * DAY;
   await space.set(idea, { opened: true });
@@ -44,7 +68,15 @@ async function world(options: { reasoned?: boolean } = {}) {
   const sent: EventId[] = [];
   /** Upkeep asked for, each as whether the learner asked for it. */
   const maintained: boolean[] = [];
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", maintain: async (_s: string, _i: string, urgent?: boolean) => void maintained.push(urgent ?? false), prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined };
+  const lessons = {
+    lessonState: () => null,
+    ensure: async () => undefined,
+    answerReport: () => "replace",
+    maintain: async (_s: string, _i: string, urgent?: boolean) => void maintained.push(urgent ?? false),
+    prepare: async () => undefined,
+    focus: () => undefined,
+    subscribe: () => () => undefined,
+  };
   const grading = {
     answered: (_s: string, attempt: EventId): Promise<boolean> => {
       sent.push(attempt);
@@ -55,8 +87,17 @@ async function world(options: { reasoned?: boolean } = {}) {
     subscribe: () => () => undefined,
   };
   const study = createStudy({
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
-    grading, reads: { show: () => null, hide: () => undefined, recent: () => null }, noteStarted: () => undefined, changed: async () => undefined,
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: { propose: async () => undefined, busy: () => false },
+    grading,
+    reads: { show: () => null, hide: () => undefined, recent: () => null },
+    noteStarted: () => undefined,
+    changed: async () => undefined,
   } as never);
   const step = (): Step => study.state()!.step;
   const ask = (): Ask => (step() as { ask: Ask }).ask;
@@ -66,7 +107,12 @@ async function world(options: { reasoned?: boolean } = {}) {
     const now = held;
     held = [];
     for (const h of now) {
-      if (mark) await space.addGrade(h.attempt, { by: { kind: "model", ...MODEL }, summary: "Read.", points: { [kp]: { mark, quote: "keys" } } });
+      if (mark)
+        await space.addGrade(h.attempt, {
+          by: { kind: "model", ...MODEL },
+          summary: "Read.",
+          points: { [kp]: { mark, quote: "keys" } },
+        });
       h.settle(mark !== null);
     }
     await settle();
@@ -75,7 +121,25 @@ async function world(options: { reasoned?: boolean } = {}) {
     const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false, reason);
   };
-  return { study, step, ask, evidence, release, pick, space, spaceId, idea, kp, sent, maintained, stopHolding: () => { holding = false; }, record, port };
+  return {
+    study,
+    step,
+    ask,
+    evidence,
+    release,
+    pick,
+    space,
+    spaceId,
+    idea,
+    kp,
+    sent,
+    maintained,
+    stopHolding: () => {
+      holding = false;
+    },
+    record,
+    port,
+  };
 }
 
 describe("a practice round's misses in a row", () => {

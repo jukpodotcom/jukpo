@@ -19,14 +19,22 @@ import { eraseCheck, markerPath, markerText } from "./erase";
 /** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record/record.property.test.ts */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 600);
 /** JUKPO_PROP_SEED=1414392918 JUKPO_PROP_PATH=459 replays one failure fast-check printed: name its property with `-t`, as every property honours it. */
-const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.env["JUKPO_PROP_SEED"]), path: process.env["JUKPO_PROP_PATH"] } : {});
+const replayOf = () =>
+  process.env["JUKPO_PROP_SEED"]
+    ? { seed: Number(process.env["JUKPO_PROP_SEED"]), path: process.env["JUKPO_PROP_PATH"] }
+    : {};
 /**
  * Failures the property found, kept by seed and path: a duplicate of a late
  * event counted twice in "kept aside"; a Space's state compared with a replay
  * of events outside its replay set (the test's error, not the core's); a
  * successor merged into another Space losing the logs of its own lineage.
  */
-const REGRESSIONS = [{ seed: 1414392918, path: "459" }, { seed: 1104698695, path: "2256" }, { seed: 954023605, path: "1246" }, { seed: -604541792, path: "244" }];
+const REGRESSIONS = [
+  { seed: 1414392918, path: "459" },
+  { seed: 1104698695, path: "2256" },
+  { seed: 954023605, path: "1246" },
+  { seed: -604541792, path: "244" },
+];
 /** The same for erasing: one part of a split erased while the other part showed an idea written to its log (a move made before the split was seen put the idea's area there). */
 const ERASE_REGRESSIONS = [{ seed: -548114879, path: "47" }];
 /**
@@ -35,7 +43,10 @@ const ERASE_REGRESSIONS = [{ seed: -548114879, path: "47" }];
  * parts archived by a clock that had been two days ahead, where the test's copy failed to unarchive them and compared empty
  * with empty (the test's error: the refusal was right).
  */
-const PRESPLIT_REGRESSIONS = [{ seed: 1355414699, path: "0" }, { seed: 1509851814, path: "179" }];
+const PRESPLIT_REGRESSIONS = [
+  { seed: 1355414699, path: "0" },
+  { seed: 1509851814, path: "179" },
+];
 const model = { provider: "openai", model: "m" } as const;
 const DAY = 86_400_000;
 
@@ -47,13 +58,29 @@ interface Op {
   c: number;
 }
 // Key points, splits and merges are the interesting cases and need something to act on, so they are asked for more often.
-const kindArb = fc.oneof({ weight: 5, arbitrary: fc.nat(40) }, { weight: 3, arbitrary: fc.constantFrom(11, 12, 12, 15, 18, 19, 20, 21, 7, 8, 22, 23, 25, 27, 28, 31) });
-const opArb: fc.Arbitrary<Op> = fc.record({ dev: fc.nat(2), kind: kindArb, a: fc.nat(1000), b: fc.nat(1000), c: fc.nat(1000) });
+const kindArb = fc.oneof(
+  { weight: 5, arbitrary: fc.nat(40) },
+  { weight: 3, arbitrary: fc.constantFrom(11, 12, 12, 15, 18, 19, 20, 21, 7, 8, 22, 23, 25, 27, 28, 31) },
+);
+const opArb: fc.Arbitrary<Op> = fc.record({
+  dev: fc.nat(2),
+  kind: kindArb,
+  a: fc.nat(1000),
+  b: fc.nat(1000),
+  c: fc.nat(1000),
+});
 // Erasing is interesting where Spaces share history: splits and merges (whose `b` lets them happen), the areas they need, and answers in their parts.
-const lineageArb: fc.Arbitrary<Op> = fc.record({ dev: fc.nat(2), kind: fc.constantFrom(0, 1, 7, 7, 8, 10, 10, 11, 12, 28, 28), a: fc.nat(1000), b: fc.nat(250).map((x) => x * 4), c: fc.nat(1000) });
+const lineageArb: fc.Arbitrary<Op> = fc.record({
+  dev: fc.nat(2),
+  kind: fc.constantFrom(0, 1, 7, 7, 8, 10, 10, 11, 12, 28, 28),
+  a: fc.nat(1000),
+  b: fc.nat(250).map((x) => x * 4),
+  c: fc.nat(1000),
+});
 const eraseOpArb = fc.oneof({ weight: 2, arbitrary: opArb }, { weight: 1, arbitrary: lineageArb });
 
-const pick = <T>(list: readonly T[], n: number): T | undefined => (list.length === 0 ? undefined : list[n % list.length]);
+const pick = <T>(list: readonly T[], n: number): T | undefined =>
+  list.length === 0 ? undefined : list[n % list.length];
 
 /** Every file's text, for the check that no record file is rewritten. */
 const snapshot = (d: SimDevice) => new Map(d.record.paths().map((p) => [p, d.record.text(p)!]));
@@ -70,7 +97,8 @@ function checkCalls(d: SimDevice) {
   for (const call of d.record.calls) {
     if (call.op === "append") expect(call.path).toMatch(/\/log\/|^log\//);
     else if (call.op === "erase") throw new Error(`nothing here erases, yet ${call.space} was`);
-    else if (call.expect === "absent") expect(call.path).toMatch(/lessons\/|overview\/|notes\/|jukpo-record\.json|^\.stignore$/);
+    else if (call.expect === "absent")
+      expect(call.path).toMatch(/lessons\/|overview\/|notes\/|jukpo-record\.json|^\.stignore$/);
     else expect(call.path).toMatch(/\/notes\//);
   }
 }
@@ -124,7 +152,10 @@ async function run(sim: Simulation, op: Op, step: number) {
     if (kind === 4) {
       // the same file again, under another name: repeated events
       const from = pick(others, op.a) ?? d;
-      const path = pick(from.record.paths().filter((p) => p.includes("/log/")), op.b);
+      const path = pick(
+        from.record.paths().filter((p) => p.includes("/log/")),
+        op.b,
+      );
       if (path) {
         const copy = path.replace(/\/([^/]+)\.jsonl$/, `/$1-copy${from.index}.jsonl`);
         const text = from.record.text(path)!;
@@ -148,11 +179,18 @@ async function run(sim: Simulation, op: Op, step: number) {
     if (kind === 7 && op.b % 4 === 0) {
       const state = await space.state();
       const areas = state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id as AreaId);
-      if (areas.length >= 2) await record.splitSpace(sid, [{ title: `${text}a`, areas: areas.slice(0, 1) }, { title: `${text}b`, areas: areas.slice(1) }]);
+      if (areas.length >= 2)
+        await record.splitSpace(sid, [
+          { title: `${text}a`, areas: areas.slice(0, 1) },
+          { title: `${text}b`, areas: areas.slice(1) },
+        ]);
       return;
     }
     if (kind === 8 && op.b % 4 === 0) {
-      const other = pick(spaces.filter((s) => s !== sid), op.c);
+      const other = pick(
+        spaces.filter((s) => s !== sid),
+        op.c,
+      );
       if (other) await record.mergeSpaces([sid], other);
       return;
     }
@@ -166,38 +204,157 @@ async function run(sim: Simulation, op: Op, step: number) {
     const area = pick(areas, op.b);
     const idea = pick(ideas, op.b);
     const keyPoint = pick(keyPoints, op.c);
-    const placement = (list: { id: string }[]) => (op.c % 3 === 0 ? "first" : op.c % 3 === 1 ? "last" : { after: pick(list, op.c)?.id ?? "x" });
+    const placement = (list: { id: string }[]) =>
+      op.c % 3 === 0 ? "first" : op.c % 3 === 1 ? "last" : { after: pick(list, op.c)?.id ?? "x" };
 
     switch (kind) {
-      case 10: await space.addArea({ title: text, at: placement(state.areas) as never }); break;
-      case 11: if (area) await space.addIdea(area, { title: text, kind: "concept", at: placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never }); break;
-      case 12: if (idea) await space.addKeyPoint(idea.id, text, { at: placement(idea.keyPoints) as never }); break;
-      case 13: if (idea) await space.set(idea.id, { title: text }); break;
-      case 14: if (idea && area) await space.moveIdea(idea.id, area, placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never); break;
-      case 15: if (keyPoint && idea) await space.moveKeyPoint(keyPoint.id, idea.id, placement(idea.keyPoints) as never); break;
-      case 16: if (idea) await space.remove(idea.id); break;
-      case 17: if (area && op.a % 3 === 0) await space.remove(area); break;
-      case 18: if (idea && idea.keyPoints.length > 0) await space.splitIdea(idea.id, [{ title: `${text}a`, keyPoints: idea.keyPoints.slice(0, 1).map((k) => k.id) }, { title: `${text}b`, keyPoints: idea.keyPoints.slice(1).map((k) => k.id) }]); break;
-      case 19: if (ideas.length >= 2) { const into = pick(ideas, op.c)!; const from = ideas.find((i) => i.id !== into.id)!; await space.mergeIdeas([from.id], into.id); } break;
-      case 20: { const a1 = area && state.areas.find((a) => a.id === area); if (a1 && a1.ideas.length > 0) await space.splitArea(a1.id as AreaId, [{ title: `${text}a`, ideas: a1.ideas.slice(0, 1).map((i) => i.id) }, { title: `${text}b`, ideas: a1.ideas.slice(1).map((i) => i.id) }]); break; }
-      case 21: if (areas.length >= 2) await space.mergeAreas([areas[op.b % areas.length]!], areas[op.c % areas.length]!); break;
-      case 22: if (keyPoint) await space.addMustHave(keyPoint.id, text); break;
-      case 23: if (keyPoint) await space.addWrong(keyPoint.id, { text, why: "because" }); break;
-      case 24: if (idea) { const item = await space.addChecklistItem(idea.id, text); if (op.a % 2) await space.set(item, { ticked: true }); } break;
-      case 25: if (idea && ideas.length > 1) await space.setBuildsOn(idea.id, pick(ideas, op.c)!.id, op.a % 4 !== 0); break;
-      case 26: await space.set(space.id, { title: text }); break;
-      case 27: if (keyPoint) await space.remove(keyPoint.id); break;
-      case 28: if (keyPoint && idea) await space.recordAttempt({ idea: idea.id, keyPoints: [keyPoint.id], question: tid("q", op.a), prompt: text, form: "typed", answer: { text }, counts: op.b % 2 ? "cold" : "practice", via: "sitting", grades: [] }); break;
-      case 29: if (idea) await space.setLesson(idea.id, { opener: { kind: "hook", text }, cards: keyPoint ? [{ text, keyPoints: [keyPoint.id] }] : [], by: model }); break;
-      case 30: if (keyPoint) await space.addQuestion({ form: "typed", type: "recall", prompt: text, reference: "r", keyPoints: [keyPoint.id], taughtBy: { sentence: "s" } }, model); break;
-      case 31: if (keyPoint) { const attempt = pick(keyPoint.evidence, op.a); if (attempt) await space.report({ what: "error", idea: attempt.idea, attempt: attempt.id }); } break;
-      case 32: if (idea) await space.set(idea.id, { opened: true, mastered: op.a % 2 === 0, take: text }); break;
-      case 33: if (area) await space.set(area, { title: text }); break;
-      case 34: if (keyPoint) await space.set(keyPoint.id, { text: text }); break;
-      case 35: if (idea) { const note = await space.readNote({ idea: idea.id }); await space.writeNote({ idea: idea.id }, `${note.text}${text}\n`, note); } break;
-      case 36: if (keyPoint) { const must = keyPoint.mustHaves[0]; if (must) await space.set(must.id, { text: text }); const wrong = keyPoint.wrongs[0]; if (wrong) await space.remove(wrong.id); } break;
-      case 37: if (idea) await space.set(idea.id, { size: op.a % 2 ? "tooBig" : "tooSmall" }); break;
-      default: if (area) await space.moveArea(area, placement(state.areas) as never);
+      case 10:
+        await space.addArea({ title: text, at: placement(state.areas) as never });
+        break;
+      case 11:
+        if (area)
+          await space.addIdea(area, {
+            title: text,
+            kind: "concept",
+            at: placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never,
+          });
+        break;
+      case 12:
+        if (idea) await space.addKeyPoint(idea.id, text, { at: placement(idea.keyPoints) as never });
+        break;
+      case 13:
+        if (idea) await space.set(idea.id, { title: text });
+        break;
+      case 14:
+        if (idea && area)
+          await space.moveIdea(idea.id, area, placement(state.areas.find((a) => a.id === area)?.ideas ?? []) as never);
+        break;
+      case 15:
+        if (keyPoint && idea) await space.moveKeyPoint(keyPoint.id, idea.id, placement(idea.keyPoints) as never);
+        break;
+      case 16:
+        if (idea) await space.remove(idea.id);
+        break;
+      case 17:
+        if (area && op.a % 3 === 0) await space.remove(area);
+        break;
+      case 18:
+        if (idea && idea.keyPoints.length > 0)
+          await space.splitIdea(idea.id, [
+            { title: `${text}a`, keyPoints: idea.keyPoints.slice(0, 1).map((k) => k.id) },
+            { title: `${text}b`, keyPoints: idea.keyPoints.slice(1).map((k) => k.id) },
+          ]);
+        break;
+      case 19:
+        if (ideas.length >= 2) {
+          const into = pick(ideas, op.c)!;
+          const from = ideas.find((i) => i.id !== into.id)!;
+          await space.mergeIdeas([from.id], into.id);
+        }
+        break;
+      case 20: {
+        const a1 = area && state.areas.find((a) => a.id === area);
+        if (a1 && a1.ideas.length > 0)
+          await space.splitArea(a1.id as AreaId, [
+            { title: `${text}a`, ideas: a1.ideas.slice(0, 1).map((i) => i.id) },
+            { title: `${text}b`, ideas: a1.ideas.slice(1).map((i) => i.id) },
+          ]);
+        break;
+      }
+      case 21:
+        if (areas.length >= 2) await space.mergeAreas([areas[op.b % areas.length]!], areas[op.c % areas.length]!);
+        break;
+      case 22:
+        if (keyPoint) await space.addMustHave(keyPoint.id, text);
+        break;
+      case 23:
+        if (keyPoint) await space.addWrong(keyPoint.id, { text, why: "because" });
+        break;
+      case 24:
+        if (idea) {
+          const item = await space.addChecklistItem(idea.id, text);
+          if (op.a % 2) await space.set(item, { ticked: true });
+        }
+        break;
+      case 25:
+        if (idea && ideas.length > 1) await space.setBuildsOn(idea.id, pick(ideas, op.c)!.id, op.a % 4 !== 0);
+        break;
+      case 26:
+        await space.set(space.id, { title: text });
+        break;
+      case 27:
+        if (keyPoint) await space.remove(keyPoint.id);
+        break;
+      case 28:
+        if (keyPoint && idea)
+          await space.recordAttempt({
+            idea: idea.id,
+            keyPoints: [keyPoint.id],
+            question: tid("q", op.a),
+            prompt: text,
+            form: "typed",
+            answer: { text },
+            counts: op.b % 2 ? "cold" : "practice",
+            via: "sitting",
+            grades: [],
+          });
+        break;
+      case 29:
+        if (idea)
+          await space.setLesson(idea.id, {
+            opener: { kind: "hook", text },
+            cards: keyPoint ? [{ text, keyPoints: [keyPoint.id] }] : [],
+            by: model,
+          });
+        break;
+      case 30:
+        if (keyPoint)
+          await space.addQuestion(
+            {
+              form: "typed",
+              type: "recall",
+              prompt: text,
+              reference: "r",
+              keyPoints: [keyPoint.id],
+              taughtBy: { sentence: "s" },
+            },
+            model,
+          );
+        break;
+      case 31:
+        if (keyPoint) {
+          const attempt = pick(keyPoint.evidence, op.a);
+          if (attempt) await space.report({ what: "error", idea: attempt.idea, attempt: attempt.id });
+        }
+        break;
+      case 32:
+        if (idea) await space.set(idea.id, { opened: true, mastered: op.a % 2 === 0, take: text });
+        break;
+      case 33:
+        if (area) await space.set(area, { title: text });
+        break;
+      case 34:
+        if (keyPoint) await space.set(keyPoint.id, { text: text });
+        break;
+      case 35:
+        if (idea) {
+          const note = await space.readNote({ idea: idea.id });
+          await space.writeNote({ idea: idea.id }, `${note.text}${text}\n`, note);
+        }
+        break;
+      case 36:
+        if (keyPoint) {
+          const must = keyPoint.mustHaves[0];
+          if (must) await space.set(must.id, { text: text });
+          const wrong = keyPoint.wrongs[0];
+          if (wrong) await space.remove(wrong.id);
+        }
+        break;
+      case 37:
+        if (idea) await space.set(idea.id, { size: op.a % 2 ? "tooBig" : "tooSmall" });
+        break;
+      default:
+        if (area) await space.moveArea(area, placement(state.areas) as never);
     }
   } catch (e) {
     if (!(e instanceof RecordError && e.code === "read-only")) throw e;
@@ -218,7 +375,10 @@ const same = (a: unknown, b: unknown): boolean => {
  * An archived Space from a newer Jukpo cannot be unarchived: it is left out of `states` and named in `unread`, never compared
  * empty against empty. Any other unarchive must succeed and take: `now` must be past every clock in the files (`pastEveryClock`).
  */
-async function held(files: ReadonlyMap<string, string>, now: number): Promise<{ states: Map<SpaceId, SpaceState>; unread: SpaceId[] }> {
+async function held(
+  files: ReadonlyMap<string, string>,
+  now: number,
+): Promise<{ states: Map<SpaceId, SpaceState>; unread: SpaceId[] }> {
   const record = await openRecord(fakePort(Object.fromEntries(files), { now }));
   const unread: SpaceId[] = [];
   for (const e of await record.spaces()) {
@@ -226,7 +386,8 @@ async function held(files: ReadonlyMap<string, string>, now: number): Promise<{ 
     if (e.readOnly) unread.push(e.id);
     else await record.unarchiveSpace(e.id);
   }
-  for (const e of await record.spaces()) if (!unread.includes(e.id)) expect(e.status, `${e.id} unarchived`).not.toBe("archived");
+  for (const e of await record.spaces())
+    if (!unread.includes(e.id)) expect(e.status, `${e.id} unarchived`).not.toBe("archived");
   const states = new Map<SpaceId, SpaceState>();
   for (const e of await record.spaces()) if (!unread.includes(e.id)) states.set(e.id, await record.space(e.id).state());
   return { states, unread };
@@ -252,7 +413,11 @@ function pastEveryClock(files: ReadonlyMap<string, string>, now: number): number
  * A copy of `files` with `target` erased without asking whether a Space that stays reads it, and with it every retired Space
  * whose own logs say every Space it went into is gone: what erasing would take, so a refusal can be judged by its effect.
  */
-function erasedRegardless(files: ReadonlyMap<string, string>, target: SpaceId, list: readonly { id: SpaceId; status: string }[]): Map<string, string> {
+function erasedRegardless(
+  files: ReadonlyMap<string, string>,
+  target: SpaceId,
+  list: readonly { id: SpaceId; status: string }[],
+): Map<string, string> {
   const out = new Map(files);
   const erase = (id: SpaceId) => {
     for (const p of [...out.keys()]) if (p.startsWith(`spaces/${id}/`)) out.delete(p);
@@ -260,11 +425,14 @@ function erasedRegardless(files: ReadonlyMap<string, string>, target: SpaceId, l
   };
   erase(target);
   const retired = list.filter((e) => e.status === "retired").map((e) => e.id);
-  for (let more = true; more; ) {
+  for (let more = true; more;) {
     more = false;
     for (const id of retired) {
       if (out.has(markerPath(id))) continue;
-      const check = eraseCheck(id, [...out].filter(([p]) => p.startsWith(`spaces/${id}/log/`)).map(([, text]) => text));
+      const check = eraseCheck(
+        id,
+        [...out].filter(([p]) => p.startsWith(`spaces/${id}/log/`)).map(([, text]) => text),
+      );
       if (check.gone && !check.newer && check.successors.every((s) => out.get(markerPath(s)) === markerText(s))) {
         erase(id);
         more = true;
@@ -277,7 +445,11 @@ function erasedRegardless(files: ReadonlyMap<string, string>, target: SpaceId, l
 /** The Spaces' states and list, as one value to compare between devices (what each device says about its own clock, and "first time", is its own). */
 async function world(d: SimDevice) {
   const record = await d.open();
-  const list = (await record.spaces()).map((e) => ({ ...e, clockAhead: undefined, keptAside: e.keptAside ? { ...e.keptAside, firstTime: undefined } : null }));
+  const list = (await record.spaces()).map((e) => ({
+    ...e,
+    clockAhead: undefined,
+    keptAside: e.keptAside ? { ...e.keptAside, firstTime: undefined } : null,
+  }));
   const states = new Map<SpaceId, SpaceState>();
   for (const e of list) states.set(e.id, await record.space(e.id).state());
   return { list, states };
@@ -294,7 +466,9 @@ function replaySetOf(sim: Simulation, space: SpaceId): Parsed[] {
     for (const src of fold.lineageOf(space)) included.add(src);
     // A successor has no log of its own until its first write: it is known from its source's split event.
     for (const [owner, events] of bySpace) {
-      for (const p of events) if (p.kind === "event" && p.event.kind === "space.split" && p.event.into.some((i) => included.has(i.space))) included.add(owner);
+      for (const p of events)
+        if (p.kind === "event" && p.event.kind === "space.split" && p.event.into.some((i) => included.has(i.space)))
+          included.add(owner);
     }
     if (included.size === before) break;
   }
@@ -315,7 +489,11 @@ const shuffled = <T>(list: T[], seed: number): T[] => {
 
 describe("properties of the record under random edits and delivery", () => {
   const identical = () =>
-      fc.asyncProperty(fc.array(opArb, { minLength: 8, maxLength: 60 }), fc.integer({ min: 2, max: 3 }), fc.nat(1000), async (ops, devices, seed) => {
+    fc.asyncProperty(
+      fc.array(opArb, { minLength: 8, maxLength: 60 }),
+      fc.integer({ min: 2, max: 3 }),
+      fc.nat(1000),
+      async (ops, devices, seed) => {
         const sim = new Simulation(devices, seed);
         const first = await sim.devices[0]!.open();
         const sid = await first.createSpace({ title: "S" });
@@ -337,7 +515,11 @@ describe("properties of the record under random edits and delivery", () => {
         // 1. every device shows the identical world
         const worlds = await Promise.all(sim.devices.map(world));
         for (const w of worlds) expect(w.list).toEqual(worlds[0]!.list);
-        for (const w of worlds) for (const [id, state] of w.states) { expect(state).toEqual(worlds[0]!.states.get(id)); invariants(state); }
+        for (const w of worlds)
+          for (const [id, state] of w.states) {
+            expect(state).toEqual(worlds[0]!.states.get(id));
+            invariants(state);
+          }
 
         // 2. the pure replay of the events, in any order and with repeats, is the same, and is what the devices show
         for (const [id, state] of worlds[0]!.states) {
@@ -358,7 +540,8 @@ describe("properties of the record under random edits and delivery", () => {
               const p = parseLine(line);
               if (p.kind !== "event") continue;
               const last = byDevice.get(`${path}`);
-              if (last) expect(p.event.h[0] > last[0] || (p.event.h[0] === last[0] && p.event.h[1] > last[1])).toBe(true);
+              if (last)
+                expect(p.event.h[0] > last[0] || (p.event.h[0] === last[0] && p.event.h[1] > last[1])).toBe(true);
               byDevice.set(`${path}`, p.event.h);
               expect(p.event.dev).toBe(dev);
             }
@@ -381,10 +564,22 @@ describe("properties of the record under random edits and delivery", () => {
           }
           const after = await space.state();
           const shown = state.areas.flatMap((a) => a.ideas.map((i) => i.id)) as IdeaId[];
-          expect(after.areas.flatMap((a) => a.ideas).filter((i) => shown.includes(i.id)).every((i) => i.title === "edited")).toBe(true);
-          expect(after.areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints).map((k: { id: KeyPointId; text: string }) => k.text).every((t) => t === "edited")).toBe(true);
+          expect(
+            after.areas
+              .flatMap((a) => a.ideas)
+              .filter((i) => shown.includes(i.id))
+              .every((i) => i.title === "edited"),
+          ).toBe(true);
+          expect(
+            after.areas
+              .flatMap((a) => a.ideas)
+              .flatMap((i) => i.keyPoints)
+              .map((k: { id: KeyPointId; text: string }) => k.text)
+              .every((t) => t === "edited"),
+          ).toBe(true);
         }
-      });
+      },
+    );
 
   it("every device shows the identical state after full delivery; replay is order- and duplicate-independent; no record file is rewritten", async () => {
     await fc.assert(identical(), { numRuns: RUNS, endOnFailure: true, ...replayOf() });
@@ -407,7 +602,8 @@ describe("properties of the record under random edits and delivery", () => {
           await run(sim, op, step);
           // deliver a random prefix of everything to a random device, then look
           const d = sim.devices[op.a % 2]!;
-          for (const p of sim.devices[(op.a + 1) % 2]!.record.paths()) d.receive(sim.devices[(op.a + 1) % 2]!, p, [0.2, 0.5, 0.9][op.c % 3]);
+          for (const p of sim.devices[(op.a + 1) % 2]!.record.paths())
+            d.receive(sim.devices[(op.a + 1) % 2]!, p, [0.2, 0.5, 0.9][op.c % 3]);
           for (const state of (await world(d)).states.values()) invariants(state);
         }
       }),
@@ -429,8 +625,18 @@ describe("properties of the record under random edits and delivery", () => {
    * one part); device 0 then writes into one of the parts. A part's log may now hold what the other part shows: erasing one part
    * must not take it, whatever is archived. Random ops alone almost never build this, so it is made on purpose and varied.
    */
-  const presplitArb = fc.record({ edit: fc.nat(2), into: fc.nat(1), write: fc.nat(2), moveFirst: fc.boolean(), erase: fc.nat(1) });
-  async function presplit(sim: Simulation, sid: SpaceId, plan: { edit: number; into: number; write: number; moveFirst: boolean; erase: number }) {
+  const presplitArb = fc.record({
+    edit: fc.nat(2),
+    into: fc.nat(1),
+    write: fc.nat(2),
+    moveFirst: fc.boolean(),
+    erase: fc.nat(1),
+  });
+  async function presplit(
+    sim: Simulation,
+    sid: SpaceId,
+    plan: { edit: number; into: number; write: number; moveFirst: boolean; erase: number },
+  ) {
     const [a, b] = sim.devices as [SimDevice, SimDevice];
     const ra = await a.open();
     const old = ra.space(sid);
@@ -442,7 +648,10 @@ describe("properties of the record under random edits and delivery", () => {
     const rb = await b.open();
     await rb.space(sid).state();
     sim.advance(1000);
-    const [p, q] = (await ra.splitSpace(sid, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    const [p, q] = (await ra.splitSpace(sid, [
+      { title: "P", areas: [one] },
+      { title: "Q", areas: [two] },
+    ])) as [SpaceId, SpaceId];
     // b has not seen the split: it edits the old Space.
     sim.advance(1000);
     const old1 = rb.space(sid);
@@ -464,76 +673,89 @@ describe("properties of the record under random edits and delivery", () => {
 
   // The regressions replay the generator and choice they were found with; new runs lean toward shared history and the move before a split.
   const erasing = (opsArb = eraseOpArb, choose = relatedFirst, withPresplit = true) =>
-    fc.asyncProperty(fc.array(opsArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), withPresplit ? fc.option(presplitArb) : fc.constant(null), async (ops, seed, which, plan) => {
-      const sim = new Simulation(2, seed);
-      const first = await sim.devices[0]!.open();
-      const sid = await first.createSpace({ title: "S" });
-      await first.space(sid).addArea({ title: "A" });
-      sim.syncAll();
-      const parts = plan ? await presplit(sim, sid, plan) : null;
-      for (const [step, op] of ops.entries()) {
-        sim.advance(1000);
-        await run(sim, op, step);
-      }
-      sim.syncAll();
-      const d = sim.devices[which % 2]!;
-      const record = await d.restart();
-      const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
-      // With the split made on purpose, both parts are archived and one is erased: the other must come back whole.
-      if (parts) for (const id of parts) await record.archiveSpace(id).catch(() => undefined);
-      const target = parts ? candidates.find((e) => e.id === parts[plan!.erase]) : choose(candidates, which);
-      if (!target) return;
-      if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
-      const before = await world(d);
-      const files = snapshot(d);
-      // One time for every copy below, so time-bound state (what is due) cannot differ between them.
-      const now = pastEveryClock(files, d.port.time.now);
-      let erased: SpaceId[] = [];
-      let refusal: RecordError | null = null;
-      try {
-        erased = await record.eraseSpace(target.id);
-      } catch (e) {
-        if (!(e instanceof RecordError)) throw e;
-        refusal = e;
-      }
-      const after = await world(d);
-      // Nothing outside the erased folders and their markers changed.
-      const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
-      for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
-      for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
-      // Every Space not erased reads the same as before, and holds the same: an archived one, unarchived, is as it was.
-      for (const [id, state] of before.states) if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
-      for (const id of erased) expect(after.states.has(id)).toBe(false);
-      // What follows reads Spaces through replay, as the erase check does: it checks erase against replay's meaning of a Space,
-      // not that meaning itself (a lineage-wide last activity would pass here). That meaning, for a split's parts, is pinned by the
-      // unit tests in erase.test.ts. Every device is fully synced here, so no Space of a lineage is waiting for its create.
-      const was = await held(files, now);
-      if (refusal === null) {
-        const is = await held(snapshot(d), now);
-        expect(is.unread).toEqual(was.unread.filter((id) => !erased.includes(id)));
-        for (const [id, state] of is.states) expect(state, id).toEqual(was.states.get(id));
-        return;
-      }
-      // A refusal is right only for a Space that cannot be erased now, or when erasing would change a Space that stays.
-      expect(refusal.code).toBe("read-only");
-      const entry = before.list.find((e) => e.id === target.id)!;
-      if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
-      const would = await held(erasedRegardless(files, target.id, before.list), now);
-      const changed = [...would.states].some(([id, state]) => !same(state, was.states.get(id)));
-      // A Space that could not be read whole cannot clear a refusal: only one with nothing unread must have changed.
-      if (would.unread.length === 0) expect(changed, `${target.id} was refused (${refusal.message}), yet erasing it changes no Space that stays`).toBe(true);
-    });
+    fc.asyncProperty(
+      fc.array(opsArb, { minLength: 8, maxLength: 50 }),
+      fc.nat(1000),
+      fc.nat(1000),
+      withPresplit ? fc.option(presplitArb) : fc.constant(null),
+      async (ops, seed, which, plan) => {
+        const sim = new Simulation(2, seed);
+        const first = await sim.devices[0]!.open();
+        const sid = await first.createSpace({ title: "S" });
+        await first.space(sid).addArea({ title: "A" });
+        sim.syncAll();
+        const parts = plan ? await presplit(sim, sid, plan) : null;
+        for (const [step, op] of ops.entries()) {
+          sim.advance(1000);
+          await run(sim, op, step);
+        }
+        sim.syncAll();
+        const d = sim.devices[which % 2]!;
+        const record = await d.restart();
+        const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
+        // With the split made on purpose, both parts are archived and one is erased: the other must come back whole.
+        if (parts) for (const id of parts) await record.archiveSpace(id).catch(() => undefined);
+        const target = parts ? candidates.find((e) => e.id === parts[plan!.erase]) : choose(candidates, which);
+        if (!target) return;
+        if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
+        const before = await world(d);
+        const files = snapshot(d);
+        // One time for every copy below, so time-bound state (what is due) cannot differ between them.
+        const now = pastEveryClock(files, d.port.time.now);
+        let erased: SpaceId[] = [];
+        let refusal: RecordError | null = null;
+        try {
+          erased = await record.eraseSpace(target.id);
+        } catch (e) {
+          if (!(e instanceof RecordError)) throw e;
+          refusal = e;
+        }
+        const after = await world(d);
+        // Nothing outside the erased folders and their markers changed.
+        const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
+        for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
+        for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
+        // Every Space not erased reads the same as before, and holds the same: an archived one, unarchived, is as it was.
+        for (const [id, state] of before.states)
+          if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
+        for (const id of erased) expect(after.states.has(id)).toBe(false);
+        // What follows reads Spaces through replay, as the erase check does: it checks erase against replay's meaning of a Space,
+        // not that meaning itself (a lineage-wide last activity would pass here). That meaning, for a split's parts, is pinned by the
+        // unit tests in erase.test.ts. Every device is fully synced here, so no Space of a lineage is waiting for its create.
+        const was = await held(files, now);
+        if (refusal === null) {
+          const is = await held(snapshot(d), now);
+          expect(is.unread).toEqual(was.unread.filter((id) => !erased.includes(id)));
+          for (const [id, state] of is.states) expect(state, id).toEqual(was.states.get(id));
+          return;
+        }
+        // A refusal is right only for a Space that cannot be erased now, or when erasing would change a Space that stays.
+        expect(refusal.code).toBe("read-only");
+        const entry = before.list.find((e) => e.id === target.id)!;
+        if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
+        const would = await held(erasedRegardless(files, target.id, before.list), now);
+        const changed = [...would.states].some(([id, state]) => !same(state, was.states.get(id)));
+        // A Space that could not be read whole cannot clear a refusal: only one with nothing unread must have changed.
+        if (would.unread.length === 0)
+          expect(
+            changed,
+            `${target.id} was refused (${refusal.message}), yet erasing it changes no Space that stays`,
+          ).toBe(true);
+      },
+    );
 
   it("erasing after random edits on several devices changes nothing but the erased Spaces' folders and markers, and no other Space's state", async () => {
     await fc.assert(erasing(), { numRuns: Math.ceil(RUNS / 3), endOnFailure: true, ...replayOf() });
   }, 120_000);
 
-  it.each(PRESPLIT_REGRESSIONS)("the erasing failure after a move before a split was seen stays fixed: %o", async (replay) => {
-    await fc.assert(erasing(), { endOnFailure: true, ...replay });
-  });
+  it.each(PRESPLIT_REGRESSIONS)(
+    "the erasing failure after a move before a split was seen stays fixed: %o",
+    async (replay) => {
+      await fc.assert(erasing(), { endOnFailure: true, ...replay });
+    },
+  );
 
   it.each(ERASE_REGRESSIONS)("the erasing failures it found stay fixed: %o", async (replay) => {
     await fc.assert(erasing(opArb, anyOne, false), { endOnFailure: true, ...replay });
   });
 });
-

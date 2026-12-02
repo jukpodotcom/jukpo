@@ -61,10 +61,21 @@ const questionKey = (id: QuestionId): string => `q:${id}`;
 
 const walkOf = (step: Step): WalkKind | null => {
   switch (step.kind) {
-    case "opener": case "card": case "explain": case "recall": case "end": case "writing": return "lesson";
-    case "practice": case "offer": return "practice";
-    case "know": return "know";
-    case "head": case "reading": return null;
+    case "opener":
+    case "card":
+    case "explain":
+    case "recall":
+    case "end":
+    case "writing":
+      return "lesson";
+    case "practice":
+    case "offer":
+      return "practice";
+    case "know":
+      return "know";
+    case "head":
+    case "reading":
+      return null;
   }
 };
 
@@ -87,7 +98,11 @@ export function note(trail: Trail, step: Step): Trail {
 /** A card's name: its heading, else its first words. */
 export function headingOf(text: string): string {
   const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/m.exec(text)?.[1];
-  const flat = (heading ?? text).replace(/[*_`>#[\]]+/g, " ").replace(/\$[^$]*\$/g, "…").replace(/\s+/g, " ").trim();
+  const flat = (heading ?? text)
+    .replace(/[*_`>#[\]]+/g, " ")
+    .replace(/\$[^$]*\$/g, "…")
+    .replace(/\s+/g, " ")
+    .trim();
   if (heading) return flat;
   const end = flat.search(/[.!?:](\s|$)/);
   const first = end >= 0 ? flat.slice(0, end) : flat;
@@ -105,14 +120,25 @@ function askedOf(ask: Ask, walk: WalkKind): AskedWord {
 /** Where the step on screen is in its walk, as a dot's key; null where no dot is (the lesson offered after misses in a row, a run's end). */
 function hereOf(step: Step): string | null {
   switch (step.kind) {
-    case "opener": return WARM;
-    case "card": return cardKey(step.index);
-    case "writing": return step.waiting.for === "opener" ? WARM : step.waiting.for === "card" ? cardKey(step.waiting.index) : WRAP;
-    case "explain": case "recall": case "end": return WRAP;
-    case "practice": return step.ask ? questionKey(step.ask.question.id) : null;
-    case "offer": return null;
-    case "know": return step.result === null && step.ask ? questionKey(step.ask.question.id) : null;
-    case "head": case "reading": return null;
+    case "opener":
+      return WARM;
+    case "card":
+      return cardKey(step.index);
+    case "writing":
+      return step.waiting.for === "opener" ? WARM : step.waiting.for === "card" ? cardKey(step.waiting.index) : WRAP;
+    case "explain":
+    case "recall":
+    case "end":
+      return WRAP;
+    case "practice":
+      return step.ask ? questionKey(step.ask.question.id) : null;
+    case "offer":
+      return null;
+    case "know":
+      return step.result === null && step.ask ? questionKey(step.ask.question.id) : null;
+    case "head":
+    case "reading":
+      return null;
   }
 }
 
@@ -127,23 +153,57 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
   };
   const groups: PlanGroup[] = [];
   if (walk === "lesson") {
-    const cardHere = step.kind === "card" ? step.index : step.kind === "writing" && step.waiting.for === "card" ? step.waiting.index : -1;
+    const cardHere =
+      step.kind === "card"
+        ? step.index
+        : step.kind === "writing" && step.waiting.for === "card"
+          ? step.waiting.index
+          : -1;
     const past = here === WRAP;
     // A hook or worked example tops the first card: only an opener that asks for something is a step of its own.
-    if (!lesson?.opener || openerAsks(lesson.opener.kind) || here === WARM) groups.push({ kind: "warmUp", more: false, dots: [dot(WARM, 1, { kind: "opener", opener: lesson?.opener?.kind ?? null }, here === WARM ? "here" : "done", lesson?.opener != null)] });
+    if (!lesson?.opener || openerAsks(lesson.opener.kind) || here === WARM)
+      groups.push({
+        kind: "warmUp",
+        more: false,
+        dots: [
+          dot(
+            WARM,
+            1,
+            { kind: "opener", opener: lesson?.opener?.kind ?? null },
+            here === WARM ? "here" : "done",
+            lesson?.opener != null,
+          ),
+        ],
+      });
     const count = Math.max(lesson?.cards.length ?? 0, trail.reached + 1, cardHere + 1);
     const cards = Array.from({ length: count }, (_, i) => {
       const card = lesson?.cards[i];
       const state = i === cardHere ? "here" : past || i <= trail.reached ? "done" : "ahead";
-      return dot(cardKey(i), i + 1, { kind: "card", heading: card ? headingOf(card.text) : "" }, state, card !== undefined);
+      return dot(
+        cardKey(i),
+        i + 1,
+        { kind: "card", heading: card ? headingOf(card.text) : "" },
+        state,
+        card !== undefined,
+      );
     });
     groups.push({ kind: "lesson", more: !(lesson?.done ?? false), dots: cards });
-    groups.push({ kind: "wrapUp", more: false, dots: [dot(WRAP, 1, { kind: "explain" }, past ? "here" : "ahead", false)] });
+    groups.push({
+      kind: "wrapUp",
+      more: false,
+      dots: [dot(WRAP, 1, { kind: "explain" }, past ? "here" : "ahead", false)],
+    });
   } else if (walk === "practice") {
     // A round has no end: its questions, then "…" for as long as the learner goes on.
     const dots = trail.asked.map((a, i) => {
       const key = questionKey(a.question.id);
-      return dot(key, i + 1, { kind: "question", asked: askedOf(a, walk) }, key === here ? "here" : "done", a.stage === "answered");
+      return dot(
+        key,
+        i + 1,
+        { kind: "question", asked: askedOf(a, walk) },
+        key === here ? "here" : "done",
+        a.stage === "answered",
+      );
     });
     if (dots.length === 0) return null;
     groups.push({ kind: "questions", more: true, dots });
@@ -160,24 +220,47 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
   return { walk, groups, looking: looking !== null };
 }
 
-const place = (group: Place["group"], extra: Partial<Place> = {}): Place => ({ group, n: 0, of: 0, about: false, answered: false, ...extra });
+const place = (group: Place["group"], extra: Partial<Place> = {}): Place => ({
+  group,
+  n: 0,
+  of: 0,
+  about: false,
+  answered: false,
+  ...extra,
+});
 
 /** Where the step on screen is; null at the head, where no walk is. */
 export function placeOf(step: Step): Place | null {
   switch (step.kind) {
-    case "head": return null;
-    case "opener": return place("warmUp");
+    case "head":
+      return null;
+    case "opener":
+      return place("warmUp");
     case "writing":
-      return step.waiting.for === "opener" ? place("warmUp") : step.waiting.for === "card" ? place("lesson", { n: step.waiting.index + 1 }) : place("wrapUp");
-    case "card": return place("lesson", { n: step.index + 1, of: step.of, about: step.about });
-    case "explain": return place("wrapUp", { answered: step.ask.stage !== "asking" });
-    case "recall": return place("wrapUp");
-    case "end": return place("end");
+      return step.waiting.for === "opener"
+        ? place("warmUp")
+        : step.waiting.for === "card"
+          ? place("lesson", { n: step.waiting.index + 1 })
+          : place("wrapUp");
+    case "card":
+      return place("lesson", { n: step.index + 1, of: step.of, about: step.about });
+    case "explain":
+      return place("wrapUp", { answered: step.ask.stage !== "asking" });
+    case "recall":
+      return place("wrapUp");
+    case "end":
+      return place("end");
     // A tap's feedback is "Question" still; only a typed answer is "How you did".
-    case "practice": return place("questions", { answered: step.ask !== null && step.ask.stage !== "asking" && step.ask.question.form === "typed" });
-    case "offer": return place("questions");
-    case "know": return place("know", { n: step.index + 1, of: step.of });
-    case "reading": return place("reading");
+    case "practice":
+      return place("questions", {
+        answered: step.ask !== null && step.ask.stage !== "asking" && step.ask.question.form === "typed",
+      });
+    case "offer":
+      return place("questions");
+    case "know":
+      return place("know", { n: step.index + 1, of: step.of });
+    case "reading":
+      return place("reading");
   }
 }
 
@@ -188,12 +271,23 @@ export function lookAt(trail: Trail, key: string, lesson: LessonShape | null): L
     const index = Number(key.slice(5));
     const card = lesson?.cards[index];
     if (!lesson || !card) return null;
-    return { kind: "card", key, index, of: lesson.cards.length, about: !lesson.done, text: card.text, id: card.id, lesson: card.lesson };
+    return {
+      kind: "card",
+      key,
+      index,
+      of: lesson.cards.length,
+      about: !lesson.done,
+      text: card.text,
+      id: card.id,
+      lesson: card.lesson,
+    };
   }
   const n = trail.asked.findIndex((a) => questionKey(a.question.id) === key);
   const answered = trail.asked[n];
   // "That's everything due today" was said of that moment, not of now.
-  return answered?.stage === "answered" ? { kind: "question", key, n: n + 1, answered: { ...answered, thatsToday: false }, again: null } : null;
+  return answered?.stage === "answered"
+    ? { kind: "question", key, n: n + 1, answered: { ...answered, thatsToday: false }, again: null }
+    : null;
 }
 
 /** The step Alt+↑ (-1) or Alt+↓ (1) shows from the one on screen: the next that can be shown that way, or the one here; null at the end. */

@@ -17,7 +17,10 @@ export function commandToOpen(platform: string, url: string): { program: string;
 
 export type OpenUrl = (url: string) => void;
 
-export function createOpener(platform: string = process.platform, start: (program: string, args: string[]) => void = detached): OpenUrl {
+export function createOpener(
+  platform: string = process.platform,
+  start: (program: string, args: string[]) => void = detached,
+): OpenUrl {
   return (url) => {
     const command = commandToOpen(platform, url);
     if (command) start(command.program, command.args);

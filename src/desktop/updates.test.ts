@@ -27,7 +27,13 @@ function fakeUpdater(onCheck: (emit: (event: string, info?: { version: string })
   return updater;
 }
 
-const host = (over: Partial<UpdatesHost> = {}): UpdatesHost => ({ packaged: true, enabled: true, platform: "win32", appImage: false, ...over });
+const host = (over: Partial<UpdatesHost> = {}): UpdatesHost => ({
+  packaged: true,
+  enabled: true,
+  platform: "win32",
+  appImage: false,
+  ...over,
+});
 
 describe("whether a build may update", () => {
   it("is off unpackaged, not enabled, and as a Linux install that is not the AppImage; on otherwise", () => {
@@ -66,7 +72,10 @@ describe("the updates port", () => {
   });
 
   it("says current when nothing is newer, and a download under way is shown, not restarted", async () => {
-    const current = createUpdates(fakeUpdater((emit) => emit("update-not-available")), async () => undefined);
+    const current = createUpdates(
+      fakeUpdater((emit) => emit("update-not-available")),
+      async () => undefined,
+    );
     expect(await current.check()).toEqual({ state: "current" });
 
     const u = fakeUpdater((emit) => emit("update-available", { version: "2.0.0" }));

@@ -164,7 +164,8 @@ const atLeastOne = (v: unknown): v is number => whole(v) && v >= 1;
 const factor = (v: unknown): v is number => finite(v) && v >= 1;
 const share = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 /** A (least, most) pair of whole numbers, each at least one. */
-const range = (v: unknown): v is readonly [number, number] => Array.isArray(v) && v.length === 2 && v.every(atLeastOne) && (v[0] as number) <= (v[1] as number);
+const range = (v: unknown): v is readonly [number, number] =>
+  Array.isArray(v) && v.length === 2 && v.every(atLeastOne) && (v[0] as number) <= (v[1] as number);
 
 /** `value` if it passes `ok`, else `fallback`. */
 function pick<T>(value: unknown, ok: (v: unknown) => v is T, fallback: T): T {
@@ -181,9 +182,16 @@ export function parseRules(text: string | null): Rules {
   }
   if (!isObject(raw)) return DEFAULT_RULES;
   const d = DEFAULT_RULES;
-  const nested = (key: string): Record<string, unknown> => (isObject(raw[key]) ? (raw[key] as Record<string, unknown>) : {});
+  const nested = (key: string): Record<string, unknown> =>
+    isObject(raw[key]) ? (raw[key] as Record<string, unknown>) : {};
   const gaps = raw["gapsDays"];
-  const gapsDays = Array.isArray(gaps) && gaps.length === d.gapsDays.length && gaps.every(positive) && gaps.every((g, i) => i === 0 || g >= gaps[i - 1]!) ? [...gaps] : d.gapsDays;
+  const gapsDays =
+    Array.isArray(gaps) &&
+    gaps.length === d.gapsDays.length &&
+    gaps.every(positive) &&
+    gaps.every((g, i) => i === 0 || g >= gaps[i - 1]!)
+      ? [...gaps]
+      : d.gapsDays;
   const bankRange = pick(raw["bankRange"], range, d.bankRange);
   return {
     coldWindowHours: pick(raw["coldWindowHours"], positive, d.coldWindowHours),
@@ -195,7 +203,11 @@ export function parseRules(text: string | null): Rules {
     checkWeight: pick(raw["checkWeight"], atLeastOne, d.checkWeight),
     checksPerPoint: pick(raw["checksPerPoint"], range, d.checksPerPoint),
     bankRange,
-    firstBank: pick(raw["firstBank"], (v): v is number => atLeastOne(v) && v <= bankRange[0], Math.min(d.firstBank, bankRange[0])),
+    firstBank: pick(
+      raw["firstBank"],
+      (v): v is number => atLeastOne(v) && v <= bankRange[0],
+      Math.min(d.firstBank, bankRange[0]),
+    ),
     refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),
     prepareAhead: pick(raw["prepareAhead"], whole, d.prepareAhead),
@@ -216,7 +228,11 @@ export function parseRules(text: string | null): Rules {
     mergeSuccesses: pick(raw["mergeSuccesses"], atLeastOne, d.mergeSuccesses),
     mergeWords: pick(raw["mergeWords"], atLeastOne, d.mergeWords),
     offerSnoozeDays: pick(raw["offerSnoozeDays"], nonNegative, d.offerSnoozeDays),
-    holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
+    holdingGapIndex: pick(
+      raw["holdingGapIndex"],
+      (v): v is number => whole(v) && v < gapsDays.length,
+      d.holdingGapIndex,
+    ),
     holdingDays: pick(raw["holdingDays"], atLeastOne, d.holdingDays),
     learnedDays: pick(raw["learnedDays"], atLeastOne, d.learnedDays),
     holdingSpanDays: pick(raw["holdingSpanDays"], nonNegative, d.holdingSpanDays),
@@ -226,7 +242,11 @@ export function parseRules(text: string | null): Rules {
     partlyRevisit: pick(raw["partlyRevisit"], atLeastOne, d.partlyRevisit),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
     // Read under its old name too ("stopAfterMisses", when two misses stopped free study), so a learner's file keeps its say.
-    lessonOfferMisses: pick(raw["lessonOfferMisses"], atLeastOne, pick(raw["stopAfterMisses"], atLeastOne, d.lessonOfferMisses)),
+    lessonOfferMisses: pick(
+      raw["lessonOfferMisses"],
+      atLeastOne,
+      pick(raw["stopAfterMisses"], atLeastOne, d.lessonOfferMisses),
+    ),
     undoSeconds: pick(raw["undoSeconds"], positive, d.undoSeconds),
   };
 }

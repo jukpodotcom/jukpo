@@ -21,15 +21,42 @@ const WEEKS = 52;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function ActivityGrid({ days, today, colour = "var(--sage)", label, weeks = WEEKS, onPick, picked = null }: { days: readonly ActivityDay[]; today: string; colour?: string; label: string; weeks?: number; onPick?(day: string): void; picked?: string | null }) {
+export function ActivityGrid({
+  days,
+  today,
+  colour = "var(--sage)",
+  label,
+  weeks = WEEKS,
+  onPick,
+  picked = null,
+}: {
+  days: readonly ActivityDay[];
+  today: string;
+  colour?: string;
+  label: string;
+  weeks?: number;
+  onPick?(day: string): void;
+  picked?: string | null;
+}) {
   const cells = activityGrid(days, today, weeks);
   const peak = Math.max(1, ...cells.map((c) => c.count));
   const step = (n: number) => [45, 63, 82, 100][Math.min(3, Math.floor((n / peak) * 4 - 0.001))]!;
   const columns = Array.from({ length: weeks }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   return (
-    <div data-testid="activity" role={onPick ? "group" : "img"} aria-label={label} className="grid w-full" style={{ gridTemplateColumns: `26px repeat(${weeks}, minmax(0, 1fr))`, gridTemplateRows: "12px", gap: GAP }}>
+    <div
+      data-testid="activity"
+      role={onPick ? "group" : "img"}
+      aria-label={label}
+      className="grid w-full"
+      style={{ gridTemplateColumns: `26px repeat(${weeks}, minmax(0, 1fr))`, gridTemplateRows: "12px", gap: GAP }}
+    >
       {DAYS.map((d, i) => (
-        <span key={d} aria-hidden className="self-center text-micro leading-none text-faint" style={{ gridColumn: 1, gridRow: i + 2 }}>
+        <span
+          key={d}
+          aria-hidden
+          className="self-center text-micro leading-none text-faint"
+          style={{ gridColumn: 1, gridRow: i + 2 }}
+        >
           {d}
         </span>
       ))}
@@ -37,14 +64,27 @@ export function ActivityGrid({ days, today, colour = "var(--sage)", label, weeks
         const first = week.find((c) => c.day.endsWith("-01"));
         return [
           first ? (
-            <span key={`m${w}`} aria-hidden className="whitespace-nowrap text-micro leading-none text-faint" style={{ gridColumn: w + 2, gridRow: 1 }}>
+            <span
+              key={`m${w}`}
+              aria-hidden
+              className="whitespace-nowrap text-micro leading-none text-faint"
+              style={{ gridColumn: w + 2, gridRow: 1 }}
+            >
               {MONTHS[Number(first.day.slice(5, 7)) - 1]}
             </span>
           ) : null,
           ...week.map((c, d) => {
             const month = Number(c.day.slice(5, 7));
             const ground = `color-mix(in srgb, var(--ink) ${month % 2 ? 11 : 7}%, var(--page))`;
-            const place = { gridColumn: w + 2, gridRow: d + 2, background: c.future ? "transparent" : c.count > 0 ? `color-mix(in srgb, ${colour} ${step(c.count)}%, var(--page))` : ground };
+            const place = {
+              gridColumn: w + 2,
+              gridRow: d + 2,
+              background: c.future
+                ? "transparent"
+                : c.count > 0
+                  ? `color-mix(in srgb, ${colour} ${step(c.count)}%, var(--page))`
+                  : ground,
+            };
             const words = `${shortDay(c.day)} · ${activityWords(c)}`;
             if (onPick && c.count > 0) {
               const on = picked === c.day;
@@ -63,7 +103,16 @@ export function ActivityGrid({ days, today, colour = "var(--sage)", label, weeks
                 </Tooltip>
               );
             }
-            return <span key={c.day} data-day={c.day} data-count={c.count} title={c.future ? undefined : words} className="aspect-square rounded-cell" style={place} />;
+            return (
+              <span
+                key={c.day}
+                data-day={c.day}
+                data-count={c.count}
+                title={c.future ? undefined : words}
+                className="aspect-square rounded-cell"
+                style={place}
+              />
+            );
           }),
         ];
       })}

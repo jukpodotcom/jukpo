@@ -12,17 +12,27 @@ function markup(el: ReactElement): string {
   for (const leaf of t.content.querySelectorAll("span[data-leaf]")) leaf.replaceWith(...leaf.childNodes);
   return t.innerHTML;
 }
-const html = (text: string, marks: string[] = []) => markup(createElement(Prose, { text, marks: marks.map((quote, i) => ({ id: `e_${i}`, quote, noted: false })) }));
+const html = (text: string, marks: string[] = []) =>
+  markup(createElement(Prose, { text, marks: marks.map((quote, i) => ({ id: `e_${i}`, quote, noted: false })) }));
 
 describe("what the renderer draws", () => {
   it("a diagram's caption: a paragraph wholly in italics right after it, and nowhere else", () => {
-    expect(parse("```mermaid\nflowchart LR\nA-->B\n```\n\n*Notice the arrow.*")).toEqual([{ t: "diagram", v: "flowchart LR\nA-->B", caption: [{ t: "text", v: "Notice the arrow." }] }]);
-    expect(html("```mermaid\nflowchart LR\nA-->B\n```\n\n*Notice the arrow.*")).toMatch(/<figcaption data-testid="diagram-caption"[^>]*>Notice the arrow\.<\/figcaption>/);
-    expect(parse("Text.\n\n*Just italics.*")[1]).toEqual({ t: "p", c: [{ t: "em", c: [{ t: "text", v: "Just italics." }] }] });
+    expect(parse("```mermaid\nflowchart LR\nA-->B\n```\n\n*Notice the arrow.*")).toEqual([
+      { t: "diagram", v: "flowchart LR\nA-->B", caption: [{ t: "text", v: "Notice the arrow." }] },
+    ]);
+    expect(html("```mermaid\nflowchart LR\nA-->B\n```\n\n*Notice the arrow.*")).toMatch(
+      /<figcaption data-testid="diagram-caption"[^>]*>Notice the arrow\.<\/figcaption>/,
+    );
+    expect(parse("Text.\n\n*Just italics.*")[1]).toEqual({
+      t: "p",
+      c: [{ t: "em", c: [{ t: "text", v: "Just italics." }] }],
+    });
     expect(parse("```mermaid\nflowchart LR\nA-->B\n```\n\n*Partly* italic.")).toHaveLength(2);
   });
   it("a key idea: a quote that begins with a bold Key idea, the label drawn by the page", () => {
-    expect(parse("> **Key idea:** One node leads.")).toEqual([{ t: "key", c: [{ t: "p", c: [{ t: "text", v: "One node leads." }] }] }]);
+    expect(parse("> **Key idea:** One node leads.")).toEqual([
+      { t: "key", c: [{ t: "p", c: [{ t: "text", v: "One node leads." }] }] },
+    ]);
     expect(parse("> **Key idea**: One node leads.")[0]).toMatchObject({ t: "key" });
     const out = html("> **Key idea:** One node leads.");
     expect(out).toContain('data-testid="key-idea"');
@@ -89,9 +99,16 @@ describe("highlights", () => {
     expect(out).toMatch(/<strong><mark [^>]*>ring<\/mark><\/strong>/);
   });
   it("show a sign after one with words beside it, and say which the text cannot show", () => {
-    const out = markup(createElement(Prose, { text: "The ring moves keys.", marks: [{ id: "e_1", quote: "ring moves", noted: true }] }));
+    const out = markup(
+      createElement(Prose, { text: "The ring moves keys.", marks: [{ id: "e_1", quote: "ring moves", noted: true }] }),
+    );
     expect(out).toMatch(/ring moves<\/mark><span data-testid="note-sign"/);
-    expect(missingMarks("The ring moves keys. $x$", [{ id: "a", quote: "moves keys", noted: false }, { id: "b", quote: "absent", noted: false }])).toEqual(["b"]);
+    expect(
+      missingMarks("The ring moves keys. $x$", [
+        { id: "a", quote: "moves keys", noted: false },
+        { id: "b", quote: "absent", noted: false },
+      ]),
+    ).toEqual(["b"]);
   });
 });
 
@@ -100,7 +117,7 @@ describe("nothing a model writes acts", () => {
     "<script>alert(1)</script>",
     '<img src="https://evil.example/x.png" onerror="alert(1)">',
     "<iframe src='https://evil.example'></iframe>",
-    "<a href=\"javascript:alert(1)\">x</a>",
+    '<a href="javascript:alert(1)">x</a>',
     "[x](javascript:alert(1))",
     "[x](https://evil.example)",
     "<https://evil.example>",
@@ -108,7 +125,7 @@ describe("nothing a model writes acts", () => {
     "![x](javascript:alert(1))",
     '<svg onload="alert(1)"><script>1</script></svg>',
     '<div style="background:url(https://evil.example)">x</div>',
-    "```mermaid\nflowchart TD\n  A --> B\n  click A callback \"alert(1)\"\n```",
+    '```mermaid\nflowchart TD\n  A --> B\n  click A callback "alert(1)"\n```',
     "| <img src=x onerror=alert(1)> |\n| - |\n| [a](javascript:1) |",
     "- <b onclick=1>x</b>\n- ![a](http://e.com/a.png)",
   ];

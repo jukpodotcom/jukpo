@@ -30,7 +30,8 @@ describe("listed", () => {
       "Fast - and cheap - and good.",
       "One - two.",
       "Section 1. Intro and 1. again.",
-    ]) expect(listed(t)).toBe(t);
+    ])
+      expect(listed(t)).toBe(t);
   });
   it("keeps a ``` block whole when a ~~~ line sits inside it", () => {
     const text = "```\n~~~\n1. a 2. b\n```";
@@ -83,13 +84,16 @@ describe("grouped", () => {
     for (const n of [1, 2, 3, 4, 5, 7, 10]) {
       const text = Array.from({ length: n }, (_, i) => `Sentence ${i}.`).join("\n\n");
       expect(grouped(grouped(text))).toBe(grouped(text));
-      const sizes = grouped(text).split("\n\n").map((p) => p.split(". ").length);
+      const sizes = grouped(text)
+        .split("\n\n")
+        .map((p) => p.split(". ").length);
       expect(Math.max(...sizes), String(n)).toBeLessThanOrEqual(3);
       if (n > 1) expect(Math.min(...sizes), String(n)).toBeGreaterThanOrEqual(2);
     }
   });
   it("leaves text with nothing to join exactly as it was", () => {
-    for (const t of ["One. Two.\n\nThree. Four.\n", "Only one.", "### A heading\n\nOne. Two.", ""]) expect(grouped(t)).toBe(t);
+    for (const t of ["One. Two.\n\nThree. Four.\n", "Only one.", "### A heading\n\nOne. Two.", ""])
+      expect(grouped(t)).toBe(t);
   });
   it("never joins a heading, list, quote, code, maths, diagram, table, caption or a paragraph of two sentences", () => {
     const keep = [

@@ -52,11 +52,19 @@ export interface Launcher {
 export type KillTree = (pid: number) => void;
 
 const taskkill: KillTree = (pid) => {
-  const child = nodeSpawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", shell: false, windowsHide: true });
+  const child = nodeSpawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
+    stdio: "ignore",
+    shell: false,
+    windowsHide: true,
+  });
   child.on("error", () => undefined);
 };
 
-export type SpawnFn = (program: string, args: readonly string[], options: { cwd: string; stdio: "pipe"; windowsHide: true; shell: false; env: NodeJS.ProcessEnv }) => ChildProcessWithoutNullStreams;
+export type SpawnFn = (
+  program: string,
+  args: readonly string[],
+  options: { cwd: string; stdio: "pipe"; windowsHide: true; shell: false; env: NodeJS.ProcessEnv },
+) => ChildProcessWithoutNullStreams;
 
 /**
  * npm's Windows shim (`codex.cmd`) as the program and script it runs: the
@@ -66,7 +74,11 @@ export type SpawnFn = (program: string, args: readonly string[], options: { cwd:
  * through `cmd.exe`, so no command line is ever built or parsed by a shell.
  * Null for a shim that is not of that shape.
  */
-export function resolveShim(text: string, dir: string, exists: (file: string) => boolean = existsSync): { program: string; script: string } | null {
+export function resolveShim(
+  text: string,
+  dir: string,
+  exists: (file: string) => boolean = existsSync,
+): { program: string; script: string } | null {
   const script = /"%dp0%\\([^"\r\n]+?\.(?:c|m)?js)"\s+%\*/i.exec(text)?.[1];
   if (!script) return null;
   const beside = win32.join(dir, "node.exe");
@@ -75,7 +87,17 @@ export function resolveShim(text: string, dir: string, exists: (file: string) =>
 
 const INSIST_AFTER_MS = 2000;
 
-export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: { platform?: string; killTree?: KillTree; env?: NodeJS.ProcessEnv; home?: string; readShim?: (file: string) => string; fileExists?: (file: string) => boolean } = {}): Launcher {
+export function createLauncher(
+  spawn: SpawnFn = nodeSpawn as SpawnFn,
+  options: {
+    platform?: string;
+    killTree?: KillTree;
+    env?: NodeJS.ProcessEnv;
+    home?: string;
+    readShim?: (file: string) => string;
+    fileExists?: (file: string) => boolean;
+  } = {},
+): Launcher {
   const windows = (options.platform ?? process.platform) === "win32";
   const killTree = options.killTree ?? taskkill;
   const base = options.env ?? process.env;
@@ -93,14 +115,31 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
         if (windows && /\.cmd$/i.test(program)) {
           let shim: ReturnType<typeof resolveShim> = null;
           try {
-            shim = resolveShim((options.readShim ?? ((f) => readFileSync(f, "utf8")))(program), win32.dirname(program), options.fileExists);
+            shim = resolveShim(
+              (options.readShim ?? ((f) => readFileSync(f, "utf8")))(program),
+              win32.dirname(program),
+              options.fileExists,
+            );
           } catch {
             // unreadable: reported below
           }
-          if (!shim) return reject(new Fault("FAILED", `Cannot start ${basename(program)}: it is not an npm shim Jukpo can run without a shell.`));
+          if (!shim)
+            return reject(
+              new Fault(
+                "FAILED",
+                `Cannot start ${basename(program)}: it is not an npm shim Jukpo can run without a shell.`,
+              ),
+            );
           run = { program: shim.program, args: [shim.script, ...args] };
         }
-        const env = { ...base, [pathKey]: childPath(program, { path: base[pathKey] ?? "", home: options.home ?? base["HOME"] ?? base["USERPROFILE"] ?? "", platform: options.platform ?? process.platform }) };
+        const env = {
+          ...base,
+          [pathKey]: childPath(program, {
+            path: base[pathKey] ?? "",
+            home: options.home ?? base["HOME"] ?? base["USERPROFILE"] ?? "",
+            platform: options.platform ?? process.platform,
+          }),
+        };
         const child = spawn(run.program, run.args, { cwd, stdio: "pipe", windowsHide: true, shell: false, env });
         child.once("error", (e) => reject(new Fault("FAILED", `Cannot start ${basename(program)}: ${errnoOf(e)}`)));
         child.once("spawn", () => {
@@ -153,7 +192,10 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const capped = <T>(work: Promise<T>) => {
         clearTimeout(timer);
-        return Promise.race([work, new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs)))]);
+        return Promise.race([
+          work,
+          new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs))),
+        ]);
       };
       // Waiting for spawns under way and then for the processes to end each get the cap, so the polite kill has its grace.
       await capped(Promise.allSettled([...starting]));
@@ -189,7 +231,14 @@ export function killOnAbort(proc: Proc, signal: AbortSignal): () => void {
  * Runs `program` to its end: writes `input` (if any) and closes its input,
  * returns what it wrote. Rejects with the signal's reason if `signal` aborts first.
  */
-export async function runToEnd(launcher: Launcher, program: string, args: readonly string[], cwd: string, signal: AbortSignal, input?: string): Promise<{ stdout: string; stderr: string; code: number | null }> {
+export async function runToEnd(
+  launcher: Launcher,
+  program: string,
+  args: readonly string[],
+  cwd: string,
+  signal: AbortSignal,
+  input?: string,
+): Promise<{ stdout: string; stderr: string; code: number | null }> {
   signal.throwIfAborted();
   const proc = await launcher.start(program, args, cwd);
   const stop = killOnAbort(proc, signal);

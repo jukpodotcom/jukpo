@@ -35,7 +35,14 @@ export type Piece =
   /** A task's `[ ]` or `[x]`, drawn as a checkbox that can be clicked. */
   | { readonly kind: "checkbox"; readonly from: number; readonly to: number; readonly checked: boolean }
   /** Maths, drawn by KaTeX: `tex` is the source without its dollars. */
-  | { readonly kind: "math"; readonly from: number; readonly to: number; readonly tex: string; readonly display: boolean; readonly block: boolean }
+  | {
+      readonly kind: "math";
+      readonly from: number;
+      readonly to: number;
+      readonly tex: string;
+      readonly display: boolean;
+      readonly block: boolean;
+    }
   /** A closed ```mermaid fence away from the cursor, drawn as a diagram; `source` is what is between the fences. */
   | { readonly kind: "diagram"; readonly from: number; readonly to: number; readonly source: string };
 
@@ -59,10 +66,14 @@ export interface Scope {
 }
 
 /** Nodes that hold text and no other block, so a walk for blocks of maths need not go into them. */
-const LEAVES = /^(Paragraph|FencedCode|CodeBlock|ATXHeading\d|SetextHeading\d|Table|HTMLBlock|LinkReference|CommentBlock|ProcessingInstructionBlock)$/;
+const LEAVES =
+  /^(Paragraph|FencedCode|CodeBlock|ATXHeading\d|SetextHeading\d|Table|HTMLBlock|LinkReference|CommentBlock|ProcessingInstructionBlock)$/;
 
 /** The source of a closed, non-empty ```mermaid fence, else null. */
-export function mermaidSource(doc: EditorState["doc"], node: { node: ReturnType<typeof syntaxTree>["topNode"] }): string | null {
+export function mermaidSource(
+  doc: EditorState["doc"],
+  node: { node: ReturnType<typeof syntaxTree>["topNode"] },
+): string | null {
   const info = node.node.getChild("CodeInfo");
   if (!info || doc.sliceString(info.from, info.to).trim().toLowerCase() !== "mermaid") return null;
   if (node.node.getChildren("CodeMark").length < 2) return null;
@@ -105,11 +116,17 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
       if (blocks === "only") {
         if (name === "FencedCode") {
           const source = mermaidSource(doc, node);
-          if (source !== null && !active(node.from, node.to)) out.push({ kind: "diagram", from: node.from, to: node.to, source });
+          if (source !== null && !active(node.from, node.to))
+            out.push({ kind: "diagram", from: node.from, to: node.to, source });
           return false;
         }
         if (name !== "BlockMath") return LEAVES.test(name) ? false : undefined;
-      } else if (blocks === "skip" && name === "FencedCode" && mermaidSource(doc, node) !== null && !active(node.from, node.to)) {
+      } else if (
+        blocks === "skip" &&
+        name === "FencedCode" &&
+        mermaidSource(doc, node) !== null &&
+        !active(node.from, node.to)
+      ) {
         return false;
       } else if (blocks === "skip" && name === "BlockMath") {
         // Drawn in place only if closed and away from the cursor, and then it is the state field's; otherwise its source is styled here.
@@ -130,8 +147,15 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
         case "StrongEmphasis":
         case "Emphasis":
         case "Strikethrough": {
-          out.push({ kind: "mark", from: node.from, to: node.to, cls: name === "StrongEmphasis" ? "cm-lp-strong" : name === "Emphasis" ? "cm-lp-em" : "cm-lp-strike" });
-          if (!active(node.from, node.to)) for (const m of node.node.getChildren(name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark")) hide(m.from, m.to);
+          out.push({
+            kind: "mark",
+            from: node.from,
+            to: node.to,
+            cls: name === "StrongEmphasis" ? "cm-lp-strong" : name === "Emphasis" ? "cm-lp-em" : "cm-lp-strike",
+          });
+          if (!active(node.from, node.to))
+            for (const m of node.node.getChildren(name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark"))
+              hide(m.from, m.to);
           return;
         }
         case "InlineCode": {
@@ -155,7 +179,8 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
         }
         case "URL": {
           // An address on its own (a link's own is inside the Link, and is hidden with it).
-          if (node.node.parent?.name !== "Link" && node.node.parent?.name !== "Image") out.push({ kind: "mark", from: node.from, to: node.to, cls: "cm-lp-link" });
+          if (node.node.parent?.name !== "Link" && node.node.parent?.name !== "Image")
+            out.push({ kind: "mark", from: node.from, to: node.to, cls: "cm-lp-link" });
           return;
         }
         case "ListMark": {
@@ -200,7 +225,11 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
             return false;
           }
           const shows = active(node.from, node.to);
-          lineClass(node.from, node.to, (first, last) => `cm-lp-fence${first ? " cm-lp-fence-first" : ""}${last ? " cm-lp-fence-last" : ""}`);
+          lineClass(
+            node.from,
+            node.to,
+            (first, last) => `cm-lp-fence${first ? " cm-lp-fence-first" : ""}${last ? " cm-lp-fence-last" : ""}`,
+          );
           if (!shows) {
             for (const m of node.node.getChildren("CodeMark")) hide(m.from, m.to);
             const info = node.node.getChild("CodeInfo");
@@ -234,4 +263,3 @@ export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece
   });
   return out;
 }
-

@@ -31,10 +31,23 @@ const ringFromItsPage = async (win: Page) => {
 };
 /** Goes into a Space from the sidebar. */
 const into = (win: Page, title: string) => space(win, title).getByRole("button").first().click();
-const typed = (kp: string) => ({ keyPoints: [kp], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." });
+const typed = (kp: string) => ({
+  keyPoints: [kp],
+  type: "apply" as const,
+  form: "typed" as const,
+  taughtBy: { sentence: "Taught." },
+  prompt: "Explain the ring.",
+  reference: "Only nearby keys move.",
+});
 
 test("on a question in one Space, then another Space: going back lands on the same question with its typed words; the breadcrumb is the Space's page", async () => {
-  const launched = await launch({ before: (h) => seed(h, async (s) => { await ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp)] as never }); await beta(s); }) });
+  const launched = await launch({
+    before: (h) =>
+      seed(h, async (s) => {
+        await ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp)] as never });
+        await beta(s);
+      }),
+  });
   try {
     const win = await launched.app.firstWindow();
     await open(win);
@@ -57,7 +70,13 @@ test("on a question in one Space, then another Space: going back lands on the sa
 });
 
 test("a lesson card is returned to in the session; after a restart Jukpo starts on Home, the Space opens on its page, and the lesson goes on from that card", async () => {
-  const launched = await launch({ before: (h) => seed(h, async (s) => { await ring(s); await beta(s); }) });
+  const launched = await launch({
+    before: (h) =>
+      seed(h, async (s) => {
+        await ring(s);
+        await beta(s);
+      }),
+  });
   try {
     let win = await launched.app.firstWindow();
     await open(win);
@@ -94,10 +113,14 @@ test("the window's size and the sidebar's collapsed rail are found as they were 
     await win.getByRole("button", { name: "Collapse the sidebar" }).click();
     await expect(win.getByRole("button", { name: "Show the sidebar" })).toBeVisible();
     // The size settles before it is kept.
-    await expect.poll(() => launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual([1100, 700]);
+    await expect
+      .poll(() => launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize()))
+      .toEqual([1100, 700]);
     win = await (await launched.reopen()).firstWindow();
     await windowUp(win);
-    expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual([1100, 700]);
+    expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual([
+      1100, 700,
+    ]);
     await expect(win.getByRole("button", { name: "Show the sidebar" })).toBeVisible();
   } finally {
     await launched.close();

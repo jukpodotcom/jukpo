@@ -14,7 +14,15 @@ import type { SpaceId } from "../../src/core/ids";
 import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files/files";
 import { scratchDir } from "./scratch";
 
-const noQuestion = { question: "q_000000000001", prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] } as const;
+const noQuestion = {
+  question: "q_000000000001",
+  prompt: "p",
+  form: "typed",
+  answer: { text: "t" },
+  counts: "cold",
+  via: "sitting",
+  grades: [],
+} as const;
 
 export interface Seeder {
   record: LearningRecord;
@@ -26,7 +34,11 @@ export interface Seeder {
 }
 
 /** `ids`: where the fixed sequence of ids starts; a second seed into a record already seeded starts elsewhere, or its ids are the first's. */
-export async function seed(home: string, build: (s: Seeder) => Promise<void>, { ids = 12345 }: { ids?: number } = {}): Promise<void> {
+export async function seed(
+  home: string,
+  build: (s: Seeder) => Promise<void>,
+  { ids = 12345 }: { ids?: number } = {},
+): Promise<void> {
   let counter = ids;
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
   const device = await scratchDir("jukpo-seed-");
@@ -36,7 +48,16 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>, { 
     // This machine's own offset, so a day in the seed is the day the window shows.
     clock: { now: () => clock.now, utcOffset: () => -new Date(clock.now).getTimezoneOffset() },
     // The same ids on every run (a fixed sequence), so a layout, which is seeded by ids, is the same on every run.
-    random: { bytes: (n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++) { counter = (Math.imul(counter, 1664525) + 1013904223) >>> 0; out[i] = counter >>> 24; } return out; } },
+    random: {
+      bytes: (n) => {
+        const out = new Uint8Array(n);
+        for (let i = 0; i < n; i++) {
+          counter = (Math.imul(counter, 1664525) + 1013904223) >>> 0;
+          out[i] = counter >>> 24;
+        }
+        return out;
+      },
+    },
     machine: async () => "seed-machine",
     models: new FakeModels(),
     shell: new FakeShell(),
@@ -81,6 +102,8 @@ export async function spacesEvents(home: string): Promise<Written[][]> {
   // The core's reader takes a port; it reads only the record's files.
   const port = { record } as Pick<Port, "record"> as Port;
   const out: Written[][] = [];
-  for (const space of await record.list(SPACES_FOLDER)) if (space.kind === "dir") out.push((await readEvents(port, [spaceHome(space.name as SpaceId)])) as unknown as Written[]);
+  for (const space of await record.list(SPACES_FOLDER))
+    if (space.kind === "dir")
+      out.push((await readEvents(port, [spaceHome(space.name as SpaceId)])) as unknown as Written[]);
   return out;
 }

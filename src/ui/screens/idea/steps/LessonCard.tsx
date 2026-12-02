@@ -20,26 +20,76 @@ import { Prose } from "../../../content/prose/Prose";
 import { Highlightable } from "../Highlights";
 import { Hint, Leave, marksOn, PinnedGuess, Waiting, type StepOf } from "./parts";
 
-export function LessonCard({ step, guess, hint, rules, highlights }: { step: StepOf<"card">; guess: string; hint: IdeaSession["hint"]; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"] }) {
+export function LessonCard({
+  step,
+  guess,
+  hint,
+  rules,
+  highlights,
+}: {
+  step: StepOf<"card">;
+  guess: string;
+  hint: IdeaSession["hint"];
+  rules: IdeaSession["rules"];
+  highlights: IdeaView["highlights"];
+}) {
   const { study } = useWorkspace();
   const checking = step.ask !== null && step.ask.stage === "answered" && step.more > 0;
-  const nextWords = checking ? "Next question" : step.then === "card" ? "Next card" : step.then === "check" ? WAITING.writing.toChecks(step.owed !== null) : step.draft ? WAITING.writing.doneReading : "Explain it";
+  const nextWords = checking
+    ? "Next question"
+    : step.then === "card"
+      ? "Next card"
+      : step.then === "check"
+        ? WAITING.writing.toChecks(step.owed !== null)
+        : step.draft
+          ? WAITING.writing.doneReading
+          : "Explain it";
   const ready = !step.coming && (step.ask === null || step.ask.stage === "answered");
-  const nextCard = <Button variant="primary" autoFocus={ready} disabled={!ready} onClick={() => void study.next()}>{nextWords}</Button>;
-  const reportCard = step.draft ? undefined : <Objections objections={[{ what: "error", label: "Report an error in this card", onSend: (note) => void study.report("error", "card", note) }]} />;
+  const nextCard = (
+    <Button variant="primary" autoFocus={ready} disabled={!ready} onClick={() => void study.next()}>
+      {nextWords}
+    </Button>
+  );
+  const reportCard = step.draft ? undefined : (
+    <Objections
+      objections={[
+        {
+          what: "error",
+          label: "Report an error in this card",
+          onSend: (note) => void study.report("error", "card", note),
+        },
+      ]}
+    />
+  );
   const where = WHERE.card(step.index + 1, step.of, step.about);
-  const text = step.coming ? null : step.id && step.lesson ? <Highlightable study={study} card={step.id} n={step.index + 1} text={step.text} highlights={marksOn(highlights, step.lesson, step.id)} /> : <Prose text={step.text} />;
+  const text = step.coming ? null : step.id && step.lesson ? (
+    <Highlightable
+      study={study}
+      card={step.id}
+      n={step.index + 1}
+      text={step.text}
+      highlights={marksOn(highlights, step.lesson, step.id)}
+    />
+  ) : (
+    <Prose text={step.text} />
+  );
   return (
     <>
       <PinnedGuess guess={guess} />
-      <StepCard label={step.owed ? `${where} · check` : where} testId="lesson-card" state={step.draft ? "draft" : step.owed ? "owed" : undefined}>
+      <StepCard
+        label={step.owed ? `${where} · check` : where}
+        testId="lesson-card"
+        state={step.draft ? "draft" : step.owed ? "owed" : undefined}
+      >
         <Part>
           {step.owed ? (
             <>
               {/* Read while it was written, with no check then: the check now, the card tucked away if it reads as it did. */}
               {step.owed === "folded" ? (
                 <details data-testid="owed-card" className="text-small">
-                  <summary className="cursor-pointer select-none text-soft">{WAITING.writing.owedCard(step.index + 1)}</summary>
+                  <summary className="cursor-pointer select-none text-soft">
+                    {WAITING.writing.owedCard(step.index + 1)}
+                  </summary>
                   <div className="mt-3 text-body">{text}</div>
                 </details>
               ) : (
@@ -63,9 +113,17 @@ export function LessonCard({ step, guess, hint, rules, highlights }: { step: Ste
           <AskView key={a.question.id} ask={a} rules={rules} head={{ activity: null, tag: false }} />
         ))}
         {step.ask ? (
-          <AskView ask={step.ask} rules={rules} head={{ activity: null, tag: true }} actions={{ reports: reportsOf(study), next: nextCard, leave: <Leave />, quiet: reportCard }} />
+          <AskView
+            ask={step.ask}
+            rules={rules}
+            head={{ activity: null, tag: true }}
+            actions={{ reports: reportsOf(study), next: nextCard, leave: <Leave />, quiet: reportCard }}
+          />
         ) : (
-          <Foot quiet={reportCard}>{nextCard}<Leave /></Foot>
+          <Foot quiet={reportCard}>
+            {nextCard}
+            <Leave />
+          </Foot>
         )}
       </StepCard>
     </>

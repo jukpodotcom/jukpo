@@ -18,7 +18,16 @@ import { ev, tid } from "../testing/testkit";
 import { recovered, type Route } from "./route";
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
-const rowNames = (w: Workspace) => w.snapshot().rows.map((r) => (r.kind === "folder" ? `[${r.folder.title}${r.folder.open ? "" : " (closed)"}]` : r.folder ? `  ${r.space.title}` : r.space.title));
+const rowNames = (w: Workspace) =>
+  w
+    .snapshot()
+    .rows.map((r) =>
+      r.kind === "folder"
+        ? `[${r.folder.title}${r.folder.open ? "" : " (closed)"}]`
+        : r.folder
+          ? `  ${r.space.title}`
+          : r.space.title,
+    );
 const editedFolder = (w: Workspace): FolderId => {
   const editing = w.snapshot().editing;
   if (editing?.kind !== "folder") throw new Error("no folder is being renamed");
@@ -29,7 +38,13 @@ const editedFolder = (w: Workspace): FolderId => {
 const echo = (request: { messages: readonly { content: string }[] }) => {
   const asked = /string: ("(?:[^"\\]|\\.)*")/.exec(request.messages[0]!.content);
   const title = asked ? (JSON.parse(asked[1]!) as string) : "Untitled";
-  return [JSON.stringify({ title, contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"], areas: [{ title: "First area", afterThis: "Say what it is." }] })];
+  return [
+    JSON.stringify({
+      title,
+      contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"],
+      areas: [{ title: "First area", afterThis: "Say what it is." }],
+    }),
+  ];
 };
 
 async function started(port: FakePort = fakePort()) {
@@ -40,7 +55,12 @@ async function started(port: FakePort = fakePort()) {
   return { w, port };
 }
 /** This device's notes as another window would read them (notes-device): where a Space's unsaved note text is kept. */
-const notesOn = (port: FakePort): NotesDevice => createNotesDevice(port.device, () => port.time.now, () => undefined);
+const notesOn = (port: FakePort): NotesDevice =>
+  createNotesDevice(
+    port.device,
+    () => port.time.now,
+    () => undefined,
+  );
 /** Unsaved note text kept on this device for `space`, as a closing window keeps it. */
 async function keepUnsaved(port: FakePort, space: SpaceId): Promise<void> {
   const notes = notesOn(port);
@@ -64,7 +84,10 @@ describe("starting", () => {
   it("a record that will not open is a failure with a reason, and Settings still works", async () => {
     const port = fakePort({ "jukpo-record.json": "{ torn" });
     const { w } = await started(port);
-    expect(w.snapshot()).toMatchObject({ status: "failed", problem: "jukpo-record.json does not parse; it was left alone" });
+    expect(w.snapshot()).toMatchObject({
+      status: "failed",
+      problem: "jukpo-record.json does not parse; it was left alone",
+    });
     w.navigation.go({ page: "settings" });
     w.setAppearance({ theme: "dark" });
     expect(w.snapshot().route.page).toBe("settings");
@@ -153,22 +176,34 @@ describe("Spaces", () => {
     const make = async (title: string, idea: string) => {
       const id = await rec.createSpace({ title, areas: [{ title: "Area" }] });
       const [area] = (await rec.space(id).state()).areas;
-      const [i] = (await rec.space(id).addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
+      const [i] = (await rec
+        .space(id)
+        .addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
       return { id, idea: i! };
     };
     const plants = await make("Plants", "Proton gradient");
     const cells = await make("Cells", "Proton pumps");
     const third = await make("Music", "Rhythm");
     await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
-    await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
+    await rec.addBridge(
+      [plants.idea, plants.idea === third.idea ? cells.idea : third.idea],
+      "Not alike at all",
+      "model",
+    );
     await w.refresh();
     const view = (await w.pages.space(plants.id))!;
     expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
-      expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
+      expect.arrayContaining([
+        [true, "Proton pumps", "Cells", "Both use a gradient."],
+        [true, "Rhythm", "Music", "Not alike at all"],
+      ]),
     );
     const back = (await w.pages.space(cells.id))!;
     expect(back.bridges).toHaveLength(1);
-    expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
+    expect(back.bridges[0]).toMatchObject({
+      mine: cells.idea,
+      other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" },
+    });
     // Deleting the other Space takes its bridges off the page.
     await w.archive.archive(cells.id);
     await w.archive.commit();
@@ -321,7 +356,12 @@ describe("a move that failed at the start", () => {
     w.navigation.go({ page: "settings" });
     open();
     await starting;
-    expect(w.snapshot()).toMatchObject({ status: "ready", route: { page: "settings" }, settingsSection: "storage", moveNotice: null });
+    expect(w.snapshot()).toMatchObject({
+      status: "ready",
+      route: { page: "settings" },
+      settingsSection: "storage",
+      moveNotice: null,
+    });
   });
 });
 
@@ -358,7 +398,9 @@ describe("going somewhere", () => {
     const id = await named(w, "Chem");
     w.sidebar.moveTo(id, { kind: "new", title: "Science" });
     w.sidebar.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
-    expect((await w.pages.search()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
+    expect(
+      (await w.pages.search()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › ")),
+    ).toEqual(["Science › Chem"]);
   });
   it("a Space that another device deleted is replaced by Home on refresh", async () => {
     const port = fakePort();
@@ -378,7 +420,15 @@ describe("going somewhere", () => {
     w.navigation.go({ page: "space", space: id });
     // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited long enough.
     const waiting = tid("s", "waiting");
-    const area = ev({ kind: "area.create", area: tid("a", "w"), space: waiting, pos: "i", title: "Left", afterThis: "", by: "learner" });
+    const area = ev({
+      kind: "area.create",
+      area: tid("a", "w"),
+      space: waiting,
+      pos: "i",
+      title: "Left",
+      afterThis: "",
+      by: "learner",
+    });
     port.record.put(`spaces/${waiting}/log/${tid("d", "b")}/1970-01.jsonl`, `${JSON.stringify(area)}\n`);
     port.record.put(markerPath(tid("s", "gone")), markerText(tid("s", "gone")));
     await w.refresh();
@@ -393,7 +443,10 @@ describe("going somewhere", () => {
       if (recovered(s.route, (space) => !s.spaces.some((e) => e.id === space))) torn.push(s.route);
     });
     await w.refresh();
-    expect(w.snapshot()).toMatchObject({ route: { page: "home" }, notice: expect.stringContaining("whose beginning was deleted forever") });
+    expect(w.snapshot()).toMatchObject({
+      route: { page: "home" },
+      notice: expect.stringContaining("whose beginning was deleted forever"),
+    });
     expect(torn).toEqual([]);
   });
   it("a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read again", async () => {
@@ -493,14 +546,27 @@ describe("a lesson the learner started finishes wherever they go", () => {
       for (const n of [1, 2, 3]) await h.addKeyPoint(idea, `${title} point ${n}`);
       ideas.push(idea);
     }
-    port.models.script = (request) => (request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : request.task === "bank.refill" ? [refillAnswer(request.messages[0]!.content)] : ["invalid"]);
+    port.models.script = (request) =>
+      request.task === "idea.lesson"
+        ? [lessonReply()]
+        : request.task === "idea.bank"
+          ? [bankReply()]
+          : request.task === "bank.refill"
+            ? [refillAnswer(request.messages[0]!.content)]
+            : ["invalid"];
     const underlying = port.models.complete.bind(port.models);
     const gates: (() => void)[] = [];
     const stops: string[] = [];
     port.models.complete = (...args) => {
       const reply = underlying(...args);
       const gate = new Promise<void>((done) => gates.push(done));
-      return { stop: () => { stops.push(args[0].task); reply.stop(); }, result: gate.then(() => reply.result) };
+      return {
+        stop: () => {
+          stops.push(args[0].task);
+          reply.stop();
+        },
+        result: gate.then(() => reply.result),
+      };
     };
     const release = async () => {
       for (let i = 0; i < 40; i++) {
@@ -511,8 +577,12 @@ describe("a lesson the learner started finishes wherever they go", () => {
     await w.refresh();
     return { w, port, r, id, other, h, ideas: ideas as [IdeaId, IdeaId], release, stops };
   }
-  const lessonsOf = (port: FakePort, title: string) => port.models.requests.filter((q) => q.task === "idea.lesson" && q.messages[0]!.content.includes(`Idea: "${title}"`)).length;
-  const banksOf = (port: FakePort, title: string) => port.models.requests.filter((q) => q.task === "idea.bank" && q.messages[0]!.content.includes(`${title} point 1`)).length;
+  const lessonsOf = (port: FakePort, title: string) =>
+    port.models.requests.filter((q) => q.task === "idea.lesson" && q.messages[0]!.content.includes(`Idea: "${title}"`))
+      .length;
+  const banksOf = (port: FakePort, title: string) =>
+    port.models.requests.filter((q) => q.task === "idea.bank" && q.messages[0]!.content.includes(`${title} point 1`))
+      .length;
 
   const PLACES = {
     "the Space's page": (t: Awaited<ReturnType<typeof held>>) => ({ page: "space", space: t.id }) as const,
@@ -576,7 +646,12 @@ describe("notes", () => {
     const area = (await handle.state()).areas[0]!.id as AreaId;
     const idea = await handle.addIdea(area, { title: "Dichotomy", kind: "concept" });
     // A kept lesson: the tutor, which works from it, is offered on the idea's page.
-    if (lesson) await handle.setLesson(idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [await handle.addKeyPoint(idea, "A point")] }], by: { provider: "claude-code", model: "m" } });
+    if (lesson)
+      await handle.setLesson(idea, {
+        opener: { kind: "hook", text: "Hi" },
+        cards: [{ text: "Card", keyPoints: [await handle.addKeyPoint(idea, "A point")] }],
+        by: { provider: "claude-code", model: "m" },
+      });
     await w.refresh();
     return { w, port, id, idea };
   }
@@ -659,12 +734,21 @@ describe("notes", () => {
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
     const { w, port, id, idea } = await withNotes();
     const handle = (await openRecord(port)).space(id);
-    const h = await handle.highlight({ idea: idea as never, lesson: lessonId("a".repeat(32)), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
+    const h = await handle.highlight({
+      idea: idea as never,
+      lesson: lessonId("a".repeat(32)),
+      card: "c_000000000001" as never,
+      quote: "an old lesson's sentence",
+    });
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
-    expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
+    expect(
+      (await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights,
+    ).toHaveLength(1);
     await w.notes.removeHighlight(id, h);
-    expect((await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
+    expect(
+      (await w.pages.space(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights,
+    ).toEqual([]);
   });
 
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
@@ -676,7 +760,9 @@ describe("notes", () => {
     nb.edit(idea, "# Dichotomy\n\nwhat is up to us");
     await nb.save(idea);
     const found = await w.pages.searchNotes();
-    expect(found).toEqual([expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } })]);
+    expect(found).toEqual([
+      expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } }),
+    ]);
   });
 
   it("choosing a note result opens it on All notes, leaving the panel as it was", async () => {
@@ -755,7 +841,14 @@ describe("notes", () => {
     expect(await w.notes.export({ space: id, note: idea })).toBe("~/exports/Dichotomy");
     expect(port.shell.exported[0]!.files).toEqual([{ name: "Dichotomy.md", text: "# Dichotomy\n\nup to us" }]);
     expect(await w.notes.export("everything")).toBe("~/exports/Jukpo notes");
-    expect(port.shell.exported[1]!.files.map((f) => f.name).sort()).toEqual(["Aristotle/index.md", "Aristotle/space.md", "Stoicism/Dichotomy.md", "Stoicism/index.md", "Stoicism/space.md", "index.md"]);
+    expect(port.shell.exported[1]!.files.map((f) => f.name).sort()).toEqual([
+      "Aristotle/index.md",
+      "Aristotle/space.md",
+      "Stoicism/Dichotomy.md",
+      "Stoicism/index.md",
+      "Stoicism/space.md",
+      "index.md",
+    ]);
   });
 
   it("everything is what All notes holds: a Space held for archive's Undo is in neither", async () => {
@@ -785,7 +878,9 @@ describe("notes", () => {
     for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
       w.dismissNotice();
       expect(await w.notes.export(scope)).toBeNull();
-      expect(w.snapshot().notice).toBe("Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.");
+      expect(w.snapshot().notice).toBe(
+        "Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.",
+      );
     }
     expect(port.shell.exported).toEqual([]);
     // Only what the export takes: another note of the Space exports.
@@ -880,7 +975,15 @@ describe("lesson work a Space owes is settled in the background", () => {
   async function owed(port: FakePort) {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     port.models.script = (request) =>
-      request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply({ request: request.messages[0]!.content })] : request.task === "bank.refill" ? [refillReply(1, 2, true)] : request.task === "idea.check" ? ['{"ok": true}'] : echo(request);
+      request.task === "idea.lesson"
+        ? [lessonReply()]
+        : request.task === "idea.bank"
+          ? [bankReply({ request: request.messages[0]!.content })]
+          : request.task === "bank.refill"
+            ? [refillReply(1, 2, true)]
+            : request.task === "idea.check"
+              ? ['{"ok": true}']
+              : echo(request);
     const record = await openRecord(port);
     const sid = await record.createSpace({ title: "Light", areas: [{ title: "First" }] });
     const space = record.space(sid);
@@ -889,7 +992,14 @@ describe("lesson work a Space owes is settled in the background", () => {
     const idea = await space.addIdea(area as AreaId, { title: "Capture", kind: "concept", afterThis: "Say it." });
     for (const n of [1, 2, 3]) await space.addKeyPoint(idea, `Key point ${n}`);
     await space.set(idea, { opened: true });
-    const lessons = createLessons({ modelWork: createModels(port.models, TASKS).work, teaching: createTeaching(createModels(port.models, TASKS).asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
+    const lessons = createLessons({
+      modelWork: createModels(port.models, TASKS).work,
+      teaching: createTeaching(createModels(port.models, TASKS).asking),
+      record: () => record,
+      rules: () => DEFAULT_RULES,
+      now: () => port.clock.now(),
+      changed: async () => undefined,
+    });
     await lessons.ensure(sid, idea);
     await lessons.idle();
     return { record, sid, space, idea };
@@ -944,9 +1054,13 @@ describe("lesson work a Space owes is settled in the background", () => {
     const w = createWorkspace(port);
     await w.start();
     await w.lessons.idle();
-    expect(port.models.requests.filter((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"'))).toHaveLength(0);
+    expect(
+      port.models.requests.filter((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')),
+    ).toHaveLength(0);
     w.navigation.go({ page: "space", space: o.sid });
-    await until(() => port.models.requests.some((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')));
+    await until(() =>
+      port.models.requests.some((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')),
+    );
     await w.lessons.idle();
     expect((await o.space.state()).areas[0]!.ideas.find((i) => i.title === "Next")!.lesson).not.toBeNull();
   });
@@ -962,7 +1076,8 @@ describe("starting a sitting", () => {
     const area = (await h.state()).areas[0]!.id as AreaId;
     const idea = await h.addIdea(area, { title: "One", kind: "concept" });
     for (const n of [1, 2, 3]) await h.addKeyPoint(idea, `Point ${n}`);
-    port.models.script = (request) => (request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"]);
+    port.models.script = (request) =>
+      request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"];
     const underlying = port.models.complete.bind(port.models);
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
@@ -1029,7 +1144,8 @@ describe("where the learner was in each Space", () => {
   /** Two Spaces, the first with two ideas; the workspace knows them. */
   async function twoSpaces(port: FakePort = fakePort()) {
     const { w } = await started(port);
-    port.models.script = (request) => (request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"]);
+    port.models.script = (request) =>
+      request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"];
     const r = await openRecord(port);
     const a = await r.createSpace({ title: "Alpha", areas: [{ title: "First" }] });
     const area = (await r.space(a).state()).areas[0]!.id as AreaId;
@@ -1112,7 +1228,12 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     w.navigation.go({ page: "space", space: id });
     const appends = port.record.calls.length;
     await w.archive.archive(id);
-    expect(w.snapshot()).toMatchObject({ spaces: [], archive: [], route: { page: "home" }, pendingArchive: { id, title: "Chemistry", seconds: 10 } });
+    expect(w.snapshot()).toMatchObject({
+      spaces: [],
+      archive: [],
+      route: { page: "home" },
+      pendingArchive: { id, title: "Chemistry", seconds: 10 },
+    });
     expect((await w.pages.home()).spaces).toEqual([]);
     expect(port.record.calls.length).toBe(appends);
     w.archive.undo();
@@ -1129,7 +1250,9 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.archive.archive(id);
     await w.archive.commit();
     expect(w.snapshot().pendingArchive).toBeNull();
-    expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([["Chemistry", true, 0]]);
+    expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([
+      ["Chemistry", true, 0],
+    ]);
     await w.archive.unarchive(id);
     expect(w.snapshot().archive).toEqual([]);
     expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
@@ -1144,7 +1267,12 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([a]);
     expect(w.snapshot().pendingArchive?.id).toBe(b);
     await port.window.closing();
-    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
+    expect(
+      w
+        .snapshot()
+        .archive.map((t) => t.entry.id)
+        .sort(),
+    ).toEqual([a, b].sort());
   });
 
   it("while the archiving is written the Space stays out of the sidebar", async () => {
@@ -1177,9 +1305,19 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await Promise.all([asking, last]);
     expect(w.snapshot().pendingArchive?.id).toBe(c);
     expect(titles(w)).toEqual([]);
-    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
+    expect(
+      w
+        .snapshot()
+        .archive.map((t) => t.entry.id)
+        .sort(),
+    ).toEqual([a, b].sort());
     await port.window.closing();
-    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b, c].sort());
+    expect(
+      w
+        .snapshot()
+        .archive.map((t) => t.entry.id)
+        .sort(),
+    ).toEqual([a, b, c].sort());
   });
 
   it("Delete forever erases the Space and forgets this device's folder entry, page state, unsent answers and unsaved notes for it", async () => {
@@ -1190,11 +1328,17 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     w.spaceViews.set(id, { graph: true });
     // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
     const [idea, kept] = ["i_000000000001", "i_000000000002"];
-    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(
+      `drafts/${idea}.json`,
+      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+    );
     await port.device.writeText(`drafts/${idea}.guess.json`, JSON.stringify({ lesson: "x", text: "guess", space: id }));
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
-    await port.device.writeText(`drafts/${kept}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other }));
+    await port.device.writeText(
+      `drafts/${kept}.json`,
+      JSON.stringify({ question: "q_000000000001", text: "mine", space: other }),
+    );
     await w.archive.archive(id);
     await w.archive.commit();
     await w.archive.erase(id);
@@ -1244,7 +1388,10 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
     const idea = "i_000000000001";
-    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(
+      `drafts/${idea}.json`,
+      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+    );
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await w.archive.archive(id);
@@ -1267,7 +1414,10 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w } = await started(port);
     const id = await named(w, "Chem");
     const idea = "i_000000000001";
-    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(
+      `drafts/${idea}.json`,
+      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+    );
     await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await (await openRecord(port)).archiveSpace(id);
@@ -1281,7 +1431,10 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const port = fakePort();
     const { w } = await started(port);
     const id = await named(w, "Chem");
-    await port.device.writeText(`drafts/i_000000000001.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(
+      `drafts/i_000000000001.json`,
+      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+    );
     await keepUnsaved(port, id);
     await (await openRecord(port)).archiveSpace(id);
     await port.record.eraseSpace(id);
@@ -1303,7 +1456,10 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const port = fakePort();
     const { w } = await started(port);
     const id = await named(w, "Chem");
-    await port.device.writeText(`drafts/i_000000000001.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(
+      `drafts/i_000000000001.json`,
+      JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
+    );
     await (await openRecord(port)).archiveSpace(id);
     await port.record.eraseSpace(id);
     port.device.remove = () => new Promise<void>(() => undefined);
@@ -1323,7 +1479,12 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
     port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
     const idea = "i_000000000001";
-    const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`, `orphans/notes-${id}.json`, `orphans/${id}/x.jsonl`];
+    const files = [
+      `drafts/${idea}.json`,
+      `drafts/${idea}.guess.json`,
+      `orphans/notes-${id}.json`,
+      `orphans/${id}/x.jsonl`,
+    ];
     await keepUnsaved(port, id);
     await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
     await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
@@ -1339,16 +1500,24 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
 it("turning background work on settles the owed work of every Space opened this session, not only the one on screen, and of no other", async () => {
   const port = fakePort();
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
-  port.models.script = (r) => r.task === "idea.lesson" ? [lessonReply()] : r.task === "idea.bank" ? [bankReply()] : ['{"ok": true}'];
+  port.models.script = (r) =>
+    r.task === "idea.lesson" ? [lessonReply()] : r.task === "idea.bank" ? [bankReply()] : ['{"ok": true}'];
   const record = await openRecord(port);
   const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
   const h = record.space(id);
   const i = await h.addIdea((await h.state()).areas[0]!.id as AreaId, { title: "An idea", kind: "concept" });
-  for (const n of [1,2,3]) await h.addKeyPoint(i, `Key point ${n}`);
+  for (const n of [1, 2, 3]) await h.addKeyPoint(i, `Key point ${n}`);
   const models = createModels(port.models, TASKS, port.device);
   // Its own models, so it takes no part in the settings changes below.
   const earlier = createModels(port.models, TASKS);
-  const seed = createLessons({ modelWork: earlier.work, teaching: createTeaching(earlier.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  const seed = createLessons({
+    modelWork: earlier.work,
+    teaching: createTeaching(earlier.asking),
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.clock.now(),
+    changed: async () => {},
+  });
   await seed.ensure(id, i);
   await seed.idle();
   const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
@@ -1378,7 +1547,6 @@ it("turning background work on settles the owed work of every Space opened this 
   expect(count()).toBe(2);
 });
 
-
 it("sync recovering the window to Home leaves no Space on screen for lesson work", async () => {
   const port = fakePort();
   const r = await openRecord(port);
@@ -1386,7 +1554,10 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   const models = createModels(port.models, TASKS);
   const read = models.work.settings.bind(models.work);
   let seen = 0;
-  models.work.settings = () => { seen++; return read(); };
+  models.work.settings = () => {
+    seen++;
+    return read();
+  };
   const w = createWorkspace(port, models);
   await w.start();
   w.navigation.go({ page: "space", space: id });

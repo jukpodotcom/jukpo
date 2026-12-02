@@ -8,7 +8,15 @@
  * where the learner had it. The right order is shown where the steps are, not
  * repeated under them.
  */
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import {
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { answerOf, type OptionId, type TapQuestion, type TapResult } from "../../core";
@@ -40,8 +48,14 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
         const state = m?.verdict === "right" ? "right" : "wrong";
         return (
           <li key={id} className={optionClass(state)}>
-            <OptionContent state={state} indicator={null} tag={state === "right" ? ANSWERED.inPlace : m?.placed ? ANSWERED.placed(m.placed) : null}>
-              <span aria-hidden className="mr-2 text-faint tabular-nums">{i + 1}.</span>
+            <OptionContent
+              state={state}
+              indicator={null}
+              tag={state === "right" ? ANSWERED.inPlace : m?.placed ? ANSWERED.placed(m.placed) : null}
+            >
+              <span aria-hidden className="mr-2 text-faint tabular-nums">
+                {i + 1}.
+              </span>
               <Line text={text.get(id) ?? ""} />
             </OptionContent>
           </li>
@@ -85,7 +99,8 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
   };
   const announcements = {
     onDragStart: ({ active }: { active: { id: unknown } }) => say(active.id, "Picked up"),
-    onDragOver: ({ active, over }: { active: { id: unknown }; over: { id: unknown } | null }) => (over ? say(active.id, "Over position of", over.id) : ""),
+    onDragOver: ({ active, over }: { active: { id: unknown }; over: { id: unknown } | null }) =>
+      over ? say(active.id, "Over position of", over.id) : "",
     onDragEnd: ({ active }: { active: { id: unknown } }) => say(active.id, "Dropped"),
     onDragCancel: ({ active }: { active: { id: unknown } }) => say(active.id, "Put back"),
   };
@@ -95,7 +110,11 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={dropped} accessibility={{ announcements, screenReaderInstructions: { draggable: "" } }}>
+    <DndContext
+      sensors={sensors}
+      onDragEnd={dropped}
+      accessibility={{ announcements, screenReaderInstructions: { draggable: "" } }}
+    >
       <ol aria-label={question.prompt} aria-describedby={hint} className="flex flex-col gap-2">
         {value.map((id, i) => (
           <Row
@@ -109,13 +128,31 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
           />
         ))}
       </ol>
-      <p id={hint} className="sr-only">Drag a step, or focus its handle and press the up or down arrow to move it.</p>
-      <p role="status" className="sr-only">{announce}</p>
+      <p id={hint} className="sr-only">
+        Drag a step, or focus its handle and press the up or down arrow to move it.
+      </p>
+      <p role="status" className="sr-only">
+        {announce}
+      </p>
     </DndContext>
   );
 }
 
-function Row({ id, index, total, text, register, onKey }: { id: OptionId; index: number; total: number; text: string; register(el: HTMLButtonElement | null): void; onKey(k: "ArrowUp" | "ArrowDown"): void }) {
+function Row({
+  id,
+  index,
+  total,
+  text,
+  register,
+  onKey,
+}: {
+  id: OptionId;
+  index: number;
+  total: number;
+  text: string;
+  register(el: HTMLButtonElement | null): void;
+  onKey(k: "ArrowUp" | "ArrowDown"): void;
+}) {
   const drop = useDroppable({ id });
   const drag = useDraggable({ id });
   return (
@@ -125,28 +162,36 @@ function Row({ id, index, total, text, register, onKey }: { id: OptionId; index:
         drag.setNodeRef(el);
       }}
       style={drag.transform ? { transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)` } : undefined}
-      className={cx("relative flex items-center gap-2.5 rounded-control border border-edge bg-card px-2 py-1.5 text-body text-ink", drag.isDragging && "z-10 shadow-float", drop.isOver && !drag.isDragging && "border-ring bg-hover")}
+      className={cx(
+        "relative flex items-center gap-2.5 rounded-control border border-edge bg-card px-2 py-1.5 text-body text-ink",
+        drag.isDragging && "z-10 shadow-float",
+        drop.isOver && !drag.isDragging && "border-ring bg-hover",
+      )}
     >
-        <button
-          type="button"
-          ref={(el) => {
-            drag.setActivatorNodeRef(el);
-            register(el);
-          }}
-          {...drag.listeners}
-          aria-label={`${text}, position ${index + 1} of ${total}`}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-              e.preventDefault();
-              onKey(e.key);
-            }
-          }}
-          className="inline-flex size-5.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-chip text-faint hover:bg-hover hover:text-ink"
-        >
-          <GripVertical className="size-3.5" aria-hidden />
-        </button>
-      <span aria-hidden className="w-4 shrink-0 text-faint tabular-nums">{index + 1}.</span>
-      <span className="min-w-0 flex-1"><Line text={text} /></span>
+      <button
+        type="button"
+        ref={(el) => {
+          drag.setActivatorNodeRef(el);
+          register(el);
+        }}
+        {...drag.listeners}
+        aria-label={`${text}, position ${index + 1} of ${total}`}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            onKey(e.key);
+          }
+        }}
+        className="inline-flex size-5.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-chip text-faint hover:bg-hover hover:text-ink"
+      >
+        <GripVertical className="size-3.5" aria-hidden />
+      </button>
+      <span aria-hidden className="w-4 shrink-0 text-faint tabular-nums">
+        {index + 1}.
+      </span>
+      <span className="min-w-0 flex-1">
+        <Line text={text} />
+      </span>
     </li>
   );
 }

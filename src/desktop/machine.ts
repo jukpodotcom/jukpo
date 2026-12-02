@@ -34,7 +34,8 @@ async function rawMachineId(platform: string): Promise<string | null> {
   return null;
 }
 
-export const hashMachine = (raw: string): string => createHash("sha256").update(`jukpo-machine:${raw}`).digest("hex").slice(0, 32);
+export const hashMachine = (raw: string): string =>
+  createHash("sha256").update(`jukpo-machine:${raw}`).digest("hex").slice(0, 32);
 
 export async function machine(platform: string = process.platform): Promise<string> {
   return hashMachine((await rawMachineId(platform)) ?? `${hostname()}:${userInfo().username}`);

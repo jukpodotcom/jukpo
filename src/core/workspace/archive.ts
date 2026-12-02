@@ -109,7 +109,8 @@ export function createArchive({ state, listing, rules, go, forgetDrafts, erased 
   }
 
   return {
-    shown: (entries, held = state.snapshot().pendingArchive) => entries.filter((s) => s.status === "live" && !hiddenBy(held)(s.id)),
+    shown: (entries, held = state.snapshot().pendingArchive) =>
+      entries.filter((s) => s.status === "live" && !hiddenBy(held)(s.id)),
     hidden: (id) => hiddenBy(state.snapshot().pendingArchive)(id),
     archive: {
       async archive(id) {
@@ -132,7 +133,8 @@ export function createArchive({ state, listing, rules, go, forgetDrafts, erased 
         state.set({ pendingArchive: { id, title: entry.title, seconds: rules().undoSeconds } });
       },
       undo() {
-        if (state.snapshot().pendingArchive) state.set({ pendingArchive: null, revision: state.snapshot().revision + 1 });
+        if (state.snapshot().pendingArchive)
+          state.set({ pendingArchive: null, revision: state.snapshot().revision + 1 });
       },
       commit,
       async unarchive(id) {

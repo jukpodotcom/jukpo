@@ -29,7 +29,19 @@ export default defineConfig({
   projects: [
     { name: "main", testDir: "tests/e2e" },
     { name: "drag", testDir: "tests/drag" },
-    { name: "screens", default: false, testDir: "tests/screens", outputDir: "test-results/artifacts-screens", timeout: 120_000 },
-    { name: "packaged", default: false, testDir: "tests/packaged", outputDir: "test-results/artifacts-packaged", timeout: 60_000 },
+    {
+      name: "screens",
+      default: false,
+      testDir: "tests/screens",
+      outputDir: "test-results/artifacts-screens",
+      timeout: 120_000,
+    },
+    {
+      name: "packaged",
+      default: false,
+      testDir: "tests/packaged",
+      outputDir: "test-results/artifacts-packaged",
+      timeout: 60_000,
+    },
   ],
 });

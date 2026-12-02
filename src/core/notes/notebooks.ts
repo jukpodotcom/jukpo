@@ -116,7 +116,13 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
         const record = deps.record();
         if (!record) throw new Error("the record is not open");
         const notes = deps.notes;
-        nb = createNotebook({ space: record.space(space), spaceId: space, device: deps.device, now: deps.now, ...(notes ? { list: () => notes(space) } : {}) });
+        nb = createNotebook({
+          space: record.space(space),
+          spaceId: space,
+          device: deps.device,
+          now: deps.now,
+          ...(notes ? { list: () => notes(space) } : {}),
+        });
         kept.set(space, nb);
         let seen = deps.device.get().reads;
         nb.subscribe(() => {

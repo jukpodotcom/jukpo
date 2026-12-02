@@ -81,13 +81,24 @@ export function windowToStart(saved: WindowState | null, screens: readonly Rect[
   if (!saved) return { ...WINDOW_DEFAULT, at: null, maximized: false, fullscreen: false };
   // Never larger than the screen it will be on, never smaller than the floor.
   const fit = (size: number, floor: number, room: number | undefined) => Math.max(floor, Math.min(size, room ?? size));
-  const onScreen = canPlace ? screens.find((s) => overlap(saved, s).width >= WINDOW_VISIBLE.width && overlap(saved, s).height >= WINDOW_VISIBLE.height && saved.y >= s.y - 1) : undefined;
+  const onScreen = canPlace
+    ? screens.find(
+        (s) =>
+          overlap(saved, s).width >= WINDOW_VISIBLE.width &&
+          overlap(saved, s).height >= WINDOW_VISIBLE.height &&
+          saved.y >= s.y - 1,
+      )
+    : undefined;
   const room = onScreen ?? primary;
   const width = fit(saved.width, WINDOW_MIN.width, room?.width);
   const height = fit(saved.height, WINDOW_MIN.height, room?.height);
   let at: WindowStart["at"] = null;
   if (canPlace && onScreen) at = { x: saved.x, y: saved.y };
   // A place that cannot be shown: centred on the primary screen.
-  else if (canPlace && primary) at = { x: Math.round(primary.x + (primary.width - width) / 2), y: Math.round(primary.y + (primary.height - height) / 2) };
+  else if (canPlace && primary)
+    at = {
+      x: Math.round(primary.x + (primary.width - width) / 2),
+      y: Math.round(primary.y + (primary.height - height) / 2),
+    };
   return { width, height, at, maximized: saved.maximized, fullscreen: saved.fullscreen };
 }

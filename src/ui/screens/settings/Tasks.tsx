@@ -83,11 +83,19 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
   const groups = taskRows(statuses, tiers, settings);
   return (
     <div>
-      <Card sub title="By task" help="Each task runs on its workload’s model with its own instructions, unless you change it here.">
+      <Card
+        sub
+        title="By task"
+        help="Each task runs on its workload’s model with its own instructions, unless you change it here."
+      >
         <SettingRow
           title="Customize by task"
           id="customize-by-task"
-          help={changed === 0 ? "Move a single task to another tier or model, or change what it is told." : `${changed} ${changed === 1 ? "task is" : "tasks are"} changed on this device.`}
+          help={
+            changed === 0
+              ? "Move a single task to another tier or model, or change what it is told."
+              : `${changed} ${changed === 1 ? "task is" : "tasks are"} changed on this device.`
+          }
         >
           {changed > 0 && (
             <Button variant="quiet" onClick={() => setConfirming(true)}>
@@ -100,7 +108,10 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
         </SettingRow>
         {open && (
           <div data-testid="task-list" className="pb-2">
-            <p className="px-4 pb-1 pt-3.5 text-small text-faint">Each task runs on the tier shown unless you choose another tier or a model for it. Its instructions say how it teaches; what the app needs back stays fixed.</p>
+            <p className="px-4 pb-1 pt-3.5 text-small text-faint">
+              Each task runs on the tier shown unless you choose another tier or a model for it. Its instructions say
+              how it teaches; what the app needs back stays fixed.
+            </p>
             {groups.map((g) => (
               <section key={g.group} aria-label={g.label} className="pt-3">
                 <h4 className="px-4 pb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">{g.label}</h4>
@@ -126,14 +137,34 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
           </div>
         )}
       </Card>
-      {editing && <TaskEditor task={editing} custom={settings[editing]?.instructions ?? null} onClose={() => setEditing(null)} onSave={(text) => run(() => core.models.settings.setTaskInstructions(editing, text))} />}
-      <Dialog open={confirming} onOpenChange={setConfirming} title="Reset every task?" subtitle="Each task goes back to its tier and its defaults." done="Close" className="w-[440px] max-w-[calc(100vw-2rem)]">
-        <p className="text-body text-soft">The models you chose for single tasks and every instruction you wrote are forgotten on this device. The tiers above stay as they are.</p>
+      {editing && (
+        <TaskEditor
+          task={editing}
+          custom={settings[editing]?.instructions ?? null}
+          onClose={() => setEditing(null)}
+          onSave={(text) => run(() => core.models.settings.setTaskInstructions(editing, text))}
+        />
+      )}
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Reset every task?"
+        subtitle="Each task goes back to its tier and its defaults."
+        done="Close"
+        className="w-[440px] max-w-[calc(100vw-2rem)]"
+      >
+        <p className="text-body text-soft">
+          The models you chose for single tasks and every instruction you wrote are forgotten on this device. The tiers
+          above stay as they are.
+        </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button autoFocus onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void run(() => core.models.settings.resetTasks()).then(() => setConfirming(false))}>
+          <Button
+            variant="primary"
+            onClick={() => void run(() => core.models.settings.resetTasks()).then(() => setConfirming(false))}
+          >
             Reset all
           </Button>
         </div>
@@ -142,7 +173,23 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
   );
 }
 
-function TaskLine({ row, statuses, tiers, settings, onModel, onEdit, onReset }: { row: TaskRow; statuses: readonly ProviderStatus[] | null; tiers: Tiers; settings: TaskSettings; onModel(model: TaskModel | null): void; onEdit(): void; onReset(): void }) {
+function TaskLine({
+  row,
+  statuses,
+  tiers,
+  settings,
+  onModel,
+  onEdit,
+  onReset,
+}: {
+  row: TaskRow;
+  statuses: readonly ProviderStatus[] | null;
+  tiers: Tiers;
+  settings: TaskSettings;
+  onModel(model: TaskModel | null): void;
+  onEdit(): void;
+  onReset(): void;
+}) {
   const { task } = row;
   // A task that follows another's instructions is changed only by its own model; its instructions are changed on the other's row.
   const changed = row.modelChanged || (row.instructionsChanged && !row.follows);
@@ -158,7 +205,8 @@ function TaskLine({ row, statuses, tiers, settings, onModel, onEdit, onReset }: 
         <div className="text-tiny text-faint">{task.line}</div>
         <div data-testid="runs-on" className="text-tiny text-soft">
           {row.runsOn}
-          {row.instructionsChanged && (row.follows ? ` · your instructions for “${row.follows.name}”` : " · your instructions")}
+          {row.instructionsChanged &&
+            (row.follows ? ` · your instructions for “${row.follows.name}”` : " · your instructions")}
         </div>
         {row.follows && <div className="text-tiny text-faint">Follows the instructions of “{row.follows.name}”.</div>}
         {row.warning && (
@@ -174,7 +222,10 @@ function TaskLine({ row, statuses, tiers, settings, onModel, onEdit, onReset }: 
           </SelectButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end">
-          <DropdownMenu.RadioGroup value={chosenKey(settings, task.id)} onValueChange={(key) => onModel(all.find((c) => c.key === key)?.value ?? null)}>
+          <DropdownMenu.RadioGroup
+            value={chosenKey(settings, task.id)}
+            onValueChange={(key) => onModel(all.find((c) => c.key === key)?.value ?? null)}
+          >
             {menu.tiers.map((c) => (
               <DropdownMenu.RadioItem key={c.key} value={c.key}>
                 {c.label}

@@ -29,7 +29,10 @@ test("sort into groups: choose an item and then its group from the keyboard; a w
     await sort.getByRole("button", { name: /^Adding a node to a ring, / }).focus();
     await win.keyboard.press("Enter");
     await win.keyboard.press("Escape");
-    await expect(sort.getByRole("button", { name: /^Adding a node to a ring, / })).toHaveAttribute("aria-pressed", "false");
+    await expect(sort.getByRole("button", { name: /^Adding a node to a ring, / })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await put("Adding a node to a ring", "About 1/N of the keys");
     await put("Rehashing with a new seed", "About 1/N of the keys");
     await expect(submit).toBeDisabled();

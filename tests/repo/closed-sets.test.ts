@@ -36,27 +36,61 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
   {
     what: "the Space notebook's key",
     owner: "src/core/notes/notes.ts",
-    patterns: [/\b(?:note|current|key|ref)\s*[!=]==\s*["']space["']/, /\b(?:key|ref|note|current):\s*["']space["']/, /\b(?:get|show|open|row|noteIn|notePath|readNote|startNote)\((?:[^()]*,\s*)?["']space["']\s*[,)]/],
+    patterns: [
+      /\b(?:note|current|key|ref)\s*[!=]==\s*["']space["']/,
+      /\b(?:key|ref|note|current):\s*["']space["']/,
+      /\b(?:get|show|open|row|noteIn|notePath|readNote|startNote)\((?:[^()]*,\s*)?["']space["']\s*[,)]/,
+    ],
   },
-  { what: "the Space notebook's title", owner: "src/core/notes/notes.ts", patterns: [/["'`>]\s*Space notebook\s*["'`<]/] },
+  {
+    what: "the Space notebook's title",
+    owner: "src/core/notes/notes.ts",
+    patterns: [/["'`>]\s*Space notebook\s*["'`<]/],
+  },
   {
     what: "the lesson opener kinds",
     owner: "src/core/types.ts",
     // A list or union of them, or a chain of comparisons that spells them out one by one.
-    patterns: [new RegExp(`(?:${OPENER}\\s*[,|]\\s*){3}${OPENER}`), new RegExp(`!==\\s*${OPENER}\\s*&&[^\\n]*!==\\s*${OPENER}`)],
+    patterns: [
+      new RegExp(`(?:${OPENER}\\s*[,|]\\s*){3}${OPENER}`),
+      new RegExp(`!==\\s*${OPENER}\\s*&&[^\\n]*!==\\s*${OPENER}`),
+    ],
   },
   // A list or union of them, prose that names all four as words (`"fact", "concept", "procedure" or "viewpoint"`, each with or without a gloss), or a template of them.
-  { what: "the idea kinds", owner: "src/core/types.ts", patterns: [run(KIND, 4), /^(?=.*["']fact["'])(?=.*["']concept["'])(?=.*["']procedure["'])(?=.*["']viewpoint["'])/, /\bfact\|concept\|procedure\|viewpoint\b/] },
+  {
+    what: "the idea kinds",
+    owner: "src/core/types.ts",
+    patterns: [
+      run(KIND, 4),
+      /^(?=.*["']fact["'])(?=.*["']concept["'])(?=.*["']procedure["'])(?=.*["']viewpoint["'])/,
+      /\bfact\|concept\|procedure\|viewpoint\b/,
+    ],
+  },
   // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own. A prompt's
   // pipe-separated list of them, inside one string, is a copy too.
-  { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`), /\brecall\|apply\|tellApart\|spotError\|transfer\b/] },
+  {
+    what: "the question types",
+    owner: "src/core/types.ts",
+    patterns: [
+      new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`),
+      /\brecall\|apply\|tellApart\|spotError\|transfer\b/,
+    ],
+  },
   { what: "the marks", owner: "src/core/types.ts", patterns: [run(MARK, 4)] },
   // A list or union of all six: the types, the event check and the readers share one.
   { what: "the tap shapes", owner: "src/core/types.ts", patterns: [run(SHAPE, 6)] },
   // A list or union of the three, or a chain of comparisons that names them one by one.
-  { what: "the tap shapes that pair options", owner: "src/core/learning/taps.ts", patterns: [run(PAIRING, 3), new RegExp(`===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}`)] },
+  {
+    what: "the tap shapes that pair options",
+    owner: "src/core/learning/taps.ts",
+    patterns: [run(PAIRING, 3), new RegExp(`===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}`)],
+  },
   // A path or folder name in code; comments may name it, and the notes file's own "drafts" field is another word.
-  { what: "the device drafts folder", owner: "src/core/device/device-files.ts", patterns: [/^(?!\s*(?:\*|\/\/)).*(?<!\[)["'`]drafts[/"'`]/] },
+  {
+    what: "the device drafts folder",
+    owner: "src/core/device/device-files.ts",
+    patterns: [/^(?!\s*(?:\*|\/\/)).*(?<!\[)["'`]drafts[/"'`]/],
+  },
   // A list or union of the whole set: the types, the event check and the readers share one. A narrower one (the reasons
   // only a device knows, the places an answer without a sitting is given) is a set of its own.
   { what: "what an answer counts as", owner: "src/core/types.ts", patterns: [run(COUNTS, 2)] },
@@ -71,11 +105,19 @@ describe("a closed set is spelled out only by its owner", () => {
   it.each(SETS)("$what", ({ owner, patterns }) => {
     const copies = files
       .filter((f) => f.path !== owner)
-      .flatMap((f) => f.text.split("\n").flatMap((line, i) => (patterns.some((p) => p.test(line)) ? [`${f.path}:${i + 1}: ${line.trim()}`] : [])));
+      .flatMap((f) =>
+        f.text
+          .split("\n")
+          .flatMap((line, i) => (patterns.some((p) => p.test(line)) ? [`${f.path}:${i + 1}: ${line.trim()}`] : [])),
+      );
     expect(copies).toEqual([]);
   });
 
   it("reads the owners it names", () => {
-    for (const { owner } of SETS) expect(files.some((f) => f.path === owner), owner).toBe(true);
+    for (const { owner } of SETS)
+      expect(
+        files.some((f) => f.path === owner),
+        owner,
+      ).toBe(true);
   });
 });

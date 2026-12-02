@@ -37,19 +37,38 @@ interface CliGuide {
 }
 
 /** Each provider's guide: a plan's (`PLAN_IDS`) has its CLI's, and no other has one. */
-export const GUIDES: { readonly [P in ProviderId]: ProviderGuide & (P extends PlanId ? { readonly cli: CliGuide } : { readonly cli?: never }) } = {
+export const GUIDES: {
+  readonly [P in ProviderId]: ProviderGuide &
+    (P extends PlanId ? { readonly cli: CliGuide } : { readonly cli?: never });
+} = {
   antigravity: {
     name: "Antigravity",
     maker: "Google Gemini",
     about: "Your Google AI plan, through the Antigravity CLI (agy).",
     caution: "Antigravity is a coding agent: Jukpo cannot stop it using its own tools.",
-    cli: { name: "The Antigravity CLI", install: { unix: "curl -fsSL https://antigravity.google/cli/install.sh | bash", windows: "irm https://antigravity.google/cli/install.ps1 | iex" }, guide: "https://antigravity.google/docs/cli", signIn: "Sign in with Google" },
+    cli: {
+      name: "The Antigravity CLI",
+      install: {
+        unix: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        windows: "irm https://antigravity.google/cli/install.ps1 | iex",
+      },
+      guide: "https://antigravity.google/docs/cli",
+      signIn: "Sign in with Google",
+    },
   },
   claude: {
     name: "Claude",
     maker: "Anthropic",
     about: "Your Claude plan, through Claude Code.",
-    cli: { name: "Claude Code", install: { unix: "curl -fsSL https://claude.ai/install.sh | bash", windows: "irm https://claude.ai/install.ps1 | iex" }, guide: "https://code.claude.com/docs/en/setup", signIn: "Sign in with Claude" },
+    cli: {
+      name: "Claude Code",
+      install: {
+        unix: "curl -fsSL https://claude.ai/install.sh | bash",
+        windows: "irm https://claude.ai/install.ps1 | iex",
+      },
+      guide: "https://code.claude.com/docs/en/setup",
+      signIn: "Sign in with Claude",
+    },
   },
   codex: {
     name: "Codex",
@@ -57,14 +76,18 @@ export const GUIDES: { readonly [P in ProviderId]: ProviderGuide & (P extends Pl
     about: "Your ChatGPT plan, through the Codex CLI.",
     cli: {
       name: "The Codex CLI",
-      install: { unix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", windows: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"' },
+      install: {
+        unix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+        windows: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+      },
       guide: "https://developers.openai.com/codex/cli",
       signIn: "Sign in with ChatGPT",
     },
   },
   openai: {
     name: "OpenAI-compatible",
-    about: "Any server that speaks OpenAI's API: OpenAI, the Gemini API, OpenRouter, Anthropic's compatible endpoint (https://api.anthropic.com/v1), Ollama and LM Studio.",
+    about:
+      "Any server that speaks OpenAI's API: OpenAI, the Gemini API, OpenRouter, Anthropic's compatible endpoint (https://api.anthropic.com/v1), Ollama and LM Studio.",
   },
 };
 
@@ -86,7 +109,11 @@ export function statusLine(status: ProviderStatus): { text: string; tone: Tone; 
     case "available": {
       const count = status.models.length;
       const models = count === 0 ? "no models" : count === 1 ? "1 model" : `${count} models`;
-      return { text: `Available · ${models}${status.account ? ` · ${status.account}` : ""}`, tone: "good", detail: null };
+      return {
+        text: `Available · ${models}${status.account ? ` · ${status.account}` : ""}`,
+        tone: "good",
+        detail: null,
+      };
     }
     case "not-installed":
       return { text: "Not installed", tone: "attention", detail: null };
@@ -128,7 +155,8 @@ const TERMINAL: Record<Platform, string> = {
 };
 
 /** The install command for `platform`: PowerShell's on Windows, the shell's elsewhere. */
-export const installCommand = (install: { unix: string; windows: string }, platform: Platform): string => (platform === "windows" ? install.windows : install.unix);
+export const installCommand = (install: { unix: string; windows: string }, platform: Platform): string =>
+  platform === "windows" ? install.windows : install.unix;
 
 /** The numbered steps under an open plan's advice, for someone who has never used a terminal. Empty when there is nothing to do. */
 export function connectSteps(status: ProviderStatus, platform: Platform): Step[] {
@@ -138,13 +166,19 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
     const copy = platform === "macos" ? "⌘C" : "Ctrl+C";
     return [
       { text: TERMINAL[platform] },
-      { text: `Copy the line below (the Copy button, or select it and press ${copy}). Paste it in that window (right-click, and choose Paste if a menu opens), then press Enter. It downloads and installs; this can take a minute.`, command: installCommand(cli.install, platform) },
+      {
+        text: `Copy the line below (the Copy button, or select it and press ${copy}). Paste it in that window (right-click, and choose Paste if a menu opens), then press Enter. It downloads and installs; this can take a minute.`,
+        command: installCommand(cli.install, platform),
+      },
       { text: "When it says it has finished, come back here and press Check again." },
       { text: "If it did not work, read the install guide.", guide: cli.guide },
     ];
   }
   if (status.state === "signed-out") {
-    return [{ text: `Press ${cli.signIn} below. Your browser opens.` }, { text: "Sign in there with the account that has your plan, then come back here." }];
+    return [
+      { text: `Press ${cli.signIn} below. Your browser opens.` },
+      { text: "Sign in there with the account that has your plan, then come back here." },
+    ];
   }
   return [];
 }

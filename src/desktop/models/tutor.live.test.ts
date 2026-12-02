@@ -21,7 +21,10 @@ const CONTEXT: TutorContext = {
   space: { title: "Hashing", kind: "knowledge" },
   idea: { title: "Consistent hashing", kind: "concept", afterThis: "Say why adding a node moves few keys." },
   points: ["Only the keys next to a new node move"],
-  lesson: ["Suppose a node joins. What moves?", "Nodes and keys sit on a ring; a key belongs to the next node clockwise, so a new node takes keys only from its neighbour."],
+  lesson: [
+    "Suppose a node joins. What moves?",
+    "Nodes and keys sit on a ring; a key belongs to the next node clockwise, so a new node takes keys only from its neighbour.",
+  ],
   note: "# Consistent hashing\n\nA ring. New node takes keys from the one after it.\n",
   highlights: [{ quote: "takes keys only from its neighbour", note: "why only one?" }],
 };
@@ -29,10 +32,21 @@ const CONTEXT: TutorContext = {
 describe.skipIf(process.env["JUKPO_LIVE"] !== "tutor")("tutor live", () => {
   it("explains simpler and answers a question, streamed, on haiku", async () => {
     const device = await mkdtemp(join(tmpdir(), "jukpo-live-tutor-"));
-    const adapter = createModelsAdapter({ device, home: homedir(), platform: process.platform, version: "live", env: process.env, limits: { check: 90_000, reply: 120_000 } });
+    const adapter = createModelsAdapter({
+      device,
+      home: homedir(),
+      platform: process.platform,
+      version: "live",
+      env: process.env,
+      limits: { check: 90_000, reply: 120_000 },
+    });
     try {
       await adapter.setTier("standard", { provider: "claude", model: "haiku" });
-      const tutor = createTutor(createModels(adapter, TASKS).asking, async () => CONTEXT, () => Date.now());
+      const tutor = createTutor(
+        createModels(adapter, TASKS).asking,
+        async () => CONTEXT,
+        () => Date.now(),
+      );
       let pieces = 0;
       tutor.subscribe(() => pieces++);
       await tutor.explain("s_000000000001" as never, "i_000000000001" as never);

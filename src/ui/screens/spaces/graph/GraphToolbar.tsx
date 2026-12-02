@@ -40,15 +40,17 @@ export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolba
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   // Only groups still offered are chosen: one gone (a Space archived by a sync, say) leaves the filter as it would have
   // been without it, never a count for it or ideas dimmed by it (adjusting state while rendering, as React advises).
-  if ([...chosen].some((id) => !groups.some((g) => g.id === id))) setChosen(new Set([...chosen].filter((id) => groups.some((g) => g.id === id))));
+  if ([...chosen].some((id) => !groups.some((g) => g.id === id)))
+    setChosen(new Set([...chosen].filter((id) => groups.some((g) => g.id === id))));
   const matches = useMemo(() => searchIdeas(model, query, chosen), [model, query, chosen]);
   const searching = query.trim() !== "";
   const dimmed = useMemo(() => dimmedIdeas(model, chosen, matches, searching), [model, chosen, matches, searching]);
-  const toggle = (id: string) => setChosen((now) => {
-    const next = new Set(now);
-    if (!next.delete(id)) next.add(id);
-    return next;
-  });
+  const toggle = (id: string) =>
+    setChosen((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   const bar = (
     <>
@@ -74,15 +76,24 @@ export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolba
       </div>
       {searching && (
         <span role="status" data-testid="search-count" className="text-small text-soft">
-          {matches.size === 0 ? "No idea matches" : `${matches.size} ${matches.size === 1 ? "idea matches" : "ideas match"}`}
+          {matches.size === 0
+            ? "No idea matches"
+            : `${matches.size} ${matches.size === 1 ? "idea matches" : "ideas match"}`}
         </span>
       )}
       <Popover.Root>
         <Popover.Trigger asChild>
-          <Button variant="secondary">{plural}{chosen.size > 0 ? ` · ${chosen.size}` : ""} ▾</Button>
+          <Button variant="secondary">
+            {plural}
+            {chosen.size > 0 ? ` · ${chosen.size}` : ""} ▾
+          </Button>
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content align="end" sideOffset={6} className="z-50 flex w-56 flex-col gap-1 rounded-menu border border-line bg-page p-[3px] text-small shadow-float">
+          <Popover.Content
+            align="end"
+            sideOffset={6}
+            className="z-50 flex w-56 flex-col gap-1 rounded-menu border border-line bg-page p-[3px] text-small shadow-float"
+          >
             <div role="group" aria-label={`Filter by ${singular}`} className="flex flex-col gap-0.5">
               {groups.map((g) => (
                 <button
@@ -91,7 +102,10 @@ export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolba
                   data-filter={g.id}
                   aria-pressed={chosen.has(g.id)}
                   onClick={() => toggle(g.id)}
-                  className={cx("flex h-7 items-center gap-2 rounded-chip px-2 text-left hover:bg-hover", chosen.has(g.id) && "bg-selected")}
+                  className={cx(
+                    "flex h-7 items-center gap-2 rounded-chip px-2 text-left hover:bg-hover",
+                    chosen.has(g.id) && "bg-selected",
+                  )}
                 >
                   <span className="min-w-0 flex-1 truncate">{g.title}</span>
                   {chosen.has(g.id) && <span aria-hidden>✓</span>}
@@ -99,7 +113,11 @@ export function useGraphToolbar({ model, plural, singular, onPick }: GraphToolba
               ))}
             </div>
             {chosen.size > 0 && (
-              <button type="button" className="h-7 rounded-chip px-2 text-left text-sage-ink hover:underline" onClick={() => setChosen(new Set())}>
+              <button
+                type="button"
+                className="h-7 rounded-chip px-2 text-left text-sage-ink hover:underline"
+                onClick={() => setChosen(new Set())}
+              >
                 All {plural.toLowerCase()}
               </button>
             )}

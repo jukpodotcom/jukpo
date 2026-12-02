@@ -27,7 +27,20 @@ import { createInterface } from "node:readline";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
-import { cleanWindow, cleanWord, notInstalled, systemPrompt, tokenCount, transcript, type Activity, type Environment, type Job, type PlanReading, type Provider, type Standing } from "./provider";
+import {
+  cleanWindow,
+  cleanWord,
+  notInstalled,
+  systemPrompt,
+  tokenCount,
+  transcript,
+  type Activity,
+  type Environment,
+  type Job,
+  type PlanReading,
+  type Provider,
+  type Standing,
+} from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
 /** The models Claude Code takes by alias; it picks the latest of each. */
@@ -45,17 +58,52 @@ export function displayName(id: string): string {
 
 /** The command line for one reply: print mode streaming JSON, nothing loaded but Jukpo's system prompt, no session kept. */
 export function replyArguments(model: string, systemPromptFile: string): string[] {
-  return ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--setting-sources", "", "--model", model, "--system-prompt-file", systemPromptFile];
+  return [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--no-session-persistence",
+    "--setting-sources",
+    "",
+    "--model",
+    model,
+    "--system-prompt-file",
+    systemPromptFile,
+  ];
 }
 
 /** The command line that answers control requests on its input and sends no prompt: nothing loaded, no session kept. */
-export const USAGE_ARGUMENTS: readonly string[] = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--setting-sources", ""];
+export const USAGE_ARGUMENTS: readonly string[] = [
+  "-p",
+  "--input-format",
+  "stream-json",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--tools",
+  "",
+  "--strict-mcp-config",
+  "--disable-slash-commands",
+  "--no-session-persistence",
+  "--setting-sources",
+  "",
+];
 
 /** The one control request sent: the plan's usage, without the scan of local transcripts. */
 export const USAGE_REQUEST = `${JSON.stringify({ type: "control_request", request_id: "jukpo-usage", request: { subtype: "get_usage", skip_behaviors: true } })}\n`;
 
 /** The weekly windows `rate_limits` may name, beside the five-hour one, and the scope each is limited to. */
-const WEEKLY: readonly (readonly [string, string | null])[] = [["seven_day", null], ["seven_day_opus", "Opus"], ["seven_day_sonnet", "Sonnet"]];
+const WEEKLY: readonly (readonly [string, string | null])[] = [
+  ["seven_day", null],
+  ["seven_day_opus", "Opus"],
+  ["seven_day_sonnet", "Sonnet"],
+];
 
 /** One window of `rate_limits`: its utilization (0-100) and its reset time (ISO 8601), either of which may be null. */
 function windowOf(raw: unknown, minutes: number, scope: string | null): UsageWindow | null {
@@ -88,10 +136,20 @@ export function readingOf(output: string): PlanReading | null {
     } catch {
       continue;
     }
-    const e = event as { type?: unknown; response?: { subtype?: unknown; request_id?: unknown; response?: { rate_limits_available?: unknown; rate_limits?: unknown; subscription_type?: unknown } } };
+    const e = event as {
+      type?: unknown;
+      response?: {
+        subtype?: unknown;
+        request_id?: unknown;
+        response?: { rate_limits_available?: unknown; rate_limits?: unknown; subscription_type?: unknown };
+      };
+    };
     if (e.type !== "control_response" || e.response?.request_id !== "jukpo-usage") continue;
     const answer = e.response.subtype === "success" ? e.response.response : undefined;
-    const limits = answer?.rate_limits_available === true && typeof answer.rate_limits === "object" && answer.rate_limits !== null ? (answer.rate_limits as Record<string, unknown>) : null;
+    const limits =
+      answer?.rate_limits_available === true && typeof answer.rate_limits === "object" && answer.rate_limits !== null
+        ? (answer.rate_limits as Record<string, unknown>)
+        : null;
     if (!limits) return null;
     const scoped = Array.isArray(limits["model_scoped"]) ? (limits["model_scoped"] as unknown[]) : [];
     const windows = [
@@ -109,9 +167,15 @@ export function readingOf(output: string): PlanReading | null {
 }
 
 /** The limits alone (`readingOf`'s windows). */
-export const usageOf = (output: string): UsageWindow[] | null => (readingOf(output)?.windows as UsageWindow[] | undefined) ?? null;
+export const usageOf = (output: string): UsageWindow[] | null =>
+  (readingOf(output)?.windows as UsageWindow[] | undefined) ?? null;
 
-type Line = { text: string } | { activity: Activity; thought?: string } | { end: true; tokens: Tokens } | { error: string } | null;
+type Line =
+  | { text: string }
+  | { activity: Activity; thought?: string }
+  | { end: true; tokens: Tokens }
+  | { error: string }
+  | null;
 
 /** What a result's `usage` counted: the prompt is its three parts (sent fresh, written to the cache, read from it). */
 export function tokensOf(usage: unknown): Tokens {
@@ -119,7 +183,11 @@ export function tokensOf(usage: unknown): Tokens {
   const fresh = tokenCount(u["input_tokens"]);
   const written = tokenCount(u["cache_creation_input_tokens"]) ?? 0;
   const cached = tokenCount(u["cache_read_input_tokens"]);
-  return { prompt: fresh === null ? null : fresh + written + (cached ?? 0), cached, output: tokenCount(u["output_tokens"]) };
+  return {
+    prompt: fresh === null ? null : fresh + written + (cached ?? 0),
+    cached,
+    output: tokenCount(u["output_tokens"]),
+  };
 }
 
 /**
@@ -133,10 +201,23 @@ export function parseLine(line: string): Line {
   } catch {
     return null;
   }
-  const e = event as { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown; thinking?: unknown }; content_block?: { type?: string } }; is_error?: boolean; result?: unknown; usage?: unknown };
+  const e = event as {
+    type?: string;
+    event?: {
+      type?: string;
+      delta?: { type?: string; text?: unknown; thinking?: unknown };
+      content_block?: { type?: string };
+    };
+    is_error?: boolean;
+    result?: unknown;
+    usage?: unknown;
+  };
   if (e.type === "stream_event" && e.event?.type === "content_block_delta") {
     const delta = e.event.delta;
-    if (delta?.type === "thinking_delta") return typeof delta.thinking === "string" && delta.thinking !== "" ? { activity: "thinking", thought: delta.thinking } : { activity: "thinking" };
+    if (delta?.type === "thinking_delta")
+      return typeof delta.thinking === "string" && delta.thinking !== ""
+        ? { activity: "thinking", thought: delta.thinking }
+        : { activity: "thinking" };
     if (delta?.type === "signature_delta") return { activity: "thinking" };
     if (delta?.type === "input_json_delta") return { activity: "working" };
     const text = delta?.text;
@@ -169,7 +250,13 @@ export function createClaude(env: Environment): Provider {
     async status(signal) {
       const claude = env.find("claude");
       if (!claude) return { state: "not-installed", models: [], account: null, detail: null };
-      const { stdout } = await runToEnd(env.launcher, claude, ["auth", "status", "--json"], await env.workFolder(), signal).catch((e: unknown) => {
+      const { stdout } = await runToEnd(
+        env.launcher,
+        claude,
+        ["auth", "status", "--json"],
+        await env.workFolder(),
+        signal,
+      ).catch((e: unknown) => {
         signal.throwIfAborted();
         throw e;
       });
@@ -179,9 +266,17 @@ export function createClaude(env: Environment): Provider {
       } catch {
         // An answer that cannot be read reads as signed out.
       }
-      if (status.loggedIn !== true) return { state: "signed-out", models: [], account: null, detail: null } satisfies Standing;
-      const who = [status.email, status.subscriptionType].filter((x): x is string => typeof x === "string" && x !== "").join(" · ");
-      return { state: "available", models: ALIASES.map((alias): ModelInfo => ({ id: alias, name: displayName(alias) })), account: who || null, detail: null };
+      if (status.loggedIn !== true)
+        return { state: "signed-out", models: [], account: null, detail: null } satisfies Standing;
+      const who = [status.email, status.subscriptionType]
+        .filter((x): x is string => typeof x === "string" && x !== "")
+        .join(" · ");
+      return {
+        state: "available",
+        models: ALIASES.map((alias): ModelInfo => ({ id: alias, name: displayName(alias) })),
+        account: who || null,
+        detail: null,
+      };
     },
 
     async usage(signal) {
@@ -216,13 +311,17 @@ export function createClaude(env: Environment): Provider {
       const proc = await env.launcher.start(claude, ["auth", "login", "--claudeai"], await env.workFolder());
       const stop = killOnAbort(proc, signal);
       let said = "";
-      for (const pipe of [proc.stdout, proc.stderr]) pipe.on("data", (c: Buffer) => (said = (said + c.toString()).slice(-4000)));
+      for (const pipe of [proc.stdout, proc.stderr])
+        pipe.on("data", (c: Buffer) => (said = (said + c.toString()).slice(-4000)));
       try {
         const code = await proc.exited;
         signal.throwIfAborted();
         if (code === 0 && (await provider.status(signal)).state === "available") return;
         const url = /https:\/\/\S+/.exec(said)?.[0];
-        throw new Fault("FAILED", `Signing in with Claude did not finish.${url ? ` If the browser did not open, sign in at ${url}` : ""}`);
+        throw new Fault(
+          "FAILED",
+          `Signing in with Claude did not finish.${url ? ` If the browser did not open, sign in at ${url}` : ""}`,
+        );
       } finally {
         stop();
         proc.kill();
@@ -251,7 +350,13 @@ export function createClaude(env: Environment): Provider {
           }
           signal.throwIfAborted();
           const code = await proc.exited;
-          if (!ended && code !== 0) throw new Fault("FAILED", said.trim() ? `Claude Code stopped without a reply: ${excerpt(said)}` : "Claude Code stopped without a reply.");
+          if (!ended && code !== 0)
+            throw new Fault(
+              "FAILED",
+              said.trim()
+                ? `Claude Code stopped without a reply: ${excerpt(said)}`
+                : "Claude Code stopped without a reply.",
+            );
           return ended ?? NO_TOKENS;
         } finally {
           stop();

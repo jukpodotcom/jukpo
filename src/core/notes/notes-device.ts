@@ -33,7 +33,8 @@ const DEFAULT_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;
 /** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
 /** Any width as one the panel can have: whole px, within the bounds. */
-export const panelWidth = (px: number): number => (Number.isFinite(px) ? Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, px))) : PANEL_WIDTH.initial);
+export const panelWidth = (px: number): number =>
+  Number.isFinite(px) ? Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, px))) : PANEL_WIDTH.initial;
 
 /** How a Space's page was left, the part kept on the device (space-view.ts uses it): an area's explicit choice (true: unfolded, false: folded; absent: the page's default). */
 export interface KeptView {
@@ -57,7 +58,15 @@ interface DeviceNotes {
   readonly spaces: Readonly<Record<string, KeptView>>;
 }
 
-export const DEFAULT_NOTES: DeviceNotes = { panelOpen: false, panelWidth: PANEL_WIDTH.initial, hintSeen: 0, pageHintDismissed: false, reads: {}, dismissed: {}, spaces: {} };
+export const DEFAULT_NOTES: DeviceNotes = {
+  panelOpen: false,
+  panelWidth: PANEL_WIDTH.initial,
+  hintSeen: 0,
+  pageHintDismissed: false,
+  reads: {},
+  dismissed: {},
+  spaces: {},
+};
 
 const FILE = DEVICE_FILES.notes;
 
@@ -71,8 +80,13 @@ export function parseKept(raw: unknown): Record<string, KeptView> {
   for (const [space, v] of Object.entries(raw)) {
     if (!isObject(v)) continue;
     const areas: Record<string, boolean> = {};
-    if (isObject(v["areas"])) for (const [a, open] of Object.entries(v["areas"])) if (typeof open === "boolean") areas[a] = open;
-    const kept: KeptView = { areas, graph: v["graph"] === true, idea: typeof v["idea"] === "string" ? v["idea"] : null };
+    if (isObject(v["areas"]))
+      for (const [a, open] of Object.entries(v["areas"])) if (typeof open === "boolean") areas[a] = open;
+    const kept: KeptView = {
+      areas,
+      graph: v["graph"] === true,
+      idea: typeof v["idea"] === "string" ? v["idea"] : null,
+    };
     if (!isDefaultKept(kept)) out[space] = kept;
   }
   return out;
@@ -87,13 +101,20 @@ export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_
   }
   const o = isObject(raw) ? raw : {};
   const reads: Record<string, { at: number; open: boolean }> = {};
-  if (isObject(o["reads"])) for (const [k, v] of Object.entries(o["reads"])) if (isObject(v) && typeof v["at"] === "number" && Number.isFinite(v["at"])) reads[k] = { at: v["at"], open: false };
+  if (isObject(o["reads"]))
+    for (const [k, v] of Object.entries(o["reads"]))
+      if (isObject(v) && typeof v["at"] === "number" && Number.isFinite(v["at"]))
+        reads[k] = { at: v["at"], open: false };
   const dismissed: Record<string, string> = {};
-  if (isObject(o["dismissed"])) for (const [k, v] of Object.entries(o["dismissed"])) if (typeof v === "string") dismissed[k] = v;
+  if (isObject(o["dismissed"]))
+    for (const [k, v] of Object.entries(o["dismissed"])) if (typeof v === "string") dismissed[k] = v;
   return {
     panelOpen: typeof o["panelOpen"] === "boolean" ? o["panelOpen"] : DEFAULT_NOTES.panelOpen,
     panelWidth: typeof o["panelWidth"] === "number" ? panelWidth(o["panelWidth"]) : DEFAULT_NOTES.panelWidth,
-    hintSeen: typeof o["hintSeen"] === "number" && Number.isSafeInteger(o["hintSeen"]) && o["hintSeen"] >= 0 ? o["hintSeen"] : 0,
+    hintSeen:
+      typeof o["hintSeen"] === "number" && Number.isSafeInteger(o["hintSeen"]) && o["hintSeen"] >= 0
+        ? o["hintSeen"]
+        : 0,
     pageHintDismissed: o["pageHintDismissed"] === true,
     // A card open when the app ended is read until its last heartbeat, not still open.
     reads: settle(reads, now, windowMs),
@@ -102,7 +123,8 @@ export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_
   };
 }
 
-const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, pageHintDismissed: n.pageHintDismissed, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
+const serializeNotes = (n: DeviceNotes): string =>
+  `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, pageHintDismissed: n.pageHintDismissed, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
 
 /** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
@@ -118,7 +140,9 @@ function parseStash(text: string | null): Stash {
   }
   const out: Record<string, { text: string; base: string }> = {};
   const drafts = isObject(raw) && isObject(raw["drafts"]) ? raw["drafts"] : {};
-  for (const [key, v] of Object.entries(drafts)) if (isObject(v) && typeof v["text"] === "string" && typeof v["base"] === "string") out[key] = { text: v["text"], base: v["base"] };
+  for (const [key, v] of Object.entries(drafts))
+    if (isObject(v) && typeof v["text"] === "string" && typeof v["base"] === "string")
+      out[key] = { text: v["text"], base: v["base"] };
   return out;
 }
 
@@ -144,7 +168,12 @@ export interface NotesDevice {
 }
 
 /** `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps. */
-export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs: () => number = () => DEFAULT_WINDOW_MS): NotesDevice {
+export function createNotesDevice(
+  device: DeviceFiles,
+  now: () => number,
+  onError: (error: unknown) => void,
+  windowMs: () => number = () => DEFAULT_WINDOW_MS,
+): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
   const update = (change: (current: DeviceNotes) => DeviceNotes): void => {
@@ -158,7 +187,12 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     // A read's key is its kind and an id ("space:<id>", "idea:<id>", …): only a Space's own reads name it. A dismissed copy's key starts with its Space.
     const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
     const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
-    if (!Object.keys(state.spaces).some((s) => gone.has(s)) && !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) && !Object.keys(state.dismissed).some(ofGone)) return;
+    if (
+      !Object.keys(state.spaces).some((s) => gone.has(s)) &&
+      !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) &&
+      !Object.keys(state.dismissed).some(ofGone)
+    )
+      return;
     update((n) => ({
       ...n,
       spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s))),
@@ -186,7 +220,9 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     writeStash(space, stash) {
       const empty = Object.keys(stash).length === 0;
       const text = `${JSON.stringify({ format: 1, drafts: stash })}\n`;
-      writes = writes.then(() => (empty ? device.remove(stashPath(space)) : device.writeText(stashPath(space), text))).catch(onError);
+      writes = writes
+        .then(() => (empty ? device.remove(stashPath(space)) : device.writeText(stashPath(space), text)))
+        .catch(onError);
     },
   };
 }

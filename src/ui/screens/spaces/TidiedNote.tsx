@@ -17,8 +17,14 @@ export function TidiedNote({ id, title, className }: { id: AreaId | IdeaId; titl
     <div data-tidied={id} className={className}>
       <p data-testid="tidied-note" className="flex flex-wrap items-center gap-x-1.5 text-small text-soft">
         <span>{ADDING.tidied.saved(tidied.saved)}</span>
-        <span aria-hidden="true" className="text-faint">·</span>
-        <button type="button" onClick={() => void ws.work.keepName(id)} className="rounded-chip text-sage-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus">
+        <span aria-hidden="true" className="text-faint">
+          ·
+        </span>
+        <button
+          type="button"
+          onClick={() => void ws.work.keepName(id)}
+          className="rounded-chip text-sage-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+        >
           {ADDING.tidied.keep(tidied.learner)}
         </button>
         <Button variant="quiet" icon aria-label={ADDING.tidied.dismiss} onClick={() => ws.work.dismissTidied(id)}>

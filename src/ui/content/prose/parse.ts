@@ -43,7 +43,11 @@ export type Block =
   | { readonly t: "h"; readonly level: 3 | 4; readonly c: readonly Inline[] }
   | { readonly t: "ul" | "ol"; readonly start: number; readonly items: readonly (readonly Block[])[] }
   | { readonly t: "quote"; readonly c: readonly Block[] }
-  | { readonly t: "table"; readonly head: readonly (readonly Inline[])[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
+  | {
+      readonly t: "table";
+      readonly head: readonly (readonly Inline[])[];
+      readonly rows: readonly (readonly (readonly Inline[])[])[];
+    }
   | { readonly t: "code"; readonly lang: string; readonly v: string }
   | { readonly t: "diagram"; readonly v: string; readonly caption?: readonly Inline[] }
   | { readonly t: "key"; readonly c: readonly Block[] }
@@ -162,7 +166,13 @@ function inlines(tokens: readonly Token[]): Inline[] {
   return out;
 }
 
-const CLOSE: Record<string, string> = { blockquote_open: "blockquote_close", bullet_list_open: "bullet_list_close", ordered_list_open: "ordered_list_close", list_item_open: "list_item_close", table_open: "table_close" };
+const CLOSE: Record<string, string> = {
+  blockquote_open: "blockquote_close",
+  bullet_list_open: "bullet_list_close",
+  ordered_list_open: "ordered_list_close",
+  list_item_open: "list_item_close",
+  table_open: "table_close",
+};
 
 /** The tokens from `i` (just after an opener) to its closer, and the index after the closer. */
 function span(tokens: readonly Token[], i: number, close: string, open: string): [readonly Token[], number] {
@@ -177,7 +187,7 @@ function span(tokens: readonly Token[], i: number, close: string, open: string):
 
 function blocks(tokens: readonly Token[]): Block[] {
   const out: Block[] = [];
-  for (let i = 0; i < tokens.length; ) {
+  for (let i = 0; i < tokens.length;) {
     const t = tokens[i]!;
     switch (t.type) {
       case "paragraph_open":
@@ -185,12 +195,20 @@ function blocks(tokens: readonly Token[]): Block[] {
         i += 3;
         break;
       case "heading_open":
-        out.push({ t: "h", level: t.tag === "h1" || t.tag === "h2" || t.tag === "h3" ? 3 : 4, c: inlines(tokens[i + 1]?.children ?? []) });
+        out.push({
+          t: "h",
+          level: t.tag === "h1" || t.tag === "h2" || t.tag === "h3" ? 3 : 4,
+          c: inlines(tokens[i + 1]?.children ?? []),
+        });
         i += 3;
         break;
       case "fence": {
         const lang = t.info.trim().split(/\s+/)[0]!.toLowerCase();
-        out.push(lang === "mermaid" ? { t: "diagram", v: t.content.replace(/\n$/, "") } : { t: "code", lang, v: t.content.replace(/\n$/, "") });
+        out.push(
+          lang === "mermaid"
+            ? { t: "diagram", v: t.content.replace(/\n$/, "") }
+            : { t: "code", lang, v: t.content.replace(/\n$/, "") },
+        );
         i++;
         break;
       }
@@ -217,7 +235,7 @@ function blocks(tokens: readonly Token[]): Block[] {
         const kind = t.type === "bullet_list_open" ? "ul" : "ol";
         const [inner, next] = span(tokens, i + 1, CLOSE[t.type]!.replace("open", "close"), t.type);
         const items: Block[][] = [];
-        for (let k = 0; k < inner.length; ) {
+        for (let k = 0; k < inner.length;) {
           if (inner[k]!.type !== "list_item_open") {
             k++;
             continue;
@@ -259,7 +277,10 @@ function blocks(tokens: readonly Token[]): Block[] {
 }
 
 /** The words of inline nodes, without their marks. */
-const plain = (nodes: readonly Inline[]): string => nodes.map((n) => (n.t === "text" || n.t === "code" ? n.v : n.t === "math" ? n.tex : n.t === "br" ? " " : plain(n.c))).join("");
+const plain = (nodes: readonly Inline[]): string =>
+  nodes
+    .map((n) => (n.t === "text" || n.t === "code" ? n.v : n.t === "math" ? n.tex : n.t === "br" ? " " : plain(n.c)))
+    .join("");
 
 const KEY_LABEL = /^key idea\s*:?\s*$/i;
 
@@ -277,7 +298,10 @@ function keyIdea(b: Block): Block {
   if (first?.t !== "p") return b;
   const [label, ...after] = first.c.filter((n) => !(n.t === "text" && n.v === ""));
   if (label?.t !== "strong" || !KEY_LABEL.test(plain(label.c))) return b;
-  const head = after[0]?.t === "text" ? [{ t: "text" as const, v: after[0].v.replace(/^\s*:?\s*/, "") }, ...after.slice(1)] : after;
+  const head =
+    after[0]?.t === "text"
+      ? [{ t: "text" as const, v: after[0].v.replace(/^\s*:?\s*/, "") }, ...after.slice(1)]
+      : after;
   const body = head.filter((n) => !(n.t === "text" && n.v === ""));
   return { t: "key", c: body.length > 0 ? [{ t: "p", c: body }, ...rest] : rest };
 }

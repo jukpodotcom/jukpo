@@ -20,7 +20,10 @@ function variable(selector: string, name: string): string {
 }
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
-const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+const linear = (hex: string) =>
+  [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
 const luminance = (rgb: number[]) => 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!;
 const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
@@ -31,12 +34,23 @@ function oklch(l: number, c: number, hue: number): number[] {
   const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_, -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_, -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_].map(clip);
+  return [
+    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+  ].map(clip);
 }
 
 const THEMES = [
   { name: "Graphite", selector: ':root,\n:root[data-theme="dark"]', needs: [["--card", 7.4]] },
-  { name: "Paper", selector: ':root[data-theme="light"]', needs: [["--surface", 3.98], ["--card", 4.67]] },
+  {
+    name: "Paper",
+    selector: ':root[data-theme="light"]',
+    needs: [
+      ["--surface", 3.98],
+      ["--card", 4.67],
+    ],
+  },
 ] as const;
 
 describe("the Space hues", () => {
@@ -62,13 +76,21 @@ describe("the Space hues", () => {
       const c = Number(variable(t.selector, "--hue-c"));
       for (const hue of HUES) {
         const y = luminance(oklch(l, c, hue));
-        for (const [ground, least] of t.needs) expect(contrast(y, luminance(linear(variable(t.selector, ground)))), `hue ${hue} on ${ground}`).toBeGreaterThanOrEqual(least);
+        for (const [ground, least] of t.needs)
+          expect(
+            contrast(y, luminance(linear(variable(t.selector, ground)))),
+            `hue ${hue} on ${ground}`,
+          ).toBeGreaterThanOrEqual(least);
       }
     });
     it(`are told apart in ${t.name}: neighbours differ`, () => {
       const l = Number(variable(t.selector, "--hue-l"));
       const c = Number(variable(t.selector, "--hue-c"));
-      const rgb = HUES.map((h) => oklch(l, c, h).map((v) => Math.round(v * 255)).join());
+      const rgb = HUES.map((h) =>
+        oklch(l, c, h)
+          .map((v) => Math.round(v * 255))
+          .join(),
+      );
       expect(new Set(rgb).size).toBe(HUES.length);
     });
   }

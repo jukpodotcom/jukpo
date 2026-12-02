@@ -13,11 +13,31 @@ import { kindOf } from "../../../core";
 
 const q = (n: string) => `q_${n.padStart(12, "0")}` as FillQuestion["id"];
 const k = (n: string) => `k_${n.padStart(12, "0")}` as FillQuestion["keyPoints"][number];
-const base = { keyPoints: [k("1")], type: "recall" as const, taughtBy: { sentence: "Taught in the lesson." }, form: "fill" as const };
+const base = {
+  keyPoints: [k("1")],
+  type: "recall" as const,
+  taughtBy: { sentence: "Taught in the lesson." },
+  form: "fill" as const,
+};
 
 export const FILL_SAMPLES: FillQuestion[] = [
-  { ...base, id: q("1"), prompt: "On a hash ring, a key belongs to the [[1]] node clockwise from it, so adding a node moves only about [[2]] of the keys.", gaps: [{ kind: "text", accepted: ["next", "nearest"] }, { kind: "text", accepted: ["1/N", "one in N"] }] },
-  { ...base, id: q("2"), type: "apply", prompt: "A ring has 10 nodes and 1,000 keys. About how many keys move when one node joins?", gaps: [{ kind: "number", value: 100, tolerance: 20, unit: "keys" }] },
+  {
+    ...base,
+    id: q("1"),
+    prompt:
+      "On a hash ring, a key belongs to the [[1]] node clockwise from it, so adding a node moves only about [[2]] of the keys.",
+    gaps: [
+      { kind: "text", accepted: ["next", "nearest"] },
+      { kind: "text", accepted: ["1/N", "one in N"] },
+    ],
+  },
+  {
+    ...base,
+    id: q("2"),
+    type: "apply",
+    prompt: "A ring has 10 nodes and 1,000 keys. About how many keys move when one node joins?",
+    gaps: [{ kind: "number", value: 100, tolerance: 20, unit: "keys" }],
+  },
 ];
 
 function Sample({ question }: { question: FillQuestion }) {
@@ -35,7 +55,13 @@ function Sample({ question }: { question: FillQuestion }) {
         onGuessing={setGuessing}
         onSubmit={() => setResult(checkFill(question, value))}
         head={{ kind: kindOf(question) ?? "cloze", detail: "Practice" }}
-        next={result && <output data-testid="grade" className="sr-only">{JSON.stringify(tapGrade(question, result).points)}</output>}
+        next={
+          result && (
+            <output data-testid="grade" className="sr-only">
+              {JSON.stringify(tapGrade(question, result).points)}
+            </output>
+          )
+        }
         onNotTaught={() => undefined}
         onReport={() => undefined}
       />
@@ -45,9 +71,17 @@ function Sample({ question }: { question: FillQuestion }) {
 
 export function FillHarness() {
   const [open, setOpen] = useState(false);
-  if (!open) return <button type="button" onClick={() => setOpen(true)}>Fill harness</button>;
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)}>
+        Fill harness
+      </button>
+    );
   return (
-    <div data-testid="fill-harness" className="fixed inset-0 z-20 overflow-y-auto bg-page p-6 pb-[calc(1.5rem+var(--pill-space,0px))]">
+    <div
+      data-testid="fill-harness"
+      className="fixed inset-0 z-20 overflow-y-auto bg-page p-6 pb-[calc(1.5rem+var(--pill-space,0px))]"
+    >
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-heading font-semibold">Fill</h2>

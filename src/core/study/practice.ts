@@ -72,10 +72,14 @@ export type Answers = readonly (boolean | null)[];
 type KnowRun = { readonly to: "run"; readonly questions: readonly Question[] } | { readonly to: "wait" };
 
 /** Next in a run: its next question, or its end. */
-type KnowNext = { readonly to: "question"; readonly index: number; readonly question: Question } | { readonly to: "end" };
+type KnowNext =
+  { readonly to: "question"; readonly index: number; readonly question: Question } | { readonly to: "end" };
 
 /** How a run that is over stands. `missed`: the first key point it missed, where the lesson opens. */
-type RunResult = { readonly result: "passed" } | { readonly result: "reading" } | { readonly result: "missed"; readonly missed: KeyPointId | null };
+type RunResult =
+  | { readonly result: "passed" }
+  | { readonly result: "reading" }
+  | { readonly result: "missed"; readonly missed: KeyPointId | null };
 
 /** Whether the round's answers end in the rules' misses in a row, which offer the lesson again (at Next). */
 export function offersLesson(answers: Answers, rules: Rules): boolean {
@@ -102,7 +106,8 @@ export function ask(at: PracticeAt): Asked {
   const { points, choice } = pointsToAsk(at);
   const point = at.view.keyPoints.find((k) => k.id === points[0]);
   // None to give: the bank says whether writing would give one.
-  const none = (): Asked => (point && eligibility(point, at.now, at.rules) === "needs-writing" ? { to: "write" } : { to: "nothing" });
+  const none = (): Asked =>
+    point && eligibility(point, at.now, at.rules) === "needs-writing" ? { to: "write" } : { to: "nothing" };
   // Never asked here, whatever the round: the question the point was last answered with, for a re-ask (a new form).
   const never: QuestionId[] = [];
   if (at.sit?.practice === "reAsk") {
@@ -116,7 +121,11 @@ export function ask(at: PracticeAt): Asked {
   // Round the bank again: the question asked longest ago that may be asked, never the one just asked while another can be.
   const order = [...at.asked];
   const last = order.at(-1);
-  const only = (q: QuestionId) => nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude: [...never, ...order.filter((o) => o !== q)] });
+  const only = (q: QuestionId) =>
+    nextQuestion(at.view, points, at.now, at.rules, {
+      ...choice,
+      exclude: [...never, ...order.filter((o) => o !== q)],
+    });
   for (const q of order) {
     if (q === last) continue;
     const again = only(q);
@@ -152,10 +161,21 @@ export function knowNext(questions: readonly Question[], index: number): KnowNex
 }
 
 /** A run that is over, as the record has its answers (`attempts`, in the order given) now. */
-export function runResult(view: Pick<IdeaView, "id" | "keyPoints">, learning: Pick<SpaceLearning, "ideas">, attempts: readonly EventId[]): RunResult {
+export function runResult(
+  view: Pick<IdeaView, "id" | "keyPoints">,
+  learning: Pick<SpaceLearning, "ideas">,
+  attempts: readonly EventId[],
+): RunResult {
   const level = learning.ideas.get(view.id)?.level;
   if (level && levelGroup(level) === "holding") return { result: "passed" };
-  if (view.keyPoints.some((k) => k.evidence.some((a) => attempts.includes(a.id) && (a.outcome?.pending || (a.outcome === null && waitsForModel(a)))))) return { result: "reading" };
+  if (
+    view.keyPoints.some((k) =>
+      k.evidence.some(
+        (a) => attempts.includes(a.id) && (a.outcome?.pending || (a.outcome === null && waitsForModel(a))),
+      ),
+    )
+  )
+    return { result: "reading" };
   // Not passed: the run's answers count as any others do, and the lesson opens at the first key point the run missed.
   let first: KeyPointId | null = null;
   for (const id of attempts) {

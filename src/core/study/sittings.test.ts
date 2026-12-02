@@ -12,7 +12,17 @@ const NOW = 1_000 * DAY;
 const MODEL = { provider: "openai", model: "m" } as const;
 
 /** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
-async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void>; unread?: boolean; planGate?: Promise<void>; /** The lessons were read just now: begun, nothing ready yet. */ readNow?: boolean; /** The study has no question to give for any key point. */ blank?: boolean } = {}) {
+async function world(
+  n: number,
+  options: {
+    ensureOverview?: (space: string) => Promise<void>;
+    gate?: Promise<void>;
+    unread?: boolean;
+    planGate?: Promise<void>;
+    /** The lessons were read just now: begun, nothing ready yet. */ readNow?: boolean;
+    /** The study has no question to give for any key point. */ blank?: boolean;
+  } = {},
+) {
   const port = fakePort({}, { now: NOW });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -22,9 +32,31 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const idea = await space.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
     const kp = await space.addKeyPoint(idea, `Point ${i}`);
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }, { text: "c2", keyPoints: [kp] }], by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-      questions: [{ questions: [0, 1, 2, 3, 4, 5].map((q) => ({ keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[q % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, prompt: `I${i} q${q}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] })), by: MODEL }],
+      lesson: {
+        opener: { kind: "problem", text: "o" },
+        cards: [
+          { text: "c1", keyPoints: [kp] },
+          { text: "c2", keyPoints: [kp] },
+        ],
+        by: MODEL,
+      },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+      checklist: [],
+      questions: [
+        {
+          questions: [0, 1, 2, 3, 4, 5].map((q) => ({
+            keyPoints: [kp],
+            type: (["recall", "apply", "tellApart"] as const)[q % 3]!,
+            form: "tap" as const,
+            shape: "choose" as const,
+            taughtBy: { sentence: "t" },
+            prompt: `I${i} q${q}`,
+            options: [{ text: "right" }, { text: "wrong" }],
+            key: [0],
+          })),
+          by: MODEL,
+        },
+      ],
     });
     if (!options.unread) {
       port.time.now = options.readNow ? NOW : NOW - 3 * DAY;
@@ -34,12 +66,25 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
       port.time.now = NOW;
     }
   }
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = {
+    lessonState: () => null,
+    ensure: async () => undefined,
+    answerReport: () => "replace",
+    regenerate: async () => undefined,
+    prepare: async () => undefined,
+    focus: () => undefined,
+    subscribe: () => () => undefined,
+  } as unknown as Lessons;
   const closed: string[] = [];
   const overviews: string[] = [];
   // A Space whose state the study cannot read while `studyReads.fail` (or once, after `failOnce`), as the idea session reads it to ask
   // its question; `hold` keeps the study's next read waiting until it resolves; `failAfterRetire` fails the read after a question is retired.
-  const studyReads: { fail: boolean; failOnce: boolean; hold: Promise<void> | null; failAfterRetire: boolean } = { fail: false, failOnce: false, hold: null, failAfterRetire: false };
+  const studyReads: { fail: boolean; failOnce: boolean; hold: Promise<void> | null; failAfterRetire: boolean } = {
+    fail: false,
+    failOnce: false,
+    hold: null,
+    failAfterRetire: false,
+  };
   const studyState = (h: { state(): Promise<unknown> }) => async () => {
     if (studyReads.fail || studyReads.failOnce) {
       studyReads.failOnce = false;
@@ -50,41 +95,129 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     if (hold) await hold;
     return h.state();
   };
-  const studyRetire = (h: { retireQuestion(...a: never[]): Promise<unknown> }) => async (...a: never[]) => {
-    const out = await h.retireQuestion(...a);
-    if (studyReads.failAfterRetire) studyReads.failOnce = true;
-    return out;
-  };
+  const studyRetire =
+    (h: { retireQuestion(...a: never[]): Promise<unknown> }) =>
+    async (...a: never[]) => {
+      const out = await h.retireQuestion(...a);
+      if (studyReads.failAfterRetire) studyReads.failOnce = true;
+      return out;
+    };
   const studyRecord = new Proxy(record, {
-    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" ? studyState(h) : m === "retireQuestion" ? studyRetire(h) : (h as never)[m]) }) : (t as never)[k]),
+    get: (t, k) =>
+      k === "space"
+        ? (id: never) =>
+            new Proxy(t.space(id), {
+              get: (h, m) =>
+                m === "state" ? studyState(h) : m === "retireQuestion" ? studyRetire(h) : (h as never)[m],
+            })
+        : (t as never)[k],
   });
   const study = createStudy({
-    record: () => studyRecord, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
-    grading: { answered: async () => false, flush: async () => { closed.push("left"); }, subscribe: () => () => undefined },
-    reads: { show: () => "none", hide: () => undefined, recent: () => null } as never, noteStarted: () => undefined, changed: async () => undefined,
+    record: () => studyRecord,
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: { propose: async () => undefined, busy: () => false },
+    grading: {
+      answered: async () => false,
+      flush: async () => {
+        closed.push("left");
+      },
+      subscribe: () => () => undefined,
+    },
+    reads: { show: () => "none", hide: () => undefined, recent: () => null } as never,
+    noteStarted: () => undefined,
+    changed: async () => undefined,
   });
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
-  const blankStudy = options.blank ? { ...study, sit: async () => ({ to: "unavailable" }) as const, state: () => ({ step: { kind: "practice", ask: null } }) as never } : study;
-  const slowStudy = options.blank ? blankStudy : options.gate ? { ...study, sit: async (...a: Parameters<typeof study.sit>) => { await options.gate; return study.sit(...a); } } : study;
+  const blankStudy = options.blank
+    ? {
+        ...study,
+        sit: async () => ({ to: "unavailable" }) as const,
+        state: () => ({ step: { kind: "practice", ask: null } }) as never,
+      }
+    : study;
+  const slowStudy = options.blank
+    ? blankStudy
+    : options.gate
+      ? {
+          ...study,
+          sit: async (...a: Parameters<typeof study.sit>) => {
+            await options.gate;
+            return study.sit(...a);
+          },
+        }
+      : study;
   // The ideas the sitting asked the study to open, as a lesson or for questions.
   const opened: string[] = [];
-  const watched = { ...slowStudy, sit: async (...a: Parameters<typeof study.sit>) => { opened.push(a[1]); return slowStudy.sit(...a); }, sitLesson: async (...a: Parameters<typeof study.sitLesson>) => { opened.push(a[1]); return slowStudy.sitLesson(...a); } };
+  const watched = {
+    ...slowStudy,
+    sit: async (...a: Parameters<typeof study.sit>) => {
+      opened.push(a[1]);
+      return slowStudy.sit(...a);
+    },
+    sitLesson: async (...a: Parameters<typeof study.sitLesson>) => {
+      opened.push(a[1]);
+      return slowStudy.sitLesson(...a);
+    },
+  };
   // A record whose first read of the Spaces waits, for a Start that is still planning when another comes.
   let planned = false;
   let reachedPlanning!: () => void;
   const atPlanning = new Promise<void>((r) => (reachedPlanning = r));
   const planning = options.planGate
-    ? new Proxy(record, { get: (t, k) => (k === "read" ? async () => { const first = !planned; planned = true; if (first) { reachedPlanning(); await options.planGate; } return t.read(); } : (t as never)[k]) })
+    ? new Proxy(record, {
+        get: (t, k) =>
+          k === "read"
+            ? async () => {
+                const first = !planned;
+                planned = true;
+                if (first) {
+                  reachedPlanning();
+                  await options.planGate;
+                }
+                return t.read();
+              }
+            : (t as never)[k],
+      })
     : record;
   // A Space whose state cannot be read while `reads.fail`, as the sitting reads it.
   const reads = { fail: false };
   const failing = new Proxy(planning, {
-    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" && reads.fail ? async () => { throw new Error("The Space could not be read.") } : (h as never)[m]) }) : (t as never)[k]),
+    get: (t, k) =>
+      k === "space"
+        ? (id: never) =>
+            new Proxy(t.space(id), {
+              get: (h, m) =>
+                m === "state" && reads.fail
+                  ? async () => {
+                      throw new Error("The Space could not be read.");
+                    }
+                  : (h as never)[m],
+            })
+        : (t as never)[k],
   });
   const sittings = createSittings({
-    record: () => failing, reading: () => record.read(), rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: watched,
-    ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
-    grading: { flush: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
+    record: () => failing,
+    reading: () => record.read(),
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    utcOffset: () => 0,
+    random: port.random,
+    device: port.device,
+    study: watched,
+    ensureOverview: async (s) => {
+      overviews.push(s);
+      await options.ensureOverview?.(s);
+    },
+    grading: {
+      flush: async () => {
+        closed.push("closed");
+      },
+      subscribe: () => () => undefined,
+    },
   });
   const right = async () => {
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
@@ -94,7 +227,21 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
   };
-  return { port, space, spaceId, study, sittings, opened, right, wrong, closed, overviews, atPlanning, reads, studyReads };
+  return {
+    port,
+    space,
+    spaceId,
+    study,
+    sittings,
+    opened,
+    right,
+    wrong,
+    closed,
+    overviews,
+    atPlanning,
+    reads,
+    studyReads,
+  };
 }
 
 describe("a sitting", () => {
@@ -105,12 +252,19 @@ describe("a sitting", () => {
     expect(w.study.state()!.plan!.groups.map((g) => g.kind)).toEqual(["questions"]);
     await w.right();
     await w.sittings.next();
-    expect(w.sittings.state()!.plan).toEqual([{ kind: "revisit", idea: "Idea 0", state: "done" }, { kind: "revisit", idea: "Idea 1", state: "here" }]);
+    expect(w.sittings.state()!.plan).toEqual([
+      { kind: "revisit", idea: "Idea 0", state: "done" },
+      { kind: "revisit", idea: "Idea 1", state: "here" },
+    ]);
     // Each of the sitting's questions is a walk of its own.
     expect(w.study.state()!.plan!.groups[0]!.dots).toHaveLength(1);
     await w.right();
     await w.sittings.next();
-    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:done", "everything:here"]);
+    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual([
+      "revisit:done",
+      "revisit:done",
+      "everything:here",
+    ]);
     await w.sittings.stop();
     expect(w.sittings.state()!.plan).toEqual([]);
   });
@@ -123,7 +277,10 @@ describe("a sitting", () => {
       await w.right();
       await w.sittings.next();
     }
-    expect(w.sittings.state()!.step).toMatchObject({ kind: "everything", more: { review: false, newIdea: true, practice: true } });
+    expect(w.sittings.state()!.step).toMatchObject({
+      kind: "everything",
+      more: { review: false, newIdea: true, practice: true },
+    });
     expect(w.closed).toEqual([]);
     await w.sittings.stop();
     const end = w.sittings.state()!.step;
@@ -278,7 +435,9 @@ describe("a question reported in a sitting", () => {
     const w = await world(3);
     await w.sittings.begin({ intent: "review" });
     await w.right();
-    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    const ask = (
+      w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }
+    ).ask;
     await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
     const reports = (await w.space.state()).areas[0]!.ideas.flatMap((i) => i.reports);
     expect(reports).toEqual([expect.objectContaining({ what: "error", question: ask.question.id })]);
@@ -290,7 +449,9 @@ describe("a question reported in a sitting", () => {
     const w = await world(3);
     await w.sittings.begin({ intent: "review" });
     await w.right();
-    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    const ask = (
+      w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }
+    ).ask;
     await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
     expect(w.sittings.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringMatching(/^Thank you/) });
     await w.right();
@@ -358,7 +519,9 @@ describe("Keep going", () => {
     for (let i = 0; i < 5; i++) {
       expect(w.sittings.state()!.step.kind).toBe("practice");
       // The same day as the review answer: practice for that reason, never for being a re-ask.
-      expect((w.study.state()!.step as unknown as { ask: { tag: { why: string | null } } }).ask.tag.why).toBe("notFirstToday");
+      expect((w.study.state()!.step as unknown as { ask: { tag: { why: string | null } } }).ask.tag.why).toBe(
+        "notFirstToday",
+      );
       await w.right();
       await w.sittings.next();
     }
@@ -425,7 +588,9 @@ describe("after a lesson", () => {
     await w.sittings.begin({ intent: "learn" });
     expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
     await w.study.startCards();
-    const after = new Promise<void>((done) => w.sittings.subscribe(() => w.sittings.state()?.step.kind === "everything" && done()));
+    const after = new Promise<void>((done) =>
+      w.sittings.subscribe(() => w.sittings.state()?.step.kind === "everything" && done()),
+    );
     for (let i = 0; i < 12 && w.study.state()!.step.kind !== "head"; i++) {
       if (w.study.state()!.step.kind === "card" && (w.study.state()!.step as { ask: unknown }).ask) await w.right();
       await w.sittings.next();
@@ -439,11 +604,21 @@ describe("misses", () => {
   it("are taught again at once, then asked again in a new form once other questions came between, and the answer is practice for the reason it is", async () => {
     const w = await world(2);
     await w.sittings.begin({ intent: "review" });
-    const asked = () => (w.study.state()!.step as unknown as { ask: { question: { id: string }; tag: { counts: boolean; why: string | null } } }).ask;
+    const asked = () =>
+      (
+        w.study.state()!.step as unknown as {
+          ask: { question: { id: string }; tag: { counts: boolean; why: string | null } };
+        }
+      ).ask;
     const first = asked().question.id;
     await w.wrong();
     await w.sittings.next();
-    expect(w.sittings.state()!.step).toMatchObject({ kind: "reteach", idea: "Idea 0", point: "Point 0", cards: ["c1", "c2"] });
+    expect(w.sittings.state()!.step).toMatchObject({
+      kind: "reteach",
+      idea: "Idea 0",
+      point: "Point 0",
+      cards: ["c1", "c2"],
+    });
     expect(w.sittings.state()!.plan.at(-1)).toEqual({ kind: "reteach", idea: "Idea 0", state: "here" });
     await w.sittings.next();
     expect(w.sittings.state()!.step).toMatchObject({ kind: "question", idea: "Idea 1" });
@@ -462,11 +637,26 @@ describe("misses", () => {
 describe("what Start offers", () => {
   it("the lesson Learn would give and whether anything is ready", async () => {
     const w = await world(2);
-    expect(await w.sittings.chosen(w.spaceId)).toEqual({ space: w.spaceId, title: "S", learn: { idea: expect.any(String), title: "Idea 0", continued: true }, review: true, practice: false, both: true });
+    expect(await w.sittings.chosen(w.spaceId)).toEqual({
+      space: w.spaceId,
+      title: "S",
+      learn: { idea: expect.any(String), title: "Idea 0", continued: true },
+      review: true,
+      practice: false,
+      both: true,
+    });
     const fresh = await world(1, { unread: true });
-    expect(await fresh.sittings.chosen(fresh.spaceId)).toMatchObject({ learn: { title: "Idea 0", continued: false }, review: false });
+    expect(await fresh.sittings.chosen(fresh.spaceId)).toMatchObject({
+      learn: { title: "Idea 0", continued: false },
+      review: false,
+    });
     expect(await fresh.sittings.begin({ intent: "review" })).toBe(false);
-    expect(await (async () => { const e = await world(0); return e.sittings.chosen(e.spaceId); })()).toBeNull();
+    expect(
+      await (async () => {
+        const e = await world(0);
+        return e.sittings.chosen(e.spaceId);
+      })(),
+    ).toBeNull();
   });
 
   it("Practise in Review's place when nothing is ready but a begun idea has questions; a practice visit's first answer of the day counts", async () => {
@@ -505,7 +695,9 @@ describe("a report whose refresh of the idea fails", () => {
     const w = await world(3);
     await w.sittings.begin({ intent: "review" });
     await w.right();
-    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    const ask = (
+      w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }
+    ).ask;
     w.studyReads.failAfterRetire = true;
     await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
     expect(w.sittings.state()!.notice).toMatchObject({ kind: "reported" });

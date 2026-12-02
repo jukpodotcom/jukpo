@@ -35,7 +35,12 @@ const E2 = "Sourdough starters";
 async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)));
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    );
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
   await win.screenshot({ path: `test-results/screens/${name}-${theme}.png` });
@@ -43,8 +48,13 @@ async function snap(win: Page, name: string, theme: string) {
 
 /** The page's own scroller, scrolled: stands in for a person scrolling. */
 /** Scrolls the page's body: the first element in the page that scrolls up and down. */
-const scroll = (win: Page, to: number | "end") => win.evaluate((y) => { const el = [...document.querySelectorAll("main *")].find((e) => getComputedStyle(e).overflowY === "auto"); if (el) el.scrollTop = y === "end" ? el.scrollHeight : y; }, to);
-const settings = (win: Page, section: "Appearance" | "Model" | "Storage" | "About") => win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
+const scroll = (win: Page, to: number | "end") =>
+  win.evaluate((y) => {
+    const el = [...document.querySelectorAll("main *")].find((e) => getComputedStyle(e).overflowY === "auto");
+    if (el) el.scrollTop = y === "end" ? el.scrollHeight : y;
+  }, to);
+const settings = (win: Page, section: "Appearance" | "Model" | "Storage" | "About") =>
+  win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
 /** A Space's page, once it has been read (not "Reading this Space…"). */
 const openSpace = async (win: Page, title: string) => {
   await space(win, title).getByRole("button").first().click();
@@ -56,7 +66,15 @@ const rest = async (win: Page) => {
   await win.mouse.move(1400, 880);
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 };
-const checked = (win: Page) => expect.poll(() => win.locator('[data-testid^="status-"]').allTextContents().then((t) => t.length > 0 && !t.some((x) => x.includes("Checking")))).toBe(true);
+const checked = (win: Page) =>
+  expect
+    .poll(() =>
+      win
+        .locator('[data-testid^="status-"]')
+        .allTextContents()
+        .then((t) => t.length > 0 && !t.some((x) => x.includes("Checking"))),
+    )
+    .toBe(true);
 const palette = async (win: Page, query: string, empty = false) => {
   await win.keyboard.press("Control+k");
   await expect(win.getByRole("dialog", { name: "Search" })).toBeVisible();
@@ -69,18 +87,28 @@ const palette = async (win: Page, query: string, empty = false) => {
 async function tiersChosen(home: string) {
   await mkdir(home, { recursive: true });
   const pick = (model: string) => ({ provider: "claude", model });
-  await writeFile(join(home, "settings.json"), `${JSON.stringify({ models: { tiers: { fast: pick("haiku"), standard: pick("sonnet"), deep: pick("opus") } } })}\n`);
+  await writeFile(
+    join(home, "settings.json"),
+    `${JSON.stringify({ models: { tiers: { fast: pick("haiku"), standard: pick("sonnet"), deep: pick("opus") } } })}\n`,
+  );
 }
 
 /** Four Spaces in the shapes the screens show, with ideas that build on one another, answers over weeks, a colour and an icon each (one has none), and two bridges. */
 async function seeded(home: string) {
   await seed(home, async (s) => {
     const t = Date.parse("2026-10-05T09:00:00Z");
-    const make = async (title: string, areas: Record<string, string[]>, at: number, style: { icon?: string; colour: string }) => {
+    const make = async (
+      title: string,
+      areas: Record<string, string[]>,
+      at: number,
+      style: { icon?: string; colour: string },
+    ) => {
       const id = (await s.space(title, areas, at)) as SpaceId;
       const state = await s.record.space(id).state();
       // Each idea builds on the one before it in its area.
-      for (const area of state.areas) for (let i = 1; i < area.ideas.length; i++) await s.record.space(id).setBuildsOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
+      for (const area of state.areas)
+        for (let i = 1; i < area.ideas.length; i++)
+          await s.record.space(id).setBuildsOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
       await s.record.space(id).set(id, { colour: style.colour, ...(style.icon ? { icon: style.icon } : {}) });
       // How the learner stands: in each area the first idea is held, the second opened and being learned, the rest not started.
       for (const area of state.areas) {
@@ -89,34 +117,106 @@ async function seeded(home: string) {
       }
       return id;
     };
-    const d = await make(D, { "Ser and estar": ["Ser versus estar", "Estar with adjectives", "Me gusta"], Greetings: [], Food: [], Travel: [] }, t, { icon: "languages", colour: "hue:130" });
-    const c = await make(C, { Intervals: ["Seconds and thirds", "Fifths", "Octaves"], Triads: ["I, IV and V", "The vi chord", "The ii chord"], Cadences: ["Authentic cadence"], Dominants: ["Secondary dominants"] }, t + DAY, { icon: "guitar", colour: "hue:340" });
-    const a = await make(A, { Replication: ["Leader and followers", "Replication lag", "Quorum reads and writes"], Partitioning: ["Partitioning by key range", "Partitioning by hash", "Consistent hashing"], Consensus: ["Leader election", "Split brain", "The Raft log"], Performance: ["Caching"], Messaging: [] }, t + 2 * DAY, { colour: "hue:20" });
-    const b = await make(B, { Power: ["Peeking", "Sample size"], Tests: ["Sampling error"] }, t + 3 * DAY, { colour: "hue:210" });
+    const d = await make(
+      D,
+      {
+        "Ser and estar": ["Ser versus estar", "Estar with adjectives", "Me gusta"],
+        Greetings: [],
+        Food: [],
+        Travel: [],
+      },
+      t,
+      { icon: "languages", colour: "hue:130" },
+    );
+    const c = await make(
+      C,
+      {
+        Intervals: ["Seconds and thirds", "Fifths", "Octaves"],
+        Triads: ["I, IV and V", "The vi chord", "The ii chord"],
+        Cadences: ["Authentic cadence"],
+        Dominants: ["Secondary dominants"],
+      },
+      t + DAY,
+      { icon: "guitar", colour: "hue:340" },
+    );
+    const a = await make(
+      A,
+      {
+        Replication: ["Leader and followers", "Replication lag", "Quorum reads and writes"],
+        Partitioning: ["Partitioning by key range", "Partitioning by hash", "Consistent hashing"],
+        Consensus: ["Leader election", "Split brain", "The Raft log"],
+        Performance: ["Caching"],
+        Messaging: [],
+      },
+      t + 2 * DAY,
+      { colour: "hue:20" },
+    );
+    const b = await make(B, { Power: ["Peeking", "Sample size"], Tests: ["Sampling error"] }, t + 3 * DAY, {
+      colour: "hue:210",
+    });
     await s.space(E, {}, t + 4 * DAY);
     await s.space(E2, {}, t + 5 * DAY);
-    for (const [id, days] of [[a, 18], [b, 9], [c, 6], [d, 4]] as const) for (let i = 0; i < days; i++) await s.answer(id, t + (6 + i * 3) * DAY);
+    for (const [id, days] of [
+      [a, 18],
+      [b, 9],
+      [c, 6],
+      [d, 4],
+    ] as const)
+      for (let i = 0; i < days; i++) await s.answer(id, t + (6 + i * 3) * DAY);
     // A day of answers History shows as rows: typed words, graded, one partly right and one disputed.
     {
       const handle = s.record.space(a);
       const idea = (await handle.state()).areas[0]!.ideas[0]!;
       const kp = idea.keyPoints[0]!.id;
       const model = { kind: "model", provider: "claude-code", model: "m" } as const;
-      const typed = async (hour: number, text: string, mine: "gotIt" | "partly", theirs: "gotIt" | "partly" | "notYet", counts: "cold" | "practice", quote?: string) => {
+      const typed = async (
+        hour: number,
+        text: string,
+        mine: "gotIt" | "partly",
+        theirs: "gotIt" | "partly" | "notYet",
+        counts: "cold" | "practice",
+        quote?: string,
+      ) => {
         s.clock.now = t + 49 * DAY + hour * 3_600_000;
-        const e = await handle.recordAttempt({ idea: idea.id, keyPoints: [kp], question: "q_000000000001", prompt: "What does the leader do?", form: "typed", answer: { text }, counts, via: "sitting", grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: mine } } }] } as never);
+        const e = await handle.recordAttempt({
+          idea: idea.id,
+          keyPoints: [kp],
+          question: "q_000000000001",
+          prompt: "What does the leader do?",
+          form: "typed",
+          answer: { text },
+          counts,
+          via: "sitting",
+          grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: mine } } }],
+        } as never);
         await handle.addGrade(e, { by: model, points: { [kp]: { mark: theirs, ...(quote ? { quote } : {}) } } });
         return e;
       };
-      await typed(9, "The leader takes every write and sends it to the followers in order.\nFollowers apply the log in the same order, so they all end up the same.", "gotIt", "gotIt", "cold", "The leader takes every write and sends it to the followers");
+      await typed(
+        9,
+        "The leader takes every write and sends it to the followers in order.\nFollowers apply the log in the same order, so they all end up the same.",
+        "gotIt",
+        "gotIt",
+        "cold",
+        "The leader takes every write and sends it to the followers",
+      );
       await typed(10, "Followers can take writes too when the leader is slow.", "partly", "partly", "practice");
       const disputed = await typed(11, "It keeps one order of writes for everyone.", "gotIt", "notYet", "practice");
       await handle.dispute(disputed);
     }
     // Two bridges between ideas of different Spaces.
-    const ideaOf = async (id: SpaceId, title: string) => (await s.record.space(id).state()).areas.flatMap((x) => x.ideas).find((i) => i.title === title)!.id as IdeaId;
-    await s.record.addBridge([await ideaOf(a, "Split brain"), await ideaOf(b, "Sampling error")], "Both are about deciding on partial information.", "model");
-    await s.record.addBridge([await ideaOf(a, "The Raft log"), await ideaOf(c, "The ii chord")], "Both fix an order that everyone must agree on.", "model");
+    const ideaOf = async (id: SpaceId, title: string) =>
+      (await s.record.space(id).state()).areas.flatMap((x) => x.ideas).find((i) => i.title === title)!.id as IdeaId;
+    await s.record.addBridge(
+      [await ideaOf(a, "Split brain"), await ideaOf(b, "Sampling error")],
+      "Both are about deciding on partial information.",
+      "model",
+    );
+    await s.record.addBridge(
+      [await ideaOf(a, "The Raft log"), await ideaOf(c, "The ii chord")],
+      "Both fix an order that everyone must agree on.",
+      "model",
+    );
   });
 }
 
@@ -141,7 +241,8 @@ $$
 const quorum = Math.floor(n / 2) + 1;
 \`\`\`
 `;
-const LEADER = "# Leader election\n\nA node wins when a **majority** votes for it in a term. Write it in your own words: the term number is the clock.\n";
+const LEADER =
+  "# Leader election\n\nA node wins when a **majority** votes for it in a term. Write it in your own words: the term number is the clock.\n";
 
 /** Notes in the seeded record: the Space notebook of A, and the note of its first idea; the ids come back for a test that changes a file. */
 async function withNotes(home: string): Promise<{ space: string; idea: string }> {
@@ -183,7 +284,10 @@ for (const [scheme, theme] of THEMES) {
       await win.keyboard.type("lead");
       await expect(win.getByRole("listbox", { name: "Notes" }).getByRole("option")).toHaveCount(2);
       await snap(win, "71-notes-picker-search", theme);
-      await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: /^Leader election/ }).click();
+      await win
+        .getByRole("listbox", { name: "Notes" })
+        .getByRole("option", { name: /^Leader election/ })
+        .click();
       await expect(panel.getByTestId("note-picker")).toContainText("Leader election");
       await rest(win);
       await snap(win, "72-notes-panel-idea-note-open", theme);
@@ -197,23 +301,34 @@ for (const [scheme, theme] of THEMES) {
       await win.mouse.up();
       await panel.getByRole("separator", { name: "Resize the notes" }).dblclick();
       await panel.getByTestId("note-picker").click();
-      await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: /^Leader and followers/ }).click();
+      await win
+        .getByRole("listbox", { name: "Notes" })
+        .getByRole("option", { name: /^Leader and followers/ })
+        .click();
       await expect(panel.getByTestId("no-note")).toBeVisible();
       await rest(win);
       await snap(win, "72-notes-panel-no-note-yet", theme);
       await panel.getByTestId("note-picker").click();
-      await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: /^Leader election/ }).click();
+      await win
+        .getByRole("listbox", { name: "Notes" })
+        .getByRole("option", { name: /^Leader election/ })
+        .click();
       // The file changes underneath, as another device would: the learner's text is kept and the choice shown.
       await panel.locator("[data-note] .cm-content").click();
       await win.keyboard.press("Control+End");
       await win.keyboard.type(" Terms only grow.");
       await expect(panel.getByTestId("note-status")).toHaveText("Saved");
-      await writeFile(join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`), `${LEADER}\nAdded on the phone.\n`);
+      await writeFile(
+        join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`),
+        `${LEADER}\nAdded on the phone.\n`,
+      );
       await win.keyboard.type(" Votes are one per term.");
       await expect(panel.getByTestId("changed-elsewhere")).toBeVisible();
       await rest(win);
       await snap(win, "73-notes-panel-changed-elsewhere", theme);
-      expect(await readFile(join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`), "utf8")).toContain("Added on the phone.");
+      expect(
+        await readFile(join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`), "utf8"),
+      ).toContain("Added on the phone.");
     } finally {
       await close();
     }
@@ -284,7 +399,10 @@ for (const [scheme, theme] of THEMES) {
 
   test(`a seeded record in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-");
-    const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings"), before: async (h) => (await tiersChosen(h), await seeded(h)) });
+    const { app, close } = await launch({
+      env: await fakeEnvironment(scratch, "settings"),
+      before: async (h) => (await tiersChosen(h), await seeded(h)),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -444,7 +562,12 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.locator("[data-answer]").first()).toBeVisible();
       await rest(win);
       await snap(win, "60-space-history-answers", theme);
-      await win.locator("[data-answer]").filter({ hasText: "Correct" }).first().getByRole("button", { name: "more" }).click();
+      await win
+        .locator("[data-answer]")
+        .filter({ hasText: "Correct" })
+        .first()
+        .getByRole("button", { name: "more" })
+        .click();
       await rest(win);
       await snap(win, "60-space-history-answer-more", theme);
       await win.getByTestId("activity").locator("button[data-day]").last().hover();
@@ -484,7 +607,11 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "95-settings-model-openai-compatible", theme);
       await win.getByRole("button", { name: "OpenAI-compatible details" }).click();
       await win.getByRole("button", { name: "Fast model" }).click();
-      await expect(win.getByRole("menuitem", { name: "Same as Standard" }).or(win.getByRole("menuitemradio", { name: "Same as Standard" }))).toBeVisible();
+      await expect(
+        win
+          .getByRole("menuitem", { name: "Same as Standard" })
+          .or(win.getByRole("menuitemradio", { name: "Same as Standard" })),
+      ).toBeVisible();
       await snap(win, "98-settings-model-tier-menu", theme);
       await win.getByRole("menuitem", { name: /Codex/ }).focus();
       await win.keyboard.press("ArrowRight"); // opens the submenu (it is drawn leftwards here; the key stays the same)
@@ -495,7 +622,9 @@ for (const [scheme, theme] of THEMES) {
       const customize = win.locator('[data-setting="customize-by-task"]');
       await customize.getByRole("button", { name: "Customize" }).click();
       await expect(win.getByTestId("task-list")).toBeVisible();
-      await win.evaluate(() => document.querySelector('[data-setting="customize-by-task"]')?.scrollIntoView({ block: "start" }));
+      await win.evaluate(() =>
+        document.querySelector('[data-setting="customize-by-task"]')?.scrollIntoView({ block: "start" }),
+      );
       await rest(win);
       await snap(win, "100-settings-model-customize-by-task", theme);
       await win.getByRole("button", { name: "Write a lesson: model" }).click();
@@ -508,7 +637,11 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "100c-settings-model-task-changed-check-warning", theme);
       await win.getByRole("button", { name: "Write a lesson: instructions" }).click();
       const editor = win.getByRole("dialog", { name: "Write a lesson" });
-      await editor.getByRole("textbox", { name: "Instructions" }).fill("You write one lesson for Jukpo: one idea, taught in short cards.\n\nWrite for a curious teenager: plain words, short sentences, one everyday example per card. Be warm, never gushing.");
+      await editor
+        .getByRole("textbox", { name: "Instructions" })
+        .fill(
+          "You write one lesson for Jukpo: one idea, taught in short cards.\n\nWrite for a curious teenager: plain words, short sentences, one everyday example per card. Be warm, never gushing.",
+        );
       await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await snap(win, "100a-settings-model-task-editor", theme);
       await editor.getByRole("button", { name: "Show the default" }).click();
@@ -589,7 +722,10 @@ for (const [scheme, theme] of THEMES) {
   test(`making a Space and its areas with a model in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-model-");
     const model = await fakeSpacesModel(scratch, 500);
-    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seeded(h)) });
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (await model.choose(h), await seeded(h)),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -601,8 +737,13 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "40-new-space-empty", theme);
       // First a failure (before any Space has been made from here), then the same words again, answered.
       const config = await model.claude.config();
-      await model.claude.configure({ ...config, replies: [{ when: "You start a learner's Space", reply: [], error: "the service is busy" }] });
-      await win.getByRole("textbox", { name: "What do you want to learn?" }).fill("how do vaccines actually train the immune system");
+      await model.claude.configure({
+        ...config,
+        replies: [{ when: "You start a learner's Space", reply: [], error: "the service is busy" }],
+      });
+      await win
+        .getByRole("textbox", { name: "What do you want to learn?" })
+        .fill("how do vaccines actually train the immune system");
       await win.getByRole("button", { name: "Create space" }).click();
       await expect(win.getByTestId("draft-error")).toBeVisible({ timeout: 10_000 });
       await rest(win);
@@ -617,7 +758,9 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "45-new-space-clarify", theme);
       await win.getByRole("group", { name: "Choices" }).getByRole("button").first().focus();
       await win.keyboard.press("Escape");
-      await win.getByRole("textbox", { name: "What do you want to learn?" }).fill("how do vaccines actually train the immune system");
+      await win
+        .getByRole("textbox", { name: "What do you want to learn?" })
+        .fill("how do vaccines actually train the immune system");
       await snap(win, "41-new-space-typed", theme);
       await win.getByRole("button", { name: "Create space" }).click();
       await expect(win.getByRole("heading", { name: "Sketching your space" })).toBeVisible();
@@ -640,8 +783,14 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Open area Light reactions" }).click();
       await expect(win.locator("[data-arriving-idea]").first()).toBeVisible({ timeout: 10_000 });
       await snap(win, "53-space-area-opening-streaming", theme);
-      await expect(win.locator('[data-area]:has(h3:text-is("Light reactions"))').getByTestId("area-status")).toHaveText("4 ideas", { timeout: 15_000 });
-      await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "Calvin cycle"', reply: ["I cannot do that, sorry."] }] });
+      await expect(win.locator('[data-area]:has(h3:text-is("Light reactions"))').getByTestId("area-status")).toHaveText(
+        "4 ideas",
+        { timeout: 15_000 },
+      );
+      await model.claude.configure({
+        ...config,
+        replies: [{ when: 'Area to open: "Calvin cycle"', reply: ["I cannot do that, sorry."] }],
+      });
       await win.getByRole("button", { name: "Open area Calvin cycle" }).click();
       await expect(win.getByTestId("area-error")).toBeVisible({ timeout: 10_000 });
       await snap(win, "54-space-area-opening-error", theme);
@@ -654,7 +803,10 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "65-space-drafting-areas", theme);
       await expect(win.getByRole("list", { name: "Areas" })).toBeVisible({ timeout: 15_000 });
       // The same on another empty Space, with a reply that is not areas.
-      await model.claude.configure({ ...config, replies: [{ when: "You start a learner's Space", reply: ["no JSON"] }] });
+      await model.claude.configure({
+        ...config,
+        replies: [{ when: "You start a learner's Space", reply: ["no JSON"] }],
+      });
       await openSpace(win, E2);
       await win.getByRole("button", { name: "Draft its areas" }).click();
       await expect(win.getByTestId("areas-error")).toBeVisible({ timeout: 10_000 });
@@ -703,7 +855,9 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Typed harness" }).click();
       const harness = win.getByTestId("typed-harness");
       await expect(harness).toBeVisible();
-      await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
+      await win
+        .getByRole("textbox", { name: "Your answer" })
+        .fill("Only the keys between the new node and the one before it move, and they go to the new node.");
       await rest(win);
       await snap(win, "78-typed-question", theme);
       await win.getByRole("button", { name: "Submit answer" }).click();
@@ -712,7 +866,8 @@ for (const [scheme, theme] of THEMES) {
       await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
       await rest(win);
       await snap(win, "90-typed-self-mark", theme);
-      for (const name of ["no other key moves", "to the new node"]) await marking.getByRole("checkbox", { name }).check();
+      for (const name of ["no other key moves", "to the new node"])
+        await marking.getByRole("checkbox", { name }).check();
       await marking.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model agrees" }).click();
       // Model-first feedback: the whole answer's word, then each point with its mark, the point and the learner's own quoted words.
@@ -753,10 +908,19 @@ for (const [scheme, theme] of THEMES) {
       before: async (home) => {
         await model.choose(home);
         await seed(home, async (s) => {
-          const id = (await s.space("Chemistry", { "Chemical bonds": ["Bonding"], Reactions: ["Rates", "Equilibrium"] })) as SpaceId;
+          const id = (await s.space("Chemistry", {
+            "Chemical bonds": ["Bonding"],
+            Reactions: ["Rates", "Equilibrium"],
+          })) as SpaceId;
           const handle = s.record.space(id);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
-          for (const text of ["Ions form when atoms gain or lose electrons", "Ionic bonds hold ions by opposite charges", "Covalent bonds share electron pairs", "Shared pairs can be unequal"]) await handle.addKeyPoint(idea.id as IdeaId, text);
+          for (const text of [
+            "Ions form when atoms gain or lose electrons",
+            "Ionic bonds hold ions by opposite charges",
+            "Covalent bonds share electron pairs",
+            "Shared pairs can be unequal",
+          ])
+            await handle.addKeyPoint(idea.id as IdeaId, text);
           await handle.set(idea.id as IdeaId, { opened: true });
         });
       },
@@ -791,15 +955,30 @@ const learnedBack = async (s: Parameters<typeof ring>[0], at: number[], typed: b
     s.clock.now = Date.now() - daysAgo * DAY;
     const form = typed && n === 0 ? "typed" : "tap";
     await handle.recordAttempt({
-      idea: idea.id, keyPoints: [kp], question: bank[n]!.id, prompt: "p", form, answer: form === "tap" ? { options: [] } : { text: "here are my own words" }, counts: "cold", via: "free",
-      grades: form === "tap" ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }, { by: { kind: "model", ...MODEL }, points: { [kp]: { mark: "gotIt", quote: "my own words" } } }],
+      idea: idea.id,
+      keyPoints: [kp],
+      question: bank[n]!.id,
+      prompt: "p",
+      form,
+      answer: form === "tap" ? { options: [] } : { text: "here are my own words" },
+      counts: "cold",
+      via: "free",
+      grades:
+        form === "tap"
+          ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }]
+          : [
+              { by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } },
+              { by: { kind: "model", ...MODEL }, points: { [kp]: { mark: "gotIt", quote: "my own words" } } },
+            ],
     });
   }
 };
 
 for (const [scheme, theme] of THEMES) {
   test(`the idea page in ${theme}`, async () => {
-    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })) });
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -875,7 +1054,10 @@ for (const [scheme, theme] of THEMES) {
   test(`a New idea, its lesson being written, and its problem first, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-idea-");
     const model = await fakeSpacesModel(scratch, 1500);
-    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (await model.choose(h), await seed(h, bare)),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -903,7 +1085,10 @@ for (const [scheme, theme] of THEMES) {
   test(`the first guess: sent straight to the cards, pinned above them and Explain it, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-guess-");
     const model = await fakeSpacesModel(scratch, 10);
-    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -929,7 +1114,13 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`the idea page when its lesson cannot be written, in ${theme}`, async () => {
-    const { app, close } = await launch({ noModel: true, before: (home) => seed(home, async (s) => { await s.space("Hashing", { Partitioning: ["Ring"] }, Date.now() - 10 * DAY); }) });
+    const { app, close } = await launch({
+      noModel: true,
+      before: (home) =>
+        seed(home, async (s) => {
+          await s.space("Hashing", { Partitioning: ["Ring"] }, Date.now() - 10 * DAY);
+        }),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -951,10 +1142,13 @@ for (const [scheme, theme] of THEMES) {
 for (const [scheme, theme] of THEMES) {
   test(`the sitting in ${theme}`, async () => {
     const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [
-        { title: "Consistent hashing", readDaysAgo: 9 },
-        { title: "Virtual nodes", readDaysAgo: 8 },
-      ]).then(() => undefined)),
+      before: (home) =>
+        seed(home, (s) =>
+          sittingSpace(s, [
+            { title: "Consistent hashing", readDaysAgo: 9 },
+            { title: "Virtual nodes", readDaysAgo: 8 },
+          ]).then(() => undefined),
+        ),
     });
     try {
       const win = await app.firstWindow();
@@ -967,7 +1161,10 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "120-sitting-start-on-space", theme);
       await win.getByTestId("start-review").click();
       // The first question is missed: where its point is taught comes next.
-      await win.getByText(/^Wrong \d$/).first().click();
+      await win
+        .getByText(/^Wrong \d$/)
+        .first()
+        .click();
       await win.getByRole("button", { name: "Next" }).click();
       await expect(win.getByTestId("sitting-reteach")).toBeVisible();
       await rest(win);
@@ -995,7 +1192,13 @@ for (const [scheme, theme] of THEMES) {
 
   test(`the sitting goes on with a lesson in ${theme}`, async () => {
     const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8 }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+      before: (home) =>
+        seed(home, (s) =>
+          sittingSpace(s, [
+            { title: "Virtual nodes", readDaysAgo: 8 },
+            { title: "Replication", readDaysAgo: 0.1, half: true },
+          ]).then(() => undefined),
+        ),
     });
     try {
       const win = await app.firstWindow();
@@ -1035,7 +1238,11 @@ for (const [scheme, theme] of THEMES) {
           await ring(s, { readCardsAt: Date.now() - 3 * DAY });
           const handle = s.record.space((await s.record.spaces())[0]!.id as never);
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
-          await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words: a new node only takes keys from its neighbour.\n", await handle.startNote({ idea: idea.id }));
+          await handle.writeNote(
+            { idea: idea.id },
+            "# Ring\n\nMy words: a new node only takes keys from its neighbour.\n",
+            await handle.startNote({ idea: idea.id }),
+          );
         });
       },
     });
@@ -1069,7 +1276,7 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("textbox", { name: "Your note on the highlight" }).fill("Why only the neighbour?");
       await win.keyboard.press("Escape");
       await win.getByRole("button", { name: "Ask about this idea" }).click();
-    await win.getByRole("button", { name: "Explain it simpler" }).click();
+      await win.getByRole("button", { name: "Explain it simpler" }).click();
       await expect(win.getByTestId("tutor-reply")).toContainText("lockers");
       await rest(win);
       await snap(win, "76-idea-read-lesson-note-tutor", theme);
@@ -1121,7 +1328,9 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "74-notes-diagram-drawn", theme);
       await diagram.click();
       await expect(win.getByTestId("notes-panel").getByTestId("note-diagram")).toHaveCount(0);
-      await expect(win.getByTestId("notes-panel").locator("[data-note='space'] .cm-content").getByText("flowchart LR")).toBeVisible();
+      await expect(
+        win.getByTestId("notes-panel").locator("[data-note='space'] .cm-content").getByText("flowchart LR"),
+      ).toBeVisible();
       // The editor keeps the focus here (an editor without it draws everything); only the pointer moves away.
       await win.mouse.move(1400, 880);
       await snap(win, "74-notes-diagram-source", theme);
@@ -1134,7 +1343,13 @@ for (const [scheme, theme] of THEMES) {
 for (const [scheme, theme] of THEMES) {
   test(`the top bar of a window with Jukpo's own buttons, in ${theme}`, async () => {
     test.skip(process.platform !== "linux", "Linux's choice");
-    const { app, close } = await launch({ before: async (h) => (await mkdir(h, { recursive: true }), await writeFile(join(h, "appearance.json"), `${JSON.stringify({ format: 1, windowButtons: "own" })}\n`), await seeded(h)) });
+    const { app, close } = await launch({
+      before: async (h) => (
+        await mkdir(h, { recursive: true }),
+        await writeFile(join(h, "appearance.json"), `${JSON.stringify({ format: 1, windowButtons: "own" })}\n`),
+        await seeded(h)
+      ),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -1163,9 +1378,23 @@ for (const [scheme, theme] of THEMES) {
     const scratch = await scratchDir("jukpo-screens-tutor-");
     const model = await fakeSpacesModel(scratch, 10);
     const config = await model.claude.config();
-    const reply = ["Think of a ring of lockers, each with a number. ", "A new key goes in the nearest free one going round.\n\n", "When a locker is added, only the keys just before it", " move in."];
-    await model.claude.configure({ ...config, replies: [{ when: EXPLAIN_MARKER, reply, pieceDelayMs: 3000 }, ...(config.replies ?? [])] });
-    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))) });
+    const reply = [
+      "Think of a ring of lockers, each with a number. ",
+      "A new key goes in the nearest free one going round.\n\n",
+      "When a locker is added, only the keys just before it",
+      " move in.",
+    ];
+    await model.claude.configure({
+      ...config,
+      replies: [{ when: EXPLAIN_MARKER, reply, pieceDelayMs: 3000 }, ...(config.replies ?? [])],
+    });
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (
+        await model.choose(h),
+        await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))
+      ),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -1173,7 +1402,9 @@ for (const [scheme, theme] of THEMES) {
       await open(win);
       await win.getByRole("button", { name: "Ask about this idea" }).click();
       await win.getByRole("button", { name: "Explain it simpler" }).click();
-      await expect(win.getByTestId("tutor-reply-text")).toContainText("only the keys just before it", { timeout: 20_000 });
+      await expect(win.getByTestId("tutor-reply-text")).toContainText("only the keys just before it", {
+        timeout: 20_000,
+      });
       await expect(win.getByTestId("tutor-reply-text")).toHaveAttribute("data-streaming");
       await win.getByTestId("tutor").scrollIntoViewIfNeeded();
       await rest(win);
@@ -1189,7 +1420,13 @@ for (const [scheme, theme] of THEMES) {
   test(`the tutor's quote and where it came from in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-tutor-");
     const model = await fakeSpacesModel(scratch, 10);
-    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))) });
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (
+        await model.choose(h),
+        await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))
+      ),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -1216,8 +1453,16 @@ for (const [scheme, theme] of THEMES) {
 for (const [scheme, theme] of THEMES) {
   test(`the model's thinking beside a lesson's wait, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-thinking-");
-    const model = await fakeSpacesModel(scratch, 10, 12_000, "The opener should make them guess before the cards explain the rule, so I will lead with a small case. ");
-    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
+    const model = await fakeSpacesModel(
+      scratch,
+      10,
+      12_000,
+      "The opener should make them guess before the cards explain the rule, so I will lead with a small case. ",
+    );
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (h) => (await model.choose(h), await seed(h, bare)),
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -1266,7 +1511,9 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "130-archive", theme);
       // Folded to its rail, the foot's buttons stack at its bottom.
       await win.getByRole("button", { name: "Collapse the sidebar" }).click();
-      await expect(win.getByRole("navigation", { name: "Quick actions" }).getByRole("button", { name: "Archived (2)" })).toBeVisible();
+      await expect(
+        win.getByRole("navigation", { name: "Quick actions" }).getByRole("button", { name: "Archived (2)" }),
+      ).toBeVisible();
       await rest(win);
       await snap(win, "133-archive-rail", theme);
       await win.getByRole("button", { name: "Show the sidebar" }).click();

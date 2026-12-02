@@ -24,7 +24,17 @@ import { NoteView } from "./NoteView";
 import { COVERED, Exported, NoteCover, NoteHint, useExport, useShownNote } from "./ShownNote";
 import { useNotebook } from "./useNotebook";
 
-export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; idea: string | null; /** The question the notes are covered for (core/notes/notes-cover.ts), or null. */ cover: string | null; onClose(): void }) {
+export function NotesPanel({
+  space,
+  idea,
+  cover,
+  onClose,
+}: {
+  space: SpaceId;
+  idea: string | null;
+  /** The question the notes are covered for (core/notes/notes-cover.ts), or null. */ cover: string | null;
+  onClose(): void;
+}) {
   const ws = useWorkspace();
   const { notebook, view } = useNotebook(space);
   const spaceView = useSpaceView(space);
@@ -37,7 +47,11 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
     if (idea) notebook.show(idea, { page: true });
   }, [idea, notebook]);
 
-  const areas = spaceView?.state.areas.map((a) => ({ title: a.title, ideas: a.ideas.map((i) => ({ id: i.id as string, title: i.title })) })) ?? null;
+  const areas =
+    spaceView?.state.areas.map((a) => ({
+      title: a.title,
+      ideas: a.ideas.map((i) => ({ id: i.id as string, title: i.title })),
+    })) ?? null;
   const card = view.cards.find((c) => c.key === view.current);
   const title = noteTitle(view, view.current, spaceView?.state ?? null);
 
@@ -45,17 +59,22 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pl-3 pr-2">
         <div className="min-w-0 flex-1">
-          <NotePicker cards={view.cards} areas={areas} idea={idea} current={view.current} title={title} area={card?.area ?? null} covered={covered} onChoose={(key) => notebook.show(key)} onOpenAll={() => ws.navigation.go({ page: "notes", open: { space, note: view.current } })} />
+          <NotePicker
+            cards={view.cards}
+            areas={areas}
+            idea={idea}
+            current={view.current}
+            title={title}
+            area={card?.area ?? null}
+            covered={covered}
+            onChoose={(key) => notebook.show(key)}
+            onOpenAll={() => ws.navigation.go({ page: "notes", open: { space, note: view.current } })}
+          />
         </div>
         {card && <SaveState save={card.save} />}
         <NoteHint mode={view.hint} place="icon" />
         <Tooltip label="Export as Markdown files">
-          <Button
-            variant="quiet"
-            icon
-            aria-label="Export the notes"
-            onClick={() => exportNotes({ space })}
-          >
+          <Button variant="quiet" icon aria-label="Export the notes" onClick={() => exportNotes({ space })}>
             <Download className="size-3.5" />
           </Button>
         </Tooltip>
@@ -68,30 +87,61 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
       <Exported where={exported} />
       <NoteHint mode={view.hint} place="line" />
       <div className="relative min-h-0 flex-1">
-      <div data-testid="notes-scroll" data-covered={covered || undefined} aria-hidden={covered || undefined} inert={covered || undefined} className={cx("h-full overflow-y-auto", covered && COVERED)}>
-        {view.status === "failed" && <p role="alert" className="px-5 py-3 text-small text-danger">{view.error}</p>}
-        {view.status === "loading" && <p className="px-5 py-3 text-small text-faint">Reading the notes…</p>}
-        {view.status === "ready" && view.error && <p role="alert" className="px-5 pt-3 text-small text-danger">{view.error}</p>}
-        {card ? (
-          <NoteView key={card.key} card={card} notebook={notebook} askAbout={card.key === idea} under={card.kind === "idea" && spaceView ? <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} /> : undefined} />
-        ) : (
-          view.status === "ready" && view.current !== SPACE_NOTEBOOK && <NoNote title={title} onStart={() => void ws.notes.add(space, view.current as IdeaId)} />
-        )}
-      </div>
-      {covered && (
-        <NoteCover testId="notes-cover" title="Notes are hidden while you answer" line="Reading them now would make this answer practice.">
-          <Button
-            onClick={() => {
-              // The learner chose it: it counts as read, and stays shown for this question.
-              show();
-              // The button goes with the cover: the focus moves to the picker, where the notes begin.
-              setTimeout(() => document.querySelector<HTMLElement>('[data-testid="note-picker"]')?.focus(), 0);
-            }}
+        <div
+          data-testid="notes-scroll"
+          data-covered={covered || undefined}
+          aria-hidden={covered || undefined}
+          inert={covered || undefined}
+          className={cx("h-full overflow-y-auto", covered && COVERED)}
+        >
+          {view.status === "failed" && (
+            <p role="alert" className="px-5 py-3 text-small text-danger">
+              {view.error}
+            </p>
+          )}
+          {view.status === "loading" && <p className="px-5 py-3 text-small text-faint">Reading the notes…</p>}
+          {view.status === "ready" && view.error && (
+            <p role="alert" className="px-5 pt-3 text-small text-danger">
+              {view.error}
+            </p>
+          )}
+          {card ? (
+            <NoteView
+              key={card.key}
+              card={card}
+              notebook={notebook}
+              askAbout={card.key === idea}
+              under={
+                card.kind === "idea" && spaceView ? (
+                  <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} />
+                ) : undefined
+              }
+            />
+          ) : (
+            view.status === "ready" &&
+            view.current !== SPACE_NOTEBOOK && (
+              <NoNote title={title} onStart={() => void ws.notes.add(space, view.current as IdeaId)} />
+            )
+          )}
+        </div>
+        {covered && (
+          <NoteCover
+            testId="notes-cover"
+            title="Notes are hidden while you answer"
+            line="Reading them now would make this answer practice."
           >
-            Show notes
-          </Button>
-        </NoteCover>
-      )}
+            <Button
+              onClick={() => {
+                // The learner chose it: it counts as read, and stays shown for this question.
+                show();
+                // The button goes with the cover: the focus moves to the picker, where the notes begin.
+                setTimeout(() => document.querySelector<HTMLElement>('[data-testid="note-picker"]')?.focus(), 0);
+              }}
+            >
+              Show notes
+            </Button>
+          </NoteCover>
+        )}
       </div>
     </div>
   );
@@ -101,9 +151,18 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
 export function SaveState({ save }: { save: CardView["save"] }) {
   const words = { saved: "Saved", unsaved: "Not saved yet", saving: "Saving…", failed: "Could not save" }[save];
   return (
-    <span data-testid="note-status" title={words} className={cx("flex h-5.5 shrink-0 items-center px-1 text-tiny", save === "failed" ? "text-danger" : "text-faint")}>
+    <span
+      data-testid="note-status"
+      title={words}
+      className={cx(
+        "flex h-5.5 shrink-0 items-center px-1 text-tiny",
+        save === "failed" ? "text-danger" : "text-faint",
+      )}
+    >
       {save === "saved" && <Check className="size-3.5" aria-hidden />}
-      {(save === "unsaved" || save === "saving") && <span aria-hidden className="mx-1 size-1.5 rounded-full bg-faint" />}
+      {(save === "unsaved" || save === "saving") && (
+        <span aria-hidden className="mx-1 size-1.5 rounded-full bg-faint" />
+      )}
       <span className={save === "failed" ? undefined : "sr-only"}>{words}</span>
     </span>
   );
@@ -114,7 +173,10 @@ export function NoNote({ title, onStart }: { title: string; onStart(): void }) {
   return (
     <div data-testid="no-note" className="flex flex-col items-start gap-3 px-5 py-6">
       <p className="text-body font-semibold">No note for {title} yet</p>
-      <p className="text-small text-soft">A note is this idea in your own words: what it says, why it holds, an example of your own. Writing it is a kind of recall. It stays with the idea, and the tutor reads it when you ask about it.</p>
+      <p className="text-small text-soft">
+        A note is this idea in your own words: what it says, why it holds, an example of your own. Writing it is a kind
+        of recall. It stays with the idea, and the tutor reads it when you ask about it.
+      </p>
       <Button onClick={onStart}>Start a note</Button>
     </div>
   );

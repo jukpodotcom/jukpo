@@ -103,7 +103,10 @@ test("All notes with nothing yet, both themes", async () => {
   const { app, close } = await launch({
     before: (home) =>
       seed(home, async (s) => {
-        await s.space("Designing data-intensive applications", { Replication: ["Quorums", "Lag"], Partitioning: ["Hashing"] });
+        await s.space("Designing data-intensive applications", {
+          Replication: ["Quorums", "Lag"],
+          Partitioning: ["Hashing"],
+        });
         await s.space("Statistics for A/B testing", { Tests: ["p-values", "Power"] });
         await s.space("Conversational Spanish", { Verbs: ["Preterite"] });
       }),
@@ -113,7 +116,8 @@ test("All notes with nothing yet, both themes", async () => {
     await scaled(app, win);
     for (const [scheme, theme] of THEMES) {
       await win.emulateMedia({ colorScheme: scheme });
-      if (theme === "graphite") await win.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: "All notes" }).click();
+      if (theme === "graphite")
+        await win.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: "All notes" }).click();
       await expect(win.getByTestId("notes-empty")).toBeVisible();
       await snap(win, "06-empty", theme);
     }

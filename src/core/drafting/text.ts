@@ -21,7 +21,9 @@ export function sentence(value: unknown, max: number): string {
 /** The items of `value` if it is a list of objects (anything else is nothing, and a lone object is a list of one). */
 export function objects(value: unknown): Record<string, unknown>[] {
   const list = Array.isArray(value) ? value : value && typeof value === "object" ? [value] : [];
-  return list.filter((item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item));
+  return list.filter(
+    (item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item),
+  );
 }
 
 /** The strings of `value` if it is a list (a lone string is a list of one), cleaned, without blanks or repeats. */

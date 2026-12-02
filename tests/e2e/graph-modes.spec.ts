@@ -10,7 +10,10 @@ import { windowUp } from "../support/ui";
 
 const seeded = (home: string) =>
   seed(home, async (s) => {
-    await s.space("Plants", { "Light reactions": ["Proton gradient", "ATP synthase"], "Calvin cycle": ["Carbon fixation", "Proton leak"] });
+    await s.space("Plants", {
+      "Light reactions": ["Proton gradient", "ATP synthase"],
+      "Calvin cycle": ["Carbon fixation", "Proton leak"],
+    });
   });
 
 const zoom = (win: Page) => win.locator("svg[data-graph]").getAttribute("data-zoom");
@@ -22,7 +25,14 @@ async function zoomOut(win: Page): Promise<string> {
   await win.getByRole("button", { name: "Zoom out" }).click();
   await expect.poll(async () => Number(await zoom(win))).toBeLessThan(before);
   let last = await zoom(win);
-  await expect.poll(async () => { const now = await zoom(win); const rested = now === last; last = now; return rested; }).toBe(true);
+  await expect
+    .poll(async () => {
+      const now = await zoom(win);
+      const rested = now === last;
+      last = now;
+      return rested;
+    })
+    .toBe(true);
   return last!;
 }
 
@@ -73,11 +83,15 @@ test("a Space's graph reopened from its own page has the camera it was last left
 
     // Another device adds an idea: a new picture, fitted afresh rather than seen through the old camera.
     await win.getByTestId("space-title").getByRole("button", { name: "Plants" }).click();
-    await seed(home, async (s) => {
-      const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
-      const space = s.record.space(plants.id);
-      await space.addIdea((await space.state()).areas[0]!.id as never, { title: "Photolysis", kind: "concept" });
-    }, { ids: 777 });
+    await seed(
+      home,
+      async (s) => {
+        const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
+        const space = s.record.space(plants.id);
+        await space.addIdea((await space.state()).areas[0]!.id as never, { title: "Photolysis", kind: "concept" });
+      },
+      { ids: 777 },
+    );
     // The page's small graph draws the new idea once the Space is read again.
     await win.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(win.locator("[data-idea]")).toHaveCount(5);
@@ -119,12 +133,16 @@ test("Home's graph keeps its zoom when the record is read again and its picture 
     await expect(search(win)).toBeVisible();
     const left = await zoomOut(win);
     // Another device renames an idea: the same picture, a new read.
-    await seed(home, async (s) => {
-      const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
-      const space = s.record.space(plants.id);
-      const idea = (await space.state()).areas[0]!.ideas[0]!;
-      await space.set(idea.id, { title: "Proton gradient, renamed" });
-    }, { ids: 777 });
+    await seed(
+      home,
+      async (s) => {
+        const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
+        const space = s.record.space(plants.id);
+        const idea = (await space.state()).areas[0]!.ideas[0]!;
+        await space.set(idea.id, { title: "Proton gradient, renamed" });
+      },
+      { ids: 777 },
+    );
     await win.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(win.locator('[data-idea][aria-label="Proton gradient, renamed"]')).toHaveCount(1);
     expect(await zoom(win)).toBe(left);

@@ -17,7 +17,17 @@ import { useAnchored } from "./anchored";
 
 const WIDTH = 320;
 
-export function NoteBeside({ rect, quote, note, onClose }: { rect: DOMRect; quote: string; note: MarginNote; onClose(refocus: boolean): void }) {
+export function NoteBeside({
+  rect,
+  quote,
+  note,
+  onClose,
+}: {
+  rect: DOMRect;
+  quote: string;
+  note: MarginNote;
+  onClose(refocus: boolean): void;
+}) {
   const text = useSyncExternalStore(note.subscribe, note.text);
   const state = useSyncExternalStore(note.subscribe, note.state);
   const save = () => void note.save();
@@ -63,7 +73,9 @@ export function NoteBeside({ rect, quote, note, onClose }: { rect: DOMRect; quot
         className="w-full resize-none rounded-control border border-line bg-card p-2 text-body text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-ring"
       />
       <p data-testid="note-beside-status" className="flex justify-between px-0.5 text-small text-faint">
-        <span className={state === "failed" ? "text-danger" : undefined}>{state === "failed" ? "Not saved yet" : state === "saved" && text.trim() !== "" ? "Saved" : ""}</span>
+        <span className={state === "failed" ? "text-danger" : undefined}>
+          {state === "failed" ? "Not saved yet" : state === "saved" && text.trim() !== "" ? "Saved" : ""}
+        </span>
         <span>Esc to close</span>
       </p>
     </div>

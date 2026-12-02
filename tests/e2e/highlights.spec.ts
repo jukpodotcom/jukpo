@@ -26,7 +26,10 @@ async function open(win: Page) {
 /** The ring idea read two days ago, with a note of the learner's own; `card` is the text of its first card. */
 async function seeded(home: string, options: { card?: string } = {}) {
   await seed(home, async (s) => {
-    await ring(s, { readCardsAt: Date.now() - 2 * DAY, ...(options.card ? { text: { opener: "Suppose a node joins. What moves?", card: options.card } } : {}) });
+    await ring(s, {
+      readCardsAt: Date.now() - 2 * DAY,
+      ...(options.card ? { text: { opener: "Suppose a node joins. What moves?", card: options.card } } : {}),
+    });
     const spaces = await s.record.spaces();
     const handle = s.record.space(spaces[0]!.id as never);
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
@@ -48,16 +51,19 @@ const select = (win: Page, from: number, to: number, nth = 0) =>
     await expect(win.getByTestId("selection-toolbar")).toBeVisible({ timeout: 700 });
   }).toPass();
 const selectOnce = (win: Page, from: number, to: number, nth: number) =>
-  win.evaluate(([a, b, n]) => {
-    const p = document.querySelectorAll('[data-testid="card-text"] p')[n!]!;
-    const node = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()!;
-    const range = document.createRange();
-    range.setStart(node, a!);
-    range.setEnd(node, b!);
-    const sel = window.getSelection()!;
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }, [from, to, nth]);
+  win.evaluate(
+    ([a, b, n]) => {
+      const p = document.querySelectorAll('[data-testid="card-text"] p')[n!]!;
+      const node = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()!;
+      const range = document.createRange();
+      range.setStart(node, a!);
+      range.setEnd(node, b!);
+      const sel = window.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+    },
+    [from, to, nth],
+  );
 
 /** The one toolbar: never more than one on the page. */
 const toolbar = async (win: Page) => {
@@ -82,7 +88,8 @@ test("one toolbar by the words: Highlight applies at once, is seen again when re
     await select(win, 0, 8);
     // The words' four ways, in one toolbar; Escape puts it away and the selection brings it back.
     const bar = await toolbar(win);
-    for (const name of ["Highlight", "Note", "Ask about this", "Explain this simpler"]) await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
+    for (const name of ["Highlight", "Note", "Ask about this", "Explain this simpler"])
+      await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
     await win.keyboard.press("Escape");
     await expect(win.getByRole("toolbar")).toHaveCount(0);
     await select(win, 0, 8);
@@ -223,32 +230,38 @@ test("a note that could not be saved is kept: put away and opened again it holds
 
 test("the second of the same words twice is highlighted where it was selected, with its toolbar and note by it, and both can be highlighted", async () => {
   // "the ring" twice in the first card's paragraph, after a bold run.
-  const { app, close } = await launch({ before: (h) => seeded(h, { card: "**A node** joins the ring. Then the ring moves only nearby keys." }) });
+  const { app, close } = await launch({
+    before: (h) => seeded(h, { card: "**A node** joins the ring. Then the ring moves only nearby keys." }),
+  });
   try {
     const win = await app.firstWindow();
     const lesson = await reading(win);
     // Characters of the paragraph's text ("A node" is the first six), wherever marks have cut it.
-    const first = { from: 13, to: 21 }, second = { from: 28, to: 36 };
+    const first = { from: 13, to: 21 },
+      second = { from: 28, to: 36 };
     /** Selects the words at `w` (`select`), or says where they are drawn. */
     const words = (w: { from: number; to: number }, select: boolean) =>
-      win.evaluate(([a, b, sel]) => {
-        const p = document.querySelector('[data-testid="card-text"] p')!;
-        const range = document.createRange();
-        const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-        let seen = 0;
-        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-          const len = (n as Text).length;
-          if (a! >= seen && a! < seen + len) range.setStart(n, a! - seen);
-          if (b! > seen && b! <= seen + len) range.setEnd(n, b! - seen);
-          seen += len;
-        }
-        if (sel) {
-          window.getSelection()!.removeAllRanges();
-          window.getSelection()!.addRange(range);
-        }
-        const box = range.getBoundingClientRect();
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      }, [w.from, w.to, select] as const);
+      win.evaluate(
+        ([a, b, sel]) => {
+          const p = document.querySelector('[data-testid="card-text"] p')!;
+          const range = document.createRange();
+          const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+          let seen = 0;
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            const len = (n as Text).length;
+            if (a! >= seen && a! < seen + len) range.setStart(n, a! - seen);
+            if (b! > seen && b! <= seen + len) range.setEnd(n, b! - seen);
+            seen += len;
+          }
+          if (sel) {
+            window.getSelection()!.removeAllRanges();
+            window.getSelection()!.addRange(range);
+          }
+          const box = range.getBoundingClientRect();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        },
+        [w.from, w.to, select] as const,
+      );
     const pick = (w: { from: number; to: number }) =>
       expect(async () => {
         await words(w, true);
@@ -289,7 +302,11 @@ test("the second of the same words twice is highlighted where it was selected, w
     await (await toolbar(win)).getByRole("button", { name: "Highlight", exact: true }).click();
     await expect(lesson.getByTestId("highlight")).toHaveCount(2);
     expect(await marked()).toEqual(["A node joins ", "A node joins the ring. Then "]);
-    expect(new Set(await lesson.getByTestId("highlight").evaluateAll((ms) => ms.map((m) => m.getAttribute("data-highlight")))).size).toBe(2);
+    expect(
+      new Set(
+        await lesson.getByTestId("highlight").evaluateAll((ms) => ms.map((m) => m.getAttribute("data-highlight"))),
+      ).size,
+    ).toBe(2);
     await expect(lesson.getByTestId("highlights")).toHaveCount(0);
     await expect(win.getByTestId("notes-panel").getByTestId("highlights").getByRole("listitem")).toHaveCount(2);
     await win.keyboard.press("Escape");
@@ -312,10 +329,16 @@ test("the second of the same words twice is highlighted where it was selected, w
     await win.keyboard.type("Only the second");
     await expect(note.getByTestId("note-beside-status")).toContainText("Saved");
     await win.keyboard.press("Escape");
-    expect(await win.evaluate(() => {
-      const sign = document.querySelector('[data-testid="card-text"] p [data-testid="note-sign"]')!;
-      return sign.previousElementSibling?.textContent === "the ring" && sign.getAttribute("data-highlight") === [...document.querySelectorAll('[data-testid="card-text"] p mark')][1]!.getAttribute("data-highlight");
-    })).toBe(true);
+    expect(
+      await win.evaluate(() => {
+        const sign = document.querySelector('[data-testid="card-text"] p [data-testid="note-sign"]')!;
+        return (
+          sign.previousElementSibling?.textContent === "the ring" &&
+          sign.getAttribute("data-highlight") ===
+            [...document.querySelectorAll('[data-testid="card-text"] p mark')][1]!.getAttribute("data-highlight")
+        );
+      }),
+    ).toBe(true);
     await expect(win.getByTestId("notes-panel").getByTestId("margin-note")).toHaveText("Only the second");
   } finally {
     await close();
@@ -378,10 +401,20 @@ test("a highlight and its note kept before this are shown in the words and can b
         await ring(s, { readCardsAt: Date.now() - 2 * DAY });
         const handle = s.record.space((await s.record.spaces())[0]!.id as never);
         const idea = (await handle.state()).areas[0]!.ideas[0]!;
-        await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", await handle.startNote({ idea: idea.id }));
+        await handle.writeNote(
+          { idea: idea.id },
+          "# Ring\n\nMy words about the ring.",
+          await handle.startNote({ idea: idea.id }),
+        );
         const lesson = (await handle.lesson(idea.id))!;
         const card = lesson.cards[0]!.card;
-        await handle.highlight({ idea: idea.id, lesson: lesson.id, card, quote: "Card one", note: "made with the old bar" });
+        await handle.highlight({
+          idea: idea.id,
+          lesson: lesson.id,
+          card,
+          quote: "Card one",
+          note: "made with the old bar",
+        });
         await handle.highlight({ idea: idea.id, lesson: lesson.id, card, quote: "words no longer in the card" });
       }),
   });
@@ -405,7 +438,10 @@ test("a highlight and its note kept before this are shown in the words and can b
 test("Explain it simpler and Ask anything stream a reply from the model", async () => {
   const scratch = await scratchDir("jukpo-e2e-tutor-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seeded(h)) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seeded(h)),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);

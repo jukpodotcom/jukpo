@@ -20,12 +20,28 @@ async function world(readDaysAgo?: number) {
   const idea = await space.addIdea(area, { title: "Ring", kind: "concept" });
   const kp = await space.addKeyPoint(idea, "Only nearby keys move");
   const tap = (n: number, card?: number) => ({
-    keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, ...(card === undefined ? {} : { card }),
-    prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0],
+    keyPoints: [kp],
+    type: "recall" as const,
+    form: "tap" as const,
+    shape: "choose" as const,
+    taughtBy: { sentence: "t" },
+    ...(card === undefined ? {} : { card }),
+    prompt: `q${n}`,
+    options: [{ text: "right" }, { text: "wrong" }],
+    key: [0],
   });
   await space.setTeaching(idea, {
-    lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "### One\n\nc1", keyPoints: [kp] }, { text: "c2", keyPoints: [kp] }, { text: "c3", keyPoints: [kp] }], by: MODEL },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
+    lesson: {
+      opener: { kind: "problem", text: "o" },
+      cards: [
+        { text: "### One\n\nc1", keyPoints: [kp] },
+        { text: "c2", keyPoints: [kp] },
+        { text: "c3", keyPoints: [kp] },
+      ],
+      by: MODEL,
+    },
+    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+    checklist: [],
     questions: [{ questions: [tap(1, 0), tap(2, 1), tap(3, 2), tap(4), tap(5), tap(6)], by: MODEL }],
   });
   if (readDaysAgo !== undefined) {
@@ -35,15 +51,31 @@ async function world(readDaysAgo?: number) {
     for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "rewrite", maintain: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = {
+    lessonState: () => null,
+    ensure: async () => undefined,
+    answerReport: () => "rewrite",
+    maintain: async () => undefined,
+    prepare: async () => undefined,
+    focus: () => undefined,
+    subscribe: () => () => undefined,
+  } as unknown as Lessons;
   const study = createStudy({
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
+    record: () => record,
+    rules: () => DEFAULT_RULES,
+    now: () => port.time.now,
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: { propose: async () => undefined, busy: () => false },
     grading: { answered: async () => undefined, flush: async () => undefined, subscribe: () => () => undefined },
-    reads: { show: () => null, hide: () => undefined, recent: () => null }, noteStarted: () => undefined, changed: async () => undefined,
+    reads: { show: () => null, hide: () => undefined, recent: () => null },
+    noteStarted: () => undefined,
+    changed: async () => undefined,
   } as never);
   const shown = (): Ask => {
     const s = study.state()!;
-    return (s.look?.kind === "question" ? (s.look.again ?? s.look.answered) : (s.step as unknown as { ask: Ask }).ask);
+    return s.look?.kind === "question" ? (s.look.again ?? s.look.answered) : (s.step as unknown as { ask: Ask }).ask;
   };
   const pick = async (text: "right" | "wrong") => {
     const layout = (shown() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
@@ -54,7 +86,10 @@ async function world(readDaysAgo?: number) {
   return { space, spaceId, idea, study, pick, shown, evidence, level };
 }
 
-const dots = (plan: NonNullable<ReturnType<ReturnType<typeof createStudy>["state"]>>["plan"]) => plan!.groups.flatMap((g) => g.dots.map((d) => `${g.kind}:${d.n}:${d.state}${d.visitable ? "+" : ""}${d.shown ? "*" : ""}`));
+const dots = (plan: NonNullable<ReturnType<ReturnType<typeof createStudy>["state"]>>["plan"]) =>
+  plan!.groups.flatMap((g) =>
+    g.dots.map((d) => `${g.kind}:${d.n}:${d.state}${d.visitable ? "+" : ""}${d.shown ? "*" : ""}`),
+  );
 
 describe("the plan on the idea page", () => {
   it("a lesson's card can be read again and the learner goes back where they were; how far the lesson was read is unchanged", async () => {
@@ -68,13 +103,25 @@ describe("the plan on the idea page", () => {
       await w.study.next();
     }
     expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 2 });
-    expect(dots(w.study.state()!.plan)).toEqual(["warmUp:1:done+", "lesson:1:done+", "lesson:2:done+", "lesson:3:here*", "wrapUp:1:ahead"]);
+    expect(dots(w.study.state()!.plan)).toEqual([
+      "warmUp:1:done+",
+      "lesson:1:done+",
+      "lesson:2:done+",
+      "lesson:3:here*",
+      "wrapUp:1:ahead",
+    ]);
     const progress = (await w.space.state()).areas[0]!.ideas[0]!.progress;
 
     w.study.visit("card:0");
     expect(w.study.state()!.look).toMatchObject({ kind: "card", index: 0, of: 3, text: "### One\n\nc1" });
     expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 2 });
-    expect(dots(w.study.state()!.plan)).toEqual(["warmUp:1:done+", "lesson:1:done*", "lesson:2:done+", "lesson:3:here+", "wrapUp:1:ahead"]);
+    expect(dots(w.study.state()!.plan)).toEqual([
+      "warmUp:1:done+",
+      "lesson:1:done*",
+      "lesson:2:done+",
+      "lesson:3:here+",
+      "wrapUp:1:ahead",
+    ]);
     // Nothing is answered on a card looked at, and nothing is written.
     expect(w.study.state()!.plan!.groups[1]!.dots[0]!.what).toEqual({ kind: "card", heading: "One" });
     w.study.move(-1);
@@ -108,9 +155,18 @@ describe("the plan on the idea page", () => {
 
     w.study.visit(`q:${first.question.id}`);
     expect(dots(w.study.state()!.plan)).toEqual(["questions:1:done*", "questions:2:here+"]);
-    expect(w.study.state()!.look).toMatchObject({ kind: "question", n: 1, again: null, answered: { stage: "answered", attempt: first.attempt } });
+    expect(w.study.state()!.look).toMatchObject({
+      kind: "question",
+      n: 1,
+      again: null,
+      answered: { stage: "answered", attempt: first.attempt },
+    });
     await w.study.again();
-    expect(w.shown()).toMatchObject({ stage: "asking", question: { id: first.question.id }, tag: { counts: false, why: "reAsk" } });
+    expect(w.shown()).toMatchObject({
+      stage: "asking",
+      question: { id: first.question.id },
+      tag: { counts: false, why: "reAsk" },
+    });
     await w.pick("wrong");
     expect(w.shown()).toMatchObject({ stage: "answered", counted: { counts: false, why: "reAsk" } });
 

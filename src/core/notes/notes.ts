@@ -61,7 +61,9 @@ const baseName = (ref: NoteRef) => (ref === SPACE_NOTEBOOK ? "space" : ref.idea)
 const notePath = (home: string, ref: NoteRef) => `${notesDir(home, ref)}/${baseName(ref)}.md`;
 
 const isConflictOf = (name: string, base: string) =>
-  name.endsWith(".md") && name !== `${base}.md` && (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
+  name.endsWith(".md") &&
+  name !== `${base}.md` &&
+  (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
 
 /**
  * Text already read, by file, kept while the file looks as it was (the same size and modified time, which a folder listing
@@ -87,7 +89,13 @@ async function textOf(port: Port, dir: string, entry: DirEntry): Promise<string 
 }
 
 /** One note, from a listing of its folder taken before any of it is read (so a sync that lands meanwhile makes the version older than the text, and the next write is refused: the safe side). */
-async function noteIn(port: Port, home: string, ref: NoteRef, listing: readonly DirEntry[], inheritFrom: IdeaId | null): Promise<Note> {
+async function noteIn(
+  port: Port,
+  home: string,
+  ref: NoteRef,
+  listing: readonly DirEntry[],
+  inheritFrom: IdeaId | null,
+): Promise<Note> {
   const dir = notesDir(home, ref);
   const entry = listing.find((e) => e.kind === "file" && e.name === `${baseName(ref)}.md`);
   const text = entry ? await textOf(port, dir, entry) : null;
@@ -97,7 +105,14 @@ async function noteIn(port: Port, home: string, ref: NoteRef, listing: readonly 
     const copy = await textOf(port, dir, other);
     if (copy !== null) conflicts.push({ name: other.name, text: copy });
   }
-  if (text !== null && entry) return { text, version: wrap({ kind: entry.kind, size: entry.size, modified: entry.modified, hash: hashText(text) }), inherited: false, edited: entry.modified, conflicts };
+  if (text !== null && entry)
+    return {
+      text,
+      version: wrap({ kind: entry.kind, size: entry.size, modified: entry.modified, hash: hashText(text) }),
+      inherited: false,
+      edited: entry.modified,
+      conflicts,
+    };
   const origin = inheritFrom ? listing.find((e) => e.kind === "file" && e.name === `${inheritFrom}.md`) : undefined;
   const theirs = origin ? await textOf(port, dir, origin) : null;
   return { text: theirs ?? "", version: wrap("absent"), inherited: theirs !== null, edited: null, conflicts };
@@ -112,9 +127,16 @@ export const writeNote = (port: Port, home: string, ref: NoteRef, text: string, 
   port.record.writeText(notePath(home, ref), text, unwrap(read.version));
 
 /** Creates the note with its title (or a copy of what it inherits) if there is no file; returns it as it now is. */
-export async function startNote(port: Port, home: string, ref: NoteRef, title: string, inheritFrom: IdeaId | null): Promise<Note> {
+export async function startNote(
+  port: Port,
+  home: string,
+  ref: NoteRef,
+  title: string,
+  inheritFrom: IdeaId | null,
+): Promise<Note> {
   const read = await readNote(port, home, ref, inheritFrom);
-  if (unwrap(read.version) === "absent") await port.record.writeText(notePath(home, ref), read.inherited ? read.text : `# ${title}\n\n`, "absent");
+  if (unwrap(read.version) === "absent")
+    await port.record.writeText(notePath(home, ref), read.inherited ? read.text : `# ${title}\n\n`, "absent");
   return readNote(port, home, ref, inheritFrom);
 }
 
@@ -125,7 +147,12 @@ export async function copyNote(port: Port, home: string, from: IdeaId, to: IdeaI
 }
 
 /** A merge's notes: each part, under its old idea's title, appended to the target's note by expected writes (re-read if one is refused). */
-export async function mergeNotes(port: Port, home: string, into: { idea: IdeaId; title: string }, parts: { idea: IdeaId; title: string }[]): Promise<void> {
+export async function mergeNotes(
+  port: Port,
+  home: string,
+  into: { idea: IdeaId; title: string },
+  parts: { idea: IdeaId; title: string }[],
+): Promise<void> {
   const sections: string[] = [];
   for (const part of parts) {
     const text = await port.record.readText(notePath(home, { idea: part.idea }));
@@ -170,30 +197,64 @@ interface ListedIdea {
 }
 
 /** Every note of a Space in the order the panel shows them: the notebook, then each idea's in area and idea order, then the removed ones. */
-export async function listNotes(port: Port, home: string, space: { title: string }, ideas: readonly ListedIdea[], removed: readonly { idea: IdeaId; title: string }[]): Promise<NoteCard[]> {
+export async function listNotes(
+  port: Port,
+  home: string,
+  space: { title: string },
+  ideas: readonly ListedIdea[],
+  removed: readonly { idea: IdeaId; title: string }[],
+): Promise<NoteCard[]> {
   // Each folder is listed once, however many notes it holds.
   const [top, many] = await Promise.all([port.record.list(`${home}/notes`), port.record.list(`${home}/notes/ideas`)]);
   const files = new Set(ideaFiles(many));
   const notebook = await noteIn(port, home, SPACE_NOTEBOOK, top, null);
   const out: NoteCard[] = [
     // No file yet: the notebook is offered with the title line a new note starts with, so its first write has one.
-    { key: SPACE_NOTEBOOK, ref: SPACE_NOTEBOOK, kind: "space", title: SPACE_NOTEBOOK_TITLE, area: null, ready: ideas.some((i) => i.ready), note: unwrap(notebook.version) === "absent" && notebook.text === "" ? { ...notebook, text: `# ${space.title}\n\n` } : notebook },
+    {
+      key: SPACE_NOTEBOOK,
+      ref: SPACE_NOTEBOOK,
+      kind: "space",
+      title: SPACE_NOTEBOOK_TITLE,
+      area: null,
+      ready: ideas.some((i) => i.ready),
+      note:
+        unwrap(notebook.version) === "absent" && notebook.text === ""
+          ? { ...notebook, text: `# ${space.title}\n\n` }
+          : notebook,
+    },
   ];
   for (const idea of ideas) {
     if (!files.has(idea.id) && !(idea.origin && files.has(idea.origin))) continue;
-    out.push({ key: idea.id, ref: { idea: idea.id }, kind: "idea", title: idea.title, area: idea.area, ready: idea.ready, note: await noteIn(port, home, { idea: idea.id }, many, idea.origin) });
+    out.push({
+      key: idea.id,
+      ref: { idea: idea.id },
+      kind: "idea",
+      title: idea.title,
+      area: idea.area,
+      ready: idea.ready,
+      note: await noteIn(port, home, { idea: idea.id }, many, idea.origin),
+    });
   }
   const live = new Set(ideas.map((i) => i.id));
   for (const r of removed) {
     if (live.has(r.idea)) continue;
     const note = await noteIn(port, home, { idea: r.idea }, many, null);
-    out.push({ key: r.idea, ref: { idea: r.idea }, kind: "removed", title: `Notes from ${r.title || headingOf(note.text) || "a removed idea"}`, area: null, ready: false, note });
+    out.push({
+      key: r.idea,
+      ref: { idea: r.idea },
+      kind: "removed",
+      title: `Notes from ${r.title || headingOf(note.text) || "a removed idea"}`,
+      area: null,
+      ready: false,
+      note,
+    });
   }
   return out;
 }
 
 const IDEA_FILE = /^(i_[0-9a-hjkmnp-tv-z]{12})\.md$/;
-const ideaFiles = (listing: readonly DirEntry[]): IdeaId[] => listing.flatMap((e) => (e.kind === "file" && IDEA_FILE.test(e.name) ? [IDEA_FILE.exec(e.name)![1] as IdeaId] : []));
+const ideaFiles = (listing: readonly DirEntry[]): IdeaId[] =>
+  listing.flatMap((e) => (e.kind === "file" && IDEA_FILE.test(e.name) ? [IDEA_FILE.exec(e.name)![1] as IdeaId] : []));
 
 /** Ideas that have a note file, for the caller to set against the live ideas: "Notes from removed ideas". */
 export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
@@ -205,7 +266,13 @@ export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
  * so the old Space keeps its own, readable), and the old notebook is copied, headed "Copied from the <Space> notebook when it was split
  * on <day>.", so no note is lost or renamed. Only where the new Space has no such note yet, so it can be run again.
  */
-export async function copyNotesToSplitSpace(port: Port, from: { home: string; title: string }, to: { home: string; title: string }, ideas: readonly IdeaId[], day: string): Promise<void> {
+export async function copyNotesToSplitSpace(
+  port: Port,
+  from: { home: string; title: string },
+  to: { home: string; title: string },
+  ideas: readonly IdeaId[],
+  day: string,
+): Promise<void> {
   for (const idea of ideas) {
     const text = await port.record.readText(notePath(from.home, { idea }));
     if (text !== null) await port.record.writeText(notePath(to.home, { idea }), text, "absent");
@@ -214,5 +281,9 @@ export async function copyNotesToSplitSpace(port: Port, from: { home: string; ti
   if (book === null) return;
   const body = bodyOf(book);
   if (body === "") return;
-  await port.record.writeText(notePath(to.home, SPACE_NOTEBOOK), `# ${to.title}\n\nCopied from the ${from.title} notebook when it was split on ${day}.\n\n${body}\n`, "absent");
+  await port.record.writeText(
+    notePath(to.home, SPACE_NOTEBOOK),
+    `# ${to.title}\n\nCopied from the ${from.title} notebook when it was split on ${day}.\n\n${body}\n`,
+    "absent",
+  );
 }

@@ -22,7 +22,11 @@ test("the lesson read through: the opener as a lead, each card a section with it
     if (theme === "graphite") {
       await expect(reading.getByTestId("lesson-opener")).toContainText("A leaf sits in full sun");
       await expect(reading.getByTestId("lesson-section")).toHaveCount(3);
-      await expect(reading.getByRole("region", { name: "Card 2 of 3" }).getByRole("heading", { name: "Where the electrons come from" })).toBeVisible();
+      await expect(
+        reading
+          .getByRole("region", { name: "Card 2 of 3" })
+          .getByRole("heading", { name: "Where the electrons come from" }),
+      ).toBeVisible();
       await expect(reading.getByTestId("key-idea")).toHaveCount(2);
     }
     const diagram = reading.getByTestId("diagram");

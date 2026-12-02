@@ -28,7 +28,17 @@
  * (content/selection.ts): asking about a question still open would answer it.
  */
 import { useState, type ReactNode } from "react";
-import { answerOf, kindOf, overallWord, startingAnswer, VERDICT, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import {
+  answerOf,
+  kindOf,
+  overallWord,
+  startingAnswer,
+  VERDICT,
+  type Ask,
+  type DraftAnswer,
+  type IdeaSession,
+  type Study,
+} from "../../core";
 import { ReasonFeedback } from "./ReasonFeedback";
 import { SelfMark, type SelfMarkValue } from "./SelfMark";
 import { FillAsk } from "./FillAsk";
@@ -100,7 +110,12 @@ export function AskView(props: AskProps) {
   return <Body key={props.ask.shown} {...props} />;
 }
 
-function Body({ ask, rules, head: { activity: given, detail: givenDetail, tag: showTag, hint, context }, actions }: AskProps) {
+function Body({
+  ask,
+  rules,
+  head: { activity: given, detail: givenDetail, tag: showTag, hint, context },
+  actions,
+}: AskProps) {
   const reports = actions?.reports;
   const next = actions?.next;
   const leave = actions?.leave;
@@ -120,11 +135,25 @@ function Body({ ask, rules, head: { activity: given, detail: givenDetail, tag: s
   const [shownAt] = useState(() => Date.now());
   const answered = ask.stage === "answered";
   const word = ask.word ?? (ask.typed ? overallWord(ask.typed.map((p) => p.mark ?? p.learner ?? "untested")) : null);
-  const right = ask.form === "tap" && ask.stage === "answered" ? ask.tap.right : ask.form === "fill" && ask.stage === "answered" ? ask.fill.right : word !== null && VERDICT[word] === "right";
+  const right =
+    ask.form === "tap" && ask.stage === "answered"
+      ? ask.tap.right
+      : ask.form === "fill" && ask.stage === "answered"
+        ? ask.fill.right
+        : word !== null && VERDICT[word] === "right";
   const counted = ask.counted ? { ...ask.tag, counts: ask.counted.counts, why: ask.counted.why } : ask.tag;
-  const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
+  const noteText = !showTag
+    ? null
+    : answered
+      ? practiceNote(counted, right, shownAt)
+      : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;
-  const today = answered && ask.thatsToday ? <p data-testid="thats-today" className="text-body text-soft">{PRACTICE.today}</p> : null;
+  const today =
+    answered && ask.thatsToday ? (
+      <p data-testid="thats-today" className="text-body text-soft">
+        {PRACTICE.today}
+      </p>
+    ) : null;
   const about: About = ask.attempt ? { question: q.id, attempt: ask.attempt } : { question: q.id };
   const notTaught = reports ? (note: string) => reports.notTaught(note, about) : undefined;
   const report = reports ? (note: string) => reports.error(note, about) : undefined;
@@ -135,7 +164,16 @@ function Body({ ask, rules, head: { activity: given, detail: givenDetail, tag: s
   switch (ask.form) {
     case "tap": {
       const tq = ask.question;
-      const reasonPart = tq.reason !== undefined && ask.stage === "answered" && ask.sent !== null ? <ReasonFeedback reason={ask.sent} points={ask.typed ?? []} summary={ask.summary} pending={ask.pending} reading={ask.reading} /> : null;
+      const reasonPart =
+        tq.reason !== undefined && ask.stage === "answered" && ask.sent !== null ? (
+          <ReasonFeedback
+            reason={ask.sent}
+            points={ask.typed ?? []}
+            summary={ask.summary}
+            pending={ask.pending}
+            reading={ask.reading}
+          />
+        ) : null;
       part = (
         <TapAsk
           question={tq}
@@ -147,9 +185,22 @@ function Body({ ask, rules, head: { activity: given, detail: givenDetail, tag: s
           result={ask.tap}
           guessing={guessing}
           onGuessing={setGuessing}
-          onSubmit={(picked) => void study.answerTap(answerOf(picked ?? value) ?? [], guessing, tq.reason === undefined ? undefined : reason)}
+          onSubmit={(picked) =>
+            void study.answerTap(
+              answerOf(picked ?? value) ?? [],
+              guessing,
+              tq.reason === undefined ? undefined : reason,
+            )
+          }
           head={head}
-          after={reasonPart || today ? <>{reasonPart}{today}</> : null}
+          after={
+            reasonPart || today ? (
+              <>
+                {reasonPart}
+                {today}
+              </>
+            ) : null
+          }
           next={next}
           leave={leave}
           quiet={quiet}
@@ -159,25 +210,91 @@ function Body({ ask, rules, head: { activity: given, detail: givenDetail, tag: s
       break;
     }
     case "fill":
-      part = <FillAsk question={ask.question} value={entries} onChange={setEntries} result={ask.fill} guessing={guessing} onGuessing={setGuessing} onSubmit={() => void study.answerFill(entries, guessing)} head={head} after={today} next={next} leave={leave} quiet={quiet} {...reporting} />;
+      part = (
+        <FillAsk
+          question={ask.question}
+          value={entries}
+          onChange={setEntries}
+          result={ask.fill}
+          guessing={guessing}
+          onGuessing={setGuessing}
+          onSubmit={() => void study.answerFill(entries, guessing)}
+          head={head}
+          after={today}
+          next={next}
+          leave={leave}
+          quiet={quiet}
+          {...reporting}
+        />
+      );
       break;
     case "typed": {
       const tq = ask.question;
       const language = tq.language !== undefined ? { language: tq.language } : {};
       if (ask.stage === "asking") {
-        part = <TypedQuestion prompt={tq.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} {...(hint ? { hint } : kind && KIND_HINT[kind] ? { hint: KIND_HINT[kind] } : {})} {...language} head={head} leave={leave} quiet={quiet} />;
+        part = (
+          <TypedQuestion
+            prompt={tq.prompt}
+            maxLength={rules.answerMaxChars}
+            value={ask.draft}
+            onChange={(t) => study.draft(t)}
+            onSubmit={(a) => void study.sendTyped(a.text, a.guessing)}
+            {...(hint ? { hint } : kind && KIND_HINT[kind] ? { hint: KIND_HINT[kind] } : {})}
+            {...language}
+            head={head}
+            leave={leave}
+            quiet={quiet}
+          />
+        );
       } else if (ask.stage === "marking") {
-        part = <SelfMark answer={ask.sent} reference={tq.reference} {...language} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} note={note} leave={leave} {...(quiet ? { quiet } : {})} />;
+        part = (
+          <SelfMark
+            answer={ask.sent}
+            reference={tq.reference}
+            {...language}
+            points={ask.markPoints}
+            value={marks}
+            onChange={setMarks}
+            onDone={(g) => void study.marked(g)}
+            rules={rules}
+            note={note}
+            leave={leave}
+            {...(quiet ? { quiet } : {})}
+          />
+        );
       } else {
         const attempt = ask.attempt ?? undefined;
-        part = <TypedFeedback points={ask.typed ?? []} summary={ask.summary} reading={ask.reading} {...(ask.sent !== null ? { compare: { prompt: tq.prompt, yours: ask.sent, reference: tq.reference, ...language } } : {})} onDispute={(k) => void study.dispute(k, attempt)} {...reporting} note={note} after={today} next={next} leave={leave} {...(quiet ? { quiet } : {})} />;
+        part = (
+          <TypedFeedback
+            points={ask.typed ?? []}
+            summary={ask.summary}
+            reading={ask.reading}
+            {...(ask.sent !== null
+              ? { compare: { prompt: tq.prompt, yours: ask.sent, reference: tq.reference, ...language } }
+              : {})}
+            onDispute={(k) => void study.dispute(k, attempt)}
+            {...reporting}
+            note={note}
+            after={today}
+            next={next}
+            leave={leave}
+            {...(quiet ? { quiet } : {})}
+          />
+        );
       }
       break;
     }
   }
 
   return (
-    <div aria-label="Question" role="group" data-testid="ask" data-answered={answered || undefined} {...askable(answered)} className="divide-y divide-line">
+    <div
+      aria-label="Question"
+      role="group"
+      data-testid="ask"
+      data-answered={answered || undefined}
+      {...askable(answered)}
+      className="divide-y divide-line"
+    >
       {part}
     </div>
   );

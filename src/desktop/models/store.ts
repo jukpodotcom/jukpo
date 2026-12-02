@@ -65,16 +65,26 @@ export function readModelSettings(stored: unknown): ModelSettings {
     if (isObject(kept) && typeof kept["enabled"] === "boolean") enabled[id] = kept["enabled"];
   }
   const openai = providers["openai"];
-  const baseUrl = (isObject(openai) && typeof openai["baseUrl"] === "string" && checkedBaseUrl(openai["baseUrl"])) || out.baseUrl;
+  const baseUrl =
+    (isObject(openai) && typeof openai["baseUrl"] === "string" && checkedBaseUrl(openai["baseUrl"])) || out.baseUrl;
   const saved = isObject(stored["tiers"]) ? stored["tiers"] : {};
   const showThinking = typeof stored["showThinking"] === "boolean" ? stored["showThinking"] : out.showThinking;
-  return { enabled, baseUrl, tiers: { fast: choiceOf(saved["fast"]), standard: choiceOf(saved["standard"]), deep: choiceOf(saved["deep"]) }, showThinking };
+  return {
+    enabled,
+    baseUrl,
+    tiers: { fast: choiceOf(saved["fast"]), standard: choiceOf(saved["standard"]), deep: choiceOf(saved["deep"]) },
+    showThinking,
+  };
 }
 
 /** The settings as written under `models`: only what differs from nothing being said. An address `checkedBaseUrl` refuses is never written. */
 export function writeModelSettings(settings: ModelSettings): unknown {
   const baseUrl = checkedBaseUrl(settings.baseUrl);
-  if (baseUrl === null) throw new Fault("INVALID", "The address must be an https address, or http to this computer, such as https://api.openai.com/v1.");
+  if (baseUrl === null)
+    throw new Fault(
+      "INVALID",
+      "The address must be an https address, or http to this computer, such as https://api.openai.com/v1.",
+    );
   const tiers: Record<string, ModelChoice> = {};
   for (const tier of TIERS) {
     const choice = settings.tiers[tier];
@@ -116,7 +126,8 @@ export function checkedBaseUrl(address: string): string | null {
   } catch {
     return null;
   }
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.hostname === "") return null;
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.hostname === "")
+    return null;
   // A key must not travel in the clear: plain http only to this computer.
   if (url.protocol === "http:" && !isLoopback(url.hostname)) return null;
   url.hash = "";

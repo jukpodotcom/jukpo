@@ -29,12 +29,18 @@ export interface Core {
 }
 
 /** Settings' task list (`taskRows` in models/customize.ts), over the app's task table. */
-export const taskRows = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings) => taskRowsOf(TASKS, statuses, tiers, settings);
+export const taskRows = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings) =>
+  taskRowsOf(TASKS, statuses, tiers, settings);
 /** A task's model menu (`taskModelMenu` in models/customize.ts), over the app's task table. */
-export const taskModelMenu = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId) => taskModelMenuOf(TASKS, statuses, tiers, task);
+export const taskModelMenu = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId) =>
+  taskModelMenuOf(TASKS, statuses, tiers, task);
 
 export function createCore(port: Port): Core {
-  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, port.clock) };
+  return {
+    homeSummary: () => summariseHome(port),
+    openRecord: () => openRecord(port),
+    models: createModels(port.models, TASKS, port.device, port.clock),
+  };
 }
 
 // Identifiers and the record's plain value types.
@@ -56,7 +62,18 @@ export { noteTitle } from "./notes/notebook";
 export { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE } from "./notes/notes";
 export { PANEL_WIDTH } from "./notes/notes-device";
 export { coverOf, dueCover } from "./notes/notes-cover";
-export { bySpace, recent, findNotes, keptOf, spaceHighlights, isDue, rowOf, nothingYet, spaceSummary, RECENT_BUCKETS } from "./notes/all-notes";
+export {
+  bySpace,
+  recent,
+  findNotes,
+  keptOf,
+  spaceHighlights,
+  isDue,
+  rowOf,
+  nothingYet,
+  spaceSummary,
+  RECENT_BUCKETS,
+} from "./notes/all-notes";
 export type { NotesSpace, NoteRow, SpaceNotes, Kept, Found, Marked as FoundText, ReadLately } from "./notes/all-notes";
 export { quoteBlock } from "./notes/note-text";
 export { NOTE_MAX as REPORT_NOTE_MAX } from "./record/note";
@@ -96,7 +113,23 @@ export type { IconEntry } from "./look/style";
 export { HUES, colourOfHue } from "./record/colour";
 
 // The port's value types the UI shows (the `Port` itself is for the desktop).
-export type { Port, PlanId, ProviderId, ProviderStatus, ProviderPatch, ModelChoice, Tier, Tiers, Completion, ProviderUsage, UsageWindow, UpdateStatus, StorageInfo, Platform, RandomPort } from "./port";
+export type {
+  Port,
+  PlanId,
+  ProviderId,
+  ProviderStatus,
+  ProviderPatch,
+  ModelChoice,
+  Tier,
+  Tiers,
+  Completion,
+  ProviderUsage,
+  UsageWindow,
+  UpdateStatus,
+  StorageInfo,
+  Platform,
+  RandomPort,
+} from "./port";
 export { PROVIDER_IDS, TIERS, isPlan } from "./port";
 
 // Models: providers, tiers, tasks, settings, usage, and the activity of calls.

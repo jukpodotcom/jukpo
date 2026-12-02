@@ -48,8 +48,14 @@ export interface ExportedSpace {
 /** A Space's title, its notes as their files hold them (what was typed must be written first: `unsavedNotice`), and each idea's highlights. */
 export async function readExported(space: Pick<SpaceHandle, "state" | "notes">): Promise<ExportedSpace> {
   const [st, cards] = await Promise.all([space.state(), space.notes()]);
-  const kept = new Map<string, readonly Kept[]>(st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)));
-  return { title: st.title, cards: cards.map((c) => ({ key: c.key, kind: c.kind, title: c.title, area: c.area, text: c.note.text })), kept };
+  const kept = new Map<string, readonly Kept[]>(
+    st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)),
+  );
+  return {
+    title: st.title,
+    cards: cards.map((c) => ({ key: c.key, kind: c.kind, title: c.title, area: c.area, text: c.note.text })),
+    kept,
+  };
 }
 
 const FOLDER_BYTES = 100;
@@ -70,7 +76,8 @@ function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext 
 }
 
 const escapeLink = (text: string) => text.replace(/[[\]\\]/g, "\\$&");
-const link = (title: string, file: string) => `[${escapeLink(title)}](${file.split("/").map(encodeURIComponent).join("/")})`;
+const link = (title: string, file: string) =>
+  `[${escapeLink(title)}](${file.split("/").map(encodeURIComponent).join("/")})`;
 
 interface Export {
   /** The folder's name: the Space's title, made safe. */
@@ -88,16 +95,34 @@ export function withKept(text: string, kept: readonly Kept[]): string {
 export function exportNotes(spaceTitle: string, cards: readonly Exported[], kept: KeptBy = new Map()): Export {
   const ideas = cards.filter((c) => c.kind === "idea");
   const removed = cards.filter((c) => c.kind === "removed");
-  const names = uniqueNames([...ideas, ...removed].map((c) => c.title), new Set(["space.md", "index.md"]));
+  const names = uniqueNames(
+    [...ideas, ...removed].map((c) => c.title),
+    new Set(["space.md", "index.md"]),
+  );
   const files: ExportFile[] = [];
   const notebook = cards.find((c) => c.kind === "space");
   files.push({ name: "space.md", text: notebook?.text ?? `# ${spaceTitle}\n\n` });
   const named = [...ideas, ...removed].map((c, i) => ({ card: c, name: names[i]! }));
-  for (const { card, name } of named) files.push({ name, text: withKept(card.text, card.kind === "idea" ? (kept.get(card.key) ?? []) : []) });
+  for (const { card, name } of named)
+    files.push({ name, text: withKept(card.text, card.kind === "idea" ? (kept.get(card.key) ?? []) : []) });
 
   const lines = [`# ${spaceTitle}`, "", `- ${link(SPACE_NOTEBOOK_TITLE, "space.md")}`];
-  if (ideas.length > 0) lines.push("", "## Ideas", "", ...named.filter((n) => n.card.kind === "idea").map((n) => `- ${link(n.card.title, n.name)}${n.card.area ? ` (${n.card.area})` : ""}`));
-  if (removed.length > 0) lines.push("", "## Notes from removed ideas", "", ...named.filter((n) => n.card.kind === "removed").map((n) => `- ${link(n.card.title, n.name)}`));
+  if (ideas.length > 0)
+    lines.push(
+      "",
+      "## Ideas",
+      "",
+      ...named
+        .filter((n) => n.card.kind === "idea")
+        .map((n) => `- ${link(n.card.title, n.name)}${n.card.area ? ` (${n.card.area})` : ""}`),
+    );
+  if (removed.length > 0)
+    lines.push(
+      "",
+      "## Notes from removed ideas",
+      "",
+      ...named.filter((n) => n.card.kind === "removed").map((n) => `- ${link(n.card.title, n.name)}`),
+    );
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
   return { folder: safeName(spaceTitle, FOLDER_BYTES), files };
 }
@@ -105,7 +130,10 @@ export function exportNotes(spaceTitle: string, cards: readonly Exported[], kept
 /** One note: a folder named for it, holding its one file (the notebook is named for its Space). */
 export function exportNote(spaceTitle: string, card: Exported, kept: readonly Kept[] = []): Export {
   const title = card.kind === "space" ? `${spaceTitle} notebook` : card.title;
-  return { folder: safeName(title, FOLDER_BYTES), files: [{ name: `${safeName(title)}.md`, text: withKept(card.text, card.kind === "idea" ? kept : []) }] };
+  return {
+    folder: safeName(title, FOLDER_BYTES),
+    files: [{ name: `${safeName(title)}.md`, text: withKept(card.text, card.kind === "idea" ? kept : []) }],
+  };
 }
 
 /** A Space's notes, or (`note`) that one note alone: null if it is not there any more (`NOTE_GONE`), never the whole Space in its place. */
@@ -119,14 +147,22 @@ export function exportSpace(space: ExportedSpace, note?: string): Export | null 
 export const EVERYTHING_FOLDER = "Jukpo notes";
 
 /** Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an index of the Spaces. */
-export function exportEverything(spaces: readonly (Omit<ExportedSpace, "kept"> & { readonly kept?: KeptBy })[]): Export {
+export function exportEverything(
+  spaces: readonly (Omit<ExportedSpace, "kept"> & { readonly kept?: KeptBy })[],
+): Export {
   // A folder sits beside the index: "index.md" is taken as a folder's name too.
-  const folders = uniqueNames(spaces.map((s) => s.title), new Set(["index.md"]), "", FOLDER_BYTES);
+  const folders = uniqueNames(
+    spaces.map((s) => s.title),
+    new Set(["index.md"]),
+    "",
+    FOLDER_BYTES,
+  );
   const files: ExportFile[] = [];
   const lines = ["# Notes", ""];
   spaces.forEach((s, i) => {
     const folder = folders[i]!;
-    for (const f of exportNotes(s.title, s.cards, s.kept).files) files.push({ name: `${folder}/${f.name}`, text: f.text });
+    for (const f of exportNotes(s.title, s.cards, s.kept).files)
+      files.push({ name: `${folder}/${f.name}`, text: f.text });
     lines.push(`- ${link(s.title, `${folder}/index.md`)}`);
   });
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });

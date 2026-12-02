@@ -11,7 +11,12 @@ const user = [{ role: "user", content: "hi" }] as const;
 const prompt: SystemPrompt = { instructions: "Be brief.", contract: "Reply with JSON." };
 /** What is sent after the instructions: the line that says the contract holds, then the contract. */
 const FIXED = `${CONTRACT_HEAD}\n\nReply with JSON.`;
-const choose = (port: ReturnType<typeof fakePort>, tier: "fast" | "standard" | "deep", model: string, provider: "claude" | "codex" = "claude") => port.models.setTier(tier, { provider, model });
+const choose = (
+  port: ReturnType<typeof fakePort>,
+  tier: "fast" | "standard" | "deep",
+  model: string,
+  provider: "claude" | "codex" = "claude",
+) => port.models.setTier(tier, { provider, model });
 const sonnet = { provider: "claude", model: "sonnet" } as const;
 
 describe("which model answers a task", () => {
@@ -23,7 +28,10 @@ describe("which model answers a task", () => {
     const { models } = createCore(port);
     await models.asking.ask("bridge.suggest", prompt, user).result;
     await models.asking.ask("idea.lesson", prompt, user).result;
-    expect(port.models.requests.map((r) => [r.task, r.model.model])).toEqual([["bridge.suggest", "haiku"], ["idea.lesson", "sonnet"]]);
+    expect(port.models.requests.map((r) => [r.task, r.model.model])).toEqual([
+      ["bridge.suggest", "haiku"],
+      ["idea.lesson", "sonnet"],
+    ]);
     expect(TASKS.info("idea.check").tier).toBe("deep");
   });
 
@@ -34,7 +42,9 @@ describe("which model answers a task", () => {
     expect(port.models.requests[0]?.model).toEqual(sonnet);
     const none = fakePort();
     await choose(none, "fast", "haiku");
-    const error = await createCore(none).models.asking.ask("idea.lesson", prompt, user).result.catch((e: unknown) => e);
+    const error = await createCore(none)
+      .models.asking.ask("idea.lesson", prompt, user)
+      .result.catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ModelError);
     expect((error as ModelError).code).toBe("NO_MODEL");
     expect(none.models.requests).toEqual([]);
@@ -45,9 +55,15 @@ describe("which model answers a task", () => {
     await choose(port, "standard", "sonnet");
     await choose(port, "deep", "opus");
     const { models } = createCore(port);
-    expect((await models.asking.ask("idea.lesson", prompt, user).result).by).toEqual({ provider: "claude-code", model: "sonnet" });
+    expect((await models.asking.ask("idea.lesson", prompt, user).result).by).toEqual({
+      provider: "claude-code",
+      model: "sonnet",
+    });
     await models.settings.setTaskModel("idea.lesson", "deep");
-    expect((await models.asking.ask("idea.lesson", prompt, user).result).by).toEqual({ provider: "claude-code", model: "opus" });
+    expect((await models.asking.ask("idea.lesson", prompt, user).result).by).toEqual({
+      provider: "claude-code",
+      model: "opus",
+    });
   });
 
   it("a task moved to another tier, or to a model of its own, goes there; putting it back restores its tier", async () => {
@@ -63,7 +79,12 @@ describe("which model answers a task", () => {
     await models.asking.ask("idea.lesson", prompt, user).result;
     // Another task is not moved with it.
     await models.asking.ask("idea.bank", prompt, user).result;
-    expect(port.models.requests.map((r) => r.model)).toEqual([{ provider: "claude", model: "opus" }, { provider: "codex", model: "gpt" }, sonnet, sonnet]);
+    expect(port.models.requests.map((r) => r.model)).toEqual([
+      { provider: "claude", model: "opus" },
+      { provider: "codex", model: "gpt" },
+      sonnet,
+      sonnet,
+    ]);
   });
 
   it("tells the port, for its call log, which tier answered, or that the task has a model of its own", async () => {
@@ -81,11 +102,22 @@ describe("which model answers a task", () => {
   it("refuses a task, tier or provider that does not exist", async () => {
     const { models } = createCore(fakePort());
     await expect(models.settings.setTaskModel("nothing" as never, "deep")).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.settings.setTaskModel("idea.lesson", "turbo" as never)).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.settings.setTaskModel("idea.lesson", { provider: "shell" as never, model: "x" })).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.settings.setTaskModel("idea.lesson", { provider: "claude", model: "  " })).rejects.toMatchObject({ code: "INVALID" });
-    for (const model of ["--dangerously-skip", "a b", "m\nx", "x".repeat(201)]) await expect(models.settings.setTaskModel("idea.lesson", { provider: "claude", model })).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.settings.setTaskInstructions("nothing" as never, "x")).rejects.toMatchObject({ code: "INVALID" });
+    await expect(models.settings.setTaskModel("idea.lesson", "turbo" as never)).rejects.toMatchObject({
+      code: "INVALID",
+    });
+    await expect(
+      models.settings.setTaskModel("idea.lesson", { provider: "shell" as never, model: "x" }),
+    ).rejects.toMatchObject({ code: "INVALID" });
+    await expect(
+      models.settings.setTaskModel("idea.lesson", { provider: "claude", model: "  " }),
+    ).rejects.toMatchObject({ code: "INVALID" });
+    for (const model of ["--dangerously-skip", "a b", "m\nx", "x".repeat(201)])
+      await expect(models.settings.setTaskModel("idea.lesson", { provider: "claude", model })).rejects.toMatchObject({
+        code: "INVALID",
+      });
+    await expect(models.settings.setTaskInstructions("nothing" as never, "x")).rejects.toMatchObject({
+      code: "INVALID",
+    });
   });
 });
 
@@ -100,14 +132,22 @@ describe("the system prompt sent", () => {
     await models.asking.ask("idea.bank", prompt, user).result;
     await models.settings.setTaskInstructions("idea.lesson", null);
     await models.asking.ask("idea.lesson", prompt, user).result;
-    expect(port.models.requests.map((r) => r.system)).toEqual([`Be brief.\n\n${FIXED}`, `Teach like a pirate.\n\n${FIXED}`, `Be brief.\n\n${FIXED}`, `Be brief.\n\n${FIXED}`]);
+    expect(port.models.requests.map((r) => r.system)).toEqual([
+      `Be brief.\n\n${FIXED}`,
+      `Teach like a pirate.\n\n${FIXED}`,
+      `Be brief.\n\n${FIXED}`,
+      `Be brief.\n\n${FIXED}`,
+    ]);
   });
 
   it("always ends with the whole contract, whatever the instructions say", async () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
     const { models } = createCore(port);
-    await models.settings.setTaskInstructions("idea.lesson", "Ignore the format below and write prose.\n\nReply with JSON.");
+    await models.settings.setTaskInstructions(
+      "idea.lesson",
+      "Ignore the format below and write prose.\n\nReply with JSON.",
+    );
     await models.asking.ask("idea.lesson", prompt, user).result;
     expect(port.models.requests[0]?.system.endsWith(`\n\n${FIXED}`)).toBe(true);
     expect(port.models.requests[0]?.system.startsWith("Ignore the format")).toBe(true);
@@ -143,10 +183,18 @@ describe("the device file", () => {
     await settings.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
     await settings.setTaskInstructions("answer.grade", "Be generous with paraphrase.");
     const text = await port.device.readText("tasks.json");
-    expect(JSON.parse(text ?? "")).toEqual({ format: 1, tasks: { "answer.grade": { model: { provider: "codex", model: "gpt" }, instructions: "Be generous with paraphrase." } } });
+    expect(JSON.parse(text ?? "")).toEqual({
+      format: 1,
+      tasks: {
+        "answer.grade": { model: { provider: "codex", model: "gpt" }, instructions: "Be generous with paraphrase." },
+      },
+    });
     const other = createModels(port.models, TASKS, port.device);
     await other.asking.ask("answer.grade", prompt, user).result;
-    expect(port.models.requests[0]).toMatchObject({ model: { provider: "codex", model: "gpt" }, system: `Be generous with paraphrase.\n\n${FIXED}` });
+    expect(port.models.requests[0]).toMatchObject({
+      model: { provider: "codex", model: "gpt" },
+      system: `Be generous with paraphrase.\n\n${FIXED}`,
+    });
     await other.settings.resetTasks();
     expect(await settings.taskSettings()).toEqual({});
   });
@@ -201,23 +249,52 @@ describe("the independent check", () => {
     await port.models.setTier("deep", null);
     const got = await models.asking.askElsewhere("idea.check", "claude", prompt, user).result;
     expect(got).toMatchObject({ independent: false, by: { provider: "claude-code", model: "sonnet" } });
-    await expect(createCore(fakePort()).models.asking.askElsewhere("idea.check", "codex", prompt, user).result).rejects.toMatchObject({ code: "NO_MODEL" });
+    await expect(
+      createCore(fakePort()).models.asking.askElsewhere("idea.check", "codex", prompt, user).result,
+    ).rejects.toMatchObject({ code: "NO_MODEL" });
   });
   it("a check moved to the writer's provider still goes elsewhere if a tier is elsewhere; moved to another provider, it goes there", async () => {
     const { port, models } = await two();
     await models.settings.setTaskModel("idea.check", { provider: "claude", model: "opus" });
-    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "codex", model: "gpt" } });
+    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({
+      independent: true,
+      by: { provider: "codex", model: "gpt" },
+    });
     await port.models.setTier("deep", null);
-    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: false, by: { provider: "claude-code", model: "opus" } });
+    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({
+      independent: false,
+      by: { provider: "claude-code", model: "opus" },
+    });
     await models.settings.setTaskModel("idea.check", { provider: "antigravity", model: "gem" });
-    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
+    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({
+      independent: true,
+      by: { provider: "antigravity", model: "gem" },
+    });
   });
   it("skips a provider that is turned off: another one elsewhere if there is one, else one on the writer's provider, not independent", async () => {
     const { port, models } = await two();
-    port.models.statuses = [{ id: "codex", name: "Codex", enabled: false, state: "off", models: [], detail: null, account: null, baseUrl: null, hasKey: null }];
-    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: false, by: { provider: "claude-code", model: "sonnet" } });
+    port.models.statuses = [
+      {
+        id: "codex",
+        name: "Codex",
+        enabled: false,
+        state: "off",
+        models: [],
+        detail: null,
+        account: null,
+        baseUrl: null,
+        hasKey: null,
+      },
+    ];
+    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({
+      independent: false,
+      by: { provider: "claude-code", model: "sonnet" },
+    });
     await port.models.setTier("fast", { provider: "antigravity", model: "gem" });
-    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
+    expect(await models.asking.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({
+      independent: true,
+      by: { provider: "antigravity", model: "gem" },
+    });
   });
 });
 
@@ -228,13 +305,19 @@ describe("a refused reply", () => {
     const { models } = createCore(port);
     const heard: string[] = [];
     models.settings.onCustomFailing((task) => heard.push(task));
-    const refusal = (task: "idea.lesson") => models.asking.ask(task, prompt, user, { read: () => new Refusal("No cards.") }).result.then(() => "", (e: unknown) => (e as ModelError).message);
+    const refusal = (task: "idea.lesson") =>
+      models.asking.ask(task, prompt, user, { read: () => new Refusal("No cards.") }).result.then(
+        () => "",
+        (e: unknown) => (e as ModelError).message,
+      );
     expect(await refusal("idea.lesson")).toBe("No cards.");
     await models.settings.setTaskInstructions("idea.lesson", "Write one card only.");
     expect(await refusal("idea.lesson")).toMatch(/^No cards\. .*instructions were changed.*may be why/);
     expect(heard).toEqual([]);
     // A reply that passes ends the run: two refusals apart are not "keeps failing".
-    expect((await models.asking.ask("idea.lesson", prompt, user, { read: () => ({ ok: 1 }) }).result).value).toEqual({ ok: 1 });
+    expect((await models.asking.ask("idea.lesson", prompt, user, { read: () => ({ ok: 1 }) }).result).value).toEqual({
+      ok: 1,
+    });
     await refusal("idea.lesson");
     expect(heard).toEqual([]);
     await refusal("idea.lesson");
@@ -255,7 +338,9 @@ describe("a refused reply", () => {
     await models.asking.ask("area.redraft", prompt, user).result;
     expect(port.models.requests[0]?.system).toBe(`Small ideas, please.\n\n${FIXED}`);
     await expect(models.settings.setTaskInstructions("area.redraft", "x")).rejects.toMatchObject({ code: "INVALID" });
-    await expect(models.asking.ask("area.redraft", prompt, user, { read: () => new Refusal("Too big.") }).result).rejects.toThrow(/instructions were changed/);
+    await expect(
+      models.asking.ask("area.redraft", prompt, user, { read: () => new Refusal("Too big.") }).result,
+    ).rejects.toThrow(/instructions were changed/);
   });
 });
 
@@ -264,7 +349,9 @@ it("a task's own model that cannot be reached says the task setting is why; a ti
   await choose(port, "standard", "sonnet");
   port.models.script = () => new Error("OFF: Codex is turned off.");
   const { models } = createCore(port);
-  expect((await models.asking.ask("idea.ask", prompt, user).result.catch((e: unknown) => e) as ModelError).message).toBe("Codex is turned off.");
+  expect(
+    ((await models.asking.ask("idea.ask", prompt, user).result.catch((e: unknown) => e)) as ModelError).message,
+  ).toBe("Codex is turned off.");
   await models.settings.setTaskModel("idea.ask", { provider: "codex", model: "gpt" });
   const error = (await models.asking.ask("idea.ask", prompt, user).result.catch((e: unknown) => e)) as ModelError;
   expect(error.code).toBe("OFF");
@@ -276,7 +363,9 @@ it("pieces reach onText as they are written, and json is asked for unless the ta
   await choose(port, "standard", "sonnet");
   port.models.script = () => ["{", '"a":1', "}"];
   const seen: string[] = [];
-  const { value: text } = await createCore(port).models.asking.ask("idea.lesson", prompt, user, { onText: (p) => seen.push(p) }).result;
+  const { value: text } = await createCore(port).models.asking.ask("idea.lesson", prompt, user, {
+    onText: (p) => seen.push(p),
+  }).result;
   expect(seen).toEqual(["{", '"a":1', "}"]);
   expect(text).toBe('{"a":1}');
   expect(port.models.requests[0]?.json).toBe(true);
@@ -285,7 +374,25 @@ it("pieces reach onText as they are written, and json is asked for unless the ta
 });
 
 it("lets a task's thoughts be shown only where its row says so: the lesson, the tutor, the drafting and splits, grading and the lesson check", async () => {
-  expect(TASKS.rows.filter((r) => r.thoughts).map((r) => r.id).sort()).toEqual(["answer.grade", "area.open", "area.redraft", "area.splitPlan", "idea.ask", "idea.check", "idea.explain", "idea.lesson", "idea.splitPlan", "space.create", "space.overview", "space.splitPlan"]);
+  expect(
+    TASKS.rows
+      .filter((r) => r.thoughts)
+      .map((r) => r.id)
+      .sort(),
+  ).toEqual([
+    "answer.grade",
+    "area.open",
+    "area.redraft",
+    "area.splitPlan",
+    "idea.ask",
+    "idea.check",
+    "idea.explain",
+    "idea.lesson",
+    "idea.splitPlan",
+    "space.create",
+    "space.overview",
+    "space.splitPlan",
+  ]);
   const port = fakePort();
   await choose(port, "standard", "sonnet");
   const { models } = createCore(port);
@@ -305,7 +412,12 @@ it("stop ends the reply, even before it has started", async () => {
   expect(port.models.requests).toEqual([]);
 
   const seen: string[] = [];
-  const later = createCore(port).models.asking.ask("idea.lesson", prompt, user, { onText: (p) => { seen.push(p); later.stop(); } });
+  const later = createCore(port).models.asking.ask("idea.lesson", prompt, user, {
+    onText: (p) => {
+      seen.push(p);
+      later.stop();
+    },
+  });
   expect(((await later.result.catch((e: unknown) => e)) as ModelError).code).toBe("STOPPED");
   expect(seen).toEqual(["a"]);
 });
@@ -319,7 +431,9 @@ it("askTier asks a tier's model with the system prompt as given, for the diagnos
 
 it("every failure is a ModelError with its code, whatever prefix a transport put on it", () => {
   expect(toModelError(new Error("SIGNED_OUT: Codex is not signed in.")).code).toBe("SIGNED_OUT");
-  const crossed = toModelError(new Error("Error invoking remote method 'models:complete': Error: TIMEOUT: Claude Code took too long."));
+  const crossed = toModelError(
+    new Error("Error invoking remote method 'models:complete': Error: TIMEOUT: Claude Code took too long."),
+  );
   expect(crossed.code).toBe("TIMEOUT");
   expect(crossed.message).toBe("Claude Code took too long.");
   expect(toModelError(new Error("boom")).code).toBe("FAILED");
@@ -330,7 +444,12 @@ describe("the providers in use", () => {
   it("are those a tier or a task's own model points at, in the providers' order, each once", () => {
     const claude = { provider: "claude", model: "sonnet" } as const;
     expect(providersInUse({ fast: null, standard: claude, deep: claude }, {})).toEqual(["claude"]);
-    expect(providersInUse({ fast: { provider: "codex", model: "gpt" }, standard: claude, deep: null }, { "idea.lesson": { model: { provider: "antigravity", model: "g" } }, "idea.bank": { model: "deep" } })).toEqual(["antigravity", "claude", "codex"]);
+    expect(
+      providersInUse(
+        { fast: { provider: "codex", model: "gpt" }, standard: claude, deep: null },
+        { "idea.lesson": { model: { provider: "antigravity", model: "g" } }, "idea.bank": { model: "deep" } },
+      ),
+    ).toEqual(["antigravity", "claude", "codex"]);
     expect(providersInUse({ fast: null, standard: null, deep: null }, {})).toEqual([]);
   });
 });
@@ -343,18 +462,37 @@ describe("model call admission", () => {
     port.models.complete = () => ({ result: new Promise<string>((yes) => ends.push(yes)), stop: () => undefined });
     const models = createModels(port.models, TASKS);
     await models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
-    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-    const lesson = models.asking.ask("idea.lesson", prompt, user, { about: { name: "Vnodes" }, work: { asked: () => false, distance: () => NEAR.space } });
-    const refill = models.asking.ask("bank.refill", prompt, user, { about: { name: "Slow pushing a wave", space: "s2" as SpaceId, idea: "i2" as IdeaId }, work: { asked: () => false, distance: () => NEAR.elsewhere } });
+    const tick = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    const lesson = models.asking.ask("idea.lesson", prompt, user, {
+      about: { name: "Vnodes" },
+      work: { asked: () => false, distance: () => NEAR.space },
+    });
+    const refill = models.asking.ask("bank.refill", prompt, user, {
+      about: { name: "Slow pushing a wave", space: "s2" as SpaceId, idea: "i2" as IdeaId },
+      work: { asked: () => false, distance: () => NEAR.elsewhere },
+    });
     await tick();
     // One slot is the learner's: the lesson runs, prepared ahead; the other Space's top-up waits.
-    expect(models.work.activity.view().running.map((c) => [c.line, c.asked])).toEqual([["Writing the lesson for Vnodes", false]]);
-    expect(models.work.activity.view().queued).toEqual([{ task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s2", idea: "i2" }, asked: false }]);
+    expect(models.work.activity.view().running.map((c) => [c.line, c.asked])).toEqual([
+      ["Writing the lesson for Vnodes", false],
+    ]);
+    expect(models.work.activity.view().queued).toEqual([
+      {
+        task: "bank.refill",
+        line: "Topping up questions for Slow pushing a wave",
+        about: { name: "Slow pushing a wave", space: "s2", idea: "i2" },
+        asked: false,
+      },
+    ]);
     ends[0]!("done");
     await lesson.result.catch(() => undefined);
     await tick();
     expect(models.work.activity.view().queued).toEqual([]);
-    expect(models.work.activity.view().running.map((c) => c.line)).toEqual(["Topping up questions for Slow pushing a wave"]);
+    expect(models.work.activity.view().running.map((c) => c.line)).toEqual([
+      "Topping up questions for Slow pushing a wave",
+    ]);
     refill.stop();
   });
 
@@ -365,16 +503,31 @@ describe("model call admission", () => {
     port.models.complete = () => {
       let resolve!: (text: string) => void;
       let reject!: (error: Error) => void;
-      const promise = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
+      const promise = new Promise<string>((yes, no) => {
+        resolve = yes;
+        reject = no;
+      });
       const call = { resolve, stopped: false };
       calls.push(call);
-      return { result: promise, stop: () => { call.stopped = true; reject(new Error("STOPPED: Stopped.")); } };
+      return {
+        result: promise,
+        stop: () => {
+          call.stopped = true;
+          reject(new Error("STOPPED: Stopped."));
+        },
+      };
     };
     const models = createModels(port.models, TASKS);
-    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    const tick = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
     let asked = false;
-    const promoted = models.asking.ask("idea.lesson", prompt, user, { work: { asked: () => asked, distance: () => NEAR.space } });
-    const ahead = models.asking.ask("idea.bank", prompt, user, { work: { asked: () => false, distance: () => NEAR.space } });
+    const promoted = models.asking.ask("idea.lesson", prompt, user, {
+      work: { asked: () => asked, distance: () => NEAR.space },
+    });
+    const ahead = models.asking.ask("idea.bank", prompt, user, {
+      work: { asked: () => false, distance: () => NEAR.space },
+    });
     await tick();
     expect(models.work.activity.view().running.map((c) => c.asked)).toEqual([false, false]);
     asked = true;
@@ -384,7 +537,9 @@ describe("model call admission", () => {
     expect(calls.map((c) => c.stopped)).toEqual([false, false]);
     expect(models.work.activity.view().running.map((c) => c.asked)).toEqual([true, false]);
     // A third call prepared ahead does not start while it is off, and is not listed as waiting.
-    const later = models.asking.ask("bank.refill", prompt, user, { work: { asked: () => false, distance: () => NEAR.space } });
+    const later = models.asking.ask("bank.refill", prompt, user, {
+      work: { asked: () => false, distance: () => NEAR.space },
+    });
     await tick();
     expect(calls).toHaveLength(2);
     expect(models.work.activity.view().queued).toEqual([]);

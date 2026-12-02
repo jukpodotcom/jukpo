@@ -1,17 +1,51 @@
 import { describe, expect, it } from "vitest";
 import type { FolderId } from "../ids";
-import { addFolder, arrange, isInFolder, choosable, deleteFolder, dropOnto, forgetSpaces, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, stepRow, type Folders } from "./folders";
+import {
+  addFolder,
+  arrange,
+  isInFolder,
+  choosable,
+  deleteFolder,
+  dropOnto,
+  forgetSpaces,
+  moveTo,
+  noFolders,
+  parseFolders,
+  pick,
+  pickerRows,
+  renameFolder,
+  reveal,
+  setOpen,
+  stepRow,
+  type Folders,
+} from "./folders";
 
 const f = (n: number) => `f_${String(n).padStart(12, "0")}` as FolderId;
 const sp = (id: string, title = id) => ({ id, title });
 const make = (...titles: string[]): Folders => titles.reduce((s, t, i) => addFolder(s, f(i + 1), t), noFolders());
-const rowsOf = (s: Folders, space: string, q = "") => pickerRows(s, space, q).map((r) => (r.kind === "folder" ? r.title + (r.current ? "*" : "") : r.kind === "new" ? `new:${r.title}` : "none"));
+const rowsOf = (s: Folders, space: string, q = "") =>
+  pickerRows(s, space, q).map((r) =>
+    r.kind === "folder" ? r.title + (r.current ? "*" : "") : r.kind === "new" ? `new:${r.title}` : "none",
+  );
 
 describe("what is stored", () => {
   it("anything unreadable is no folders, and a malformed entry or a dangling Space is dropped", () => {
     expect(parseFolders("junk")).toEqual(noFolders());
-    expect(parseFolders({ folders: [{ id: "a", title: "A" }, { id: "a", title: "dup" }, { title: "no id" }, { id: "b", title: "B", open: false }], of: { s1: "a", s2: "gone", s3: 4 } })).toEqual({
-      folders: [{ id: "a", title: "A", open: true }, { id: "b", title: "B", open: false }],
+    expect(
+      parseFolders({
+        folders: [
+          { id: "a", title: "A" },
+          { id: "a", title: "dup" },
+          { title: "no id" },
+          { id: "b", title: "B", open: false },
+        ],
+        of: { s1: "a", s2: "gone", s3: 4 },
+      }),
+    ).toEqual({
+      folders: [
+        { id: "a", title: "A", open: true },
+        { id: "b", title: "B", open: false },
+      ],
       of: { s1: "a" },
     });
   });
@@ -20,21 +54,32 @@ describe("what is stored", () => {
 describe("the order drawn", () => {
   it("folders first, each with its Spaces in the sort (an empty one too), then the Spaces in no folder", () => {
     const state = moveTo(moveTo(make("Zed", "Alpha", "Empty"), "b", f(2)), "d", f(2));
-    const names = arrange([sp("a"), sp("b"), sp("c"), sp("d")], state, "name-asc").map((e) => (e.kind === "folder" ? `[${e.folder.title}]` : `${e.space.id}@${e.folder ?? "-"}`));
+    const names = arrange([sp("a"), sp("b"), sp("c"), sp("d")], state, "name-asc").map((e) =>
+      e.kind === "folder" ? `[${e.folder.title}]` : `${e.space.id}@${e.folder ?? "-"}`,
+    );
     expect(names).toEqual(["[Alpha]", "b@" + f(2), "d@" + f(2), "[Empty]", "[Zed]", "a@-", "c@-"]);
   });
   it("folders run Z to A only under Name (Z to A)", () => {
     const state = make("A", "B");
     expect(arrange([], state, "name-desc").map((e) => (e.kind === "folder" ? e.folder.title : ""))).toEqual(["B", "A"]);
-    expect(arrange([], state, "created-desc").map((e) => (e.kind === "folder" ? e.folder.title : ""))).toEqual(["A", "B"]);
+    expect(arrange([], state, "created-desc").map((e) => (e.kind === "folder" ? e.folder.title : ""))).toEqual([
+      "A",
+      "B",
+    ]);
   });
   it("each folder row says how many Spaces it holds, an empty one 0", () => {
     const state = moveTo(moveTo(make("A", "B"), "x", f(1)), "y", f(1));
-    expect(arrange([sp("x"), sp("y"), sp("z")], state, "name-asc").flatMap((e) => (e.kind === "folder" ? [`${e.folder.title}:${e.count}`] : []))).toEqual(["A:2", "B:0"]);
+    expect(
+      arrange([sp("x"), sp("y"), sp("z")], state, "name-asc").flatMap((e) =>
+        e.kind === "folder" ? [`${e.folder.title}:${e.count}`] : [],
+      ),
+    ).toEqual(["A:2", "B:0"]);
   });
   it("a Space is in a folder only if that folder exists", () => {
     const state = moveTo(make("A"), "x", f(1));
-    expect([isInFolder(state, "x"), isInFolder(state, "y"), isInFolder({ folders: [], of: { x: f(1) } }, "x")]).toEqual([true, false, false]);
+    expect([isInFolder(state, "x"), isInFolder(state, "y"), isInFolder({ folders: [], of: { x: f(1) } }, "x")]).toEqual(
+      [true, false, false],
+    );
   });
   it("a Space that names a folder that is gone is drawn at the top level", () => {
     const state: Folders = { folders: [], of: { a: f(9) } };
@@ -92,13 +137,15 @@ describe("the Move to… picker", () => {
   it("lists No folder first when in one, then folders A to Z with the current marked", () => {
     expect(rowsOf(state, "x")).toEqual(["none", "Art", "chemistry", "Physics*", "new:null"]);
   });
-  it("has no No folder row for a Space in none", () => expect(rowsOf(state, "y")).toEqual(["Art", "chemistry", "Physics", "new:null"]));
-  it("typing keeps the folders with every word (ignoring case and accents) and offers New folder \"<name>\"", () => {
+  it("has no No folder row for a Space in none", () =>
+    expect(rowsOf(state, "y")).toEqual(["Art", "chemistry", "Physics", "new:null"]));
+  it('typing keeps the folders with every word (ignoring case and accents) and offers New folder "<name>"', () => {
     expect(rowsOf(state, "y", "CHEM")).toEqual(["chemistry", "new:CHEM"]);
     expect(rowsOf(make("Étude de cas"), "y", "etude cas")).toEqual(["Étude de cas", "new:etude cas"]);
     expect(rowsOf(state, "y", "Biology")).toEqual(["new:Biology"]);
   });
-  it("typing a name a folder already has offers no new one", () => expect(rowsOf(state, "y", " art ")).toEqual(["Art"]));
+  it("typing a name a folder already has offers no new one", () =>
+    expect(rowsOf(state, "y", " art ")).toEqual(["Art"]));
   it("the current folder cannot be picked, and the arrows pass over it", () => {
     const rows = pickerRows(state, "x", "");
     const at = rows.findIndex((r) => r.kind === "folder" && r.current);
@@ -113,7 +160,7 @@ describe("the Move to… picker", () => {
     expect(pick(state, "x", rows[0]!, () => f(9)).state.of).toEqual({});
     expect(pick(state, "x", rows[1]!, () => f(9)).state.of["x"]).toBe(f(3));
   });
-  it("picking New folder \"<name>\" makes it and moves in; an empty search makes a numbered one to rename", () => {
+  it('picking New folder "<name>" makes it and moves in; an empty search makes a numbered one to rename', () => {
     const named = pick(state, "y", { kind: "new", title: "Biology" }, () => f(9));
     expect(named.state.folders.at(-1)).toMatchObject({ id: f(9), title: "Biology" });
     expect([named.state.of["y"], named.rename]).toEqual([f(9), null]);

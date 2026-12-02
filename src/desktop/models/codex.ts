@@ -33,20 +33,59 @@ import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { cleanWindow, cleanWord, notInstalled, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
+import {
+  cleanWindow,
+  cleanWord,
+  notInstalled,
+  systemPrompt,
+  tokenCount,
+  transcript,
+  whileLive,
+  type Activity,
+  type Environment,
+  type Job,
+  type PlanReading,
+  type Provider,
+} from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
 const NOT_INSTALLED = notInstalled("codex");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
 
 /** The server's own arguments, minus what a text-only reply must not reach. `--disable <feature>` is `-c features.<name>=false`. */
-export const SERVER_ARGS: readonly string[] = ["app-server", "-c", "web_search=disabled", ...["shell_tool", "unified_exec", "multi_agent", "apps", "plugins", "hooks", "memories", "skill_search", "skill_mcp_dependency_install", "image_generation", "view_image"].flatMap((feature) => ["--disable", feature])];
+export const SERVER_ARGS: readonly string[] = [
+  "app-server",
+  "-c",
+  "web_search=disabled",
+  ...[
+    "shell_tool",
+    "unified_exec",
+    "multi_agent",
+    "apps",
+    "plugins",
+    "hooks",
+    "memories",
+    "skill_search",
+    "skill_mcp_dependency_install",
+    "image_generation",
+    "view_image",
+  ].flatMap((feature) => ["--disable", feature]),
+];
 
 /** The `-c` that turns one configured MCP server off (`mcp_servers={}` would not: tables are merged, so it removes nothing). */
-export const disableMcp = (name: string): string[] => ["-c", `mcp_servers.${/^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`];
+export const disableMcp = (name: string): string[] => [
+  "-c",
+  `mcp_servers.${/^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`,
+];
 
 /** The thinking levels offered, by the effort Codex calls each. An effort not here ("ultra", "minimal", "none") is not offered. */
-const LEVELS: readonly (readonly [string, string])[] = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "XHigh"], ["max", "Max"]];
+const LEVELS: readonly (readonly [string, string])[] = [
+  ["low", "Low"],
+  ["medium", "Medium"],
+  ["high", "High"],
+  ["xhigh", "XHigh"],
+  ["max", "Max"],
+];
 
 type Json = Record<string, unknown>;
 const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
@@ -64,12 +103,16 @@ export function activityOf(method: string, params: unknown): Activity | null {
     return type === "reasoning" ? "thinking" : type === "agentMessage" ? null : "working";
   }
   if (method === "item/agentMessage/delta") return null;
-  return method.startsWith("item/") || method === "turn/plan/updated" || method === "thread/tokenUsage/updated" ? "working" : null;
+  return method.startsWith("item/") || method === "turn/plan/updated" || method === "thread/tokenUsage/updated"
+    ? "working"
+    : null;
 }
 
 /** The reasoning text a server notification carries (a reasoning text or summary delta), or null. */
 export function thoughtOf(method: string, params: unknown): string | null {
-  return method === "item/reasoning/textDelta" || method === "item/reasoning/summaryTextDelta" ? text(obj(params)["delta"]) : null;
+  return method === "item/reasoning/textDelta" || method === "item/reasoning/summaryTextDelta"
+    ? text(obj(params)["delta"])
+    : null;
 }
 
 /** The entries a `model/list` page offers: each visible model at each effort that has a level. */
@@ -82,8 +125,12 @@ export function modelsOf(page: unknown): ModelInfo[] {
     const id = text(model["model"]) ?? text(model["id"]);
     if (!id) continue;
     const name = text(model["displayName"]) ?? id;
-    const efforts = Array.isArray(model["supportedReasoningEfforts"]) ? model["supportedReasoningEfforts"].map((e: unknown) => obj(e)["reasoningEffort"]) : [];
-    for (const [effort, level] of LEVELS) if (efforts.includes(effort)) out.push({ id: `${id}@${effort}`, name: `${name} (${level})`, thinking: { model: name, level } });
+    const efforts = Array.isArray(model["supportedReasoningEfforts"])
+      ? model["supportedReasoningEfforts"].map((e: unknown) => obj(e)["reasoningEffort"])
+      : [];
+    for (const [effort, level] of LEVELS)
+      if (efforts.includes(effort))
+        out.push({ id: `${id}@${effort}`, name: `${name} (${level})`, thinking: { model: name, level } });
   }
   return out;
 }
@@ -114,7 +161,14 @@ export function usageOf(answer: unknown): UsageWindow[] | null {
       if (typeof used !== "number" || !Number.isFinite(used)) continue;
       const minutes = window["windowDurationMins"];
       const resets = window["resetsAt"];
-      out.push(cleanWindow({ minutes, scope, usedPercent: used, resetsAt: typeof resets === "number" && resets > 0 ? resets * 1000 : null }));
+      out.push(
+        cleanWindow({
+          minutes,
+          scope,
+          usedPercent: used,
+          resetsAt: typeof resets === "number" && resets > 0 ? resets * 1000 : null,
+        }),
+      );
     }
   }
   return out.length > 0 ? out : null;
@@ -131,7 +185,13 @@ export function readingOf(answer: unknown): PlanReading {
   const credits = snapshot["credits"];
   if (typeof credits === "object" && credits !== null) {
     const c = obj(credits);
-    facts.push({ label: "Credits", value: c["unlimited"] === true ? "Unlimited" : (cleanWord(c["balance"], 24) ?? (c["hasCredits"] === true ? "Some left" : "None")) });
+    facts.push({
+      label: "Credits",
+      value:
+        c["unlimited"] === true
+          ? "Unlimited"
+          : (cleanWord(c["balance"], 24) ?? (c["hasCredits"] === true ? "Some left" : "None")),
+    });
   }
   const resets = obj(a["rateLimitResetCredits"])["availableCount"];
   if (typeof resets === "number" && resets > 0) facts.push({ label: "Limit resets available", value: String(resets) });
@@ -146,11 +206,16 @@ const isUnauthorized = (error: unknown): boolean => obj(error)["codexErrorInfo"]
 function accountOf(account: Json): string | null {
   const [email, plan] = ((): [string | null, string | null] => {
     switch (account["type"]) {
-      case "chatgpt": return [text(account["email"]), text(account["planType"])];
-      case "apiKey": return [null, "API key"];
-      case "amazonBedrock": return [null, "Amazon Bedrock"];
-      case "gcp": return [null, "Google Cloud"];
-      default: return [null, null];
+      case "chatgpt":
+        return [text(account["email"]), text(account["planType"])];
+      case "apiKey":
+        return [null, "API key"];
+      case "amazonBedrock":
+        return [null, "Amazon Bedrock"];
+      case "gcp":
+        return [null, "Google Cloud"];
+      default:
+        return [null, null];
     }
   })();
   return [email, plan].filter((x): x is string => x !== null).join(" · ") || null;
@@ -160,7 +225,11 @@ function accountOf(account: Json): string | null {
 export function tokensOf(usage: unknown): Tokens {
   const u = obj(usage);
   const turn = obj(u["last"] ?? u["total"]);
-  return { prompt: tokenCount(turn["inputTokens"]), cached: tokenCount(turn["cachedInputTokens"]), output: tokenCount(turn["outputTokens"]) };
+  return {
+    prompt: tokenCount(turn["inputTokens"]),
+    cached: tokenCount(turn["cachedInputTokens"]),
+    output: tokenCount(turn["outputTokens"]),
+  };
 }
 
 export function createCodex(env: Environment): Provider {
@@ -191,13 +260,16 @@ export function createCodex(env: Environment): Provider {
     const rpc = new RpcPeer(proc, "Codex");
     // An approval is cancelled, as the person dismissing the prompt would (which ends the turn); anything else was never offered.
     rpc.onRequest = (method) => {
-      if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval") return { decision: "cancel" };
+      if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval")
+        return { decision: "cancel" };
       throw new RpcError(-32601, `${method} is not offered`);
     };
     try {
-      await rpc.request("initialize", { clientInfo: { name: "jukpo", version: env.version } }, signal).catch((e: unknown) => {
-        throw e instanceof RpcError ? new Fault("FAILED", `Codex would not start: ${excerpt(e.message)}`) : e;
-      });
+      await rpc
+        .request("initialize", { clientInfo: { name: "jukpo", version: env.version } }, signal)
+        .catch((e: unknown) => {
+          throw e instanceof RpcError ? new Fault("FAILED", `Codex would not start: ${excerpt(e.message)}`) : e;
+        });
       rpc.notify("initialized", {});
       return await use(rpc, folder);
     } finally {
@@ -212,7 +284,8 @@ export function createCodex(env: Environment): Provider {
       try {
         return await withServer(signal, async (rpc) => {
           const read = obj(await rpc.request("account/read", {}, signal));
-          if (read["account"] === null || read["account"] === undefined) return { state: "signed-out" as const, models: [], account: null, detail: null };
+          if (read["account"] === null || read["account"] === undefined)
+            return { state: "signed-out" as const, models: [], account: null, detail: null };
           const models: ModelInfo[] = [];
           let cursor: unknown = null;
           do {
@@ -224,7 +297,12 @@ export function createCodex(env: Environment): Provider {
         });
       } catch (e) {
         signal.throwIfAborted();
-        const detail = e instanceof Fault ? e.detail : e instanceof RpcError ? `Codex did not answer: ${excerpt(e.message)}` : "Codex did not answer.";
+        const detail =
+          e instanceof Fault
+            ? e.detail
+            : e instanceof RpcError
+              ? `Codex did not answer: ${excerpt(e.message)}`
+              : "Codex did not answer.";
         return { state: "error", models: [], account: null, detail };
       }
     },
@@ -248,11 +326,19 @@ export function createCodex(env: Environment): Provider {
           const p = obj(params);
           if (method !== "account/login/completed") return;
           const why = text(p["error"]) ?? "it gave no reason";
-          finish(p["success"] === true ? null : new Fault("FAILED", `Signing in with ChatGPT did not finish: ${excerpt(why)}`));
+          finish(
+            p["success"] === true
+              ? null
+              : new Fault("FAILED", `Signing in with ChatGPT did not finish: ${excerpt(why)}`),
+          );
         };
-        const started = obj(await rpc.request("account/login/start", { type: "chatgpt" }, signal).catch((e: unknown) => {
-          throw e instanceof RpcError ? new Fault("FAILED", `Signing in with ChatGPT did not start: ${excerpt(e.message)}`) : e;
-        }));
+        const started = obj(
+          await rpc.request("account/login/start", { type: "chatgpt" }, signal).catch((e: unknown) => {
+            throw e instanceof RpcError
+              ? new Fault("FAILED", `Signing in with ChatGPT did not start: ${excerpt(e.message)}`)
+              : e;
+          }),
+        );
         env.openUrl(text(started["authUrl"]) ?? "");
         const outcome = await whileLive(signal, Promise.race([finished, rpc.dies()]));
         if (outcome) throw outcome;
@@ -262,16 +348,24 @@ export function createCodex(env: Environment): Provider {
     stream(job: Job, onText, signal, onActivity, onPlan) {
       return withServer(signal, async (rpc, folder) => {
         const { model, effort } = splitModel(job.model);
-        const started = obj(await rpc.request("thread/start", {
-          cwd: folder,
-          baseInstructions: systemPrompt(job.system, { json: job.json, textOnly: true }),
-          sandbox: "read-only",
-          approvalPolicy: "never",
-          ephemeral: true,
-          ...(model ? { model } : {}),
-        }, signal).catch((e: unknown) => {
-          throw e instanceof RpcError ? new Fault("FAILED", `Codex could not start: ${excerpt(e.message)}`) : e;
-        }));
+        const started = obj(
+          await rpc
+            .request(
+              "thread/start",
+              {
+                cwd: folder,
+                baseInstructions: systemPrompt(job.system, { json: job.json, textOnly: true }),
+                sandbox: "read-only",
+                approvalPolicy: "never",
+                ephemeral: true,
+                ...(model ? { model } : {}),
+              },
+              signal,
+            )
+            .catch((e: unknown) => {
+              throw e instanceof RpcError ? new Fault("FAILED", `Codex could not start: ${excerpt(e.message)}`) : e;
+            }),
+        );
         const thread = obj(started["thread"])["id"];
         let finish: (outcome: Fault | null) => void = () => undefined;
         const ended = new Promise<Fault | null>((resolve) => (finish = resolve));
@@ -302,24 +396,42 @@ export function createCodex(env: Environment): Provider {
             finish(SIGNED_OUT);
           } else if (method === "turn/completed") {
             const done = obj(p["turn"]);
-            if (done["status"] === "interrupted") finish(new Fault("FAILED", "Codex stopped before it finished answering."));
+            if (done["status"] === "interrupted")
+              finish(new Fault("FAILED", "Codex stopped before it finished answering."));
             else if (done["status"] !== "failed") finish(null);
-            else finish(isUnauthorized(done["error"]) ? SIGNED_OUT : new Fault("FAILED", `Codex could not answer: ${excerpt(text(obj(done["error"])["message"]) ?? "it gave no reason")}`));
+            else
+              finish(
+                isUnauthorized(done["error"])
+                  ? SIGNED_OUT
+                  : new Fault(
+                      "FAILED",
+                      `Codex could not answer: ${excerpt(text(obj(done["error"])["message"]) ?? "it gave no reason")}`,
+                    ),
+              );
           }
         };
-        const answer = rpc.request("turn/start", {
-          threadId: thread,
-          input: [{ type: "text", text: transcript(job.messages) }],
-          ...(effort ? { effort } : {}),
-        }, signal).catch((e: unknown) => {
-          throw e instanceof RpcError ? new Fault("FAILED", `Codex could not answer: ${excerpt(e.message)}`) : e;
-        });
+        const answer = rpc
+          .request(
+            "turn/start",
+            {
+              threadId: thread,
+              input: [{ type: "text", text: transcript(job.messages) }],
+              ...(effort ? { effort } : {}),
+            },
+            signal,
+          )
+          .catch((e: unknown) => {
+            throw e instanceof RpcError ? new Fault("FAILED", `Codex could not answer: ${excerpt(e.message)}`) : e;
+          });
         try {
           const outcome = await whileLive(signal, Promise.race([ended, answer.then(() => ended), rpc.dies()]));
           if (outcome) throw outcome;
         } catch (e) {
           // Stopped: tell the server so, then the process is ended.
-          if (signal.aborted && turn !== undefined) void rpc.request("turn/interrupt", { threadId: thread, turnId: turn }, new AbortController().signal).catch(() => undefined);
+          if (signal.aborted && turn !== undefined)
+            void rpc
+              .request("turn/interrupt", { threadId: thread, turnId: turn }, new AbortController().signal)
+              .catch(() => undefined);
           throw e;
         }
         return tokens;

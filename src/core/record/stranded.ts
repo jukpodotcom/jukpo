@@ -27,7 +27,8 @@ export function createStrandedWatch(after = STRANDED_AFTER): StrandedWatch {
   const told = new Set<SpaceId>();
   return {
     check(spaces, erased, now) {
-      for (const id of [...waitingSince.keys()]) if (!spaces.some((s) => s.id === id && s.status === "waiting")) waitingSince.delete(id);
+      for (const id of [...waitingSince.keys()])
+        if (!spaces.some((s) => s.id === id && s.status === "waiting")) waitingSince.delete(id);
       for (const s of spaces) if (s.status === "waiting" && !waitingSince.has(s.id)) waitingSince.set(s.id, now);
       return erased && [...waitingSince].some(([id, since]) => now - since >= after && !told.has(id) && told.add(id));
     },

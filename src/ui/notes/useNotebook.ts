@@ -20,7 +20,9 @@ export function useNoted(space: SpaceId): ReadonlySet<string> {
  * are asked for: one in `spaces` that has since gone (archived, held for Undo, deleted, taken by sync) has no notebook here,
  * and none is made again for it. A caller finds each by `space`, never by position.
  */
-export function useNotebooks(asked: readonly SpaceId[]): readonly { readonly space: SpaceId; readonly notebook: Notebook; readonly view: NotebookView }[] {
+export function useNotebooks(
+  asked: readonly SpaceId[],
+): readonly { readonly space: SpaceId; readonly notebook: Notebook; readonly view: NotebookView }[] {
   const ws = useWorkspace();
   const listed = useSnapshot().spaces;
   const spaces = useMemo(() => {
@@ -28,7 +30,11 @@ export function useNotebooks(asked: readonly SpaceId[]): readonly { readonly spa
     return asked.filter((id) => live.has(id));
   }, [asked, listed]);
   const key = spaces.join(",");
-  const last = useRef<{ key: string; views: readonly NotebookView[]; out: { space: SpaceId; notebook: Notebook; view: NotebookView }[] } | null>(null);
+  const last = useRef<{
+    key: string;
+    views: readonly NotebookView[];
+    out: { space: SpaceId; notebook: Notebook; view: NotebookView }[];
+  } | null>(null);
   const subscribe = useCallback(
     (listener: () => void) => {
       const offs = key === "" ? [] : key.split(",").map((s) => ws.notes.notebook(s as SpaceId).subscribe(listener));
@@ -40,7 +46,8 @@ export function useNotebooks(asked: readonly SpaceId[]): readonly { readonly spa
     const books = spaces.map((s) => ({ space: s, notebook: ws.notes.notebook(s) }));
     const views = books.map((b) => b.notebook.snapshot());
     const had = last.current;
-    if (had && had.key === key && had.views.length === views.length && had.views.every((v, i) => v === views[i])) return had.out;
+    if (had && had.key === key && had.views.length === views.length && had.views.every((v, i) => v === views[i]))
+      return had.out;
     const out = books.map((b, i) => ({ ...b, view: views[i]! }));
     last.current = { key, views, out };
     return out;

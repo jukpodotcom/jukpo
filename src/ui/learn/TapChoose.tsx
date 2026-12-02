@@ -33,7 +33,11 @@ export function pickState(id: OptionId, value: DraftAnswer, result: TapResult | 
   return result.marks.get(id)?.verdict ?? "none";
 }
 
-const TAG: Partial<Record<OptionState, string>> = { right: ANSWERED.yours, wrong: ANSWERED.yours, missed: ANSWERED.theRight };
+const TAG: Partial<Record<OptionState, string>> = {
+  right: ANSWERED.yours,
+  wrong: ANSWERED.yours,
+  missed: ANSWERED.theRight,
+};
 
 export function TapChoose({ question, layout, value, onChange, result, onPick }: TapProps) {
   if (!("options" in layout)) return null;
@@ -44,7 +48,13 @@ export function TapChoose({ question, layout, value, onChange, result, onPick }:
         const state = pickState(o.id, value, result);
         return (
           // A click from the pointer has a count (`detail`); one the arrow keys make has none.
-          <label key={o.id} className={optionClass(state)} onClick={(e) => { if (onPick && !done && e.detail > 0) onPick([o.id]); }}>
+          <label
+            key={o.id}
+            className={optionClass(state)}
+            onClick={(e) => {
+              if (onPick && !done && e.detail > 0) onPick([o.id]);
+            }}
+          >
             <input
               type="radio"
               name={question.id}
@@ -59,7 +69,12 @@ export function TapChoose({ question, layout, value, onChange, result, onPick }:
                 }
               }}
             />
-            <OptionContent state={state} indicator={<Radio on={state === "picked"} />} feedback={result?.marks.get(o.id)?.feedback} tag={TAG[state]}>
+            <OptionContent
+              state={state}
+              indicator={<Radio on={state === "picked"} />}
+              feedback={result?.marks.get(o.id)?.feedback}
+              tag={TAG[state]}
+            >
               <Line text={o.text} />
             </OptionContent>
           </label>

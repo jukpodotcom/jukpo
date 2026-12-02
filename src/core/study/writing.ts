@@ -28,7 +28,15 @@ import { ModelError } from "../models/models";
 import { RecordError } from "../record/context";
 import { ideaIn, type IdeaView } from "../record/replay";
 import type { AuthoredQuestions, SpaceHandle } from "../record/space";
-import { MAX_COMPLAINTS, type BankPoint, type Complaint, type LessonPreview, type LessonWritten, type RefillInput, type Teaching } from "../teaching";
+import {
+  MAX_COMPLAINTS,
+  type BankPoint,
+  type Complaint,
+  type LessonPreview,
+  type LessonWritten,
+  type RefillInput,
+  type Teaching,
+} from "../teaching";
 import type { LessonId, ModelRef } from "../types";
 import type { ModelStatus } from "../port";
 import { contextsOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, type Work } from "./lesson-calls";
@@ -82,12 +90,23 @@ interface WritingDeps {
  * in the job's turn; a call that fails is left for upkeep. Adds a batch to `batches` for each reply. Only a first bank the
  * filters left short pays this.
  */
-async function topUp(deps: WritingDeps, job: Writer, facts: Facts, points: readonly BankPoint[], batches: AuthoredQuestions[], contexts: readonly string[]): Promise<void> {
+async function topUp(
+  deps: WritingDeps,
+  job: Writer,
+  facts: Facts,
+  points: readonly BankPoint[],
+  batches: AuthoredQuestions[],
+  contexts: readonly string[],
+): Promise<void> {
   const rules = deps.rules();
   const all = () => batches.flatMap((b) => b.questions);
   const used = () => [...contexts, ...all().flatMap((q) => (q.context ? [q.context] : []))];
   const questions = all();
-  const short = refillAsk(points, (p) => questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id), (p) => firstNeed(p.id, weightOf(p), questions, rules));
+  const short = refillAsk(
+    points,
+    (p) => questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id),
+    (p) => firstNeed(p.id, weightOf(p), questions, rules),
+  );
   if (short.points.length > 0) {
     const ask: RefillInput = { ...facts, ...short, contexts: used() };
     try {
@@ -99,7 +118,9 @@ async function topUp(deps: WritingDeps, job: Writer, facts: Facts, points: reado
   }
   if (points.length > 1 && !all().some((q) => q.keyPoints.length > 1)) {
     try {
-      const got = await turn(job.work, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } }, job.work));
+      const got = await turn(job.work, () =>
+        deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } }, job.work),
+      );
       batches.push({ questions: got.value.questions, by: got.by });
     } catch (e) {
       if (e instanceof Stopped || job.stopped) throw new Stopped();
@@ -107,7 +128,12 @@ async function topUp(deps: WritingDeps, job: Writer, facts: Facts, points: reado
   }
 }
 
-export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceHandle, ideaId: IdeaId): Promise<"written" | "split" | "elsewhere"> {
+export async function writeLesson(
+  deps: WritingDeps,
+  job: Writer,
+  handle: SpaceHandle,
+  ideaId: IdeaId,
+): Promise<"written" | "split" | "elsewhere"> {
   const { again } = job;
   const live = () => {
     if (job.stopped) throw new Stopped();
@@ -131,21 +157,51 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     const points = idea.keyPoints.map((k) => ({ id: k.id, text: k.text }));
     const why = again ? (idea.lesson?.checked?.ok === false ? idea.lesson.checked.why : null) : null;
     // What the learner said of the lesson on show: a card is told by its words, not its id.
-    const cardText = again && told.some((c) => c.card) ? new Map((await handle.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? []) : new Map<string, string>();
+    const cardText =
+      again && told.some((c) => c.card)
+        ? new Map((await handle.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? [])
+        : new Map<string, string>();
     const complaints: Complaint[] = again
-      ? told.map((c) => ({ what: c.what, note: c.note, ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}), ...(c.question ? { question: c.question.prompt } : {}) }))
+      ? told.map((c) => ({
+          what: c.what,
+          note: c.note,
+          ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}),
+          ...(c.question ? { question: c.question.prompt } : {}),
+        }))
       : [];
     const { value, by } = await turn(job.work, () =>
-      deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, about: { space: job.space, idea: ideaId }, rules, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
-        if (!job.stopped) deps.show({ kind: "preview", preview });
-      }, (status) => {
-        if (!job.stopped) deps.show({ kind: "status", status });
-      }, job.work),
+      deps.teaching.lesson(
+        {
+          space: { title: state.title, kind: state.kind },
+          idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis },
+          points,
+          about: { space: job.space, idea: ideaId },
+          rules,
+          ...(again ? { again: { why, complaints } } : {}),
+        },
+        (preview) => {
+          if (!job.stopped) deps.show({ kind: "preview", preview });
+        },
+        (status) => {
+          if (!job.stopped) deps.show({ kind: "status", status });
+        },
+        job.work,
+      ),
     );
     live();
     if (value.kind === "split") {
       // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been answered.
-      await write(() => handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] }))));
+      await write(() =>
+        handle.splitIdea(
+          ideaId,
+          value.parts.map((p) => ({
+            title: p.title,
+            kind: p.ideaKind,
+            afterThis: p.afterThis,
+            keyPoints: [...p.keyPoints],
+          })),
+        ),
+      );
       return "split";
     }
     kept = { lesson: value, by, expect, points: pointsKey(idea), told };
@@ -153,7 +209,19 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   }
   const { lesson, told } = kept;
   const teaching = (questions: readonly AuthoredQuestions[]) =>
-    write(() => handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect }));
+    write(() =>
+      handle.setTeaching(
+        ideaId,
+        {
+          lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by },
+          criteria: lesson.criteria,
+          checklist: lesson.checklist,
+          questions,
+          ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}),
+        },
+        { expect },
+      ),
+    );
   // The lesson's quick checks are its model's; each batch of the bank is the model's that wrote it.
   const checks: AuthoredQuestions = { questions: lesson.checks, by: kept.by };
 
@@ -179,9 +247,18 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
     const bank = await turn(job.work, () =>
       // Only what a first practice needs: the learner may wait for this one. The rest of the bank is upkeep's, after it is written.
-      deps.teaching.bank({ ...facts, points: points.map((p) => ({ ...p, practice: firstSizeOf(weightOf(p), rules) })), used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
-        if (!job.stopped) deps.show({ kind: "status", status });
-      }, job.work),
+      deps.teaching.bank(
+        {
+          ...facts,
+          points: points.map((p) => ({ ...p, practice: firstSizeOf(weightOf(p), rules) })),
+          used,
+          ...(missed.length > 0 ? { missed } : {}),
+        },
+        (status) => {
+          if (!job.stopped) deps.show({ kind: "status", status });
+        },
+        job.work,
+      ),
     );
     live();
     batches.push(...bank.batches);
@@ -198,7 +275,11 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     const now = ideaIn(await handle.state(), ideaId)?.lesson;
     // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
     try {
-      if (now?.id === lessonKept) for (const b of bank) await write(() => handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by));
+      if (now?.id === lessonKept)
+        for (const b of bank)
+          await write(() =>
+            handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by),
+          );
     } catch (e) {
       if (e instanceof Stopped) throw e;
       // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
@@ -210,7 +291,15 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   // written (thinner than the refill threshold, or than the first bank itself if the rules ask for a smaller one).
   const questions = batches.flatMap((b) => b.questions);
   for (const p of points) {
-    if (haveOf(p.id, questions, () => true, () => true).practice < Math.min(rules.refillBelow, rules.firstBank)) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
+    if (
+      haveOf(
+        p.id,
+        questions,
+        () => true,
+        () => true,
+      ).practice < Math.min(rules.refillBelow, rules.firstBank)
+    )
+      throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
   }
   deps.show({ kind: "saving" });
   const written = await teaching(batches);

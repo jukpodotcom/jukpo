@@ -18,8 +18,18 @@ export function Offer({ step }: { step: StepOf<"offer"> }) {
         <p className="text-body text-soft">{OFFER.said}</p>
       </Part>
       <Foot>
-        {step.missed !== null ? <Button variant="primary" autoFocus onClick={() => void study.lessonAtMissed()}>{OFFER.read}</Button> : <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>{OFFER.read}</Button>}
-        <Button variant="secondary" onClick={() => void study.next()}>{OFFER.keep}</Button>
+        {step.missed !== null ? (
+          <Button variant="primary" autoFocus onClick={() => void study.lessonAtMissed()}>
+            {OFFER.read}
+          </Button>
+        ) : (
+          <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>
+            {OFFER.read}
+          </Button>
+        )}
+        <Button variant="secondary" onClick={() => void study.next()}>
+          {OFFER.keep}
+        </Button>
         <Leave />
       </Foot>
     </StepCard>

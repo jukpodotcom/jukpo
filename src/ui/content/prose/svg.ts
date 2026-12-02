@@ -29,7 +29,9 @@ function scopedCss(css: string): boolean {
     if (ch === "{") {
       if (depth === 0) {
         const p = prelude.trim();
-        const ok = p.startsWith("@") ? /^@(-webkit-)?keyframes\s/.test(p) : p.split(",").every((sel) => new RegExp(`^#${DIAGRAM_ID}\\d+(?![\\w-])`).test(sel.trim()));
+        const ok = p.startsWith("@")
+          ? /^@(-webkit-)?keyframes\s/.test(p)
+          : p.split(",").every((sel) => new RegExp(`^#${DIAGRAM_ID}\\d+(?![\\w-])`).test(sel.trim()));
         if (!ok) return false;
       }
       depth++;
@@ -51,7 +53,8 @@ function instance(): Purify {
     if (data.tagName === "style" && !scopedCss(node.textContent ?? "")) node.parentNode?.removeChild(node);
   });
   purify.addHook("uponSanitizeAttribute", (_node, data) => {
-    if ((data.attrName === "href" || data.attrName === "xlink:href") && !data.attrValue.startsWith("#")) data.keepAttr = false;
+    if ((data.attrName === "href" || data.attrName === "xlink:href") && !data.attrValue.startsWith("#"))
+      data.keepAttr = false;
     if (FETCHES.test(data.attrValue)) data.keepAttr = false;
   });
   return purify;
@@ -62,7 +65,20 @@ export function sanitizeSvg(svg: string): string {
   const clean = instance().sanitize(svg, {
     USE_PROFILES: { svg: true, svgFilters: true },
     ADD_TAGS: ["style"],
-    FORBID_TAGS: ["script", "foreignObject", "image", "a", "animate", "animateMotion", "animateTransform", "set", "iframe", "use", "audio", "video"],
+    FORBID_TAGS: [
+      "script",
+      "foreignObject",
+      "image",
+      "a",
+      "animate",
+      "animateMotion",
+      "animateTransform",
+      "set",
+      "iframe",
+      "use",
+      "audio",
+      "video",
+    ],
     FORBID_ATTR: ["onload", "onclick", "onerror"],
     KEEP_CONTENT: false,
   });

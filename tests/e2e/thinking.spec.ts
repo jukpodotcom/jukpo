@@ -20,7 +20,12 @@ test("the lesson wait has a quiet button; pressing it shows the thinking, and th
   // Every lesson reply thinks a moment, then is held before its first piece until the test has seen the wait: no timing is relied on.
   const model = await fakeSpacesModel(scratch, 0, 300, THOUGHT);
   const config = await model.claude.config();
-  await model.claude.configure({ ...config, replies: (config.replies ?? []).map((r) => (r.when.startsWith("Kind: ") ? { ...r, holdUntil: "lesson", holdAt: 0 } : r)) });
+  await model.claude.configure({
+    ...config,
+    replies: (config.replies ?? []).map((r) =>
+      r.when.startsWith("Kind: ") ? { ...r, holdUntil: "lesson", holdAt: 0 } : r,
+    ),
+  });
   const launched = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {
     const win = await launched.app.firstWindow();
@@ -36,7 +41,12 @@ test("the lesson wait has a quiet button; pressing it shows the thinking, and th
     await expect(panel).toContainText(THOUGHT);
     await expect(toggle).toHaveText("Hide thinking");
     // Kept per device, in the device folder.
-    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).thinkingOpen).toBe(true);
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).thinkingOpen,
+      )
+      .toBe(true);
 
     // The lesson is written and read on; the questions are written behind it by the same model, which thinks again, and none of that is shown.
     await model.claude.release("lesson");
@@ -50,7 +60,9 @@ test("the lesson wait has a quiet button; pressing it shows the thinking, and th
     await expect(on).toBeChecked();
     await on.click();
     await expect(on).not.toBeChecked();
-    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "settings.json"), "utf8")).models.showThinking).toBe(false);
+    await expect
+      .poll(async () => JSON.parse(await readFile(join(launched.home, "settings.json"), "utf8")).models.showThinking)
+      .toBe(false);
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });

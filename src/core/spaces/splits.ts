@@ -33,7 +33,17 @@
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Drafting } from "../drafting";
 import { RecordError } from "../record/context";
-import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDismissed, splitLevels, type Dismissed, type Offer, type Proposable } from "../learning/size";
+import {
+  dismiss,
+  mergeLevels,
+  offers as offersOf,
+  parseDismissed,
+  serializeDismissed,
+  splitLevels,
+  type Dismissed,
+  type Offer,
+  type Proposable,
+} from "../learning/size";
 import type { Level } from "../learning/levels";
 import type { DeviceFiles } from "../port";
 import type { LearningRecord } from "../record/record";
@@ -65,7 +75,12 @@ interface Proposal {
   readonly subject: string;
   readonly parts: readonly ProposalPart[];
   /** A merge: the idea it joins, and whether its level goes down (said before the learner accepts). */
-  readonly merge: { readonly into: string; readonly before: Level; readonly after: Level; readonly lowers: boolean } | null;
+  readonly merge: {
+    readonly into: string;
+    readonly before: Level;
+    readonly after: Level;
+    readonly lowers: boolean;
+  } | null;
   readonly error: WorkError | null;
 }
 
@@ -148,7 +163,15 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
   };
   const rules = (): Rules | null => deps.record()?.rules ?? null;
 
-  const base = (space: SpaceId, offer: Proposable, subject: string): Proposal => ({ space, offer, phase: "drafting", subject, parts: [], merge: null, error: null });
+  const base = (space: SpaceId, offer: Proposable, subject: string): Proposal => ({
+    space,
+    offer,
+    phase: "drafting",
+    subject,
+    parts: [],
+    merge: null,
+    error: null,
+  });
   const fail = (p: Proposal, e: unknown) => set({ proposal: { ...p, phase: "failed", error: workError(e, REFUSED) } });
 
   async function propose(space: SpaceId, offer: Proposable): Promise<void> {
@@ -172,7 +195,13 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         if (!idea) throw new RecordError("not-found", "gone");
         opening = base(space, offer, idea.title);
         set({ proposal: opening });
-        const draft = deps.drafting.splitIdea({ title: idea.title, kind: idea.kind, afterThis: idea.afterThis, points: idea.keyPoints.map((k) => k.text), why: offer.why });
+        const draft = deps.drafting.splitIdea({
+          title: idea.title,
+          kind: idea.kind,
+          afterThis: idea.afterThis,
+          points: idea.keyPoints.map((k) => k.text),
+          why: offer.why,
+        });
         stop = draft.stop;
         const plan = await draft.result;
         if (!live()) return;
@@ -181,16 +210,31 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         // The idea's own words are the learner's if they wrote it: the first part keeps them.
         const mine1 = idea.by === "learner";
         const titles = plan.parts.map((p, i) => (i === 0 && mine1 ? idea.title : p.title));
-        const parts: ProposalPart[] = plan.parts.map((p, i) => ({ title: titles[i]!, items: pickAt(idea.keyPoints, p.points).map((k) => k.text), level: levels[i]! }));
+        const parts: ProposalPart[] = plan.parts.map((p, i) => ({
+          title: titles[i]!,
+          items: pickAt(idea.keyPoints, p.points).map((k) => k.text),
+          level: levels[i]!,
+        }));
         writer = async () => {
-          const ids = await handle.splitIdea(idea.id, plan.parts.map((p, i) => ({
-            title: titles[i]!, kind: p.kind as IdeaKind, afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis, keyPoints: groups[i]!,
-          })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) }, ...(mine1 ? { keeps: { [idea.id]: { title: idea.title, afterThis: idea.afterThis } } } : {}) });
+          const ids = await handle.splitIdea(
+            idea.id,
+            plan.parts.map((p, i) => ({
+              title: titles[i]!,
+              kind: p.kind as IdeaKind,
+              afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis,
+              keyPoints: groups[i]!,
+            })),
+            {
+              expect: { [idea.id]: idea.keyPoints.map((k) => k.id) },
+              ...(mine1 ? { keeps: { [idea.id]: { title: idea.title, afterThis: idea.afterThis } } } : {}),
+            },
+          );
           // Each part builds on the one before it (the order the points are best learned in). If a link cannot be written the
           // split stands (undoing it is not possible), and the learner is told rather than shown a finished split.
           return async () => {
             let linksLost = false;
-            for (let i = 1; i < ids.length; i++) await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => void (linksLost = true));
+            for (let i = 1; i < ids.length; i++)
+              await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => void (linksLost = true));
             deps.regenerate?.(space, ids);
             return linksLost ? LINKS_LOST : null;
           };
@@ -206,13 +250,22 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const level = mergeLevels(small, into, r, now);
         opening = base(space, offer, small.title);
         writer = async () => {
-          await handle.mergeIdeas([small.id], into.id, { expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) } });
+          await handle.mergeIdeas([small.id], into.id, {
+            expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) },
+          });
           return async () => (deps.regenerate?.(space, [into.id]), null);
         };
         set({
           proposal: {
-            ...opening, phase: "ready",
-            parts: [{ title: into.title, items: [...into.keyPoints, ...small.keyPoints].map((k) => k.text), level: level.after }],
+            ...opening,
+            phase: "ready",
+            parts: [
+              {
+                title: into.title,
+                items: [...into.keyPoints, ...small.keyPoints].map((k) => k.text),
+                level: level.after,
+              },
+            ],
             merge: { into: into.title, ...level },
           },
         });
@@ -224,19 +277,42 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         if (!area) throw new RecordError("not-found", "gone");
         opening = base(space, offer, area.title);
         set({ proposal: opening });
-        const draft = deps.drafting.splitArea({ space: current.title, title: area.title, ideas: area.ideas.map((i) => i.title) });
+        const draft = deps.drafting.splitArea({
+          space: current.title,
+          title: area.title,
+          ideas: area.ideas.map((i) => i.title),
+        });
         stop = draft.stop;
         const plan = await draft.result;
         if (!live()) return;
         const mine1 = area.by === "learner";
         const titles = plan.parts.map((p, i) => (i === 0 && mine1 ? area.title : p.title));
         writer = async () => {
-          await handle.splitArea(area.id as AreaId, plan.parts.map((p, i) => ({
-            title: titles[i]!, afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis, ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
-          })), { expect: { [area.id]: area.ideas.map((x) => x.id) }, ...(mine1 ? { keeps: { [area.id]: { title: area.title, afterThis: area.afterThis } } } : {}) });
+          await handle.splitArea(
+            area.id as AreaId,
+            plan.parts.map((p, i) => ({
+              title: titles[i]!,
+              afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis,
+              ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
+            })),
+            {
+              expect: { [area.id]: area.ideas.map((x) => x.id) },
+              ...(mine1 ? { keeps: { [area.id]: { title: area.title, afterThis: area.afterThis } } } : {}),
+            },
+          );
           return NOTHING_MORE;
         };
-        set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p, i) => ({ title: titles[i]!, items: pickAt(area.ideas, p.ideas).map((x) => x.title), level: null })) } });
+        set({
+          proposal: {
+            ...opening,
+            phase: "ready",
+            parts: plan.parts.map((p, i) => ({
+              title: titles[i]!,
+              items: pickAt(area.ideas, p.ideas).map((x) => x.title),
+              level: null,
+            })),
+          },
+        });
         return;
       }
 
@@ -244,24 +320,48 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const areas = current.areas.filter((a) => a.id !== UNSORTED);
       opening = base(space, offer, current.title);
       set({ proposal: opening });
-      const draft = deps.drafting.splitSpace({ title: current.title, areas: areas.map((a) => ({ title: a.title, ideas: a.ideas.map((i) => i.title) })) });
+      const draft = deps.drafting.splitSpace({
+        title: current.title,
+        areas: areas.map((a) => ({ title: a.title, ideas: a.ideas.map((i) => i.title) })),
+      });
       stop = draft.stop;
       const plan = await draft.result;
       if (!live()) return;
       writer = async (options) => {
-        const made = await record.splitSpace(space, plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })), { expect: areas.map((a) => a.id as AreaId) });
+        const made = await record.splitSpace(
+          space,
+          plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })),
+          { expect: areas.map((a) => a.id as AreaId) },
+        );
         // The new Spaces take the old one's colour and icon.
         return async () => {
           let styleLost = false;
           for (const id of made) {
-            const style = { ...(current.colour ? { colour: current.colour } : {}), ...(current.icon ? { icon: current.icon } : {}) };
-            if (Object.keys(style).length > 0) await record.space(id).set(id, style).catch(() => void (styleLost = true));
+            const style = {
+              ...(current.colour ? { colour: current.colour } : {}),
+              ...(current.icon ? { icon: current.icon } : {}),
+            };
+            if (Object.keys(style).length > 0)
+              await record
+                .space(id)
+                .set(id, style)
+                .catch(() => void (styleLost = true));
           }
           if (options.folder) deps.folder?.(current.title, made);
           return styleLost ? STYLE_LOST : null;
         };
       };
-      set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p) => ({ title: p.title, items: pickAt(areas, p.areas).map((a) => a.title), level: null })) } });
+      set({
+        proposal: {
+          ...opening,
+          phase: "ready",
+          parts: plan.parts.map((p) => ({
+            title: p.title,
+            items: pickAt(areas, p.areas).map((a) => a.title),
+            level: null,
+          })),
+        },
+      });
     } catch (e) {
       if (mine !== epoch) return;
       fail(opening, e);

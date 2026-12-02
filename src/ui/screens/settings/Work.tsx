@@ -20,15 +20,38 @@ export function WorkCard() {
 
   return (
     <Card title="Model work" help="These choices apply only on this device.">
-      <SettingRow title="Model calls at once" help="2 is light and frugal; 4 is recommended and balanced; 6 prepares more ahead but uses more memory and provider quota.">
-        <select aria-label="Model calls at once" disabled={busy} value={settings.callsAtOnce} onChange={(e) => change({ ...settings, callsAtOnce: Number(e.target.value) })} className="h-8 rounded-control border border-edge bg-input px-2.5 text-body text-ink disabled:opacity-50">
-          {choices.map((n) => <option key={n} value={n}>{n}</option>)}
+      <SettingRow
+        title="Model calls at once"
+        help="2 is light and frugal; 4 is recommended and balanced; 6 prepares more ahead but uses more memory and provider quota."
+      >
+        <select
+          aria-label="Model calls at once"
+          disabled={busy}
+          value={settings.callsAtOnce}
+          onChange={(e) => change({ ...settings, callsAtOnce: Number(e.target.value) })}
+          className="h-8 rounded-control border border-edge bg-input px-2.5 text-body text-ink disabled:opacity-50"
+        >
+          {choices.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
         </select>
       </SettingRow>
       <SettingRow title={PREPARE_AHEAD.title} help={PREPARE_AHEAD.help}>
-        <fieldset disabled={busy}><Switch label={PREPARE_AHEAD.title} checked={settings.prepareAhead} onCheckedChange={(prepareAhead) => change({ ...settings, prepareAhead })} /></fieldset>
+        <fieldset disabled={busy}>
+          <Switch
+            label={PREPARE_AHEAD.title}
+            checked={settings.prepareAhead}
+            onCheckedChange={(prepareAhead) => change({ ...settings, prepareAhead })}
+          />
+        </fieldset>
       </SettingRow>
-      {work.error && <p role="alert" className="px-4 pb-3 text-small text-danger">{work.error}</p>}
+      {work.error && (
+        <p role="alert" className="px-4 pb-3 text-small text-danger">
+          {work.error}
+        </p>
+      )}
     </Card>
   );
 }

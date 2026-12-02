@@ -23,7 +23,9 @@ it("killAll leaves no process behind", async () => {
 });
 
 it("killAll insists with SIGKILL on a process that ignores SIGTERM, and waits for it to go", async () => {
-  const { launcher, spawned } = fakeLauncher(({ program, child }) => { child.stubborn = program === "stuck"; });
+  const { launcher, spawned } = fakeLauncher(({ program, child }) => {
+    child.stubborn = program === "stuck";
+  });
   await launcher.start("stuck", [], "/w");
   await launcher.start("polite", [], "/w");
   const started = Date.now();
@@ -68,7 +70,12 @@ it("a process whose start is still under way when killAll gives up waiting is en
 
 it("on Windows a kill ends the whole tree with taskkill, and the child itself is not signalled", async () => {
   const killed: number[] = [];
-  const { launcher, spawned } = fakeLauncher(({ child }) => { child.pid = 4242; }, { platform: "win32", killTree: (pid) => killed.push(pid) });
+  const { launcher, spawned } = fakeLauncher(
+    ({ child }) => {
+      child.pid = 4242;
+    },
+    { platform: "win32", killTree: (pid) => killed.push(pid) },
+  );
   const proc = await launcher.start("codex.exe", [], "C:\\w");
   proc.kill();
   expect(killed).toEqual([4242]);
@@ -78,7 +85,9 @@ it("on Windows a kill ends the whole tree with taskkill, and the child itself is
 });
 
 it("a program that cannot start rejects with its errno and not its path", async () => {
-  const error = await createLauncher().start("/no/such/jukpo-tool", [], "/").catch((e: unknown) => e);
+  const error = await createLauncher()
+    .start("/no/such/jukpo-tool", [], "/")
+    .catch((e: unknown) => e);
   expect(error).toBeInstanceOf(Fault);
   expect((error as Fault).message).toBe("FAILED: Cannot start jukpo-tool: ENOENT");
 });
@@ -92,10 +101,19 @@ it("excerpts are one line, short, and hide absolute paths but not addresses", ()
 const SHIM = `@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n`;
 
 it("an npm shim is run as node plus its script, never through cmd.exe", async () => {
-  expect(resolveShim(SHIM, "C:\\npm", () => false)).toEqual({ program: "node", script: "C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js" });
+  expect(resolveShim(SHIM, "C:\\npm", () => false)).toEqual({
+    program: "node",
+    script: "C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js",
+  });
   expect(resolveShim(SHIM, "C:\\npm", () => true)?.program).toBe("C:\\npm\\node.exe");
   expect(resolveShim("@echo off\r\necho hi", "C:\\npm")).toBeNull();
-  const { launcher, spawned } = fakeLauncher(() => undefined, { platform: "win32", readShim: () => SHIM, fileExists: () => false, env: { Path: "C:\\Windows" }, home: "C:\\Users\\a" });
+  const { launcher, spawned } = fakeLauncher(() => undefined, {
+    platform: "win32",
+    readShim: () => SHIM,
+    fileExists: () => false,
+    env: { Path: "C:\\Windows" },
+    home: "C:\\Users\\a",
+  });
   await launcher.start("C:\\npm\\codex.cmd", ["app-server", "-c", "x=1"], "C:\\w");
   expect(spawned[0]?.program).toBe("node");
   expect(spawned[0]?.args).toEqual(["C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js", "app-server", "-c", "x=1"]);
@@ -105,7 +123,13 @@ it("an npm shim is run as node plus its script, never through cmd.exe", async ()
 
 it("a child gets the CLI's folder and the usual Node folders on its PATH", async () => {
   const seen: NodeJS.ProcessEnv[] = [];
-  const real = createLauncher(((_p, _a, o) => { seen.push(o.env); return new FakeChild() as never; }), { platform: "linux", env: { PATH: "/usr/bin", KEEP: "1" }, home: "/h" });
+  const real = createLauncher(
+    (_p, _a, o) => {
+      seen.push(o.env);
+      return new FakeChild() as never;
+    },
+    { platform: "linux", env: { PATH: "/usr/bin", KEEP: "1" }, home: "/h" },
+  );
   await real.start("/h/.nvm/versions/node/v22/bin/codex", [], "/w");
   expect(seen[0]?.["PATH"]?.startsWith("/h/.nvm/versions/node/v22/bin:/usr/bin:")).toBe(true);
   expect(seen[0]?.["KEEP"]).toBe("1");

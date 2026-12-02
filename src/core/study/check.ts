@@ -52,9 +52,19 @@ export function createChecks(deps: ChecksDeps): Checks {
   /** Checks under way, by idea, each with its Space and its stop, so its Space going ends it, whoever asked. */
   const checking = new Map<IdeaId, { space: SpaceId; stopped: boolean; stop: () => void }>();
 
-  const due = (idea: IdeaView): boolean => !!idea.lesson && !idea.lesson.checked && (idea.kind === "fact" || idea.kind === "procedure") && deps.retry.ready(idea.id);
+  const due = (idea: IdeaView): boolean =>
+    !!idea.lesson &&
+    !idea.lesson.checked &&
+    (idea.kind === "fact" || idea.kind === "procedure") &&
+    deps.retry.ready(idea.id);
 
-  async function once(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, owner: CheckOwner | null, under: { stopped: boolean; stop: () => void }): Promise<boolean> {
+  async function once(
+    space: SpaceId,
+    handle: SpaceHandle,
+    ideaId: IdeaId,
+    owner: CheckOwner | null,
+    under: { stopped: boolean; stop: () => void },
+  ): Promise<boolean> {
     const idea = ideaIn(await handle.state(), ideaId);
     if (!idea?.lesson || !due(idea)) return false;
     const read = await textOf(handle, ideaId);
@@ -66,9 +76,28 @@ export function createChecks(deps: ChecksDeps): Checks {
         under.stop = stop;
         owner?.onCall(stop);
       });
-      const { value, by } = await turn(work, () => deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, about: { space: handle.id, idea: ideaId }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by, work));
+      const { value, by } = await turn(work, () =>
+        deps.teaching.check(
+          {
+            idea: { title: idea.title, kind: idea.kind },
+            about: { space: handle.id, idea: ideaId },
+            points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })),
+            lesson: [read.text.opener, ...read.text.cards].join("\n\n"),
+          },
+          idea.lesson!.by,
+          work,
+        ),
+      );
       if (ended()) return false;
-      await handle.recordCheck({ idea: ideaId, lesson: idea.lesson.id, by, ok: value.verdict.ok, independent: value.independent, ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}), ...(value.verdict.why ? { why: value.verdict.why } : {}) });
+      await handle.recordCheck({
+        idea: ideaId,
+        lesson: idea.lesson.id,
+        by,
+        ok: value.verdict.ok,
+        independent: value.independent,
+        ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}),
+        ...(value.verdict.why ? { why: value.verdict.why } : {}),
+      });
       deps.retry.clear(ideaId);
       await deps.changed();
       return !value.verdict.ok;

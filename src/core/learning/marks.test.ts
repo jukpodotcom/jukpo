@@ -52,16 +52,25 @@ describe("self-marking a whole answer", () => {
   const k1 = tid("k", 1);
   const k2 = tid("k", 2);
   const [m1, m2, m3] = [tid("m", 1), tid("m", 2), tid("m", 3)];
-  const points = [{ id: k1, mustHaves: [{ id: m1 }, { id: m2 }] }, { id: k2, mustHaves: [{ id: m3 }] }];
+  const points = [
+    { id: k1, mustHaves: [{ id: m1 }, { id: m2 }] },
+    { id: k2, mustHaves: [{ id: m3 }] },
+  ];
   it("proposes a mark per point from its own ticks, ignoring ticks of other points", () => {
-    expect(selfMarks(points, [m1, m3], {}, DEFAULT_RULES).map((s) => [s.proposed, s.mark, s.ticked])).toEqual([["partly", "partly", [m1]], ["gotIt", "gotIt", [m3]]]);
+    expect(selfMarks(points, [m1, m3], {}, DEFAULT_RULES).map((s) => [s.proposed, s.mark, s.ticked])).toEqual([
+      ["partly", "partly", [m1]],
+      ["gotIt", "gotIt", [m3]],
+    ]);
   });
   it("lets the learner change a mark, and keeps the ticks as ticked", () => {
     const [a] = selfMarks(points, [m1], { [k1]: "mostly" }, DEFAULT_RULES);
     expect(a).toEqual({ id: k1, proposed: "partly", mark: "mostly", ticked: [m1] });
   });
   it("is a learner grade with every point's mark and ticks", () => {
-    expect(selfGrade(points, [m1, m2], { [k2]: "notYet" }, DEFAULT_RULES)).toEqual({ by: { kind: "learner" }, points: { [k1]: { mark: "gotIt", ticked: [m1, m2] }, [k2]: { mark: "notYet", ticked: [] } } });
+    expect(selfGrade(points, [m1, m2], { [k2]: "notYet" }, DEFAULT_RULES)).toEqual({
+      by: { kind: "learner" },
+      points: { [k1]: { mark: "gotIt", ticked: [m1, m2] }, [k2]: { mark: "notYet", ticked: [] } },
+    });
   });
   it("is not a grade while a point with nothing to tick has no chosen mark", () => {
     const bare = [{ id: k1, mustHaves: [] }];

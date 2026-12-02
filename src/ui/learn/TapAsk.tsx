@@ -18,7 +18,14 @@
  * the right answer and the misconception are on the options.
  */
 import { useEffect, useRef, type ReactNode } from "react";
-import { answerOf, numberedDiagram, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
+import {
+  answerOf,
+  numberedDiagram,
+  type DraftAnswer,
+  type TapLayout,
+  type TapQuestion,
+  type TapResult,
+} from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
@@ -52,7 +59,15 @@ export interface StepHead {
 }
 
 /** The quiet actions of an answered question, in one row: the two ways to say the question was wrong, and any the host adds. */
-export function QuietActions({ onNotTaught, onReport, more }: { onNotTaught?(note: string): void; onReport?(note: string): void; more?: ReactNode }) {
+export function QuietActions({
+  onNotTaught,
+  onReport,
+  more,
+}: {
+  onNotTaught?(note: string): void;
+  onReport?(note: string): void;
+  more?: ReactNode;
+}) {
   if (!onNotTaught && !onReport && !more) return null;
   return (
     <Objections
@@ -65,7 +80,25 @@ export function QuietActions({ onNotTaught, onReport, more }: { onNotTaught?(not
   );
 }
 
-export function TapAsk({ question, layout, value, onChange, reason = "", onReason, result, guessing, onGuessing, onSubmit, head, after, next, leave, quiet, onNotTaught, onReport }: {
+export function TapAsk({
+  question,
+  layout,
+  value,
+  onChange,
+  reason = "",
+  onReason,
+  result,
+  guessing,
+  onGuessing,
+  onSubmit,
+  head,
+  after,
+  next,
+  leave,
+  quiet,
+  onNotTaught,
+  onReport,
+}: {
   question: TapQuestion;
   layout: TapLayout;
   value: DraftAnswer;
@@ -103,9 +136,22 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
   return (
     <>
       <Part>
-        <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
+        <ActivityHeader
+          kind={head.kind}
+          detail={head.detail}
+          note={head.note}
+          status={
+            result && (
+              <Verdict tone={result.right ? "right" : "wrong"}>
+                {result.right ? ANSWERED.right : ANSWERED.wrong}
+              </Verdict>
+            )
+          }
+        />
         {head.context}
-        <div className="font-medium text-ink"><Prose text={question.prompt} /></div>
+        <div className="font-medium text-ink">
+          <Prose text={question.prompt} />
+        </div>
         {question.diagram && (
           <div data-testid="label-diagram">
             <Prose text={fenced(numberedDiagram(question.diagram), "mermaid")} />
@@ -114,9 +160,27 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
           </div>
         )}
         {picks && !result && <TapGuessing checked={guessing} onChange={onGuessing} />}
-        <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} {...(picks ? { onPick: (v: DraftAnswer) => { onChange(v); onSubmit(v); } } : {})} />
+        <Shape
+          question={question}
+          layout={layout}
+          value={result ? result.given : value}
+          onChange={onChange}
+          result={result}
+          {...(picks
+            ? {
+                onPick: (v: DraftAnswer) => {
+                  onChange(v);
+                  onSubmit(v);
+                },
+              }
+            : {})}
+        />
         {/* The arrow keys mark an option without answering it; there is no Submit to find, so say what sends it. */}
-        {picks && !result && answerOf(value) !== null && <p data-testid="pick-hint" className="text-small text-faint">{ANSWERED.pickHint}</p>}
+        {picks && !result && answerOf(value) !== null && (
+          <p data-testid="pick-hint" className="text-small text-faint">
+            {ANSWERED.pickHint}
+          </p>
+        )}
         {asksReason && !result && (
           <label className="flex flex-col gap-1.5">
             <span className="text-small text-faint">{ANSWERED.whyPrompt}</span>
@@ -135,9 +199,17 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
       </Part>
       {result && after && <Part>{after}</Part>}
       <Foot quiet={result ? <QuietActions onNotTaught={onNotTaught} onReport={onReport} more={quiet} /> : quiet}>
-        {!result && !picks && <Button variant="primary" disabled={!ready} onClick={() => onSubmit()}>Submit answer</Button>}
+        {!result && !picks && (
+          <Button variant="primary" disabled={!ready} onClick={() => onSubmit()}>
+            Submit answer
+          </Button>
+        )}
         {/* A pick's way on is there from the start, not live until the pick. */}
-        {(result || picks) && next && <fieldset ref={way} disabled={!result} className="contents">{next}</fieldset>}
+        {(result || picks) && next && (
+          <fieldset ref={way} disabled={!result} className="contents">
+            {next}
+          </fieldset>
+        )}
         {leave}
       </Foot>
     </>

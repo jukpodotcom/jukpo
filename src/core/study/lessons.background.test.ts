@@ -30,7 +30,7 @@ interface Options {
 
 async function world(options: Options = {}) {
   const port = fakePort({}, { now: 1_000_000_000_000 });
-  if (options.tiers !== "none" as unknown) {
+  if (options.tiers !== ("none" as unknown)) {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     if (options.tiers === "two") await port.models.setTier("deep", { provider: "codex", model: "gpt" });
   }
@@ -46,13 +46,18 @@ async function world(options: Options = {}) {
     if (given !== undefined) return [given];
     if (request.task === "idea.lesson") {
       const kind = /Kind: (\w+)/.exec(request.messages[0]!.content)?.[1] ?? "concept";
-      const opener = { fact: { kind: "hook", text: "A fact to wonder at." }, procedure: { kind: "worked", text: "Step one." }, viewpoint: { kind: "take", text: "What is your take?" } }[kind];
+      const opener = {
+        fact: { kind: "hook", text: "A fact to wonder at." },
+        procedure: { kind: "worked", text: "Step one." },
+        viewpoint: { kind: "take", text: "What is your take?" },
+      }[kind];
       return [lessonReply(opener ? { opener } : {})];
     }
     if (request.task === "idea.bank") return [firstBankReply()];
     if (request.task === "bank.refill") return [refillFor(request)];
     if (request.task === "idea.check") return ['{"ok": true}'];
-    if (request.task === "bank.whole") return [JSON.stringify({ questions: [whole({ prompt: `Whole question ${++refills}: use all three.` })] })];
+    if (request.task === "bank.whole")
+      return [JSON.stringify({ questions: [whole({ prompt: `Whole question ${++refills}: use all three.` })] })];
     return ["{}"];
   };
   port.models.complete = (request, onText, onStatus): Completion => {
@@ -60,7 +65,10 @@ async function world(options: Options = {}) {
     active++;
     most = Math.max(most, active);
     const inner = base(request, onText, onStatus);
-    const gate = options.gate || options.hold?.includes(request.task) ? new Promise<void>((r) => waiting.push(r)) : Promise.resolve();
+    const gate =
+      options.gate || options.hold?.includes(request.task)
+        ? new Promise<void>((r) => waiting.push(r))
+        : Promise.resolve();
     // A held call that is stopped ends at once, as a model's does.
     let stop = () => {};
     const stopping = new Promise<never>((_, reject) => (stop = () => reject(new Error("STOPPED: Stopped."))));
@@ -79,7 +87,15 @@ async function world(options: Options = {}) {
   const models = createModels(port.models, TASKS);
   await models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
   let changes = 0;
-  const make = (): Lessons => createLessons({ modelWork: models.work, teaching: createTeaching(models.asking), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
+  const make = (): Lessons =>
+    createLessons({
+      modelWork: models.work,
+      teaching: createTeaching(models.asking),
+      record: () => record,
+      rules: () => DEFAULT_RULES,
+      now: () => port.clock.now(),
+      changed: async () => void changes++,
+    });
   const lessons = make();
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);
@@ -116,11 +132,28 @@ async function world(options: Options = {}) {
     };
     return { id, handle, add };
   };
-  return { port, record, space, sid, models, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes };
+  return {
+    port,
+    record,
+    space,
+    sid,
+    models,
+    lessons,
+    make,
+    idea,
+    other,
+    view,
+    calls,
+    stops,
+    most: () => most,
+    tick,
+    release,
+    releaseOnce,
+    changes: () => changes,
+  };
 }
 
 const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
-
 
 it("a lesson rewritten for a split does not run with Background work off, and is written once it is on", async () => {
   const w = await world();
@@ -158,7 +191,17 @@ it("forgetting a Space ends its detached upkeep", async () => {
   // Practice on it about to run out: its upkeep asks for more, detached.
   const point = (await w.view(idea)).keyPoints[0]!;
   for (const q of point.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
-    await w.space.recordAttempt({ idea: idea as never, keyPoints: [point.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    await w.space.recordAttempt({
+      idea: idea as never,
+      keyPoints: [point.id],
+      question: q.id,
+      prompt: "p",
+      form: "typed",
+      answer: { text: "x" },
+      counts: "practice",
+      via: "free",
+      grades: [],
+    });
   }
   void w.lessons.settle(w.sid);
   await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
@@ -173,10 +216,16 @@ it("forgetting a Space ends its detached upkeep", async () => {
   }
 });
 
-
 it("a withdrawn question stays owed a replacement when the refill fails, and is asked for again after a pause", async () => {
   let failed = false;
-  const w = await world({ reply: (r) => r.task === "bank.refill" && failed ? new Error("TIMEOUT: transient") : r.task === "idea.bank" ? bankReply() : undefined });
+  const w = await world({
+    reply: (r) =>
+      r.task === "bank.refill" && failed
+        ? new Error("TIMEOUT: transient")
+        : r.task === "idea.bank"
+          ? bankReply()
+          : undefined,
+  });
   const idea = await w.idea("A");
   await w.space.set(idea, { opened: true });
   await w.lessons.ensure(w.sid, idea);
@@ -185,7 +234,15 @@ it("a withdrawn question stays owed a replacement when the refill fails, and is 
   await w.space.report({ what: "error", idea, question: gone.id, note: "two answers are right" });
   await w.space.retireQuestion(gone.id, "reported");
   failed = true;
-  expect(w.lessons.answerReport(w.sid, idea, { what: "error", on: "question", question: gone, retired: true, note: "two answers are right" })).toBe("replace");
+  expect(
+    w.lessons.answerReport(w.sid, idea, {
+      what: "error",
+      on: "question",
+      question: gone,
+      retired: true,
+      note: "two answers are right",
+    }),
+  ).toBe("replace");
   await w.lessons.idle();
   const marker = `A question on P1 was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`;
   expect(w.calls.some((r) => r.text.includes(marker))).toBe(true);
@@ -197,10 +254,14 @@ it("a withdrawn question stays owed a replacement when the refill fails, and is 
   expect(w.calls.slice(before).map((r) => r.text)).toEqual(expect.arrayContaining([expect.stringContaining(marker)]));
 });
 
-
 it("preparing ahead leaves out an idea cooling down after a failure: the one after it takes its place", async () => {
   let refuseA = true;
-  const w = await world({ reply: (r) => r.task === LESSON_TASK && refuseA && r.messages[0]!.content.includes('Idea: "A"') ? new Error("TIMEOUT: A timed out") : undefined });
+  const w = await world({
+    reply: (r) =>
+      r.task === LESSON_TASK && refuseA && r.messages[0]!.content.includes('Idea: "A"')
+        ? new Error("TIMEOUT: A timed out")
+        : undefined,
+  });
   const a = await w.idea("A");
   const b = await w.idea("B");
   const c = await w.idea("C");
@@ -215,4 +276,3 @@ it("preparing ahead leaves out an idea cooling down after a failure: the one aft
   // Only the next one: an idea further on waits until the learner is nearer.
   expect((await w.view(c)).lesson).toBeNull();
 });
-

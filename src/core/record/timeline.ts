@@ -48,13 +48,16 @@ interface Timeline {
   readonly any: boolean;
 }
 
-const shows = (show: HistoryShow, e: HistoryEntry): boolean => show === "all" || (show === "answers") === (e.kind === "answer");
+const shows = (show: HistoryShow, e: HistoryEntry): boolean =>
+  show === "all" || (show === "answers") === (e.kind === "answer");
 
 export function timelineOf(entries: readonly HistoryEntry[], ask: TimelineAsk): Timeline {
   const seen = new Set<string>();
   const once = entries.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
   // Oldest first, as groupByDay expects (it reverses): by when, then by id, so the order never depends on which Space was read first.
-  const ordered = once.filter((e) => shows(ask.show, e) && (ask.day === null || e.day === ask.day)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const ordered = once
+    .filter((e) => shows(ask.show, e) && (ask.day === null || e.day === ask.day))
+    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const days = groupByDay(ordered);
   const shown = days.slice(0, Math.max(1, ask.pages) * HISTORY_PAGE_DAYS);
   const months: { month: string; days: HistoryDay[] }[] = [];

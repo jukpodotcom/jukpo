@@ -9,7 +9,17 @@
  * the port names.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, MAXIMIZED, methodsOf, type Calls, type ReplyEvents, type Section, type Streams } from "../desktop/bridge";
+import {
+  ABOUT_SELECTION_CHOSEN,
+  CLOSE_ASK,
+  CLOSE_DONE,
+  MAXIMIZED,
+  methodsOf,
+  type Calls,
+  type ReplyEvents,
+  type Section,
+  type Streams,
+} from "../desktop/bridge";
 import type { CompleteRequest, Completion, ModelStatus, Port } from "../core/port";
 
 /**
@@ -19,12 +29,21 @@ import type { CompleteRequest, Completion, ModelStatus, Port } from "../core/por
  * the same table) does.
  */
 function expose<S extends Section>(section: S): { calls: Calls<S>; streams: Streams<S> } {
-  const carried = (streamed: boolean) => Object.fromEntries(methodsOf(section).filter((m) => m.streamed === streamed).map((m) => [m.name, (...args: unknown[]) => ipcRenderer.invoke(m.channel, ...args)]));
+  const carried = (streamed: boolean) =>
+    Object.fromEntries(
+      methodsOf(section)
+        .filter((m) => m.streamed === streamed)
+        .map((m) => [m.name, (...args: unknown[]) => ipcRenderer.invoke(m.channel, ...args)]),
+    );
   return { calls: carried(false) as Calls<S>, streams: carried(true) as Streams<S> };
 }
 
 /** Listens for one reply event main sends, with the arguments the bridge's table says it carries (anything else is dropped). */
-function listen<C extends keyof ReplyEvents>(channel: C, handler: (...args: ReplyEvents[C]) => void, accepts: (args: unknown[]) => args is ReplyEvents[C]): () => void {
+function listen<C extends keyof ReplyEvents>(
+  channel: C,
+  handler: (...args: ReplyEvents[C]) => void,
+  accepts: (args: unknown[]) => args is ReplyEvents[C],
+): () => void {
   const listener = (_event: unknown, ...args: unknown[]) => {
     if (accepts(args)) handler(...args);
   };
@@ -32,26 +51,42 @@ function listen<C extends keyof ReplyEvents>(channel: C, handler: (...args: Repl
   return () => void ipcRenderer.removeListener(channel, listener);
 }
 
-const isText = (args: unknown[]): args is ReplyEvents["models:text"] => typeof args[0] === "string" && typeof args[1] === "string";
+const isText = (args: unknown[]): args is ReplyEvents["models:text"] =>
+  typeof args[0] === "string" && typeof args[1] === "string";
 const isStatus = (args: unknown[]): args is ReplyEvents["models:status"] => {
   const s = args[1] as Partial<ModelStatus> | null | undefined;
-  return typeof args[0] === "string" && !!s && (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") && typeof s.seconds === "number";
+  return (
+    typeof args[0] === "string" &&
+    !!s &&
+    (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") &&
+    typeof s.seconds === "number"
+  );
 };
 const isMaximized = (args: unknown[]): args is ReplyEvents["window:maximized"] => typeof args[0] === "boolean";
-const isAbout = (args: unknown[]): args is ReplyEvents["menu:about-selection"] => args[0] === "ask" || args[0] === "explain";
+const isAbout = (args: unknown[]): args is ReplyEvents["menu:about-selection"] =>
+  args[0] === "ask" || args[0] === "explain";
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 const models = expose("models");
 
 /** One reply: the request id names it for the events and for `stop`; the listeners live exactly as long as the reply. */
-function complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion {
+function complete(
+  request: CompleteRequest,
+  onText: (text: string) => void,
+  onStatus?: (status: ModelStatus) => void,
+): Completion {
   const id = hex(crypto.getRandomValues(new Uint8Array(16)));
   const stopText = listen("models:text", (got, text) => got === id && onText(text), isText);
   const stopStatus = listen(
     "models:status",
     (got, status) => {
-      if (got === id) onStatus?.({ phase: status.phase, seconds: status.seconds, ...(typeof status.thoughts === "string" ? { thoughts: status.thoughts } : {}) });
+      if (got === id)
+        onStatus?.({
+          phase: status.phase,
+          seconds: status.seconds,
+          ...(typeof status.thoughts === "string" ? { thoughts: status.thoughts } : {}),
+        });
     },
     isStatus,
   );

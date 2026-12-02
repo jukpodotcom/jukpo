@@ -121,13 +121,28 @@ export interface Workspace {
   dismissMoveNotice(): void;
 }
 
-
 const APPEARANCE = DEVICE_FILES.appearance;
 
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   const win = createWindowState(
-    { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, notesPageHint: !DEFAULT_NOTES.pageHintDismissed, moveNotice: null, revision: 0, notice: null },
+    {
+      status: "loading",
+      problem: null,
+      readOnly: false,
+      pendingArchive: null,
+      sidebar: DEFAULT_SIDEBAR,
+      appearance: parseAppearance(null),
+      route: { page: "home" },
+      settingsSection: "appearance",
+      editing: null,
+      notesOpen: DEFAULT_NOTES.panelOpen,
+      notesWidth: DEFAULT_NOTES.panelWidth,
+      notesPageHint: !DEFAULT_NOTES.pageHintDismissed,
+      moveNotice: null,
+      revision: 0,
+      notice: null,
+    },
     (parts) => build(parts, listing.entries()),
   );
   const writes = createDeviceWrites(port.device, (e) => win.fail(e));
@@ -146,9 +161,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({
-    modelWork: models.work, teaching: createTeaching(models.asking), record: () => listing.record(), rules: () => rules, now: () => port.clock.now(), changed: () => listing.read(),
+    modelWork: models.work,
+    teaching: createTeaching(models.asking),
+    record: () => listing.record(),
+    rules: () => rules,
+    now: () => port.clock.now(),
+    changed: () => listing.read(),
     // A lesson cache that cannot be read starts empty: what it kept is only a guess at what to prepare.
-    memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
+    memory: {
+      read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null),
+      write: (text) => port.device.writeText(DEVICE_FILES.lessons, text),
+    },
   });
   // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
   const lessonWork = createLessonWork(lessons);
@@ -156,11 +179,22 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const forgetLeftovers = forgetOnce(
     (gone) => {
       const record = listing.record();
-      return record ? removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone), record.forgetKeptAside(gone)]) : Promise.resolve();
+      return record
+        ? removeAll([
+            notesDevice.forgetSpaces(gone),
+            forgetSpaceDrafts(port.device, gone),
+            record.forgetKeptAside(gone),
+          ])
+        : Promise.resolve();
     },
     (e) => win.fail(e),
   );
-  const grader = createGrader({ record: () => listing.record(), models: models.asking, rules: () => rules, shown: () => spaceIn(win.snapshot().route) });
+  const grader = createGrader({
+    record: () => listing.record(),
+    models: models.asking,
+    rules: () => rules,
+    shown: () => spaceIn(win.snapshot().route),
+  });
   const drafting = createDrafting(models.asking);
   const splits = createSplits({
     drafting,
@@ -173,18 +207,43 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A Space split may put its new Spaces in a folder named for the old one.
     folder: (name, spaces) => sidebar.gather(name, spaces),
   });
-  const spaceWork = createSpaceWork({ modelSettings: models.settings, modelWork: models.work, drafting, random: port.random, record: () => listing.record(), changed: () => listing.read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(win.snapshot().route) });
+  const spaceWork = createSpaceWork({
+    modelSettings: models.settings,
+    modelWork: models.work,
+    drafting,
+    random: port.random,
+    record: () => listing.record(),
+    changed: () => listing.read(),
+    areaWritten: (space, area) => lessonWork.areaWritten(space, area),
+    shown: () => spaceIn(win.snapshot().route),
+  });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     // A read that fails leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void listing.read().catch(() => undefined);
   });
-  const tutor = createTutor(models.asking, async (space, idea) => {
-    const record = listing.record();
-    return record ? readContext(record.space(space), idea) : null;
-  }, () => port.clock.now());
+  const tutor = createTutor(
+    models.asking,
+    async (space, idea) => {
+      const record = listing.record();
+      return record ? readContext(record.space(space), idea) : null;
+    },
+    () => port.clock.now(),
+  );
   const study = createStudy({
-    record: () => listing.record(), rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
+    record: () => listing.record(),
+    rules: () => rules,
+    now: () => port.clock.now(),
+    random: port.random,
+    device: port.device,
+    lessons,
+    splits: {
+      propose: (s, o) => splits.propose(s, o),
+      busy: () => {
+        const phase = splits.state().proposal?.phase;
+        return phase === "drafting" || phase === "writing";
+      },
+    },
     grading: grader,
     reads: {
       show(idea, ready) {
@@ -192,14 +251,22 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         notesDevice.update(() => seen);
         return hint;
       },
-      hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
+      hide: (idea) =>
+        notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
       recent: (space, idea) => notes.recentRead(space, idea),
     },
     noteStarted: (space) => void notebooks.refresh(space),
     changed: () => listing.read(),
   });
   const sittings = createSittings({
-    record: () => listing.record(), reading: () => listing.reading(), rules: () => listing.record()?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), utcOffset: (at) => port.clock.utcOffset(at), random: port.random, device: port.device, study,
+    record: () => listing.record(),
+    reading: () => listing.reading(),
+    rules: () => listing.record()?.rules ?? DEFAULT_RULES,
+    now: () => port.clock.now(),
+    utcOffset: (at) => port.clock.utcOffset(at),
+    random: port.random,
+    device: port.device,
+    study,
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: grader,
   });
@@ -214,7 +281,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await forgetErased(going);
     },
   });
-  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => win.set({ notice: learnerMessage(e) }), () => rules.notesMinutes * 60_000);
+  const notesDevice = createNotesDevice(
+    port.device,
+    () => port.clock.now(),
+    (e) => win.set({ notice: learnerMessage(e) }),
+    () => rules.notesMinutes * 60_000,
+  );
   const { notes, notebooks } = createNotes({
     port,
     state: win,
@@ -225,7 +297,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     allNotes: () => pageReads.allNotes(),
   });
   const spaceViews = createSpaceViews(notesDevice);
-  const tutorReads = watchTutorReads({ tutor, study, route: () => win.snapshot().route, device: notesDevice, now: () => port.clock.now() });
+  const tutorReads = watchTutorReads({
+    tutor,
+    study,
+    route: () => win.snapshot().route,
+    device: notesDevice,
+    now: () => port.clock.now(),
+  });
   const navigator = createNavigation({
     state: win,
     record: () => listing.record(),
@@ -239,7 +317,14 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       tutorReads.check();
     },
   });
-  const pageReads = createPages({ clock: port.clock, state: win, listing, archiving, offers: (state) => splits.offers(state), recent: (space, idea) => notes.recentRead(space, idea) !== null });
+  const pageReads = createPages({
+    clock: port.clock,
+    state: win,
+    listing,
+    archiving,
+    offers: (state) => splits.offers(state),
+    recent: (space, idea) => notes.recentRead(space, idea) !== null,
+  });
   let starting: Promise<void> | null = null;
 
   /** The rest of the snapshot for these parts: the Spaces sorted, the rows drawn, the Archive listed. */
@@ -286,9 +371,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // The rules come first: the device's reads are kept for the window they name.
     rules = parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
     await notesDevice.load();
-    win.set({ sidebar: stored, appearance, notesOpen: notesDevice.get().panelOpen, notesWidth: notesDevice.get().panelWidth, notesPageHint: !notesDevice.get().pageHintDismissed });
+    win.set({
+      sidebar: stored,
+      appearance,
+      notesOpen: notesDevice.get().panelOpen,
+      notesWidth: notesDevice.get().panelWidth,
+      notesPageHint: !notesDevice.get().pageHintDismissed,
+    });
     // Reading it is optional: a shell that cannot say changes nothing.
-    const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
+    const moveNotice = await port.shell.storage().then(
+      (s) => s.notice,
+      () => null,
+    );
     win.set({ moveNotice });
     await splits.load();
     try {

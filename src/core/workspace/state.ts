@@ -17,7 +17,8 @@ import type { ArchivedSpace } from "./archive";
 import type { Route, SettingsSection } from "./route";
 
 /** What is being renamed in place, if anything. */
-export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
+export type Editing =
+  { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
 
 export interface Snapshot {
   readonly status: "loading" | "ready" | "failed";
@@ -64,7 +65,10 @@ export interface WindowState {
 }
 
 /** `derive` works out the rest of a snapshot from its parts; it is first asked when the snapshot is (not while the workspace is being made). */
-export function createWindowState(initial: Parts, derive: (parts: Parts) => Pick<Snapshot, "spaces" | "rows" | "archive">): WindowState {
+export function createWindowState(
+  initial: Parts,
+  derive: (parts: Parts) => Pick<Snapshot, "spaces" | "rows" | "archive">,
+): WindowState {
   let parts = initial;
   let state: Snapshot | null = null;
   const listeners = new Set<() => void>();

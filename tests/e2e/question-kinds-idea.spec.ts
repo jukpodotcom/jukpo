@@ -22,12 +22,24 @@ const SAID = "Only the keys next to the new node move";
 async function practise(questions: (kp: KeyPointId) => TeachingQuestion[], reply: string) {
   const scratch = await scratchDir("jukpo-e2e-kinds-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { ...READ, questions }))) });
-  await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: [reply] }, ...model.replies()] });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { ...READ, questions }))),
+  });
+  await model.claude.configure({
+    ...(await model.claude.config()),
+    replies: [{ when: GRADE_MARKER, reply: [reply] }, ...model.replies()],
+  });
   const win: Page = await app.firstWindow();
   await open(win);
   await win.getByRole("button", { name: "Practice" }).first().click();
-  return { win, done: async () => { await close(); await rm(scratch, { recursive: true, force: true }); } };
+  return {
+    win,
+    done: async () => {
+      await close();
+      await rm(scratch, { recursive: true, force: true });
+    },
+  };
 }
 
 const KINDS = {
@@ -38,25 +50,85 @@ const KINDS = {
   cue: /^Cue recall/,
   flaw: /^Find the flaw/,
 } as const;
-const HOW = { predict: "Say what happens, and why.", teach: "as you would to someone", cue: "Say everything you remember" } as const;
+const HOW = {
+  predict: "Say what happens, and why.",
+  teach: "as you would to someone",
+  cue: "Say everything you remember",
+} as const;
 
 test("each kind of question is headed by its kind and answered its way; a reason and code are read by the model after", async () => {
   const REASON = `${SAID}, because they own it.`;
   const CODE = `# ${SAID}\ndef owner(ring, key):\n    return min(n for n in ring if n >= key)`;
   // "mostly" counts as right, so every kind is reached in one round: two answers short of that would bring the lesson offer first.
-  const reply = JSON.stringify({ answers: [{ answer: "A1", summary: "You said which keys move.", points: { P1: { mark: "mostly", quote: SAID, missing: "It does not say who owns a key.", tip: "Say whose keys they were." } } }] });
-  const { win, done } = await practise((kp) => [
-    { ...base(kp), form: "tap", shape: "choose", prompt: "A node joins a ring. Which keys move?", reason: "Only the keys next to the new node move.", options: [{ text: "Only nearby keys" }, { text: "Every key", feedback: "That is mod N." }], key: [0] },
-    { ...base(kp), form: "typed", language: "python", prompt: "Write owner(ring, key).", reference: "def owner(ring, key):\n    return min(n for n in ring if n >= key)" },
-    ...(["predict", "teach", "cue"] as const).map((frame) => ({ ...base(kp), form: "typed" as const, frame, prompt: `Ring (${frame}).`, reference: "Only nearby keys move." })),
-    { ...base(kp), type: "spotError", form: "tap", shape: "spot", prompt: "Which sentence of this explanation is wrong?", options: [{ text: "A key goes to the next node clockwise." }, { text: "Adding a node moves every key.", feedback: "Only the keys it takes over move." }, { text: "The rest stay put." }], key: [1] },
-  ], reply);
+  const reply = JSON.stringify({
+    answers: [
+      {
+        answer: "A1",
+        summary: "You said which keys move.",
+        points: {
+          P1: {
+            mark: "mostly",
+            quote: SAID,
+            missing: "It does not say who owns a key.",
+            tip: "Say whose keys they were.",
+          },
+        },
+      },
+    ],
+  });
+  const { win, done } = await practise(
+    (kp) => [
+      {
+        ...base(kp),
+        form: "tap",
+        shape: "choose",
+        prompt: "A node joins a ring. Which keys move?",
+        reason: "Only the keys next to the new node move.",
+        options: [{ text: "Only nearby keys" }, { text: "Every key", feedback: "That is mod N." }],
+        key: [0],
+      },
+      {
+        ...base(kp),
+        form: "typed",
+        language: "python",
+        prompt: "Write owner(ring, key).",
+        reference: "def owner(ring, key):\n    return min(n for n in ring if n >= key)",
+      },
+      ...(["predict", "teach", "cue"] as const).map((frame) => ({
+        ...base(kp),
+        form: "typed" as const,
+        frame,
+        prompt: `Ring (${frame}).`,
+        reference: "Only nearby keys move.",
+      })),
+      {
+        ...base(kp),
+        type: "spotError",
+        form: "tap",
+        shape: "spot",
+        prompt: "Which sentence of this explanation is wrong?",
+        options: [
+          { text: "A key goes to the next node clockwise." },
+          { text: "Adding a node moves every key.", feedback: "Only the keys it takes over move." },
+          { text: "The rest stay put." },
+        ],
+        key: [1],
+      },
+    ],
+    reply,
+  );
   try {
     const seen = new Set<keyof typeof KINDS>();
     for (let n = 0; n < Object.keys(KINDS).length; n++) {
       if (n > 0) await win.getByRole("button", { name: /Next question/ }).click();
       // The question asked now (the one answered stays until it is replaced), whichever kind the round brings next.
-      const heading = win.locator('[data-testid="ask"]:not([data-answered])').getByRole("heading", { name: new RegExp(Object.values(KINDS).map((k) => k.source).join("|")) });
+      const heading = win.locator('[data-testid="ask"]:not([data-answered])').getByRole("heading", {
+        name: new RegExp(
+          Object.values(KINDS)
+            .map((k) => k.source)
+            .join("|"),
+        ),
+      });
       await expect(heading).toBeVisible();
       const text = (await heading.textContent())!;
       const kind = (Object.keys(KINDS) as (keyof typeof KINDS)[]).find((k) => KINDS[k].test(text))!;
@@ -101,7 +173,9 @@ test("each kind of question is headed by its kind and answered its way; a reason
         await expect(win.getByTestId("activity-why")).toHaveCount(0);
         await ask.getByRole("textbox", { name: "Your answer" }).fill(`${SAID}.`);
         await ask.getByRole("button", { name: "Submit answer" }).click();
-        await expect(win.getByTestId("typed-feedback").getByTestId("feedback-summary")).toHaveText("You said which keys move.");
+        await expect(win.getByTestId("typed-feedback").getByTestId("feedback-summary")).toHaveText(
+          "You said which keys move.",
+        );
       }
     }
   } finally {

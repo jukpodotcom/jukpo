@@ -96,7 +96,14 @@ export function normalise(text: string): string {
   return t.replace(/^(?:a|an|the) /, "").trim();
 }
 
-const VULGAR: Record<string, string> = { "\u00bc": " 1/4", "\u00bd": " 1/2", "\u00be": " 3/4", "\u2153": " 1/3", "\u2154": " 2/3", "\u215b": " 1/8" };
+const VULGAR: Record<string, string> = {
+  "\u00bc": " 1/4",
+  "\u00bd": " 1/2",
+  "\u00be": " 3/4",
+  "\u2153": " 1/3",
+  "\u2154": " 2/3",
+  "\u215b": " 1/8",
+};
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, million: 1e6, billion: 1e9 };
 
 /**
@@ -107,7 +114,12 @@ const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, million: 1e6, bil
  * is not one number and is not read. A European "1.000" is read as 1 (a point is the decimal point).
  */
 export function parseNumber(text: string, unit?: string): number | null {
-  let t = text.trim().toLowerCase().replace(/[\u2212\u2012-\u2014]/g, "-").replace(/[\u00bc\u00bd\u00be\u2153\u2154\u215b]/g, (c) => VULGAR[c]!).trim();
+  let t = text
+    .trim()
+    .toLowerCase()
+    .replace(/[\u2212\u2012-\u2014]/g, "-")
+    .replace(/[\u00bc\u00bd\u00be\u2153\u2154\u215b]/g, (c) => VULGAR[c]!)
+    .trim();
   t = t.replace(/^(?:~|\u2248|about|around|approx\.?|roughly|circa)\s*/, "").replace(/^[$\u20ac\u00a3\u00a5]\s*/, "");
   let value: number;
   let rest: string;
@@ -123,10 +135,14 @@ export function parseNumber(text: string, unit?: string): number | null {
     rest = t.slice(fraction[0].length);
   } else {
     // 1,000 / 1 000 / 1_000 group thousands; "1,5" and "0,25" are decimal commas.
-    const m = /^([+-]?)(\d{1,3}(?:[,_ ]\d{3})+|\d+)(?:([.,])(\d+))?(?:e([+-]?\d+))?/.exec(t) ?? /^([+-]?)()(?:([.,])(\d+))(?:e([+-]?\d+))?/.exec(t);
+    const m =
+      /^([+-]?)(\d{1,3}(?:[,_ ]\d{3})+|\d+)(?:([.,])(\d+))?(?:e([+-]?\d+))?/.exec(t) ??
+      /^([+-]?)()(?:([.,])(\d+))(?:e([+-]?\d+))?/.exec(t);
     if (!m) return null;
     const whole = (m[2] ?? "").replace(/[,_ ]/g, "");
-    const n = Number(`${m[1] === "-" ? "-" : ""}${whole === "" ? "0" : whole}${m[4] ? `.${m[4]}` : ""}${m[5] ? `e${m[5]}` : ""}`);
+    const n = Number(
+      `${m[1] === "-" ? "-" : ""}${whole === "" ? "0" : whole}${m[4] ? `.${m[4]}` : ""}${m[5] ? `e${m[5]}` : ""}`,
+    );
     if (!Number.isFinite(n)) return null;
     value = n;
     rest = t.slice(m[0].length);
@@ -162,27 +178,46 @@ const show = (n: number): string => String(Number(n.toPrecision(12)));
 /** A number gap's right answer in words: the value, or, with a tolerance, the range it takes. */
 function numberWords(g: Extract<FillGap, { kind: "number" }>): string {
   const unit = g.unit ? ` ${g.unit}` : "";
-  return g.tolerance > 0 ? `between ${show(g.value - g.tolerance)} and ${show(g.value + g.tolerance)}${unit}` : `${show(g.value)}${unit}`;
+  return g.tolerance > 0
+    ? `between ${show(g.value - g.tolerance)} and ${show(g.value + g.tolerance)}${unit}`
+    : `${show(g.value)}${unit}`;
 }
 
 function checkGap(gap: FillGap, entry: string): GapResult {
   if (gap.kind === "text") {
     const said = normalise(entry);
-    return { right: said !== "" && gap.accepted.some((a) => normalise(a) === said), given: entry, expected: gap.accepted[0] ?? "", unreadable: false };
+    return {
+      right: said !== "" && gap.accepted.some((a) => normalise(a) === said),
+      given: entry,
+      expected: gap.accepted[0] ?? "",
+      unreadable: false,
+    };
   }
   const n = parseNumber(entry, gap.unit);
   const unreadable = entry.trim() !== "" && n === null;
-  return { right: n !== null && Math.abs(n - gap.value) <= gap.tolerance + EPS * Math.max(1, Math.abs(gap.value)), given: entry, expected: numberWords(gap), unreadable };
+  return {
+    right: n !== null && Math.abs(n - gap.value) <= gap.tolerance + EPS * Math.max(1, Math.abs(gap.value)),
+    given: entry,
+    expected: numberWords(gap),
+    unreadable,
+  };
 }
 
 export function checkFill(question: Pick<FillQuestion, "gaps">, given: readonly string[]): FillResult {
   const gaps = question.gaps.map((g, i) => checkGap(g, given[i] ?? ""));
-  return { right: gaps.length > 0 && gaps.every((g) => g.right), gaps, answer: gaps.map((g) => g.expected), unreadable: gaps.some((g) => g.unreadable) };
+  return {
+    right: gaps.length > 0 && gaps.every((g) => g.right),
+    gaps,
+    answer: gaps.map((g) => g.expected),
+    unreadable: gaps.some((g) => g.unreadable),
+  };
 }
 
 /** The gaps (from 0) whose entry is not an answer yet because it cannot be read as a number: the screen says so and does not send it. */
 export const unreadableGaps = (question: Pick<FillQuestion, "gaps">, given: readonly string[]): number[] =>
-  question.gaps.flatMap((g, i) => (g.kind === "number" && (given[i] ?? "").trim() !== "" && parseNumber(given[i] ?? "", g.unit) === null ? [i] : []));
+  question.gaps.flatMap((g, i) =>
+    g.kind === "number" && (given[i] ?? "").trim() !== "" && parseNumber(given[i] ?? "", g.unit) === null ? [i] : [],
+  );
 
 /** What the attempt records for this answer: the entries, one per gap. */
 export const fillAnswer = (given: readonly string[]): { gaps: string[] } => ({ gaps: [...given] });
@@ -203,7 +238,8 @@ export function promptParts(prompt: string, gaps: number): readonly (string | { 
 }
 
 /** The gaps that have a marker in the prompt, in the order they appear. */
-const marked = (prompt: string, gaps: number): number[] => promptParts(prompt, gaps).flatMap((p) => (typeof p === "string" ? [] : [p.gap]));
+const marked = (prompt: string, gaps: number): number[] =>
+  promptParts(prompt, gaps).flatMap((p) => (typeof p === "string" ? [] : [p.gap]));
 
 /**
  * Why a fill question cannot be asked, as a sentence, or null when it can:
@@ -217,10 +253,12 @@ export function validateFillQuestion(question: Pick<FillQuestion, "prompt" | "ga
   for (const g of gaps) {
     if (g.kind === "text") {
       const said = g.accepted.map(normalise);
-      if (g.accepted.length < 1 || g.accepted.length > MAX_ACCEPTED || said.some((s) => s === "")) return "A text gap has accepted answers, none blank.";
+      if (g.accepted.length < 1 || g.accepted.length > MAX_ACCEPTED || said.some((s) => s === ""))
+        return "A text gap has accepted answers, none blank.";
       if (new Set(said).size !== said.length) return "Two accepted answers are the same.";
     } else {
-      if (!Number.isFinite(g.value) || !Number.isFinite(g.tolerance) || g.tolerance < 0) return "A number gap has a value and a tolerance of 0 or more.";
+      if (!Number.isFinite(g.value) || !Number.isFinite(g.tolerance) || g.tolerance < 0)
+        return "A number gap has a value and a tolerance of 0 or more.";
       if ((g.unit ?? "").length > MAX_UNIT) return "A unit is short.";
     }
   }

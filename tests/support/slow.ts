@@ -13,7 +13,13 @@ import { open } from "./ring";
 export async function slowModel(scratch: string, options: { pieceMs?: number; bankMs?: number; redo?: boolean } = {}) {
   const fake = await fakeSpacesModel(scratch);
   const config = await fake.claude.config();
-  const first = options.redo ? lessonReply({ cards: JSON.parse(lessonReply()).cards.map((c: { text: string }, i: number) => (i === 0 ? { ...c, text: `Card 1 begins. ${sentenceOf(1)} It ends.` } : { ...c, text: cardText(i + 1) })) }) : lessonReply();
+  const first = options.redo
+    ? lessonReply({
+        cards: JSON.parse(lessonReply()).cards.map((c: { text: string }, i: number) =>
+          i === 0 ? { ...c, text: `Card 1 begins. ${sentenceOf(1)} It ends.` } : { ...c, text: cardText(i + 1) },
+        ),
+      })
+    : lessonReply();
   const slow = [
     // The second try is asked with what to fix: it answers at once, set out properly.
     ...(options.redo ? [{ when: "not set out for reading", reply: [lessonReply()] }] : []),

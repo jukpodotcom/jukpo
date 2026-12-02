@@ -33,7 +33,8 @@ const SHOWN = 6;
 export const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
 
 /** "Sunday 22 November". */
-export const dateLine = (d: Date) => `${d.toLocaleDateString("en-GB", { weekday: "long" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "long" })}`;
+export const dateLine = (d: Date) =>
+  `${d.toLocaleDateString("en-GB", { weekday: "long" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "long" })}`;
 
 export function Home() {
   const snap = useSnapshot();
@@ -50,7 +51,11 @@ export function Home() {
   return (
     <Page title="Home" gap="gap-10">
       {snap.moveNotice && (
-        <div role="status" data-testid="move-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
+        <div
+          role="status"
+          data-testid="move-notice"
+          className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card"
+        >
           <p className="flex-1 text-soft">{snap.moveNotice}</p>
           <button
             type="button"
@@ -72,9 +77,18 @@ export function Home() {
         <p className="text-display font-semibold">{greeting(now.getHours())}</p>
         <p className="text-body text-faint">{dateLine(now)}</p>
       </div>
-      {failed && <p className="text-body text-soft">The record could not be opened. Choose another folder in Settings, or fix this one and start again.</p>}
+      {failed && (
+        <p className="text-body text-soft">
+          The record could not be opened. Choose another folder in Settings, or fix this one and start again.
+        </p>
+      )}
       {empty && (
-        <EmptyState heading="Make your first space" hint="A space is one thing you want to learn. Say what it is and Jukpo drafts its areas, which you can change." height={280} testId="home-empty">
+        <EmptyState
+          heading="Make your first space"
+          hint="A space is one thing you want to learn. Say what it is and Jukpo drafts its areas, which you can change."
+          height={280}
+          testId="home-empty"
+        >
           <Button variant="primary" onClick={() => ws.work.openNewSpace()}>
             {WORDS.newSpace}
           </Button>
@@ -99,7 +113,11 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
   return (
     <>
       <Banner height={240} expandLabel="Expand the graph" onExpand={onExpand}>
-        <GraphCanvas graph={graph} aspect={2.6} mode={{ kind: "groups", choose: (space) => ws.navigation.go({ page: "space", space: space as SpaceId }) }} />
+        <GraphCanvas
+          graph={graph}
+          aspect={2.6}
+          mode={{ kind: "groups", choose: (space) => ws.navigation.go({ page: "space", space: space as SpaceId }) }}
+        />
       </Banner>
 
       {(() => {
@@ -116,8 +134,16 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             <Eyebrow>Continue</Eyebrow>
             <Panel>
               {going.map((g) => (
-                <button key={g.idea.id} type="button" onClick={() => ws.navigation.go({ page: "idea", space: g.space, idea: g.idea.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
-                  <span className="min-w-0 flex-1 truncate text-body">{g.idea.title}<span className="ml-2 text-small text-faint">{g.spaceTitle}</span></span>
+                <button
+                  key={g.idea.id}
+                  type="button"
+                  onClick={() => ws.navigation.go({ page: "idea", space: g.space, idea: g.idea.id })}
+                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover"
+                >
+                  <span className="min-w-0 flex-1 truncate text-body">
+                    {g.idea.title}
+                    <span className="ml-2 text-small text-faint">{g.spaceTitle}</span>
+                  </span>
                   <span className="shrink-0 text-tiny text-faint">{cardsLeft(g.lesson)}</span>
                 </button>
               ))}
@@ -142,7 +168,13 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             const next = nextOf(state, learning);
             const folder = folders.folders.find((f) => f.id === folders.of[entry.id])?.title ?? null;
             return (
-              <button key={entry.id} type="button" data-recent={entry.title} onClick={() => ws.navigation.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover">
+              <button
+                key={entry.id}
+                type="button"
+                data-recent={entry.title}
+                onClick={() => ws.navigation.go({ page: "space", space: entry.id })}
+                className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover"
+              >
                 <SpaceTile space={entry} size="md" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-title font-semibold">{entry.title}</span>
@@ -161,7 +193,11 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             );
           })}
           {home.spaces.length > SHOWN && (
-            <button type="button" onClick={() => setAll(!all)} className="flex h-9.5 w-full items-center justify-center text-small text-faint hover:bg-hover hover:text-ink">
+            <button
+              type="button"
+              onClick={() => setAll(!all)}
+              className="flex h-9.5 w-full items-center justify-center text-small text-faint hover:bg-hover hover:text-ink"
+            >
               {all ? "Show fewer" : `Show all ${home.spaces.length} spaces`}
             </button>
           )}
@@ -178,7 +214,12 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
         >
           Activity · all spaces
         </Eyebrow>
-        <ActivityGrid days={home.activity} today={home.today} label={`${activityWords({ answers, changes })} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}: pick a day to see it in History`} onPick={(day) => ws.navigation.go(historyRoute(null, day))} />
+        <ActivityGrid
+          days={home.activity}
+          today={home.today}
+          label={`${activityWords({ answers, changes })} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}: pick a day to see it in History`}
+          onPick={(day) => ws.navigation.go(historyRoute(null, day))}
+        />
       </section>
     </>
   );

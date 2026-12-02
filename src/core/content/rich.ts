@@ -17,7 +17,19 @@
  */
 
 /** The diagram kinds that are drawn, each by the word a diagram starts with. Each is checked to render in the app's tests. */
-export const DIAGRAM_KINDS = ["flowchart", "graph", "sequenceDiagram", "stateDiagram-v2", "stateDiagram", "classDiagram", "xychart-beta", "pie", "timeline", "mindmap", "quadrantChart"] as const;
+export const DIAGRAM_KINDS = [
+  "flowchart",
+  "graph",
+  "sequenceDiagram",
+  "stateDiagram-v2",
+  "stateDiagram",
+  "classDiagram",
+  "xychart-beta",
+  "pie",
+  "timeline",
+  "mindmap",
+  "quadrantChart",
+] as const;
 /** A diagram larger than this is not drawn (a card is short; a diagram is a sketch). */
 export const MAX_DIAGRAM_CHARS = 1500;
 const MAX_DIAGRAM_LINES = 40;
@@ -81,7 +93,9 @@ function outsideCode(text: string, fn: (plain: string) => string): string {
       if (p.code) return p.lines.join("\n");
       const kept: string[] = [];
       const hold = (s: string) => `\uE000${kept.push(s) - 1}\uE000`;
-      const masked = p.lines.join("\n").replace(/(`+)[^`]*?\1|\$\$[\s\S]*?\$\$|\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d)/g, hold);
+      const masked = p.lines
+        .join("\n")
+        .replace(/(`+)[^`]*?\1|\$\$[\s\S]*?\$\$|\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d)/g, hold);
       return fn(masked).replace(/\uE000(\d+)\uE000/g, (_, i: string) => kept[Number(i)] ?? "");
     })
     .join("\n");
@@ -89,7 +103,10 @@ function outsideCode(text: string, fn: (plain: string) => string): string {
 
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 /** Tags of real HTML elements only: `a<b and c>d` and `Vector<int>` are the learner's text, not markup (the renderer shows any tag as text anyway). */
-const TAG = new RegExp(`</?(?:${"script style iframe object embed link meta base form input button textarea select svg math img video audio source canvas a div span p b i u em strong code pre br hr h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr td th font center details summary".split(" ").join("|")})(?:\\s[^<>=]*=[^<>]*)?/?>`, "gi");
+const TAG = new RegExp(
+  `</?(?:${"script style iframe object embed link meta base form input button textarea select svg math img video audio source canvas a div span p b i u em strong code pre br hr h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr td th font center details summary".split(" ").join("|")})(?:\\s[^<>=]*=[^<>]*)?/?>`,
+  "gi",
+);
 const IMAGE = /!\[([^\]\n]*)\]\([^)\n]*\)/g;
 
 /**
@@ -101,7 +118,11 @@ const IMAGE = /!\[([^\]\n]*)\]\([^)\n]*\)/g;
 export function repairMarkdown(text: string): string {
   const parts = pieces(text);
   const closed = parts
-    .map((p) => (p.code && !p.closed ? [...p.lines, p.lines[0]!.trim().replace(/^(`{3,}|~{3,}).*$/, "$1")].join("\n") : p.lines.join("\n")))
+    .map((p) =>
+      p.code && !p.closed
+        ? [...p.lines, p.lines[0]!.trim().replace(/^(`{3,}|~{3,}).*$/, "$1")].join("\n")
+        : p.lines.join("\n"),
+    )
     .join("\n");
   return outsideCode(closed, (plain) => plain.replace(COMMENT, "").replace(TAG, "").replace(IMAGE, "$1"));
 }
@@ -140,13 +161,17 @@ export function diagramProblem(source: string): string | null {
   const clean = cleanDiagram(source);
   if (clean === "") return "The diagram is empty.";
   // Front matter and init directives are configuration, which a diagram does not get to set.
-  if (source.trimStart().startsWith("---") || source.includes("%%{")) return "A diagram may not set its own configuration.";
+  if (source.trimStart().startsWith("---") || source.includes("%%{"))
+    return "A diagram may not set its own configuration.";
   if (!DIAGRAM_KINDS.some((k) => k === diagramKind(clean))) return "This kind of diagram is not drawn.";
-  if (source.length > MAX_DIAGRAM_CHARS || source.split("\n").length > MAX_DIAGRAM_LINES) return "The diagram is too large to draw.";
+  if (source.length > MAX_DIAGRAM_CHARS || source.split("\n").length > MAX_DIAGRAM_LINES)
+    return "The diagram is too large to draw.";
   return null;
 }
 
 /** Why a reply cannot be shown because of its diagrams: only a diagram too large is refused (any other fault falls back to the diagram's source on the page). */
 export function oversizedDiagram(text: string): string | null {
-  return diagramsIn(text).some((d) => d.length > MAX_DIAGRAM_CHARS || d.split("\n").length > MAX_DIAGRAM_LINES) ? "a diagram is too large to draw" : null;
+  return diagramsIn(text).some((d) => d.length > MAX_DIAGRAM_CHARS || d.split("\n").length > MAX_DIAGRAM_LINES)
+    ? "a diagram is too large to draw"
+    : null;
 }

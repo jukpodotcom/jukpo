@@ -12,5 +12,9 @@ import { RecordError } from "../record/context";
 export function stillReadWords(e: unknown, going: string, titleOf: (id: string) => string | undefined): unknown {
   if (!(e instanceof RecordError) || e.readers.length === 0) return e;
   const name = (id: string) => `“${titleOf(id) || "another Space"}”`;
-  return new RecordError(e.code, `${name(going)} can't be deleted yet: ${e.readers.map(name).join(", ")} still shows ideas kept here.`, e.readers);
+  return new RecordError(
+    e.code,
+    `${name(going)} can't be deleted yet: ${e.readers.map(name).join(", ")} still shows ideas kept here.`,
+    e.readers,
+  );
 }

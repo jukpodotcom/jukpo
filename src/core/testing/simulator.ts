@@ -26,10 +26,17 @@ export class SimDevice {
   private opened: Promise<LearningRecord> | null = null;
   private conflicts = 0;
 
-  constructor(readonly sim: Simulation, readonly index: number, machine: string) {
+  constructor(
+    readonly sim: Simulation,
+    readonly index: number,
+    machine: string,
+  ) {
     this.record = new FakeRecordFiles(() => sim.time);
     this.device = new FakeDeviceFiles(() => sim.time);
-    this.port = fakePort({}, { record: this.record, device: this.device, seed: 1000 + index * 7919 + sim.seed, machine });
+    this.port = fakePort(
+      {},
+      { record: this.record, device: this.device, seed: 1000 + index * 7919 + sim.seed, machine },
+    );
     Object.defineProperty(this.port.time, "now", { get: () => sim.time + this.skew });
   }
 
@@ -64,7 +71,10 @@ export class Simulation {
   /** The true time; a device's clock is this plus its skew. */
   time = START;
   readonly devices: SimDevice[];
-  constructor(count: number, readonly seed = 1) {
+  constructor(
+    count: number,
+    readonly seed = 1,
+  ) {
     this.devices = Array.from({ length: count }, (_, i) => new SimDevice(this, i, `machine-${i}`));
   }
 
@@ -85,7 +95,8 @@ export class Simulation {
 
   /** Full delivery, every way, until nothing changes. */
   syncAll() {
-    for (let round = 0; round < 3; round++) for (const a of this.devices) for (const b of this.devices) this.deliver(a, b);
+    for (let round = 0; round < 3; round++)
+      for (const a of this.devices) for (const b of this.devices) this.deliver(a, b);
   }
 
   /** Every event line in every copy, parsed, with repeats left in, grouped by the Space whose log holds it. */

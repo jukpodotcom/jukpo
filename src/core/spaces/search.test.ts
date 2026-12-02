@@ -9,13 +9,26 @@ const a = (n: number) => `a_${String(n).padStart(12, "0")}` as AreaId;
 const i = (n: number) => `i_${String(n).padStart(12, "0")}` as IdeaId;
 const f = (n: number) => `f_${String(n).padStart(12, "0")}` as const;
 
-function space(n: number, title: string, areas: { id: AreaId | "unsorted"; title: string; ideas: string[] }[] = [], status: SpaceState["status"] = "live"): SpaceState {
+function space(
+  n: number,
+  title: string,
+  areas: { id: AreaId | "unsorted"; title: string; ideas: string[] }[] = [],
+  status: SpaceState["status"] = "live",
+): SpaceState {
   let idea = n * 100;
-  return { id: s(n), status, title, areas: areas.map((x) => ({ id: x.id, title: x.title, ideas: x.ideas.map((t) => ({ id: i(++idea), title: t })) })) } as unknown as SpaceState;
+  return {
+    id: s(n),
+    status,
+    title,
+    areas: areas.map((x) => ({ id: x.id, title: x.title, ideas: x.ideas.map((t) => ({ id: i(++idea), title: t })) })),
+  } as unknown as SpaceState;
 }
 
 const chem = space(1, "Organic chemistry", [{ id: a(1), title: "Reactions", ideas: ["Substitution", "Elimination"] }]);
-const bio = space(2, "Biology", [{ id: a(2), title: "Cells", ideas: ["Organelles"] }, { id: "unsorted", title: "Unsorted", ideas: ["Loose idea"] }]);
+const bio = space(2, "Biology", [
+  { id: a(2), title: "Cells", ideas: ["Organelles"] },
+  { id: "unsorted", title: "Unsorted", ideas: ["Loose idea"] },
+]);
 const folders = moveTo(addFolder(noFolders(), f(1), "Chemistry"), s(1), f(1));
 const items = searchItems([chem, bio, space(3, "Gone", [], "deleted")], folders);
 const lines = (q: string) => search(items, q).map((x) => `${x.group}: ${x.hits.map((h) => h.label.text).join(" | ")}`);
@@ -41,7 +54,10 @@ describe("what is findable", () => {
 
 describe("matching", () => {
   it("every word must be somewhere in the name or the path, in any order", () => {
-    expect(lines("reactions chem")).toEqual(["Areas: Chemistry › Organic chemistry › Reactions", "Ideas: Chemistry › Organic chemistry › Reactions › Substitution | Chemistry › Organic chemistry › Reactions › Elimination"]);
+    expect(lines("reactions chem")).toEqual([
+      "Areas: Chemistry › Organic chemistry › Reactions",
+      "Ideas: Chemistry › Organic chemistry › Reactions › Substitution | Chemistry › Organic chemistry › Reactions › Elimination",
+    ]);
     expect(lines("zzz")).toEqual([]);
   });
   it("ignores case and accents, on both sides", () => {
@@ -50,7 +66,9 @@ describe("matching", () => {
     expect(search([{ ...it[0]!, title: "etude" }], "Étu").length).toBe(1);
   });
   it("splits what is typed at punctuation, so a hyphen typed finds the words apart, accents folded too", () => {
-    const it: SearchItem[] = [{ key: "x", group: "Ideas", title: "ATP synthase", path: ["Café"], target: { space: s(9) } }];
+    const it: SearchItem[] = [
+      { key: "x", group: "Ideas", title: "ATP synthase", path: ["Café"], target: { space: s(9) } },
+    ];
     expect(words("ATP-synthase, (café)")).toEqual(["atp", "synthase", "cafe"]);
     expect(search(it, "atp-synthase").length).toBe(1);
     expect(search(it, "synthase/cafe").length).toBe(1);
@@ -62,19 +80,51 @@ describe("matching", () => {
 });
 
 describe("ranking", () => {
-  const set: SearchItem[] = ["Hashing basics", "Consistent hashing", "Rehash", "Cooking", "Algorithms"].map((title, n) => ({ key: String(n), group: "Ideas", title, path: n === 3 ? ["Hash tables"] : n === 4 ? ["Hash"] : [], target: { space: s(1) } }));
+  const set: SearchItem[] = ["Hashing basics", "Consistent hashing", "Rehash", "Cooking", "Algorithms"].map(
+    (title, n) => ({
+      key: String(n),
+      group: "Ideas",
+      title,
+      path: n === 3 ? ["Hash tables"] : n === 4 ? ["Hash"] : [],
+      target: { space: s(1) },
+    }),
+  );
   it("name starts with the word, then a name word starts with it, then the name holds it, then only the path does", () => {
-    expect(search(set, "hash")[0]!.hits.map((h) => h.item.title)).toEqual(["Hashing basics", "Consistent hashing", "Rehash", "Cooking", "Algorithms"]);
+    expect(search(set, "hash")[0]!.hits.map((h) => h.item.title)).toEqual([
+      "Hashing basics",
+      "Consistent hashing",
+      "Rehash",
+      "Cooking",
+      "Algorithms",
+    ]);
   });
   it("a name match always ranks above a path match, whatever the order given", () => {
-    expect(search([...set].reverse(), "hash")[0]!.hits.map((h) => h.item.title)).toEqual(["Hashing basics", "Consistent hashing", "Rehash", "Algorithms", "Cooking"]);
+    expect(search([...set].reverse(), "hash")[0]!.hits.map((h) => h.item.title)).toEqual([
+      "Hashing basics",
+      "Consistent hashing",
+      "Rehash",
+      "Algorithms",
+      "Cooking",
+    ]);
   });
   it("equal ranks keep the order given", () => {
-    const same: SearchItem[] = ["b", "a", "c"].map((t) => ({ key: t, group: "Spaces", title: `${t} x`, path: [], target: { space: s(1) } }));
+    const same: SearchItem[] = ["b", "a", "c"].map((t) => ({
+      key: t,
+      group: "Spaces",
+      title: `${t} x`,
+      path: [],
+      target: { space: s(1) },
+    }));
     expect(search(same, "x")[0]!.hits.map((h) => h.item.title)).toEqual(["b x", "a x", "c x"]);
   });
   it("lists a few per group and says how many more matched", () => {
-    const many: SearchItem[] = Array.from({ length: 9 }, (_, n) => ({ key: String(n), group: "Spaces", title: `Space ${n}`, path: [], target: { space: s(1) } }));
+    const many: SearchItem[] = Array.from({ length: 9 }, (_, n) => ({
+      key: String(n),
+      group: "Spaces",
+      title: `Space ${n}`,
+      path: [],
+      target: { space: s(1) },
+    }));
     const [section] = search(many, "space");
     expect([section!.hits.length, section!.more]).toEqual([6, 3]);
     expect(flatten(search(many, "space")).length).toBe(6);
@@ -95,7 +145,11 @@ describe("bold", () => {
     expect(highlights("Étude", words("etu")).map(([x, y]) => "Étude".slice(x, y))).toEqual(["Étu"]);
   });
   it("runs split a line into quiet and bold stretches", () => {
-    expect(runs(label(["Chemistry"], "Reactions", ["chem"])).map((r) => `${r.muted ? "m" : "-"}${r.bold ? "B" : "-"}:${r.text}`)).toEqual(["mB:Chem", "m-:istry › ", "--:Reactions"]);
+    expect(
+      runs(label(["Chemistry"], "Reactions", ["chem"])).map(
+        (r) => `${r.muted ? "m" : "-"}${r.bold ? "B" : "-"}:${r.text}`,
+      ),
+    ).toEqual(["mB:Chem", "m-:istry › ", "--:Reactions"]);
   });
 });
 
@@ -117,12 +171,48 @@ describe("shortening", () => {
 });
 
 describe("notes", () => {
-  const card = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") => ({ key, ref: kind === "space" ? "space" : { idea: key }, kind, title, area: null, ready: false, note: { text, version: "absent", inherited: false, conflicts: [] } }) as never;
-  const withNotes = searchItems([chem, bio], folders, new Map([
-    [s(1), [card("space", "Space notebook", "# Organic chemistry\n\nRemember to ask about Grignard reagents, and the SN2 mechanism.", "space"), card(i(101), "Substitution", "# Substitution\n\n")]],
-    [s(2), [card(i(201), "Organelles", "# Organelles\n\nThe mitochondria is the powerhouse of the cell — see also Substitution.")]],
-  ]));
-  const notes = (q: string) => search(withNotes, q).find((x) => x.group === "Notes")?.hits.map((h) => `${h.label.text} :: ${h.snippet?.text}`) ?? [];
+  const card = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") =>
+    ({
+      key,
+      ref: kind === "space" ? "space" : { idea: key },
+      kind,
+      title,
+      area: null,
+      ready: false,
+      note: { text, version: "absent", inherited: false, conflicts: [] },
+    }) as never;
+  const withNotes = searchItems(
+    [chem, bio],
+    folders,
+    new Map([
+      [
+        s(1),
+        [
+          card(
+            "space",
+            "Space notebook",
+            "# Organic chemistry\n\nRemember to ask about Grignard reagents, and the SN2 mechanism.",
+            "space",
+          ),
+          card(i(101), "Substitution", "# Substitution\n\n"),
+        ],
+      ],
+      [
+        s(2),
+        [
+          card(
+            i(201),
+            "Organelles",
+            "# Organelles\n\nThe mitochondria is the powerhouse of the cell — see also Substitution.",
+          ),
+        ],
+      ],
+    ]),
+  );
+  const notes = (q: string) =>
+    search(withNotes, q)
+      .find((x) => x.group === "Notes")
+      ?.hits.map((h) => `${h.label.text} :: ${h.snippet?.text}`) ?? [];
 
   it("only notes with text beyond their title are findable, listed last, as Space › idea", () => {
     expect(notes("")).toEqual([
@@ -132,7 +222,9 @@ describe("notes", () => {
     expect(search(withNotes, "").map((x) => x.group)).toEqual(["Spaces", "Areas", "Ideas", "Notes"]);
   });
   it("is found by the words in its text, with a snippet around the match, and not by a name alone", () => {
-    expect(notes("grignard")).toEqual(["Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 mechanism."]);
+    expect(notes("grignard")).toEqual([
+      "Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 mechanism.",
+    ]);
     // "Organelles" names the idea, so the Ideas group finds it; the note has no such word in its text.
     expect(notes("organelles")).toEqual([]);
     expect(notes("Substitution")).toEqual(["Biology › Organelles :: …of the cell — see also Substitution."]);
@@ -152,14 +244,32 @@ describe("notes", () => {
     expect(snip.bold.map(([a, b]) => snip.text.slice(a, b))).toEqual(["needle"]);
   });
   it("a note whose idea's recall is due says so, as All notes covers it; read lately, or the Space notebook, it is not", () => {
-    const ready = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") => ({ ...(card(key, title, text, kind) as object), ready: true }) as never;
-    const notes = new Map([[s(1), [ready("space", "Space notebook", "# N\n\nnotebook text", "space"), ready(i(101), "Substitution", "# S\n\nthe answer"), card(i(102), "Elimination", "# E\n\nnot due")]]]);
-    const due = (read: boolean) => Object.fromEntries(searchItems([chem], folders, notes, () => read).filter((x) => x.group === "Notes").map((x) => [x.title, x.due]));
+    const ready = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") =>
+      ({ ...(card(key, title, text, kind) as object), ready: true }) as never;
+    const notes = new Map([
+      [
+        s(1),
+        [
+          ready("space", "Space notebook", "# N\n\nnotebook text", "space"),
+          ready(i(101), "Substitution", "# S\n\nthe answer"),
+          card(i(102), "Elimination", "# E\n\nnot due"),
+        ],
+      ],
+    ]);
+    const due = (read: boolean) =>
+      Object.fromEntries(
+        searchItems([chem], folders, notes, () => read)
+          .filter((x) => x.group === "Notes")
+          .map((x) => [x.title, x.due]),
+      );
     expect(due(false)).toEqual({ "Space notebook": false, Substitution: true, Elimination: false });
     expect(due(true)).toEqual({ "Space notebook": false, Substitution: false, Elimination: false });
   });
   it("choosing a note goes to its Space with that card", () => {
     expect(withNotes.find((x) => x.key === `note:${s(2)}:${i(201)}`)!.target).toEqual({ space: s(2), note: i(201) });
-    expect(withNotes.find((x) => x.group === "Notes" && x.title === "Space notebook")!.target).toEqual({ space: s(1), note: "space" });
+    expect(withNotes.find((x) => x.group === "Notes" && x.title === "Space notebook")!.target).toEqual({
+      space: s(1),
+      note: "space",
+    });
   });
 });

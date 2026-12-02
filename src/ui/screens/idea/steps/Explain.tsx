@@ -14,7 +14,17 @@ import { EXPLAIN_HINT, LESSON_END, LEVEL_WORDS, WHERE } from "../../../app/words
 import { useWorkspace } from "../../../app/workspace";
 import { Leave, PinnedGuess, useWaysOut, type StepOf } from "./parts";
 
-export function Explain({ step, kind, guess, rules }: { step: StepOf<"explain">; kind: IdeaKind | null; guess: string; rules: IdeaSession["rules"] }) {
+export function Explain({
+  step,
+  kind,
+  guess,
+  rules,
+}: {
+  step: StepOf<"explain">;
+  kind: IdeaKind | null;
+  guess: string;
+  rules: IdeaSession["rules"];
+}) {
   const { study } = useWorkspace();
   return (
     <>
@@ -24,7 +34,15 @@ export function Explain({ step, kind, guess, rules }: { step: StepOf<"explain">;
           ask={step.ask}
           rules={rules}
           head={{ activity: "explain", tag: true, ...(kind ? { hint: EXPLAIN_HINT[kind] } : {}) }}
-          actions={{ reports: reportsOf(study), next: <Button variant="primary" autoFocus onClick={() => void study.next()}>Next</Button>, leave: <Leave /> }}
+          actions={{
+            reports: reportsOf(study),
+            next: (
+              <Button variant="primary" autoFocus onClick={() => void study.next()}>
+                Next
+              </Button>
+            ),
+            leave: <Leave />,
+          }}
         />
       </StepCard>
     </>
@@ -39,14 +57,30 @@ export function Recall({ step, rules }: { step: StepOf<"recall">; rules: IdeaSes
         ask={step.ask}
         rules={rules}
         head={{ activity: "missed", tag: true, ...(step.of > 1 ? { detail: `${step.n} of ${step.of}` } : {}) }}
-        actions={{ reports: reportsOf(study), next: <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.n < step.of ? "Next" : "Done"}</Button>, leave: <Leave /> }}
+        actions={{
+          reports: reportsOf(study),
+          next: (
+            <Button variant="primary" autoFocus onClick={() => void study.next()}>
+              {step.n < step.of ? "Next" : "Done"}
+            </Button>
+          ),
+          leave: <Leave />,
+        }}
       />
     </StepCard>
   );
 }
 
 /** The lesson's completion card. The result and next idea are information; Continue/Done is primary, practice is secondary, and review/back are quiet ways away. */
-export function End({ step, session, title }: { step: StepOf<"end">; session: IdeaSession; /** The idea's title. */ title: string }) {
+export function End({
+  step,
+  session,
+  title,
+}: {
+  step: StepOf<"end">;
+  session: IdeaSession;
+  /** The idea's title. */ title: string;
+}) {
   const ws = useWorkspace();
   const study = ws.study;
   // In a sitting, the way on is the sitting's: no next idea, and its Stop beside Next.
@@ -54,8 +88,16 @@ export function End({ step, session, title }: { step: StepOf<"end">; session: Id
   const next = step.next;
   const quiet = !sitting && (
     <>
-      {step.readAgain && <Button variant="quiet" onClick={() => void study.readLesson()}>{LESSON_END.readAgain}</Button>}
-      {next && <Button variant="quiet" onClick={() => void study.next()}>{LESSON_END.back}</Button>}
+      {step.readAgain && (
+        <Button variant="quiet" onClick={() => void study.readLesson()}>
+          {LESSON_END.readAgain}
+        </Button>
+      )}
+      {next && (
+        <Button variant="quiet" onClick={() => void study.next()}>
+          {LESSON_END.back}
+        </Button>
+      )}
     </>
   );
   return (
@@ -76,11 +118,23 @@ export function End({ step, session, title }: { step: StepOf<"end">; session: Id
       </Part>
       <Foot quiet={quiet}>
         {sitting || !next ? (
-          <Button variant="primary" autoFocus onClick={() => void study.next()}>{sitting ? "Next" : LESSON_END.done}</Button>
+          <Button variant="primary" autoFocus onClick={() => void study.next()}>
+            {sitting ? "Next" : LESSON_END.done}
+          </Button>
         ) : (
-          <Button variant="primary" autoFocus onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: next.idea })}>{LESSON_END.continue}</Button>
+          <Button
+            variant="primary"
+            autoFocus
+            onClick={() => ws.navigation.go({ page: "idea", space: session.space, idea: next.idea })}
+          >
+            {LESSON_END.continue}
+          </Button>
         )}
-        {step.practise && <Button variant="secondary" onClick={() => void study.practice()}>{LESSON_END.practise}</Button>}
+        {step.practise && (
+          <Button variant="secondary" onClick={() => void study.practice()}>
+            {LESSON_END.practise}
+          </Button>
+        )}
         {sitting && <Leave />}
       </Foot>
     </StepCard>

@@ -82,7 +82,9 @@ function reached(m: Milestone): Partial<LessonState> {
       return { step: "saving", status: null };
     case "questions":
       // A first lesson kept is ready, to be read while its first bank is written.
-      return m.kept ? { phase: "ready", step: "questions", preview: null, status: null } : { step: "questions", status: null };
+      return m.kept
+        ? { phase: "ready", step: "questions", preview: null, status: null }
+        : { step: "questions", status: null };
   }
 }
 
@@ -210,8 +212,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
   // The day's rewrites and the failed checks outlive a restart, so neither cap is lifted by one (read once, written on each change).
   const loaded: Promise<void> = (async () => {
     try {
-      const kept = JSON.parse((await deps.memory?.read()) ?? "{}") as { rewrites?: Record<string, number[]>; checks?: unknown };
-      for (const [idea, at] of Object.entries(kept.rewrites ?? {})) if (Array.isArray(at) && at.every((n) => typeof n === "number")) rewrites.set(idea as IdeaId, at);
+      const kept = JSON.parse((await deps.memory?.read()) ?? "{}") as {
+        rewrites?: Record<string, number[]>;
+        checks?: unknown;
+      };
+      for (const [idea, at] of Object.entries(kept.rewrites ?? {}))
+        if (Array.isArray(at) && at.every((n) => typeof n === "number")) rewrites.set(idea as IdeaId, at);
       checkRetry.restore(kept.checks);
     } catch {
       // Nothing kept, or not readable: memory starts empty.
@@ -219,9 +225,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
   })();
   const remember = (): void => {
     if (!deps.memory) return;
-    const rewritesNow = Object.fromEntries([...rewrites.keys()].map((i) => [i, recent(i)] as const).filter(([, at]) => at.length > 0));
+    const rewritesNow = Object.fromEntries(
+      [...rewrites.keys()].map((i) => [i, recent(i)] as const).filter(([, at]) => at.length > 0),
+    );
     // The memory of rewrites and failures is a cache: lost, it only lets a rewrite come sooner.
-    void deps.memory.write(JSON.stringify({ rewrites: rewritesNow, checks: checkRetry.saved() })).catch(() => undefined);
+    void deps.memory
+      .write(JSON.stringify({ rewrites: rewritesNow, checks: checkRetry.saved() }))
+      .catch(() => undefined);
   };
   /** Rewrites owed while Prepare ahead was off, by idea: settling their Space writes them. */
   const owedRewrites = new Map<IdeaId, SpaceId>();
@@ -250,9 +260,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const onScreen = (idea: IdeaId) => focused === undefined || focused === idea;
   const spaceShown = (space: SpaceId) => shown === undefined || shown === space;
   const openedHere = (space: SpaceId) => shown === undefined || opened.has(space);
-  const distance = (space: SpaceId, idea: IdeaId) => (!spaceShown(space) ? NEAR.elsewhere : onScreen(idea) ? NEAR.idea : NEAR.space);
+  const distance = (space: SpaceId, idea: IdeaId) =>
+    !spaceShown(space) ? NEAR.elsewhere : onScreen(idea) ? NEAR.idea : NEAR.space;
   const pump = () => deps.modelWork.refresh();
-  const workOf = (space: SpaceId, idea: IdeaId, asked: () => boolean, stopped: () => boolean = () => false, onCall?: (stop: () => void) => void): Work => ({ asked, distance: () => distance(space, idea), stopped, ...(onCall ? { onCall } : {}) });
+  const workOf = (
+    space: SpaceId,
+    idea: IdeaId,
+    asked: () => boolean,
+    stopped: () => boolean = () => false,
+    onCall?: (stop: () => void) => void,
+  ): Work => ({ asked, distance: () => distance(space, idea), stopped, ...(onCall ? { onCall } : {}) });
 
   const setState = (job: Job, change: Partial<LessonState>) => {
     job.state = { ...job.state, ...change };
@@ -261,9 +278,19 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   const handleOf = (space: SpaceId): SpaceHandle | null => deps.record()?.space(space) ?? null;
 
-  const checks = createChecks({ teaching: deps.teaching, aheadOn, workOf: (space, idea, stopped, onCall) => workOf(space, idea, () => false, stopped, onCall), retry: checkRetry, changed: deps.changed });
+  const checks = createChecks({
+    teaching: deps.teaching,
+    aheadOn,
+    workOf: (space, idea, stopped, onCall) => workOf(space, idea, () => false, stopped, onCall),
+    retry: checkRetry,
+    changed: deps.changed,
+  });
   /** The job as its lesson's check sees it: the check ends with it, and shows in its state. */
-  const ownerOf = (job: Job): CheckOwner => ({ stopped: () => job.stopped, onCall: (stop) => (job.stop = stop), checking: (on) => setState(job, { checking: on }) });
+  const ownerOf = (job: Job): CheckOwner => ({
+    stopped: () => job.stopped,
+    onCall: (stop) => (job.stop = stop),
+    checking: (on) => setState(job, { checking: on }),
+  });
   /**
    * The idea's lesson checked, quietly: a failure freezes the idea, and one regeneration follows (unless the lesson checked was
    * its job's rewrite, or `mayRegenerate` says no).
@@ -294,7 +321,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
   });
 
   /** Whether a failed check may be answered with a regeneration: only if the lesson before it did not also fail. */
-  const mayRegenerate = (idea: IdeaView): boolean => idea.lesson?.checked?.ok !== false || idea.earlierLessons[0]?.checked?.ok !== false;
+  const mayRegenerate = (idea: IdeaView): boolean =>
+    idea.lesson?.checked?.ok !== false || idea.earlierLessons[0]?.checked?.ok !== false;
 
   /**
    * Why a lesson is written, and what follows from it: the one policy every start goes by.
@@ -319,7 +347,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
   } as const;
   type Why = keyof typeof WHY;
   /** Whether the day's rewrites refuse a lesson written for `why` now. */
-  const refused = (idea: IdeaId, why: Why): boolean => WHY[why].capped && recent(idea).length >= deps.rules().rewritesPerDay;
+  const refused = (idea: IdeaId, why: Why): boolean =>
+    WHY[why].capped && recent(idea).length >= deps.rules().rewritesPerDay;
 
   // ---- the jobs ---------------------------------------------------------------------------------------------------
   /** A lesson that failed and waits out its pause: preparing ahead leaves it alone (`start` would do nothing), so it takes no place among those prepared. */
@@ -357,15 +386,35 @@ export function createLessons(deps: LessonsDeps): Lessons {
       remember();
     }
     const failed = had?.state.phase === "failed" ? had : null;
-    const job: Job = { idea, state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null }, asked, again, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null,
-      work: workOf(space, idea, () => job.asked, () => job.stopped, (stop) => (job.stop = stop)),
+    const job: Job = {
+      idea,
+      state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null },
+      asked,
+      again,
+      stopped: false,
+      stop: () => {},
+      space,
+      done: Promise.resolve(),
+      kept: failed?.kept ?? null,
+      work: workOf(
+        space,
+        idea,
+        () => job.asked,
+        () => job.stopped,
+        (stop) => (job.stop = stop),
+      ),
     };
     jobs.set(idea, job);
     const release = deps.modelWork.reserve(job.work);
     notify();
     job.done = (async () => {
       try {
-        const outcome = await writeLesson({ teaching: deps.teaching, rules: deps.rules, changed: deps.changed, show: (m) => setState(job, reached(m)) }, job, handle, idea);
+        const outcome = await writeLesson(
+          { teaching: deps.teaching, rules: deps.rules, changed: deps.changed, show: (m) => setState(job, reached(m)) },
+          job,
+          handle,
+          idea,
+        );
         if (job.stopped) throw new Stopped();
         jobRetry.clear(idea);
         if (outcome === "split") {
@@ -439,7 +488,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const state = await handle.state();
       // The next ideas from where the learner is, as many as the rules prepare ahead (one cooling down after a failure takes no
       // place); of those, the ones with no lesson and none being written. An idea further on waits until the learner is nearer.
-      const next = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => !coolingDown(id)).slice(0, deps.rules().prepareAhead);
+      const next = ideasFrom(state, from ?? null, deps.rules(), deps.now())
+        .filter((id) => !coolingDown(id))
+        .slice(0, deps.rules().prepareAhead);
       const pick = next.filter((id) => ideaIn(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing");
       await Promise.all(pick.map((i) => start(space, i, "ahead")));
     },
@@ -483,7 +534,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
         if (!idea.lesson || busy(jobs.get(idea.id)?.state ?? null)) continue;
         if (idea.frozen) {
           // Frozen by its failed check: the one regeneration that follows it; by a report: as far as the day's rewrites allow.
-          if (mayRegenerate(idea)) work.push(start(space, idea.id, idea.lesson.checked?.ok === false ? "check" : "reports"));
+          if (mayRegenerate(idea))
+            work.push(start(space, idea.id, idea.lesson.checked?.ok === false ? "check" : "reports"));
         } else if (idea.complaints.length > 0 && !refused(idea.id, "reports")) {
           // Something the learner said was missing, and no lesson has answered it (the rewrite was lost or failed).
           work.push(start(space, idea.id, "reports"));
@@ -509,7 +561,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       checks.forgetSpace(space);
     },
     async idle() {
-      for (let left = [...quiet, ...upkeep.running()]; left.length > 0; left = [...quiet, ...upkeep.running()]) await Promise.all(left);
+      for (let left = [...quiet, ...upkeep.running()]; left.length > 0; left = [...quiet, ...upkeep.running()])
+        await Promise.all(left);
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -530,7 +583,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (!turnedOn) return;
     detach(
       (async () => {
-        for (const entry of (await deps.record()?.spaces()) ?? []) if (entry.status === "live" && entry.id !== shown && opened.has(entry.id)) detach(lessons.settle(entry.id));
+        for (const entry of (await deps.record()?.spaces()) ?? [])
+          if (entry.status === "live" && entry.id !== shown && opened.has(entry.id)) detach(lessons.settle(entry.id));
       })(),
     );
   });

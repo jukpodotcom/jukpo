@@ -65,10 +65,17 @@ let models: ModelsAdapter | null = null;
 
 /** Returns the device folder, where the window finds the learner's choice of frame before it is made. */
 async function registerPort(): Promise<string> {
-  const places = await preparePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
+  const places = await preparePlaces({
+    env: process.env,
+    platform: process.platform,
+    home: homedir(),
+    userData: app.getPath("userData"),
+  });
   if (places.notice) console.warn(places.notice);
   // If the record cannot be opened (a chosen folder is missing, settings are damaged), it is refused, never replaced by an empty one.
-  const record = places.problem ? refusingRecordFiles(places.problem.code, places.problem.message) : createRecordFiles(places.record);
+  const record = places.problem
+    ? refusingRecordFiles(places.problem.code, places.problem.message)
+    : createRecordFiles(places.record);
   const device = createDeviceFiles(places.device, { visible: DEVICE_VISIBLE });
   server.serve("record", { calls: record });
   server.serve("device", { calls: device });
@@ -79,11 +86,24 @@ async function registerPort(): Promise<string> {
     console.info(formatCall(call));
     void calls.add(call);
   };
-  const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env, log });
+  const adapter = createModelsAdapter({
+    device: places.device,
+    home: homedir(),
+    platform: process.platform,
+    version: app.getVersion(),
+    env: process.env,
+    log,
+  });
   models = adapter;
   // A reply is answered per asking window (replies.ts): the window that asked gets its pieces, and can stop only its own.
   const replies = createReplies(adapter);
-  server.serve("models", { calls: adapter, streams: { complete: (sender, id, request) => replies.start(sender, id, request), stop: async (sender, id) => replies.stop(sender, id) } });
+  server.serve("models", {
+    calls: adapter,
+    streams: {
+      complete: (sender, id, request) => replies.start(sender, id, request),
+      stop: async (sender, id) => replies.stop(sender, id),
+    },
+  });
   const theShell = createShell({
     version: app.getVersion(),
     platform: process.platform,
@@ -99,7 +119,10 @@ async function registerPort(): Promise<string> {
     },
     pickFolder: async (title) => {
       const win = BrowserWindow.getAllWindows()[0];
-      const options = { title, properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
+      const options = {
+        title,
+        properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[],
+      };
       const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       return answer.canceled ? null : (answer.filePaths[0] ?? null);
     },
@@ -115,13 +138,21 @@ async function registerPort(): Promise<string> {
  * look again from About.
  */
 async function createUpdatesPort(adapter: ModelsAdapter) {
-  const host = { packaged: app.isPackaged, enabled: __JUKPO_UPDATES__, platform: process.platform, appImage: Boolean(process.env["APPIMAGE"]) };
+  const host = {
+    packaged: app.isPackaged,
+    enabled: __JUKPO_UPDATES__,
+    platform: process.platform,
+    appImage: Boolean(process.env["APPIMAGE"]),
+  };
   const why = updatesOff(host);
   if (why) {
     console.warn(`updates are off: ${why}`);
     return offUpdates(why);
   }
-  const loaded = (await import("electron-updater")) as unknown as { autoUpdater?: Updater; default?: { autoUpdater: Updater } };
+  const loaded = (await import("electron-updater")) as unknown as {
+    autoUpdater?: Updater;
+    default?: { autoUpdater: Updater };
+  };
   const updater = loaded.autoUpdater ?? loaded.default?.autoUpdater;
   if (!updater) return offUpdates("updater-missing");
   const updates = createUpdates(updater, async () => {
@@ -151,7 +182,9 @@ let quitting = false;
 const windowParts = {
   preload: join(__dirname, "../preload/index.js"),
   icon: app.isPackaged ? null : join(__dirname, "../../build/icon.png"), // packaged apps get theirs from the installer
-  page: devUrl ? { url: diagnostics ? `${devUrl}?diagnostics` : devUrl } : { file: pagePath, ...(diagnostics ? { query: { diagnostics: "1" } } : {}) },
+  page: devUrl
+    ? { url: diagnostics ? `${devUrl}?diagnostics` : devUrl }
+    : { file: pagePath, ...(diagnostics ? { query: { diagnostics: "1" } } : {}) },
   server,
   quitting: () => quitting,
 };
@@ -172,7 +205,10 @@ if (!app.requestSingleInstanceLock()) {
     lockDown();
     const device = await registerPort();
     // Made once: a change of the choice applies at the next start.
-    const frame = frameFor(process.platform, await readFile(join(device, DEVICE_FILES.appearance), "utf8").catch(() => null));
+    const frame = frameFor(
+      process.platform,
+      await readFile(join(device, DEVICE_FILES.appearance), "utf8").catch(() => null),
+    );
     const memory = createDeviceFiles(device);
     await openWindow({ frame, memory, ...windowParts });
     app.on("activate", () => {

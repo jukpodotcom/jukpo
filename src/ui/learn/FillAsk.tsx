@@ -23,7 +23,22 @@ import { ANSWERED } from "../app/words";
 import { QuietActions, type StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";
 
-export function FillAsk({ question, value, onChange, result, guessing, onGuessing, onSubmit, head, after, next, leave, quiet, onNotTaught, onReport }: {
+export function FillAsk({
+  question,
+  value,
+  onChange,
+  result,
+  guessing,
+  onGuessing,
+  onSubmit,
+  head,
+  after,
+  next,
+  leave,
+  quiet,
+  onNotTaught,
+  onReport,
+}: {
   question: FillQuestion;
   /** One entry per gap, "" until typed. */
   value: readonly string[];
@@ -77,10 +92,23 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
             mark && !mark.right && "border-danger",
           )}
         />
-        {gap.kind === "number" && gap.unit && <span data-testid="fill-unit" className="text-body text-soft">{gap.unit}</span>}
-        {unread && gap.kind === "number" && <span id={noteId} data-testid="fill-unreadable" className="text-small text-soft">{ANSWERED.fillUnreadable(gap.unit)}</span>}
+        {gap.kind === "number" && gap.unit && (
+          <span data-testid="fill-unit" className="text-body text-soft">
+            {gap.unit}
+          </span>
+        )}
+        {unread && gap.kind === "number" && (
+          <span id={noteId} data-testid="fill-unreadable" className="text-small text-soft">
+            {ANSWERED.fillUnreadable(gap.unit)}
+          </span>
+        )}
         {mark && (
-          <span id={noteId} data-testid="fill-mark" className="inline-flex items-center gap-1 text-small" style={{ color: mark.right ? "var(--sage-ink)" : "var(--danger)" }}>
+          <span
+            id={noteId}
+            data-testid="fill-mark"
+            className="inline-flex items-center gap-1 text-small"
+            style={{ color: mark.right ? "var(--sage-ink)" : "var(--danger)" }}
+          >
             <ToneIcon tone={mark.right ? "right" : "wrong"} className="size-3.5" />
             {mark.right ? ANSWERED.fillRight : ANSWERED.fillExpected(mark.expected)}
             <span className="sr-only">{mark.right ? ANSWERED.saidRight : ANSWERED.saidWrong}</span>
@@ -93,7 +121,18 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
   return (
     <>
       <Part>
-        <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
+        <ActivityHeader
+          kind={head.kind}
+          detail={head.detail}
+          note={head.note}
+          status={
+            result && (
+              <Verdict tone={result.right ? "right" : "wrong"}>
+                {result.right ? ANSWERED.right : ANSWERED.wrong}
+              </Verdict>
+            )
+          }
+        />
         {head.context}
         <form
           id={form}
@@ -110,7 +149,9 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
             </p>
           ) : (
             <>
-              <div className="font-medium text-ink"><Prose text={question.prompt} /></div>
+              <div className="font-medium text-ink">
+                <Prose text={question.prompt} />
+              </div>
               <div className="flex flex-wrap gap-x-4 gap-y-2">{question.gaps.map((_, i) => box(i))}</div>
             </>
           )}
@@ -119,7 +160,11 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
       </Part>
       {result && after && <Part>{after}</Part>}
       <Foot quiet={result ? <QuietActions onNotTaught={onNotTaught} onReport={onReport} more={quiet} /> : quiet}>
-        {!result && <Button type="submit" form={form} variant="primary" disabled={!ready}>Submit answer</Button>}
+        {!result && (
+          <Button type="submit" form={form} variant="primary" disabled={!ready}>
+            Submit answer
+          </Button>
+        )}
         {result && next}
         {leave}
       </Foot>

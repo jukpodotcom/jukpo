@@ -15,7 +15,11 @@ async function seeded(home: string, ideas = ["Dichotomy", "Premeditation"]) {
     const handle = s.record.space(id as never);
     const dichotomy = (await handle.state()).areas[0]!.ideas[0]!;
     const note = await handle.startNote({ idea: dichotomy.id });
-    await handle.writeNote({ idea: dichotomy.id }, "# Dichotomy\n\nSome things are up to us: the mitochondria of Stoic ethics.", note);
+    await handle.writeNote(
+      { idea: dichotomy.id },
+      "# Dichotomy\n\nSome things are up to us: the mitochondria of Stoic ethics.",
+      note,
+    );
   });
   return id;
 }
@@ -37,7 +41,10 @@ const picker = (win: Page) => panel(win).getByTestId("note-picker");
 /** Chooses a note from the picker by its title. */
 const pick = async (win: Page, title: string) => {
   await picker(win).click();
-  await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: new RegExp(`^${title}`) }).click();
+  await win
+    .getByRole("listbox", { name: "Notes" })
+    .getByRole("option", { name: new RegExp(`^${title}`) })
+    .click();
   await expect(picker(win)).toContainText(title);
 };
 
@@ -82,7 +89,10 @@ test("the notes start as a rail; open, write in the Space notebook, pick an idea
     const notes = join(launched.home, "record", "spaces", id, "notes");
     await expect.poll(() => readFile(join(notes, "space.md"), "utf8")).toBe("# Stoicism\n\nRead Epictetus this week.");
     // A copy a sync tool left, read when the window gains the focus: shown in the note's card until dismissed on this device.
-    await writeFile(join(notes, "ideas", `${dichotomy}.sync-conflict-20261122-120000-ABCDEFG.md`), "# Dichotomy\n\nthe other copy\n");
+    await writeFile(
+      join(notes, "ideas", `${dichotomy}.sync-conflict-20261122-120000-ABCDEFG.md`),
+      "# Dichotomy\n\nthe other copy\n",
+    );
     await win.evaluate(() => window.dispatchEvent(new Event("focus")));
     const copy = panel(win).getByTestId("sync-copy");
     await expect(copy).toContainText("the other copy");
@@ -103,7 +113,9 @@ test("the notes start as a rail; open, write in the Space notebook, pick an idea
 
 test("an idea's note is started from the picker or the areas list, ready to type in; export writes the Space's notes into the folder the learner picks; the idea's page shows its own note", async () => {
   let id = "";
-  const launched = await launch({ before: async (home) => void (id = await seeded(home, ["Dichotomy", "Premeditation", "Virtue"])) });
+  const launched = await launch({
+    before: async (home) => void (id = await seeded(home, ["Dichotomy", "Premeditation", "Virtue"])),
+  });
   const target = await scratchDir("jukpo-e2e-export-");
   try {
     const win = await launched.app.firstWindow();
@@ -129,7 +141,10 @@ test("an idea's note is started from the picker or the areas list, ready to type
 
     // Export, with words not saved yet: they are in it.
     await launched.app.evaluate(({ dialog }, p) => {
-      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: false, filePaths: [p] });
+      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [p],
+      });
     }, target);
     await pick(win, "Space notebook");
     await editor(win, "space").click();
@@ -138,7 +153,13 @@ test("an idea's note is started from the picker or the areas list, ready to type
     await panel(win).getByRole("button", { name: "Export the notes" }).click();
     await expect(panel(win).getByTestId("exported")).toContainText("Stoicism");
     const folder = join(target, "Stoicism");
-    expect((await readdir(folder)).sort()).toEqual(["Dichotomy.md", "Premeditation.md", "Virtue.md", "index.md", "space.md"]);
+    expect((await readdir(folder)).sort()).toEqual([
+      "Dichotomy.md",
+      "Premeditation.md",
+      "Virtue.md",
+      "index.md",
+      "space.md",
+    ]);
     expect(await readFile(join(folder, "space.md"), "utf8")).toBe("# Stoicism\n\nUnsaved when export is pressed");
     expect(await readFile(join(folder, "index.md"), "utf8")).toContain("[Dichotomy](Dichotomy.md) (Control)");
 
@@ -147,7 +168,9 @@ test("an idea's note is started from the picker or the areas list, ready to type
     await expect(win.getByTestId("idea-head")).toBeVisible();
     await expect(picker(win)).toContainText("Dichotomy");
     await picker(win).click();
-    await expect(win.getByRole("listbox", { name: "Notes" }).getByRole("group", { name: "This idea" })).toContainText("Dichotomy");
+    await expect(win.getByRole("listbox", { name: "Notes" }).getByRole("group", { name: "This idea" })).toContainText(
+      "Dichotomy",
+    );
   } finally {
     await launched.close();
   }
@@ -160,18 +183,22 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     // The panel may be at most the room of the page's row less what the page keeps (360). In the first window (960 wide) the sidebar leaves a row of 720, so the panel could not pass 360 and a drag to 460 would stop there; with the sidebar collapsed the row has room for every width this test asks for.
     await openStoicism(win);
     await win.getByRole("button", { name: "Collapse the sidebar" }).click();
-    await expect.poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(900);
+    await expect
+      .poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width))
+      .toBeGreaterThanOrEqual(900);
     const width = async () => Math.round((await panel(win).boundingBox())!.width);
     await expect.poll(width).toBe(360);
     const handle = () => panel(win).getByRole("separator", { name: "Resize the notes" });
     // The sidebar's collapse slides the panel's edge: wait until it is still before pressing on it, or the drag starts where the edge was.
     let last = -1;
-    await expect.poll(async () => {
-      const x = Math.round((await handle().boundingBox())!.x);
-      const still = x === last;
-      last = x;
-      return still;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const x = Math.round((await handle().boundingBox())!.x);
+        const still = x === last;
+        last = x;
+        return still;
+      })
+      .toBe(true);
     const box = (await handle().boundingBox())!;
     await win.mouse.move(box.x + box.width / 2, box.y + 200);
     await win.mouse.down();
@@ -188,14 +215,20 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     await win.keyboard.press("Shift+ArrowLeft");
     await expect.poll(width).toBe(344);
     // Closing the app before the width is written would lose it: wait for the device file to say so.
-    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth).toBe(344);
+    await expect
+      .poll(
+        async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth,
+      )
+      .toBe(344);
     // The app starts on Home with the sidebar still collapsed; on the Space, the panel is open.
     win = await (await launched.reopen()).firstWindow();
     await windowUp(win);
     await win.getByRole("button", { name: "Show the sidebar" }).click();
     await openStoicism(win);
     await win.getByRole("button", { name: "Collapse the sidebar" }).click();
-    await expect.poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(900);
+    await expect
+      .poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width))
+      .toBeGreaterThanOrEqual(900);
     await expect(panel(win)).toBeVisible();
     await expect.poll(width).toBe(344);
     await handle().dblclick();
@@ -215,7 +248,9 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     await win.keyboard.press("ControlOrMeta+Shift+N");
     await expect(panel(win)).toBeVisible();
     await expect.poll(width).toBe(360);
-    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8")).panelWidth).toBe(360);
+    await expect
+      .poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8")).panelWidth)
+      .toBe(360);
   } finally {
     await launched.close();
   }
@@ -294,7 +329,9 @@ test("notes are in the search: the Notes group, the path, and the match in the n
     // A note opens on All notes, the cursor in it.
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
-    await expect(win.getByTestId("note-pane").locator("section[aria-label='Dichotomy']").getByTestId("note-text")).toBeFocused();
+    await expect(
+      win.getByTestId("note-pane").locator("section[aria-label='Dichotomy']").getByTestId("note-text"),
+    ).toBeFocused();
   } finally {
     await launched.close();
   }
@@ -419,7 +456,9 @@ test("with many notes the picker finds one by its name, and the editor keeps the
   const launched = await launch({
     before: async (home) => {
       await seed(home, async (s) => {
-        const id = await s.space("Big", { Area: Array.from({ length: 30 }, (_, n) => `Idea ${String(n).padStart(2, "0")}`) });
+        const id = await s.space("Big", {
+          Area: Array.from({ length: 30 }, (_, n) => `Idea ${String(n).padStart(2, "0")}`),
+        });
         const handle = s.record.space(id as never);
         for (const idea of (await handle.state()).areas[0]!.ideas) await handle.startNote({ idea: idea.id });
       });

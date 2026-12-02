@@ -5,7 +5,10 @@
 import type { ElectronApplication, Page } from "@playwright/test";
 
 /** Graphite is the dark scheme and Paper the light one; a capture is taken in each, in this order. */
-export const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
+export const THEMES = [
+  ["dark", "graphite"],
+  ["light", "paper"],
+] as const;
 
 /** The window at 1440×900 (unless told otherwise), drawn at 1.165 scale for the capture only: the app itself is never zoomed. */
 export async function scaled(app: ElectronApplication, win: Page, width = 1440, height = 900) {

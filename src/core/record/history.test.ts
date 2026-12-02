@@ -48,7 +48,16 @@ describe("History of a Space", () => {
       "Added the idea “My own idea” to “The light reactions”",
       "Removed the idea “My own idea”",
     ]);
-    expect(history.map((h) => h.kind)).toEqual(["created", "area", "opened", "renamed", "style", "renamed", "idea", "removed"]);
+    expect(history.map((h) => h.kind)).toEqual([
+      "created",
+      "area",
+      "opened",
+      "renamed",
+      "style",
+      "renamed",
+      "idea",
+      "removed",
+    ]);
 
     const days = groupByDay(history);
     expect(days.map((d) => d.day)).toEqual(["2026-11-22", "2026-11-21", "2026-11-20"]);
@@ -65,7 +74,10 @@ describe("History of a Space", () => {
       ev({ kind: "area.create", area: a2, space: s, pos: "b", title: "Two", afterThis: "", by: "model" }, { h: 3 }),
       ev({ kind: "area.set", area: a1, set: { title: "Uno" } }, { h: 4 }),
       ev({ kind: "area.merge", from: [a2], into: a1, ideas: [] }, { h: 5 }),
-      ev({ kind: "area.split", from: a1, into: [{ area: a3, pos: "c", title: "Tres", afterThis: "", ideas: [] }] }, { h: 6 }),
+      ev(
+        { kind: "area.split", from: a1, into: [{ area: a3, pos: "c", title: "Tres", afterThis: "", ideas: [] }] },
+        { h: 6 },
+      ),
       ev({ kind: "area.delete", area: a3 }, { h: 7 }),
       ev({ kind: "space.delete", space: s }, { h: 8 }),
     ];
@@ -109,7 +121,10 @@ describe("activity", () => {
     expect(await (await record.read()).activity(a)).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
     // Erased, its days go with it: no anonymous tally is kept.
     await record.eraseSpace(gone);
-    expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }, { day: "2026-11-03", answers: 0, changes: 2 }]);
+    expect(await (await record.read()).activity()).toEqual([
+      { day: "2026-11-01", answers: 0, changes: 1 },
+      { day: "2026-11-03", answers: 0, changes: 2 },
+    ]);
   });
 
   it("counts a line, not an event: a run of drafted ideas is one change, and a key point is none", () => {
@@ -118,9 +133,36 @@ describe("activity", () => {
     const events = [
       ev({ kind: "space.create", space: s, title: "T" }, { h: 1 }),
       ev({ kind: "area.create", area: a1, space: s, pos: "a", title: "One", afterThis: "", by: "model" }, { h: 2 }),
-      ev({ kind: "idea.create", idea: tid("i", 1), area: a1, pos: "a", title: "I1", ideaKind: "concept", afterThis: "", by: "model" }, { h: 3 }),
-      ev({ kind: "idea.create", idea: tid("i", 2), area: a1, pos: "b", title: "I2", ideaKind: "concept", afterThis: "", by: "model" }, { h: 4 }),
-      ev({ kind: "keyPoint.create", keyPoint: tid("k", 1), idea: tid("i", 1), pos: "a", text: "p", by: "model" }, { h: 5 }),
+      ev(
+        {
+          kind: "idea.create",
+          idea: tid("i", 1),
+          area: a1,
+          pos: "a",
+          title: "I1",
+          ideaKind: "concept",
+          afterThis: "",
+          by: "model",
+        },
+        { h: 3 },
+      ),
+      ev(
+        {
+          kind: "idea.create",
+          idea: tid("i", 2),
+          area: a1,
+          pos: "b",
+          title: "I2",
+          ideaKind: "concept",
+          afterThis: "",
+          by: "model",
+        },
+        { h: 4 },
+      ),
+      ev(
+        { kind: "keyPoint.create", keyPoint: tid("k", 1), idea: tid("i", 1), pos: "a", text: "p", by: "model" },
+        { h: 5 },
+      ),
     ];
     expect(activityOf(historyOf(events, { space: s }))).toEqual([{ day: "1970-01-01", answers: 0, changes: 3 }]);
   });
@@ -148,7 +190,14 @@ describe("activity", () => {
 
   it("is a grid of whole weeks, Sunday first, ending with this week, the rest of it marked future", () => {
     // 2026-11-22 is a Sunday.
-    const grid = activityGrid([{ day: "2026-11-22", answers: 2, changes: 1 }, { day: "2026-11-16", answers: 0, changes: 1 }], "2026-11-22", 3);
+    const grid = activityGrid(
+      [
+        { day: "2026-11-22", answers: 2, changes: 1 },
+        { day: "2026-11-16", answers: 0, changes: 1 },
+      ],
+      "2026-11-22",
+      3,
+    );
     expect(grid).toHaveLength(21);
     // Weeks run Sunday to Saturday: today (a Sunday) opens the last week, whose other days are still to come.
     expect(grid[0]!.day).toBe("2026-11-08");
@@ -168,21 +217,83 @@ describe("answers in History", () => {
   const [k1, k2] = [tid("k", 1), tid("k", 2)];
   const BY = { provider: "claude-code", model: "m" } as const;
   const question = (n: number, type: "recall" | "apply" | "transfer") =>
-    ev({ kind: "question.add", by: BY, question: { id: tid("q", n), keyPoints: [k1], type, taughtBy: { sentence: "s" }, form: "typed", prompt: `q${n}`, reference: "r" } } as Draft, { h: 3 });
+    ev(
+      {
+        kind: "question.add",
+        by: BY,
+        question: {
+          id: tid("q", n),
+          keyPoints: [k1],
+          type,
+          taughtBy: { sentence: "s" },
+          form: "typed",
+          prompt: `q${n}`,
+          reference: "r",
+        },
+      } as Draft,
+      { h: 3 },
+    );
   const made = [
     ev({ kind: "space.create", space: s, title: "Optics" }, { h: 1 }),
     ev({ kind: "area.create", area, space: s, pos: "a", title: "Light", afterThis: "", by: "learner" }, { h: 1 }),
-    ev({ kind: "idea.create", idea: i1, area, pos: "a", title: "Refraction", ideaKind: "concept", afterThis: "", by: "learner" }, { h: 2 }),
-    ev({ kind: "idea.create", idea: i2, area, pos: "b", title: "Reflection", ideaKind: "concept", afterThis: "", by: "learner" }, { h: 2 }),
+    ev(
+      {
+        kind: "idea.create",
+        idea: i1,
+        area,
+        pos: "a",
+        title: "Refraction",
+        ideaKind: "concept",
+        afterThis: "",
+        by: "learner",
+      },
+      { h: 2 },
+    ),
+    ev(
+      {
+        kind: "idea.create",
+        idea: i2,
+        area,
+        pos: "b",
+        title: "Reflection",
+        ideaKind: "concept",
+        afterThis: "",
+        by: "learner",
+      },
+      { h: 2 },
+    ),
     question(1, "recall"),
     question(2, "apply"),
     question(3, "transfer"),
   ];
   type Attempt = Extract<Draft, { kind: "attempt" }>;
   const attempt = (n: number, over: Partial<Attempt>, h = 10) =>
-    ev({ kind: "attempt", idea: i1, keyPoints: [k1], question: tid("q", 1), prompt: "Why does light bend?", form: "typed", answer: { text: "It slows down." }, counts: "cold", via: "sitting", grades: [], ...over } as Draft, { h, id: `a${n}` });
-  const rows = (events: Event[], opens?: (idea: string) => boolean) => historyOf([...made, ...events], { space: s, ...(opens ? { opens } : {}) }).filter((e) => e.kind === "answer").map((e) => e.answer!);
-  const code = (marks: Record<string, "gotIt" | "mostly" | "partly" | "notYet" | "untested">) => [{ by: { kind: "code" as const }, points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark }])) }];
+    ev(
+      {
+        kind: "attempt",
+        idea: i1,
+        keyPoints: [k1],
+        question: tid("q", 1),
+        prompt: "Why does light bend?",
+        form: "typed",
+        answer: { text: "It slows down." },
+        counts: "cold",
+        via: "sitting",
+        grades: [],
+        ...over,
+      } as Draft,
+      { h, id: `a${n}` },
+    );
+  const rows = (events: Event[], opens?: (idea: string) => boolean) =>
+    historyOf([...made, ...events], { space: s, ...(opens ? { opens } : {}) })
+      .filter((e) => e.kind === "answer")
+      .map((e) => e.answer!);
+  const code = (marks: Record<string, "gotIt" | "mostly" | "partly" | "notYet" | "untested">) => [
+    {
+      by: { kind: "code" as const },
+      points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark }])),
+    },
+  ];
 
   it("names the idea as it was called then, the kind of question in the learner's words, and the learner's own words", () => {
     const events = [
@@ -190,7 +301,13 @@ describe("answers in History", () => {
       ev({ kind: "idea.set", idea: i1, set: { title: "Bending light" } }, { h: 11 }),
     ];
     const [row] = rows(events);
-    expect(row).toEqual({ idea: null, title: "Refraction", asked: "Recall", result: "Correct", words: "It slows down." });
+    expect(row).toEqual({
+      idea: null,
+      title: "Refraction",
+      asked: "Recall",
+      result: "Correct",
+      words: "It slows down.",
+    });
   });
 
   it("says what kind of question each was: a lesson's check, a proof run, a problem, a transfer, a recall, practice", () => {
@@ -216,17 +333,44 @@ describe("answers in History", () => {
       attempt(4, {}),
       // The learner's mark and a later model grade: the lower stands.
       attempt(5, { grades: [{ by: { kind: "learner" }, points: { [k1]: { mark: "gotIt" } } }] }),
-      ev({ kind: "grade", attempt: tid("e", "a5"), grade: { by: { kind: "model", ...BY }, points: { [k1]: { mark: "partly" } } } }, { h: 12 }),
+      ev(
+        {
+          kind: "grade",
+          attempt: tid("e", "a5"),
+          grade: { by: { kind: "model", ...BY }, points: { [k1]: { mark: "partly" } } },
+        },
+        { h: 12 },
+      ),
       // Disputed later ("I did say that").
       attempt(6, { grades: [{ by: { kind: "learner" }, points: { [k1]: { mark: "gotIt" } } }] }),
-      ev({ kind: "grade", attempt: tid("e", "a6"), grade: { by: { kind: "model", ...BY }, points: { [k1]: { mark: "notYet" } } } }, { h: 12 }),
+      ev(
+        {
+          kind: "grade",
+          attempt: tid("e", "a6"),
+          grade: { by: { kind: "model", ...BY }, points: { [k1]: { mark: "notYet" } } },
+        },
+        { h: 12 },
+      ),
       ev({ kind: "dispute", attempt: tid("e", "a6") }, { h: 13 }),
       // A choice with a reason, before the grader has read it.
-      attempt(7, { form: "tap", answer: { options: [tid("o", 1)], reason: "Because it slows" }, grades: code({ [k1]: "gotIt" }) }),
+      attempt(7, {
+        form: "tap",
+        answer: { options: [tid("o", 1)], reason: "Because it slows" },
+        grades: code({ [k1]: "gotIt" }),
+      }),
       // Every grade left the point out: nothing to say.
       attempt(8, { ...tap, grades: code({ [k1]: "untested" }) }),
     ]).map((r) => r.result);
-    expect(result).toEqual(["Correct", "Partly right", "Not yet", "Not graded yet", "Partly right", "Disputed", "Not graded yet", null]);
+    expect(result).toEqual([
+      "Correct",
+      "Partly right",
+      "Not yet",
+      "Not graded yet",
+      "Partly right",
+      "Disputed",
+      "Not graded yet",
+      null,
+    ]);
   });
 
   it("keeps the learner's typed words: a typed answer, a choice's reason, the gaps filled; none for a pick", () => {

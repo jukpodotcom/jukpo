@@ -39,8 +39,21 @@ rl.on("line", (line) => {
  */
 export async function fakePlans(bin: string) {
   const at = (hours: number) => Math.floor(Date.now() / 1000 + hours * 3600);
-  const limits = { rateLimits: { limitId: "codex", planType: "plus", primary: { usedPercent: 36, windowDurationMins: 300, resetsAt: at(1.6) }, secondary: { usedPercent: 12, windowDurationMins: 10_080, resetsAt: at(80) }, credits: { hasCredits: false, unlimited: false, balance: null } }, rateLimitsByLimitId: null, rateLimitResetCredits: { availableCount: 1, credits: null } };
-  await writeFile(join(bin, "codex"), CODEX('{ type: "chatgpt", email: "c@d.e", planType: "plus" }', LEVELLED, JSON.stringify(limits)));
+  const limits = {
+    rateLimits: {
+      limitId: "codex",
+      planType: "plus",
+      primary: { usedPercent: 36, windowDurationMins: 300, resetsAt: at(1.6) },
+      secondary: { usedPercent: 12, windowDurationMins: 10_080, resetsAt: at(80) },
+      credits: { hasCredits: false, unlimited: false, balance: null },
+    },
+    rateLimitsByLimitId: null,
+    rateLimitResetCredits: { availableCount: 1, credits: null },
+  };
+  await writeFile(
+    join(bin, "codex"),
+    CODEX('{ type: "chatgpt", email: "c@d.e", planType: "plus" }', LEVELLED, JSON.stringify(limits)),
+  );
   await writeFile(join(bin, "agy"), AGY_SIGNED_IN);
   await chmod(join(bin, "codex"), 0o755);
   await chmod(join(bin, "agy"), 0o755);
@@ -59,7 +72,10 @@ rl.on("line", (line) => {
 `;
 
 const effort = (e: string) => ({ reasoningEffort: e });
-const LEVELLED = JSON.stringify([{ model: "gpt-5.5", displayName: "GPT-5.5", supportedReasoningEfforts: ["low", "medium", "high"].map(effort) }, { model: "gpt-mini", displayName: "GPT Mini", supportedReasoningEfforts: [] }]);
+const LEVELLED = JSON.stringify([
+  { model: "gpt-5.5", displayName: "GPT-5.5", supportedReasoningEfforts: ["low", "medium", "high"].map(effort) },
+  { model: "gpt-mini", displayName: "GPT Mini", supportedReasoningEfforts: [] },
+]);
 
 /** Which of the providers' states a test wants to see. */
 export type Scene =
@@ -74,7 +90,10 @@ export async function fakeEnvironment(root: string, scene: Scene) {
   const bin = join(root, "fakebin");
   const codex = join(bin, "codex");
   if (scene === "signed-in-claude") {
-    await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, reply: ["Hi ", "there"] });
+    await installFakeClaude(bin, {
+      auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" },
+      reply: ["Hi ", "there"],
+    });
     await writeFile(codex, CODEX("null", "[]"));
   } else if (scene === "provider-states") {
     await installFakeClaude(bin, { auth: null, reply: ["ok"] });
@@ -94,7 +113,10 @@ export async function fakeEnvironment(root: string, scene: Scene) {
 
 const json = (value: unknown) => JSON.stringify(value);
 /** The reply cut into `n` pieces, as a stream: the pieces are what makes partial results show. */
-export const pieces = (text: string, n = 6) => Array.from({ length: n }, (_, i) => text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)));
+export const pieces = (text: string, n = 6) =>
+  Array.from({ length: n }, (_, i) =>
+    text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)),
+  );
 
 export const CANNED = {
   space: json({
@@ -110,37 +132,117 @@ export const CANNED = {
       { title: "Limiting factors", afterThis: "Predict what slows photosynthesis." },
     ],
     // After the areas, so the areas are what streams first.
-    contexts: ["a greenhouse", "a school lab", "a vegetable garden", "a rainforest", "a farm field", "a kitchen windowsill"],
+    contexts: [
+      "a greenhouse",
+      "a school lab",
+      "a vegetable garden",
+      "a rainforest",
+      "a farm field",
+      "a kitchen windowsill",
+    ],
   }),
   /** A whole discipline asked about: which focused Space to start with. */
-  ask: json({ ask: { question: "Which part of chemistry do you want to start with?", choices: ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"] } }),
+  ask: json({
+    ask: {
+      question: "Which part of chemistry do you want to start with?",
+      choices: ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"],
+    },
+  }),
   light: json({
     ideas: [
-      { title: "Photosystem II", kind: "concept", afterThis: "Say how light starts the electron flow.", sampleQuestion: "How does light start the electron flow?", keyPoints: ["Chlorophyll absorbs light", "Water is split to replace electrons"], buildsOn: [] },
-      { title: "Electron transport", kind: "procedure", afterThis: "Follow the electrons to NADPH.", sampleQuestion: "Where do the electrons end up?", keyPoints: ["Electrons pass down a chain", "They end on NADPH, while a proton gradient builds for ATP"], buildsOn: ["Photosystem II"] },
-      { title: "Proton gradient", kind: "concept", afterThis: "Explain how protons store energy.", sampleQuestion: "How do protons store energy?", keyPoints: ["Protons are pumped into the thylakoid", "The gradient drives ATP synthase"], buildsOn: ["Electron transport"] },
-      { title: "ATP synthase", kind: "fact", afterThis: "Name what makes ATP.", sampleQuestion: "What makes ATP?", keyPoints: ["Protons flow back through it", "It joins ADP and phosphate"], buildsOn: ["Proton gradient"] },
+      {
+        title: "Photosystem II",
+        kind: "concept",
+        afterThis: "Say how light starts the electron flow.",
+        sampleQuestion: "How does light start the electron flow?",
+        keyPoints: ["Chlorophyll absorbs light", "Water is split to replace electrons"],
+        buildsOn: [],
+      },
+      {
+        title: "Electron transport",
+        kind: "procedure",
+        afterThis: "Follow the electrons to NADPH.",
+        sampleQuestion: "Where do the electrons end up?",
+        keyPoints: ["Electrons pass down a chain", "They end on NADPH, while a proton gradient builds for ATP"],
+        buildsOn: ["Photosystem II"],
+      },
+      {
+        title: "Proton gradient",
+        kind: "concept",
+        afterThis: "Explain how protons store energy.",
+        sampleQuestion: "How do protons store energy?",
+        keyPoints: ["Protons are pumped into the thylakoid", "The gradient drives ATP synthase"],
+        buildsOn: ["Electron transport"],
+      },
+      {
+        title: "ATP synthase",
+        kind: "fact",
+        afterThis: "Name what makes ATP.",
+        sampleQuestion: "What makes ATP?",
+        keyPoints: ["Protons flow back through it", "It joins ADP and phosphate"],
+        buildsOn: ["Proton gradient"],
+      },
     ],
   }),
   calvin: json({
     ideas: [
-      { title: "Carbon fixation", kind: "concept", afterThis: "Say how CO2 is captured.", sampleQuestion: "How is CO2 captured?", keyPoints: ["RuBisCO attaches CO2 to RuBP", "The product splits into two 3-PGA"], buildsOn: [] },
-      { title: "Reduction phase", kind: "procedure", afterThis: "Show where ATP and NADPH are used.", sampleQuestion: "Where are ATP and NADPH used?", keyPoints: ["ATP and NADPH from the light reactions reduce 3-PGA", "G3P is the sugar that leaves"], buildsOn: ["Carbon fixation"] },
-      { title: "Regeneration of RuBP", kind: "procedure", afterThis: "Explain how the cycle restarts.", sampleQuestion: "How does the cycle restart?", keyPoints: ["ATP rebuilds RuBP from G3P", "Five of every six G3P are recycled"], buildsOn: ["Reduction phase"] },
+      {
+        title: "Carbon fixation",
+        kind: "concept",
+        afterThis: "Say how CO2 is captured.",
+        sampleQuestion: "How is CO2 captured?",
+        keyPoints: ["RuBisCO attaches CO2 to RuBP", "The product splits into two 3-PGA"],
+        buildsOn: [],
+      },
+      {
+        title: "Reduction phase",
+        kind: "procedure",
+        afterThis: "Show where ATP and NADPH are used.",
+        sampleQuestion: "Where are ATP and NADPH used?",
+        keyPoints: ["ATP and NADPH from the light reactions reduce 3-PGA", "G3P is the sugar that leaves"],
+        buildsOn: ["Carbon fixation"],
+      },
+      {
+        title: "Regeneration of RuBP",
+        kind: "procedure",
+        afterThis: "Explain how the cycle restarts.",
+        sampleQuestion: "How does the cycle restart?",
+        keyPoints: ["ATP rebuilds RuBP from G3P", "Five of every six G3P are recycled"],
+        buildsOn: ["Reduction phase"],
+      },
     ],
   }),
-  bridges: json({ bridges: [{ pair: "p1", sentence: "Both depend on the ATP and NADPH made when light is captured." }] }),
+  bridges: json({
+    bridges: [{ pair: "p1", sentence: "Both depend on the ATP and NADPH made when light is captured." }],
+  }),
 };
 
 /** A Space the fake model makes for a line: its own title, and one area. */
-const spaceTitled = (title: string) => json({ title, areas: [{ title: "First area", afterThis: "Say what it is." }], contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"] });
+const spaceTitled = (title: string) =>
+  json({
+    title,
+    areas: [{ title: "First area", afterThis: "Say what it is." }],
+    contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"],
+  });
 
 /** The replies the drafting module's three requests get, told apart by words in their own prompts. */
 const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
   // Narrowing at entry: "Chemistry" (asking allowed) is a question (a pick's request names "Chemistry" too, so the picks come first); a pick, the words they said instead, and Keep (asking not allowed) are mapped.
-  { when: 'JSON string: "Organic chemistry"\nThis is the part I picked', reply: pieces(spaceTitled("Organic chemistry"), 4), pieceDelayMs: delay },
-  { when: 'JSON string: "the periodic table"\nThis is the part I picked', reply: pieces(spaceTitled("The periodic table"), 4), pieceDelayMs: delay },
-  { when: 'JSON string: "Chemistry"\nAsking which part to start with is allowed.', reply: pieces(CANNED.ask, 4), pieceDelayMs: delay },
+  {
+    when: 'JSON string: "Organic chemistry"\nThis is the part I picked',
+    reply: pieces(spaceTitled("Organic chemistry"), 4),
+    pieceDelayMs: delay,
+  },
+  {
+    when: 'JSON string: "the periodic table"\nThis is the part I picked',
+    reply: pieces(spaceTitled("The periodic table"), 4),
+    pieceDelayMs: delay,
+  },
+  {
+    when: 'JSON string: "Chemistry"\nAsking which part to start with is allowed.',
+    reply: pieces(CANNED.ask, 4),
+    pieceDelayMs: delay,
+  },
   { when: 'JSON string: "Chemistry"\nAsking', reply: pieces(spaceTitled("Chemistry"), 4), pieceDelayMs: delay },
   { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
@@ -149,7 +251,13 @@ const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
   ...SPLIT_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
   // A lesson streams in pieces too, so a test that gives the pieces a delay sees the waiting screen while it is written.
-  ...LESSON_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think, ...(thought !== undefined ? { thought } : {}) })),
+  ...LESSON_REPLIES().map((r) => ({
+    ...r,
+    reply: pieces(r.reply.join(""), 6),
+    pieceDelayMs: delay,
+    thinkMs: think,
+    ...(thought !== undefined ? { thought } : {}),
+  })),
   ...GRADING_REPLIES(),
   ...TUTOR_REPLIES(),
 ];
@@ -162,7 +270,10 @@ const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
  */
 export async function fakeSpacesModel(root: string, delay = 0, think = 0, thought?: string) {
   const bin = join(root, "fakebin");
-  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay, think, thought) });
+  const claude = await installFakeClaude(bin, {
+    auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" },
+    replies: SPACES_REPLIES(delay, think, thought),
+  });
   const codex = join(bin, "codex");
   await writeFile(codex, CODEX("null", "[]"));
   await chmod(codex, 0o755);
@@ -176,7 +287,16 @@ export async function fakeSpacesModel(root: string, delay = 0, think = 0, though
       const file = join(device, "settings.json");
       const old = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
       await mkdir(device, { recursive: true });
-      await writeFile(file, json({ ...old, models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } }, ...models } }));
+      await writeFile(
+        file,
+        json({
+          ...old,
+          models: {
+            tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } },
+            ...models,
+          },
+        }),
+      );
     },
     /** The replies it was made with, for a test that puts its own before them. */
     replies: () => SPACES_REPLIES(delay, think, thought),

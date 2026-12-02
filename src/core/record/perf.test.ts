@@ -43,38 +43,140 @@ function synthesize(spaceId: typeof S, attempts: number, perArea = 10, areas = 1
   const emit = (dev: number, body: Record<string, unknown>, structural: boolean) => {
     clock += 30_000;
     const at = clock;
-    const line = JSON.stringify({ id: tid("e", ++n), v: 1, h: [at, 0], dev: DEVICES[dev % 2], at, tz: -240, ...(structural ? { map: true } : {}), ...body });
+    const line = JSON.stringify({
+      id: tid("e", ++n),
+      v: 1,
+      h: [at, 0],
+      dev: DEVICES[dev % 2],
+      at,
+      tz: -240,
+      ...(structural ? { map: true } : {}),
+      ...body,
+    });
     const path = `spaces/${spaceId}/log/${DEVICES[dev % 2]}/${monthOf(at)}.jsonl`;
     (lines.get(path) ?? lines.set(path, []).get(path)!).push(line);
     bytes += line.length + 1;
   };
-  const prose = "Some things are up to us and some are not, and the whole of the Stoic discipline is to tell the two apart before acting. ";
+  const prose =
+    "Some things are up to us and some are not, and the whole of the Stoic discipline is to tell the two apart before acting. ";
   emit(0, { kind: "space.create", space: spaceId, title: "Stoicism" }, true);
   const keyPoints: string[] = [];
   for (let a = 0; a < areas; a++) {
-    emit(0, { kind: "area.create", area: tid("a", a + 1), space: spaceId, pos: at2(a), title: `Area ${a}`, afterThis: prose, by: "model" }, true);
+    emit(
+      0,
+      {
+        kind: "area.create",
+        area: tid("a", a + 1),
+        space: spaceId,
+        pos: at2(a),
+        title: `Area ${a}`,
+        afterThis: prose,
+        by: "model",
+      },
+      true,
+    );
     for (let i = 0; i < perArea; i++) {
       const idea = tid("i", a * 100 + i + 1);
-      emit(0, { kind: "idea.create", idea, area: tid("a", a + 1), pos: at2(i), title: `Idea ${a}.${i}`, ideaKind: "concept", afterThis: prose, by: "model" }, true);
+      emit(
+        0,
+        {
+          kind: "idea.create",
+          idea,
+          area: tid("a", a + 1),
+          pos: at2(i),
+          title: `Idea ${a}.${i}`,
+          ideaKind: "concept",
+          afterThis: prose,
+          by: "model",
+        },
+        true,
+      );
       for (let k = 0; k < 4; k++) {
         const kp = tid("k", (a * 100 + i) * 10 + k + 1);
         keyPoints.push(kp);
-        emit(0, { kind: "keyPoint.create", keyPoint: kp, idea, pos: String.fromCharCode(97 + k), text: prose, by: "model" }, true);
-        emit(0, { kind: "mustHave.create", mustHave: tid("m", (a * 100 + i) * 10 + k + 1), keyPoint: kp, pos: "m", text: prose }, true);
-        emit(0, { kind: "wrong.create", wrong: tid("w", (a * 100 + i) * 10 + k + 1), keyPoint: kp, pos: "m", text: prose, why: prose }, true);
+        emit(
+          0,
+          { kind: "keyPoint.create", keyPoint: kp, idea, pos: String.fromCharCode(97 + k), text: prose, by: "model" },
+          true,
+        );
+        emit(
+          0,
+          {
+            kind: "mustHave.create",
+            mustHave: tid("m", (a * 100 + i) * 10 + k + 1),
+            keyPoint: kp,
+            pos: "m",
+            text: prose,
+          },
+          true,
+        );
+        emit(
+          0,
+          {
+            kind: "wrong.create",
+            wrong: tid("w", (a * 100 + i) * 10 + k + 1),
+            keyPoint: kp,
+            pos: "m",
+            text: prose,
+            why: prose,
+          },
+          true,
+        );
       }
     }
   }
   // Questions: about 3,000, a few hundred bytes of options each.
   for (let q = 0; q < 3000; q++) {
     const kp = keyPoints[q % keyPoints.length]!;
-    emit(0, { kind: "question.add", question: { id: tid("q", q + 1), keyPoints: [kp], type: "recall", taughtBy: { sentence: prose }, form: "tap", shape: "choose", prompt: prose, options: [1, 2, 3, 4].map((o) => ({ id: tid("o", q * 4 + o), text: prose })), key: [tid("o", q * 4 + 1)] }, by: { provider: "openai", model: "m" } }, true);
+    emit(
+      0,
+      {
+        kind: "question.add",
+        question: {
+          id: tid("q", q + 1),
+          keyPoints: [kp],
+          type: "recall",
+          taughtBy: { sentence: prose },
+          form: "tap",
+          shape: "choose",
+          prompt: prose,
+          options: [1, 2, 3, 4].map((o) => ({ id: tid("o", q * 4 + o), text: prose })),
+          key: [tid("o", q * 4 + 1)],
+        },
+        by: { provider: "openai", model: "m" },
+      },
+      true,
+    );
   }
   // A year of answers, spread over twelve months and two devices.
   for (let a = 0; a < attempts; a++) {
     clock = START + Math.floor((a / attempts) * 330 * 24 * HOUR) + 3_600_000 * 24 * 10;
     const kp = keyPoints[(a * 7) % keyPoints.length]!;
-    emit(a, { kind: "attempt", idea: tid("i", 1), keyPoints: [kp], question: tid("q", (a % 3000) + 1), prompt: prose, form: a % 2 ? "tap" : "typed", answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose }, counts: a % 5 ? "practice" : "cold", via: "sitting", grades: a % 2 ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }, { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "gotIt", quote: a % 4 ? prose.slice(10, 70) : typo(prose.slice(10, 70)) } } }] }, false);
+    emit(
+      a,
+      {
+        kind: "attempt",
+        idea: tid("i", 1),
+        keyPoints: [kp],
+        question: tid("q", (a % 3000) + 1),
+        prompt: prose,
+        form: a % 2 ? "tap" : "typed",
+        answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose },
+        counts: a % 5 ? "practice" : "cold",
+        via: "sitting",
+        grades:
+          a % 2
+            ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }]
+            : [
+                { by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } },
+                {
+                  by: { kind: "model", provider: "openai", model: "m" },
+                  points: { [kp]: { mark: "gotIt", quote: a % 4 ? prose.slice(10, 70) : typo(prose.slice(10, 70)) } },
+                },
+              ],
+      },
+      false,
+    );
   }
   return { lines, count: n, bytes };
 }
@@ -83,7 +185,9 @@ function synthesize(spaceId: typeof S, attempts: number, perArea = 10, areas = 1
 const typo = (q: string) => `${q.slice(0, 20)}${q[21]}${q[20]}${q.slice(22, 30)}${q.slice(31)}`;
 
 /** A wall-clock ceiling: checked only when JUKPO_PERF is set, so a busy machine never fails the ordinary run. */
-const withinMs = (took: number, ceiling: number) => { if (process.env["JUKPO_PERF"]) expect(took).toBeLessThan(ceiling); };
+const withinMs = (took: number, ceiling: number) => {
+  if (process.env["JUKPO_PERF"]) expect(took).toBeLessThan(ceiling);
+};
 const ms = (since: number) => Math.round(performance.now() - since);
 
 describe("a Space with no size limit", () => {
@@ -99,7 +203,8 @@ describe("a Space with no size limit", () => {
     const learning = learningOf(state, DEFAULT_RULES, START + 400 * 24 * HOUR);
     const deriveMs = ms(t);
     expect(learning.ideas.size).toBe(800);
-    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ areas40x20: { events: made.count, replayMs, deriveMs } }));
+    if (process.env["JUKPO_PERF"])
+      console.log(JSON.stringify({ areas40x20: { events: made.count, replayMs, deriveMs } }));
     withinMs(replayMs, 5000);
     withinMs(deriveMs, 400);
   }, 120_000);
@@ -145,8 +250,24 @@ describe("a large Space", () => {
     await space.state();
     const writeMs = ms(t);
 
-    const sizes = { events: made.count, megabytes: +(made.bytes / 1e6).toFixed(1), biggestFileMB: +(biggest / 1e6).toFixed(2), files: made.lines.size };
-    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, deriveMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
+    const sizes = {
+      events: made.count,
+      megabytes: +(made.bytes / 1e6).toFixed(1),
+      biggestFileMB: +(biggest / 1e6).toFixed(2),
+      files: made.lines.size,
+    };
+    if (process.env["JUKPO_PERF"])
+      console.log(
+        JSON.stringify({
+          sizes,
+          parseAllLinesMs: parseMs,
+          foldAndRepairMs: replayMs,
+          deriveMs,
+          coldOpenMs: coldMs,
+          warmStateMs: warmMs,
+          oneWriteAndStateMs: writeMs,
+        }),
+      );
     withinMs(coldMs, 5000);
     withinMs(warmMs, 500);
     withinMs(writeMs, 1500);
@@ -172,7 +293,12 @@ describe("a large Space", () => {
     await rec.spaces();
     const warmMs = ms(t);
     expect(list).toHaveLength(20);
-    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ twentySpaces: { events, megabytes: +(bytes / 1e6).toFixed(1), coldListMs: coldMs, warmListMs: warmMs } }));
+    if (process.env["JUKPO_PERF"])
+      console.log(
+        JSON.stringify({
+          twentySpaces: { events, megabytes: +(bytes / 1e6).toFixed(1), coldListMs: coldMs, warmListMs: warmMs },
+        }),
+      );
     withinMs(coldMs, 10_000);
     withinMs(warmMs, 1000);
   }, 120_000);

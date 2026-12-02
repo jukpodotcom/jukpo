@@ -4,7 +4,13 @@ import { canPlaceWindows, SETTLE_MS, startFrom, watchWindow, type WatchedWindow 
 
 function fake(bounds = { x: 10, y: 20, width: 900, height: 600 }) {
   const w = { bounds, maximized: false, fullscreen: false, minimized: false, destroyed: false };
-  const win: WatchedWindow = { getBounds: () => w.bounds, isMaximized: () => w.maximized, isFullScreen: () => w.fullscreen, isMinimized: () => w.minimized, isDestroyed: () => w.destroyed };
+  const win: WatchedWindow = {
+    getBounds: () => w.bounds,
+    isMaximized: () => w.maximized,
+    isFullScreen: () => w.fullscreen,
+    isMinimized: () => w.minimized,
+    isDestroyed: () => w.destroyed,
+  };
   const written: string[] = [];
   const timers: { run: () => void; ms: number }[] = [];
   const watch = watchWindow(win, { write: (t) => written.push(t), later: (run, ms) => timers.push({ run, ms }) }, null);
@@ -25,7 +31,13 @@ describe("the platform", () => {
 describe("the start", () => {
   it("is the file's window on the screens there are", () => {
     const text = JSON.stringify({ x: 100, y: 80, width: 1000, height: 700, maximized: true, fullscreen: false });
-    expect(startFrom(text, [{ x: 0, y: 0, width: 1920, height: 1080 }], true)).toEqual({ width: 1000, height: 700, at: { x: 100, y: 80 }, maximized: true, fullscreen: false });
+    expect(startFrom(text, [{ x: 0, y: 0, width: 1920, height: 1080 }], true)).toEqual({
+      width: 1000,
+      height: 700,
+      at: { x: 100, y: 80 },
+      maximized: true,
+      fullscreen: false,
+    });
   });
 });
 
@@ -38,7 +50,14 @@ describe("watching a window", () => {
     expect(t.timers.map((x) => x.ms)).toEqual([SETTLE_MS, SETTLE_MS]);
     t.fire();
     expect(t.written).toHaveLength(1);
-    expect(parseWindow(t.written[0]!)).toEqual({ x: 30, y: 40, width: 900, height: 600, maximized: false, fullscreen: false });
+    expect(parseWindow(t.written[0]!)).toEqual({
+      x: 30,
+      y: 40,
+      width: 900,
+      height: 600,
+      maximized: false,
+      fullscreen: false,
+    });
   });
   it("keeps the normal size under a maximised or full-screen window", () => {
     const t = fake();
@@ -48,12 +67,24 @@ describe("watching a window", () => {
     t.w.bounds = { x: 0, y: 0, width: 1920, height: 1080 };
     t.watch.changed();
     t.fire();
-    expect(parseWindow(t.written.at(-1)!)).toEqual({ x: 10, y: 20, width: 900, height: 600, maximized: true, fullscreen: false });
+    expect(parseWindow(t.written.at(-1)!)).toEqual({
+      x: 10,
+      y: 20,
+      width: 900,
+      height: 600,
+      maximized: true,
+      fullscreen: false,
+    });
     t.w.maximized = false;
     t.w.fullscreen = true;
     t.watch.changed();
     t.fire();
-    expect(parseWindow(t.written.at(-1)!)).toMatchObject({ width: 900, height: 600, maximized: false, fullscreen: true });
+    expect(parseWindow(t.written.at(-1)!)).toMatchObject({
+      width: 900,
+      height: 600,
+      maximized: false,
+      fullscreen: true,
+    });
   });
   it("writes at once when closing, and a later timer writes nothing more", () => {
     const t = fake();

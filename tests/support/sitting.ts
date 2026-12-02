@@ -25,25 +25,78 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
     const idea = await handle.addIdea(area, { title: spec.title, kind: "concept" });
     const kp = await handle.addKeyPoint(idea, `${spec.title} in a sentence`);
     const tap = (n: number, card?: number) => ({
-      keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[n % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "Taught." }, ...(card === undefined ? {} : { card }),
-      prompt: `${spec.title}: which is right (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0],
+      keyPoints: [kp],
+      type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
+      form: "tap" as const,
+      shape: "choose" as const,
+      taughtBy: { sentence: "Taught." },
+      ...(card === undefined ? {} : { card }),
+      prompt: `${spec.title}: which is right (${n})?`,
+      options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }],
+      key: [0],
     });
     await handle.setTeaching(idea, {
-      lesson: { opener: spec.take ? { kind: "take", text: `What is your take on ${spec.title}?` } : { kind: "problem", text: `A problem about ${spec.title}.` }, cards: [{ text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] }, { text: `${spec.title} card two says few move.`, keyPoints: [kp] }, { text: `${spec.title} card three sums up.`, keyPoints: [kp] }], by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
+      lesson: {
+        opener: spec.take
+          ? { kind: "take", text: `What is your take on ${spec.title}?` }
+          : { kind: "problem", text: `A problem about ${spec.title}.` },
+        cards: [
+          { text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] },
+          { text: `${spec.title} card two says few move.`, keyPoints: [kp] },
+          { text: `${spec.title} card three sums up.`, keyPoints: [kp] },
+        ],
+        by: MODEL,
+      },
+      criteria: [
+        { keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] },
+      ],
       checklist: [],
-      questions: [{ questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), tap(6), tap(7), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: `Explain ${spec.title}.`, reference: "Only nearby keys move." }], by: MODEL }],
+      questions: [
+        {
+          questions: [
+            tap(1, 0),
+            tap(2, 1),
+            tap(3),
+            tap(4),
+            tap(5),
+            tap(6),
+            tap(7),
+            {
+              keyPoints: [kp],
+              type: "apply",
+              form: "typed",
+              taughtBy: { sentence: "Taught." },
+              prompt: `Explain ${spec.title}.`,
+              reference: "Only nearby keys move.",
+            },
+          ],
+          by: MODEL,
+        },
+      ],
     });
     if (spec.readDaysAgo !== null) {
       s.clock.now = now - spec.readDaysAgo * DAY;
       await handle.set(idea, { opened: true });
       const lesson = (await handle.lesson(idea))!;
-      for (const c of spec.half ? lesson.cards.slice(0, 2) : lesson.cards) await handle.set(idea, { progress: { lesson: lesson.id, card: c.card } });
+      for (const c of spec.half ? lesson.cards.slice(0, 2) : lesson.cards)
+        await handle.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     }
-    const bank = (await handle.state()).areas[0]!.ideas.find((i) => i.id === idea)!.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
+    const bank = (await handle.state()).areas[0]!.ideas.find((i) => i.id === idea)!.keyPoints[0]!.bank.filter(
+      (q) => q.form === "tap" && q.card === undefined,
+    );
     for (const [n, ago] of (spec.successesDaysAgo ?? []).entries()) {
       s.clock.now = now - ago * DAY;
-      await handle.recordAttempt({ idea, keyPoints: [kp], question: bank[n]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] });
+      await handle.recordAttempt({
+        idea,
+        keyPoints: [kp],
+        question: bank[n]!.id,
+        prompt: "p",
+        form: "tap",
+        answer: { options: [] },
+        counts: "cold",
+        via: "free",
+        grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }],
+      });
     }
   }
   return id;

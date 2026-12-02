@@ -7,7 +7,12 @@ const B = "s_bbbbbbbbbbbb" as SpaceId;
 const I = "i_aaaaaaaaaaaa" as IdeaId;
 
 describe("where the window goes when its Space is gone", () => {
-  const inA: Route[] = [{ page: "space", space: A }, { page: "space", space: A, idea: I }, { page: "idea", space: A, idea: I }, { page: "sitting", space: A }];
+  const inA: Route[] = [
+    { page: "space", space: A },
+    { page: "space", space: A, idea: I },
+    { page: "idea", space: A, idea: I },
+    { page: "sitting", space: A },
+  ];
   const inNone: Route[] = [{ page: "home" }, { page: "settings" }, { page: "archive" }, { page: "notes" }];
 
   it("a page in a gone Space goes Home", () => {

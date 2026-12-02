@@ -16,7 +16,8 @@ import { focusedName, patiently, shot, tabTo, windowUp } from "../support/ui";
 
 /** Every event of the Space called `title`, in the order of events. */
 async function events(home: string, title: string): Promise<Written[]> {
-  const mine = (await spacesEvents(home)).find((space) => space.some((e) => e.kind === "space.create" && e.title === title)) ?? [];
+  const mine =
+    (await spacesEvents(home)).find((space) => space.some((e) => e.kind === "space.create" && e.title === title)) ?? [];
   // The big picture is written a moment after the page opens; a count of what was written would race it, so it is left out.
   return mine.filter((e) => e.kind !== "overview.set");
 }
@@ -48,7 +49,8 @@ async function withSpace(run: (ctx: { win: Page; home: string; model: Model }) =
 
 const area = (win: Page, title: string) => win.locator(`[data-area]:has(h3:text-is("${title}"))`);
 const addDialog = (win: Page, title: string) => win.getByRole("dialog", { name: title });
-const focused = (win: Page, name: string) => expect.poll(() => focusedName(win), { timeout: patiently(10_000) }).toBe(name);
+const focused = (win: Page, name: string) =>
+  expect.poll(() => focusedName(win), { timeout: patiently(10_000) }).toBe(name);
 
 test.setTimeout(60_000);
 
@@ -61,9 +63,13 @@ test("Add an area and Add an idea: the area opens at once under its tidied name 
     // A name the Space has is refused under the field, and the dialog stays.
     await dialog.getByRole("textbox", { name: "Name" }).fill("light reactions");
     await dialog.getByRole("button", { name: "Add area" }).click();
-    await expect(dialog.getByTestId("add-problem")).toHaveText("This Space already has an area called “Light reactions”.");
+    await expect(dialog.getByTestId("add-problem")).toHaveText(
+      "This Space already has an area called “Light reactions”.",
+    );
     await dialog.getByRole("textbox", { name: "Name" }).fill(TYPO_AREA.typed);
-    await dialog.getByRole("textbox", { name: "What it should cover (optional)" }).fill("Where in the leaf it all happens.");
+    await dialog
+      .getByRole("textbox", { name: "What it should cover (optional)" })
+      .fill("Where in the leaf it all happens.");
     await shot(win, "add-area-dialog");
     await dialog.getByRole("button", { name: "Add area" }).click();
     await expect(dialog).toHaveCount(0);
@@ -81,7 +87,13 @@ test("Add an area and Add an idea: the area opens at once under its tidied name 
     // The idea's reply streams its first key point, then is held until the test has seen the draft under way.
     const config = await model.claude.config();
     const half = ADDED_IDEA.indexOf("Green light");
-    await model.claude.configure({ ...config, replies: [{ when: IDEA_MARKER, reply: [ADDED_IDEA.slice(0, half), ADDED_IDEA.slice(half)], holdUntil: "idea" }, ...(config.replies ?? [])] });
+    await model.claude.configure({
+      ...config,
+      replies: [
+        { when: IDEA_MARKER, reply: [ADDED_IDEA.slice(0, half), ADDED_IDEA.slice(half)], holdUntil: "idea" },
+        ...(config.replies ?? []),
+      ],
+    });
     const light = area(win, "Light reactions");
     await light.getByRole("button", { name: "Actions for Light reactions" }).click();
     await win.getByRole("menuitem", { name: "Add an idea…" }).click();
@@ -96,8 +108,13 @@ test("Add an area and Add an idea: the area opens at once under its tidied name 
     await expect(light.locator("[data-arriving-point]").first()).toBeVisible({ timeout: patiently(10_000) });
     await shot(win, "add-idea-drafting");
     await model.claude.release("idea");
-    await expect(light.locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Why leaves are green/], { timeout: patiently(10_000) });
-    await expect(light.getByRole("button", { name: "Why leaves are green", exact: true })).toHaveAttribute("aria-description", /^New/);
+    await expect(light.locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Why leaves are green/], {
+      timeout: patiently(10_000),
+    });
+    await expect(light.getByRole("button", { name: "Why leaves are green", exact: true })).toHaveAttribute(
+      "aria-description",
+      /^New/,
+    );
     await expect(light.locator("[data-adding-idea]")).toHaveCount(0);
   });
 });
@@ -107,7 +124,14 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     const key = (k: string) => win.keyboard.press(k);
     // Both drafts are held open until the test has seen the focus on their Stop, then let go.
     const config = await model.claude.config();
-    await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "Leaf structure"', reply: [LEAF_AREA], holdUntil: "area" }, { when: IDEA_MARKER, reply: [ADDED_IDEA], holdUntil: "idea" }, ...(config.replies ?? [])] });
+    await model.claude.configure({
+      ...config,
+      replies: [
+        { when: 'Area to open: "Leaf structure"', reply: [LEAF_AREA], holdUntil: "area" },
+        { when: IDEA_MARKER, reply: [ADDED_IDEA], holdUntil: "idea" },
+        ...(config.replies ?? []),
+      ],
+    });
 
     // Escape closes the dialog, writes nothing, and the focus is back on the button.
     await tabTo(win, "Add an area");
@@ -127,7 +151,9 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     await key("Enter");
     await focused(win, "Stop drafting Leaf structure");
     await model.claude.release("area");
-    await expect(area(win, "Leaf structure").getByTestId("area-status")).toHaveText("2 ideas", { timeout: patiently(15_000) });
+    await expect(area(win, "Leaf structure").getByTestId("area-status")).toHaveText("2 ideas", {
+      timeout: patiently(15_000),
+    });
     await focused(win, "Leaf layers");
 
     // The area's menu by keyboard: Add an idea…, a name, Enter; the focus is on its Stop, then on the new idea.
@@ -137,7 +163,13 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     // The focus goes to the name field and stays: a closing menu that took it back to its button for a moment would lose a key typed then.
     await win.evaluate(() => {
       const left: string[] = ((window as unknown as { leftName: string[] }).leftName = []);
-      document.addEventListener("focusout", (e) => (e.target as HTMLElement).getAttribute("aria-label") === "Name" && left.push((e.relatedTarget as HTMLElement | null)?.getAttribute("aria-label") ?? "nothing"), true);
+      document.addEventListener(
+        "focusout",
+        (e) =>
+          (e.target as HTMLElement).getAttribute("aria-label") === "Name" &&
+          left.push((e.relatedTarget as HTMLElement | null)?.getAttribute("aria-label") ?? "nothing"),
+        true,
+      );
     });
     await key("Enter");
     await focused(win, "Name");
@@ -147,6 +179,9 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     await focused(win, "Stop drafting Why leaves are green");
     await model.claude.release("idea");
     await focused(win, "Why leaves are green");
-    await expect(area(win, "Light reactions").locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Why leaves are green/]);
+    await expect(area(win, "Light reactions").locator("[data-idea-chip]")).toHaveText([
+      /Photosystem II/,
+      /Why leaves are green/,
+    ]);
   });
 });

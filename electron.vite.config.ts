@@ -5,7 +5,10 @@ import tailwind from "@tailwindcss/vite";
 
 export default defineConfig({
   // Whether updating may be on: only a build made with JUKPO_UPDATES=1 says so (see the release workflow and src/desktop/updates.ts).
-  main: { define: { __JUKPO_UPDATES__: JSON.stringify(process.env["JUKPO_UPDATES"] === "1") }, build: { rollupOptions: { input: { main: resolve("src/desktop/main.ts") } } } },
+  main: {
+    define: { __JUKPO_UPDATES__: JSON.stringify(process.env["JUKPO_UPDATES"] === "1") },
+    build: { rollupOptions: { input: { main: resolve("src/desktop/main.ts") } } },
+  },
   preload: { build: { rollupOptions: { input: { index: resolve("src/preload/index.ts") } } } },
   renderer: {
     root: "src/ui",

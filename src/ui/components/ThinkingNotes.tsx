@@ -23,7 +23,11 @@ import { cx } from "./cx";
 /** How far from the bottom still counts as "at the bottom", in px. */
 const NEAR = 24;
 
-export function ThinkingNotes({ thoughts, settled, className }: {
+export function ThinkingNotes({
+  thoughts,
+  settled,
+  className,
+}: {
   thoughts: string | undefined;
   /** The thinking is over and took `seconds` (whole, from the core): the button says so. Absent while the model still thinks. */
   settled?: { readonly seconds: number } | undefined;
@@ -55,11 +59,21 @@ export function ThinkingNotes({ thoughts, settled, className }: {
       >
         <Brain className="size-3" aria-hidden />
         {settled ? `Thought for ${settled.seconds} s` : open ? "Hide thinking" : "Show thinking"}
-        {settled && <ChevronDown className={cx("size-3 transition-transform duration-100 ease-out", open && "rotate-180")} aria-hidden />}
+        {settled && (
+          <ChevronDown
+            className={cx("size-3 transition-transform duration-100 ease-out", open && "rotate-180")}
+            aria-hidden
+          />
+        )}
       </button>
       {/* `visibility` eases with the rows: it turns hidden only once the panel has closed, and visible as it starts to open.
           The clip would cut a focus ring drawn outside the panel, so the panel draws its own inside. */}
-      <div className={cx("grid w-full transition-[grid-template-rows,visibility] duration-150 ease-out", open ? "visible grid-rows-[1fr]" : "invisible grid-rows-[0fr]")}>
+      <div
+        className={cx(
+          "grid w-full transition-[grid-template-rows,visibility] duration-150 ease-out",
+          open ? "visible grid-rows-[1fr]" : "invisible grid-rows-[0fr]",
+        )}
+      >
         <div className="min-h-0 overflow-hidden">
           <div
             ref={panel}

@@ -31,19 +31,35 @@ export function offerSentence(view: View, offer: Offer): string {
     case "splitIdea": {
       const title = ideaTitle(view, offer.idea);
       if (offer.why === "asked") return `You said “${title}” is too big.`;
-      return offer.why === "points" ? `“${title}” has many key points. It may be two ideas.` : `You keep getting parts of “${title}” partly right. It may be two ideas.`;
+      return offer.why === "points"
+        ? `“${title}” has many key points. It may be two ideas.`
+        : `You keep getting parts of “${title}” partly right. It may be two ideas.`;
     }
     case "mergeIdea":
       return `“${ideaTitle(view, offer.idea)}” is one key point you know well. It could join “${ideaTitle(view, offer.into)}”.`;
   }
 }
 
-export function Offers({ space, view, only }: { space: SpaceId; view: View; /** Only the offers about this idea (the idea page). */ only?: IdeaId }) {
+export function Offers({
+  space,
+  view,
+  only,
+}: {
+  space: SpaceId;
+  view: View;
+  /** Only the offers about this idea (the idea page). */ only?: IdeaId;
+}) {
   const { splits } = useWorkspace();
   const { notice } = useStore(splits);
-  const list = view.offers.filter((o) => only === undefined || ((o.kind === "splitIdea" || o.kind === "mergeIdea") && o.idea === only));
+  const list = view.offers.filter(
+    (o) => only === undefined || ((o.kind === "splitIdea" || o.kind === "mergeIdea") && o.idea === only),
+  );
   const said = notice && (
-    <div role="status" data-testid="splits-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
+    <div
+      role="status"
+      data-testid="splits-notice"
+      className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card"
+    >
       <p className="flex-1 text-soft">{notice}</p>
       <button type="button" className="text-faint hover:text-ink" onClick={() => splits.dismissNotice()}>
         Dismiss
@@ -60,7 +76,11 @@ export function Offers({ space, view, only }: { space: SpaceId; view: View; /** 
   return (
     <>
       {said}
-      <section aria-label="Offers" data-testid="offers" className="flex flex-col divide-y divide-line rounded-panel border border-line bg-card shadow-card">
+      <section
+        aria-label="Offers"
+        data-testid="offers"
+        className="flex flex-col divide-y divide-line rounded-panel border border-line bg-card shadow-card"
+      >
         {list.map((offer) => (
           <div key={JSON.stringify(offer)} data-testid="offer" className="flex items-center gap-3 px-4 py-3">
             <Scissors aria-hidden className="size-3.5 shrink-0 text-faint" />

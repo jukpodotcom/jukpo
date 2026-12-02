@@ -35,7 +35,10 @@ import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from 
 import type { About, CallWords, TaskId } from "./tasks";
 
 /** How a call ended (the feed's word for it; the call log's `CallOutcome` is the line's). A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
-type CallEnd = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
+type CallEnd =
+  | { readonly kind: "done" }
+  | { readonly kind: "stopped" }
+  | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
 /** How far a call's work is, in its caller's units ("card 2 of about 4"): `of` may be a guess that grows, never below `done`. */
 export interface CallProgress {
@@ -131,12 +134,21 @@ export const doneLine = (call: ModelCall): string => call.done;
  * same task for the same idea has started since (once one has, Try again has been answered, or the work went on by itself).
  */
 export function canRetry(call: ModelCall, view: ActivityView): boolean {
-  if (call.outcome?.kind !== "failed" || !call.retried || call.about.space === undefined || call.about.idea === undefined) return false;
-  return ![...view.running, ...view.recent].some((c) => c.id > call.id && c.task === call.task && c.about.idea === call.about.idea);
+  if (
+    call.outcome?.kind !== "failed" ||
+    !call.retried ||
+    call.about.space === undefined ||
+    call.about.idea === undefined
+  )
+    return false;
+  return ![...view.running, ...view.recent].some(
+    (c) => c.id > call.id && c.task === call.task && c.about.idea === call.about.idea,
+  );
 }
 
 /** Whether the learner waits for a call: they asked for it, or it is work on the idea on screen (`onScreen`). */
-export const waitedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean => call.asked || (onScreen !== undefined && call.about.idea === onScreen);
+export const waitedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean =>
+  call.asked || (onScreen !== undefined && call.about.idea === onScreen);
 
 /** The calls that ended between two views, in the order they ended (ids are given at the start, so an id says nothing of the end). */
 export function endedBetween(before: ActivityView, after: ActivityView): ModelCall[] {
@@ -145,7 +157,12 @@ export function endedBetween(before: ActivityView, after: ActivityView): ModelCa
 }
 
 /** Only the names an `About` may hold: whatever else a caller's object carries is not kept. */
-const keep = (about: About): About => ({ ...(about.name !== undefined ? { name: about.name } : {}), ...(about.count !== undefined ? { count: about.count } : {}), ...(about.space !== undefined ? { space: about.space } : {}), ...(about.idea !== undefined ? { idea: about.idea } : {}) });
+const keep = (about: About): About => ({
+  ...(about.name !== undefined ? { name: about.name } : {}),
+  ...(about.count !== undefined ? { count: about.count } : {}),
+  ...(about.space !== undefined ? { space: about.space } : {}),
+  ...(about.idea !== undefined ? { idea: about.idea } : {}),
+});
 
 export function createActivity(clock: { now(): number }): Activity {
   let next = 1;
@@ -167,7 +184,8 @@ export function createActivity(clock: { now(): number }): Activity {
     }
   };
   /** What tells one queue from another on screen. */
-  const queueKey = (list: readonly QueuedCall[]): string => JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.asked]));
+  const queueKey = (list: readonly QueuedCall[]): string =>
+    JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.asked]));
   const changed = () => {
     cached = null;
     for (const listener of [...listeners]) {
@@ -199,7 +217,21 @@ export function createActivity(clock: { now(): number }): Activity {
     begin(task, words, about = {}, asked) {
       const id = next++;
       const kept = keep(about);
-      running.set(id, { id, task, line: words.doing(kept), done: words.done, asked, retried: words.retried === true, about: kept, model: null, phase: "starting", progress: null, startedAt: clock.now(), endedAt: null, outcome: null });
+      running.set(id, {
+        id,
+        task,
+        line: words.doing(kept),
+        done: words.done,
+        asked,
+        retried: words.retried === true,
+        about: kept,
+        model: null,
+        phase: "starting",
+        progress: null,
+        startedAt: clock.now(),
+        endedAt: null,
+        outcome: null,
+      });
       changed();
       const update = (change: Partial<ModelCall>) => {
         const call = running.get(id);

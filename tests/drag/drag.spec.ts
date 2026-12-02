@@ -58,4 +58,3 @@ test("drag and drop: onto a folder or a Space in it goes in; onto the heading, H
     await close();
   }
 });
-

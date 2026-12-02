@@ -11,7 +11,10 @@ import type { SpaceState } from "../record/replay";
 
 const DAY = 86_400_000;
 
-async function world(reply: (task: string) => string | Error = () => "{}", refresh: () => Promise<void> = async () => undefined) {
+async function world(
+  reply: (task: string) => string | Error = () => "{}",
+  refresh: () => Promise<void> = async () => undefined,
+) {
   const port = fakePort({}, { now: 1_000 * DAY });
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   port.models.script = (r) => {
@@ -45,20 +48,35 @@ async function seeded(w: World, n = 5, marks: ("gotIt" | "partly" | "notYet")[] 
   const id = await w.record.createSpace({ title: "Chemistry", icon: "flask", colour: "teal" });
   const space = w.record.space(id);
   const [area] = (await space.addAreas([{ title: "Bonds" }]))!;
-  const idea = await space.addIdea(area!, { title: "Bonding", kind: "concept", afterThis: "Explain bonds.", by: "learner" });
+  const idea = await space.addIdea(area!, {
+    title: "Bonding",
+    kind: "concept",
+    afterThis: "Explain bonds.",
+    by: "learner",
+  });
   const kps: KeyPointId[] = [];
   for (let i = 0; i < n; i++) kps.push(await space.addKeyPoint(idea, `Point ${i + 1}`));
   await space.set(idea, { opened: true });
   for (const [i, mark] of marks.entries()) {
     await space.recordAttempt({
-      idea, keyPoints: [kps[i]!], question: "q_000000000001", prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "sitting",
+      idea,
+      keyPoints: [kps[i]!],
+      question: "q_000000000001",
+      prompt: "p",
+      form: "tap",
+      answer: { options: [] },
+      counts: "cold",
+      via: "sitting",
       grades: [{ by: { kind: "code" }, points: { [kps[i]!]: { mark } } }],
     });
   }
   return { id, space, area: area!, idea, kps };
 }
 
-const splitReply = (...groups: string[][]) => JSON.stringify({ ideas: groups.map((g, i) => ({ title: `Part ${i + 1}`, kind: "concept", afterThis: "Explain it.", points: g })) });
+const splitReply = (...groups: string[][]) =>
+  JSON.stringify({
+    ideas: groups.map((g, i) => ({ title: `Part ${i + 1}`, kind: "concept", afterThis: "Explain it.", points: g })),
+  });
 
 describe("an idea split", () => {
   it("shows the plan and levels first and writes nothing until the learner says yes", async () => {
@@ -68,7 +86,10 @@ describe("an idea split", () => {
     await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
     const p = w.splits.state().proposal!;
     expect(p.phase).toBe("ready");
-    expect(p.parts.map((x) => x.items)).toEqual([["Point 1", "Point 2"], ["Point 3", "Point 4", "Point 5"]]);
+    expect(p.parts.map((x) => x.items)).toEqual([
+      ["Point 1", "Point 2"],
+      ["Point 3", "Point 4", "Point 5"],
+    ]);
     expect(p.parts.every((x) => x.level !== null)).toBe(true);
     expect(await s.space.state()).toBe(before);
     expect(w.changes()).toBe(0);
@@ -92,8 +113,12 @@ describe("an idea split", () => {
     const after = await s.space.state();
     const ideas = ideasOf(after);
     expect(ideas.map((i) => i.title)).toEqual(["Bonding", "Part 2"]); // the learner's own title is kept on the first part
-    expect(ideas.map((i) => i.keyPoints.map((k) => k.text))).toEqual([["Point 1", "Point 2"], ["Point 3", "Point 4", "Point 5"]]);
-    for (const k of ideas.flatMap((i) => i.keyPoints)) expect(k.evidence.map((e) => e.id)).toEqual(evidenceBefore.get(k.id));
+    expect(ideas.map((i) => i.keyPoints.map((k) => k.text))).toEqual([
+      ["Point 1", "Point 2"],
+      ["Point 3", "Point 4", "Point 5"],
+    ]);
+    for (const k of ideas.flatMap((i) => i.keyPoints))
+      expect(k.evidence.map((e) => e.id)).toEqual(evidenceBefore.get(k.id));
     const learning = learningOf(after, w.record.rules, w.port.time.now);
     expect(ideas.map((i) => learning.ideas.get(i.id)!.level)).toEqual(promised);
     // The second part builds on the first.
@@ -116,7 +141,11 @@ describe("an idea split", () => {
   });
 
   it("a refused plan, a stopped draft and a model that fails write nothing", async () => {
-    for (const reply of [splitReply(["P1", "P2"], ["P2", "P3", "P4", "P5"]), splitReply(["P1"], ["P3", "P4", "P5"]), new Error("boom")]) {
+    for (const reply of [
+      splitReply(["P1", "P2"], ["P2", "P3", "P4", "P5"]),
+      splitReply(["P1"], ["P3", "P4", "P5"]),
+      new Error("boom"),
+    ]) {
       const w = await world(() => reply);
       const s = await seeded(w);
       const before = await s.space.state();
@@ -157,20 +186,33 @@ describe("a merge into an idea that shows another lesson", () => {
     const k = await s.space.addKeyPoint(other, "Neighbour point");
     const by = { provider: "claude-code", model: "m" } as const;
     const teach = (idea: IdeaId, kp: KeyPointId) =>
-      s.space.setTeaching(idea, { lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by }, criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [] }], checklist: [], questions: [{ questions: [], by: by }] });
+      s.space.setTeaching(idea, {
+        lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by },
+        criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [] }],
+        checklist: [],
+        questions: [{ questions: [], by: by }],
+      });
     await teach(s.idea, s.kps[0]!);
     await teach(other, k);
     await w.splits.propose(s.id, { kind: "mergeIdea", idea: s.idea, into: other });
     await w.splits.accept();
     const merged = ideasOf(await s.space.state())[0]!;
-    expect(merged.keyPoints.map((p) => [p.text, p.mustHaves.length])).toEqual([["Neighbour point", 1], ["Point 1", 0]]);
+    expect(merged.keyPoints.map((p) => [p.text, p.mustHaves.length])).toEqual([
+      ["Neighbour point", 1],
+      ["Point 1", 0],
+    ]);
     expect(w.regenerated).toEqual([other]);
   });
 });
 
 describe("an area split", () => {
   it("makes sibling areas that keep their ideas' ids, and the learner's own area keeps its title on the first", async () => {
-    const reply = JSON.stringify({ areas: [{ title: "X", afterThis: "a", ideas: ["I1", "I2", "I3"] }, { title: "Y", afterThis: "b", ideas: ["I4", "I5", "I6", "I7"] }] });
+    const reply = JSON.stringify({
+      areas: [
+        { title: "X", afterThis: "a", ideas: ["I1", "I2", "I3"] },
+        { title: "Y", afterThis: "b", ideas: ["I4", "I5", "I6", "I7"] },
+      ],
+    });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "S" });
     const space = w.record.space(id);
@@ -181,14 +223,22 @@ describe("an area split", () => {
     expect(w.splits.state().proposal!.parts.map((p) => p.title)).toEqual(["Mine", "Y"]);
     await w.splits.accept();
     const after = await space.state();
-    expect(after.areas.map((a) => [a.title, a.ideas.map((i) => i.id)])).toEqual([["Mine", ideas.slice(0, 3)], ["Y", ideas.slice(3)]]);
+    expect(after.areas.map((a) => [a.title, a.ideas.map((i) => i.id)])).toEqual([
+      ["Mine", ideas.slice(0, 3)],
+      ["Y", ideas.slice(3)],
+    ]);
     expect(after.areas[0]!.afterThis).toBe("Mine words");
   });
 });
 
 describe("a Space split", () => {
   it("makes Spaces that take the colour and icon, copy the notes with the heading, keep bridges and offer a folder", async () => {
-    const reply = JSON.stringify({ spaces: [{ title: "Left", areas: ["A1", "A2"] }, { title: "Right", areas: ["A3", "A4"] }] });
+    const reply = JSON.stringify({
+      spaces: [
+        { title: "Left", areas: ["A1", "A2"] },
+        { title: "Right", areas: ["A3", "A4"] },
+      ],
+    });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
     const other = await w.record.createSpace({ title: "Elsewhere" });
@@ -196,7 +246,9 @@ describe("a Space split", () => {
     const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }, { title: "a4" }]))!;
     const first = await space.addIdea(areas[0]!, { title: "First", kind: "fact" });
     const last = await space.addIdea(areas[3]!, { title: "Last", kind: "fact" });
-    const otherIdea = await w.record.space(other).addIdea((await w.record.space(other).addAreas([{ title: "o" }]))![0]!, { title: "Far", kind: "fact" });
+    const otherIdea = await w.record
+      .space(other)
+      .addIdea((await w.record.space(other).addAreas([{ title: "o" }]))![0]!, { title: "Far", kind: "fact" });
     const bridge = await w.record.addBridge([first, otherIdea], "Linked.");
     // Notes: the notebook and an idea's note.
     const book = await space.startNote("space");
@@ -222,11 +274,18 @@ describe("a Space split", () => {
     expect((await w.record.space(right).readNote({ idea: last })).text).toContain("About the last.");
     // The old Space's notes are still there.
     expect((await space.readNote({ idea: last })).text).toContain("About the last.");
-    expect((await (await w.record.read()).bridges()).map((b) => [b.id, b.ends])).toEqual([[bridge, [first, otherIdea]]]);
+    expect((await (await w.record.read()).bridges()).map((b) => [b.id, b.ends])).toEqual([
+      [bridge, [first, otherIdea]],
+    ]);
   });
 
   it("keeps every answer: each key point's evidence and the levels are the same in the new Spaces as in the old", async () => {
-    const reply = JSON.stringify({ spaces: [{ title: "L", areas: ["A1", "A2"] }, { title: "R", areas: ["A3"] }] });
+    const reply = JSON.stringify({
+      spaces: [
+        { title: "L", areas: ["A1", "A2"] },
+        { title: "R", areas: ["A3"] },
+      ],
+    });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big" });
     const space = w.record.space(id);
@@ -236,7 +295,17 @@ describe("a Space split", () => {
       const idea = await space.addIdea(a, { title: `I of ${a}`, kind: "fact" });
       const k = await space.addKeyPoint(idea, "K");
       await space.set(idea, { opened: true });
-      await space.recordAttempt({ idea, keyPoints: [k], question: "q_000000000001", prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "sitting", grades: [{ by: { kind: "code" }, points: { [k]: { mark: "gotIt" } } }] });
+      await space.recordAttempt({
+        idea,
+        keyPoints: [k],
+        question: "q_000000000001",
+        prompt: "p",
+        form: "tap",
+        answer: { options: [] },
+        counts: "cold",
+        via: "sitting",
+        grades: [{ by: { kind: "code" }, points: { [k]: { mark: "gotIt" } } }],
+      });
       made.push(idea);
     }
     const before = await space.state();
@@ -251,7 +320,9 @@ describe("a Space split", () => {
       const now = learningOf(st, w.record.rules, w.port.time.now);
       for (const idea of ideasOf(st)) {
         const orig = ideasOf(before).find((i) => i.id === idea.id)!;
-        expect(idea.keyPoints.map((k) => k.evidence.map((e) => e.id))).toEqual(orig.keyPoints.map((k) => k.evidence.map((e) => e.id)));
+        expect(idea.keyPoints.map((k) => k.evidence.map((e) => e.id))).toEqual(
+          orig.keyPoints.map((k) => k.evidence.map((e) => e.id)),
+        );
         expect(now.ideas.get(idea.id)).toEqual(had.ideas.get(idea.id));
       }
     }
@@ -280,11 +351,22 @@ describe("dismissing an offer", () => {
 
 describe("the notes of a Space split", () => {
   async function split() {
-    const reply = JSON.stringify({ spaces: [{ title: "One", areas: ["A1", "A2"] }, { title: "Two", areas: ["A3", "A4"] }] });
+    const reply = JSON.stringify({
+      spaces: [
+        { title: "One", areas: ["A1", "A2"] },
+        { title: "Two", areas: ["A3", "A4"] },
+      ],
+    });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big" });
     const space = w.record.space(id);
-    const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }, { title: "a4" }, { title: "gone" }]))!;
+    const areas = (await space.addAreas([
+      { title: "a1" },
+      { title: "a2" },
+      { title: "a3" },
+      { title: "a4" },
+      { title: "gone" },
+    ]))!;
     const note = async (idea: IdeaId, text: string) => {
       const n = await space.startNote({ idea });
       await space.writeNote({ idea }, `${n.text}${text}\n`, n);
@@ -304,7 +386,10 @@ describe("the notes of a Space split", () => {
     const { w, orphan, removed, id } = await split();
     await w.splits.propose(id, { kind: "splitSpace", space: id });
     await w.splits.accept();
-    const live = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort();
+    const live = (await w.record.spaces())
+      .filter((e) => e.status === "live")
+      .map((e) => e.id)
+      .sort();
     expect(live).toHaveLength(2);
     expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
     const first = await w.record.space(live[0]!).removedNotes();
@@ -325,7 +410,10 @@ describe("the notes of a Space split", () => {
     await w.splits.accept();
     expect(w.splits.state().proposal).toBeNull(); // the split itself stands
     files.writeText = write;
-    const live = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort();
+    const live = (await w.record.spaces())
+      .filter((e) => e.status === "live")
+      .map((e) => e.id)
+      .sort();
     expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
     expect((await w.record.space(live[0]!).readNote("space")).text).toContain("Copied from the Big notebook");
   });
@@ -348,8 +436,13 @@ describe("the notes of a Space split", () => {
     await w.splits.propose(id, { kind: "splitSpace", space: id });
     await w.splits.accept();
     files.writeText = write;
-    const [first, other] = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort() as [SpaceId, SpaceId];
-    const theirs = ideasOf(await w.record.space(other).state()).map((i) => i.id).filter((i) => ideas.includes(i));
+    const [first, other] = (await w.record.spaces())
+      .filter((e) => e.status === "live")
+      .map((e) => e.id)
+      .sort() as [SpaceId, SpaceId];
+    const theirs = ideasOf(await w.record.space(other).state())
+      .map((i) => i.id)
+      .filter((i) => ideas.includes(i));
     expect(theirs).toHaveLength(1);
     await w.record.archiveSpace(other);
     expect((await w.record.space(first).removedNotes()).map((r) => r.idea)).not.toContain(theirs[0]);
@@ -382,12 +475,17 @@ describe("what is added to a split that was written", () => {
   });
 
   it("a Space's split whose colour and icon could not be copied is still done, and says so", async () => {
-    const reply = JSON.stringify({ spaces: [{ title: "Left", areas: ["A1"] }, { title: "Right", areas: ["A2"] }] });
+    const reply = JSON.stringify({
+      spaces: [
+        { title: "Left", areas: ["A1"] },
+        { title: "Right", areas: ["A2"] },
+      ],
+    });
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
     await w.record.space(id).addAreas([{ title: "a1" }, { title: "a2" }]);
     await w.splits.propose(id, { kind: "splitSpace", space: id });
-    failingAfterSplit(w, "\"colour\"");
+    failingAfterSplit(w, '"colour"');
     await w.splits.accept();
     expect((await w.record.spaces()).filter((e) => e.status === "live")).toHaveLength(2);
     expect(w.splits.state().notice).toContain("colour and icon could not be copied");
@@ -397,9 +495,12 @@ describe("what is added to a split that was written", () => {
 describe("a split written whose Spaces cannot then be read again", () => {
   it("is done, not failed: no Try again that would split twice, and the notice says the record was not read again", async () => {
     let unreadable = false;
-    const w = await world(() => splitReply(["P1", "P2"], ["P3", "P4", "P5"]), async () => {
-      if (unreadable) throw new Error("EACCES: permission denied, scandir '/home/someone/record/spaces'");
-    });
+    const w = await world(
+      () => splitReply(["P1", "P2"], ["P3", "P4", "P5"]),
+      async () => {
+        if (unreadable) throw new Error("EACCES: permission denied, scandir '/home/someone/record/spaces'");
+      },
+    );
     const s = await seeded(w, 5);
     await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
     unreadable = true;
@@ -425,7 +526,10 @@ describe("a split that cannot be written", () => {
     await w.splits.accept();
     const p = w.splits.state().proposal!;
     expect(p.phase).toBe("failed");
-    expect(p.error).toEqual({ code: "RECORD", message: "Something went wrong while saving, so nothing was changed. Try again." });
+    expect(p.error).toEqual({
+      code: "RECORD",
+      message: "Something went wrong while saving, so nothing was changed. Try again.",
+    });
     expect(await s.space.state()).toBe(before);
   });
 });

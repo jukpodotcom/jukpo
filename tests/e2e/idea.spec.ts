@@ -12,7 +12,8 @@ const ASKED = "Only one part misbehaved.";
 test("a New idea: a guess at its opening problem, the cards with their taps, Explain it with the guess pinned above, and it is Learning", async () => {
   // Steps the lesson ran together in its opener, and bullets on its first card, as stored.
   const text = {
-    opener: "To describe the load, follow these steps: 1. Trace the primary traffic: users hit the API. 2. Count incoming volume: 500 a second. 3. Size the payloads: about 2.5 KB. 4. Multiply them. 5. State it.",
+    opener:
+      "To describe the load, follow these steps: 1. Trace the primary traffic: users hit the API. 2. Count incoming volume: 500 a second. 3. Size the payloads: about 2.5 KB. 4. Multiply them. 5. State it.",
     card: "Card one keeps these: - speed - cost - safety",
   };
   const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { text })) });
@@ -47,7 +48,15 @@ test("a New idea: a guess at its opening problem, the cards with their taps, Exp
     await expect(win.getByTestId("explain")).toBeVisible();
     await expect(win.getByTestId("idea-where")).toHaveText("Lesson · wrap-up");
     await expect(win.getByTestId("guess-pin")).toContainText(ASKED);
-    expect(await win.evaluate(() => document.querySelector('[data-testid="guess-pin"]')!.compareDocumentPosition(document.querySelector('[data-testid="explain"]')!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    expect(
+      await win.evaluate(
+        () =>
+          document
+            .querySelector('[data-testid="guess-pin"]')!
+            .compareDocumentPosition(document.querySelector('[data-testid="explain"]')!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBeTruthy();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("ControlOrMeta+Enter");
     // Answered at once, with its question still above the learner's answer and a good one; this model cannot grade it, so the learner marks it.
@@ -87,7 +96,12 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.keyboard.press("ControlOrMeta+Enter");
     await expect(win.getByTestId("lesson-card")).toContainText("Card one");
     // The first option is reached by Tab, and Space on it is the answer: there is no Submit.
-    for (let i = 0; i < 12 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio")); i++) await win.keyboard.press("Tab");
+    for (
+      let i = 0;
+      i < 12 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio"));
+      i++
+    )
+      await win.keyboard.press("Tab");
     const picked = await win.evaluate(() => document.activeElement?.parentElement?.textContent ?? "");
     await win.keyboard.press("Space");
     // Answered: the focus moves on to what comes next, whichever option was chosen.
@@ -98,7 +112,10 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     const tabTo = async (test: (active: { text: string; type: string | null }) => boolean) => {
       const trail: string[] = [];
       for (let i = 0; i < 30; i++) {
-        const at = await win.evaluate(() => ({ text: document.activeElement?.textContent ?? "", type: document.activeElement?.getAttribute("type") ?? null }));
+        const at = await win.evaluate(() => ({
+          text: document.activeElement?.textContent ?? "",
+          type: document.activeElement?.getAttribute("type") ?? null,
+        }));
         if (test(at)) return;
         trail.push(`${at.type ?? ""}:${at.text.slice(0, 30)}`);
         await win.keyboard.press("Tab");
@@ -149,7 +166,10 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
 test("a lesson whose model thinks first says so in words, with one clock for the wait, then shows the opening as it comes", async () => {
   const scratch = await scratchDir("jukpo-e2e-idea-");
   const model = await fakeSpacesModel(scratch, 0, 5000);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, bare)),
+  });
   try {
     const win = await app.firstWindow();
     await open(win, "Vnodes");
@@ -160,7 +180,9 @@ test("a lesson whose model thinks first says so in words, with one clock for the
     await expect(writing).toContainText(/\d+ s/, { timeout: 6000 });
     const durations = async () => (await win.locator("body").innerText()).match(/\d+ s\b/g) ?? [];
     // Read every 100 ms, so the clock's fourth second is seen well before the model's 5 s of thinking are over.
-    await expect.poll(async () => Number(/(\d+) s/.exec((await writing.textContent()) ?? "")?.[1] ?? 0), { intervals: [100] }).toBeGreaterThanOrEqual(4);
+    await expect
+      .poll(async () => Number(/(\d+) s/.exec((await writing.textContent()) ?? "")?.[1] ?? 0), { intervals: [100] })
+      .toBeGreaterThanOrEqual(4);
     expect(await durations()).toHaveLength(1);
     // The thought itself is not shown unless asked for (its closed panel is there, hidden, so it can ease open).
     await expect(writing.getByText("private thought", { exact: false })).toBeHidden();
@@ -199,17 +221,21 @@ test("a step's header has an (i) that opens with the keyboard, says why, and clo
 });
 
 test("the head offers one primary, at most one more beside it, and the rest in its More menu; the tutor is folded", async () => {
-  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
+  const { app, close } = await launch({
+    before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);
     const head = win.getByTestId("idea-head").locator("..");
     await expect(win.getByRole("button", { name: "Practice", exact: true })).toBeFocused();
     await expect(win.getByRole("button", { name: "Read the lesson" })).toBeVisible();
-    for (const gone of ["I already know this", "Too big", "Too small", "Back to Space"]) await expect(head.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
+    for (const gone of ["I already know this", "Too big", "Too small", "Back to Space"])
+      await expect(head.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
     await expect(head.getByRole("button", { name: /^Next: / })).toHaveCount(0);
     await win.getByRole("button", { name: "More for this idea" }).click();
-    for (const item of ["I already know this", "Too big…", "Too small…", "Report an error in this lesson…"]) await expect(win.getByRole("menuitem", { name: item })).toBeVisible();
+    for (const item of ["I already know this", "Too big…", "Too small…", "Report an error in this lesson…"])
+      await expect(win.getByRole("menuitem", { name: item })).toBeVisible();
     await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
     await expect(win.getByTestId("objection-form")).toBeVisible();
     await win.keyboard.press("Escape");

@@ -42,14 +42,19 @@ import { isOpener, type Opener } from "../types";
 /** Whether a line reads as one of the lesson file's own markers: judged the way `parseLesson` reads a line, after `trim()` (which also drops no-break spaces, byte order marks, em spaces and the like). */
 export const isMarkerLine = (line: string): boolean => /^<!--\s*jukpo:/i.test(line.trim());
 
-export function lessonMarkdown(lesson: { opener: { kind: Opener; text: string }; cards: readonly { card: CardId; text: string }[] }): string {
+export function lessonMarkdown(lesson: {
+  opener: { kind: Opener; text: string };
+  cards: readonly { card: CardId; text: string }[];
+}): string {
   const parts = [`<!-- jukpo:opener ${lesson.opener.kind} -->`, lesson.opener.text.trim()];
   for (const card of lesson.cards) parts.push(`<!-- jukpo:card ${card.card} -->`, card.text.trim());
   return `${parts.join("\n")}\n`;
 }
 
 /** The opener and the card texts of a lesson's Markdown; null if it is not in the shape `lessonMarkdown` makes (a file someone else wrote). */
-export function parseLesson(markdown: string): { opener: { kind: Opener; text: string }; cards: { card: CardId; text: string }[] } | null {
+export function parseLesson(
+  markdown: string,
+): { opener: { kind: Opener; text: string }; cards: { card: CardId; text: string }[] } | null {
   const sections: { what: string; arg: string; lines: string[] }[] = [];
   for (const line of markdown.split("\n")) {
     const mark = isMarkerLine(line) ? /^<!-- jukpo:(opener|card) (\S+) -->$/.exec(line.trim()) : null;

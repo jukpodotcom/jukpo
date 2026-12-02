@@ -10,7 +10,15 @@ import { SpaceTile } from "../../style/SpaceTile";
 import { usePlatform } from "../../app/core";
 import { ALL_NOTES } from "../../app/words";
 
-export function Empty({ spaces, entries, onStart }: { spaces: readonly NotesSpace[]; entries: ReadonlyMap<SpaceId, SpaceEntry>; onStart(space: SpaceId): void }) {
+export function Empty({
+  spaces,
+  entries,
+  onStart,
+}: {
+  spaces: readonly NotesSpace[];
+  entries: ReadonlyMap<SpaceId, SpaceEntry>;
+  onStart(space: SpaceId): void;
+}) {
   const mac = usePlatform() === "macos";
   return (
     <div data-testid="notes-empty" className="min-h-0 flex-1 overflow-y-auto">
@@ -34,7 +42,11 @@ export function Empty({ spaces, entries, onStart }: { spaces: readonly NotesSpac
                       <span className="block truncate text-body font-medium">{s.title}</span>
                       <span className="block text-tiny text-faint">{spaceSummary(s)}</span>
                     </span>
-                    <Button variant={i === 0 ? "primary" : "secondary"} aria-label={`${ALL_NOTES.startBook}: ${s.title}`} onClick={() => onStart(s.id)}>
+                    <Button
+                      variant={i === 0 ? "primary" : "secondary"}
+                      aria-label={`${ALL_NOTES.startBook}: ${s.title}`}
+                      onClick={() => onStart(s.id)}
+                    >
                       <NotebookPen className="size-3.5" aria-hidden />
                       {ALL_NOTES.startBook}
                     </Button>
@@ -43,7 +55,11 @@ export function Empty({ spaces, entries, onStart }: { spaces: readonly NotesSpac
               })}
             </ul>
             <p className="text-small text-faint">
-              {ALL_NOTES.orIdea} <kbd className="rounded-key border border-line bg-recessed px-1 font-mono text-micro text-soft">{mac ? "⌘ ⇧ N" : "Ctrl Shift N"}</kbd> {ALL_NOTES.orIdeaAfter}
+              {ALL_NOTES.orIdea}{" "}
+              <kbd className="rounded-key border border-line bg-recessed px-1 font-mono text-micro text-soft">
+                {mac ? "⌘ ⇧ N" : "Ctrl Shift N"}
+              </kbd>{" "}
+              {ALL_NOTES.orIdeaAfter}
             </p>
           </div>
         )}

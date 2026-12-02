@@ -33,7 +33,22 @@
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { learningOf, type SpaceLearning } from "../learning";
-import { awayFor, canSit, chooseSpace, closeOf, createVisit, lessonNext, type Close, type Context, type Intent, type Item, type KeepGoing, type More, type Request, type Visit } from "../learning/sitting";
+import {
+  awayFor,
+  canSit,
+  chooseSpace,
+  closeOf,
+  createVisit,
+  lessonNext,
+  type Close,
+  type Context,
+  type Intent,
+  type Item,
+  type KeepGoing,
+  type More,
+  type Request,
+  type Visit,
+} from "../learning/sitting";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord, Reading } from "../record/record";
@@ -168,7 +183,10 @@ const DAY = 86_400_000;
 
 /** The first sentence of a card, short enough to be one line. */
 function firstSentence(text: string): string {
-  const flat = text.replace(/[#>*`_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const flat = text
+    .replace(/[#>*`_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   const end = flat.search(/[.!?](\s|$)/);
   const sentence = end >= 0 ? flat.slice(0, end + 1) : flat;
   return sentence.length > 140 ? `${sentence.slice(0, 137).trimEnd()}…` : sentence;
@@ -222,7 +240,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
    * session: by now the learner may have opened another idea, which is not the sitting's to close.
    */
   const endedMeanwhile = async (r: Running): Promise<void> => {
-    if ((run === null || (run.gen === r.gen && run.closing !== null)) && deps.study.state()?.sitting === r.id) await deps.study.leave();
+    if ((run === null || (run.gen === r.gen && run.closing !== null)) && deps.study.state()?.sitting === r.id)
+      await deps.study.leave();
   };
   const spaceOf = (id: SpaceId) => deps.record()?.space(id) ?? null;
 
@@ -281,7 +300,15 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const got = await read(r);
     if (!going(g) || !got) return;
     const rules = deps.rules();
-    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow };
+    const ctx: Context = {
+      state: got.state,
+      learning: got.learning,
+      rules,
+      now: deps.now(),
+      dayStart: r.dayStart,
+      request: r.request,
+      overviewToShow: r.overviewToShow,
+    };
     const item = r.visit.next(ctx);
     r.item = item;
     r.lessonShown = false;
@@ -303,7 +330,11 @@ export function createSittings(deps: SittingsDeps): Sittings {
         if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
         const cards = (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(item.point)).map((c) => c.text);
-        publish({ step: { kind: "reteach", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] }, error: null, plan: begun({ kind: "reteach", idea: title(item.idea) }) });
+        publish({
+          step: { kind: "reteach", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] },
+          error: null,
+          plan: begun({ kind: "reteach", idea: title(item.idea) }),
+        });
         return;
       }
       case "question":
@@ -314,7 +345,11 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const practice = item.kind === "reask" ? ("reAsk" as const) : undefined;
         // The idea session is the sitting's to open: not for a sitting that has ended or closed.
         if (!going(g)) return;
-        const sat = await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
+        const sat = await deps.study.sit(r.space, item.idea, {
+          sitting: r.id,
+          points,
+          ...(practice ? { practice } : {}),
+        });
         if (!going(g)) return void (await endedMeanwhile(r));
         // A question that could not be loaded is the sitting's error: Try again plans this step again.
         if (sat.to === "failed") return void publish({ error: sat.error });
@@ -324,21 +359,40 @@ export function createSittings(deps: SittingsDeps): Sittings {
           return advance(g);
         }
         const kind = item.kind;
-        publish({ step: { kind, idea: title(item.idea) }, error: null, plan: begun({ kind: kind === "question" ? "revisit" : kind, idea: title(item.idea) }) });
+        publish({
+          step: { kind, idea: title(item.idea) },
+          error: null,
+          plan: begun({ kind: kind === "question" ? "revisit" : kind, idea: title(item.idea) }),
+        });
         return;
       }
       case "continue":
       case "new": {
         const recap = item.kind === "continue" ? await recapOf(r, got.state, item.idea) : null;
         if (!going(g)) return;
-        publish({ step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap }, error: null, plan: begun({ kind: item.kind, idea: title(item.idea) }) });
+        publish({
+          step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap },
+          error: null,
+          plan: begun({ kind: item.kind, idea: title(item.idea) }),
+        });
         // Publishing tells the page's listeners, which may leave or stop: the idea session is opened only for a sitting still going.
         if (!going(g)) return;
         await openLesson(r, item.idea);
         return;
       }
       case "everything": {
-        publish({ step: { kind: "everything", more: item.more, note: item.more.newIdea && item.more.manyNewToday ? "You have met a few new ideas today. Each one comes back for revisits, so more can wait for another day." : null }, error: null, plan: begun({ kind: "everything", idea: "" }) });
+        publish({
+          step: {
+            kind: "everything",
+            more: item.more,
+            note:
+              item.more.newIdea && item.more.manyNewToday
+                ? "You have met a few new ideas today. Each one comes back for revisits, so more can wait for another day."
+                : null,
+          },
+          error: null,
+          plan: begun({ kind: "everything", idea: "" }),
+        });
         return;
       }
     }
@@ -348,7 +402,9 @@ export function createSittings(deps: SittingsDeps): Sittings {
   const recapOf = async (r: Running, state: SpaceState, idea: IdeaId): Promise<string | null> => {
     const view = ideaIn(state, idea);
     // A lesson that cannot be read gives no recap.
-    const lesson = await spaceOf(r.space)?.lesson(idea).catch(() => null);
+    const lesson = await spaceOf(r.space)
+      ?.lesson(idea)
+      .catch(() => null);
     if (!view?.progress || !lesson) return null;
     const at = lesson.cards.findIndex((c) => c.card === view.progress!.card);
     const before = at > 0 ? lesson.cards[at - 1] : undefined;
@@ -360,7 +416,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
   const closeNow = async (r: Running): Promise<Close> => {
     const got = await read(r);
     if (!got) return { stuck: null, pending: null, moved: [], next: null, practice: [], answered: 0 };
-    return closeOf({ id: r.id, state: got.state, before: r.before, after: got.learning, now: deps.now(), away: r.away });
+    return closeOf({
+      id: r.id,
+      state: got.state,
+      before: r.before,
+      after: got.learning,
+      now: deps.now(),
+      away: r.away,
+    });
   };
 
   /**
@@ -390,11 +453,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
       publish({ error: learnerMessage(e) });
       return;
     }
-    void deps.grading.flush(r.space).then(async () => {
-      if (!live(g)) return;
-      const later = await closeNow(r);
-      if (live(g)) publish({ step: { kind: "close", close: later } });
-    }).catch(() => undefined);
+    void deps.grading
+      .flush(r.space)
+      .then(async () => {
+        if (!live(g)) return;
+        const later = await closeNow(r);
+        if (live(g)) publish({ step: { kind: "close", close: later } });
+      })
+      .catch(() => undefined);
   };
 
   // ---- the lesson item watches the idea session -----------------------------------------------------
@@ -403,7 +469,15 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const r = run;
     const item = r?.item;
     const s = deps.study.state();
-    if (!r || r.closing !== null || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
+    if (
+      !r ||
+      r.closing !== null ||
+      !s ||
+      !item ||
+      (item.kind !== "continue" && item.kind !== "new") ||
+      s.idea !== item.idea
+    )
+      return;
     const step = s.step;
     if (step.kind === "head") {
       // The lesson is over (its wrap-up done, or reported): the visit goes on, and the idea is not offered again in it.
@@ -426,12 +500,18 @@ export function createSittings(deps: SittingsDeps): Sittings {
   /** Every live Space, the most recently worked in first, with how its ideas stand, from `reading`. */
   const candidates = async (reading: Reading | null) => {
     if (!reading) return [];
-    const entries = reading.spaces.filter((s) => s.status === "live").sort((a, b) => (b.lastActivity ?? b.created ?? 0) - (a.lastActivity ?? a.created ?? 0) || (a.id < b.id ? -1 : 1));
+    const entries = reading.spaces
+      .filter((s) => s.status === "live")
+      .sort(
+        (a, b) => (b.lastActivity ?? b.created ?? 0) - (a.lastActivity ?? a.created ?? 0) || (a.id < b.id ? -1 : 1),
+      );
     const now = deps.now();
-    return Promise.all(entries.map(async (e) => {
-      const state = await reading.state(e.id);
-      return { id: e.id, title: e.title, state, learning: learningOf(state, deps.rules(), now) };
-    }));
+    return Promise.all(
+      entries.map(async (e) => {
+        const state = await reading.state(e.id);
+        return { id: e.id, title: e.title, state, learning: learningOf(state, deps.rules(), now) };
+      }),
+    );
   };
 
   /** Ends the sitting under way, if any, without a word. */
@@ -460,9 +540,22 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const both = !!found && canSit(found.learning, "both", found.state);
         if (!found || !(both || canSit(found.learning, "practice", found.state))) return null;
         const lesson = lessonNext(found.state, found.learning);
-        const learn = lesson ? { idea: lesson.idea, title: ideaIn(found.state, lesson.idea)?.title ?? "", continued: lesson.kind === "continue" } : null;
+        const learn = lesson
+          ? {
+              idea: lesson.idea,
+              title: ideaIn(found.state, lesson.idea)?.title ?? "",
+              continued: lesson.kind === "continue",
+            }
+          : null;
         const review = canSit(found.learning, "review", found.state);
-        return { space: found.id, title: found.title, learn, review, practice: !review && canSit(found.learning, "practice", found.state), both };
+        return {
+          space: found.id,
+          title: found.title,
+          learn,
+          review,
+          practice: !review && canSit(found.learning, "practice", found.state),
+          both,
+        };
       } catch {
         return null;
       }
@@ -485,14 +578,33 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const rules = deps.rules();
         const now = deps.now();
         r = {
-          gen: g, id: newId("t", deps.random), space: found.id, title: found.title,
+          gen: g,
+          id: newId("t", deps.random),
+          space: found.id,
+          title: found.title,
           request: { intent },
-          before: found.learning, away: awayFor(found.state, rules, now), dayStart: dayStartOf(now), overviewToShow: false,
+          before: found.learning,
+          away: awayFor(found.state, rules, now),
+          dayStart: dayStartOf(now),
+          overviewToShow: false,
           visit: createVisit(),
-          item: null, lessonShown: false, lessonFailed: false, closing: null, busy: false,
+          item: null,
+          lessonShown: false,
+          lessonFailed: false,
+          closing: null,
+          busy: false,
         };
         run = r;
-        session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [], ideaUnderWay: false, notice: null };
+        session = {
+          space: found.id,
+          title: found.title,
+          intent,
+          step: { kind: "planning" },
+          error: null,
+          plan: [],
+          ideaUnderWay: false,
+          notice: null,
+        };
         for (const l of listeners) l();
         accepted?.(found.id);
         if (!live(g)) return true;
@@ -553,7 +665,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async report(what, note, about) {
       const r = run;
       const item = r?.item;
-      if (!r || !item || r.closing !== null || r.busy || (item.kind !== "question" && item.kind !== "reask" && item.kind !== "practice")) return;
+      if (
+        !r ||
+        !item ||
+        r.closing !== null ||
+        r.busy ||
+        (item.kind !== "question" && item.kind !== "reask" && item.kind !== "practice")
+      )
+        return;
       const g = r.gen;
       // Claimed as Next is: a press of Next while the report is written does not move the visit on a second time.
       r.busy = true;

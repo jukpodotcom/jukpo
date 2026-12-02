@@ -45,7 +45,15 @@ export function Settings() {
   return (
     <Frame
       title="Settings"
-      actions={<TextInput aria-label="Search settings" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} className="w-[280px]" />}
+      actions={
+        <TextInput
+          aria-label="Search settings"
+          placeholder="Search settings"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-[280px]"
+        />
+      }
     >
       {/* While searching, a group none of whose cards matched is dimmed in the rail: the cards decide whether they match, so the page is asked. */}
       <div
@@ -56,24 +64,68 @@ export function Settings() {
           {SECTIONS.map(({ id, label }, i) => {
             const current = !searching && section === id;
             return (
-              <button key={id} type="button" data-rail={id} onClick={() => (setQuery(""), setSection(id))} aria-current={current ? "page" : undefined} className={cx("group flex h-[34px] w-full items-stretch rounded-control text-left", !current && "hover:bg-hover")}>
+              <button
+                key={id}
+                type="button"
+                data-rail={id}
+                onClick={() => (setQuery(""), setSection(id))}
+                aria-current={current ? "page" : undefined}
+                className={cx(
+                  "group flex h-[34px] w-full items-stretch rounded-control text-left",
+                  !current && "hover:bg-hover",
+                )}
+              >
                 <span className="relative flex w-4 shrink-0 items-center justify-center">
                   {i > 0 && <span aria-hidden className="absolute left-1/2 top-0 h-1/2 w-px bg-line" />}
-                  {i < SECTIONS.length - 1 && <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-px bg-line" />}
-                  <span aria-hidden className={cx("relative size-2 rounded-full border", current ? "border-ink bg-ink" : "border-soft bg-page")} />
+                  {i < SECTIONS.length - 1 && (
+                    <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-px bg-line" />
+                  )}
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "relative size-2 rounded-full border",
+                      current ? "border-ink bg-ink" : "border-soft bg-page",
+                    )}
+                  />
                 </span>
-                <span className={cx("flex items-center pl-2.5 text-small", current ? "font-semibold text-ink" : "text-faint group-hover:text-ink")}>{label}</span>
+                <span
+                  className={cx(
+                    "flex items-center pl-2.5 text-small",
+                    current ? "font-semibold text-ink" : "text-faint group-hover:text-ink",
+                  )}
+                >
+                  {label}
+                </span>
               </button>
             );
           })}
         </nav>
         <div className="min-w-0 flex-1 overflow-y-auto">
           <SettingsQuery.Provider value={query}>
-            <div data-testid="settings-content" className="flex w-full max-w-[var(--content-width)] flex-col gap-7 pb-14 pl-3 pr-8 pt-7 [&:not(:has(section))_.nomatch]:block">
-              {show("appearance") && <div data-group="appearance"><Appearance /></div>}
-              {show("model") && <div data-group="model"><ModelSection /></div>}
-              {show("storage") && <div data-group="storage"><Storage /></div>}
-              {show("about") && <div data-group="about"><About /></div>}
+            <div
+              data-testid="settings-content"
+              className="flex w-full max-w-[var(--content-width)] flex-col gap-7 pb-14 pl-3 pr-8 pt-7 [&:not(:has(section))_.nomatch]:block"
+            >
+              {show("appearance") && (
+                <div data-group="appearance">
+                  <Appearance />
+                </div>
+              )}
+              {show("model") && (
+                <div data-group="model">
+                  <ModelSection />
+                </div>
+              )}
+              {show("storage") && (
+                <div data-group="storage">
+                  <Storage />
+                </div>
+              )}
+              {show("about") && (
+                <div data-group="about">
+                  <About />
+                </div>
+              )}
               {searching && <NoMatch query={query} />}
             </div>
           </SettingsQuery.Provider>

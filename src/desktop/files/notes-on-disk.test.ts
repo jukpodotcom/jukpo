@@ -20,7 +20,12 @@ afterEach(() => rm(root, { recursive: true, force: true }));
 const home = "spaces/s_x";
 const file = () => join(root, home, "notes", "space.md");
 const clock = { now: 0 };
-const port = (): Port => ({ ...fakePort(), record: createRecordFiles(root), device: new FakeDeviceFiles(), clock: { now: () => clock.now, utcOffset: () => 0 } });
+const port = (): Port => ({
+  ...fakePort(),
+  record: createRecordFiles(root),
+  device: new FakeDeviceFiles(),
+  clock: { now: () => clock.now, utcOffset: () => 0 },
+});
 
 describe("notes on a real disk", () => {
   it("reads the new text, within a minute, when a sync tool replaces a note with other text of the same size and puts its modified time back", async () => {

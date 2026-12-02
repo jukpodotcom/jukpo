@@ -1,16 +1,35 @@
 import { Refusal } from "../models/model-error";
 import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
-import { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest } from "./splits";
+import {
+  AREA_SPLIT_MARKER,
+  IDEA_SPLIT_MARKER,
+  SPACE_SPLIT_MARKER,
+  areaSplitRequest,
+  ideaSplitRequest,
+  readAreaSplit,
+  readIdeaSplit,
+  readSpaceSplit,
+  spaceSplitRequest,
+} from "./splits";
 
-const idea = { title: "Bonding", kind: "concept", afterThis: "Explain bonds.", points: ["a", "b", "c", "d", "e"], why: "points" } as const;
+const idea = {
+  title: "Bonding",
+  kind: "concept",
+  afterThis: "Explain bonds.",
+  points: ["a", "b", "c", "d", "e"],
+  why: "points",
+} as const;
 const ideas = (parts: unknown[]) => JSON.stringify({ ideas: parts });
 const part = (points: string[], extra = {}) => ({ title: "T", kind: "fact", afterThis: "Say it.", points, ...extra });
 
 describe("the idea split plan", () => {
   it("places every key point once, in the input's order, with the kind of each part", () => {
     expect(readIdeaSplit(ideas([part(["P5", "P3"]), part(["P1", "P2", "P4"], { kind: "nonsense" })]), idea)).toEqual({
-      parts: [{ title: "T", kind: "fact", afterThis: "Say it.", points: [2, 4] }, { title: "T", kind: "concept", afterThis: "Say it.", points: [0, 1, 3] }],
+      parts: [
+        { title: "T", kind: "fact", afterThis: "Say it.", points: [2, 4] },
+        { title: "T", kind: "concept", afterThis: "Say it.", points: [0, 1, 3] },
+      ],
     });
   });
   it.each([
@@ -51,7 +70,9 @@ describe("the area split plan", () => {
     expect(readAreaSplit(JSON.stringify({ areas }), input)).toBeInstanceOf(Refusal);
   });
   it("takes an area of one idea and an area of nine", () => {
-    expect(readAreaSplit(JSON.stringify({ areas: [area([1]), area([2, 3, 4, 5, 6, 7, 8, 9, 10])] }), input)).toMatchObject({ parts: [{ ideas: [0] }, { ideas: [1, 2, 3, 4, 5, 6, 7, 8, 9] }] });
+    expect(
+      readAreaSplit(JSON.stringify({ areas: [area([1]), area([2, 3, 4, 5, 6, 7, 8, 9, 10])] }), input),
+    ).toMatchObject({ parts: [{ ideas: [0] }, { ideas: [1, 2, 3, 4, 5, 6, 7, 8, 9] }] });
   });
   it("has its marker", () => expect(assemble(areaSplitRequest(input).system)).toContain(AREA_SPLIT_MARKER));
 });
@@ -61,7 +82,11 @@ describe("the Space split plan", () => {
   const space = (ids: number[]) => ({ title: "Part", areas: ids.map((n) => `A${n}`) });
   const all = Array.from({ length: 16 }, (_, n) => n + 1);
   it("takes 2 or more Spaces of one area or more, every area once", () => {
-    expect(readSpaceSplit(JSON.stringify({ spaces: [space(all.slice(0, 8)), space(all.slice(8))] }), input)).toMatchObject({ parts: [{ areas: all.slice(0, 8).map((n) => n - 1) }, { areas: all.slice(8).map((n) => n - 1) }] });
+    expect(
+      readSpaceSplit(JSON.stringify({ spaces: [space(all.slice(0, 8)), space(all.slice(8))] }), input),
+    ).toMatchObject({
+      parts: [{ areas: all.slice(0, 8).map((n) => n - 1) }, { areas: all.slice(8).map((n) => n - 1) }],
+    });
   });
   it.each([
     ["one Space", [space(all)]],

@@ -17,7 +17,9 @@ export const RESCUED_FOLDER = "Rescued notes";
 
 /** Writes the drafts (one after another, each under its own rule) and returns the file's path. */
 export async function rescueNotes(record: RecordFiles, title: string, drafts: Stash, day: string): Promise<string> {
-  const text = `${Object.values(drafts).map((d) => d.text.trimEnd()).join("\n\n---\n\n")}\n`;
+  const text = `${Object.values(drafts)
+    .map((d) => d.text.trimEnd())
+    .join("\n\n---\n\n")}\n`;
   const base = `${RESCUED_FOLDER}/${safeName(title)} – ${day}`;
   for (let n = 1; n < 100; n++) {
     const path = n === 1 ? `${base}.md` : `${base} (${n}).md`;

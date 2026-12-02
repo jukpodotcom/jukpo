@@ -51,7 +51,8 @@ export function createBackoff<K>(now: () => number, changed: () => void = () => 
     restore(saved) {
       if (typeof saved !== "object" || saved === null) return;
       for (const [k, h] of Object.entries(saved as Record<string, Partial<Held> | null>)) {
-        if (typeof h?.failures === "number" && typeof h.retryAt === "number") held.set(k as K, { failures: h.failures, retryAt: h.retryAt });
+        if (typeof h?.failures === "number" && typeof h.retryAt === "number")
+          held.set(k as K, { failures: h.failures, retryAt: h.retryAt });
       }
     },
   };

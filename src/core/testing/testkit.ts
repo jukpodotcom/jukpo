@@ -13,7 +13,11 @@ import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from
 export function tid<P extends string>(prefix: P, n: number | string): Id<P> {
   const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
   let digits = "";
-  if (typeof n === "number") for (let x = n; ; x = Math.floor(x / 32)) { digits = alphabet[x % 32]! + digits; if (x < 32) break; }
+  if (typeof n === "number")
+    for (let x = n; ; x = Math.floor(x / 32)) {
+      digits = alphabet[x % 32]! + digits;
+      if (x < 32) break;
+    }
   else digits = n.toLowerCase().replace(/[^0-9a-hjkmnp-tv-z]/g, "z");
   return `${prefix}_${digits.padStart(12, "0").slice(-12)}` as Id<P>;
 }
@@ -43,7 +47,8 @@ export function ev(draft: Draft, at: At = {}): Event {
     ...draft,
   };
   const parsed = parseLine(JSON.stringify(line));
-  if (parsed.kind !== "event" || parsed.event.kind === "batch") throw new Error(`testkit: ${draft.kind} does not parse: ${JSON.stringify(line)}`);
+  if (parsed.kind !== "event" || parsed.event.kind === "batch")
+    throw new Error(`testkit: ${draft.kind} does not parse: ${JSON.stringify(line)}`);
   return parsed.event;
 }
 
@@ -54,7 +59,17 @@ export function ev(draft: Draft, at: At = {}): Event {
 export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {
   const dev = tid("d", "legacy");
   const path = logPath(spaceHome(space), dev, monthOf(at));
-  const line = JSON.stringify({ id: tid("e", `del${++serial}`), kind: "space.delete", v: 1, h: [at, 0], dev, at, tz: 0, map: true, space });
+  const line = JSON.stringify({
+    id: tid("e", `del${++serial}`),
+    kind: "space.delete",
+    v: 1,
+    h: [at, 0],
+    dev,
+    at,
+    tz: 0,
+    map: true,
+    space,
+  });
   record.put(path, `${record.text(path) ?? ""}${line}\n`);
 }
 

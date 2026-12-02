@@ -34,7 +34,9 @@ interface LessonWork {
   idle(): Promise<void>;
 }
 
-export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "focus" | "prepare" | "regenerate">): LessonWork {
+export function createLessonWork(
+  lessons: Pick<Lessons, "settle" | "show" | "focus" | "prepare" | "regenerate">,
+): LessonWork {
   const running = new Map<SpaceId, Promise<void>>();
   const again = new Set<SpaceId>();
 

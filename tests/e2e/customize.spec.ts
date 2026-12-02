@@ -29,14 +29,24 @@ async function setUp() {
     env: { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home },
     before: async (h) => {
       await mkdir(h, { recursive: true });
-      await writeFile(join(h, "settings.json"), `${JSON.stringify({ models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } } } })}\n`);
+      await writeFile(
+        join(h, "settings.json"),
+        `${JSON.stringify({ models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } } } })}\n`,
+      );
     },
   });
-  return { ...launched, done: async () => (await launched.close(), await rm(scratch, { recursive: true, force: true })) };
+  return {
+    ...launched,
+    done: async () => (await launched.close(), await rm(scratch, { recursive: true, force: true })),
+  };
 }
 
 const row = (win: Page, task: string) => win.locator(`[data-task="${task}"]`);
-const tasksFile = async (home: string) => JSON.parse(await readFile(join(home, "tasks.json"), "utf8").catch(() => '{"tasks":{}}')).tasks as Record<string, unknown>;
+const tasksFile = async (home: string) =>
+  JSON.parse(await readFile(join(home, "tasks.json"), "utf8").catch(() => '{"tasks":{}}')).tasks as Record<
+    string,
+    unknown
+  >;
 
 async function openCustomize(win: Page) {
   await win.getByRole("button", { name: "Settings", exact: true }).click();
@@ -57,7 +67,8 @@ test("a task given the learner's instructions and its own model keeps them in ta
     await openCustomize(win);
 
     // Every task is listed, by group, on its tier and the model the tier resolves to.
-    for (const group of ["Planning a Space", "Teaching", "Questions", "Grading", "Tutor"]) await expect(win.getByRole("region", { name: group })).toBeVisible();
+    for (const group of ["Planning a Space", "Teaching", "Questions", "Grading", "Tutor"])
+      await expect(win.getByRole("region", { name: group })).toBeVisible();
     await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Standard · Sonnet · Claude");
     await expect(row(win, "bridge.suggest").getByTestId("runs-on")).toHaveText("Fast · Haiku · Claude");
     await expect(row(win, "space.create").getByText("Changed", { exact: true })).toHaveCount(0);
@@ -68,7 +79,9 @@ test("a task given the learner's instructions and its own model keeps them in ta
     await expect(editor.getByRole("textbox", { name: "Instructions" })).toHaveValue(space.prompt.instructions);
     await expect(editor.getByText("Fixed: the app relies on this")).toBeVisible();
     await expect(editor.getByTestId("fixed-contract")).toHaveText(fixedPart(space.prompt));
-    await expect(editor.getByTestId("instructions-count")).toHaveText(`${space.prompt.instructions.length.toLocaleString("en-GB")} / 8,000`);
+    await expect(editor.getByTestId("instructions-count")).toHaveText(
+      `${space.prompt.instructions.length.toLocaleString("en-GB")} / 8,000`,
+    );
     await editor.getByRole("textbox", { name: "Instructions" }).fill(MINE);
     await expect(editor.getByTestId("instructions-count")).toHaveText(`${MINE.length} / 8,000`);
     await editor.getByRole("button", { name: "Show the default" }).click();
@@ -97,15 +110,21 @@ test("a task given the learner's instructions and its own model keeps them in ta
     await win.getByRole("menuitem", { name: "Claude" }).focus();
     await win.keyboard.press("ArrowRight");
     await win.getByRole("menuitemradio", { name: "Opus" }).click();
-    await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Its own model · Opus · Claude · your instructions");
+    await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText(
+      "Its own model · Opus · Claude · your instructions",
+    );
     await expect(row(win, "space.create").getByText("Changed", { exact: true })).toBeVisible();
-    await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { model: { provider: "claude", model: "opus" }, instructions: MINE } });
+    await expect
+      .poll(() => tasksFile(home))
+      .toEqual({ "space.create": { model: { provider: "claude", model: "opus" }, instructions: MINE } });
     await shot(win, "customize-by-task-changed");
 
     // Reset, the model and the instructions each on its own.
     await row(win, "space.create").getByRole("button", { name: "Start a Space: model" }).click();
     await win.getByRole("menuitemradio", { name: "Default (Standard)" }).click();
-    await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Standard · Sonnet · Claude · your instructions");
+    await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText(
+      "Standard · Sonnet · Claude · your instructions",
+    );
     await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
     await row(win, "space.create").getByRole("button", { name: "Start a Space: instructions" }).click();
     // Reset to default puts the default text back; nothing is lost until Save.
@@ -129,12 +148,16 @@ test("a task given the learner's instructions and its own model keeps them in ta
     // A changed row's own Reset puts back its model and its instructions together.
     await row(win, "idea.ask").getByRole("button", { name: "Answer your question: model" }).click();
     await win.getByRole("menuitemradio", { name: "Fast" }).click();
-    await expect.poll(() => tasksFile(home)).toEqual({ "idea.ask": { instructions: "Answer in one sentence.", model: "fast" } });
+    await expect
+      .poll(() => tasksFile(home))
+      .toEqual({ "idea.ask": { instructions: "Answer in one sentence.", model: "fast" } });
     await row(win, "idea.ask").getByRole("button", { name: "Answer your question: reset" }).click();
     await expect(row(win, "idea.ask").getByText("Changed", { exact: true })).toHaveCount(0);
     await expect.poll(() => tasksFile(home)).toEqual({});
     // The redraft follows the area draft's instructions: it has no editor of its own.
-    await expect(row(win, "area.redraft").getByText("Follows the instructions of “Draft an area's ideas”.")).toBeVisible();
+    await expect(
+      row(win, "area.redraft").getByText("Follows the instructions of “Draft an area's ideas”."),
+    ).toBeVisible();
     await expect(row(win, "area.redraft").getByRole("button", { name: /instructions/ })).toHaveCount(0);
 
     // Reset all, after asking.

@@ -7,7 +7,13 @@ const S1 = tid("s", 1);
 const S2 = tid("s", 2);
 let n = 0;
 /** A line on `day` at `hour` UTC, written in UTC. */
-const line = (day: string, hour: number, kind: HistoryEntry["kind"] = "renamed", space = S1, id = tid("e", ++n)): HistoryEntry => ({
+const line = (
+  day: string,
+  hour: number,
+  kind: HistoryEntry["kind"] = "renamed",
+  space = S1,
+  id = tid("e", ++n),
+): HistoryEntry => ({
   id,
   space,
   at: Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00Z`),
@@ -38,8 +44,13 @@ describe("History's page", () => {
   });
 
   it("switches between every line, the answers and the changes", () => {
-    const entries = [line("2026-11-20", 9, "answer"), line("2026-11-20", 10, "renamed"), line("2026-11-21", 9, "created")];
-    const kinds = (show: "all" | "answers" | "changes") => timelineOf(entries, { ...ALL, show }).months.flatMap((m) => m.days.flatMap((d) => d.entries.map((e) => e.kind)));
+    const entries = [
+      line("2026-11-20", 9, "answer"),
+      line("2026-11-20", 10, "renamed"),
+      line("2026-11-21", 9, "created"),
+    ];
+    const kinds = (show: "all" | "answers" | "changes") =>
+      timelineOf(entries, { ...ALL, show }).months.flatMap((m) => m.days.flatMap((d) => d.entries.map((e) => e.kind)));
     expect(kinds("all")).toEqual(["created", "renamed", "answer"]);
     expect(kinds("answers")).toEqual(["answer"]);
     expect(kinds("changes")).toEqual(["created", "renamed"]);
@@ -49,14 +60,24 @@ describe("History's page", () => {
   });
 
   it("shows one picked day alone, with the switch still applied; a day with nothing is an empty page", () => {
-    const entries = [line("2026-11-20", 9, "answer"), line("2026-11-21", 9, "answer"), line("2026-11-21", 10, "renamed")];
+    const entries = [
+      line("2026-11-20", 9, "answer"),
+      line("2026-11-21", 9, "answer"),
+      line("2026-11-21", 10, "renamed"),
+    ];
     expect(days(timelineOf(entries, { ...ALL, day: "2026-11-21" }))).toEqual(["2026-11-21"]);
-    expect(timelineOf(entries, { show: "answers", day: "2026-11-21", pages: 1 }).months[0]!.days[0]!.entries).toHaveLength(1);
+    expect(
+      timelineOf(entries, { show: "answers", day: "2026-11-21", pages: 1 }).months[0]!.days[0]!.entries,
+    ).toHaveLength(1);
     expect(timelineOf(entries, { ...ALL, day: "2026-10-01" })).toEqual({ months: [], more: false, any: false });
   });
 
   it("pages by days that had something, never cutting a day in two: exactly a page has no more, one day over has", () => {
-    const span = (count: number) => Array.from({ length: count }, (_, i) => [line(`2026-10-${String(i + 1).padStart(2, "0")}`, 9), line(`2026-10-${String(i + 1).padStart(2, "0")}`, 10)]).flat();
+    const span = (count: number) =>
+      Array.from({ length: count }, (_, i) => [
+        line(`2026-10-${String(i + 1).padStart(2, "0")}`, 9),
+        line(`2026-10-${String(i + 1).padStart(2, "0")}`, 10),
+      ]).flat();
     const exactly = timelineOf(span(HISTORY_PAGE_DAYS), ALL);
     expect(days(exactly)).toHaveLength(HISTORY_PAGE_DAYS);
     expect(exactly.more).toBe(false);
@@ -73,7 +94,10 @@ describe("History's page", () => {
   });
 
   it("heads each month where it begins, newest first, across a year's end", () => {
-    const t = timelineOf([line("2025-12-31", 9), line("2026-01-01", 9), line("2026-01-15", 9), line("2026-03-02", 9)], ALL);
+    const t = timelineOf(
+      [line("2025-12-31", 9), line("2026-01-01", 9), line("2026-01-15", 9), line("2026-03-02", 9)],
+      ALL,
+    );
     expect(t.months.map((m) => [m.month, m.days.map((d) => d.day)])).toEqual([
       ["2026-03", ["2026-03-02"]],
       ["2026-01", ["2026-01-15", "2026-01-01"]],

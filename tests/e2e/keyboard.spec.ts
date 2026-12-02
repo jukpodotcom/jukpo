@@ -123,7 +123,12 @@ test("keyboard only: make, rename, move and archive a Space, delete a folder, an
 const many = async (home: string) =>
   seed(home, async (s) => {
     for (let n = 1; n <= 7; n++) {
-      const areas = Object.fromEntries(Array.from({ length: 7 }, (_, a) => [`Item area ${n}.${a + 1}`, Array.from({ length: 7 }, (_, i) => `Item idea ${n}.${a + 1}.${i + 1}`)]));
+      const areas = Object.fromEntries(
+        Array.from({ length: 7 }, (_, a) => [
+          `Item area ${n}.${a + 1}`,
+          Array.from({ length: 7 }, (_, i) => `Item idea ${n}.${a + 1}.${i + 1}`),
+        ]),
+      );
       await s.space(`Item space ${n}`, areas, Date.parse("2026-01-01T00:00:00Z") + n * 3600_000);
     }
   });
@@ -156,17 +161,25 @@ test("the search palette is a combobox over its results: the active option is na
     await win.keyboard.press("ArrowUp");
     await expect(options.nth(17)).toHaveAttribute("aria-selected", "true");
     await expect(field).toHaveAttribute("aria-activedescendant", await idOf(17));
-    await expect.poll(async () => {
-      const [inner, outer] = await Promise.all([options.nth(17).boundingBox(), list.boundingBox()]);
-      return inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const [inner, outer] = await Promise.all([options.nth(17).boundingBox(), list.boundingBox()]);
+        return (
+          inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height
+        );
+      })
+      .toBe(true);
     // And back to the top: the first is in view again.
     await win.keyboard.press("ArrowDown");
     await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
-    await expect.poll(async () => {
-      const [inner, outer] = await Promise.all([options.nth(0).boundingBox(), list.boundingBox()]);
-      return inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const [inner, outer] = await Promise.all([options.nth(0).boundingBox(), list.boundingBox()]);
+        return (
+          inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height
+        );
+      })
+      .toBe(true);
     await shot(win, "search-combobox");
 
     // A list that moves under a resting pointer (it opens, grows or scrolls) makes no choice: Chromium tells that as a move of

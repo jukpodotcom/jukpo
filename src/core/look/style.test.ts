@@ -1,6 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
-import { chosenHue, chosenIcon, newSpaceColour, iconOf, icons, iconShortlist, whenIconsLoaded, NO_ICON, searchIcons, styleOf } from "./style";
+import {
+  chosenHue,
+  chosenIcon,
+  newSpaceColour,
+  iconOf,
+  icons,
+  iconShortlist,
+  whenIconsLoaded,
+  NO_ICON,
+  searchIcons,
+  styleOf,
+} from "./style";
 import { colourOfHue, DEFAULT_HUE, HUES } from "../record/colour";
 
 beforeAll(() => whenIconsLoaded());
@@ -46,13 +57,21 @@ describe("searching icons", () => {
 describe("a Space's style", () => {
   it("is what is stored when this app has it, else the defaults", () => {
     expect(styleOf({ icon: "leaf", colour: "hue:180" })).toEqual({ icon: "leaf", colour: "hue:180", hue: 180 });
-    expect(styleOf({ icon: null, colour: null })).toEqual({ icon: null, colour: `hue:${DEFAULT_HUE}`, hue: DEFAULT_HUE });
-    expect(styleOf({ icon: "from-a-newer-jukpo", colour: "chartreuse" })).toEqual({ icon: null, colour: `hue:${DEFAULT_HUE}`, hue: DEFAULT_HUE });
+    expect(styleOf({ icon: null, colour: null })).toEqual({
+      icon: null,
+      colour: `hue:${DEFAULT_HUE}`,
+      hue: DEFAULT_HUE,
+    });
+    expect(styleOf({ icon: "from-a-newer-jukpo", colour: "chartreuse" })).toEqual({
+      icon: null,
+      colour: `hue:${DEFAULT_HUE}`,
+      hue: DEFAULT_HUE,
+    });
   });
 });
 
 describe("the stored icon", () => {
-  it("is a catalogue name, or no icon: nothing, \"none\" and anything unknown are no icon", () => {
+  it('is a catalogue name, or no icon: nothing, "none" and anything unknown are no icon', () => {
     expect(iconOf("leaf")).toBe("leaf");
     expect(iconOf(NO_ICON)).toBeNull();
     expect(iconOf(null)).toBeNull();
@@ -100,7 +119,8 @@ describe("a model's choice of hue", () => {
     expect(chosenHue(150)).toBe(150);
     expect(chosenHue("210")).toBe(210);
     expect(chosenHue(0)).toBe(0);
-    for (const bad of [155, 360, -10, 1.5, "blue", "hue:20", null, undefined, {}, NaN]) expect(chosenHue(bad)).toBeNull();
+    for (const bad of [155, 360, -10, 1.5, "blue", "hue:20", null, undefined, {}, NaN])
+      expect(chosenHue(bad)).toBeNull();
   });
 });
 
@@ -111,10 +131,13 @@ describe("the colour of a new Space the model did not colour", () => {
     const left = all.filter((c) => c !== "hue:90");
     expect(newSpaceColour(left, random())).toBe("hue:90");
     // Every hue used once but one used twice: never the twice-used one.
-    for (let i = 0; i < 30; i++) expect(newSpaceColour([...all, "hue:90"], fakePort({}, { seed: i }).random)).not.toBe("hue:90");
+    for (let i = 0; i < 30; i++)
+      expect(newSpaceColour([...all, "hue:90"], fakePort({}, { seed: i }).random)).not.toBe("hue:90");
   });
   it("breaks ties with the random source: the same bytes, the same pick; other bytes reach other hues", () => {
-    expect(newSpaceColour([], fakePort({}, { seed: 3 }).random)).toBe(newSpaceColour([], fakePort({}, { seed: 3 }).random));
+    expect(newSpaceColour([], fakePort({}, { seed: 3 }).random)).toBe(
+      newSpaceColour([], fakePort({}, { seed: 3 }).random),
+    );
     const seen = new Set(Array.from({ length: 40 }, (_, i) => newSpaceColour([], fakePort({}, { seed: i }).random)));
     expect(seen.size).toBeGreaterThan(5);
   });

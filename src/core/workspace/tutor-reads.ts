@@ -32,12 +32,21 @@ export interface TutorReadsDeps {
 
 export function watchTutorReads({ tutor, study, route, device, now }: TutorReadsDeps): TutorReads {
   let shown: IdeaId | null = null;
-  const read = (idea: IdeaId, on: boolean) => device.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), on, now()) }));
+  const read = (idea: IdeaId, on: boolean) =>
+    device.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), on, now()) }));
   const check = () => {
     const reply = tutor.state();
     const here = route();
     const session = study.state();
-    const idea = reply && reply.text !== "" && here.page === "idea" && here.idea === reply.idea && session?.idea === reply.idea && session.tutor ? reply.idea : null;
+    const idea =
+      reply &&
+      reply.text !== "" &&
+      here.page === "idea" &&
+      here.idea === reply.idea &&
+      session?.idea === reply.idea &&
+      session.tutor
+        ? reply.idea
+        : null;
     if (idea === shown) return;
     if (shown) read(shown, false);
     shown = idea;

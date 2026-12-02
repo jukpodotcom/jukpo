@@ -9,7 +9,12 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { hashText } from "../record/sha256";
 
 /** Was any of `keys` read lately: in the rules' default window (the one the notes device here keeps) unless a test names one. */
-const recentRead = (reads: Reads, keys: readonly string[], now: number, windowMs = DEFAULT_RULES.notesMinutes * 60_000) => readWithin(reads, keys, now, windowMs);
+const recentRead = (
+  reads: Reads,
+  keys: readonly string[],
+  now: number,
+  windowMs = DEFAULT_RULES.notesMinutes * 60_000,
+) => readWithin(reads, keys, now, windowMs);
 
 async function setup() {
   const port: FakePort = fakePort();
@@ -21,20 +26,43 @@ async function setup() {
   const a = await space.addIdea(area, { title: "Dichotomy", kind: "concept" });
   const b = await space.addIdea(area, { title: "Premeditation", kind: "concept" });
   const c = await space.addIdea(area2, { title: "Cardinal virtues", kind: "concept" });
-  const device: NotesDevice = createNotesDevice(port.device, () => port.time.now, () => undefined);
+  const device: NotesDevice = createNotesDevice(
+    port.device,
+    () => port.time.now,
+    () => undefined,
+  );
   await device.load();
   const nb: Notebook = createNotebook({ space, spaceId, device, now: () => port.time.now });
   await nb.refresh();
   const path = (key: string) => `spaces/${spaceId}/notes/${key === "space" ? "space" : `ideas/${key}`}.md`;
   const card = (key: string) => nb.snapshot().cards.find((x) => x.key === key)!;
-  return { port, record, space, spaceId, a, b, c, area, nb, device, path, card, keys: () => nb.snapshot().cards.map((x) => x.key) };
+  return {
+    port,
+    record,
+    space,
+    spaceId,
+    a,
+    b,
+    c,
+    area,
+    nb,
+    device,
+    path,
+    card,
+    keys: () => nb.snapshot().cards.map((x) => x.key),
+  };
 }
 
 describe("a Space's notebook", () => {
   it("lists the Space notebook first, then an idea's card once it has a note, in area and idea order", async () => {
     const t = await setup();
     expect(t.keys()).toEqual(["space"]);
-    expect(t.card("space")).toMatchObject({ title: "Space notebook", text: "# Stoicism\n\n", save: "saved", firstLine: "" });
+    expect(t.card("space")).toMatchObject({
+      title: "Space notebook",
+      text: "# Stoicism\n\n",
+      save: "saved",
+      firstLine: "",
+    });
     expect(t.nb.snapshot().current).toBe("space");
     await t.nb.add(t.c);
     await t.nb.add(t.a);
@@ -48,7 +76,11 @@ describe("a Space's notebook", () => {
   it("shows the learner's draft at once and writes it only on save, as one conditional write", async () => {
     const t = await setup();
     t.nb.edit("space", "# Stoicism\n\nlinks and questions");
-    expect(t.card("space")).toMatchObject({ text: "# Stoicism\n\nlinks and questions", save: "unsaved", firstLine: "links and questions" });
+    expect(t.card("space")).toMatchObject({
+      text: "# Stoicism\n\nlinks and questions",
+      save: "unsaved",
+      firstLine: "links and questions",
+    });
     expect(t.port.record.text(t.path("space"))).toBeNull();
     await t.nb.save("space");
     expect(t.port.record.text(t.path("space"))).toBe("# Stoicism\n\nlinks and questions");
@@ -57,7 +89,11 @@ describe("a Space's notebook", () => {
     t.nb.edit("space", "# Stoicism\n\nlinks and questions, and plans");
     await t.nb.save("space");
     expect(t.port.record.text(t.path("space"))).toBe("# Stoicism\n\nlinks and questions, and plans");
-    expect(t.port.record.calls.filter((x) => x.op === "write" && x.path === t.path("space")).map((x) => (x as { written?: boolean }).written)).toEqual([true, true]);
+    expect(
+      t.port.record.calls
+        .filter((x) => x.op === "write" && x.path === t.path("space"))
+        .map((x) => (x as { written?: boolean }).written),
+    ).toEqual([true, true]);
   });
 
   it("typing the note back to what it was leaves nothing unsaved", async () => {
@@ -94,7 +130,11 @@ describe("a Space's notebook", () => {
     t.port.record.put(t.path(t.a), "# Dichotomy\n\ntheirs");
     await t.nb.save(t.a);
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntheirs");
-    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", elsewhere: "# Dichotomy\n\ntheirs", save: "unsaved" });
+    expect(t.card(t.a)).toMatchObject({
+      text: "# Dichotomy\n\nmine",
+      elsewhere: "# Dichotomy\n\ntheirs",
+      save: "unsaved",
+    });
     // While waiting for the choice, saving again writes nothing.
     await t.nb.save(t.a);
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntheirs");
@@ -111,7 +151,11 @@ describe("a Space's notebook", () => {
     };
     t.nb.edit(t.a, "# Dichotomy\n\nmine");
     await t.nb.save(t.a);
-    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", elsewhere: "# Dichotomy\n\ntheirs", save: "unsaved" });
+    expect(t.card(t.a)).toMatchObject({
+      text: "# Dichotomy\n\nmine",
+      elsewhere: "# Dichotomy\n\ntheirs",
+      save: "unsaved",
+    });
     expect(t.nb.unsaved()).toBe(true);
   });
 
@@ -250,7 +294,11 @@ describe("a Space's notebook", () => {
     await t.nb.refresh();
     t.nb.dismissCopy(t.a, t.card(t.a).copies[0]!.name);
     await t.device.flush();
-    const again = createNotesDevice(t.port.device, () => t.port.time.now, () => undefined);
+    const again = createNotesDevice(
+      t.port.device,
+      () => t.port.time.now,
+      () => undefined,
+    );
     await again.load();
     const nb = createNotebook({ space: t.space, spaceId: t.spaceId, device: again, now: () => t.port.time.now });
     await nb.refresh();
@@ -264,7 +312,11 @@ describe("a Space's notebook", () => {
     await t.nb.refresh();
     const name = t.card(t.a).copies[0]!.name;
     t.nb.keepCopy(t.a, name, "append");
-    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\n## From a sync copy\n\ncopy words\n", copies: [], save: "unsaved" });
+    expect(t.card(t.a)).toMatchObject({
+      text: "# Dichotomy\n\n## From a sync copy\n\ncopy words\n",
+      copies: [],
+      save: "unsaved",
+    });
     await t.nb.save(t.a);
     expect(t.port.record.text(t.path(t.a))).toContain("copy words");
   });
@@ -277,11 +329,15 @@ describe("reading is recorded while a card is open and the panel shows", () => {
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toBeNull();
     t.nb.setVisible(true);
     t.port.time.now = 1_000_000;
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toMatchObject({
+      open: true,
+    });
     t.nb.setVisible(false);
     // Closing the panel does not undo having read: answers are practice for 30 minutes more.
     t.port.time.now = 1_000_000 + 29 * 60_000;
-    expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({ open: false });
+    expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({
+      open: false,
+    });
     t.port.time.now = 1_000_000 + 31 * 60_000;
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
   });
@@ -296,7 +352,9 @@ describe("reading is recorded while a card is open and the panel shows", () => {
     // The notebook, empty, is shown: nothing is practice.
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
     t.nb.show(t.a);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({
+      open: true,
+    });
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
     t.port.time.now = 20_000;
     t.nb.show(t.b);
@@ -322,9 +380,16 @@ describe("reading is recorded while a card is open and the panel shows", () => {
     t.port.time.now = 5 * 60_000;
     t.nb.tick();
     await t.device.flush();
-    const again = createNotesDevice(t.port.device, () => 6 * 60_000, () => undefined);
+    const again = createNotesDevice(
+      t.port.device,
+      () => 6 * 60_000,
+      () => undefined,
+    );
     await again.load();
-    expect(recentRead(again.get().reads, [`space:${t.spaceId}`], 6 * 60_000)).toMatchObject({ open: false, at: 5 * 60_000 });
+    expect(recentRead(again.get().reads, [`space:${t.spaceId}`], 6 * 60_000)).toMatchObject({
+      open: false,
+      at: 5 * 60_000,
+    });
   });
 
   it("the practice line is not shown for an idea with no ready points, and counts nothing", async () => {
@@ -440,7 +505,10 @@ describe("words are never lost", () => {
     await t.device.flush();
     const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
     await again.refresh();
-    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", elsewhere: "# Dichotomy\n\ntheirs" });
+    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
+      text: "# Dichotomy\n\nmine",
+      elsewhere: "# Dichotomy\n\ntheirs",
+    });
   });
 
   it("a stash that is no longer needed is forgotten, and one whose text is already the note does nothing", async () => {
@@ -451,7 +519,10 @@ describe("words are never lost", () => {
     await t.device.flush();
     const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
     await again.refresh();
-    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ save: "saved", text: "# Dichotomy\n\nx" });
+    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
+      save: "saved",
+      text: "# Dichotomy\n\nx",
+    });
     expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 
@@ -459,7 +530,9 @@ describe("words are never lost", () => {
     const t = await setup();
     await t.nb.add(t.a);
     // An earlier session left a draft against the note as it still is.
-    t.device.writeStash(t.spaceId, { [t.a]: { text: "# Dichotomy\n\nfrom last time", base: hashText("# Dichotomy\n\n") } });
+    t.device.writeStash(t.spaceId, {
+      [t.a]: { text: "# Dichotomy\n\nfrom last time", base: hashText("# Dichotomy\n\n") },
+    });
     await t.device.flush();
     const held = t.port.record.hold("writeText", (p) => p === t.path(t.a));
     const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
@@ -478,18 +551,27 @@ describe("words are never lost", () => {
     const t = await setup();
     await t.nb.add(t.a);
     // An earlier session left a draft on the device.
-    t.device.writeStash(t.spaceId, { [t.a]: { text: "# Dichotomy\n\ntyped, never saved", base: hashText("# Dichotomy\n\n") } });
+    t.device.writeStash(t.spaceId, {
+      [t.a]: { text: "# Dichotomy\n\ntyped, never saved", base: hashText("# Dichotomy\n\n") },
+    });
     await t.device.flush();
     // A sync removes the note's file before the next start.
     t.port.record.drop(t.path(t.a));
     const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
     await again.refresh();
     await t.device.flush();
-    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ kind: "removed", title: "Notes from Dichotomy", text: "# Dichotomy\n\ntyped, never saved", elsewhere: "" });
+    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
+      kind: "removed",
+      title: "Notes from Dichotomy",
+      text: "# Dichotomy\n\ntyped, never saved",
+      elsewhere: "",
+    });
     // A third session still finds it: the refresh did not write an empty stash over it.
     const third = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
     await third.refresh();
-    expect(third.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ text: "# Dichotomy\n\ntyped, never saved" });
+    expect(third.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({
+      text: "# Dichotomy\n\ntyped, never saved",
+    });
     await third.choose(t.a, "mine");
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntyped, never saved");
   });
@@ -507,7 +589,9 @@ describe("many notes are listed once, and read only when they changed", () => {
     t.port.record.listed.length = 0;
     t.port.record.reads = 0;
     await t.nb.refresh();
-    expect(t.port.record.listed.filter((p) => p.endsWith("/notes") || p.endsWith("/notes/ideas")).length).toBeLessThanOrEqual(4);
+    expect(
+      t.port.record.listed.filter((p) => p.endsWith("/notes") || p.endsWith("/notes/ideas")).length,
+    ).toBeLessThanOrEqual(4);
     expect(t.port.record.reads).toBe(0);
     // One file changed: that one is read again, and only that one.
     const [, first] = t.nb.snapshot().cards;
@@ -556,15 +640,21 @@ describe("a write that succeeded but whose re-read failed", () => {
     expect(t.nb.snapshot().current).toBe("space");
     t.nb.show(t.a, { page: true });
     expect(t.nb.snapshot()).toMatchObject({ current: t.a, revealed: { key: t.a, focus: false } });
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
+    expect(
+      recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now, 30 * 60_000),
+    ).toBeNull();
     // The cursor in the idea's note opens it for the learner: now it is read, and the notebook still is not.
     t.nb.touch(t.a);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+      open: true,
+    });
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toBeNull();
     // Picking the notebook, and typing in it, are the learner's own.
     t.nb.show("space");
     expect(t.nb.snapshot().revealed).toMatchObject({ key: "space", focus: true });
-    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+      open: true,
+    });
   });
 
   it("the page showing the note the learner already chose leaves it theirs; the page showing another is not read until picked", async () => {
@@ -574,13 +664,19 @@ describe("a write that succeeded but whose re-read failed", () => {
     t.nb.show(t.a);
     t.nb.setVisible(true);
     t.nb.show(t.a, { page: true });
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+      open: true,
+    });
     t.port.time.now = 5_000;
     t.nb.show(t.b, { page: true });
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: false });
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+      open: false,
+    });
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toBeNull();
     t.nb.show(t.b);
-    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+      open: true,
+    });
   });
 
   it("a page that is a view of its own showing the note the learner chose in the panel shows it as the page's: not read until touched", async () => {
@@ -595,6 +691,8 @@ describe("a write that succeeded but whose re-read failed", () => {
     t.nb.setVisible(true);
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
     t.nb.touch(t.a);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({
+      open: true,
+    });
   });
 });

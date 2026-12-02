@@ -64,8 +64,38 @@
  * version 1 of every kind.
  */
 import type { SpaceId } from "../ids";
-import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
-import { ATTEMPT_COUNTS, ATTEMPT_VIA, ATTEMPT_WHY, IDEA_KINDS, MARKS, OPENERS, QUESTION_TYPES, RECORD_PROVIDER, TAP_SHAPES } from "../types";
+import {
+  arr,
+  both,
+  bool,
+  count,
+  either,
+  hash,
+  id,
+  lit,
+  num,
+  obj,
+  oneOf,
+  pair,
+  partial,
+  pos,
+  rec,
+  str,
+  yes,
+  type Infer,
+  type Schema,
+} from "./schema";
+import {
+  ATTEMPT_COUNTS,
+  ATTEMPT_VIA,
+  ATTEMPT_WHY,
+  IDEA_KINDS,
+  MARKS,
+  OPENERS,
+  QUESTION_TYPES,
+  RECORD_PROVIDER,
+  TAP_SHAPES,
+} from "../types";
 
 export const CURRENT_VERSION = 1;
 
@@ -73,10 +103,7 @@ export const CURRENT_VERSION = 1;
 export type Hlc = [p: number, c: number];
 
 const hlc = pair(count, count);
-const envelope = obj(
-  { id: id("e"), kind: str, v: count, h: hlc, dev: id("d"), at: num, tz: num },
-  { map: yes },
-);
+const envelope = obj({ id: id("e"), kind: str, v: count, h: hlc, dev: id("d"), at: num, tz: num }, { map: yes });
 /** What every line carries. `map: true` says the event may change a Space's structure (or the bridges'). */
 export type Envelope = Infer<typeof envelope>;
 
@@ -101,15 +128,23 @@ const questionBase = obj(
   },
   { context: str, card: id("c"), frame: oneOf("predict", "teach", "cue") },
 );
-const tapQuestion = obj({
-  form: lit("tap"),
-  shape: oneOf(...TAP_SHAPES),
-  prompt: str,
-  options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
-  key: arr(id("o")),
-}, { diagram: str, reason: str });
+const tapQuestion = obj(
+  {
+    form: lit("tap"),
+    shape: oneOf(...TAP_SHAPES),
+    prompt: str,
+    options: arr(
+      obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") }),
+    ),
+    key: arr(id("o")),
+  },
+  { diagram: str, reason: str },
+);
 const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str }, { language: str });
-const fillGap = either(obj({ kind: lit("text"), accepted: arr(str) }), obj({ kind: lit("number"), value: num, tolerance: num }, { unit: str }));
+const fillGap = either(
+  obj({ kind: lit("text"), accepted: arr(str) }),
+  obj({ kind: lit("number"), value: num, tolerance: num }, { unit: str }),
+);
 const fillQuestion = obj({ form: lit("fill"), prompt: str, gaps: arr(fillGap) });
 const question = both(questionBase, either(tapQuestion, typedQuestion, fillQuestion));
 export type Question = Infer<typeof question>;
@@ -117,9 +152,22 @@ export type Question = Infer<typeof question>;
 // ---- evidence -------------------------------------------------------------------
 
 const mark = oneOf(...MARKS);
-const grader = either(obj({ kind: lit("code") }), obj({ kind: lit("learner") }), both(obj({ kind: lit("model") }), modelRef));
+const grader = either(
+  obj({ kind: lit("code") }),
+  obj({ kind: lit("learner") }),
+  both(obj({ kind: lit("model") }), modelRef),
+);
 const gradeSet = obj(
-  { by: grader, points: rec(id("k"), obj({ mark: either(mark, lit("untested")) }, { ticked: arr(id("m")), quote: str, error: str, missing: str, tip: str })) },
+  {
+    by: grader,
+    points: rec(
+      id("k"),
+      obj(
+        { mark: either(mark, lit("untested")) },
+        { ticked: arr(id("m")), quote: str, error: str, missing: str, tip: str },
+      ),
+    ),
+  },
   { independent: bool, summary: str },
 );
 export type GradeSet = Infer<typeof gradeSet>;
@@ -128,20 +176,32 @@ export type Mark = Infer<typeof mark>;
 // ---- the catalogue ----------------------------------------------------------------
 
 /** A lesson's own fields: what `lesson.set` says, and `teaching.set` with all that is written beside it. */
-const lessonFields = { idea: id("i"), file: hash, opener, cards: arr(obj({ card: id("c"), keyPoints: arr(id("k")) })), by: modelRef };
+const lessonFields = {
+  idea: id("i"),
+  file: hash,
+  opener,
+  cards: arr(obj({ card: id("c"), keyPoints: arr(id("k")) })),
+  by: modelRef,
+};
 
 /** Structural kinds: they may change a Space's (or the bridges') structure, and carry `map: true`. */
 const STRUCTURAL = {
   // The Space, in its own log.
   "space.create": obj({ space: id("s"), title: str }, { spaceKind }),
-  "space.set": obj({ space: id("s"), set: partial({ title: str, kind: spaceKind, icon: str, colour: str, contexts: arr(str) }) }),
+  "space.set": obj({
+    space: id("s"),
+    set: partial({ title: str, kind: spaceKind, icon: str, colour: str, contexts: arr(str) }),
+  }),
   "space.delete": obj({ space: id("s") }),
   // The Archive: a Space put away, and taken out again. One register (the later wins); structural, so an older Jukpo,
   // which would show an archived Space as live, opens it read-only instead.
   "space.archive": obj({ space: id("s") }),
   "space.unarchive": obj({ space: id("s") }),
   // One event makes every successor (its id and first fields) as it retires the source, so a crash cannot leave a retired source with no successor.
-  "space.split": obj({ from: id("s"), into: arr(obj({ space: id("s"), title: str, areas: arr(id("a")) }, { spaceKind })) }),
+  "space.split": obj({
+    from: id("s"),
+    into: arr(obj({ space: id("s"), title: str, areas: arr(id("a")) }, { spaceKind })),
+  }),
   "space.merge": obj({ from: arr(id("s")), into: id("s") }),
   "overview.set": obj({ space: id("s"), file: hash, by: modelRef }),
   // Areas.
@@ -156,7 +216,10 @@ const STRUCTURAL = {
   "area.merge": obj({ from: arr(id("a")), into: id("a"), ideas: arr(obj({ idea: id("i"), pos })) }),
   // Ideas.
   // `space` (optional, added without a new version) says which Space the idea is made in, for an idea whose area has not arrived.
-  "idea.create": obj({ idea: id("i"), area: id("a"), pos, title: str, ideaKind, afterThis: str, by }, { sampleQuestion: str, space: id("s") }),
+  "idea.create": obj(
+    { idea: id("i"), area: id("a"), pos, title: str, ideaKind, afterThis: str, by },
+    { sampleQuestion: str, space: id("s") },
+  ),
   "idea.set": obj({ idea: id("i"), set: partial({ title: str, kind: ideaKind, afterThis: str, sampleQuestion: str }) }),
   "idea.place": obj({ idea: id("i"), area: id("a"), pos }, { space: id("s") }),
   "idea.delete": obj({ idea: id("i") }),
@@ -196,7 +259,10 @@ const STRUCTURAL = {
   ),
   // The record log: bridges between ideas in different Spaces.
   "bridge.add": obj({ bridge: id("b"), ends: pair(id("i"), id("i")), sentence: str, by }),
-  "bridge.set": obj({ bridge: id("b"), set: partial({ sentence: str, state: oneOf("suggested", "kept", "dismissed") }) }),
+  "bridge.set": obj({
+    bridge: id("b"),
+    set: partial({ sentence: str, state: oneOf("suggested", "kept", "dismissed") }),
+  }),
   "bridge.delete": obj({ bridge: id("b") }),
 } as const;
 
@@ -209,7 +275,11 @@ const ACTS = {
       question: id("q"),
       prompt: str,
       form: oneOf("tap", "typed"),
-      answer: either(obj({ options: arr(id("o")) }, { reason: str }), obj({ text: str }, { dictated: bool }), obj({ gaps: arr(str) })),
+      answer: either(
+        obj({ options: arr(id("o")) }, { reason: str }),
+        obj({ text: str }, { dictated: bool }),
+        obj({ gaps: arr(str) }),
+      ),
       counts: oneOf(...ATTEMPT_COUNTS),
       via: oneOf(...ATTEMPT_VIA),
       grades: arr(gradeSet),
@@ -222,16 +292,25 @@ const ACTS = {
   ),
   grade: obj({ attempt: id("e"), grade: gradeSet }),
   dispute: obj({ attempt: id("e") }, { keyPoint: id("k") }),
-  report: obj({ what: oneOf("notTaught", "error"), idea: id("i") }, { question: id("q"), card: id("c"), attempt: id("e"), note: str }),
+  report: obj(
+    { what: oneOf("notTaught", "error"), idea: id("i") },
+    { question: id("q"), card: id("c"), attempt: id("e"), note: str },
+  ),
   open: obj({ idea: id("i") }),
   read: obj({ idea: id("i"), lesson: hash, card: id("c") }),
   /** The independent check's verdict on a lesson, written once per lesson. `ok: false` freezes the idea (see replay). */
-  checked: obj({ idea: id("i"), lesson: hash, by: modelRef, ok: bool, independent: bool }, { keyPoints: arr(id("k")), why: str }),
+  checked: obj(
+    { idea: id("i"), lesson: hash, by: modelRef, ok: bool, independent: bool },
+    { keyPoints: arr(id("k")), why: str },
+  ),
   mastered: obj({ idea: id("i"), on: bool }),
   take: obj({ idea: id("i"), text: str }),
   tick: obj({ item: id("x"), on: bool }),
   /** `place`: which appearance of the words in the card's text (see `HighlightPlace`). A reader that predates it ignores it and draws the words' first appearance. */
-  highlight: obj({ idea: id("i"), lesson: hash, card: id("c"), quote: str }, { note: str, place: obj({ n: count, before: str, after: str }) }),
+  highlight: obj(
+    { idea: id("i"), lesson: hash, card: id("c"), quote: str },
+    { note: str, place: obj({ n: count, before: str, after: str }) },
+  ),
   unhighlight: obj({ highlight: id("e") }),
   /** What is written beside a highlight from now on, replacing what it was made with (`""`: nothing). Later than the highlight: an older reader ignores it and shows the words it was made with. */
   margin: obj({ highlight: id("e"), note: str }),
@@ -261,7 +340,11 @@ export type Batch = Envelope & { kind: "batch"; v: typeof CURRENT_VERSION; event
 export type Line = Event | Batch;
 
 export type Parsed =
-  | { kind: "event"; event: Line; /** The Space whose log this line was read from, if it was read from one. */ log?: SpaceId }
+  | {
+      kind: "event";
+      event: Line;
+      /** The Space whose log this line was read from, if it was read from one. */ log?: SpaceId;
+    }
   | { kind: "unknown"; structural: boolean }
   | { kind: "skip" };
 
@@ -270,7 +353,8 @@ const part = obj({ id: id("e"), kind: str, v: count, h: hlc }, { map: yes });
 const batch = obj({ events: arr(part) });
 
 /** The fields kind `kind` declares, if this app knows it. An own property only: a kind named like one every object inherits (`constructor`) is a kind this app does not know. */
-const bodyOf = (kind: string): Schema<unknown> | undefined => (Object.hasOwn(BODIES, kind) ? (BODIES as Record<string, Schema<unknown>>)[kind] : undefined);
+const bodyOf = (kind: string): Schema<unknown> | undefined =>
+  Object.hasOwn(BODIES, kind) ? (BODIES as Record<string, Schema<unknown>>)[kind] : undefined;
 
 export function parseLine(line: string): Parsed {
   let raw: unknown;
@@ -308,13 +392,31 @@ export function pack(events: readonly Event[]): Line {
   if (events.length === 1) return events[0]!;
   const first = events[0]!;
   const last = events[events.length - 1]!;
-  const parts = events.map((e) => Object.fromEntries(Object.entries(e).filter(([field]) => !(SHARED as readonly string[]).includes(field))) as Part);
-  return { id: last.id, kind: "batch", v: CURRENT_VERSION, h: last.h, dev: first.dev, at: first.at, tz: first.tz, ...(events.some((e) => e.map) ? { map: true } : {}), events: parts };
+  const parts = events.map(
+    (e) =>
+      Object.fromEntries(Object.entries(e).filter(([field]) => !(SHARED as readonly string[]).includes(field))) as Part,
+  );
+  return {
+    id: last.id,
+    kind: "batch",
+    v: CURRENT_VERSION,
+    h: last.h,
+    dev: first.dev,
+    at: first.at,
+    tz: first.tz,
+    ...(events.some((e) => e.map) ? { map: true } : {}),
+    events: parts,
+  };
 }
 
 /** The order of every event, on every device: by `h[0]`, then `h[1]`, then `dev`, then `id`. Nothing else orders events. */
 export function compareEvents(a: Stamp, b: Stamp): number {
-  return a.h[0] - b.h[0] || a.h[1] - b.h[1] || (a.dev < b.dev ? -1 : a.dev > b.dev ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return (
+    a.h[0] - b.h[0] ||
+    a.h[1] - b.h[1] ||
+    (a.dev < b.dev ? -1 : a.dev > b.dev ? 1 : 0) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
 }
 
 /** What the order needs of an event. */
@@ -337,7 +439,16 @@ export function unpack(e: Line): SingleEvent[] {
   const env = { id: e.id, v: e.v, h: e.h, dev: e.dev, at: e.at, tz: e.tz, map: true as const };
   const lesson = e.file;
   return [
-    { ...env, kind: "lesson.set", idea: e.idea, file: e.file, opener: e.opener, cards: e.cards, by: e.by, ...(e.told ? { told: e.told } : {}) },
+    {
+      ...env,
+      kind: "lesson.set",
+      idea: e.idea,
+      file: e.file,
+      opener: e.opener,
+      cards: e.cards,
+      by: e.by,
+      ...(e.told ? { told: e.told } : {}),
+    },
     ...e.mustHaves.map((m) => ({ ...env, kind: "mustHave.create" as const, ...m, lesson })),
     ...e.wrongs.map((w) => ({ ...env, kind: "wrong.create" as const, ...w, lesson })),
     ...e.checklist.removed.map((item) => ({ ...env, kind: "checklist.delete" as const, item })),
@@ -345,4 +456,3 @@ export function unpack(e: Line): SingleEvent[] {
     ...e.questions.map((q) => ({ ...env, kind: "question.add" as const, question: q.question, by: q.by, lesson })),
   ];
 }
-

@@ -9,11 +9,16 @@ import { seed } from "../support/seed";
 import { windowUp } from "../support/ui";
 
 const ideas = (area: string) => Array.from({ length: 6 }, (_, i) => `${area} idea ${i + 1}`);
-const areas = (prefix: string) => Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`${prefix} area ${i + 1}`, ideas(`${prefix}${i + 1}`)]));
+const areas = (prefix: string) =>
+  Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`${prefix} area ${i + 1}`, ideas(`${prefix}${i + 1}`)]));
 
 const open = (win: Page, space: string) => win.locator(`aside [data-space="${space}"]`).first().click();
 const toggle = (win: Page, area: string) => win.getByRole("button", { name: `the ideas of ${area}` });
-const scroller = (win: Page) => win.locator("[data-area]").first().evaluateHandle((el) => el.closest('[data-testid="page-body"]')!);
+const scroller = (win: Page) =>
+  win
+    .locator("[data-area]")
+    .first()
+    .evaluateHandle((el) => el.closest('[data-testid="page-body"]')!);
 const scrollTop = async (win: Page) => (await scroller(win)).evaluate((el) => el.scrollTop);
 
 test("a Space is found as it was left, each Space on its own, the full graph too; a search result still wins", async () => {
@@ -30,7 +35,9 @@ test("a Space is found as it was left, each Space on its own, the full graph too
     await windowUp(win);
     await open(win, "Alpha");
     await expect(win.getByTestId("space-title")).toHaveText("Alpha");
-    for (const n of [1, 2, 3, 4, 5]) if ((await toggle(win, `A area ${n}`).getAttribute("aria-expanded")) === "false") await toggle(win, `A area ${n}`).click();
+    for (const n of [1, 2, 3, 4, 5])
+      if ((await toggle(win, `A area ${n}`).getAttribute("aria-expanded")) === "false")
+        await toggle(win, `A area ${n}`).click();
     await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
     await (await scroller(win)).evaluate((el) => (el.scrollTop = 400));
     await expect.poll(() => scrollTop(win)).toBe(400);

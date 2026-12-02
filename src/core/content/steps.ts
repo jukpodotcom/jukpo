@@ -56,7 +56,8 @@ function numbered(line: string): string[] | null {
 function bulleted(line: string): string[] | null {
   if (/^\s*([-*+•] |\d+[.)] )/.test(line)) return null;
   const hits: Hit[] = [];
-  for (const m of masked(line).matchAll(/(^|\s)([-•]) (?=\S)/g)) hits.push({ at: m.index + m[1]!.length, end: m.index + m[0].length });
+  for (const m of masked(line).matchAll(/(^|\s)([-•]) (?=\S)/g))
+    hits.push({ at: m.index + m[1]!.length, end: m.index + m[0].length });
   const dash = hits.filter((h) => line[h.at] === "-");
   const dots = hits.filter((h) => line[h.at] === "•");
   const used = dots.length >= 2 ? dots : dash.length >= 2 && /(:|^)\s*$/.test(line.slice(0, dash[0]!.at)) ? dash : null;
@@ -89,7 +90,6 @@ export function listed(text: string): string {
     })
     .join("\n");
 }
-
 
 /** One block of a text (lines between blank lines; a fenced block is one block, blank lines and all), read for `grouped`. */
 interface Paragraph {
@@ -151,7 +151,8 @@ function blocksOf(text: string): { gap: string; lines: string[] }[] {
 }
 
 /** A plain paragraph of exactly one sentence, ending where the sentence does. */
-const single = (p: Paragraph): boolean => p.prose && p.sentences === 1 && /[.!?\u2026]["'\u201d\u2019)\]*_]*$/.test(p.lines[0]!.trim());
+const single = (p: Paragraph): boolean =>
+  p.prose && p.sentences === 1 && /[.!?\u2026]["'\u201d\u2019)\]*_]*$/.test(p.lines[0]!.trim());
 
 /** The most sentences `grouped` puts in one paragraph. */
 const MAX_GROUP = 3;
@@ -161,7 +162,7 @@ export function grouped(text: string): string {
   const blocks = blocksOf(text);
   const out: { gap: string; line: string }[] = [];
   let changed = false;
-  for (let i = 0; i < blocks.length; ) {
+  for (let i = 0; i < blocks.length;) {
     let j = i;
     while (j < blocks.length && single(read(blocks[j]!.lines))) j++;
     const run = j - i;
@@ -175,7 +176,13 @@ export function grouped(text: string): string {
     let at = i;
     for (let g = 0; g < groups; g++) {
       const size = Math.ceil((j - at) / (groups - g));
-      out.push({ gap: blocks[at]!.gap, line: blocks.slice(at, at + size).map((b) => b.lines[0]!.trim()).join(" ") });
+      out.push({
+        gap: blocks[at]!.gap,
+        line: blocks
+          .slice(at, at + size)
+          .map((b) => b.lines[0]!.trim())
+          .join(" "),
+      });
       at += size;
     }
     i = j;

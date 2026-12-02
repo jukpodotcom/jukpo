@@ -20,9 +20,30 @@
  * selection, arrows along it), and the polite announcements.
  */
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { createPortal } from "react-dom";
-import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type HighlightPlace, type IdeaView, type MarginNote, type SpaceId, type Study } from "../../../core";
+import {
+  ABOUT_SELECTION,
+  passageOf,
+  type AboutSelection,
+  type CardId,
+  type EventId,
+  type HighlightPlace,
+  type IdeaView,
+  type MarginNote,
+  type SpaceId,
+  type Study,
+} from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
 import { activate, highlightOf, highlightOnPage, selectionNow, type Quoted } from "../../content/selection";
 import { useAnchored } from "./anchored";
@@ -33,7 +54,13 @@ type Ask = (what: AboutSelection, passage: string, from: Quoted | null) => void;
 
 /** What the toolbar is by. `at` is where the words were when it opened, for a highlight not drawn yet. */
 type Showing =
-  | { kind: "selection"; rect: DOMRect; passage: string | null; from: Quoted | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null }
+  | {
+      kind: "selection";
+      rect: DOMRect;
+      passage: string | null;
+      from: Quoted | null;
+      highlight: { card: string; quote: string; place: HighlightPlace | null } | null;
+    }
   | { kind: "highlight"; id: EventId; at: DOMRect | null; focus: boolean }
   | { kind: "note"; id: EventId; at: DOMRect | null; note: MarginNote };
 
@@ -56,7 +83,17 @@ export function useOfferAsk(ask: Ask) {
 }
 
 /** `space` is the Space the page shows: a note box saves into it even if it closes as the learner leaves. */
-export function SelectionTools({ space, study, highlights, children }: { space: SpaceId; study: Study; highlights: IdeaView["highlights"]; children: ReactNode }) {
+export function SelectionTools({
+  space,
+  study,
+  highlights,
+  children,
+}: {
+  space: SpaceId;
+  study: Study;
+  highlights: IdeaView["highlights"];
+  children: ReactNode;
+}) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const offer = useCallback((a: Ask | null) => setAsk(() => a), []);
   return (
@@ -67,7 +104,17 @@ export function SelectionTools({ space, study, highlights, children }: { space: 
   );
 }
 
-function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Study; highlights: IdeaView["highlights"]; ask: Ask | null }) {
+function Toolbar({
+  space,
+  study,
+  highlights,
+  ask,
+}: {
+  space: SpaceId;
+  study: Study;
+  highlights: IdeaView["highlights"];
+  ask: Ask | null;
+}) {
   const [showing, setShowing] = useState<Showing | null>(null);
   const [pointerDown, setPointerDown] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -111,16 +158,26 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
       const passage = sel?.ask != null && asking.current ? passageOf(sel.ask) : null;
       const usable = sel && (passage !== null || sel.highlight !== null) ? { ...sel, passage } : null;
       tell(passage !== null);
-      const key = usable ? `${usable.passage}\n${usable.highlight?.card}\n${usable.highlight?.quote}\n${usable.highlight?.place?.n}` : null;
+      const key = usable
+        ? `${usable.passage}\n${usable.highlight?.card}\n${usable.highlight?.quote}\n${usable.highlight?.place?.n}`
+        : null;
       const sel0 = window.getSelection();
       const range = sel0 && sel0.rangeCount > 0 ? sel0.getRangeAt(0) : null;
       if (key !== wasKey || range !== wasRange) setDismissed(false);
       wasRange = range;
-      if (usable && wasKey === null) setAnnounce((said = sayWhat(usable.highlight !== null, usable.passage !== null, !editing(), keys)));
+      if (usable && wasKey === null)
+        setAnnounce((said = sayWhat(usable.highlight !== null, usable.passage !== null, !editing(), keys)));
       // The selection gone, what was said of it goes; what was said of a highlight made from it stays.
       if (!usable) setAnnounce((a) => (a === said ? "" : a));
       wasKey = key;
-      if (usable) setShowing({ kind: "selection", rect: usable.rect, passage: usable.passage, from: usable.passage !== null ? usable.from : null, highlight: usable.highlight });
+      if (usable)
+        setShowing({
+          kind: "selection",
+          rect: usable.rect,
+          passage: usable.passage,
+          from: usable.passage !== null ? usable.from : null,
+          highlight: usable.highlight,
+        });
       // The selection gone: its toolbar goes; a highlight's or a note's stays until it is put away.
       else setShowing((s) => (s?.kind === "selection" ? null : s));
     };
@@ -151,7 +208,8 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
 
   // Pointer, keys, and presses on a highlight.
   useEffect(() => {
-    const inside = (t: EventTarget | null) => t instanceof Node && !!(bar.current?.contains(t) || document.querySelector("[data-note-beside]")?.contains(t));
+    const inside = (t: EventTarget | null) =>
+      t instanceof Node && !!(bar.current?.contains(t) || document.querySelector("[data-note-beside]")?.contains(t));
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || inside(e.target)) return;
       setPointerDown(true);
@@ -174,7 +232,14 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
         before.current = null;
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && s?.kind === "selection" && s.passage !== null) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "a" &&
+        s?.kind === "selection" &&
+        s.passage !== null
+      ) {
         e.preventDefault();
         about("ask");
         return;
@@ -187,7 +252,14 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
         return;
       }
       // From the selected words, Tab goes into the toolbar.
-      if (e.key === "Tab" && !e.shiftKey && s?.kind === "selection" && !inside(document.activeElement) && !editing() && bar.current) {
+      if (
+        e.key === "Tab" &&
+        !e.shiftKey &&
+        s?.kind === "selection" &&
+        !inside(document.activeElement) &&
+        !editing() &&
+        bar.current
+      ) {
         e.preventDefault();
         before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         bar.current.querySelector("button")?.focus();
@@ -225,13 +297,23 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
   }, [gone, showing]);
 
   /** The note box on highlight `id`, its words the session's: taken as it opens, so what it saves goes to this Space whatever is shown by then. */
-  const noteOn = (id: EventId, at: DOMRect | null): Showing => ({ kind: "note", id, at, note: study.marginNote(space, id, highlights.find((h) => h.id === id)?.note ?? "") });
+  const noteOn = (id: EventId, at: DOMRect | null): Showing => ({
+    kind: "note",
+    id,
+    at,
+    note: study.marginNote(space, id, highlights.find((h) => h.id === id)?.note ?? ""),
+  });
 
   const highlight = async (note: boolean) => {
     const s = now.current;
     if (s?.kind !== "selection" || !s.highlight) return;
     const keyboard = bar.current?.contains(document.activeElement) ?? false;
-    const id = await study.highlight(s.highlight.card as CardId, s.highlight.quote, undefined, s.highlight.place ?? undefined);
+    const id = await study.highlight(
+      s.highlight.card as CardId,
+      s.highlight.quote,
+      undefined,
+      s.highlight.place ?? undefined,
+    );
     window.getSelection()?.removeAllRanges();
     if (id === null) return setShowing(null);
     setAnnounce(note ? "Highlighted. Write your note." : "Highlighted.");
@@ -275,7 +357,11 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
     if (rect)
       content = (
         <Bar ref={bar} rect={rect} label="Your highlight">
-          <Tool icon={StickyNote} label={noted ? "Edit note" : "Add note"} onClick={() => setShowing(noteOn(showing.id, showing.at))} />
+          <Tool
+            icon={StickyNote}
+            label={noted ? "Edit note" : "Add note"}
+            onClick={() => setShowing(noteOn(showing.id, showing.at))}
+          />
           <Tool icon={Trash2} label="Remove" onClick={() => remove(showing.id)} />
         </Bar>
       );
@@ -298,7 +384,9 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
 
   return (
     <>
-      <p role="status" aria-live="polite" data-testid="selection-status" className="sr-only">{announce}</p>
+      <p role="status" aria-live="polite" data-testid="selection-status" className="sr-only">
+        {announce}
+      </p>
       {content && createPortal(content, document.body)}
     </>
   );
@@ -306,13 +394,26 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
 
 /** What the announcement says the selected words can have done to them. */
 function sayWhat(highlight: boolean, ask: boolean, tab: boolean, keys: string): string {
-  const ways = [...(highlight ? ["Highlight", "note"] : []), ...(ask ? [ABOUT_SELECTION.ask.toLowerCase(), ABOUT_SELECTION.explain.toLowerCase()] : [])];
+  const ways = [
+    ...(highlight ? ["Highlight", "note"] : []),
+    ...(ask ? [ABOUT_SELECTION.ask.toLowerCase(), ABOUT_SELECTION.explain.toLowerCase()] : []),
+  ];
   const list = ways.length > 1 ? `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)}` : ways[0]!;
   return `${list[0]!.toUpperCase()}${list.slice(1)}: the selected words.${tab ? " Tab goes to the toolbar." : ""}${ask ? ` ${keys} asks about them.` : ""}`;
 }
 
 /** The toolbar: above the words, or under them when there is no room above; arrows move along it. */
-function Bar({ ref, rect, label, children }: { ref: Ref<HTMLDivElement>; rect: DOMRect; label: string; children: ReactNode }) {
+function Bar({
+  ref,
+  rect,
+  label,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  rect: DOMRect;
+  label: string;
+  children: ReactNode;
+}) {
   const own = useRef<HTMLDivElement>(null);
   const { top, left } = useAnchored(own, rect, "above", { w: 0, h: 30 });
   return (
@@ -342,9 +443,24 @@ function Bar({ ref, rect, label, children }: { ref: Ref<HTMLDivElement>; rect: D
   );
 }
 
-function Tool({ icon: Icon, label, title, onClick }: { icon: typeof Highlighter; label: string; title?: string; onClick(): void }) {
+function Tool({
+  icon: Icon,
+  label,
+  title,
+  onClick,
+}: {
+  icon: typeof Highlighter;
+  label: string;
+  title?: string;
+  onClick(): void;
+}) {
   return (
-    <button type="button" title={title} onClick={onClick} className="inline-flex h-6 items-center gap-1.5 rounded-chip px-2 text-small text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className="inline-flex h-6 items-center gap-1.5 rounded-chip px-2 text-small text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+    >
       <Icon className="size-3.5 text-faint" aria-hidden /> {label}
     </button>
   );

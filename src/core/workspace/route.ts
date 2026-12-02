@@ -53,7 +53,12 @@ export type SettingsSection = "appearance" | "model" | "storage" | "about";
 export const spaceIn = (route: Route): SpaceId | null => ("space" in route ? route.space : null);
 
 /** History of a Space (or of every Space, null) from its first day: every day, every line. */
-export const historyRoute = (space: SpaceId | null, day: string | null = null): HistoryRoute => ({ page: "history", space, day, show: "all" });
+export const historyRoute = (space: SpaceId | null, day: string | null = null): HistoryRoute => ({
+  page: "history",
+  space,
+  day,
+  show: "all",
+});
 
 /** Where the window goes from `route` when the Spaces for which `gone` says true are gone: Home if its Space is one; null if it may stay. */
 export function recovered(route: Route, gone: (space: SpaceId) => boolean): Route | null {

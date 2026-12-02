@@ -30,7 +30,12 @@ export interface Sidebar {
   readonly collapsed: boolean;
 }
 
-export const DEFAULT_SIDEBAR: Sidebar = { sort: DEFAULT_SORT, width: DEFAULT_WIDTH, folders: noFolders(), collapsed: false };
+export const DEFAULT_SIDEBAR: Sidebar = {
+  sort: DEFAULT_SORT,
+  width: DEFAULT_WIDTH,
+  folders: noFolders(),
+  collapsed: false,
+};
 
 export const clampWidth = (width: number): number => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
 
@@ -50,7 +55,8 @@ export function parseSidebar(text: string | null): Sidebar {
   };
 }
 
-export const serializeSidebar = (s: Sidebar): string => `${JSON.stringify({ format: 1, sort: s.sort, width: s.width, collapsed: s.collapsed, ...serializeFolders(s.folders) }, null, 2)}\n`;
+export const serializeSidebar = (s: Sidebar): string =>
+  `${JSON.stringify({ format: 1, sort: s.sort, width: s.width, collapsed: s.collapsed, ...serializeFolders(s.folders) }, null, 2)}\n`;
 
 /** `sidebar` with its folders changed by `change` (one of folders.ts's): the same object when they are unchanged. */
 export function withFolders(sidebar: Sidebar, change: (folders: Folders) => Folders): Sidebar {
@@ -64,8 +70,11 @@ export function withFolders(sidebar: Sidebar, change: (folders: Folders) => Fold
  */
 export function rows<S extends { readonly id: string }>(ordered: readonly S[], sidebar: Sidebar): Entry<S>[] {
   const open = new Set(sidebar.folders.folders.filter((f) => f.open).map((f) => f.id as string));
-  return arrange(ordered, sidebar.folders, sidebar.sort).filter((e) => e.kind === "folder" || e.folder === null || open.has(e.folder));
+  return arrange(ordered, sidebar.folders, sidebar.sort).filter(
+    (e) => e.kind === "folder" || e.folder === null || open.has(e.folder),
+  );
 }
 
 /** `ordered` (the Spaces in the sidebar's sort) as the sidebar lists them, closed folders included: the order search goes through. */
-export const inSidebarOrder = <S extends { readonly id: string }>(ordered: readonly S[], sidebar: Sidebar): S[] => arrange(ordered, sidebar.folders, sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+export const inSidebarOrder = <S extends { readonly id: string }>(ordered: readonly S[], sidebar: Sidebar): S[] =>
+  arrange(ordered, sidebar.folders, sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));

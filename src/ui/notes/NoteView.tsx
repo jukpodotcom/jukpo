@@ -28,7 +28,21 @@ export const SAVE_AFTER_MS = 800;
 const answered = new WeakMap<Notebook, number>();
 
 /** `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about (the page's own idea's note). `onApi`: what All notes may do to the editor (Quote), given once it is made. `bare`: no padding of its own (the page lays the note out). */
-export function NoteView({ card, notebook, under, askAbout = false, onApi, bare = false }: { card: CardView; notebook: Notebook; under?: ReactNode; askAbout?: boolean; onApi?(api: EditorApi | null): void; bare?: boolean }) {
+export function NoteView({
+  card,
+  notebook,
+  under,
+  askAbout = false,
+  onApi,
+  bare = false,
+}: {
+  card: CardView;
+  notebook: Notebook;
+  under?: ReactNode;
+  askAbout?: boolean;
+  onApi?(api: EditorApi | null): void;
+  bare?: boolean;
+}) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const key = card.key;
   const save = () => {
@@ -63,12 +77,29 @@ export function NoteView({ card, notebook, under, askAbout = false, onApi, bare 
   }, [revealed, notebook, key]);
 
   return (
-    <section data-note={card.key} aria-label={card.title} className={bare ? "flex flex-col" : "flex flex-col px-5 pb-6 pt-3"}>
+    <section
+      data-note={card.key}
+      aria-label={card.title}
+      className={bare ? "flex flex-col" : "flex flex-col px-5 pb-6 pt-3"}
+    >
       {card.elsewhere !== null && (
-        <div role="group" aria-label="Changed elsewhere" data-testid="changed-elsewhere" className="mb-3 flex flex-col gap-2 rounded-row border border-amber bg-recessed p-3 text-small">
+        <div
+          role="group"
+          aria-label="Changed elsewhere"
+          data-testid="changed-elsewhere"
+          className="mb-3 flex flex-col gap-2 rounded-row border border-amber bg-recessed p-3 text-small"
+        >
           <p className="font-semibold">Changed elsewhere</p>
-          <p className="text-soft">This note was changed on another device while you were writing. Your text is kept here and nothing was overwritten. Which do you want?</p>
-          <pre data-testid="elsewhere-text" className="max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans text-small text-soft">{card.elsewhere}</pre>
+          <p className="text-soft">
+            This note was changed on another device while you were writing. Your text is kept here and nothing was
+            overwritten. Which do you want?
+          </p>
+          <pre
+            data-testid="elsewhere-text"
+            className="max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans text-small text-soft"
+          >
+            {card.elsewhere}
+          </pre>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void notebook.choose(key, "mine")}>Keep mine</Button>
             <Button onClick={() => void notebook.choose(key, "theirs")}>Take theirs</Button>
@@ -77,38 +108,50 @@ export function NoteView({ card, notebook, under, askAbout = false, onApi, bare 
         </div>
       )}
       {card.copies.map((copy) => (
-        <div key={copy.name} role="group" aria-label="A copy left by sync" data-testid="sync-copy" className="mb-3 flex flex-col gap-2 rounded-row border border-line bg-recessed p-3 text-small">
+        <div
+          key={copy.name}
+          role="group"
+          aria-label="A copy left by sync"
+          data-testid="sync-copy"
+          className="mb-3 flex flex-col gap-2 rounded-row border border-line bg-recessed p-3 text-small"
+        >
           <p className="font-semibold">A copy left by sync</p>
           <p className="break-all text-tiny text-faint">{copy.name}</p>
-          <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans text-small text-soft">{copy.text}</pre>
+          <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-chip border border-line bg-card p-2 font-sans text-small text-soft">
+            {copy.text}
+          </pre>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => notebook.keepCopy(key, copy.name, "replace")}>Use this copy</Button>
             <Button onClick={() => notebook.keepCopy(key, copy.name, "append")}>Add it to my note</Button>
-            <Button variant="quiet" onClick={() => notebook.dismissCopy(key, copy.name)}>Dismiss</Button>
+            <Button variant="quiet" onClick={() => notebook.dismissCopy(key, copy.name)}>
+              Dismiss
+            </Button>
           </div>
         </div>
       ))}
-      {card.inherited && <p className="mb-1 text-tiny text-faint">From the idea this was split from. Edit to make it this idea’s own.</p>}
+      {card.inherited && (
+        <p className="mb-1 text-tiny text-faint">From the idea this was split from. Edit to make it this idea’s own.</p>
+      )}
       <div {...askable(askAbout)}>
-      <Suspense fallback={<p className="text-small text-faint">Opening the editor…</p>}>
-        <Editor
-          value={card.text}
-          label={`${card.title} note`}
-          autoFocus={false}
-          onApi={(a) => {
-            api.current = a;
-            onApi?.(a);
-            answer();
-          }}
-          onChange={(text) => {
-            notebook.edit(key, text);
-            if (timer.current) clearTimeout(timer.current);
-            timer.current = setTimeout(save, SAVE_AFTER_MS);
-          }}
-          onBlur={save}
-          onFocus={() => notebook.touch(key)}
-        />
-      </Suspense>
+        <Suspense fallback={<p className="text-small text-faint">Opening the editor…</p>}>
+          <Editor
+            value={card.text}
+            label={`${card.title} note`}
+            autoFocus={false}
+            onApi={(a) => {
+              api.current = a;
+              onApi?.(a);
+              answer();
+            }}
+            onChange={(text) => {
+              notebook.edit(key, text);
+              if (timer.current) clearTimeout(timer.current);
+              timer.current = setTimeout(save, SAVE_AFTER_MS);
+            }}
+            onBlur={save}
+            onFocus={() => notebook.touch(key)}
+          />
+        </Suspense>
       </div>
       {!card.firstLine && <Purpose kind={card.kind} />}
       {under}

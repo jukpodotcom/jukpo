@@ -13,7 +13,15 @@
  * Once answered, each item is a row, marked: in its group, or in the wrong one
  * with the group it belongs to named.
  */
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import {
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
 import { useId, useState, type ReactNode } from "react";
 import type { OptionId, TapQuestion, TapResult } from "../../core";
 import { cx } from "../components/cx";
@@ -39,8 +47,18 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
         const state = m?.verdict === "right" ? "right" : "wrong";
         return (
           <li key={item.id} className={optionClass(state)}>
-            <OptionContent state={state} indicator={null} tag={ANSWERED.yourGroup} feedback={state === "wrong" && m?.partner ? ANSWERED.belongsIn(text(m.partner)) : null}>
-              <Line text={item.text} /> <span aria-hidden className="text-faint">{"→"}</span><span className="sr-only">, in</span> {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "—"}
+            <OptionContent
+              state={state}
+              indicator={null}
+              tag={ANSWERED.yourGroup}
+              feedback={state === "wrong" && m?.partner ? ANSWERED.belongsIn(text(m.partner)) : null}
+            >
+              <Line text={item.text} />{" "}
+              <span aria-hidden className="text-faint">
+                {"→"}
+              </span>
+              <span className="sr-only">, in</span>{" "}
+              {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "—"}
             </OptionContent>
           </li>
         );
@@ -75,55 +93,145 @@ function Asking({ question, layout, value, onChange }: TapProps) {
   const heldText = held ? text(held) : null;
   return (
     <DndContext sensors={sensors} onDragEnd={dropped} accessibility={{ screenReaderInstructions: { draggable: "" } }}>
-      <div role="group" aria-label="Sort into groups" aria-describedby={`${hint} ${promptId}`} data-testid="sort" className="flex flex-col gap-3" onKeyDown={(e) => {
+      <div
+        role="group"
+        aria-label="Sort into groups"
+        aria-describedby={`${hint} ${promptId}`}
+        data-testid="sort"
+        className="flex flex-col gap-3"
+        onKeyDown={(e) => {
           if (e.key === "Escape" && held) {
             // Escape drops the choice and nothing else (it would otherwise close what the question is in).
             e.stopPropagation();
             setHeld(null);
           }
-        }}>
-        <p id={promptId} className="sr-only">{question.prompt}</p>
-        <Zone id={POOL} title={ANSWERED.notSorted} heldText={heldText} onChoose={() => held && place(held, null)} disabled={held === null || groupOf(held) === null} muted count={unsorted.length}>
-          {unsorted.map((x) => <Chip key={x.id} id={x.id} text={x.text} where={null} held={held === x.id} onChoose={() => chosen(x.id)} />)}
+        }}
+      >
+        <p id={promptId} className="sr-only">
+          {question.prompt}
+        </p>
+        <Zone
+          id={POOL}
+          title={ANSWERED.notSorted}
+          heldText={heldText}
+          onChoose={() => held && place(held, null)}
+          disabled={held === null || groupOf(held) === null}
+          muted
+          count={unsorted.length}
+        >
+          {unsorted.map((x) => (
+            <Chip key={x.id} id={x.id} text={x.text} where={null} held={held === x.id} onChoose={() => chosen(x.id)} />
+          ))}
         </Zone>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {groups.map((g) => {
             const inside = items.filter((x) => groupOf(x.id) === g.id);
             return (
-              <Zone key={g.id} id={g.id} title={g.text} heldText={heldText} onChoose={() => held && place(held, g.id)} disabled={held === null || groupOf(held) === g.id} count={inside.length}>
-                {inside.map((x) => <Chip key={x.id} id={x.id} text={x.text} where={g.text} held={held === x.id} onChoose={() => chosen(x.id)} />)}
+              <Zone
+                key={g.id}
+                id={g.id}
+                title={g.text}
+                heldText={heldText}
+                onChoose={() => held && place(held, g.id)}
+                disabled={held === null || groupOf(held) === g.id}
+                count={inside.length}
+              >
+                {inside.map((x) => (
+                  <Chip
+                    key={x.id}
+                    id={x.id}
+                    text={x.text}
+                    where={g.text}
+                    held={held === x.id}
+                    onChoose={() => chosen(x.id)}
+                  />
+                ))}
               </Zone>
             );
           })}
         </div>
       </div>
-      <p id={hint} className="sr-only">Drag an item into a group, or choose the item and then the group.</p>
-      <p role="status" className="sr-only">{announce}</p>
+      <p id={hint} className="sr-only">
+        Drag an item into a group, or choose the item and then the group.
+      </p>
+      <p role="status" className="sr-only">
+        {announce}
+      </p>
     </DndContext>
   );
 }
 
 /** A group (or the pool of items not sorted yet): a drop target, whose heading is also the button that receives the chosen item. */
-function Zone({ id, title, heldText, onChoose, disabled, muted, count, children }: { id: OptionId; title: string; heldText: string | null; onChoose(): void; disabled: boolean; muted?: boolean; count: number; children: ReactNode }) {
+function Zone({
+  id,
+  title,
+  heldText,
+  onChoose,
+  disabled,
+  muted,
+  count,
+  children,
+}: {
+  id: OptionId;
+  title: string;
+  heldText: string | null;
+  onChoose(): void;
+  disabled: boolean;
+  muted?: boolean;
+  count: number;
+  children: ReactNode;
+}) {
   const drop = useDroppable({ id });
   return (
-    <div ref={(el) => drop.setNodeRef(el)} data-testid={muted ? "sort-pool" : "sort-group"} className={cx("flex min-h-16 flex-col gap-2 rounded-control border p-2", muted ? "border-dashed border-line" : "border-edge", drop.isOver && "border-ring bg-hover")}>
+    <div
+      ref={(el) => drop.setNodeRef(el)}
+      data-testid={muted ? "sort-pool" : "sort-group"}
+      className={cx(
+        "flex min-h-16 flex-col gap-2 rounded-control border p-2",
+        muted ? "border-dashed border-line" : "border-edge",
+        drop.isOver && "border-ring bg-hover",
+      )}
+    >
       <button
         type="button"
         disabled={disabled}
         onClick={onChoose}
-        aria-label={heldText && !disabled ? `${title}: put ${heldText} here` : `${title}, ${count} ${count === 1 ? "item" : "items"}`}
-        className={cx("self-start rounded-chip px-1.5 py-0.5 text-left text-small font-medium", muted ? "text-faint" : "text-ink", !disabled && "cursor-pointer bg-selected hover:bg-hover")}
+        aria-label={
+          heldText && !disabled
+            ? `${title}: put ${heldText} here`
+            : `${title}, ${count} ${count === 1 ? "item" : "items"}`
+        }
+        className={cx(
+          "self-start rounded-chip px-1.5 py-0.5 text-left text-small font-medium",
+          muted ? "text-faint" : "text-ink",
+          !disabled && "cursor-pointer bg-selected hover:bg-hover",
+        )}
       >
         <Line text={title} />
-        {!muted && <span aria-hidden className="ml-1.5 text-faint tabular-nums">{count}</span>}
+        {!muted && (
+          <span aria-hidden className="ml-1.5 text-faint tabular-nums">
+            {count}
+          </span>
+        )}
       </button>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   );
 }
 
-function Chip({ id, text, where, held, onChoose }: { id: OptionId; text: string; where: string | null; held: boolean; onChoose(): void }) {
+function Chip({
+  id,
+  text,
+  where,
+  held,
+  onChoose,
+}: {
+  id: OptionId;
+  text: string;
+  where: string | null;
+  held: boolean;
+  onChoose(): void;
+}) {
   const drag = useDraggable({ id });
   return (
     <button
@@ -134,7 +242,11 @@ function Chip({ id, text, where, held, onChoose }: { id: OptionId; text: string;
       aria-label={`${text}, ${where ? `in ${where}` : "not sorted yet"}`}
       onClick={onChoose}
       style={drag.transform ? { transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)` } : undefined}
-      className={cx(optionClass(held ? "picked" : "idle"), "relative w-auto cursor-grab touch-none items-center bg-card py-1.5", drag.isDragging && "z-10 shadow-float")}
+      className={cx(
+        optionClass(held ? "picked" : "idle"),
+        "relative w-auto cursor-grab touch-none items-center bg-card py-1.5",
+        drag.isDragging && "z-10 shadow-float",
+      )}
     >
       <Line text={text} />
     </button>

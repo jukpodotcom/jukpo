@@ -17,7 +17,21 @@ import { Prose } from "../../../content/prose/Prose";
 import { Hint, Leave, type StepOf } from "./parts";
 
 /** `take` is the viewpoint being typed, held by the host, which saves it (`onSaveTake`); `guess` is the session's. */
-export function Opener({ step, hint, guess, take, onTake, onSaveTake }: { step: StepOf<"opener">; hint: IdeaSession["hint"]; guess: string; take: string; onTake(text: string): void; onSaveTake(text: string): void }) {
+export function Opener({
+  step,
+  hint,
+  guess,
+  take,
+  onTake,
+  onSaveTake,
+}: {
+  step: StepOf<"opener">;
+  hint: IdeaSession["hint"];
+  guess: string;
+  take: string;
+  onTake(text: string): void;
+  onSaveTake(text: string): void;
+}) {
   const { study } = useWorkspace();
   return (
     <StepCard label={WHERE.before} testId="opener">
@@ -25,7 +39,11 @@ export function Opener({ step, hint, guess, take, onTake, onSaveTake }: { step: 
         <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
         {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
         <Prose text={step.opener.text} />
-        {!step.whole && <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint"><WorkMark /> {WAITING.writing.openerStill}</p>}
+        {!step.whole && (
+          <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint">
+            <WorkMark /> {WAITING.writing.openerStill}
+          </p>
+        )}
         <Hint mode={hint} />
         {step.opener.kind === "take" ? (
           <label className="flex flex-col gap-1.5">
@@ -54,14 +72,22 @@ export function Opener({ step, hint, guess, take, onTake, onSaveTake }: { step: 
       </Part>
       <Foot>
         {step.opener.kind === "take" ? (
-          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => onSaveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
+          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => onSaveTake(take)}>
+            {take.trim() ? "Save and read" : "Skip and read"}
+          </Button>
         ) : step.opener.kind === "problem" ? (
           <>
-            <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>{GUESS.send}</Button>
-            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>{GUESS.skip}</Button>
+            <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>
+              {GUESS.send}
+            </Button>
+            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>
+              {GUESS.skip}
+            </Button>
           </>
         ) : (
-          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>Read the lesson</Button>
+          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>
+            Read the lesson
+          </Button>
         )}
         <Leave />
       </Foot>

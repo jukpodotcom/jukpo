@@ -25,7 +25,16 @@
  * so a read that changes nothing of its shape never loses it.
  */
 import * as Popover from "@radix-ui/react-popover";
-import { useCallback, useImperativeHandle, useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { Camera, KeptCamera } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { cx } from "../../../components/cx";
@@ -159,8 +168,18 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     if (size.width === 0 || size.height === 0) return;
     const { bounds } = layout;
     const pad = compact ? 16 : 72; // room for a cluster's name under it, clear of the pane's foot
-    const k = clamp(Math.min((size.width - pad * 2) / bounds.width, (size.height - pad * 2) / bounds.height, compact || choose === "groups" ? MAX_K : FIT_K));
-    setCamera({ k, x: size.width / 2 - (bounds.x + bounds.width / 2) * k, y: size.height / 2 - (bounds.y + bounds.height / 2) * k });
+    const k = clamp(
+      Math.min(
+        (size.width - pad * 2) / bounds.width,
+        (size.height - pad * 2) / bounds.height,
+        compact || choose === "groups" ? MAX_K : FIT_K,
+      ),
+    );
+    setCamera({
+      k,
+      x: size.width / 2 - (bounds.x + bounds.width / 2) * k,
+      y: size.height / 2 - (bounds.y + bounds.height / 2) * k,
+    });
   }, [layout, size.width, size.height, compact, choose]);
 
   // Fitted when the picture first has a size and whenever it is a different layout; never when only the window is resized or the same layout is given again, which would undo the learner's zoom and pan.
@@ -178,7 +197,10 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     last.current = size;
     if (size.width === 0 || size.height === 0) return;
     setCamera((c) => {
-      const moved = before.width > 0 && before.height > 0 ? { ...c, x: c.x + (size.width - before.width) / 2, y: c.y + (size.height - before.height) / 2 } : c;
+      const moved =
+        before.width > 0 && before.height > 0
+          ? { ...c, x: c.x + (size.width - before.width) / 2, y: c.y + (size.height - before.height) / 2 }
+          : c;
       const node = selected ? layout.nodes.find((n) => n.id === selected) : undefined;
       if (!node) return moved;
       const x = node.x * moved.k + moved.x;
@@ -197,7 +219,15 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
     });
   }, []);
 
-  useImperativeHandle(ideas?.tools.camera, () => ({ zoomIn: () => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }), zoomOut: () => zoomAt(0.8, { x: size.width / 2, y: size.height / 2 }), fit }), [zoomAt, fit, size.width, size.height]);
+  useImperativeHandle(
+    ideas?.tools.camera,
+    () => ({
+      zoomIn: () => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }),
+      zoomOut: () => zoomAt(0.8, { x: size.width / 2, y: size.height / 2 }),
+      fit,
+    }),
+    [zoomAt, fit, size.width, size.height],
+  );
 
   // A wheel must not scroll the page: React's handler is passive, so it is attached here.
   useEffect(() => {
@@ -219,7 +249,8 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   const clicked = useRef(false);
   const keepCamera = useRef(restored !== null);
   useEffect(() => {
-    if (follows && selected && !clicked.current && !keepCamera.current) setCentre((c) => ({ id: selected, n: (c?.n ?? 0) + 1 }));
+    if (follows && selected && !clicked.current && !keepCamera.current)
+      setCentre((c) => ({ id: selected, n: (c?.n ?? 0) + 1 }));
     clicked.current = false;
     keepCamera.current = false;
   }, [selected, follows]);
@@ -237,7 +268,12 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   if (centre && centre.n !== centred && size.width > 0) {
     setCentred(centre.n);
     const node = layout.nodes.find((n) => n.id === centre.id);
-    if (node) setCamera((c) => ({ k: Math.max(c.k, 1), x: size.width / 2 - node.x * Math.max(c.k, 1), y: size.height / 2 - node.y * Math.max(c.k, 1) }));
+    if (node)
+      setCamera((c) => ({
+        k: Math.max(c.k, 1),
+        x: size.width / 2 - node.x * Math.max(c.k, 1),
+        y: size.height / 2 - node.y * Math.max(c.k, 1),
+      }));
   }
 
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -266,7 +302,15 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const centreOf = { x: size.width / 2, y: size.height / 2 };
-    const pan = e.target === e.currentTarget ? ({ ArrowLeft: [48, 0], ArrowRight: [-48, 0], ArrowUp: [0, 48], ArrowDown: [0, -48] } as Record<string, [number, number]>)[e.key] : undefined;
+    const pan =
+      e.target === e.currentTarget
+        ? (
+            { ArrowLeft: [48, 0], ArrowRight: [-48, 0], ArrowUp: [0, 48], ArrowDown: [0, -48] } as Record<
+              string,
+              [number, number]
+            >
+          )[e.key]
+        : undefined;
     if (pan) setCamera((c) => ({ ...c, x: c.x + pan[0], y: c.y + pan[1] }));
     else if (e.key === "+" || e.key === "=") zoomAt(1.25, centreOf);
     else if (e.key === "-") zoomAt(0.8, centreOf);
@@ -285,7 +329,7 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   const labelled = useMemo(() => {
     const shown = new Set<string>();
     if (compact) return shown;
-    for (const n of layout.nodes) if ((n.id === selected || matches?.has(n.id))) shown.add(n.id);
+    for (const n of layout.nodes) if (n.id === selected || matches?.has(n.id)) shown.add(n.id);
     return shown;
   }, [layout, selected, matches, compact]);
 
@@ -294,7 +338,12 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
   const stop = roving && walk.includes(roving) ? roving : selected && walk.includes(selected) ? selected : walk[0];
   const move = (from: string, by: number | "first" | "last") => {
     const at = walk.indexOf(from);
-    const next = by === "first" ? walk[0] : by === "last" ? walk[walk.length - 1] : walk[Math.min(walk.length - 1, Math.max(0, at + by))];
+    const next =
+      by === "first"
+        ? walk[0]
+        : by === "last"
+          ? walk[walk.length - 1]
+          : walk[Math.min(walk.length - 1, Math.max(0, at + by))];
     if (!next) return;
     setRoving(next);
     svg.current?.querySelector<SVGElement>(`[data-idea="${CSS.escape(next)}"]`)?.focus();
@@ -323,15 +372,53 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const body = (
               <>
                 {/* The keyboard's ring for a cluster that can be chosen: the outline of the cluster, drawn only on focus. */}
-                {choose === "groups" && <circle cx={g.x} cy={g.y} r={g.r + px(6)} fill="none" stroke="transparent" strokeWidth={px(2)} data-focus-ring="" />}
+                {choose === "groups" && (
+                  <circle
+                    cx={g.x}
+                    cy={g.y}
+                    r={g.r + px(6)}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={px(2)}
+                    data-focus-ring=""
+                  />
+                )}
                 {/* An area's name (or a Space's, in its colour at 60%) sits under its cluster. */}
-                {!compact && <text x={g.x} y={g.y + g.r + px(16)} textAnchor="middle" fontSize={px(11)} fill={colour ?? "var(--faint)"} fillOpacity={colour ? 0.6 : 1} className="pointer-events-none">
-                  {caption}
-                </text>}
+                {!compact && (
+                  <text
+                    x={g.x}
+                    y={g.y + g.r + px(16)}
+                    textAnchor="middle"
+                    fontSize={px(11)}
+                    fill={colour ?? "var(--faint)"}
+                    fillOpacity={colour ? 0.6 : 1}
+                    className="pointer-events-none"
+                  >
+                    {caption}
+                  </text>
+                )}
               </>
             );
             return choose === "groups" ? (
-              <g key={g.id} data-group={g.id} role="button" tabIndex={0} aria-label={groupLabel(g.id)} className="cursor-pointer outline-none focus-visible:[&>[data-focus-ring]]:stroke-[var(--focus)] focus-visible:[&>text]:fill-[var(--ink)]" onClick={(e) => { e.stopPropagation(); chooseGroup(g.id); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); chooseGroup(g.id); } }} onPointerDown={(e) => e.stopPropagation()}>
+              <g
+                key={g.id}
+                data-group={g.id}
+                role="button"
+                tabIndex={0}
+                aria-label={groupLabel(g.id)}
+                className="cursor-pointer outline-none focus-visible:[&>[data-focus-ring]]:stroke-[var(--focus)] focus-visible:[&>text]:fill-[var(--ink)]"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  chooseGroup(g.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    chooseGroup(g.id);
+                  }
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
                 {body}
               </g>
             ) : (
@@ -350,14 +437,37 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const len = Math.hypot(a.x - b.x, a.y - b.y) || 1;
             const ux = (a.x - b.x) / len;
             const uy = (a.y - b.y) / len;
-            const common = { "data-link": l.kind, "data-ends": `${l.source} ${l.target}`, stroke: "var(--soft)", strokeWidth: px(compact ? 0.8 : 1), opacity: faint ? 0.08 : touching ? 0.9 : 0.5, fill: "none" } as const;
+            const common = {
+              "data-link": l.kind,
+              "data-ends": `${l.source} ${l.target}`,
+              stroke: "var(--soft)",
+              strokeWidth: px(compact ? 0.8 : 1),
+              opacity: faint ? 0.08 : touching ? 0.9 : 0.5,
+              fill: "none",
+            } as const;
             if (l.kind === "bridge") {
               // A bridge between Spaces arcs and is dashed; a builds-on is a straight hairline.
               const mx = (a.x + b.x) / 2 - uy * len * 0.22;
               const my = (a.y + b.y) / 2 + ux * len * 0.22;
-              return <path key={`${l.kind}:${l.source}:${l.target}`} {...common} d={`M${b.x},${b.y} Q${mx},${my} ${a.x},${a.y}`} strokeDasharray={`${px(2)} ${px(3)}`} />;
+              return (
+                <path
+                  key={`${l.kind}:${l.source}:${l.target}`}
+                  {...common}
+                  d={`M${b.x},${b.y} Q${mx},${my} ${a.x},${a.y}`}
+                  strokeDasharray={`${px(2)} ${px(3)}`}
+                />
+              );
             }
-            return <line key={`${l.kind}:${l.source}:${l.target}`} {...common} x1={b.x + ux * (NODE_RADIUS + 1)} y1={b.y + uy * (NODE_RADIUS + 1)} x2={a.x - ux * (NODE_RADIUS + 1)} y2={a.y - uy * (NODE_RADIUS + 1)} />;
+            return (
+              <line
+                key={`${l.kind}:${l.source}:${l.target}`}
+                {...common}
+                x1={b.x + ux * (NODE_RADIUS + 1)}
+                y1={b.y + uy * (NODE_RADIUS + 1)}
+                x2={a.x - ux * (NODE_RADIUS + 1)}
+                y2={a.y - uy * (NODE_RADIUS + 1)}
+              />
+            );
           })}
           {stubs.map((st) => {
             const node = byId.get(st.idea);
@@ -376,10 +486,37 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
             const faint = dimmed?.has(st.idea);
             // A faded idea cannot be chosen, by its dot or by its stub.
             return (
-              <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className={faint ? "pointer-events-none" : "cursor-pointer"} onPointerDown={(e) => e.stopPropagation()} onClick={() => chooseIdea(st.idea)}>
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={1.4} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
+              <g
+                key={st.id}
+                data-stub={st.id}
+                data-of={st.idea}
+                data-to={st.label}
+                opacity={faint ? 0.1 : 1}
+                className={faint ? "pointer-events-none" : "cursor-pointer"}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => chooseIdea(st.idea)}
+              >
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="var(--peach)"
+                  strokeWidth={1.4}
+                  strokeDasharray={st.state === "kept" ? undefined : "5 3"}
+                />
                 <circle cx={x2} cy={y2} r={3} fill="var(--peach)" />
-                <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
+                <text
+                  x={x2 + ux * 6}
+                  y={y2 + uy * 6 + 4}
+                  textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"}
+                  fontSize={11}
+                  fill="var(--soft)"
+                  stroke="var(--canvas)"
+                  strokeWidth={3}
+                  paintOrder="stroke"
+                  className="pointer-events-none"
+                >
                   {`→ ${st.label.length > 22 ? `${st.label.slice(0, 21)}…` : st.label}`}
                 </text>
               </g>
@@ -396,9 +533,27 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
               <>
                 {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is not a hole in it). */}
                 {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
-                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={nodes.get(n.id)?.standing ?? NEW} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={colour ?? undefined} />
+                <MarkAt
+                  x={n.x}
+                  y={n.y}
+                  scale={camera.k}
+                  r={markR}
+                  standing={nodes.get(n.id)?.standing ?? NEW}
+                  ring={isSelected ? "selected" : isMatch ? "match" : undefined}
+                  centre={colour ?? undefined}
+                />
                 {showLabel && !compact && (
-                  <text x={n.x} y={n.y + markR + px(14)} textAnchor="middle" fontSize={px(11)} fill="var(--ink)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
+                  <text
+                    x={n.x}
+                    y={n.y + markR + px(14)}
+                    textAnchor="middle"
+                    fontSize={px(11)}
+                    fill="var(--ink)"
+                    stroke="var(--canvas)"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    className="pointer-events-none"
+                  >
                     {text.length > 26 ? `${text.slice(0, 25)}…` : text}
                   </text>
                 )}
@@ -415,7 +570,10 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
                 aria-pressed={isSelected}
                 aria-label={text}
                 opacity={isDim ? 0.14 : 1}
-                className={cx("outline-none focus-visible:[&>circle:first-of-type]:stroke-[var(--focus)] focus-visible:[&>circle:first-of-type]:stroke-2", isDim ? "pointer-events-none" : "cursor-pointer")}
+                className={cx(
+                  "outline-none focus-visible:[&>circle:first-of-type]:stroke-[var(--focus)] focus-visible:[&>circle:first-of-type]:stroke-2",
+                  isDim ? "pointer-events-none" : "cursor-pointer",
+                )}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => chooseIdea(n.id)}
                 onKeyDown={(e) => {
@@ -465,7 +623,15 @@ export function GraphCanvas({ graph, mode, aspect }: CanvasProps) {
 
 /** "Legend ▸": what a mark's ring says, one mark per standing. It sits above the pane's foot (the blurred band the activity pill floats in), never under it. */
 function Legend() {
-  const rows: Standing[] = [{ level: "mastered", worth: false, next: false }, { level: "holding", worth: false, next: false }, { level: "learned", worth: false, next: false }, { level: "learning", worth: false, next: false }, { level: "holding", worth: true, next: false }, { level: "new", worth: false, next: true }, NEW];
+  const rows: Standing[] = [
+    { level: "mastered", worth: false, next: false },
+    { level: "holding", worth: false, next: false },
+    { level: "learned", worth: false, next: false },
+    { level: "learning", worth: false, next: false },
+    { level: "holding", worth: true, next: false },
+    { level: "new", worth: false, next: true },
+    NEW,
+  ];
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
@@ -474,7 +640,12 @@ function Legend() {
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content side="top" align="start" sideOffset={6} className="z-50 w-56 rounded-menu border border-line bg-page p-2 text-small shadow-float">
+        <Popover.Content
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="z-50 w-56 rounded-menu border border-line bg-page p-2 text-small shadow-float"
+        >
           {rows.map((r) => (
             <div key={`${r.level}${r.worth}${r.next}`} className="flex h-6 items-center gap-2">
               <svg aria-hidden width={18} height={18} viewBox="0 0 32 32">
@@ -483,7 +654,9 @@ function Legend() {
               {r.worth ? `${LEVEL_WORDS[r.level]} · ${WORTH_REVISITING.toLowerCase()}` : standingWord(r)}
             </div>
           ))}
-          <div className="mt-1 border-t border-line pt-1.5 text-tiny text-faint">A dashed line is a bridge to another Space.</div>
+          <div className="mt-1 border-t border-line pt-1.5 text-tiny text-faint">
+            A dashed line is a bridge to another Space.
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

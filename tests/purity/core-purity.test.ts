@@ -13,7 +13,9 @@ import { describe, expect, it } from "vitest";
 
 const probesDir = resolve(__dirname, "probes");
 const root = resolve(__dirname, "../..");
-const probes = readdirSync(probesDir).filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
+const probes = readdirSync(probesDir)
+  .filter((f) => f.endsWith(".ts"))
+  .map((f) => f.slice(0, -3));
 
 const eslint = new ESLint({ cwd: root, overrideConfigFile: join(root, "eslint.config.mjs"), ignore: false });
 
@@ -25,7 +27,11 @@ async function lintErrors(name: string): Promise<number> {
 
 function typeErrors(name: string): number {
   const configPath = join(root, "tsconfig.core.json");
-  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, dirname(configPath));
+  const parsed = ts.parseJsonConfigFileContent(
+    ts.readConfigFile(configPath, ts.sys.readFile).config,
+    ts.sys,
+    dirname(configPath),
+  );
   const program = ts.createProgram([join(probesDir, `${name}.ts`)], parsed.options);
   return ts.getPreEmitDiagnostics(program).filter((d) => d.category === ts.DiagnosticCategory.Error).length;
 }

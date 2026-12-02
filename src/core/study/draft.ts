@@ -57,7 +57,8 @@ type Showing =
   | { readonly kind: "waiting"; readonly waiting: Waiting };
 
 /** What a wait is for: the start of the lesson, a card still being written (0-based), or the questions after the last card. */
-export type Waiting = { readonly for: "opener" } | { readonly for: "card"; readonly index: number } | { readonly for: "questions" };
+export type Waiting =
+  { readonly for: "opener" } | { readonly for: "card"; readonly index: number } | { readonly for: "questions" };
 
 /** The lesson as the job has it so far. `kind` is how a lesson for the idea opens, until the reply says. */
 export function readable(state: LessonState | null, kind: Opener, points: number): Readable {
@@ -76,7 +77,8 @@ export function readable(state: LessonState | null, kind: Opener, points: number
 
 export function showing(draft: Draft, r: Readable): Showing {
   const p = draft.place;
-  if (p.at === "opener") return r.opener ? { kind: "opener", opener: r.opener } : { kind: "waiting", waiting: { for: "opener" } };
+  if (p.at === "opener")
+    return r.opener ? { kind: "opener", opener: r.opener } : { kind: "waiting", waiting: { for: "opener" } };
   if (p.at === "card") {
     const text = r.cards[p.index];
     if (text !== undefined) return { kind: "card", index: p.index, text };
@@ -89,7 +91,11 @@ export function showing(draft: Draft, r: Readable): Showing {
 export function forward(draft: Draft, r: Readable): Draft {
   const p = draft.place;
   const next: Place =
-    p.at === "opener" ? { at: "card", index: 0 } : p.at === "card" && (p.index + 1 < r.cards.length || !r.done) ? { at: "card", index: p.index + 1 } : { at: "end" };
+    p.at === "opener"
+      ? { at: "card", index: 0 }
+      : p.at === "card" && (p.index + 1 < r.cards.length || !r.done)
+        ? { at: "card", index: p.index + 1 }
+        : { at: "end" };
   return { ...draft, place: next };
 }
 
@@ -106,7 +112,8 @@ export function seen(draft: Draft, s: Showing): Draft {
 }
 
 /** What the learner read, in order (the opener, then each card), for showing back when the lesson could not be written. */
-export const readSoFar = (draft: Draft): string[] => [draft.opener, ...draft.cards].filter((t): t is string => t !== null);
+export const readSoFar = (draft: Draft): string[] =>
+  [draft.opener, ...draft.cards].filter((t): t is string => t !== null);
 
 /** Text compared as read: the same words, however the spacing differs. */
 const normalised = (text: string): string => text.replace(/\s+/g, " ").trim();

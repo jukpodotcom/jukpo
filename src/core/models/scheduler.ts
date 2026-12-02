@@ -52,7 +52,8 @@ export interface Work {
 export const NEAR = { idea: 0, space: 1, elsewhere: 2 } as const;
 
 /** How near work for `space` is, read at each turn: in the Space on screen (`shown`; with no way to tell, every Space counts as on screen), or elsewhere. */
-export const nearSpace = (space: string, on: { shown?(): string | null }) => (): number => (!on.shown || on.shown() === space ? NEAR.space : NEAR.elsewhere);
+export const nearSpace = (space: string, on: { shown?(): string | null }) => (): number =>
+  !on.shown || on.shown() === space ? NEAR.space : NEAR.elsewhere;
 
 /** What a call asks for: the provider it runs on, and the work it belongs to (none: asked for, on what is on screen). */
 export interface CallRequest {
@@ -116,7 +117,9 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
   /** Reserved jobs between calls that come before `call` in the line: each is owed a slot first. */
   const owed = (call: Call): Work[] =>
     [...reservations]
-      .filter(([work, order]) => work !== call.request.work && !hasCall(work) && before({ work, order }, place(call)) < 0)
+      .filter(
+        ([work, order]) => work !== call.request.work && !hasCall(work) && before({ work, order }, place(call)) < 0,
+      )
       .map(([work]) => work);
 
   /** Whether `call` may start now. */
@@ -168,7 +171,15 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     schedule(request, start) {
       let call!: Call;
       const result = new Promise<string>((resolve, reject) => {
-        call = { request, start, resolve, reject, order: (request.work && reservations.get(request.work)) ?? ++lastOrder, inner: null, stopped: false };
+        call = {
+          request,
+          start,
+          resolve,
+          reject,
+          order: (request.work && reservations.get(request.work)) ?? ++lastOrder,
+          inner: null,
+          stopped: false,
+        };
         waiting.push(call);
         turn();
       });

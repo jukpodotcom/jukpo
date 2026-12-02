@@ -34,8 +34,21 @@ async function seeded(home: string) {
     const kp = idea.keyPoints[0]!.id as KeyPointId;
     for (const ago of ANSWERED) {
       s.clock.now = noon(ago);
-      const id = await handle.recordAttempt({ idea: idea.id as IdeaId, keyPoints: [kp], question: "q_000000000001", prompt: "Why does light bend?", form: "typed", answer: { text: WORDS }, counts: "cold", via: "sitting", grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }] } as never);
-      await handle.addGrade(id, { by: { kind: "model", provider: "claude-code", model: "m" }, points: { [kp]: { mark: "gotIt", quote: "Light slows down in glass" } } });
+      const id = await handle.recordAttempt({
+        idea: idea.id as IdeaId,
+        keyPoints: [kp],
+        question: "q_000000000001",
+        prompt: "Why does light bend?",
+        form: "typed",
+        answer: { text: WORDS },
+        counts: "cold",
+        via: "sitting",
+        grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }],
+      } as never);
+      await handle.addGrade(id, {
+        by: { kind: "model", provider: "claude-code", model: "m" },
+        points: { [kp]: { mark: "gotIt", quote: "Light slows down in glass" } },
+      });
     }
     // A change on an answered day: that day has both.
     s.clock.now = noon(1) + 3600_000;
@@ -58,7 +71,10 @@ test("a day of the grid opens History at that day, a Space's from its page and e
     await openSpace(win, "Optics");
     const yesterday = dayOf(noon(1));
     // A day with nothing is not a button; a day with something says what it had.
-    await expect(win.getByTestId("activity").locator(`[data-day="${dayOf(noon(40))}"]`)).not.toHaveAttribute("type", "button");
+    await expect(win.getByTestId("activity").locator(`[data-day="${dayOf(noon(40))}"]`)).not.toHaveAttribute(
+      "type",
+      "button",
+    );
     // A tooltip opens on the pointer moving over its cell: if the grid drew again under a still pointer, move off and on again.
     await expect(async () => {
       await win.mouse.move(0, 0);
@@ -113,7 +129,10 @@ test("Show all history opens every day, a page at a time with month headings; th
     await win.getByRole("button", { name: "Show all history" }).click();
     await expect(days(win)).toHaveCount(14);
     // Every month shown is headed once, newest first.
-    const months = await win.getByTestId("history").locator("section[data-month]").evaluateAll((els) => els.map((e) => e.getAttribute("data-month")));
+    const months = await win
+      .getByTestId("history")
+      .locator("section[data-month]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("data-month")));
     expect(months.length).toBeGreaterThanOrEqual(1);
     expect([...months].sort().reverse()).toEqual(months);
     await win.getByRole("button", { name: "Show earlier" }).click();

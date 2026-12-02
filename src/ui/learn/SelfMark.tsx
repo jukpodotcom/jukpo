@@ -14,7 +14,16 @@
  * side by side (ruled down the middle), one ruled row per point, and the foot
  * with Save and the host's way out.
  */
-import { MARK_WORDS, MARKS, selfGrade, selfMarks, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
+import {
+  MARK_WORDS,
+  MARKS,
+  selfGrade,
+  selfMarks,
+  type Grade,
+  type KeyPointId,
+  type Mark,
+  type MustHaveId,
+} from "../../core";
 import { useState, type ReactNode } from "react";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
@@ -37,7 +46,31 @@ export interface SelfMarkValue {
 
 const CHOICES = MARKS.map((m) => ({ id: m, label: MARK_WORDS[m] }));
 
-export function SelfMark({ answer, reference, language, points, value, onChange, onDone, rules, note, leave, quiet }: { /** What the learner sent, shown beside the good answer. */ answer: string | null; reference: string | null; /** Set when the answer is code: both answers are drawn as highlighted code. */ language?: string; points: readonly SelfMarkPoint[]; value: SelfMarkValue; onChange(value: SelfMarkValue): void; onDone(grade: Grade): void; rules: { selfMark: { mostly: number } }; /** The head's note (the practice note). */ note?: ReactNode; /** The way out, at the foot. */ leave?: ReactNode; /** More quiet words at the foot's right, before the grader's (a line that more questions are being written). */ quiet?: ReactNode }) {
+export function SelfMark({
+  answer,
+  reference,
+  language,
+  points,
+  value,
+  onChange,
+  onDone,
+  rules,
+  note,
+  leave,
+  quiet,
+}: {
+  /** What the learner sent, shown beside the good answer. */ answer: string | null;
+  reference: string | null;
+  /** Set when the answer is code: both answers are drawn as highlighted code. */ language?: string;
+  points: readonly SelfMarkPoint[];
+  value: SelfMarkValue;
+  onChange(value: SelfMarkValue): void;
+  onDone(grade: Grade): void;
+  rules: { selfMark: { mostly: number } };
+  /** The head's note (the practice note). */ note?: ReactNode;
+  /** The way out, at the foot. */ leave?: ReactNode;
+  /** More quiet words at the foot's right, before the grader's (a line that more questions are being written). */ quiet?: ReactNode;
+}) {
   const [changing, setChanging] = useState<ReadonlySet<KeyPointId>>(new Set());
   const marks = selfMarks(points, value.ticked, value.chosen, rules);
   const grade = selfGrade(points, value.ticked, value.chosen, rules);
@@ -60,13 +93,21 @@ export function SelfMark({ answer, reference, language, points, value, onChange,
           {answer !== null && (
             <div data-testid="self-mark-yours" className="flex flex-col gap-1.5 bg-recessed px-5 py-4">
               <Eyebrow>{SELF_MARK.yours}</Eyebrow>
-              {language !== undefined ? <Prose text={fenced(answer, language)} /> : <p className="whitespace-pre-wrap text-body text-ink">{answer}</p>}
+              {language !== undefined ? (
+                <Prose text={fenced(answer, language)} />
+              ) : (
+                <p className="whitespace-pre-wrap text-body text-ink">{answer}</p>
+              )}
             </div>
           )}
           {reference && (
             <div data-testid="self-mark-good" className="flex flex-col gap-1.5 px-5 py-4">
               <Eyebrow>{SELF_MARK.good}</Eyebrow>
-              {language !== undefined ? <Prose text={fenced(reference, language)} /> : <p className="text-body text-ink">{reference}</p>}
+              {language !== undefined ? (
+                <Prose text={fenced(reference, language)} />
+              ) : (
+                <p className="text-body text-ink">{reference}</p>
+              )}
             </div>
           )}
         </div>
@@ -76,28 +117,69 @@ export function SelfMark({ answer, reference, language, points, value, onChange,
         // A point with nothing to tick has no proposal: the learner chooses, so the choices are open.
         const open = changing.has(p.id) || m.mark === null;
         return (
-          <fieldset key={p.id} aria-labelledby={`point-${p.id}`} className="flex flex-col gap-2 px-5 py-4" data-testid="self-mark-point">
+          <fieldset
+            key={p.id}
+            aria-labelledby={`point-${p.id}`}
+            className="flex flex-col gap-2 px-5 py-4"
+            data-testid="self-mark-point"
+          >
             <div className="flex flex-wrap items-center gap-2">
-              <p id={`point-${p.id}`} className="text-body font-medium text-ink">{p.text}</p>
+              <p id={`point-${p.id}`} className="text-body font-medium text-ink">
+                {p.text}
+              </p>
               <span className="ml-auto flex items-center gap-2">
-                {m.mark && <span data-testid="self-mark-result" className="text-small font-medium text-ink">{markResult(MARK_WORDS[m.mark])}</span>}
+                {m.mark && (
+                  <span data-testid="self-mark-result" className="text-small font-medium text-ink">
+                    {markResult(MARK_WORDS[m.mark])}
+                  </span>
+                )}
                 {!open && (
-                  <button type="button" className="rounded-chip px-1 text-small text-faint underline hover:text-ink" onClick={() => setChanging(new Set(changing).add(p.id))}>{SELF_MARK.change}</button>
+                  <button
+                    type="button"
+                    className="rounded-chip px-1 text-small text-faint underline hover:text-ink"
+                    onClick={() => setChanging(new Set(changing).add(p.id))}
+                  >
+                    {SELF_MARK.change}
+                  </button>
                 )}
               </span>
             </div>
             {p.mustHaves.map((h, j) => (
               <label key={h.id} className="flex cursor-pointer items-start gap-2 text-body text-soft">
-                <input type="checkbox" autoFocus={i === 0 && j === 0} className="mt-1 accent-sage" checked={value.ticked.includes(h.id)} onChange={() => toggle(h.id)} />
+                <input
+                  type="checkbox"
+                  autoFocus={i === 0 && j === 0}
+                  className="mt-1 accent-sage"
+                  checked={value.ticked.includes(h.id)}
+                  onChange={() => toggle(h.id)}
+                />
                 {h.text}
               </label>
             ))}
-            {open && <div><Segmented label={`Mark for ${p.text}`} value={m.mark ?? ("" as Mark)} choices={CHOICES} onChange={(mark) => onChange({ ...value, chosen: { ...value.chosen, [p.id]: mark } })} /></div>}
+            {open && (
+              <div>
+                <Segmented
+                  label={`Mark for ${p.text}`}
+                  value={m.mark ?? ("" as Mark)}
+                  choices={CHOICES}
+                  onChange={(mark) => onChange({ ...value, chosen: { ...value.chosen, [p.id]: mark } })}
+                />
+              </div>
+            )}
           </fieldset>
         );
       })}
-      <Foot quiet={<>{quiet}<span className="max-w-80 text-right text-small text-faint">{SELF_MARK.grader}</span></>}>
-        <Button variant="primary" disabled={!grade} onClick={() => grade && onDone(grade)}>{SELF_MARK.save}</Button>
+      <Foot
+        quiet={
+          <>
+            {quiet}
+            <span className="max-w-80 text-right text-small text-faint">{SELF_MARK.grader}</span>
+          </>
+        }
+      >
+        <Button variant="primary" disabled={!grade} onClick={() => grade && onDone(grade)}>
+          {SELF_MARK.save}
+        </Button>
         {leave}
       </Foot>
     </section>

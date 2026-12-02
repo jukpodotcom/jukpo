@@ -15,8 +15,19 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   const port = fakePort({}, { now: 1_000 * DAY });
   await port.models.setTier("standard", { provider: "claude", model: "haiku" });
   port.models.script = (r) => {
-    const answers = (JSON.parse(r.messages[0]!.content) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }).answers;
-    return [JSON.stringify({ answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "gotIt", quote: a.learner }])) })) })];
+    const answers = (
+      JSON.parse(r.messages[0]!.content) as {
+        answers: { answer: string; learner: string; points: { point: string }[] }[];
+      }
+    ).answers;
+    return [
+      JSON.stringify({
+        answers: answers.map((a) => ({
+          answer: a.answer,
+          points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "gotIt", quote: a.learner }])),
+        })),
+      }),
+    ];
   };
   const record = await openRecord(port);
   const space = await record.createSpace({ title: "S" });
@@ -26,8 +37,23 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   const k = await h.addKeyPoint(idea, "P");
   await h.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [k] }], by: MODEL },
-    criteria: [{ keyPoint: k, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [{ questions: [{ keyPoints: [k], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain", reference: "r" }], by: MODEL }],
+    criteria: [{ keyPoint: k, mustHaves: ["m"], wrongs: [] }],
+    checklist: [],
+    questions: [
+      {
+        questions: [
+          {
+            keyPoints: [k],
+            type: "apply",
+            form: "typed",
+            taughtBy: { sentence: "t" },
+            prompt: "Explain",
+            reference: "r",
+          },
+        ],
+        by: MODEL,
+      },
+    ],
   });
   port.time.now = 997 * DAY;
   await h.set(idea, { opened: true });
@@ -45,8 +71,22 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
       port.time.now = 1_000 * DAY;
     }
   };
-  const attempt = (text: string): Promise<EventId> => h.recordAttempt({ idea, keyPoints: [k], question, prompt: "?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [{ by: { kind: "learner" }, points: { [k]: { mark: learnerMark } } }] });
-  const graded = async () => (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.grades.some((g) => g.by.kind === "model"));
+  const attempt = (text: string): Promise<EventId> =>
+    h.recordAttempt({
+      idea,
+      keyPoints: [k],
+      question,
+      prompt: "?",
+      form: "typed",
+      answer: { text },
+      counts: "cold",
+      via: "free",
+      grades: [{ by: { kind: "learner" }, points: { [k]: { mark: learnerMark } } }],
+    });
+  const graded = async () =>
+    (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) =>
+      e.grades.some((g) => g.by.kind === "model"),
+    );
   return { port, space, idea, k, answer, graded };
 }
 

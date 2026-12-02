@@ -20,18 +20,31 @@ import { cx } from "../../components/cx";
 
 type Row =
   | { readonly type: "heading"; readonly text: string; readonly sub: boolean }
-  | { readonly type: "dot"; readonly key: string | null; readonly name: string; readonly spoken: string; readonly state: PlanDot["state"]; readonly visitable: boolean; readonly shown: boolean }
+  | {
+      readonly type: "dot";
+      readonly key: string | null;
+      readonly name: string;
+      readonly spoken: string;
+      readonly state: PlanDot["state"];
+      readonly visitable: boolean;
+      readonly shown: boolean;
+    }
   | { readonly type: "more" };
 type DotRow = Extract<Row, { type: "dot" }>;
 
 const nameOf = (what: PlanWhat, n: number): string => {
   switch (what.kind) {
     // Under the Warm-up heading: what kind of way in it is.
-    case "opener": return what.opener ? PLAN.openers[what.opener] : PLAN.groups.warmUp;
-    case "card": return PLAN.card(n, what.heading);
-    case "question": return PLAN.question(n, what.asked);
-    case "explain": return PLAN.explain;
-    case "end": return PLAN.end;
+    case "opener":
+      return what.opener ? PLAN.openers[what.opener] : PLAN.groups.warmUp;
+    case "card":
+      return PLAN.card(n, what.heading);
+    case "question":
+      return PLAN.question(n, what.asked);
+    case "explain":
+      return PLAN.explain;
+    case "end":
+      return PLAN.end;
   }
 };
 
@@ -43,7 +56,15 @@ function planRows(plan: Plan, walk: string, sub: boolean): Row[] {
     ...g.dots.map((d): Row => {
       step += 1;
       const name = nameOf(d.what, d.n);
-      return { type: "dot", key: d.key, name, spoken: PLAN.spoken(step, walk, PLAN.states[d.state], name, d.shown && plan.looking), state: d.state, visitable: d.visitable, shown: d.shown };
+      return {
+        type: "dot",
+        key: d.key,
+        name,
+        spoken: PLAN.spoken(step, walk, PLAN.states[d.state], name, d.shown && plan.looking),
+        state: d.state,
+        visitable: d.visitable,
+        shown: d.shown,
+      };
     }),
     ...(g.more ? [{ type: "more" as const }] : []),
   ]);
@@ -54,16 +75,43 @@ function sittingRows(parts: readonly SittingPart[], inner: Plan | null): Row[] {
   return [
     ...parts.flatMap((p, i): Row[] => {
       const text = p.idea ? `${PLAN.sitting[p.kind]} · ${p.idea}` : PLAN.sitting[p.kind];
-      if (p.state === "here" && inner) return [{ type: "heading", text, sub: false }, ...planRows(inner, PLAN.walks[inner.walk], true)];
+      if (p.state === "here" && inner)
+        return [{ type: "heading", text, sub: false }, ...planRows(inner, PLAN.walks[inner.walk], true)];
       // A step of its own, with no steps inside: its dot says it, with no heading over it.
-      return [{ type: "dot", key: null, name: text, spoken: PLAN.spoken(i + 1, PLAN.walks.sitting, PLAN.states[p.state], text, false), state: p.state, visitable: false, shown: p.state === "here" }];
+      return [
+        {
+          type: "dot",
+          key: null,
+          name: text,
+          spoken: PLAN.spoken(i + 1, PLAN.walks.sitting, PLAN.states[p.state], text, false),
+          state: p.state,
+          visitable: false,
+          shown: p.state === "here",
+        },
+      ];
     }),
     { type: "more" },
   ];
 }
 
-export function PlanRail({ plan, sitting, study, children }: { plan: Plan | null; /** In a sitting: its steps so far; `plan` is then the idea's under way. */ sitting?: readonly SittingPart[]; study: Study; children: ReactNode }) {
-  const rows = sitting ? (sitting.length > 0 ? sittingRows(sitting, plan) : []) : plan ? planRows(plan, PLAN.walks[plan.walk], false) : [];
+export function PlanRail({
+  plan,
+  sitting,
+  study,
+  children,
+}: {
+  plan: Plan | null;
+  /** In a sitting: its steps so far; `plan` is then the idea's under way. */ sitting?: readonly SittingPart[];
+  study: Study;
+  children: ReactNode;
+}) {
+  const rows = sitting
+    ? sitting.length > 0
+      ? sittingRows(sitting, plan)
+      : []
+    : plan
+      ? planRows(plan, PLAN.walks[plan.walk], false)
+      : [];
   const dots = rows.filter((r): r is DotRow => r.type === "dot");
   const box = useRef<HTMLElement>(null);
   const has = dots.length > 0;
@@ -73,7 +121,15 @@ export function PlanRail({ plan, sitting, study, children }: { plan: Plan | null
   useEffect(() => {
     if (!has) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      if (
+        !e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        e.defaultPrevented ||
+        (e.key !== "ArrowUp" && e.key !== "ArrowDown")
+      )
+        return;
       if (e.target instanceof Element && e.target.closest(".cm-editor")) return;
       e.preventDefault();
       study.move(e.key === "ArrowUp" ? -1 : 1);
@@ -94,7 +150,16 @@ export function PlanRail({ plan, sitting, study, children }: { plan: Plan | null
     if (e.altKey) return;
     const all = [...(box.current?.querySelectorAll<HTMLButtonElement>("button[data-dot]") ?? [])];
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
-    const to = e.key === "ArrowUp" ? at - 1 : e.key === "ArrowDown" ? at + 1 : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : null;
+    const to =
+      e.key === "ArrowUp"
+        ? at - 1
+        : e.key === "ArrowDown"
+          ? at + 1
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? all.length - 1
+              : null;
     if (to === null || at < 0) return;
     e.preventDefault();
     all[Math.max(0, Math.min(all.length - 1, to))]?.focus();
@@ -138,7 +203,15 @@ export function PlanRail({ plan, sitting, study, children }: { plan: Plan | null
             {rows.map((r, i) => {
               if (r.type === "heading") {
                 return (
-                  <li key={`h${i}`} aria-hidden className={cx("flex h-5 items-end whitespace-nowrap pr-3 text-eyebrow font-semibold uppercase tracking-wide text-faint", r.sub ? "pl-9" : "pl-7", names)}>
+                  <li
+                    key={`h${i}`}
+                    aria-hidden
+                    className={cx(
+                      "flex h-5 items-end whitespace-nowrap pr-3 text-eyebrow font-semibold uppercase tracking-wide text-faint",
+                      r.sub ? "pl-9" : "pl-7",
+                      names,
+                    )}
+                  >
                     <span className="truncate">{r.text}</span>
                   </li>
                 );
@@ -146,7 +219,13 @@ export function PlanRail({ plan, sitting, study, children }: { plan: Plan | null
               if (r.type === "more") {
                 return (
                   <li key={`m${i}`} className="flex h-6 items-center" title={PLAN.more}>
-                    <span role="img" aria-label={PLAN.more} className="flex w-6 shrink-0 justify-center text-small leading-none text-faint">…</span>
+                    <span
+                      role="img"
+                      aria-label={PLAN.more}
+                      className="flex w-6 shrink-0 justify-center text-small leading-none text-faint"
+                    >
+                      …
+                    </span>
                   </li>
                 );
               }
@@ -164,13 +243,24 @@ export function PlanRail({ plan, sitting, study, children }: { plan: Plan | null
                     aria-disabled={!r.visitable || undefined}
                     title={r.name}
                     onClick={() => press(r)}
-                    className={cx("flex h-6 w-full items-center rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", r.visitable ? "cursor-pointer hover:bg-hover" : "cursor-default")}
+                    className={cx(
+                      "flex h-6 w-full items-center rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      r.visitable ? "cursor-pointer hover:bg-hover" : "cursor-default",
+                    )}
                   >
                     <span className="relative flex h-full w-6 shrink-0 items-center justify-center">
                       <span aria-hidden className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line" />
                       <Dot state={r.state} shown={r.shown} />
                     </span>
-                    <span className={cx("truncate whitespace-nowrap pl-1.5 pr-3 text-small", r.state === "here" ? "font-semibold text-ink" : r.state === "done" ? "text-soft" : "text-faint", names)}>{r.name}</span>
+                    <span
+                      className={cx(
+                        "truncate whitespace-nowrap pl-1.5 pr-3 text-small",
+                        r.state === "here" ? "font-semibold text-ink" : r.state === "done" ? "text-soft" : "text-faint",
+                        names,
+                      )}
+                    >
+                      {r.name}
+                    </span>
                   </button>
                 </li>
               );
@@ -190,7 +280,11 @@ function Dot({ state, shown }: { state: PlanDot["state"]; shown: boolean }) {
       aria-hidden
       className={cx(
         "relative rounded-full border",
-        state === "here" ? "size-2.5 border-ink bg-ink" : state === "done" ? "size-2 border-soft bg-soft" : "size-2 border-soft bg-page",
+        state === "here"
+          ? "size-2.5 border-ink bg-ink"
+          : state === "done"
+            ? "size-2 border-soft bg-soft"
+            : "size-2 border-soft bg-page",
         shown && "outline outline-2 outline-offset-2 outline-ink",
       )}
     />
@@ -208,7 +302,13 @@ function Line({ rows, label }: { rows: readonly Row[]; label: string }) {
             data-dot={r.type === "dot" ? r.state : "more"}
             className={cx(
               "h-full flex-1 rounded-full",
-              r.type === "more" ? "bg-line opacity-50" : r.state === "here" ? "bg-ink" : r.state === "done" ? "bg-soft" : "bg-line",
+              r.type === "more"
+                ? "bg-line opacity-50"
+                : r.state === "here"
+                  ? "bg-ink"
+                  : r.state === "done"
+                    ? "bg-soft"
+                    : "bg-line",
               r.type === "dot" && r.shown && r.state !== "here" && "outline outline-1 outline-offset-1 outline-ink",
             )}
           />

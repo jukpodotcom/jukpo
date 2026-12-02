@@ -17,7 +17,12 @@ describe("which frame the window is made with", () => {
     expect(frameFor("linux", JSON.stringify({ windowButtons: "frameless" }))).toBe("system");
   });
   it("names the operating systems as the core does", () => {
-    expect([platformOf("darwin"), platformOf("win32"), platformOf("linux"), platformOf("freebsd")]).toEqual(["macos", "windows", "linux", "linux"]);
+    expect([platformOf("darwin"), platformOf("win32"), platformOf("linux"), platformOf("freebsd")]).toEqual([
+      "macos",
+      "windows",
+      "linux",
+      "linux",
+    ]);
   });
 });
 
@@ -25,7 +30,16 @@ describe("the buttons' operations", () => {
   const fake = () => {
     const log: string[] = [];
     let max = false;
-    return { log, win: { minimize: () => void log.push("minimize"), maximize: () => ((max = true), void log.push("maximize")), unmaximize: () => ((max = false), void log.push("unmaximize")), isMaximized: () => max, close: () => void log.push("close") } };
+    return {
+      log,
+      win: {
+        minimize: () => void log.push("minimize"),
+        maximize: () => ((max = true), void log.push("maximize")),
+        unmaximize: () => ((max = false), void log.push("unmaximize")),
+        isMaximized: () => max,
+        close: () => void log.push("close"),
+      },
+    };
   };
   it("minimise, toggle maximise and close act on the window, and say which frame it has", async () => {
     const { log, win } = fake();

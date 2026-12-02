@@ -26,7 +26,8 @@ export const DEFAULT_WORK_SETTINGS: WorkSettings = { callsAtOnce: 4, prepareAhea
 /** The rules file's key for Prepare ahead. */
 const PREPARE_AHEAD_KEY = "background";
 
-const isCallsAtOnce = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 2 && value <= 6;
+const isCallsAtOnce = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 2 && value <= 6;
 
 export function isWorkSettings(value: unknown): value is WorkSettings {
   return isObject(value) && isCallsAtOnce(value["callsAtOnce"]) && typeof value["prepareAhead"] === "boolean";

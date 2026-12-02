@@ -75,8 +75,11 @@ function startOf(flat: string, words: string, place: HighlightPlace | undefined)
   let best = 0;
   let bestFit = -1;
   all.forEach((k, i) => {
-    const fit = shared(place.before, flat.slice(Math.max(0, k - place.before.length), k), true) + shared(place.after, flat.slice(k + words.length, k + words.length + place.after.length), false);
-    if (fit > bestFit || (fit === bestFit && Math.abs(i - place.n) < Math.abs(best - place.n))) [best, bestFit] = [i, fit];
+    const fit =
+      shared(place.before, flat.slice(Math.max(0, k - place.before.length), k), true) +
+      shared(place.after, flat.slice(k + words.length, k + words.length + place.after.length), false);
+    if (fit > bestFit || (fit === bestFit && Math.abs(i - place.n) < Math.abs(best - place.n)))
+      [best, bestFit] = [i, fit];
   });
   return all[best]!;
 }
@@ -85,7 +88,11 @@ function startOf(flat: string, words: string, place: HighlightPlace | undefined)
  * Which appearance of `quote` in the text words selected from `start` (a leaf and an offset in it) are: the one
  * starting nearest there, as a place to keep with the highlight. Null if the words do not appear in the text.
  */
-export function placeAt(leaves: readonly string[], start: { readonly leaf: number; readonly offset: number }, quote: string): HighlightPlace | null {
+export function placeAt(
+  leaves: readonly string[],
+  start: { readonly leaf: number; readonly offset: number },
+  quote: string,
+): HighlightPlace | null {
   const { flat } = flatten(leaves);
   const words = wordsOf(quote);
   const all = appearances(flat, words);
@@ -93,13 +100,22 @@ export function placeAt(leaves: readonly string[], start: { readonly leaf: numbe
   // The text is read in order, so the text before the start is the start of the text.
   const from = flatten([...leaves.slice(0, start.leaf), (leaves[start.leaf] ?? "").slice(0, start.offset)]).flat.length;
   let n = 0;
-  all.forEach((k, i) => { if (Math.abs(k - from) < Math.abs(all[n]! - from)) n = i; });
+  all.forEach((k, i) => {
+    if (Math.abs(k - from) < Math.abs(all[n]! - from)) n = i;
+  });
   const k = all[n]!;
-  return { n, before: flat.slice(Math.max(0, k - AROUND), k), after: flat.slice(k + words.length, k + words.length + AROUND) };
+  return {
+    n,
+    before: flat.slice(Math.max(0, k - AROUND), k),
+    after: flat.slice(k + words.length, k + words.length + AROUND),
+  };
 }
 
 /** The pieces each leaf has marked (one list per leaf, in order), and the highlights found nowhere. */
-export function placeQuotes(leaves: readonly string[], quotes: readonly Quote[]): { pieces: Piece[][]; missing: string[] } {
+export function placeQuotes(
+  leaves: readonly string[],
+  quotes: readonly Quote[],
+): { pieces: Piece[][]; missing: string[] } {
   const { flat, at } = flatten(leaves);
   const owner: (string | null)[] = Array.from({ length: flat.length }, () => null);
   const words = quotes.map((q) => ({ id: q.id, words: wordsOf(q.quote), place: q.place }));

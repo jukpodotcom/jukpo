@@ -17,7 +17,12 @@ function setup(over: { quitting?: boolean; unreachable?: boolean; writing?: Prom
     settled: () => over.writing ?? Promise.resolve(),
   });
   const event = () => {
-    const e = { prevented: false, preventDefault() { e.prevented = true; } };
+    const e = {
+      prevented: false,
+      preventDefault() {
+        e.prevented = true;
+      },
+    };
     return e;
   };
   return { log, timers, closing, event };

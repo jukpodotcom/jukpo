@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 /** One pending drawing per source, settled by the test. */
 const drawing = new Map<string, { resolve(svg: string): void; reject(): void }>();
 vi.mock("./diagram", () => ({
-  drawDiagram: (source: string) => new Promise<string>((resolve, reject) => drawing.set(source, { resolve, reject: () => reject(new Error("no")) })),
+  drawDiagram: (source: string) =>
+    new Promise<string>((resolve, reject) => drawing.set(source, { resolve, reject: () => reject(new Error("no")) })),
 }));
 
 import { Prose } from "./Prose";
@@ -31,7 +32,10 @@ function render() {
   return { host, show: (text: string) => act(() => root.render(createElement(Prose, { text }))) };
 }
 /** Lets the dynamic import of the drawing module finish, so a drawing has been asked for. */
-const asked = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const asked = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 const settle = async (source: string, svg: string) => {
   await asked();
   await act(async () => drawing.get(source)!.resolve(svg));

@@ -57,7 +57,12 @@ export interface IdeaSplitInput {
 }
 export interface IdeaSplitPlan {
   /** Each part's key points are indices into the input's `points`. */
-  readonly parts: readonly { readonly title: string; readonly kind: IdeaKind; readonly afterThis: string; readonly points: readonly number[] }[];
+  readonly parts: readonly {
+    readonly title: string;
+    readonly kind: IdeaKind;
+    readonly afterThis: string;
+    readonly points: readonly number[];
+  }[];
 }
 
 export interface AreaSplitInput {
@@ -79,7 +84,8 @@ export interface SpaceSplitPlan {
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };
 const j = (text: string) => JSON.stringify(text);
-const labelled = (prefix: string, items: readonly string[]) => items.map((t, i) => `${prefix}${i + 1}: ${j(t)}`).join("\n");
+const labelled = (prefix: string, items: readonly string[]) =>
+  items.map((t, i) => `${prefix}${i + 1}: ${j(t)}`).join("\n");
 
 /** What the learner may change in each split: the role and how the parts are chosen. What the app relies on (the data rule, the labels, the counts, the reply's shape) is the contract. */
 const IDEA_SPLIT_INSTRUCTIONS = `You are Jukpo's tutor, and you ${IDEA_SPLIT_MARKER}.
@@ -117,28 +123,89 @@ const SPACE_SPLIT_PROMPT: SystemPrompt = { instructions: SPACE_SPLIT_INSTRUCTION
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const SPLIT_ROWS: readonly TaskInfo[] = [
-  { id: IDEA_SPLIT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: IDEA_SPLIT_PROMPT, name: "Split an idea", line: "Divides an idea that is too big into smaller ideas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an idea")}`, done: "Split planned" } },
-  { id: AREA_SPLIT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: AREA_SPLIT_PROMPT, name: "Split an area", line: "Divides an area into smaller areas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an area")}`, done: "Split planned" } },
-  { id: SPACE_SPLIT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: SPACE_SPLIT_PROMPT, name: "Split a Space", line: "Divides a Space into smaller Spaces.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "a Space")}`, done: "Split planned" } },
+  {
+    id: IDEA_SPLIT_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    prompt: IDEA_SPLIT_PROMPT,
+    name: "Split an idea",
+    line: "Divides an idea that is too big into smaller ideas.",
+    activity: { doing: (about) => `Planning how to split ${nameOr(about, "an idea")}`, done: "Split planned" },
+  },
+  {
+    id: AREA_SPLIT_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    prompt: AREA_SPLIT_PROMPT,
+    name: "Split an area",
+    line: "Divides an area into smaller areas.",
+    activity: { doing: (about) => `Planning how to split ${nameOr(about, "an area")}`, done: "Split planned" },
+  },
+  {
+    id: SPACE_SPLIT_TASK,
+    group: "planning",
+    tier: "standard",
+    thoughts: true,
+    prompt: SPACE_SPLIT_PROMPT,
+    name: "Split a Space",
+    line: "Divides a Space into smaller Spaces.",
+    activity: { doing: (about) => `Planning how to split ${nameOr(about, "a Space")}`, done: "Split planned" },
+  },
 ];
 
 export function ideaSplitRequest(input: IdeaSplitInput): Request {
-  const why = input.why === "points" ? "It has many key points." : input.why === "asked" ? "The learner says it is too big." : "The learner keeps getting some of its key points partly right.";
-  return { system: IDEA_SPLIT_PROMPT, messages: [{ role: "user", content: `Idea: ${j(input.title)} (${input.kind}): ${j(input.afterThis || "not said")}\n${why}\nKey points:\n${labelled("P", input.points)}` }] };
+  const why =
+    input.why === "points"
+      ? "It has many key points."
+      : input.why === "asked"
+        ? "The learner says it is too big."
+        : "The learner keeps getting some of its key points partly right.";
+  return {
+    system: IDEA_SPLIT_PROMPT,
+    messages: [
+      {
+        role: "user",
+        content: `Idea: ${j(input.title)} (${input.kind}): ${j(input.afterThis || "not said")}\n${why}\nKey points:\n${labelled("P", input.points)}`,
+      },
+    ],
+  };
 }
 export function areaSplitRequest(input: AreaSplitInput): Request {
-  return { system: AREA_SPLIT_PROMPT, messages: [{ role: "user", content: `Space: ${j(input.space)}\nArea: ${j(input.title)}\nIdeas, in order:\n${labelled("I", input.ideas)}` }] };
+  return {
+    system: AREA_SPLIT_PROMPT,
+    messages: [
+      {
+        role: "user",
+        content: `Space: ${j(input.space)}\nArea: ${j(input.title)}\nIdeas, in order:\n${labelled("I", input.ideas)}`,
+      },
+    ],
+  };
 }
 export function spaceSplitRequest(input: SpaceSplitInput): Request {
-  const areas = input.areas.map((a, i) => `A${i + 1}: ${j(a.title)}${a.ideas.length > 0 ? `; ideas: ${a.ideas.slice(0, 8).map(j).join(", ")}` : ""}`).join("\n");
-  return { system: SPACE_SPLIT_PROMPT, messages: [{ role: "user", content: `Space: ${j(input.title)}\nAreas, in order:\n${areas}` }] };
+  const areas = input.areas
+    .map(
+      (a, i) =>
+        `A${i + 1}: ${j(a.title)}${a.ideas.length > 0 ? `; ideas: ${a.ideas.slice(0, 8).map(j).join(", ")}` : ""}`,
+    )
+    .join("\n");
+  return {
+    system: SPACE_SPLIT_PROMPT,
+    messages: [{ role: "user", content: `Space: ${j(input.title)}\nAreas, in order:\n${areas}` }],
+  };
 }
 
 /**
  * The parts of a reply's list, each with the indices its labels name; a sentence if a label is unknown or repeated, or an item is left out.
  * `count` is the number of things to place.
  */
-function placed(list: unknown, count: number, prefix: string, field: string): { item: Record<string, unknown>; at: number[] }[] | string {
+function placed(
+  list: unknown,
+  count: number,
+  prefix: string,
+  field: string,
+): { item: Record<string, unknown>; at: number[] }[] | string {
   const parts = objects(list);
   const seen = new Set<number>();
   const out: { item: Record<string, unknown>; at: number[] }[] = [];
@@ -167,7 +234,8 @@ export function readIdeaSplit(text: string, input: IdeaSplitInput): IdeaSplitPla
   if (!root) return new Refusal("The model's plan could not be read, so nothing was changed.");
   const found = placed(root["ideas"], input.points.length, "P", "points");
   if (typeof found === "string") return new Refusal(found);
-  if (found.length < 2 || found.length > 3 || found.some((p) => p.at.length === 0 || titled(p.item) === "")) return new Refusal(NOT_ENOUGH);
+  if (found.length < 2 || found.length > 3 || found.some((p) => p.at.length === 0 || titled(p.item) === ""))
+    return new Refusal(NOT_ENOUGH);
   return {
     parts: found.map((p) => ({
       title: titled(p.item),
@@ -183,8 +251,15 @@ export function readAreaSplit(text: string, input: AreaSplitInput): AreaSplitPla
   if (!root) return new Refusal("The model's plan could not be read, so nothing was changed.");
   const found = placed(root["areas"], input.ideas.length, "I", "ideas");
   if (typeof found === "string") return new Refusal(found);
-  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === "")) return new Refusal(NOT_ENOUGH);
-  return { parts: found.map((p) => ({ title: titled(p.item), afterThis: sentence(p.item["afterThis"], MAX_STATEMENT), ideas: [...p.at].sort((a, b) => a - b) })) };
+  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === ""))
+    return new Refusal(NOT_ENOUGH);
+  return {
+    parts: found.map((p) => ({
+      title: titled(p.item),
+      afterThis: sentence(p.item["afterThis"], MAX_STATEMENT),
+      ideas: [...p.at].sort((a, b) => a - b),
+    })),
+  };
 }
 
 export function readSpaceSplit(text: string, input: SpaceSplitInput): SpaceSplitPlan | Refusal {
@@ -192,6 +267,7 @@ export function readSpaceSplit(text: string, input: SpaceSplitInput): SpaceSplit
   if (!root) return new Refusal("The model's plan could not be read, so nothing was changed.");
   const found = placed(root["spaces"], input.areas.length, "A", "areas");
   if (typeof found === "string") return new Refusal(found);
-  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === "")) return new Refusal(NOT_ENOUGH);
+  if (found.length < 2 || found.length > SANE_PARTS || found.some((p) => p.at.length < 1 || titled(p.item) === ""))
+    return new Refusal(NOT_ENOUGH);
   return { parts: found.map((p) => ({ title: titled(p.item), areas: [...p.at].sort((a, b) => a - b) })) };
 }

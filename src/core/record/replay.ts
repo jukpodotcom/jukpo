@@ -42,9 +42,32 @@
  * refuses. What is not here: levels, readiness and the rest of the learning
  * rules, which are derived from this evidence by rules that live with the app.
  */
-import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "../ids";
+import type {
+  AreaId,
+  CardId,
+  EventId,
+  Id,
+  IdeaId,
+  KeyPointId,
+  MustHaveId,
+  QuestionId,
+  SpaceId,
+  WrongId,
+  ChecklistId,
+} from "../ids";
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
-import type { AttemptAnswer, AttemptCounts, AttemptVia, By, Grade, HighlightPlace, IdeaKind, ModelRef, Opener, Question } from "../types";
+import type {
+  AttemptAnswer,
+  AttemptCounts,
+  AttemptVia,
+  By,
+  Grade,
+  HighlightPlace,
+  IdeaKind,
+  ModelRef,
+  Opener,
+  Question,
+} from "../types";
 import { cleanNote } from "./note";
 import { fallbackColour } from "./colour";
 import { Entity, Fold, type PlaceIn } from "./fold";
@@ -54,7 +77,6 @@ import { DEFAULT_RULES, type Rules } from "../learning/rules";
 import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../learning/cold";
 import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
 import type { Track } from "../learning/schedule";
-
 
 const MAX_STEPS = 16;
 
@@ -115,7 +137,8 @@ interface CriterionView {
 export const LESSON_HOMES: unique symbol = Symbol("lessonHomes");
 
 /** The ideas whose `lessons/<idea>/` folders may hold the file of a lesson of this state; empty if the state shows no such lesson. */
-export const lessonHomes = (state: SpaceState, lesson: LessonId): readonly IdeaId[] => state[LESSON_HOMES].get(lesson) ?? [];
+export const lessonHomes = (state: SpaceState, lesson: LessonId): readonly IdeaId[] =>
+  state[LESSON_HOMES].get(lesson) ?? [];
 
 export interface LessonRef {
   /** The lesson's identity: what progress, checks, highlights and a lesson's questions name. Its folder is `lessonHome`'s. */
@@ -195,15 +218,35 @@ export interface IdeaView {
   readonly lesson: LessonRef | null;
   /** Older lessons, newest first: shown while the newest file is still syncing. */
   readonly earlierLessons: LessonRef[];
-  readonly highlights: { readonly id: EventId; readonly lesson: LessonId; readonly card: CardId; readonly quote: string; readonly note: string | null; /** Absent: the words' first appearance. */ readonly place?: HighlightPlace }[];
-  readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId; readonly note?: string }[];
+  readonly highlights: {
+    readonly id: EventId;
+    readonly lesson: LessonId;
+    readonly card: CardId;
+    readonly quote: string;
+    readonly note: string | null;
+    /** Absent: the words' first appearance. */ readonly place?: HighlightPlace;
+  }[];
+  readonly reports: {
+    readonly id: EventId;
+    readonly what: "notTaught" | "error";
+    readonly question?: QuestionId;
+    readonly card?: CardId;
+    readonly attempt?: EventId;
+    readonly note?: string;
+  }[];
   /**
    * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson, and of "not
    * taught" anywhere (a question's prompt comes with it), that no lesson of the idea says it was written to answer (`told` on
    * `lesson.set`; a lesson written before that was recorded answers the reports made before it). A rewrite is written from these. A
    * reported question is not one: it is replaced, and the lesson is not blamed.
    */
-  readonly complaints: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly note: string | null; readonly card?: CardId; readonly question?: { readonly id: QuestionId; readonly prompt: string } }[];
+  readonly complaints: {
+    readonly id: EventId;
+    readonly what: "notTaught" | "error";
+    readonly note: string | null;
+    readonly card?: CardId;
+    readonly question?: { readonly id: QuestionId; readonly prompt: string };
+  }[];
 }
 
 /** The id of the area a Space derives for the ideas in no live area (shown as Unsorted). Never an `AreaId`, which has its prefix. */
@@ -263,7 +306,9 @@ export interface IdeaPlace {
 
 /** The place of the Space's idea with this id; null if the Space shows none. */
 export function placeOf(state: SpaceState, id: string): IdeaPlace | null {
-  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === id) return { idea, area, areaTitle: area.id === UNSORTED ? null : area.title };
+  for (const area of state.areas)
+    for (const idea of area.ideas)
+      if (idea.id === id) return { idea, area, areaTitle: area.id === UNSORTED ? null : area.title };
   return null;
 }
 
@@ -278,8 +323,10 @@ export function replay(parsed: Iterable<Parsed>, space: SpaceId, rules: Rules = 
   return view(fold, space, rules);
 }
 
-const byPosThenId = <T extends { pos: string; id: string }>(a: T, b: T) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-const isLive = (e: Entity | undefined): e is Entity => e !== undefined && e.created !== null && e.deleted === null && e.retired === null;
+const byPosThenId = <T extends { pos: string; id: string }>(a: T, b: T) =>
+  a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+const isLive = (e: Entity | undefined): e is Entity =>
+  e !== undefined && e.created !== null && e.deleted === null && e.retired === null;
 
 /** The two questions every reader of a settled fold asks: what a thing stands for now, and where it is placed. */
 function lookups(fold: Fold) {
@@ -347,7 +394,13 @@ export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
 
 /** Nothing in it shown: a Space that is not live, or one that is hidden. */
 type Shell = Omit<SpaceState, "lastActivity" | "areas" | "criteria" | typeof LESSON_HOMES>;
-const empty = (base: Shell): SpaceState => ({ ...base, lastActivity: null, areas: [], criteria: {}, [LESSON_HOMES]: new Map() });
+const empty = (base: Shell): SpaceState => ({
+  ...base,
+  lastActivity: null,
+  areas: [],
+  criteria: {},
+  [LESSON_HOMES]: new Map(),
+});
 
 /** The Space as the learner sees it: only a live Space shows its areas (an archived one shows nothing until it is unarchived). */
 export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
@@ -376,7 +429,15 @@ function head(fold: Fold, root: SpaceId): Shell {
   const archivedReg = rootEntity?.fields.get("archived");
   const archived = archivedReg?.v === true ? archivedReg.s.h[0] : null;
   // A retirement wins over archiving: what was merged or split away lives on in its successors.
-  const status: SpaceState["status"] = !rootEntity?.created ? "waiting" : rootEntity.deleted ? "deleted" : rootEntity.retired ? "retired" : archived !== null ? "archived" : "live";
+  const status: SpaceState["status"] = !rootEntity?.created
+    ? "waiting"
+    : rootEntity.deleted
+      ? "deleted"
+      : rootEntity.retired
+        ? "retired"
+        : archived !== null
+          ? "archived"
+          : "live";
   const deletedAt = rootEntity?.deleted?.h[0] ?? null;
   return {
     id: root,
@@ -385,7 +446,7 @@ function head(fold: Fold, root: SpaceId): Shell {
     successor: status === "retired" ? ((rootEntity?.retired?.into[0] as SpaceId | undefined) ?? null) : null,
     readOnly: fold.unknownStructural,
     title: text("title"),
-    kind: (rootEntity?.get<"knowledge" | "skill">("kind") ?? "knowledge"),
+    kind: rootEntity?.get<"knowledge" | "skill">("kind") ?? "knowledge",
     icon: rootEntity?.get<string>("icon") ?? null,
     // A Space nobody coloured (made before new ones were given one) shows a hue fixed by its id, not the one shared default.
     colour: rootEntity?.get<string>("colour") ?? fallbackColour(root),
@@ -413,7 +474,14 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   for (const a of fold.attempts.values()) {
     if (cancelled.has(a.id)) continue;
     if ((fold.disputes.get(a.id)?.length ?? 0) > 0) bump(disputedOn, a.question);
-    if (a.form === "typed" && creditedWithoutQuote({ answer: a.answer, grades: [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)] })) bump(flaggedOn, a.question);
+    if (
+      a.form === "typed" &&
+      creditedWithoutQuote({
+        answer: a.answer,
+        grades: [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)],
+      })
+    )
+      bump(flaggedOn, a.question);
   }
   // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
   const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
@@ -421,9 +489,17 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
     const q = e.question.id;
     const context = e.question.context;
-    if (context) for (const kp of new Set(e.question.keyPoints)) if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
-    if (fold.retiredQuestions.has(q) || (disputedOn.get(q) ?? 0) >= rules.retireDisputes || (flaggedOn.get(q) ?? 0) >= rules.retireQuoteFails) continue;
-    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
+    if (context)
+      for (const kp of new Set(e.question.keyPoints))
+        if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
+    if (
+      fold.retiredQuestions.has(q) ||
+      (disputedOn.get(q) ?? 0) >= rules.retireDisputes ||
+      (flaggedOn.get(q) ?? 0) >= rules.retireQuoteFails
+    )
+      continue;
+    for (const kp of new Set(e.question.keyPoints))
+      banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
   }
 
   // ---- areas of this Space
@@ -455,7 +531,11 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       // The dead area's Space; with no area ever here, the Space the idea was made or placed in (named by the event, else the log that held it), followed through merges and splits.
       const dead = home.parent !== null ? get(home.parent) : undefined;
       const hint = get(id)?.fields.get("place")?.v as PlaceIn<string> | undefined;
-      const spaceOfDead = dead?.created ? resolve(placeOf(home.parent as string)?.parent) : hint?.space ? resolve(hint.space) : root;
+      const spaceOfDead = dead?.created
+        ? resolve(placeOf(home.parent as string)?.parent)
+        : hint?.space
+          ? resolve(hint.space)
+          : root;
       if (spaceOfDead !== root) continue;
       unsorted.push({ id, pos: home.pos });
     }
@@ -507,7 +587,9 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      const own = [...(fold.lessons.get(cur as IdeaId) ?? [])].filter((l) => !before || compareEvents(l, before) < 0).sort(compareEvents);
+      const own = [...(fold.lessons.get(cur as IdeaId) ?? [])]
+        .filter((l) => !before || compareEvents(l, before) < 0)
+        .sort(compareEvents);
       if (own.length > 0) return own[own.length - 1]!;
       cur = get(cur)?.origin ?? null;
     }
@@ -520,7 +602,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const earlier = blamed.get(shown.id);
     if (!earlier || compareEvents(e, earlier) < 0) blamed.set(shown.id, e);
   };
-  for (const r of fold.reports) if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) blame(r.idea, r);
+  for (const r of fold.reports)
+    if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) blame(r.idea, r);
   for (const c of fold.checks) if (!c.ok) blame(c.idea, c, c.lesson);
   const isFrozen = (idea: string) => blamed.has(lessonsBefore(idea)?.id as EventId);
   const frozenAt = (idea: string, at: Stamp) => {
@@ -554,7 +637,16 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   const readsOf = (kp: string): number[] => [...(firstReads.get(kp)?.values() ?? [])].sort((x, y) => x - y);
 
   type Attempt = EventOf<"attempt">;
-  interface Raw { a: Attempt; ord: number; seenAt: number | null; grades: Grade[]; disputed: boolean; frozen: boolean; outcome: Outcome | null; leftOut: boolean }
+  interface Raw {
+    a: Attempt;
+    ord: number;
+    seenAt: number | null;
+    grades: Grade[];
+    disputed: boolean;
+    frozen: boolean;
+    outcome: Outcome | null;
+    leftOut: boolean;
+  }
   const raw = new Map<string, (Raw | (RunPassed & { ord: number }))[]>();
   const rawOf = new Map<EventId, Map<KeyPointId, Raw>>();
   const answered = new Map<QuestionId, number>();
@@ -581,7 +673,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   });
   // "I already know this" runs: the answers that share a sitting, judged against the key points the idea has now.
   const runs = new Map<string, Attempt[]>();
-  for (const a of sortedAttempts) if (a.via === "knowIt" && a.sitting) runs.set(a.sitting, [...(runs.get(a.sitting) ?? []), a]);
+  for (const a of sortedAttempts)
+    if (a.via === "knowIt" && a.sitting) runs.set(a.sitting, [...(runs.get(a.sitting) ?? []), a]);
   const passedRuns = new Map<string, number[]>();
   for (const members of runs.values()) {
     const idea = resolve(members[0]!.idea);
@@ -611,7 +704,18 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const items = list.map((r): PointAnswer | RunPassed =>
       "passed" in r
         ? r
-        : { at: r.a.at, form: r.a.form, claimed: r.a.counts, ...(r.a.why ? { claimedWhy: r.a.why } : {}), cancelled: cancelled.has(r.a.id), frozen: r.frozen, guessing: r.a.guessing === true, seenAt: r.seenAt, outcome: r.outcome, leftOut: r.leftOut },
+        : {
+            at: r.a.at,
+            form: r.a.form,
+            claimed: r.a.counts,
+            ...(r.a.why ? { claimedWhy: r.a.why } : {}),
+            cancelled: cancelled.has(r.a.id),
+            frozen: r.frozen,
+            guessing: r.a.guessing === true,
+            seenAt: r.seenAt,
+            outcome: r.outcome,
+            leftOut: r.leftOut,
+          },
     );
     const { verdicts, survived, track } = foldPoint(items, readsOf(kp), rules);
     tracks.set(kp, track);
@@ -620,8 +724,26 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       if ("passed" in r) return;
       const a = r.a;
       views.push({
-        id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
-        counts: verdicts[i]!.counts, claimed: a.counts, why: verdicts[i]!.why ?? null, type: types.get(a.question) ?? null, cancelled: cancelled.has(a.id), frozen: r.frozen, disputed: r.disputed, grades: r.grades, outcome: r.outcome,
+        id: a.id,
+        at: a.at,
+        dev: a.dev,
+        idea: a.idea,
+        question: a.question,
+        prompt: a.prompt,
+        form: a.form,
+        answer: a.answer,
+        via: a.via,
+        sitting: a.sitting ?? null,
+        guessing: a.guessing === true,
+        counts: verdicts[i]!.counts,
+        claimed: a.counts,
+        why: verdicts[i]!.why ?? null,
+        type: types.get(a.question) ?? null,
+        cancelled: cancelled.has(a.id),
+        frozen: r.frozen,
+        disputed: r.disputed,
+        grades: r.grades,
+        outcome: r.outcome,
         survived: survived[i]!,
         questionLesson: (fold.questions.get(a.question)?.lesson as LessonId | undefined) ?? null,
       });
@@ -629,21 +751,32 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     evidence.set(kp, views);
   }
 
-
   const highlights = new Map<string, IdeaView["highlights"]>();
   for (const h of [...fold.highlights.values()].sort(compareEvents)) {
     if (fold.unhighlighted.has(h.id)) continue;
     const idea = resolve(h.idea);
     // The words beside it: the latest margin, else what it was made with; nothing written is no note.
     const note = (fold.margins.get(h.id)?.note ?? h.note ?? "") || null;
-    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: lessonId(h.lesson), card: h.card, quote: h.quote, note, ...(h.place ? { place: h.place } : {}) }]);
+    if (idea !== null)
+      highlights.set(idea, [
+        ...(highlights.get(idea) ?? []),
+        {
+          id: h.id,
+          lesson: lessonId(h.lesson),
+          card: h.card,
+          quote: h.quote,
+          note,
+          ...(h.place ? { place: h.place } : {}),
+        },
+      ]);
   }
   // Whether a lesson of the idea (its own, or one it was split from) was written to answer the report.
   const answeredBy = (idea: string, r: Stamp & { id: EventId }): boolean => {
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
-      for (const l of fold.lessons.get(cur as IdeaId) ?? []) if (l.told ? l.told.includes(r.id) : compareEvents(l, r) > 0) return true;
+      for (const l of fold.lessons.get(cur as IdeaId) ?? [])
+        if (l.told ? l.told.includes(r.id) : compareEvents(l, r) > 0) return true;
       cur = get(cur)?.origin ?? null;
     }
     return false;
@@ -653,12 +786,32 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   for (const r of [...fold.reports].sort(compareEvents)) {
     const idea = resolve(r.idea);
     const note = cleanNote(r.note);
-    if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}), ...(note ? { note } : {}) }]);
+    if (idea !== null)
+      reports.set(idea, [
+        ...(reports.get(idea) ?? []),
+        {
+          id: r.id,
+          what: r.what,
+          ...(r.question ? { question: r.question } : {}),
+          ...(r.card ? { card: r.card } : {}),
+          ...(r.attempt ? { attempt: r.attempt } : {}),
+          ...(note ? { note } : {}),
+        },
+      ]);
     if (idea === null) continue;
     const lessonLevel = r.card !== undefined || (r.question === undefined && r.attempt === undefined);
     if (!(r.what === "notTaught" || lessonLevel) || answeredBy(idea, r)) continue;
     const asked = r.question ? fold.questions.get(r.question)?.question : undefined;
-    complaints.set(idea, [...(complaints.get(idea) ?? []), { id: r.id, what: r.what, note, ...(r.card ? { card: r.card } : {}), ...(asked ? { question: { id: asked.id, prompt: asked.prompt } } : {}) }]);
+    complaints.set(idea, [
+      ...(complaints.get(idea) ?? []),
+      {
+        id: r.id,
+        what: r.what,
+        note,
+        ...(r.card ? { card: r.card } : {}),
+        ...(asked ? { question: { id: asked.id, prompt: asked.prompt } } : {}),
+      },
+    ]);
   }
 
   const cardReads = new Map<string, CardRead[]>();
@@ -671,17 +824,32 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   }
   const checks = new Map<Hash, CheckView>();
   for (const c of [...fold.checks].sort(compareEvents)) {
-    if (!checks.has(c.lesson)) checks.set(c.lesson, { id: c.id, by: c.by, ok: c.ok, independent: c.independent, keyPoints: c.keyPoints ?? [], why: c.why ?? null });
+    if (!checks.has(c.lesson))
+      checks.set(c.lesson, {
+        id: c.id,
+        by: c.by,
+        ok: c.ok,
+        independent: c.independent,
+        keyPoints: c.keyPoints ?? [],
+        why: c.why ?? null,
+      });
   }
   /** Made by a split that lost, and still empty and untouched: shown nowhere until something lands in it. */
   const lostAndEmpty = (id: string, children: number) => {
     const e = get(id);
-    return !!e?.via && !fold.stands(e.via) && children === 0 && [...e.fields.values()].every((r) => r.s.id === e.created?.id);
+    return (
+      !!e?.via && !fold.stands(e.via) && children === 0 && [...e.fields.values()].every((r) => r.s.id === e.created?.id)
+    );
   };
   // Anything an idea holds counts: key points, checklist items, a lesson of its own, highlights, reports.
   const hiddenIdeas = new Set<string>();
   for (const id of ideaIds) {
-    const held = (kpsIn.get(id)?.length ?? 0) + (itemsIn.get(id)?.length ?? 0) + (fold.lessons.get(id as IdeaId)?.length ?? 0) + (highlights.get(id)?.length ?? 0) + (reports.get(id)?.length ?? 0);
+    const held =
+      (kpsIn.get(id)?.length ?? 0) +
+      (itemsIn.get(id)?.length ?? 0) +
+      (fold.lessons.get(id as IdeaId)?.length ?? 0) +
+      (highlights.get(id)?.length ?? 0) +
+      (reports.get(id)?.length ?? 0);
     if (lostAndEmpty(id, held)) hiddenIdeas.add(id);
   }
 
@@ -689,7 +857,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   const edges: { idea: string; on: string; at: Entity }[] = [];
   for (const [key, e] of fold.entities) {
     const cut = key.indexOf(">");
-    if (cut > 0 && e.get<boolean>("on") === true) edges.push({ idea: key.slice(0, cut), on: key.slice(cut + 1), at: e });
+    if (cut > 0 && e.get<boolean>("on") === true)
+      edges.push({ idea: key.slice(0, cut), on: key.slice(cut + 1), at: e });
   }
   edges.sort((a, b) => compareEvents(a.at.fields.get("on")!.s, b.at.fields.get("on")!.s));
   const accepted = new Map<string, string[]>();
@@ -714,26 +883,51 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   // ---- lessons
   const lessonHomesOf = new Map<LessonId, IdeaId[]>();
   const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => {
-    const ref: LessonRef = { id: lessonId(e.file), opener: e.opener, cards: e.cards, by: e.by, stale, checked: checks.get(e.file) ?? null };
+    const ref: LessonRef = {
+      id: lessonId(e.file),
+      opener: e.opener,
+      cards: e.cards,
+      by: e.by,
+      stale,
+      checked: checks.get(e.file) ?? null,
+    };
     const kept = lessonHomesOf.get(ref.id) ?? [];
     if (!kept.includes(e.idea)) lessonHomesOf.set(ref.id, [...kept, e.idea]);
     return ref;
   };
   const lessonsOf = (idea: string): { latest: LessonRef | null; earlier: LessonRef[] } => {
     const own = [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents);
-    if (own.length > 0) return { latest: lessonRef(own[own.length - 1]!, false), earlier: own.slice(0, -1).reverse().map((e) => lessonRef(e, false)) };
+    if (own.length > 0)
+      return {
+        latest: lessonRef(own[own.length - 1]!, false),
+        earlier: own
+          .slice(0, -1)
+          .reverse()
+          .map((e) => lessonRef(e, false)),
+      };
     // Made by a split and no lesson of its own yet: the source's, marked stale.
     const seen = new Set<string>([idea]);
     for (let cur = get(idea)?.origin ?? null, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
       seen.add(cur);
       const theirs = [...(fold.lessons.get(cur as IdeaId) ?? [])].sort(compareEvents);
-      if (theirs.length > 0) return { latest: lessonRef(theirs[theirs.length - 1]!, true), earlier: theirs.slice(0, -1).reverse().map((e) => lessonRef(e, true)) };
+      if (theirs.length > 0)
+        return {
+          latest: lessonRef(theirs[theirs.length - 1]!, true),
+          earlier: theirs
+            .slice(0, -1)
+            .reverse()
+            .map((e) => lessonRef(e, true)),
+        };
       cur = get(cur)?.origin ?? null;
     }
     return { latest: null, earlier: [] };
   };
 
-  const held = new Set<QuestionId>([...complaints.values()].flatMap((list) => list.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.id] : []))));
+  const held = new Set<QuestionId>(
+    [...complaints.values()].flatMap((list) =>
+      list.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.id] : [])),
+    ),
+  );
 
   // ---- put it together
   // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one written with none belongs to every lesson.
@@ -742,8 +936,12 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     return {
       id: id as KeyPointId,
       text: text(id, "text"),
-      mustHaves: sorted(mustHavesIn, id).filter((m) => active(get(m.id)?.get<string>("lesson"))).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
-      wrongs: sorted(wrongsIn, id).filter((w) => active(get(w.id)?.get<string>("lesson"))).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
+      mustHaves: sorted(mustHavesIn, id)
+        .filter((m) => active(get(m.id)?.get<string>("lesson")))
+        .map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
+      wrongs: sorted(wrongsIn, id)
+        .filter((w) => active(get(w.id)?.get<string>("lesson")))
+        .map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
       bank: (banks.get(id) ?? []).filter((b) => active(b.lesson)).map((b) => b.question),
       held: (banks.get(id) ?? []).filter((b) => active(b.lesson) && held.has(b.question.id)).map((b) => b.question.id),
       contextsSeen: contexts.get(id) ?? [],
@@ -774,7 +972,11 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       sampleQuestion: e.get<string>("sampleQuestion") ?? null,
       by: e.by,
       keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id, latest?.id ?? null)),
-      checklist: sorted(itemsIn, id).map((x) => ({ id: x.id as ChecklistId, text: text(x.id, "text"), ticked: get(x.id)?.get<boolean>("ticked") ?? false })),
+      checklist: sorted(itemsIn, id).map((x) => ({
+        id: x.id as ChecklistId,
+        text: text(x.id, "text"),
+        ticked: get(x.id)?.get<boolean>("ticked") ?? false,
+      })),
       buildsOn: (accepted.get(id) ?? []) as IdeaId[],
       buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
       opened: openedOf(id),
@@ -792,22 +994,42 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       complaints: complaints.get(id) ?? [],
     };
   };
-  const ideasOfArea = (list: Sib[]) => [...list].sort(byPosThenId).filter((i) => !hiddenIdeas.has(i.id)).map((i) => ideaView(i.id));
+  const ideasOfArea = (list: Sib[]) =>
+    [...list]
+      .sort(byPosThenId)
+      .filter((i) => !hiddenIdeas.has(i.id))
+      .map((i) => ideaView(i.id));
   const areas: AreaView[] = areaIds
-    .map((a) => ({ id: a.id as AreaId, title: text(a.id, "title"), afterThis: text(a.id, "afterThis"), by: get(a.id)?.by ?? null, ideas: ideasOfArea(ideasIn.get(a.id) ?? []) }))
+    .map((a) => ({
+      id: a.id as AreaId,
+      title: text(a.id, "title"),
+      afterThis: text(a.id, "afterThis"),
+      by: get(a.id)?.by ?? null,
+      ideas: ideasOfArea(ideasIn.get(a.id) ?? []),
+    }))
     .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
   const lonely = ideasOfArea(unsorted);
   if (lonely.length > 0) areas.push({ id: UNSORTED, title: "Unsorted", afterThis: "", by: null, ideas: lonely });
-  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return empty({ ...base, status: "hidden" });
+  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root))
+    return empty({ ...base, status: "hidden" });
   // Only the points shown: the fold holds the whole lineage's answers, and a split part's are not its sibling's activity.
   let lastActivity: number | null = null;
-  for (const area of areas) for (const idea of area.ideas) for (const kp of idea.keyPoints) for (const a of kp.evidence) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
+  for (const area of areas)
+    for (const idea of area.ideas)
+      for (const kp of idea.keyPoints)
+        for (const a of kp.evidence) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
   const criteria: Record<string, CriterionView> = {};
   for (const [id, e] of fold.entities) {
     const kind = id.startsWith("m_") ? "mustHave" : id.startsWith("w_") ? "wrong" : null;
     const parent = kind ? e.get<PlaceIn<string>>("place")?.parent : null;
     if (!kind || !e.created || !parent || !liveKeyPoints.has(parent)) continue;
-    criteria[id] = { kind, keyPoint: parent as KeyPointId, text: text(id, "text"), why: kind === "wrong" ? text(id, "why") : null, lesson: (e.get<string>("lesson") as LessonId | undefined) ?? null };
+    criteria[id] = {
+      kind,
+      keyPoint: parent as KeyPointId,
+      text: text(id, "text"),
+      why: kind === "wrong" ? text(id, "why") : null,
+      lesson: (e.get<string>("lesson") as LessonId | undefined) ?? null,
+    };
   }
   return { ...base, lastActivity, areas, criteria, [LESSON_HOMES]: lessonHomesOf };
 }

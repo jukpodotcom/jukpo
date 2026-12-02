@@ -53,7 +53,10 @@ export interface Spawned {
 }
 
 /** A launcher whose processes are `FakeChild`ren; `onSpawn` gets each so a test can script it. */
-export function fakeLauncher(onSpawn: (spawned: Spawned) => void = () => undefined, options: Parameters<typeof createLauncher>[1] = {}): { launcher: Launcher; spawned: Spawned[] } {
+export function fakeLauncher(
+  onSpawn: (spawned: Spawned) => void = () => undefined,
+  options: Parameters<typeof createLauncher>[1] = {},
+): { launcher: Launcher; spawned: Spawned[] } {
   const spawned: Spawned[] = [];
   const spawn: SpawnFn = (program, args, options) => {
     const child = new FakeChild();
@@ -72,7 +75,17 @@ type Message = { id?: number | string; method?: string; params?: Record<string, 
  * `handle`, which may answer with `reply(id, result)`, `fail(id, code, msg)`
  * or `say(message)`. The client's answers to the peer's own requests arrive too.
  */
-export function peer(child: FakeChild, handle: (message: Message, io: { reply(id: unknown, result?: unknown): void; fail(id: unknown, code: number, message: string): void; say(message: unknown): void }) => void): void {
+export function peer(
+  child: FakeChild,
+  handle: (
+    message: Message,
+    io: {
+      reply(id: unknown, result?: unknown): void;
+      fail(id: unknown, code: number, message: string): void;
+      say(message: unknown): void;
+    },
+  ) => void,
+): void {
   const io = {
     reply: (id: unknown, result: unknown = {}) => child.say({ jsonrpc: "2.0", id, result }),
     fail: (id: unknown, code: number, message: string) => child.say({ jsonrpc: "2.0", id, error: { code, message } }),
@@ -92,7 +105,11 @@ import type { Environment } from "./provider";
  * (so a test's PATH holds the fake scripts it wrote), and recording the
  * addresses it was asked to open.
  */
-export function testEnvironment(root: string, where: Where, overrides: Partial<Environment> = {}): Environment & { opened: string[] } {
+export function testEnvironment(
+  root: string,
+  where: Where,
+  overrides: Partial<Environment> = {},
+): Environment & { opened: string[] } {
   const opened: string[] = [];
   return {
     launcher: createLauncher(),

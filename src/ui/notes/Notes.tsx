@@ -38,7 +38,11 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
   const ws = useWorkspace();
   const { notesOpen: open, route } = useSnapshot();
   // While a question is being answered the panel keeps its place and width, and only its note is hidden (see core/notes/notes-cover.ts).
-  const cover = coverOf(route.page === "space" || route.page === "idea" || route.page === "sitting" ? route.page : "other", useStudy(), useSitting());
+  const cover = coverOf(
+    route.page === "space" || route.page === "idea" || route.page === "sitting" ? route.page : "other",
+    useStudy(),
+    useSitting(),
+  );
   const rail = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<"picker" | "editor" | "rail" | null>(null);
 
@@ -105,15 +109,30 @@ function Rail({ space, onOpen, ref }: { space: SpaceId; onOpen(): void; ref: Rea
   const written = view.cards.filter((c) => c.firstLine !== "").length;
   const label = written === 0 ? "Open the notes" : `Open the notes, ${written} with writing`;
   return (
-    <aside aria-label="Notes" data-testid="notes-rail" className="flex w-9 shrink-0 flex-col border-l border-line bg-card">
+    <aside
+      aria-label="Notes"
+      data-testid="notes-rail"
+      className="flex w-9 shrink-0 flex-col border-l border-line bg-card"
+    >
       <Tooltip label="Open the notes (Ctrl+Shift+N)">
-        <button ref={ref} type="button" aria-label={label} aria-expanded={false} onClick={onOpen} className="group flex flex-1 flex-col items-center gap-2 pt-3 text-faint outline-none hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink">
+        <button
+          ref={ref}
+          type="button"
+          aria-label={label}
+          aria-expanded={false}
+          onClick={onOpen}
+          className="group flex flex-1 flex-col items-center gap-2 pt-3 text-faint outline-none hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink"
+        >
           <NotebookPen className="size-4 shrink-0" aria-hidden />
           <span aria-hidden className="text-small font-medium [writing-mode:vertical-rl]">
             Notes
           </span>
           {written > 0 && (
-            <span aria-hidden data-testid="notes-count" className="min-w-4.5 rounded-full bg-selected px-1 text-center text-tiny font-medium text-soft group-hover:text-ink">
+            <span
+              aria-hidden
+              data-testid="notes-count"
+              className="min-w-4.5 rounded-full bg-selected px-1 text-center text-tiny font-medium text-soft group-hover:text-ink"
+            >
               {written}
             </span>
           )}
@@ -185,14 +204,32 @@ function Sized({ children }: { children: React.ReactNode }) {
     const step = e.shiftKey ? STEP * 4 : STEP;
     const now = box.current?.getBoundingClientRect().width ?? width;
     // The handle is on the panel's left edge: Left moves it left, so the panel grows.
-    const to = e.key === "ArrowLeft" ? now + step : e.key === "ArrowRight" ? now - step : e.key === "Home" ? PANEL_WIDTH.min : e.key === "End" ? most() : e.key === "Enter" ? PANEL_WIDTH.initial : null;
+    const to =
+      e.key === "ArrowLeft"
+        ? now + step
+        : e.key === "ArrowRight"
+          ? now - step
+          : e.key === "Home"
+            ? PANEL_WIDTH.min
+            : e.key === "End"
+              ? most()
+              : e.key === "Enter"
+                ? PANEL_WIDTH.initial
+                : null;
     if (to === null) return;
     e.preventDefault();
     commit(to);
   };
 
   return (
-    <aside ref={box} aria-label="Notes" data-testid="notes-panel" data-resizing={live !== null || undefined} style={{ width, maxWidth: `calc(100% - ${PAGE_KEEPS}px)` }} className="relative flex min-w-[280px] shrink-0 flex-col border-l border-line bg-card">
+    <aside
+      ref={box}
+      aria-label="Notes"
+      data-testid="notes-panel"
+      data-resizing={live !== null || undefined}
+      style={{ width, maxWidth: `calc(100% - ${PAGE_KEEPS}px)` }}
+      className="relative flex min-w-[280px] shrink-0 flex-col border-l border-line bg-card"
+    >
       <div
         role="separator"
         aria-orientation="vertical"
@@ -208,7 +245,13 @@ function Sized({ children }: { children: React.ReactNode }) {
         onKeyDown={onKeyDown}
         className="group absolute -left-[3px] bottom-0 top-0 z-10 w-1.5 cursor-col-resize touch-none outline-none"
       >
-        <span aria-hidden className={cx("absolute bottom-0 left-[2px] top-0 w-0.5 transition-colors group-hover:bg-edge group-focus-visible:bg-focus", live !== null ? "bg-edge" : "bg-transparent")} />
+        <span
+          aria-hidden
+          className={cx(
+            "absolute bottom-0 left-[2px] top-0 w-0.5 transition-colors group-hover:bg-edge group-focus-visible:bg-focus",
+            live !== null ? "bg-edge" : "bg-transparent",
+          )}
+        />
       </div>
       {children}
     </aside>

@@ -19,11 +19,11 @@ Installers are on the
 release workflow (`.github/workflows/release.yml`) builds them on a `v*` tag and
 creates a draft release; the owner publishes it.
 
-| System | Installer |
-| --- | --- |
-| Linux | `.deb` (preferred) and `.AppImage` |
-| macOS | `.dmg` and `.zip`, for Intel (x64) and Apple silicon (arm64) |
-| Windows | NSIS installer (`.exe`) |
+| System  | Installer                                                    |
+| ------- | ------------------------------------------------------------ |
+| Linux   | `.deb` (preferred) and `.AppImage`                           |
+| macOS   | `.dmg` and `.zip`, for Intel (x64) and Apple silicon (arm64) |
+| Windows | NSIS installer (`.exe`)                                      |
 
 Notes:
 
@@ -39,12 +39,12 @@ Notes:
 Jukpo needs a language model to draft Spaces and lessons and to grade answers.
 Open Settings › Model and turn on at least one of four providers:
 
-| Provider | What it uses | Setup |
-| --- | --- | --- |
-| Antigravity (Google) | Your Antigravity CLI, `agy` | Install the CLI, then sign in from Settings |
-| Claude | Your Claude Code, `claude` | Install Claude Code, then sign in from Settings |
-| ChatGPT | Your Codex CLI, `codex` | Install the Codex CLI, then sign in from Settings |
-| OpenAI-compatible | Any server that speaks the chat completions API (OpenAI, the Gemini API, OpenRouter, a local Ollama or LM Studio) | Give a Base URL and an API key (a local server needs no key) |
+| Provider             | What it uses                                                                                                      | Setup                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Antigravity (Google) | Your Antigravity CLI, `agy`                                                                                       | Install the CLI, then sign in from Settings                  |
+| Claude               | Your Claude Code, `claude`                                                                                        | Install Claude Code, then sign in from Settings              |
+| ChatGPT              | Your Codex CLI, `codex`                                                                                           | Install the Codex CLI, then sign in from Settings            |
+| OpenAI-compatible    | Any server that speaks the chat completions API (OpenAI, the Gemini API, OpenRouter, a local Ollama or LM Studio) | Give a Base URL and an API key (a local server needs no key) |
 
 For the three CLIs, the CLI keeps the sign-in: Jukpo never sees your
 credential, and usage counts against that plan. Jukpo finds a CLI on your
@@ -87,15 +87,15 @@ Linux) unless `JUKPO_HOME` is set.
 
 ### Environment variables
 
-| Variable | Effect |
-| --- | --- |
-| `JUKPO_HOME` | Fixes the device folder and puts the record in `$JUKPO_HOME/record`; ignores the saved choice. Used by tests. |
-| `XDG_DATA_HOME` | Linux only: where the default record goes (must be an absolute path). |
-| `OPENAI_API_KEY` | A key for `https://api.openai.com` only. |
-| `JUKPO_DIAGNOSTICS=1` | Unpackaged runs only (`npm run dev`): adds a page with each provider's state and a one-shot prompt box. |
-| `JUKPO_UPDATES=1` | A build-time flag (`npm run package`), not a run-time setting: builds in auto-update. Set it only for builds you sign. |
-| `JUKPO_E2E_VISIBLE=1` | Show the end-to-end test windows instead of using a virtual display. |
-| `JUKPO_LIVE`, `JUKPO_PERF`, `JUKPO_PROP_RUNS`, `JUKPO_PROP_SEED`, `JUKPO_PROP_PATH` | Tests only: live checks against real providers, timing output, and property-test size and replay. |
+| Variable                                                                            | Effect                                                                                                                 |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `JUKPO_HOME`                                                                        | Fixes the device folder and puts the record in `$JUKPO_HOME/record`; ignores the saved choice. Used by tests.          |
+| `XDG_DATA_HOME`                                                                     | Linux only: where the default record goes (must be an absolute path).                                                  |
+| `OPENAI_API_KEY`                                                                    | A key for `https://api.openai.com` only.                                                                               |
+| `JUKPO_DIAGNOSTICS=1`                                                               | Unpackaged runs only (`npm run dev`): adds a page with each provider's state and a one-shot prompt box.                |
+| `JUKPO_UPDATES=1`                                                                   | A build-time flag (`npm run package`), not a run-time setting: builds in auto-update. Set it only for builds you sign. |
+| `JUKPO_E2E_VISIBLE=1`                                                               | Show the end-to-end test windows instead of using a virtual display.                                                   |
+| `JUKPO_LIVE`, `JUKPO_PERF`, `JUKPO_PROP_RUNS`, `JUKPO_PROP_SEED`, `JUKPO_PROP_PATH` | Tests only: live checks against real providers, timing output, and property-test size and replay.                      |
 
 ## How it is built
 
@@ -136,18 +136,18 @@ there is no CI on pull requests. The end-to-end tests need a display. On Linux
 they use a virtual one when `xvfb-run` is installed; on a machine with no
 display, run `xvfb-run -a npm run verify`.
 
-| Script | Does |
-| --- | --- |
-| `npm run typecheck` | The core, Node and web TypeScript programs |
-| `npm run lint` | ESLint, including the core's no-platform rule |
-| `npm test` | Vitest: core, desktop adapter and purity probes |
-| `npm run build` | Production build into `out/` |
-| `npm run test:e2e` | Playwright against the built app |
-| `npm run screens` | Screenshots of every screen in both themes; not part of `verify` |
-| `npm run package` | Installer for this system into `dist/` |
-| `npm run package:dir` | The unpacked app only |
-| `npm run verify:package` | Starts the unpacked app under Playwright |
-| `npm run release:prepare <version>` | Sets the version and writes the changelog section; tags nothing |
+| Script                              | Does                                                             |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `npm run typecheck`                 | The core, Node and web TypeScript programs                       |
+| `npm run lint`                      | ESLint, including the core's no-platform rule                    |
+| `npm test`                          | Vitest: core, desktop adapter and purity probes                  |
+| `npm run build`                     | Production build into `out/`                                     |
+| `npm run test:e2e`                  | Playwright against the built app                                 |
+| `npm run screens`                   | Screenshots of every screen in both themes; not part of `verify` |
+| `npm run package`                   | Installer for this system into `dist/`                           |
+| `npm run package:dir`               | The unpacked app only                                            |
+| `npm run verify:package`            | Starts the unpacked app under Playwright                         |
+| `npm run release:prepare <version>` | Sets the version and writes the changelog section; tags nothing  |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the layout, the design of each part and
 how to release; [AGENTS.md](AGENTS.md) the rules every change follows.

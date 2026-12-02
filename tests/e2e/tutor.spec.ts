@@ -20,7 +20,10 @@ const SLOW_TEXT = SLOW.join("");
 async function slowTutor(scratch: string, pieceMs: number) {
   const model = await fakeSpacesModel(scratch);
   const config = await model.claude.config();
-  await model.claude.configure({ ...config, replies: [{ when: EXPLAIN_MARKER, reply: SLOW, pieceDelayMs: pieceMs }, ...(config.replies ?? [])] });
+  await model.claude.configure({
+    ...config,
+    replies: [{ when: EXPLAIN_MARKER, reply: SLOW, pieceDelayMs: pieceMs }, ...(config.replies ?? [])],
+  });
   return model;
 }
 
@@ -29,7 +32,10 @@ const clipboard = (app: ElectronApplication) => app.evaluate(({ clipboard }) => 
 test("the reply arrives with a caret after its last block, each block fading in; done, the caret goes and Copy copies it", async () => {
   const scratch = await scratchDir("jukpo-e2e-tutor-");
   const model = await slowTutor(scratch, 1500);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);
@@ -45,11 +51,12 @@ test("the reply arrives with a caret after its last block, each block fading in;
     await expect(reply.getByRole("status").filter({ hasText: "Writing…" }).getByTestId("work-mark")).toBeAttached();
     await expect(reply.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(reply.getByRole("button", { name: "Copy" })).toHaveCount(0);
-    const caret = () => text.evaluate((el) => {
-      const last = el.firstElementChild!.lastElementChild!;
-      const after = getComputedStyle(last, "::after");
-      return { content: after.content, width: after.width };
-    });
+    const caret = () =>
+      text.evaluate((el) => {
+        const last = el.firstElementChild!.lastElementChild!;
+        const after = getComputedStyle(last, "::after");
+        return { content: after.content, width: after.width };
+      });
     expect(await caret()).toEqual({ content: '""', width: "2px" });
     // The second block comes in its own paragraph, and fades in over 150 ms as it is first drawn.
     await expect(text.locator("p")).toHaveCount(2, { timeout: 10_000 });
@@ -73,7 +80,10 @@ test("the reply arrives with a caret after its last block, each block fading in;
 test("the ask box: Enter asks, Shift+Enter is a new line, the box grows to six lines, and Enter while composing is the input method's", async () => {
   const scratch = await scratchDir("jukpo-e2e-tutor-");
   const model = await fakeSpacesModel(scratch);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))) });
+  const { app, close } = await launch({
+    env: model.env,
+    before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))),
+  });
   try {
     const win = await app.firstWindow();
     await open(win);

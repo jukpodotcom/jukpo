@@ -49,7 +49,8 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
     const job = store.begin("adding", areaId, spaceId);
     let keyPoints: readonly string[] = [];
     let thoughts = "";
-    const drafted = () => show(job, { phase: "drafting", title, about, keyPoints, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
+    const drafted = () =>
+      show(job, { phase: "drafting", title, about, keyPoints, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
     const failed = (error: WorkError) => show(job, { phase: "failed", title, about, keyPoints: [], error });
     drafted();
     try {
@@ -63,7 +64,14 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
       // Asked only if not stopped (or its Space gone) while the Space was read.
       const draft = store.ask(job, () =>
         deps.drafting.idea(
-          { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
+          {
+            space: before.title,
+            area: { title: area.title, afterThis: area.afterThis },
+            siblings: area.ideas.map((i) => i.title),
+            known: everyIdea,
+            title,
+            about,
+          },
           (idea) => {
             keyPoints = idea.keyPoints;
             drafted();
@@ -84,7 +92,10 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
       // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
       // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's
       // queue, which refuses with the name it found). Once it is written it is the learner's, whatever follows.
-      const saved = await commit(() => space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }), deps.changed);
+      const saved = await commit(
+        () => space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true }),
+        deps.changed,
+      );
       if ("refused" in saved) return (failed(saved.refused), null);
       const id = saved.written?.[0] ?? null;
       if (!store.live(job)) return id;
@@ -105,7 +116,12 @@ export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
     addIdea(spaceId, areaId, words) {
       const had = store.state().adding[areaId];
       if (had && had.phase !== "failed") return Promise.resolve(null);
-      return addNow(spaceId, areaId, line(words.title, ADD_LIMITS.idea.name), sentence(words.about, ADD_LIMITS.idea.line));
+      return addNow(
+        spaceId,
+        areaId,
+        line(words.title, ADD_LIMITS.idea.name),
+        sentence(words.about, ADD_LIMITS.idea.line),
+      );
     },
     retryIdea(area) {
       const had = store.state().adding[area];

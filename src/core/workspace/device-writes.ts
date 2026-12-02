@@ -13,7 +13,10 @@ export interface DeviceWrites {
   settled(): Promise<void>;
 }
 
-export function createDeviceWrites(device: Pick<Port["device"], "writeText">, fail: (e: unknown) => void): DeviceWrites {
+export function createDeviceWrites(
+  device: Pick<Port["device"], "writeText">,
+  fail: (e: unknown) => void,
+): DeviceWrites {
   let writes: Promise<void> = Promise.resolve();
   return {
     write(path, text) {

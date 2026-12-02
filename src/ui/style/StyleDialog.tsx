@@ -11,7 +11,17 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "../components/Button";
-import { colourOfHue, HUES, iconsLoaded, NO_ICON, searchIcons, whenIconsLoaded, styleOf, type IconEntry, type SpaceId } from "../../core";
+import {
+  colourOfHue,
+  HUES,
+  iconsLoaded,
+  NO_ICON,
+  searchIcons,
+  whenIconsLoaded,
+  styleOf,
+  type IconEntry,
+  type SpaceId,
+} from "../../core";
 import { TextInput } from "../components/Controls";
 import { Dialog } from "../components/Dialog";
 import { cx } from "../components/cx";
@@ -29,7 +39,17 @@ const VIEW = 300;
  * the walked-to icon even when it has to be scrolled into view and drawn first. The icon that holds the tab stop
  * is always drawn, wherever the grid is scrolled to, so the grid can always be tabbed into.
  */
-function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEntry[]; chosen: string | null; colour: string; onChoose(id: string): void }) {
+function IconGrid({
+  icons,
+  chosen,
+  colour,
+  onChoose,
+}: {
+  icons: readonly IconEntry[];
+  chosen: string | null;
+  colour: string;
+  onChoose(id: string): void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const found = icons.findIndex((i) => i.id === chosen);
   // Opens with the chosen icon in view, in the middle.
@@ -42,7 +62,10 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
   const seen = Math.min(top, Math.max(0, rows * CELL - VIEW));
   const first = Math.max(0, Math.floor(seen / CELL) - 2);
   const last = Math.min(rows, Math.ceil((seen + VIEW) / CELL) + 2);
-  const drawn = Array.from({ length: Math.max(0, Math.min(icons.length, last * COLUMNS) - first * COLUMNS) }, (_, k) => first * COLUMNS + k);
+  const drawn = Array.from(
+    { length: Math.max(0, Math.min(icons.length, last * COLUMNS) - first * COLUMNS) },
+    (_, k) => first * COLUMNS + k,
+  );
   if (icons.length > 0 && !drawn.includes(at)) drawn.push(at);
 
   useLayoutEffect(() => {
@@ -58,8 +81,17 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
   });
 
   const walk = (e: KeyboardEvent<HTMLElement>) => {
-    const by = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS } as Record<string, number>)[e.key];
-    const to = e.key === "Home" ? 0 : e.key === "End" ? icons.length - 1 : by === undefined ? null : Math.min(icons.length - 1, Math.max(0, at + by));
+    const by = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS } as Record<string, number>)[
+      e.key
+    ];
+    const to =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? icons.length - 1
+          : by === undefined
+            ? null
+            : Math.min(icons.length - 1, Math.max(0, at + by));
     if (to === null) return;
     e.preventDefault();
     setActive(to);
@@ -75,7 +107,15 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
 
   if (icons.length === 0) return <p className="py-6 text-center text-body text-faint">No icon matches.</p>;
   return (
-    <div ref={box} role="radiogroup" aria-label="Icon" onKeyDown={walk} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="relative overflow-y-auto" style={{ height: Math.min(VIEW, rows * CELL) }}>
+    <div
+      ref={box}
+      role="radiogroup"
+      aria-label="Icon"
+      onKeyDown={walk}
+      onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+      className="relative overflow-y-auto"
+      style={{ height: Math.min(VIEW, rows * CELL) }}
+    >
       <div style={{ height: rows * CELL, position: "relative" }}>
         {drawn.map((index) => {
           const i = icons[index]!;
@@ -93,8 +133,17 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
               tabIndex={index === at ? 0 : -1}
               onFocus={() => setActive(index)}
               onClick={() => onChoose(i.id)}
-              className={cx("absolute flex items-center justify-center rounded-control hover:bg-hover", on && "shadow-[inset_0_0_0_1px_var(--ink)]")}
-              style={{ left: (index % COLUMNS) * CELL, top: Math.floor(index / COLUMNS) * CELL, width: CELL, height: CELL, color: colour }}
+              className={cx(
+                "absolute flex items-center justify-center rounded-control hover:bg-hover",
+                on && "shadow-[inset_0_0_0_1px_var(--ink)]",
+              )}
+              style={{
+                left: (index % COLUMNS) * CELL,
+                top: Math.floor(index / COLUMNS) * CELL,
+                width: CELL,
+                height: CELL,
+                color: colour,
+              }}
             >
               <Lucide name={i.id} className="size-[18px]" />
             </button>
@@ -106,10 +155,22 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
 }
 
 /** `returnFocus` finds what takes the focus when the dialog closes: the menu that opened it is gone, so the tile or row of the Space does. */
-export function StyleDialog({ space, onClose, returnFocus }: { space: SpaceId | null; onClose(): void; returnFocus?(): HTMLElement | null }) {
+export function StyleDialog({
+  space,
+  onClose,
+  returnFocus,
+}: {
+  space: SpaceId | null;
+  onClose(): void;
+  returnFocus?(): HTMLElement | null;
+}) {
   const entry = useSnapshot().spaces.find((s) => s.id === space);
   return (
-    <Dialog open={space !== null} onOpenChange={(open) => !open && onClose()} title="Icon and colour" subtitle={entry?.title}
+    <Dialog
+      open={space !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title="Icon and colour"
+      subtitle={entry?.title}
       top={48}
       className="w-[460px] max-h-[calc(100vh-64px)] max-w-[calc(100vw-2rem)]"
       returnFocus={returnFocus}
@@ -165,7 +226,10 @@ function Chooser({ space }: { space: SpaceId }) {
                 data-hue-choice={h}
                 tabIndex={chosen || (h === 0 && !HUES.includes(style.hue)) ? 0 : -1}
                 onClick={() => choose(h)}
-                className={cx("absolute size-4 rounded-full", chosen && "shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--ink)]")}
+                className={cx(
+                  "absolute size-4 rounded-full",
+                  chosen && "shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--ink)]",
+                )}
                 style={{ left: 116 + 107 * Math.sin(at) - 8, top: 116 - 107 * Math.cos(at) - 8, background: hueCss(h) }}
               />
             );
@@ -176,12 +240,32 @@ function Chooser({ space }: { space: SpaceId }) {
       <section className="flex min-h-0 flex-col gap-2">
         <h3 className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Icon</h3>
         <div className="flex items-center gap-2">
-          <TextInput data-autofocus="" aria-label="Search icons" placeholder="Search icons" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <Button variant="quiet" disabled={style.icon === null} onClick={() => void ws.spaces.setStyle(space, { icon: NO_ICON })}>
+          <TextInput
+            data-autofocus=""
+            aria-label="Search icons"
+            placeholder="Search icons"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Button
+            variant="quiet"
+            disabled={style.icon === null}
+            onClick={() => void ws.spaces.setStyle(space, { icon: NO_ICON })}
+          >
             Remove icon
           </Button>
         </div>
-        {ready ? <IconGrid key={query} icons={icons} chosen={style.icon} colour={colour} onChoose={(id) => void ws.spaces.setStyle(space, { icon: id })} /> : <p className="py-6 text-center text-body text-faint">Loading icons…</p>}
+        {ready ? (
+          <IconGrid
+            key={query}
+            icons={icons}
+            chosen={style.icon}
+            colour={colour}
+            onChoose={(id) => void ws.spaces.setStyle(space, { icon: id })}
+          />
+        ) : (
+          <p className="py-6 text-center text-body text-faint">Loading icons…</p>
+        )}
       </section>
     </div>
   );

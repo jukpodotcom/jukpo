@@ -23,7 +23,14 @@ async function two(reply: string) {
   a.models.script = () => [reply];
   const ra = await openRecord(a);
   const rb = await openRecord(b);
-  const splits = createSplits({ drafting: createDrafting(createModels(a.models, TASKS).asking), record: () => ra, device: a.device, now: () => a.time.now, utcOffset: () => 0, changed: async () => undefined });
+  const splits = createSplits({
+    drafting: createDrafting(createModels(a.models, TASKS).asking),
+    record: () => ra,
+    device: a.device,
+    now: () => a.time.now,
+    utcOffset: () => 0,
+    changed: async () => undefined,
+  });
   const sid = await ra.createSpace({ title: "S" });
   const sa = ra.space(sid);
   const [area] = (await sa.addAreas([{ title: "A" }]))!;
@@ -40,11 +47,19 @@ async function two(reply: string) {
     await act();
     a.time.now += 1000;
   };
-  const shape = async () => JSON.stringify((await sa.state()).areas.map((x) => [x.title, x.ideas.map((i) => [i.title, i.keyPoints.map((k) => k.text)])]));
+  const shape = async () =>
+    JSON.stringify(
+      (await sa.state()).areas.map((x) => [x.title, x.ideas.map((i) => [i.title, i.keyPoints.map((k) => k.text)])]),
+    );
   return { splits, sid, sa, sb, idea, kps, other, area: area!, later, shape, ra };
 }
 
-const plan = JSON.stringify({ ideas: [{ title: "L", points: ["P1", "P2"] }, { title: "R", points: ["P3", "P4", "P5"] }] });
+const plan = JSON.stringify({
+  ideas: [
+    { title: "L", points: ["P1", "P2"] },
+    { title: "R", points: ["P3", "P4", "P5"] },
+  ],
+});
 const refused = async (x: Awaited<ReturnType<typeof two>>, before: string) => {
   await x.splits.accept();
   const p = x.splits.state().proposal;
@@ -100,7 +115,14 @@ describe("a proposal that went stale is refused, not applied", () => {
     await refused(x, await x.shape());
   });
   it("an area split whose idea was moved to another area", async () => {
-    const x = await two(JSON.stringify({ areas: [{ title: "X", ideas: ["I1", "I2", "I3"] }, { title: "Y", ideas: ["I4", "I5", "I6"] }] }));
+    const x = await two(
+      JSON.stringify({
+        areas: [
+          { title: "X", ideas: ["I1", "I2", "I3"] },
+          { title: "Y", ideas: ["I4", "I5", "I6"] },
+        ],
+      }),
+    );
     for (let i = 0; i < 4; i++) await x.sa.addIdea(x.area, { title: `M${i}`, kind: "fact" });
     const [z] = (await x.sa.addAreas([{ title: "Z" }]))!;
     await x.splits.propose(x.sid, { kind: "splitArea", area: x.area });
@@ -109,7 +131,14 @@ describe("a proposal that went stale is refused, not applied", () => {
     await refused(x, await x.shape());
   });
   it("a Space split whose area was deleted", async () => {
-    const x = await two(JSON.stringify({ spaces: [{ title: "One", areas: ["A1", "A2"] }, { title: "Two", areas: ["A3", "A4"] }] }));
+    const x = await two(
+      JSON.stringify({
+        spaces: [
+          { title: "One", areas: ["A1", "A2"] },
+          { title: "Two", areas: ["A3", "A4"] },
+        ],
+      }),
+    );
     const more = (await x.sa.addAreas([{ title: "B" }, { title: "C" }, { title: "D" }]))!;
     await x.splits.propose(x.sid, { kind: "splitSpace", space: x.sid });
     expect(x.splits.state().proposal?.phase).toBe("ready");
@@ -127,7 +156,14 @@ describe("a proposal that went stale is refused, not applied", () => {
     }
   });
   it("an area split whose learner-named area was renamed, its ideas untouched", async () => {
-    const x = await two(JSON.stringify({ areas: [{ title: "X", ideas: ["I1", "I2", "I3"] }, { title: "Y", ideas: ["I4", "I5", "I6"] }] }));
+    const x = await two(
+      JSON.stringify({
+        areas: [
+          { title: "X", ideas: ["I1", "I2", "I3"] },
+          { title: "Y", ideas: ["I4", "I5", "I6"] },
+        ],
+      }),
+    );
     for (let i = 0; i < 4; i++) await x.sa.addIdea(x.area, { title: `M${i}`, kind: "fact" });
     await x.splits.propose(x.sid, { kind: "splitArea", area: x.area });
     expect(x.splits.state().proposal?.phase).toBe("ready");

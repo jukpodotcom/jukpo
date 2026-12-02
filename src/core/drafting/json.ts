@@ -93,13 +93,20 @@ function repair(text: string): string {
     const top = stack[stack.length - 1];
     if (trimmed.endsWith(",")) body = trimmed.slice(0, -1);
     else if (trimmed.endsWith(":") && top) body = trimmed.slice(0, top.keyStart);
-    else if (top?.kind === "{" && top.expectKey === false && endsWithKey(trimmed, top.keyStart)) body = trimmed.slice(0, top.keyStart);
+    else if (top?.kind === "{" && top.expectKey === false && endsWithKey(trimmed, top.keyStart))
+      body = trimmed.slice(0, top.keyStart);
     else {
       body = trimmed;
       break;
     }
   }
-  return body + [...stack].reverse().map((o) => (o.kind === "{" ? "}" : "]")).join("");
+  return (
+    body +
+    [...stack]
+      .reverse()
+      .map((o) => (o.kind === "{" ? "}" : "]"))
+      .join("")
+  );
 }
 
 /** The text ends with the object's current key and nothing after it (no colon yet). */

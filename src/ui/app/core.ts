@@ -29,7 +29,10 @@ export const menuPort = window.jukpo.menu;
  * operations, read and changed as they are. A reply is the core's (`core.models`), never asked here, and the core's own reads
  * of the tiers go through it too.
  */
-export const modelSettings: Pick<Port["models"], "providers" | "setProvider" | "signIn" | "setTier" | "showThinking" | "setShowThinking"> = window.jukpo.models;
+export const modelSettings: Pick<
+  Port["models"],
+  "providers" | "setProvider" | "signIn" | "setTier" | "showThinking" | "setShowThinking"
+> = window.jukpo.models;
 
 /** Whose buttons the window has, once it is known: the system's until then, so a window with a frame never shows a second set. */
 export function useWindowFrame(): "system" | "own" {

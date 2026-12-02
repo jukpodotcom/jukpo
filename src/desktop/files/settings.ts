@@ -57,7 +57,8 @@ export function changeSettings(device: string, change: (settings: Settings) => S
     const settings = await readSettings(device);
     if (settings === "damaged") return false;
     const next = change(settings);
-    if (next !== settings) await createDeviceFiles(device).writeText(SETTINGS, `${JSON.stringify({ format: 1, ...next }, null, 2)}\n`);
+    if (next !== settings)
+      await createDeviceFiles(device).writeText(SETTINGS, `${JSON.stringify({ format: 1, ...next }, null, 2)}\n`);
     return true;
   };
   const done = (queues.get(file) ?? Promise.resolve()).then(run, run);

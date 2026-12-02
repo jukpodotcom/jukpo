@@ -36,11 +36,17 @@ export const noFolders = (): Folders => ({ folders: [], of: {} });
 
 /** What a sidebar row is: a folder, or a Space and the folder it is drawn in (null: at the top level). */
 /** A folder row says how many Spaces are in it, whether or not they are drawn. */
-export type Entry<S> = { readonly kind: "folder"; readonly folder: Folder; readonly count: number } | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
-
+export type Entry<S> =
+  | { readonly kind: "folder"; readonly folder: Folder; readonly count: number }
+  | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
 
 /** The state as stored, two fields of the sidebar's file (store.ts): what `parseFolders` reads back. */
-export const serializeFolders = (state: Folders): { readonly folders: readonly Folder[]; readonly of: Readonly<Record<string, FolderId>> } => ({ folders: state.folders, of: state.of });
+export const serializeFolders = (
+  state: Folders,
+): { readonly folders: readonly Folder[]; readonly of: Readonly<Record<string, FolderId>> } => ({
+  folders: state.folders,
+  of: state.of,
+});
 
 /** The state as stored: anything unreadable is no folders; a malformed entry is dropped. */
 export function parseFolders(raw: unknown): Folders {
@@ -48,7 +54,14 @@ export function parseFolders(raw: unknown): Folders {
   const seen = new Set<string>();
   const folders: Folder[] = [];
   for (const f of Array.isArray(raw["folders"]) ? (raw["folders"] as unknown[]) : []) {
-    if (!isObject(f) || typeof f["id"] !== "string" || f["id"] === "" || seen.has(f["id"]) || typeof f["title"] !== "string") continue;
+    if (
+      !isObject(f) ||
+      typeof f["id"] !== "string" ||
+      f["id"] === "" ||
+      seen.has(f["id"]) ||
+      typeof f["title"] !== "string"
+    )
+      continue;
     seen.add(f["id"]);
     folders.push({ id: f["id"] as FolderId, title: f["title"], open: f["open"] !== false });
   }
@@ -59,7 +72,8 @@ export function parseFolders(raw: unknown): Folders {
   return { folders, of };
 }
 
-const folderOf = (state: Folders, space: string): Folder | undefined => state.folders.find((f) => f.id === state.of[space]);
+const folderOf = (state: Folders, space: string): Folder | undefined =>
+  state.folders.find((f) => f.id === state.of[space]);
 
 /** Whether `space` is in a folder that exists: what makes the "Move out of folder" row show while it is dragged. */
 export const isInFolder = (state: Folders, space: string): boolean => folderOf(state, space) !== undefined;
@@ -74,7 +88,11 @@ export const folderTitleOf = (state: Folders, space: string): string | null => f
  * folder, in the sort. A closed folder's Spaces are here too: what the
  * sidebar draws leaves them out (`rows`, store.ts), search keeps them.
  */
-export function arrange<S extends { readonly id: string }>(ordered: readonly S[], state: Folders, sort: SortId): Entry<S>[] {
+export function arrange<S extends { readonly id: string }>(
+  ordered: readonly S[],
+  state: Folders,
+  sort: SortId,
+): Entry<S>[] {
   const entries: Entry<S>[] = [];
   for (const folder of orderFolders(state.folders, sort)) {
     const inside = ordered.filter((space) => state.of[space.id] === folder.id);
@@ -132,11 +150,15 @@ export function forgetSpaces(state: Folders, gone: ReadonlySet<string>): Folders
 /** Folder `id` deleted; its Spaces are in no folder. */
 export function deleteFolder(state: Folders, id: FolderId): Folders {
   if (state.folders.every((f) => f.id !== id)) return state;
-  return { folders: state.folders.filter((f) => f.id !== id), of: Object.fromEntries(Object.entries(state.of).filter(([, folder]) => folder !== id)) };
+  return {
+    folders: state.folders.filter((f) => f.id !== id),
+    of: Object.fromEntries(Object.entries(state.of).filter(([, folder]) => folder !== id)),
+  };
 }
 
 /** What a Space was dropped on: a folder row, a Space row, or anything else (the heading, Home, "Move out of folder", empty room). */
-export type DropTarget = { readonly kind: "folder"; readonly id: FolderId } | { readonly kind: "space"; readonly id: string } | null;
+export type DropTarget =
+  { readonly kind: "folder"; readonly id: FolderId } | { readonly kind: "space"; readonly id: string } | null;
 
 /**
  * What dropping `space` onto `onto` means, by what the sidebar drew: onto a
@@ -159,7 +181,10 @@ export type PickerRow =
 /** Whether every word of `query` is somewhere in `title`, in any order. */
 function matches(title: string, query: string): boolean {
   const name = plain(title);
-  return plain(query).split(/\s+/).filter(Boolean).every((word) => name.includes(word));
+  return plain(query)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => name.includes(word));
 }
 
 /**
@@ -174,8 +199,10 @@ export function pickerRows(state: Folders, space: string, query: string): Picker
   const current = folderOf(state, space);
   const rows: PickerRow[] = [];
   if (current && matches("No folder", typed)) rows.push({ kind: "none" });
-  for (const f of orderFolders(state.folders)) if (matches(f.title, typed)) rows.push({ kind: "folder", id: f.id, title: f.title, current: f === current });
-  if (!typed || !state.folders.some((f) => plain(f.title) === plain(typed))) rows.push({ kind: "new", title: typed || null });
+  for (const f of orderFolders(state.folders))
+    if (matches(f.title, typed)) rows.push({ kind: "folder", id: f.id, title: f.title, current: f === current });
+  if (!typed || !state.folders.some((f) => plain(f.title) === plain(typed)))
+    rows.push({ kind: "new", title: typed || null });
   return rows;
 }
 
@@ -194,11 +221,15 @@ export function stepRow(rows: readonly PickerRow[], at: number, delta: 1 | -1): 
  * folder just made without a name, which the caller then starts renaming
  * (else null). `makeId` is called only when a folder is made.
  */
-export function pick(state: Folders, space: string, row: PickerRow, makeId: () => FolderId): { state: Folders; rename: FolderId | null } {
+export function pick(
+  state: Folders,
+  space: string,
+  row: PickerRow,
+  makeId: () => FolderId,
+): { state: Folders; rename: FolderId | null } {
   if (!choosable(row)) return { state, rename: null };
   if (row.kind === "none") return { state: moveTo(state, space, null), rename: null };
   if (row.kind === "folder") return { state: moveTo(state, space, row.id), rename: null };
   const id = makeId();
   return { state: moveTo(addFolder(state, id, row.title ?? undefined), space, id), rename: row.title ? null : id };
 }
-

@@ -24,11 +24,28 @@ export type Cli = "claude" | "codex" | "agy";
 
 /** Folders under the home folder that are this CLI's own, then every CLI's shared ones. */
 const OWN: Record<Cli, readonly (readonly string[])[]> = {
-  claude: [[".local", "bin"], [".claude", "local"], [".npm-global", "bin"]],
-  codex: [[".local", "bin"], [".npm-global", "bin"], ["AppData", "Roaming", "npm"]],
-  agy: [[".local", "bin"], ["AppData", "Local", "agy", "bin"]],
+  claude: [
+    [".local", "bin"],
+    [".claude", "local"],
+    [".npm-global", "bin"],
+  ],
+  codex: [
+    [".local", "bin"],
+    [".npm-global", "bin"],
+    ["AppData", "Roaming", "npm"],
+  ],
+  agy: [
+    [".local", "bin"],
+    ["AppData", "Local", "agy", "bin"],
+  ],
 };
-const SHARED: readonly (readonly string[])[] = [[".npm-global", "bin"], ["AppData", "Roaming", "npm"], [".volta", "bin"], [".bun", "bin"], [".local", "share", "pnpm"]];
+const SHARED: readonly (readonly string[])[] = [
+  [".npm-global", "bin"],
+  ["AppData", "Roaming", "npm"],
+  [".volta", "bin"],
+  [".bun", "bin"],
+  [".local", "share", "pnpm"],
+];
 const ABSOLUTE = ["/opt/homebrew/bin", "/usr/local/bin"];
 
 export interface Where {
@@ -53,7 +70,9 @@ export function newestFirst(a: string, b: string): number {
 function managedNodeBins(home: string, p: typeof posix): string[] {
   const versions = (root: string, below: string[]) => {
     try {
-      return readdirSync(root).sort(newestFirst).map((v) => p.join(root, v, ...below));
+      return readdirSync(root)
+        .sort(newestFirst)
+        .map((v) => p.join(root, v, ...below));
     } catch {
       return [];
     }
@@ -71,7 +90,9 @@ function usualFolders(cli: Cli, where: Where): string[] {
   const p = windows ? win32 : posix;
   const own = OWN[cli].map((parts) => p.join(where.home, ...parts));
   const shared = SHARED.map((parts) => p.join(where.home, ...parts));
-  return [...own, ...shared, ...(windows ? [] : [...ABSOLUTE, ...managedNodeBins(where.home, posix)])].filter((folder, i, all) => all.indexOf(folder) === i);
+  return [...own, ...shared, ...(windows ? [] : [...ABSOLUTE, ...managedNodeBins(where.home, posix)])].filter(
+    (folder, i, all) => all.indexOf(folder) === i,
+  );
 }
 
 /** Every place `cli` would be, in the order they are tried. */
@@ -87,8 +108,17 @@ export function candidates(cli: Cli, where: Where): string[] {
 export function childPath(program: string, where: Where): string {
   const windows = where.platform === "win32";
   const p = windows ? win32 : posix;
-  const node = windows ? [] : [...ABSOLUTE, p.join(where.home, ".volta", "bin"), p.join(where.home, ".bun", "bin"), ...managedNodeBins(where.home, posix)];
-  const all = [p.dirname(program), ...where.path.split(p.delimiter), ...node].filter((folder) => folder !== "" && folder !== ".");
+  const node = windows
+    ? []
+    : [
+        ...ABSOLUTE,
+        p.join(where.home, ".volta", "bin"),
+        p.join(where.home, ".bun", "bin"),
+        ...managedNodeBins(where.home, posix),
+      ];
+  const all = [p.dirname(program), ...where.path.split(p.delimiter), ...node].filter(
+    (folder) => folder !== "" && folder !== ".",
+  );
   return all.filter((folder, i) => all.indexOf(folder) === i).join(p.delimiter);
 }
 

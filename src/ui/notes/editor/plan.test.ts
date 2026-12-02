@@ -19,9 +19,14 @@ const hidden = (source: string) => {
 };
 const marks = (source: string, cls: string) => {
   const { doc, out } = pieces(source);
-  return out.filter((p): p is Extract<Piece, { kind: "mark" }> => p.kind === "mark" && p.cls === cls).map((p) => text(doc, p));
+  return out
+    .filter((p): p is Extract<Piece, { kind: "mark" }> => p.kind === "mark" && p.cls === cls)
+    .map((p) => text(doc, p));
 };
-const lines = (source: string) => pieces(source).out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls);
+const lines = (source: string) =>
+  pieces(source)
+    .out.filter((p) => p.kind === "line")
+    .map((p) => (p as { cls: string }).cls);
 
 describe("headings", () => {
   it("get a class by level, and lose their hashes except on the active line", () => {
@@ -41,7 +46,16 @@ describe("emphasis, strikethrough and code", () => {
     expect(marks("**bold** and *it* and ~~gone~~ and `code`\n|x", "cm-lp-em")).toEqual(["*it*"]);
     expect(marks("**bold** and *it* and ~~gone~~ and `code`\n|x", "cm-lp-strike")).toEqual(["~~gone~~"]);
     expect(marks("**bold** and *it* and ~~gone~~ and `code`\n|x", "cm-lp-code")).toEqual(["`code`"]);
-    expect(hidden("**bold** and *it* and ~~gone~~ and `code`\n|x")).toEqual(["**", "**", "*", "*", "~~", "~~", "`", "`"]);
+    expect(hidden("**bold** and *it* and ~~gone~~ and `code`\n|x")).toEqual([
+      "**",
+      "**",
+      "*",
+      "*",
+      "~~",
+      "~~",
+      "`",
+      "`",
+    ]);
     expect(hidden("**bold** and *it*|\nx")).toEqual([]);
   });
   it("nest: bold inside italic is both", () => {
@@ -53,7 +67,11 @@ describe("emphasis, strikethrough and code", () => {
     const state = EditorState.create({ doc, extensions: [markdownSupport()], selection: { anchor: 0, head: 8 } });
     ensureSyntaxTree(state, doc.length, 5000);
     const out = plan(state, { ranges: state.selection.ranges, focused: true });
-    expect(out.filter((p) => p.kind === "hide").map((p) => doc.slice((p as { from: number }).from, (p as { to: number }).to))).toEqual(["**", "**"]);
+    expect(
+      out
+        .filter((p) => p.kind === "hide")
+        .map((p) => doc.slice((p as { from: number }).from, (p as { to: number }).to)),
+    ).toEqual(["**", "**"]);
   });
   it("an editor without the focus shows no source at all", () => {
     expect(pieces("**a**\n|x", false).out.filter((p) => p.kind === "hide")).toHaveLength(2);
@@ -82,13 +100,23 @@ describe("lists and tasks", () => {
   it("a bullet is drawn as a dot, a number kept, except on the active line", () => {
     const b = pieces("- one\n- two\n|x");
     expect(b.out.filter((p) => p.kind === "bullet").map((p) => text(b.doc, p as never))).toEqual(["-", "-"]);
-    expect(b.out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls)).toEqual(["cm-lp-li", "cm-lp-li"]);
+    expect(b.out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls)).toEqual([
+      "cm-lp-li",
+      "cm-lp-li",
+    ]);
     expect(pieces("- one\n- tw|o").out.filter((p) => p.kind === "bullet")).toHaveLength(1);
     expect(marks("1. a\n2. b\n|x", "cm-lp-number")).toEqual(["1.", "2."]);
   });
   it("a task is a checkbox that says whether it is done, with its list mark hidden; its source shows on the active line", () => {
     const t = pieces("- [ ] buy milk\n- [x] call\n|x");
-    expect(t.out.filter((p) => p.kind === "checkbox").map((p) => [text(t.doc, p as never), (p as { checked: boolean }).checked])).toEqual([["[ ]", false], ["[x]", true]]);
+    expect(
+      t.out
+        .filter((p) => p.kind === "checkbox")
+        .map((p) => [text(t.doc, p as never), (p as { checked: boolean }).checked]),
+    ).toEqual([
+      ["[ ]", false],
+      ["[x]", true],
+    ]);
     expect(t.out.filter((p) => p.kind === "hide").map((p) => text(t.doc, p as never))).toEqual(["- ", "- "]);
     expect(t.out.filter((p) => p.kind === "line" && (p as { cls: string }).cls === "cm-lp-done")).toHaveLength(1);
     expect(pieces("- [ ] buy| milk").out.filter((p) => p.kind === "checkbox")).toEqual([]);
@@ -111,7 +139,11 @@ describe("blockquotes and rules", () => {
 describe("fenced code", () => {
   const code = "```ts\nconst a = 1;\n```\n";
   it("every line is a fence line, the first and last marked; the fences and info go unless the cursor is inside", () => {
-    expect(lines(`${code}|x`)).toEqual(["cm-lp-fence cm-lp-fence-first", "cm-lp-fence", "cm-lp-fence cm-lp-fence-last"]);
+    expect(lines(`${code}|x`)).toEqual([
+      "cm-lp-fence cm-lp-fence-first",
+      "cm-lp-fence",
+      "cm-lp-fence cm-lp-fence-last",
+    ]);
     expect(hidden(`${code}|x`)).toEqual(["```", "```"]);
     expect(marks(`${code}|x`, "cm-lp-lang")).toEqual(["ts"]);
     expect(hidden("```ts\nconst| a = 1;\n```\n")).toEqual([]);
@@ -127,21 +159,33 @@ describe("fenced code", () => {
 describe("maths", () => {
   it("inline `$…$` is drawn as maths except on the active line, where its source is shown", () => {
     const m = pieces("the area is $\\pi r^2$ here\n|x");
-    expect(m.out.filter((p) => p.kind === "math")).toEqual([expect.objectContaining({ tex: "\\pi r^2", display: false, block: false })]);
+    expect(m.out.filter((p) => p.kind === "math")).toEqual([
+      expect.objectContaining({ tex: "\\pi r^2", display: false, block: false }),
+    ]);
     const on = pieces("the area is $\\pi r^2$| here");
     expect(on.out.filter((p) => p.kind === "math")).toEqual([]);
     expect(on.out.filter((p) => p.kind === "mark").map((p) => (p as { cls: string }).cls)).toContain("cm-lp-math-src");
   });
   it("`$$…$$` is display maths, inline or as a block of lines; the block shows its source while the cursor is in it", () => {
-    expect(pieces("so $$a+b$$ ok\n|x").out.filter((p) => p.kind === "math")).toEqual([expect.objectContaining({ tex: "a+b", display: true, block: false })]);
+    expect(pieces("so $$a+b$$ ok\n|x").out.filter((p) => p.kind === "math")).toEqual([
+      expect.objectContaining({ tex: "a+b", display: true, block: false }),
+    ]);
     const b = pieces("$$\n\\int_0^1 x\\,dx\n$$\n\n|x");
-    expect(b.out.filter((p) => p.kind === "math")).toEqual([expect.objectContaining({ tex: "\\int_0^1 x\\,dx", display: true, block: true, from: 0, to: 20 })]);
+    expect(b.out.filter((p) => p.kind === "math")).toEqual([
+      expect.objectContaining({ tex: "\\int_0^1 x\\,dx", display: true, block: true, from: 0, to: 20 }),
+    ]);
     const inside = pieces("$$\n\\int_0^1| x\\,dx\n$$\n\nx");
     expect(inside.out.filter((p) => p.kind === "math")).toEqual([]);
-    expect(inside.out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls)).toEqual(["cm-lp-math-src", "cm-lp-math-src", "cm-lp-math-src"]);
+    expect(inside.out.filter((p) => p.kind === "line").map((p) => (p as { cls: string }).cls)).toEqual([
+      "cm-lp-math-src",
+      "cm-lp-math-src",
+      "cm-lp-math-src",
+    ]);
   });
   it("one-line `$$ x $$` is a block", () => {
-    expect(pieces("$$ x^2 $$\n\n|y").out.filter((p) => p.kind === "math")).toEqual([expect.objectContaining({ tex: "x^2", block: true })]);
+    expect(pieces("$$ x^2 $$\n\n|y").out.filter((p) => p.kind === "math")).toEqual([
+      expect.objectContaining({ tex: "x^2", block: true }),
+    ]);
   });
   it("prices, escapes and an unclosed block are not maths", () => {
     expect(pieces("it costs $5 and $6 today\n|x").out.filter((p) => p.kind === "math")).toEqual([]);
@@ -189,9 +233,15 @@ describe("scope: a long note costs what is on screen", () => {
     expect(plan(s, where, { blocks: "skip" }).map((p) => p.kind)).toEqual(["line", "line", "line"]);
   });
   it("a formula that runs over lines is not drawn in place from the plugin", () => {
-    const s = EditorState.create({ doc: "a $x\ny$ b\n\nlast", extensions: [markdownSupport()], selection: { anchor: 15 } });
+    const s = EditorState.create({
+      doc: "a $x\ny$ b\n\nlast",
+      extensions: [markdownSupport()],
+      selection: { anchor: 15 },
+    });
     ensureSyntaxTree(s, s.doc.length, 5000);
-    expect(plan(s, { ranges: s.selection.ranges, focused: true }, { blocks: "skip" }).some((p) => p.kind === "math")).toBe(false);
+    expect(
+      plan(s, { ranges: s.selection.ranges, focused: true }, { blocks: "skip" }).some((p) => p.kind === "math"),
+    ).toBe(false);
   });
 });
 
@@ -199,7 +249,11 @@ describe("mermaid diagrams", () => {
   const diagrams = (source: string, scope?: Parameters<typeof plan>[2]) => {
     const at = source.indexOf("|");
     const doc = source.replace("|", "");
-    const state = EditorState.create({ doc, extensions: [markdownSupport()], selection: { anchor: at === -1 ? 0 : at } });
+    const state = EditorState.create({
+      doc,
+      extensions: [markdownSupport()],
+      selection: { anchor: at === -1 ? 0 : at },
+    });
     ensureSyntaxTree(state, doc.length, 5000);
     return plan(state, { ranges: state.selection.ranges, focused: at !== -1 }, scope);
   };
@@ -207,12 +261,18 @@ describe("mermaid diagrams", () => {
 
   it("a closed fence away from the cursor is one diagram piece over the whole fence", () => {
     const out = diagrams(`${fence}\n\n|after`);
-    expect(out.filter((p) => p.kind === "diagram")).toEqual([{ kind: "diagram", from: 0, to: fence.length, source: "flowchart LR\n  A --> B" }]);
+    expect(out.filter((p) => p.kind === "diagram")).toEqual([
+      { kind: "diagram", from: 0, to: fence.length, source: "flowchart LR\n  A --> B" },
+    ]);
     // Drawn in place of the box: nothing else is said about its lines.
     expect(out.some((p) => p.kind === "line" || p.kind === "hide")).toBe(false);
   });
   it("shows its source, as a fenced box, while the cursor is anywhere in it", () => {
-    for (const inside of ["```mermaid\nflow|chart LR\n  A --> B\n```", "|```mermaid\nflowchart LR\n  A --> B\n```", "```mermaid\nflowchart LR\n  A --> B\n```|"]) {
+    for (const inside of [
+      "```mermaid\nflow|chart LR\n  A --> B\n```",
+      "|```mermaid\nflowchart LR\n  A --> B\n```",
+      "```mermaid\nflowchart LR\n  A --> B\n```|",
+    ]) {
       const out = diagrams(inside);
       expect(out.some((p) => p.kind === "diagram")).toBe(false);
       expect(out.filter((p) => p.kind === "line")).toHaveLength(4);

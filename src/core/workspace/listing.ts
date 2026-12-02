@@ -68,7 +68,8 @@ export interface ListingDeps {
   readonly shown: (shown: Shown) => void;
 }
 
-const STRANDED = "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown.";
+const STRANDED =
+  "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown.";
 
 export function createListing({ port, state, hidden, publish, swept, shown }: ListingDeps): Listing {
   let record: LearningRecord | null = null;
@@ -125,7 +126,9 @@ export function createListing({ port, state, hidden, publish, swept, shown }: Li
   function reconcile(pass: Reading, erased: boolean, force: boolean): { change: Partial<Parts>; after: () => void } {
     const now = state.snapshot();
     const { token, spaces: all } = pass;
-    const before = listed().filter((s) => s.status === "live").map((s) => s.id);
+    const before = listed()
+      .filter((s) => s.status === "live")
+      .map((s) => s.id);
     for (const s of listed()) titles.set(s.id, s.title);
     const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const strandedNow = stranded.check(all, erased, port.clock.now());
@@ -145,7 +148,10 @@ export function createListing({ port, state, hidden, publish, swept, shown }: Li
       ...(force || !same ? { revision: now.revision + 1 } : {}),
       ...(strandedNow ? { notice: STRANDED } : {}),
     };
-    const gone = [...all.filter((s) => s.status !== "live").map((s) => s.id), ...before.filter((id) => !all.some((s) => s.id === id))];
+    const gone = [
+      ...all.filter((s) => s.status !== "live").map((s) => s.id),
+      ...before.filter((id) => !all.some((s) => s.id === id)),
+    ];
     return { change, after: () => shown({ gone, live, changed, from, recovered: to !== null }) };
   }
 

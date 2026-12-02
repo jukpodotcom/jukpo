@@ -56,7 +56,25 @@
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, isModelId, isPlan, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type PlanId, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
+import {
+  PROVIDER_IDS,
+  TIERS,
+  isModelId,
+  isPlan,
+  type CompleteRequest,
+  type Completion,
+  type ModelChoice,
+  type ModelsPort,
+  type ModelStatus,
+  type PlanId,
+  type ProviderId,
+  type ProviderPatch,
+  type ProviderStatus,
+  type ProviderUsage,
+  type Tier,
+  type Tiers,
+  type UsageWindow,
+} from "../../core/port";
 import type { CallLine } from "../../core/models/call-log";
 import { providerName } from "../../core/models/providers";
 import { createAntigravity } from "./antigravity";
@@ -123,7 +141,13 @@ export const USAGE_AFTER_REPLY = 5 * MINUTE;
 export const USAGE_FLOOR = 30_000;
 /** After a read that failed, the time before that provider is read again. */
 export const USAGE_BACKOFF = MINUTE;
-const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000, idle: 90_000 };
+const DEFAULT_LIMITS: Limits = {
+  reply: 6 * MINUTE,
+  check: 30_000,
+  signIn: 5 * MINUTE,
+  maxReply: 2_000_000,
+  idle: 90_000,
+};
 
 /** A reading's windows with those a reply reported put in place of the same window (length and scope), the rest kept. */
 export function mergeWindows(kept: readonly UsageWindow[] | null, said: readonly UsageWindow[]): UsageWindow[] {
@@ -151,7 +175,13 @@ const seconds = (ms: number) => (ms >= 1000 ? `${Math.round(ms / 1000)} seconds`
 
 export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
-  const launcher = options.launcher ?? createLauncher(undefined, { platform: options.platform, env: options.env as NodeJS.ProcessEnv, home: options.home });
+  const launcher =
+    options.launcher ??
+    createLauncher(undefined, {
+      platform: options.platform,
+      env: options.env as NodeJS.ProcessEnv,
+      home: options.home,
+    });
   const store = createStore(options.device, options.env);
   const folder = (name: string) => async () => {
     const path = join(options.device, name);
@@ -160,7 +190,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   };
   const env: Environment = {
     launcher,
-    find: (cli) => findExecutable(cli, { path: options.env["PATH"] ?? "", home: options.home, platform: options.platform }),
+    find: (cli) =>
+      findExecutable(cli, { path: options.env["PATH"] ?? "", home: options.home, platform: options.platform }),
     workFolder: folder("models-work"),
     scratchFolder: folder("models-scratch"),
     openUrl: options.openUrl ?? createOpener(options.platform),
@@ -222,7 +253,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   function readUsage(id: ProviderId, read: (signal: AbortSignal) => Promise<PlanReading | null>): Promise<void> {
     const running = readingUsage.get(id);
     if (running) return running;
-    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${providerName(id)} did not say its usage in time.`));
+    const { controller, done } = admit(
+      limits.check,
+      new Fault("TIMEOUT", `${providerName(id)} did not say its usage in time.`),
+    );
     lastTried.set(id, epoch());
     const run = (async () => {
       controller.signal.throwIfAborted();
@@ -245,7 +279,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   }
 
   async function askOne(id: ProviderId): Promise<void> {
-    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${providerName(id)} did not answer within ${seconds(limits.check)}.`));
+    const { controller, done } = admit(
+      limits.check,
+      new Fault("TIMEOUT", `${providerName(id)} did not answer within ${seconds(limits.check)}.`),
+    );
     if (controller.signal.aborted) {
       done();
       throw controller.signal.reason;
@@ -258,7 +295,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     try {
       keep(await providers[id].status(controller.signal));
     } catch (e) {
-      keep({ state: "error", models: [], account: null, detail: e instanceof Fault ? e.detail : `${providerName(id)} did not answer.` });
+      keep({
+        state: "error",
+        models: [],
+        account: null,
+        detail: e instanceof Fault ? e.detail : `${providerName(id)} did not answer.`,
+      });
     } finally {
       done();
     }
@@ -309,15 +351,21 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
     async setProvider(id: ProviderId, patch: ProviderPatch) {
       if (!PROVIDER_IDS.includes(id)) throw invalid("There is no such provider.");
-      if (id !== "openai" && (patch.baseUrl !== undefined || patch.apiKey !== undefined)) throw invalid(`${providerName(id)} has no address or key.`);
+      if (id !== "openai" && (patch.baseUrl !== undefined || patch.apiKey !== undefined))
+        throw invalid(`${providerName(id)} has no address or key.`);
       const baseUrl = patch.baseUrl === undefined ? undefined : checkedBaseUrl(patch.baseUrl);
-      if (baseUrl === null) throw invalid("The address must be an http or https address, such as https://api.openai.com/v1.");
+      if (baseUrl === null)
+        throw invalid("The address must be an http or https address, such as https://api.openai.com/v1.");
       // A key is for one origin: a new address elsewhere forgets it unless a new key comes with it.
       const before = (await store.settings()).baseUrl;
       const moved = baseUrl !== undefined && originOf(baseUrl) !== originOf(before);
       if (patch.apiKey !== undefined) await store.setKey(patch.apiKey, originOf(baseUrl ?? before));
       else if (moved) await store.setKey("", originOf(before));
-      await store.change((s) => ({ ...s, enabled: { ...s.enabled, [id]: patch.enabled ?? s.enabled[id] }, baseUrl: baseUrl ?? s.baseUrl }));
+      await store.change((s) => ({
+        ...s,
+        enabled: { ...s.enabled, [id]: patch.enabled ?? s.enabled[id] },
+        baseUrl: baseUrl ?? s.baseUrl,
+      }));
       forget(id); // what was found no longer holds
     },
 
@@ -325,7 +373,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       if (!isPlan(id)) return Promise.reject(invalid("Only a plan signs in; give an API a key instead."));
       const running = signingIn.get(id);
       if (running) return running;
-      const { controller, done } = admit(limits.signIn, new Fault("TIMEOUT", `Signing in with ${providerName(id)} was not finished in time. Try again.`));
+      const { controller, done } = admit(
+        limits.signIn,
+        new Fault("TIMEOUT", `Signing in with ${providerName(id)} was not finished in time. Try again.`),
+      );
       const run = (async () => {
         try {
           controller.signal.throwIfAborted();
@@ -368,7 +419,13 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       await Promise.all(waits);
       return PROVIDER_IDS.map((id) => {
         const kept = readings.get(id);
-        return { id, plan: kept?.reading?.plan ?? null, windows: kept?.reading?.windows ?? null, facts: kept?.reading?.facts ?? [], at: kept?.at ?? null };
+        return {
+          id,
+          plan: kept?.reading?.plan ?? null,
+          windows: kept?.reading?.windows ?? null,
+          facts: kept?.reading?.facts ?? [],
+          at: kept?.at ?? null,
+        };
       });
     },
 
@@ -387,19 +444,26 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
     async setTier(tier: Tier, choice: ModelChoice | null) {
       if (!TIERS.includes(tier)) throw invalid("There is no such tier.");
-      if (choice !== null && (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model.trim()))) throw invalid("A tier's model needs a provider and a model's id.");
+      if (choice !== null && (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model.trim())))
+        throw invalid("A tier's model needs a provider and a model's id.");
       const kept = choice && { provider: choice.provider, model: choice.model.trim() };
       await store.change((s) => ({ ...s, tiers: { ...s.tiers, [tier]: kept } }));
     },
 
     complete(request: CompleteRequest, onText, onStatus): Completion {
       const stopped = new Fault("STOPPED", "Stopped.");
-      const { controller, done } = admit(limits.reply, new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`));
+      const { controller, done } = admit(
+        limits.reply,
+        new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`),
+      );
       // The total above is the most a reply may take; this is the most it may be silent.
       let silence: ReturnType<typeof setTimeout>;
       const wait = () => {
         clearTimeout(silence);
-        silence = setTimeout(() => controller.abort(new Fault("TIMEOUT", `The model said nothing for ${seconds(limits.idle)}.`)), limits.idle);
+        silence = setTimeout(
+          () => controller.abort(new Fault("TIMEOUT", `The model said nothing for ${seconds(limits.idle)}.`)),
+          limits.idle,
+        );
       };
       wait();
       const clock = options.now ?? (() => performance.now());
@@ -415,7 +479,11 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         soon = undefined;
         if (phase === null) return;
         const thought = thoughts.text();
-        onStatus?.({ phase, seconds: Math.floor((clock() - began) / 1000), ...(thought !== "" ? { thoughts: thought } : {}) });
+        onStatus?.({
+          phase,
+          seconds: Math.floor((clock() - began) / 1000),
+          ...(thought !== "" ? { thoughts: thought } : {}),
+        });
       };
       /** A thought is said soon, not at once: a model streams them in dozens a second and the window need not hear each. */
       const reportSoon = () => {
@@ -432,38 +500,75 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         const settings = await store.settings();
         const choice = request.model;
         thoughts = createThoughts(request.thoughts === true && settings.showThinking);
-        if (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model)) throw invalid("A reply needs a provider and a model's id.");
-        if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${providerName(choice.provider)} is turned off.`);
+        if (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model))
+          throw invalid("A reply needs a provider and a model's id.");
+        if (!settings.enabled[choice.provider])
+          throw new Fault("OFF", `${providerName(choice.provider)} is turned off.`);
         controller.signal.throwIfAborted();
         let text = "";
-        const timer = startTiming({ task: request.task, tier: request.tier ?? null, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
+        const timer = startTiming(
+          {
+            task: request.task,
+            tier: request.tier ?? null,
+            provider: choice.provider,
+            model: choice.model,
+            promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0),
+          },
+          clock,
+        );
         let outcome: Outcome = "error";
         let tokens: Tokens = NO_TOKENS;
         let planSaid = false;
         try {
           try {
-            tokens = (await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
-              text += piece;
-              timer.text(piece.length);
-              wait();
-              show("writing");
-              if (text.length > limits.maxReply) controller.abort(new Fault("FAILED", `The reply was longer than ${limits.maxReply} characters, so it was stopped.`));
-              else onText(piece);
-            }, controller.signal, (kind, thought) => {
-              // A thought restarts the idle wait and is counted; the total limit is not touched. Its text is held only if allowed.
-              wait();
-              timer.activity();
-              show(kind);
-              if (thought !== undefined && phase !== "writing" && thoughts.add(thought)) reportSoon();
-            }, (windows) => {
-              // The limits the reply itself reported: a reading as good as one asked for, so none is needed after it.
-              const kept = readings.get(choice.provider)?.reading;
-              readings.set(choice.provider, { reading: { plan: kept?.plan ?? null, facts: kept?.facts ?? [], windows: mergeWindows(kept?.windows ?? null, windows) }, at: epoch() });
-              planSaid = true;
-            })) ?? NO_TOKENS;
+            tokens =
+              (await providers[choice.provider].stream(
+                {
+                  model: choice.model,
+                  system: request.system,
+                  messages: request.messages,
+                  json: request.json === true,
+                },
+                (piece) => {
+                  text += piece;
+                  timer.text(piece.length);
+                  wait();
+                  show("writing");
+                  if (text.length > limits.maxReply)
+                    controller.abort(
+                      new Fault(
+                        "FAILED",
+                        `The reply was longer than ${limits.maxReply} characters, so it was stopped.`,
+                      ),
+                    );
+                  else onText(piece);
+                },
+                controller.signal,
+                (kind, thought) => {
+                  // A thought restarts the idle wait and is counted; the total limit is not touched. Its text is held only if allowed.
+                  wait();
+                  timer.activity();
+                  show(kind);
+                  if (thought !== undefined && phase !== "writing" && thoughts.add(thought)) reportSoon();
+                },
+                (windows) => {
+                  // The limits the reply itself reported: a reading as good as one asked for, so none is needed after it.
+                  const kept = readings.get(choice.provider)?.reading;
+                  readings.set(choice.provider, {
+                    reading: {
+                      plan: kept?.plan ?? null,
+                      facts: kept?.facts ?? [],
+                      windows: mergeWindows(kept?.windows ?? null, windows),
+                    },
+                    at: epoch(),
+                  });
+                  planSaid = true;
+                },
+              )) ?? NO_TOKENS;
           } catch (e) {
             controller.signal.throwIfAborted();
-            if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
+            if (e instanceof Fault && e.code === "SIGNED_OUT")
+              found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
             throw e instanceof Fault ? e : new Fault("FAILED", `${providerName(choice.provider)} did not answer.`);
           }
           controller.signal.throwIfAborted();

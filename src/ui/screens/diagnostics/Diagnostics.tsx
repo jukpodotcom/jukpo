@@ -12,7 +12,17 @@
  * ever in a normal window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type ModelDiagnostics, type ProviderId, type ProviderStatus, type TaskCalls, type Tier } from "../../../core";
+import {
+  PROVIDER_IDS,
+  TIERS,
+  learnerMessage,
+  type Completion,
+  type ModelDiagnostics,
+  type ProviderId,
+  type ProviderStatus,
+  type TaskCalls,
+  type Tier,
+} from "../../../core";
 import { modelSettings } from "../../app/core";
 
 const label = (p: ProviderStatus) => [p.state, p.account].filter(Boolean).join(" · ");
@@ -26,16 +36,35 @@ function Calls({ diagnostics }: { diagnostics: ModelDiagnostics }) {
   return (
     <>
       <h2>Calls on this device</h2>
-      <button type="button" onClick={load}>Refresh</button>
+      <button type="button" onClick={load}>
+        Refresh
+      </button>
       <table data-testid="calls">
         <thead>
-          <tr><th>Task</th><th>Calls</th><th>OK</th><th>Seconds</th><th>First text</th><th>Prompt tokens</th><th>Cached</th><th>Output tokens</th><th>Output chars</th></tr>
+          <tr>
+            <th>Task</th>
+            <th>Calls</th>
+            <th>OK</th>
+            <th>Seconds</th>
+            <th>First text</th>
+            <th>Prompt tokens</th>
+            <th>Cached</th>
+            <th>Output tokens</th>
+            <th>Output chars</th>
+          </tr>
         </thead>
         <tbody>
           {(calls ?? []).map((c) => (
             <tr key={c.task} data-task={c.task}>
-              <td>{c.task}</td><td>{c.calls}</td><td>{c.ok}</td><td>{shown(c.seconds, " s")}</td><td>{shown(c.firstTextSeconds, " s")}</td>
-              <td>{shown(c.promptTokens)}</td><td>{shown(c.cachedTokens)}</td><td>{shown(c.outputTokens)}</td><td>{shown(c.outputChars)}</td>
+              <td>{c.task}</td>
+              <td>{c.calls}</td>
+              <td>{c.ok}</td>
+              <td>{shown(c.seconds, " s")}</td>
+              <td>{shown(c.firstTextSeconds, " s")}</td>
+              <td>{shown(c.promptTokens)}</td>
+              <td>{shown(c.cachedTokens)}</td>
+              <td>{shown(c.outputTokens)}</td>
+              <td>{shown(c.outputChars)}</td>
             </tr>
           ))}
         </tbody>
@@ -75,13 +104,17 @@ export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) 
     const [provider, ...rest] = value.split("|");
     const model = rest.join("|");
     const known = PROVIDER_IDS.find((id) => id === provider);
-    await modelSettings.setTier(tier, known && model ? { provider: known as ProviderId, model } : null).catch((e: unknown) => setProblem(learnerMessage(e)));
+    await modelSettings
+      .setTier(tier, known && model ? { provider: known as ProviderId, model } : null)
+      .catch((e: unknown) => setProblem(learnerMessage(e)));
   };
 
   const ask = async () => {
     setReply("");
     setProblem(null);
-    const call = diagnostics.askTier(tier, "", [{ role: "user", content: prompt }], { onText: (t) => setReply((r) => r + t) });
+    const call = diagnostics.askTier(tier, "", [{ role: "user", content: prompt }], {
+      onText: (t) => setReply((r) => r + t),
+    });
     running.current = call;
     try {
       setReply(await call.result);
@@ -119,18 +152,24 @@ export function Diagnostics({ diagnostics }: { diagnostics: ModelDiagnostics }) 
         Model for the tier{" "}
         <select aria-label="Model for the tier" value={chosen} onChange={(e) => void choose(e.target.value)}>
           <option value="">(none)</option>
-          {providers.flatMap((p) => p.models.map((m) => (
-            <option key={`${p.id}|${m.id}`} value={`${p.id}|${m.id}`}>
-              {p.name}: {m.name}
-            </option>
-          )))}
+          {providers.flatMap((p) =>
+            p.models.map((m) => (
+              <option key={`${p.id}|${m.id}`} value={`${p.id}|${m.id}`}>
+                {p.name}: {m.name}
+              </option>
+            )),
+          )}
         </select>
       </label>
       <p>
         <textarea aria-label="Prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} cols={60} />
       </p>
-      <button type="button" onClick={() => void ask()}>Ask</button>{" "}
-      <button type="button" onClick={() => running.current?.stop()}>Stop</button>
+      <button type="button" onClick={() => void ask()}>
+        Ask
+      </button>{" "}
+      <button type="button" onClick={() => running.current?.stop()}>
+        Stop
+      </button>
       <pre data-testid="reply">{reply}</pre>
       {problem && <p role="alert">{problem}</p>}
       <Calls diagnostics={diagnostics} />

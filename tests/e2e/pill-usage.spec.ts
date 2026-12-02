@@ -9,7 +9,10 @@ import { seed } from "../support/seed";
 import { scratchDir } from "../support/scratch";
 
 /** What the fake `claude` reports for its plan: a session 42% used, a week 70% used. */
-const USAGE = { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 3.5 * 3_600_000).toISOString() }, seven_day: { utilization: 70, resets_at: new Date(Date.now() + 4.2 * 86_400_000).toISOString() } };
+const USAGE = {
+  five_hour: { utilization: 42, resets_at: new Date(Date.now() + 3.5 * 3_600_000).toISOString() },
+  seven_day: { utilization: 70, resets_at: new Date(Date.now() + 4.2 * 86_400_000).toISOString() },
+};
 
 async function start(scratch: string) {
   // A model that thinks for a few seconds before it writes, so the clock is seen to count.
@@ -25,7 +28,13 @@ async function start(scratch: string) {
       const settings = JSON.parse(await readFile(file, "utf8"));
       settings.models.tiers.deep = { provider: "codex", model: "gpt-5.5@low" };
       await writeFile(file, JSON.stringify(settings));
-      await writeFile(join(h, "tasks.json"), JSON.stringify({ format: 1, tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } } }));
+      await writeFile(
+        join(h, "tasks.json"),
+        JSON.stringify({
+          format: 1,
+          tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } },
+        }),
+      );
       // Nothing prepared ahead: the work the tests wait out is the lesson the learner starts, and its questions.
       await writeFile(join(h, "rules.json"), JSON.stringify({ background: false }));
       await seed(h, bare);
@@ -33,7 +42,8 @@ async function start(scratch: string) {
   });
 }
 
-const pillSpace = (win: import("@playwright/test").Page) => win.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pill-space").trim());
+const pillSpace = (win: import("@playwright/test").Page) =>
+  win.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pill-space").trim());
 
 test("the pill is always there (quiet when idle), with one clock, opens into the list, says the lesson is ready, and can be turned off", async () => {
   const scratch = await scratchDir("jukpo-e2e-pill-");
@@ -66,7 +76,9 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
     await win.keyboard.press("Enter");
     const list = win.getByTestId("activity-list");
     await expect(list).toBeVisible();
-    await expect(list.locator('[data-testid="activity-call"][data-outcome="running"]', { hasText: "Vnodes" })).toContainText("asked for · thinking");
+    await expect(
+      list.locator('[data-testid="activity-call"][data-outcome="running"]', { hasText: "Vnodes" }),
+    ).toContainText("asked for · thinking");
     await win.keyboard.press("Escape");
     await expect(list).toHaveCount(0);
     await expect(pill).toBeFocused();
@@ -76,7 +88,9 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
     await expect(pill.getByTestId("pill-phase")).toHaveText(/^\w+ · \d+ s$/, { timeout: 15_000 });
 
     // Work the learner waits for ends with a brief "Lesson ready", wherever they are.
-    await expect(pill.getByTestId("pill-ended").filter({ hasText: "Lesson ready" })).toContainText("Vnodes", { timeout: 60_000 });
+    await expect(pill.getByTestId("pill-ended").filter({ hasText: "Lesson ready" })).toContainText("Vnodes", {
+      timeout: 60_000,
+    });
     // Once nothing runs, the pill is quiet again (nothing moves).
     await expect(pill).toHaveAttribute("data-state-working", "no", { timeout: 60_000 });
     // It says so: the call that just finished is not shown as if it still ran (no line, no phase, no clock).
@@ -86,9 +100,17 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
 
     // Settings › Appearance turns it off.
     await win.getByRole("button", { name: "Settings", exact: true }).click();
-    await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
+    await win
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("button", { name: "Appearance" })
+      .click();
     await win.getByRole("switch", { name: "Show the model’s activity" }).click();
-    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).activityPill).toBe(false);
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).activityPill,
+      )
+      .toBe(false);
     await expect(pill).toHaveCount(0);
     await expect.poll(() => pillSpace(win)).toBe("");
   } finally {
@@ -141,7 +163,8 @@ test("the pill names each call waiting for a turn, prepared ahead, with its Spac
       });
     },
   });
-  const rules = async () => JSON.parse(await readFile(join(launched.home, "rules.json"), "utf8")) as { background: boolean };
+  const rules = async () =>
+    JSON.parse(await readFile(join(launched.home, "rules.json"), "utf8")) as { background: boolean };
   try {
     const win = await launched.app.firstWindow();
     const pill = win.getByTestId("activity-pill");
@@ -197,7 +220,8 @@ test("the pill names each call waiting for a turn, prepared ahead, with its Spac
   }
 });
 
-const savedLeaves = async (home: string) => JSON.parse(await readFile(join(home, "appearance.json"), "utf8").catch(() => "{}")).leaves;
+const savedLeaves = async (home: string) =>
+  JSON.parse(await readFile(join(home, "appearance.json"), "utf8").catch(() => "{}")).leaves;
 const toAppearance = async (win: import("@playwright/test").Page) => {
   await win.getByRole("button", { name: "Settings", exact: true }).click();
   await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();

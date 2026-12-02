@@ -37,7 +37,14 @@ test("adding an area and an idea", async () => {
     env: model.env,
     before: async (h) => {
       await model.choose(h);
-      await seed(h, async (sd) => void (await sd.space("Photosynthesis", { "Light reactions": ["Photosystem II", "Electron transport"], "Calvin cycle": [] })));
+      await seed(
+        h,
+        async (sd) =>
+          void (await sd.space("Photosynthesis", {
+            "Light reactions": ["Photosystem II", "Electron transport"],
+            "Calvin cycle": [],
+          })),
+      );
     },
   });
   try {
@@ -51,18 +58,46 @@ test("adding an area and an idea", async () => {
     await win.getByRole("button", { name: "Add an area" }).click();
     const areaDialog = win.getByRole("dialog", { name: "Add an area" });
     await areaDialog.getByRole("textbox", { name: "Name" }).fill("Leaf structure");
-    await areaDialog.getByRole("textbox", { name: "What it should cover (optional)" }).fill("Where in the leaf each stage happens.");
+    await areaDialog
+      .getByRole("textbox", { name: "What it should cover (optional)" })
+      .fill("Where in the leaf each stage happens.");
     await both(win, "01-area-dialog");
 
     // The added area opening: held mid-draft so its ideas can be seen arriving.
-    await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "Leaf structure"', reply: ['{"ideas":[{"title":"Leaf layers","kind":"concept","afterThis":"Describe the layers of a leaf.","keyPoints":["The epidermis"]},{"title":"Stomata","kind":"concept","afterThis":"Explain what stomata do.","keyPoints":['], pieceDelayMs: 20, hang: true }, ...(config.replies ?? [])] });
+    await model.claude.configure({
+      ...config,
+      replies: [
+        {
+          when: 'Area to open: "Leaf structure"',
+          reply: [
+            '{"ideas":[{"title":"Leaf layers","kind":"concept","afterThis":"Describe the layers of a leaf.","keyPoints":["The epidermis"]},{"title":"Stomata","kind":"concept","afterThis":"Explain what stomata do.","keyPoints":[',
+          ],
+          pieceDelayMs: 20,
+          hang: true,
+        },
+        ...(config.replies ?? []),
+      ],
+    });
     await areaDialog.getByRole("button", { name: "Add area" }).click();
     await expect(area(win, "Leaf structure").locator("[data-arriving-idea]")).toHaveCount(2);
     await both(win, "02-area-opening");
     await area(win, "Leaf structure").getByRole("button", { name: "Stop drafting Leaf structure" }).click();
 
     // The idea dialog, with a name the Space has refused under the field.
-    await model.claude.configure({ ...config, replies: [{ when: "The learner's name for the idea", reply: ['{"idea":{"kind":"concept","afterThis":"Explain why leaves look green.","keyPoints":["Chlorophyll absorbs red and blue light","Green light is reflected'], pieceDelayMs: 20, hang: true }, ...(config.replies ?? [])] });
+    await model.claude.configure({
+      ...config,
+      replies: [
+        {
+          when: "The learner's name for the idea",
+          reply: [
+            '{"idea":{"kind":"concept","afterThis":"Explain why leaves look green.","keyPoints":["Chlorophyll absorbs red and blue light","Green light is reflected',
+          ],
+          pieceDelayMs: 20,
+          hang: true,
+        },
+        ...(config.replies ?? []),
+      ],
+    });
     const light = area(win, "Light reactions");
     await light.getByRole("button", { name: "Actions for Light reactions" }).click();
     await win.getByRole("menuitem", { name: "Add an idea…" }).click();
@@ -92,7 +127,16 @@ test("adding an area and an idea", async () => {
     await light.getByRole("button", { name: "Cancel" }).click();
 
     // A name typed with typos, saved tidied: the area's line, then an idea's.
-    await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "chlorophyl pigmnets"', reply: [JSON.stringify({ ...JSON.parse(LEAF_AREA), name: "Chlorophyll pigments" })] }, ...(config.replies ?? [])] });
+    await model.claude.configure({
+      ...config,
+      replies: [
+        {
+          when: 'Area to open: "chlorophyl pigmnets"',
+          reply: [JSON.stringify({ ...JSON.parse(LEAF_AREA), name: "Chlorophyll pigments" })],
+        },
+        ...(config.replies ?? []),
+      ],
+    });
     await win.getByRole("button", { name: "Add an area" }).click();
     await areaDialog.getByRole("textbox", { name: "Name" }).fill("chlorophyl pigmnets");
     await areaDialog.getByRole("button", { name: "Add area" }).click();

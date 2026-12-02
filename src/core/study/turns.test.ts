@@ -28,10 +28,12 @@ describe("the question on screen as one turn", () => {
     expect(runs).toEqual(["first"]);
     finish();
     await first;
-    await turns.answer("asking", async () => {
-      runs.push("fails");
-      throw new Error("no");
-    }).catch(() => undefined);
+    await turns
+      .answer("asking", async () => {
+        runs.push("fails");
+        throw new Error("no");
+      })
+      .catch(() => undefined);
     await turns.answer("asking", async () => void runs.push("again"));
     expect(runs).toEqual(["first", "fails", "again"]);
   });
@@ -61,11 +63,13 @@ describe("the question on screen as one turn", () => {
   it("once an answer is written its showing is never answered again, even if what follows fails", async () => {
     const turns = createTurns();
     const runs: string[] = [];
-    await turns.answer("asking", async (t) => {
-      runs.push("written");
-      t.wrote();
-      throw new Error("the read after failed");
-    }).catch(() => undefined);
+    await turns
+      .answer("asking", async (t) => {
+        runs.push("written");
+        t.wrote();
+        throw new Error("the read after failed");
+      })
+      .catch(() => undefined);
     await turns.answer("asking", async () => void runs.push("again"));
     expect(runs).toEqual(["written"]);
     turns.moved();

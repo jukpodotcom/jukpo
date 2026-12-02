@@ -10,14 +10,22 @@ import { settle } from "../../../tests/support/settle";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
-const grader = (w: World, rules = DEFAULT_RULES) => createGrader({ record: () => w.record, models: w.models.asking, rules: () => rules });
+const grader = (w: World, rules = DEFAULT_RULES) =>
+  createGrader({ record: () => w.record, models: w.models.asking, rules: () => rules });
 
 /** A model that grades every answer it is shown Got it on both points, quoting the learner's first words. */
 const generous = (w: World) =>
   w.script((_task, user) => {
-    const answers = (JSON.parse(user) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }).answers;
+    const answers = (
+      JSON.parse(user) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }
+    ).answers;
     return JSON.stringify({
-      answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "gotIt", quote: a.learner.split(" ").slice(0, 3).join(" ") }])) })),
+      answers: answers.map((a) => ({
+        answer: a.answer,
+        points: Object.fromEntries(
+          a.points.map((p) => [p.point, { mark: "gotIt", quote: a.learner.split(" ").slice(0, 3).join(" ") }]),
+        ),
+      })),
     });
   });
 
@@ -48,17 +56,39 @@ const gradesOf = async (w: World) => {
 describe("answered: an answer is graded at once, alone", () => {
   it("sends that answer alone, not the others waiting, and writes its feedback", async () => {
     const w = await gradingWorld();
-    w.script(() => JSON.stringify({ answers: [{ answer: "A1", summary: "You got the main idea.", points: { P1: { mark: "partly", quote: "word", missing: "No other key moves.", tip: "Look at the ring again." }, P2: { mark: "gotIt", quote: "word" } } }] }));
+    w.script(() =>
+      JSON.stringify({
+        answers: [
+          {
+            answer: "A1",
+            summary: "You got the main idea.",
+            points: {
+              P1: { mark: "partly", quote: "word", missing: "No other key moves.", tip: "Look at the ring again." },
+              P2: { mark: "gotIt", quote: "word" },
+            },
+          },
+        ],
+      }),
+    );
     const g = grader(w);
     await w.answer("word one", w.question, 1);
     const second = await w.answer("word two", w.question, 2);
     await g.answered(w.space, second);
     expect(w.port.models.requests).toHaveLength(1);
-    expect(JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers.map((a: { learner: string }) => a.learner)).toEqual(["word two"]);
+    expect(
+      JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers.map((a: { learner: string }) => a.learner),
+    ).toEqual(["word two"]);
     expect(await gradesOf(w)).toEqual([0, 1]);
-    const written = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[1]!.grades.find((x) => x.by.kind === "model")!;
+    const written = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[1]!.grades.find(
+      (x) => x.by.kind === "model",
+    )!;
     expect(written.summary).toBe("You got the main idea.");
-    expect(written.points[w.k1]).toEqual({ mark: "partly", quote: "word", missing: "No other key moves.", tip: "Look at the ring again." });
+    expect(written.points[w.k1]).toEqual({
+      mark: "partly",
+      quote: "word",
+      missing: "No other key moves.",
+      tip: "Look at the ring again.",
+    });
   });
   it("is not held back by the batch size", async () => {
     const w = await gradingWorld();
@@ -117,7 +147,12 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     expect(await gradesOf(w)).toEqual([1, 1]);
     expect(w.port.models.requests).toHaveLength(2);
     // Every grading call was asked for.
-    expect(w.models.work.activity.view().recent.filter((c) => c.task === "answer.grade").map((c) => c.asked)).toEqual([true, true]);
+    expect(
+      w.models.work.activity
+        .view()
+        .recent.filter((c) => c.task === "answer.grade")
+        .map((c) => c.asked),
+    ).toEqual([true, true]);
   });
   it("a flush grades what is waiting, short of a full batch", async () => {
     const w = await gradingWorld();
@@ -172,7 +207,9 @@ function holdCallsWith(w: World, words: string) {
 }
 
 const learnersAsked = (w: World): string[] =>
-  w.port.models.requests.flatMap((r) => (JSON.parse(r.messages[0]!.content) as { answers: { learner: string }[] }).answers.map((a) => a.learner));
+  w.port.models.requests.flatMap((r) =>
+    (JSON.parse(r.messages[0]!.content) as { answers: { learner: string }[] }).answers.map((a) => a.learner),
+  );
 
 describe("an answer and a flush at the same time", () => {
   it("a new answer is graded at once, not after a background flush still with the model", async () => {
@@ -251,12 +288,38 @@ describe("the criteria an answer is graded against", () => {
       lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
       criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [] }],
       checklist: [],
-      questions: [{ questions: [{ form: "typed" as const, keyPoints: [w.k1], type: "recall" as const, prompt, reference: "ref", taughtBy: { sentence: "t", card: 0 } }], by: REF }],
+      questions: [
+        {
+          questions: [
+            {
+              form: "typed" as const,
+              keyPoints: [w.k1],
+              type: "recall" as const,
+              prompt,
+              reference: "ref",
+              taughtBy: { sentence: "t", card: 0 },
+            },
+          ],
+          by: REF,
+        },
+      ],
     });
     await w.handle.setTeaching(w.idea, teaching("OLD criterion", "old question?"));
-    const oldQuestion = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((q) => q.prompt === "old question?")!;
+    const oldQuestion = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find(
+      (q) => q.prompt === "old question?",
+    )!;
     await w.handle.setTeaching(w.idea, teaching("NEW criterion", "new question?"));
-    await w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: oldQuestion.id, prompt: "old question?", form: "typed", answer: { text: "word word one" }, counts: "cold", via: "free", grades: [] });
+    await w.handle.recordAttempt({
+      idea: w.idea,
+      keyPoints: [w.k1],
+      question: oldQuestion.id,
+      prompt: "old question?",
+      form: "typed",
+      answer: { text: "word word one" },
+      counts: "cold",
+      via: "free",
+      grades: [],
+    });
     generous(w);
     await grader(w).flush(w.space);
     const sent = JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers[0].points[0].mustHaves;
@@ -287,18 +350,40 @@ describe("whose answers", () => {
     const handle = theirs.space(w.space);
     const q = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
     other.time.now = 2;
-    await handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: q.id, prompt: "p", form: "typed", answer: { text: "word word theirs" }, counts: "cold", via: "free", grades: [] });
+    await handle.recordAttempt({
+      idea: w.idea,
+      keyPoints: [w.k1],
+      question: q.id,
+      prompt: "p",
+      form: "typed",
+      answer: { text: "word word theirs" },
+      counts: "cold",
+      via: "free",
+      grades: [],
+    });
     const state = await w.handle.state();
     expect(waitingIn(state, w.record.device).map((x) => x.ask.answer)).toEqual(["word word mine"]);
     await grader(w).flush();
-    expect(JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers.map((a: { learner: string }) => a.learner)).toEqual(["word word mine"]);
+    expect(
+      JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers.map((a: { learner: string }) => a.learner),
+    ).toEqual(["word word mine"]);
   });
   it("skips taps, blank answers and cancelled answers", async () => {
     const w = await gradingWorld();
     await w.answer("   ", w.question, 1);
     const bad = await w.answer("word word bad", w.question, 2);
     await w.handle.report({ what: "error", idea: w.idea, question: w.question, attempt: bad });
-    await w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: w.question, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "free", grades: [] });
+    await w.handle.recordAttempt({
+      idea: w.idea,
+      keyPoints: [w.k1],
+      question: w.question,
+      prompt: "p",
+      form: "tap",
+      answer: { options: [] },
+      counts: "cold",
+      via: "free",
+      grades: [],
+    });
     expect(waitingIn(await w.handle.state(), w.record.device)).toEqual([]);
   });
 });
@@ -312,7 +397,10 @@ describe("what is written", () => {
     const e = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((x) => x.id === a)!;
     const model = e.grades.find((g) => g.by.kind === "model")!;
     expect(model.by).toEqual({ kind: "model", ...REF });
-    expect(model.points).toEqual({ [w.k1]: { mark: "gotIt", quote: "word word one" }, [w.k2]: { mark: "gotIt", quote: "word word one" } });
+    expect(model.points).toEqual({
+      [w.k1]: { mark: "gotIt", quote: "word word one" },
+      [w.k2]: { mark: "gotIt", quote: "word word one" },
+    });
   });
   it("a reply without a quote is still written", async () => {
     const w = await gradingWorld();
@@ -320,7 +408,9 @@ describe("what is written", () => {
     await w.answer("word word one", w.question, 1);
     await grader(w).flush(w.space);
     expect(await gradesOf(w)).toEqual([1]);
-    const g = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find((x) => x.by.kind === "model")!;
+    const g = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find(
+      (x) => x.by.kind === "model",
+    )!;
     expect(g.points[w.k1]).toEqual({ mark: "gotIt" });
   });
   it("replay reads a Got it with no quote as Partly, and one whose quote is not in the answer as Partly", async () => {
@@ -357,9 +447,16 @@ describe("an answer the model cannot grade", () => {
   /** Refuses every reply for a batch that holds the answer "poison", as a model that mangles that answer's labels would. */
   const poisoned = (w: World) =>
     w.script((_t, user) => {
-      const answers = (JSON.parse(user) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }).answers;
+      const answers = (
+        JSON.parse(user) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }
+      ).answers;
       if (answers.some((a) => a.learner.includes("poison"))) return "garbage";
-      return JSON.stringify({ answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "partly", error: "x" }])) })) });
+      return JSON.stringify({
+        answers: answers.map((a) => ({
+          answer: a.answer,
+          points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "partly", error: "x" }])),
+        })),
+      });
     });
 
   it("is tried alone, and the answers beside it are still graded", async () => {
@@ -414,9 +511,22 @@ describe("an answer the model cannot grade", () => {
     const idea = await h.addIdea(area, { title: "I", kind: "fact" });
     const k = await h.addKeyPoint(idea, "P");
     await h.addMustHave(k, "m");
-    const q = await h.addQuestion({ form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } }, REF);
+    const q = await h.addQuestion(
+      { form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } },
+      REF,
+    );
     await w.answer("poison one", w.question, 1);
-    await h.recordAttempt({ idea, keyPoints: [k], question: q, prompt: "?", form: "typed", answer: { text: "fine words here" }, counts: "cold", via: "free", grades: [] });
+    await h.recordAttempt({
+      idea,
+      keyPoints: [k],
+      question: q,
+      prompt: "?",
+      form: "typed",
+      answer: { text: "fine words here" },
+      counts: "cold",
+      via: "free",
+      grades: [],
+    });
     await grader(w).flush();
     const evidence = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
     expect(evidence[0]!.grades.some((x) => x.by.kind === "model")).toBe(true);
@@ -459,7 +569,9 @@ describe("the model recorded", () => {
     };
     const g = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
-    const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find((x) => x.by.kind === "model")!;
+    const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find(
+      (x) => x.by.kind === "model",
+    )!;
     const asked = w.port.models.requests.at(-1)!.model;
     expect(grade.by).toMatchObject({ kind: "model", model: asked.model });
   });
@@ -473,7 +585,18 @@ describe("a failure to save", () => {
     await w.answer("word word two", w.question, 2);
     const real = w.record.space(w.space);
     let writes = 0;
-    const record = { ...w.record, device: w.record.device, space: () => ({ ...real, state: () => real.state(), addGrade: async (...args: Parameters<typeof real.addGrade>) => { if (++writes === 2) throw new Error("disk full"); return real.addGrade(...args); } }) } as unknown as typeof w.record;
+    const record = {
+      ...w.record,
+      device: w.record.device,
+      space: () => ({
+        ...real,
+        state: () => real.state(),
+        addGrade: async (...args: Parameters<typeof real.addGrade>) => {
+          if (++writes === 2) throw new Error("disk full");
+          return real.addGrade(...args);
+        },
+      }),
+    } as unknown as typeof w.record;
     const g = createGrader({ record: () => record, models: w.models.asking, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
     expect(g.state().failed).toMatchObject({ code: "RECORD" });
@@ -486,7 +609,7 @@ describe("a failure", () => {
   it("a refused reply writes nothing and leaves the answer waiting; the next run retries it", async () => {
     const w = await gradingWorld();
     let bad = true;
-    w.script((_t, user) => (bad ? "garbage" : (generousReply(user))));
+    w.script((_t, user) => (bad ? "garbage" : generousReply(user)));
     const g = grader(w);
     await w.answer("word word one", w.question, 1);
     await g.flush(w.space);
@@ -557,28 +680,63 @@ describe("a failure", () => {
 
 function generousReply(user: string): string {
   const answers = (JSON.parse(user) as { answers: { answer: string; points: { point: string }[] }[] }).answers;
-  return JSON.stringify({ answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "partly", error: "x" }])) })) });
+  return JSON.stringify({
+    answers: answers.map((a) => ({
+      answer: a.answer,
+      points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "partly", error: "x" }])),
+    })),
+  });
 }
 
 describe("a reason given with a pick", () => {
   /** A choice that asks for a reason, answered with its right option (or, `wrong`, the other) and a line of why; the pick checked by code. */
   async function reasoned(w: World, why: string, wrong = false) {
     const q = await w.handle.addQuestion(
-      { form: "tap", shape: "choose", keyPoints: [w.k1], type: "apply", prompt: "Which keys move?", reason: "Only the keys next to the new node move.", options: [{ text: "Only nearby keys" }, { text: "Every key" }], key: [0], taughtBy: { sentence: "Taught." } },
+      {
+        form: "tap",
+        shape: "choose",
+        keyPoints: [w.k1],
+        type: "apply",
+        prompt: "Which keys move?",
+        reason: "Only the keys next to the new node move.",
+        options: [{ text: "Only nearby keys" }, { text: "Every key" }],
+        key: [0],
+        taughtBy: { sentence: "Taught." },
+      },
       REF,
     );
     const options = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((b) => b.id === q)!;
     if (options.form !== "tap") throw new Error();
-    return w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: q, prompt: "Which keys move?", form: "tap", answer: { options: [options.options[wrong ? 1 : 0]!.id], reason: why }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [w.k1]: { mark: wrong ? "notYet" : "gotIt" } } }] });
+    return w.handle.recordAttempt({
+      idea: w.idea,
+      keyPoints: [w.k1],
+      question: q,
+      prompt: "Which keys move?",
+      form: "tap",
+      answer: { options: [options.options[wrong ? 1 : 0]!.id], reason: why },
+      counts: "cold",
+      via: "free",
+      grades: [{ by: { kind: "code" }, points: { [w.k1]: { mark: wrong ? "notYet" : "gotIt" } } }],
+    });
   }
-  const outcomeOf = async (w: World, attempt: EventId) => (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((e) => e.id === attempt)!.outcome;
+  const outcomeOf = async (w: World, attempt: EventId) =>
+    (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((e) => e.id === attempt)!.outcome;
 
   it("is read by the model with the option picked and the reference reason; until it is read the pick is pending, timing the point but confirming nothing", async () => {
     const w = await gradingWorld();
     const attempt = await reasoned(w, "because only keys next to it change owner");
     const [waiting] = waitingIn(await w.handle.state(), w.record.device);
-    expect(waiting!.ask).toMatchObject({ picked: "Only nearby keys", reference: "Only the keys next to the new node move.", answer: "because only keys next to it change owner" });
-    expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "gotIt", timing: "gotIt", confirmed: false, pending: true });
+    expect(waiting!.ask).toMatchObject({
+      picked: "Only nearby keys",
+      reference: "Only the keys next to the new node move.",
+      answer: "because only keys next to it change owner",
+    });
+    expect(await outcomeOf(w, attempt)).toMatchObject({
+      mark: "gotIt",
+      timing: "gotIt",
+      confirmed: false,
+      pending: true,
+    });
   });
 
   it("can only be lowered by the reason: a right pick with a poor reason is Partly, a good one stays Got it", async () => {
@@ -587,7 +745,16 @@ describe("a reason given with a pick", () => {
     const good = await reasoned(w, "only keys next to the new node change owner");
     w.script((_task, user) => {
       const answers = (JSON.parse(user) as { answers: { answer: string; learner: string }[] }).answers;
-      return JSON.stringify({ answers: answers.map((x) => ({ answer: x.answer, points: { P1: x.learner.startsWith("only") ? { mark: "gotIt", quote: "only keys next to the new node" } : { mark: "notYet", missing: "No reason given.", tip: "Say why." } } })) });
+      return JSON.stringify({
+        answers: answers.map((x) => ({
+          answer: x.answer,
+          points: {
+            P1: x.learner.startsWith("only")
+              ? { mark: "gotIt", quote: "only keys next to the new node" }
+              : { mark: "notYet", missing: "No reason given.", tip: "Say why." },
+          },
+        })),
+      });
     });
     await grader(w).flush(w.space);
     expect(await outcomeOf(w, poor)).toMatchObject({ mark: "notYet", confirmed: true, pending: false });
@@ -599,7 +766,12 @@ describe("a reason given with a pick", () => {
     const attempt = await reasoned(w, "only keys next to the new node change owner", true);
     w.script((_task, user) => {
       const answers = (JSON.parse(user) as { answers: { answer: string }[] }).answers;
-      return JSON.stringify({ answers: answers.map((x) => ({ answer: x.answer, points: { P1: { mark: "gotIt", quote: "only keys next to the new node" } } })) });
+      return JSON.stringify({
+        answers: answers.map((x) => ({
+          answer: x.answer,
+          points: { P1: { mark: "gotIt", quote: "only keys next to the new node" } },
+        })),
+      });
     });
     await grader(w).flush(w.space);
     expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "notYet" });
@@ -614,17 +786,28 @@ it("a flush's grading is asked for, and holds back no other Space's work", async
   const base = w.port.models.complete.bind(w.port.models);
   let open!: () => void;
   let began!: () => void;
-  const held = new Promise<void>((r) => { open = r; });
-  const reached = new Promise<void>((r) => { began = r; });
+  const held = new Promise<void>((r) => {
+    open = r;
+  });
+  const reached = new Promise<void>((r) => {
+    began = r;
+  });
   w.port.models.complete = (...args) => {
     const reply = base(...args);
     if (!args[0].messages[0]!.content.includes("old old answer")) return reply;
     began();
     return { result: held.then(() => reply.result), stop: reply.stop };
   };
-  const flush = createGrader({ record: () => w.record, models: w.models.asking, rules: () => DEFAULT_RULES, shown: () => null }).flush();
+  const flush = createGrader({
+    record: () => w.record,
+    models: w.models.asking,
+    rules: () => DEFAULT_RULES,
+    shown: () => null,
+  }).flush();
   await reached;
-  const aside = w.models.diagnostics.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
+  const aside = w.models.diagnostics.askTier("deep", "test", [{ role: "user", content: "aside" }], {
+    work: { asked: () => false, distance: () => NEAR.elsewhere },
+  });
   try {
     await settle();
     const view = w.models.work.activity.view();

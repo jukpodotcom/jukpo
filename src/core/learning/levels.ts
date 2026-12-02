@@ -73,7 +73,8 @@ import { isReady, needsTyped, overdueBy, waitFor } from "./schedule";
 export type Level = "new" | "learning" | "learned" | "holding" | "mastered";
 
 /** The coarser groups a summary counts ideas in ("2 learning · 3 holding"): not begun, under way (learning, learned), and held (holding, mastered). */
-export const levelGroup = (level: Level): "new" | "learning" | "holding" => (level === "holding" || level === "mastered" ? "holding" : level === "new" ? "new" : "learning");
+export const levelGroup = (level: Level): "new" | "learning" | "holding" =>
+  level === "holding" || level === "mastered" ? "holding" : level === "new" ? "new" : "learning";
 
 export interface PointStanding {
   id: KeyPointId;
@@ -155,7 +156,16 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
       answered = true;
       last.set(k.id, { mark: o.mark, confirmed: o.confirmed, at: a.at });
       if (a.counts !== "cold") continue;
-      if (o.confirmed) stream.push({ at: a.at, id: a.id, kind: "cold", kp: k.id, outcome: o, typed: a.form === "typed", survived: a.survived });
+      if (o.confirmed)
+        stream.push({
+          at: a.at,
+          id: a.id,
+          kind: "cold",
+          kp: k.id,
+          outcome: o,
+          typed: a.form === "typed",
+          survived: a.survived,
+        });
       if (a.form === "typed" && o.pending) awaiting.add(k.id);
       if (a.type === "transfer") {
         const t = transfers.get(a.id) ?? { at: a.at, ok: true };
@@ -166,10 +176,26 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   }
   for (const [id, t] of transfers) if (t.ok) stream.push({ at: t.at, id, kind: "transfer" });
   for (const at of idea.passedRuns) stream.push({ at, id: `run${at}`, kind: "run" });
-  stream.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  stream.sort(
+    (a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0),
+  );
 
   const state = new Map<KeyPointId, P>(
-    points.map((k) => [k.id, { succ: 0, typed: false, spaced: false, long: false, run: [], steady: false, misses: 0, recover: false, partlyRun: 0, longest: 0 }]),
+    points.map((k) => [
+      k.id,
+      {
+        succ: 0,
+        typed: false,
+        spaced: false,
+        long: false,
+        run: [],
+        steady: false,
+        misses: 0,
+        recover: false,
+        partlyRun: 0,
+        longest: 0,
+      },
+    ]),
   );
   const begun = idea.opened || answered || idea.cardReads.length > 0;
   let level: (typeof ORDER)[number] | "new" = begun ? "learning" : "new";
@@ -179,8 +205,15 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   // One answer can make an idea Learned and Holding at once.
   const promote = () => {
     for (;;) {
-      if (level === "learning" && everyPoint((p) => p.succ >= rules.learnedSuccesses && p.typed && (p.spaced || p.succ >= rules.learnedDays) && !p.recover)) level = "learned";
-      else if (level === "learned" && transfer && everyPoint((p) => (p.long || p.steady) && !p.recover)) level = "holding";
+      if (
+        level === "learning" &&
+        everyPoint(
+          (p) => p.succ >= rules.learnedSuccesses && p.typed && (p.spaced || p.succ >= rules.learnedDays) && !p.recover,
+        )
+      )
+        level = "learned";
+      else if (level === "learned" && transfer && everyPoint((p) => (p.long || p.steady) && !p.recover))
+        level = "holding";
       else return;
       for (const p of state.values()) p.misses = 0; // a miss counts toward a drop only from the level it was made at
       if (level === "holding") everHolding = true;
@@ -225,7 +258,11 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
         // A Not yet starts the run of steady practice again.
         p.run = [];
         p.steady = false;
-        if (p.misses >= rules.dropMisses && (level === "learned" || level === "holding") && !(idea.mastered && everHolding)) {
+        if (
+          p.misses >= rules.dropMisses &&
+          (level === "learned" || level === "holding") &&
+          !(idea.mastered && everHolding)
+        ) {
           if (level === "holding") p.long = false;
           level = ORDER[ORDER.indexOf(level) - 1]!;
           p.misses = 0;
@@ -248,12 +285,21 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
       step: k.track.step,
       ready: returns && isReady(k.track, now),
       readyAt: k.track.readyAt,
-      worthRevisiting: (shown === "learned" || shown === "holding") && !frozen && (p.misses > 0 || p.recover || overdue > rules.revisitFactor || p.partlyRun >= rules.partlyRevisit),
+      worthRevisiting:
+        (shown === "learned" || shown === "holding") &&
+        !frozen &&
+        (p.misses > 0 || p.recover || overdue > rules.revisitFactor || p.partlyRun >= rules.partlyRevisit),
       last: last.get(k.id) ?? null,
-      needsTyped: (shown === "learning" || shown === "learned" || shown === "holding") && needsTyped(p.succ, p.typed, awaiting.has(k.id), rules),
+      needsTyped:
+        (shown === "learning" || shown === "learned" || shown === "holding") &&
+        needsTyped(p.succ, p.typed, awaiting.has(k.id), rules),
       needsTransfer:
-        (shown === "learning" || shown === "learned") && !transfer && p.succ >= rules.learnedSuccesses - 1 &&
-        ((exposed !== null && now - exposed >= holdGap) || p.steady || (p.run.length >= rules.holdingDays - 1 && now - p.run[0]! >= span)),
+        (shown === "learning" || shown === "learned") &&
+        !transfer &&
+        p.succ >= rules.learnedSuccesses - 1 &&
+        ((exposed !== null && now - exposed >= holdGap) ||
+          p.steady ||
+          (p.run.length >= rules.holdingDays - 1 && now - p.run[0]! >= span)),
       overdue,
     };
   });
@@ -269,7 +315,12 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   return {
     level: shown,
     worthRevisiting: out.some((p) => p.worthRevisiting),
-    rememberedFor: (shown === "learned" || shown === "holding" || shown === "mastered") && longest.length > 0 && Math.min(...longest) > 0 ? Math.min(...longest) : null,
+    rememberedFor:
+      (shown === "learned" || shown === "holding" || shown === "mastered") &&
+      longest.length > 0 &&
+      Math.min(...longest) > 0
+        ? Math.min(...longest)
+        : null,
     frozen,
     lesson,
     countsToday: returns && points.some((k) => wouldCount(k.track, now, rules)),

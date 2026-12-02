@@ -45,22 +45,32 @@ interface TierMenu {
   /** A saved choice no provider offers now, kept first; `unavailable` once the providers have answered. */
   readonly kept: { readonly choice: ModelChoice; readonly label: string; readonly unavailable: boolean } | null;
   /** Each provider that is on and available, alphabetically as given, with its models: two levels of menu, provider then model. */
-  readonly providers: readonly { readonly id: ProviderId; readonly name: string; readonly maker: string | null; readonly entries: readonly ModelEntry[] }[];
+  readonly providers: readonly {
+    readonly id: ProviderId;
+    readonly name: string;
+    readonly maker: string | null;
+    readonly entries: readonly ModelEntry[];
+  }[];
 }
 
-export const sameChoice = (a: ModelChoice | null, b: ModelChoice | null): boolean => (a === null || b === null ? a === b : a.provider === b.provider && a.model === b.model);
+export const sameChoice = (a: ModelChoice | null, b: ModelChoice | null): boolean =>
+  a === null || b === null ? a === b : a.provider === b.provider && a.model === b.model;
 
 /** Whether `choice` is this model, at any of its levels. */
-export const isModel = (entry: ModelEntry, choice: ModelChoice | null): boolean => choice !== null && (sameChoice(entry.usual, choice) || entry.levels.some((l) => sameChoice(l.choice, choice)));
+export const isModel = (entry: ModelEntry, choice: ModelChoice | null): boolean =>
+  choice !== null && (sameChoice(entry.usual, choice) || entry.levels.some((l) => sameChoice(l.choice, choice)));
 
 /** The model `choice` names, as its provider lists it now; undefined if it does not. */
-const offered = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): ModelInfo | undefined => statuses?.find((s) => s.id === choice.provider)?.models.find((m) => m.id === choice.model);
+const offered = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): ModelInfo | undefined =>
+  statuses?.find((s) => s.id === choice.provider)?.models.find((m) => m.id === choice.model);
 
 /** A saved model as a person reads it, with its level: its name if its provider lists it, else its id with a capital ("haiku" is "Haiku"). */
-export const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string => offered(statuses, saved)?.name ?? saved.model.replace(/^./, (c) => c.toUpperCase());
+export const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string =>
+  offered(statuses, saved)?.name ?? saved.model.replace(/^./, (c) => c.toUpperCase());
 
 /** A model as the activity pill names it: "Claude Sonnet", the provider then the model. */
-export const shortModel = (statuses: readonly ProviderStatus[] | null, model: ModelChoice): string => `${providerName(model.provider)} ${keptName(statuses, model)}`;
+export const shortModel = (statuses: readonly ProviderStatus[] | null, model: ModelChoice): string =>
+  `${providerName(model.provider)} ${keptName(statuses, model)}`;
 
 /** The menu for `tier`: `statuses` is what `providers()` answered (null before it has). */
 export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tiers, tier: Tier): TierMenu {
@@ -78,18 +88,33 @@ export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tier
       const entries = [...grouped.values()].map(({ label, models }): ModelEntry => {
         const choice = (m: ModelInfo): ModelChoice => ({ provider: s.id, model: m.id });
         if (models.length === 1 && !models[0]!.thinking) return { label, usual: choice(models[0]!), levels: [] };
-        const usual = models.find((m) => m.thinking?.level === USUAL_LEVEL) ?? models[Math.floor((models.length - 1) / 2)]!;
-        return { label, usual: choice(usual), levels: models.map((m) => ({ choice: choice(m), label: m.thinking?.level ?? m.name })) };
+        const usual =
+          models.find((m) => m.thinking?.level === USUAL_LEVEL) ?? models[Math.floor((models.length - 1) / 2)]!;
+        return {
+          label,
+          usual: choice(usual),
+          levels: models.map((m) => ({ choice: choice(m), label: m.thinking?.level ?? m.name })),
+        };
       });
       return { id: s.id, name: providerName(s.id), maker: providerMaker(s.id), entries };
     });
   const saved = tiers[tier];
-  const kept = saved && !providers.some((p) => p.entries.some((e) => isModel(e, saved))) ? { choice: saved, label: `${keptName(statuses, saved)} · ${providerName(saved.provider)}`, unavailable: statuses !== null } : null;
+  const kept =
+    saved && !providers.some((p) => p.entries.some((e) => isModel(e, saved)))
+      ? {
+          choice: saved,
+          label: `${keptName(statuses, saved)} · ${providerName(saved.provider)}`,
+          unavailable: statuses !== null,
+        }
+      : null;
   return { same: tier !== "standard", kept, providers };
 }
 
 /** The thinking levels of the model a tier has chosen, for the small select beside the menu; empty when the model has none (or none is chosen). */
-export function levelsOf(menu: TierMenu, current: ModelChoice | null): readonly { readonly choice: ModelChoice; readonly label: string }[] {
+export function levelsOf(
+  menu: TierMenu,
+  current: ModelChoice | null,
+): readonly { readonly choice: ModelChoice; readonly label: string }[] {
   for (const p of menu.providers) for (const e of p.entries) if (isModel(e, current)) return e.levels;
   return [];
 }

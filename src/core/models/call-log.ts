@@ -60,9 +60,19 @@ const count = (n: number | null): string => (n === null ? "-" : String(Math.roun
 /** The call as its one line. */
 export function formatCall(c: CallLine): string {
   const parts = [
-    `task=${word(c.task)}`, `tier=${c.tier ?? "-"}`, `provider=${word(c.provider)}`, `model=${word(c.model)}`, `prompt=${count(c.promptChars)}`,
-    `prompt-tokens=${count(c.promptTokens)}`, `cached-tokens=${count(c.cachedTokens)}`, `output-tokens=${count(c.outputTokens)}`,
-    `first-activity-ms=${count(c.firstActivityMs)}`, `first-text-ms=${count(c.firstTextMs)}`, `total-ms=${count(c.totalMs)}`, `output=${count(c.outputChars)}`, `outcome=${c.outcome}`,
+    `task=${word(c.task)}`,
+    `tier=${c.tier ?? "-"}`,
+    `provider=${word(c.provider)}`,
+    `model=${word(c.model)}`,
+    `prompt=${count(c.promptChars)}`,
+    `prompt-tokens=${count(c.promptTokens)}`,
+    `cached-tokens=${count(c.cachedTokens)}`,
+    `output-tokens=${count(c.outputTokens)}`,
+    `first-activity-ms=${count(c.firstActivityMs)}`,
+    `first-text-ms=${count(c.firstTextMs)}`,
+    `total-ms=${count(c.totalMs)}`,
+    `output=${count(c.outputChars)}`,
+    `outcome=${c.outcome}`,
   ];
   return `${PREFIX}${parts.join(" ")}`;
 }
@@ -75,7 +85,10 @@ export function parseCall(line: string): CallLine | null {
   const at = line.indexOf(PREFIX);
   if (at < 0) return null;
   const fields = new Map<string, string>();
-  for (const part of line.slice(at + PREFIX.length).trim().split(" ")) {
+  for (const part of line
+    .slice(at + PREFIX.length)
+    .trim()
+    .split(" ")) {
     const eq = part.indexOf("=");
     if (eq > 0) fields.set(part.slice(0, eq), part.slice(eq + 1));
   }
@@ -164,7 +177,10 @@ interface CallLog {
 }
 
 /** The call log in the device folder; `cap` is for tests. */
-export function createCallLog(files: Pick<DeviceFiles, "appendText" | "readText" | "writeText" | "stat">, cap = CALL_LOG_CAP): CallLog {
+export function createCallLog(
+  files: Pick<DeviceFiles, "appendText" | "readText" | "writeText" | "stat">,
+  cap = CALL_LOG_CAP,
+): CallLog {
   const name = DEVICE_FILES.calls;
   let writing: Promise<unknown> = Promise.resolve();
   const append = async (line: string): Promise<void> => {
