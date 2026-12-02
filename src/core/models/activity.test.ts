@@ -9,6 +9,7 @@ import {
   type Activity,
   type Waiting,
 } from "./activity";
+import type { Demand } from "./scheduler";
 import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
 import type { IdeaId, SpaceId } from "../ids";
@@ -17,8 +18,8 @@ import { TASKS } from "../tasks";
 
 const prompt: SystemPrompt = { instructions: "Be brief.", contract: "Reply with JSON." };
 /** A call of `task` starts, with the words its row gives, as models.ts begins one. */
-const begin = (activity: Activity, task: TaskId, about?: About, asked = true) =>
-  activity.begin(task, TASKS.info(task).activity, about, asked);
+const begin = (activity: Activity, task: TaskId, about?: About, demand: Demand = "asked") =>
+  activity.begin(task, TASKS.info(task).activity, about, demand);
 const user = [{ role: "user", content: "The learner's own words, never shown in the feed" }] as const;
 
 describe("the model work feed", () => {
@@ -132,9 +133,9 @@ describe("the model work feed", () => {
         task: "bank.refill",
         words,
         about: { name: "Slow pushing a wave", space: "s1" as SpaceId, idea: "i1" as IdeaId },
-        asked: false,
+        demand: "ahead",
       },
-      { task: "bank.refill", words, about: { name: "Vnodes" }, asked: true },
+      { task: "bank.refill", words, about: { name: "Vnodes" }, demand: "asked" },
     ];
     // Unheard, the view stands (no tearing): it changes only with the news.
     expect(activity.view()).toBe(first);
@@ -146,16 +147,16 @@ describe("the model work feed", () => {
         task: "bank.refill",
         line: "Topping up questions for Slow pushing a wave",
         about: { name: "Slow pushing a wave", space: "s1", idea: "i1" },
-        asked: false,
+        demand: "ahead",
       },
-      { task: "bank.refill", line: "Topping up questions for Vnodes", about: { name: "Vnodes" }, asked: true },
+      { task: "bank.refill", line: "Topping up questions for Vnodes", about: { name: "Vnodes" }, demand: "asked" },
     ]);
     // News that changed nothing is not passed on (a new list of the same calls included).
     waiting = [...waiting];
     queueListeners.forEach((l) => l());
     expect(heard).toBe(1);
     // Work prepared ahead that the learner asked for is news.
-    waiting = [{ ...waiting[0]!, asked: true }, waiting[1]!];
+    waiting = [{ ...waiting[0]!, demand: "asked" }, waiting[1]!];
     queueListeners.forEach((l) => l());
     expect(heard).toBe(2);
     // A queue that cannot be read is an empty one.
@@ -223,14 +224,14 @@ describe("the model work feed", () => {
     () => {
       const activity = createActivity({ now: () => 0 });
       begin(activity, "idea.explain", { name: "A" });
-      const lesson = begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId }, false);
-      begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId }, false);
-      expect(activity.view().running.map((c) => c.asked)).toEqual([true, false, false]);
+      const lesson = begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId }, "ahead");
+      begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId }, "ahead");
+      expect(activity.view().running.map((c) => c.demand === "asked")).toEqual([true, false, false]);
       // The learner waits for what they asked for, and for work on the idea on screen.
       expect(activity.view().running.map((c) => waitedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
       expect(activity.view().running.map((c) => waitedFor(c, undefined))).toEqual([true, false, false]);
       lesson.asked();
-      expect(activity.view().running.map((c) => c.asked)).toEqual([true, true, false]);
+      expect(activity.view().running.map((c) => c.demand === "asked")).toEqual([true, true, false]);
     },
   );
 

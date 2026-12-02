@@ -312,7 +312,7 @@ describe("writing a lesson", () => {
     // first bank.
     await w.lessons.idle();
     expect((await w.view(id)).keyPoints[1]!.bank.some((q) => q.type === "transfer")).toBe(false);
-    await w.lessons.maintain(w.sid, id, true);
+    await w.lessons.maintain(w.sid, id, "asked");
     expect((await w.view(id)).keyPoints[1]!.bank.some((q) => q.type === "transfer")).toBe(true);
 
     // A first lesson is kept already when its bank stays short: the short key point is left to upkeep, never the lesson
@@ -455,7 +455,7 @@ describe("a first lesson is kept before its bank is written", () => {
       const done = w.lessons.ensure(w.sid, id);
       await vi.waitFor(() => expect(w.lessons.lessonState(id)?.step).toBe("questions"));
       const before = w.calls.length;
-      await w.lessons.maintain(w.sid, id, true);
+      await w.lessons.maintain(w.sid, id, "asked");
       await w.lessons.ensure(w.sid, id);
       await w.lessons.settle(w.sid);
       expect(w.calls.length).toBe(before);
@@ -696,9 +696,9 @@ describe("the first bank is only what a first practice needs", () => {
       w.lessons.focus(id as never);
       await w.lessons.ensure(w.sid, id);
       expect(tasks(w.calls)).not.toContain("bank.refill");
-      const asks = [w.lessons.maintain(w.sid, id, true), w.lessons.maintain(w.sid, id, true)];
+      const asks = [w.lessons.maintain(w.sid, id, "asked"), w.lessons.maintain(w.sid, id, "asked")];
       await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
-      asks.push(w.lessons.maintain(w.sid, id, true), w.lessons.maintain(w.sid, id, true));
+      asks.push(w.lessons.maintain(w.sid, id, "asked"), w.lessons.maintain(w.sid, id, "asked"));
       await w.tick();
       await w.release();
       await Promise.all(asks);
@@ -856,12 +856,12 @@ describe("upkeep never runs on by itself", () => {
       await w.lessons.ensure(w.sid, id);
       await w.lessons.idle();
       // The learner asks for more once: the refill fails.
-      await w.lessons.maintain(w.sid, id, true);
+      await w.lessons.maintain(w.sid, id, "asked");
       const first = refills(w);
       expect(first).toBeGreaterThan(0);
       for (let i = 0; i < 5; i++) {
         await w.lessons.settle(w.sid);
-        await w.lessons.maintain(w.sid, id, true);
+        await w.lessons.maintain(w.sid, id, "asked");
       }
       await w.lessons.idle();
       expect(refills(w)).toBe(first);
@@ -966,7 +966,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       await vi.waitFor(() => expect(refills(w)).toBe(1));
       // The replacement alone is asked for: the bank is not topped up ahead.
       expect(w.calls.filter((c) => c.task === "bank.refill")[0]!.text).not.toContain("transfer question");
-      const urgent = w.lessons.maintain(w.sid, id, true);
+      const urgent = w.lessons.maintain(w.sid, id, "asked");
       await w.release();
       await urgent;
       await w.release();
@@ -1156,11 +1156,15 @@ describe("the Prepare ahead switch", () => {
       await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
       await w.tick();
       expect(w.stops).toEqual([]);
-      expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["bank.refill", false]]);
+      expect(w.models.work.activity.view().running.map((c) => [c.task, c.demand === "asked"])).toEqual([
+        ["bank.refill", false],
+      ]);
       // The learner asks for more: the same upkeep becomes theirs, as it runs.
-      const urgent = w.lessons.maintain(w.sid, idea, true);
+      const urgent = w.lessons.maintain(w.sid, idea, "asked");
       await vi.waitFor(() =>
-        expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["bank.refill", true]]),
+        expect(w.models.work.activity.view().running.map((c) => [c.task, c.demand === "asked"])).toEqual([
+          ["bank.refill", true],
+        ]),
       );
       await w.release();
       await urgent;
@@ -1186,7 +1190,7 @@ describe("the Prepare ahead switch", () => {
       // A's upkeep holds the one background slot; B's waits behind it.
       void w.lessons.maintain(w.sid, b);
       await vi.waitFor(() => expect(w.models.work.activity.view().queued.map((c) => c.task)).toContain("bank.refill"));
-      const urgent = w.lessons.maintain(w.sid, b, true);
+      const urgent = w.lessons.maintain(w.sid, b, "asked");
       await vi.waitFor(() =>
         expect(w.models.work.activity.view().running.map((c) => c.task)).toEqual(["bank.refill", "bank.refill"]),
       );
@@ -1208,7 +1212,7 @@ describe("the Prepare ahead switch", () => {
     await w.lessons.idle();
     expect(tasks(w.calls)).not.toContain("bank.refill");
     const quiet = w.lessons.maintain(w.sid, idea);
-    const urgent = w.lessons.maintain(w.sid, idea, true);
+    const urgent = w.lessons.maintain(w.sid, idea, "asked");
     await Promise.all([quiet, urgent]);
     expect(tasks(w.calls)).toContain("bank.refill");
   });
@@ -1615,7 +1619,7 @@ describe("a bank kept up", () => {
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
     // The learner asked for more: the bank is brought to its size.
-    await w.lessons.maintain(w.sid, id, true);
+    await w.lessons.maintain(w.sid, id, "asked");
     const before = await w.view(id);
     const practice = before.keyPoints[0]!.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1);
     expect(practice).toHaveLength(sizeOf(before.keyPoints[0]!));
@@ -1673,7 +1677,7 @@ describe("a bank kept up", () => {
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
     // The learner asked for more: the bank is brought to its size.
-    await w.lessons.maintain(w.sid, id, true);
+    await w.lessons.maintain(w.sid, id, "asked");
     const transfer = (await w.view(id)).keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
     await answer(w, id, transfer.id, "notYet");
     await w.lessons.maintain(w.sid, id);
@@ -1689,7 +1693,7 @@ describe("a bank kept up", () => {
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
     // The learner asked for more: the bank is brought to its size.
-    await w.lessons.maintain(w.sid, id, true);
+    await w.lessons.maintain(w.sid, id, "asked");
     const transfer = (await w.view(id)).keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
     await answer(w, id, transfer.id, "gotIt");
     await w.lessons.maintain(w.sid, id);
@@ -2167,7 +2171,7 @@ describe("a thin bank is topped up, never kept as complete", () => {
       expect(await practice()).toEqual([3, 3, 3]);
       expect((await w.view(id)).keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(false);
       refilling = true;
-      await w.lessons.maintain(w.sid, id, true);
+      await w.lessons.maintain(w.sid, id, "asked");
       expect(
         (await w.view(id)).keyPoints.every(
           (k) => k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1).length >= sizeOf(k),
@@ -2396,11 +2400,13 @@ describe("work asked for always finishes, wherever the learner goes", () => {
       w.lessons.focus(null);
       void w.lessons.prepare(w.sid);
       await vi.waitFor(() => expect(w.calls.map((c) => c.task)).toEqual([LESSON_TASK]));
-      expect(w.models.work.activity.view().running.map((c) => c.asked)).toEqual([false]);
+      expect(w.models.work.activity.view().running.map((c) => c.demand === "asked")).toEqual([false]);
       // The learner opens it and presses Start: the call under way is theirs from now on, never back.
       w.lessons.focus(id);
       const started = w.lessons.ensure(w.sid, id);
-      await vi.waitFor(() => expect(w.models.work.activity.view().running.map((c) => c.asked)).toEqual([true]));
+      await vi.waitFor(() =>
+        expect(w.models.work.activity.view().running.map((c) => c.demand === "asked")).toEqual([true]),
+      );
       w.lessons.focus(null);
       w.lessons.show(null);
       await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
@@ -2416,7 +2422,7 @@ describe("work asked for always finishes, wherever the learner goes", () => {
         w.models.work.activity
           .view()
           .recent.filter((c) => c.task === "idea.bank")
-          .map((c) => c.asked),
+          .map((c) => c.demand === "asked"),
       ).toEqual([true]);
       expect(w.stops).toEqual([]);
     },
@@ -2446,7 +2452,7 @@ describe("work asked for always finishes, wherever the learner goes", () => {
       await vi.waitFor(() => expect(w.models.work.activity.view().queued.map((c) => c.task)).toContain(CHECK_TASK));
       await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: false });
       // Keep practising: the top-up is asked for and written while the check still waits.
-      await w.lessons.maintain(w.sid, a, true);
+      await w.lessons.maintain(w.sid, a, "asked");
       expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(1);
       expect(tasks(w.calls)).not.toContain(CHECK_TASK);
       await w.models.work.setSettings({ callsAtOnce: 2, prepareAhead: true });
@@ -2470,12 +2476,16 @@ describe("work asked for always finishes, wherever the learner goes", () => {
       hold.push(LESSON_TASK);
       void w.lessons.regenerate(w.sid, a);
       await vi.waitFor(() =>
-        expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]),
+        expect(w.models.work.activity.view().running.map((c) => [c.task, c.demand === "asked"])).toEqual([
+          [LESSON_TASK, false],
+        ]),
       );
       await w.lessons.ensure(w.sid, a);
       await w.tick();
       // The learner reads the lesson that is there; the rewrite stays prepared ahead, and is not dropped.
-      expect(w.models.work.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]);
+      expect(w.models.work.activity.view().running.map((c) => [c.task, c.demand === "asked"])).toEqual([
+        [LESSON_TASK, false],
+      ]);
       expect(w.lessons.lessonState(a)?.phase).toBe("writing");
       await w.release();
       await w.lessons.idle();
@@ -2527,7 +2537,7 @@ describe("a replacement transfer case", () => {
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
-    await w.lessons.maintain(w.sid, id, true);
+    await w.lessons.maintain(w.sid, id, "asked");
     const idea = await w.view(id);
     const transfer1 = idea.keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
     await w.space.evidence.recordAttempt({

@@ -270,7 +270,7 @@ export function createDrafting(models: Asking): Drafting {
         about: { name: input.title },
         read: (t) => readSpaceSplit(t, input),
       }),
-    bridges(pairs, work = { asked: () => false, distance: () => NEAR.space }) {
+    bridges(pairs, work: Work = { demand: () => "ahead", distance: () => NEAR.space }) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
       return draft(BRIDGES_TASK, bridgesRequest(pairs), { about: {}, read: (t) => readBridgeDrafts(t, pairs), work });
     },

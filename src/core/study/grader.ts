@@ -179,7 +179,7 @@ export function createGrader(deps: GraderDeps): Grader {
         const asked = gradeAnswers(
           deps.models,
           batch.map((w) => w.ask),
-          automatic ? { asked: () => true, distance: nearSpace(space, deps) } : undefined,
+          automatic ? { demand: () => "asked", distance: nearSpace(space, deps) } : undefined,
         );
         call = asked;
         calls.set(asked, automatic);

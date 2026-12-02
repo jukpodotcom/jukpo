@@ -12,6 +12,7 @@
  */
 import type { IdeaId } from "../ids";
 import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";
+import type { Demand } from "./scheduler";
 import type { About, CallWords, TaskId } from "./tasks";
 
 /** How a call ended. A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
@@ -34,8 +35,8 @@ export interface ModelCall {
   readonly line: string;
   /** What it brought, said once it went well: "Lesson ready". */
   readonly done: string;
-  /** The learner asked for it (true), or it is prepared ahead (false); it may turn true while it runs, never back. */
-  readonly asked: boolean;
+  /** It may turn from "ahead" to "asked" while it runs, never back. */
+  readonly demand: Demand;
   /** Whether Try again may answer its failure (`CallWords.retried`). */
   readonly retried: boolean;
   readonly about: About;
@@ -57,8 +58,7 @@ export interface QueuedCall {
   /** "Topping up questions for Slow pushing a wave". */
   readonly line: string;
   readonly about: About;
-  /** The learner asked for it (true), or it is prepared ahead (false). */
-  readonly asked: boolean;
+  readonly demand: Demand;
 }
 
 /** What `watchQueue`'s source tells of one waiting call: its task, that task's words, what it is for, and who asked. */
@@ -66,7 +66,7 @@ export interface Waiting {
   readonly task: TaskId | "diagnostics";
   readonly words: CallWords;
   readonly about: About;
-  readonly asked: boolean;
+  readonly demand: Demand;
 }
 
 export interface ActivityView {
@@ -97,8 +97,8 @@ export interface ActivityFeed {
 
 /** The feed, and how it is fed (model-work.ts only). */
 export interface Activity extends ActivityFeed {
-  /** A call starts; `words` are its task's; `asked`: the learner asked for it (false: prepared ahead). */
-  begin(task: TaskId | "diagnostics", words: CallWords, about: About | undefined, asked: boolean): CallTrack;
+  /** A call starts; `words` are its task's. */
+  begin(task: TaskId | "diagnostics", words: CallWords, about: About | undefined, demand: Demand): CallTrack;
   /** Where the calls waiting for a turn are read, and how to hear that they may have changed. */
   watchQueue(waiting: () => readonly Waiting[], subscribe: (changed: () => void) => () => void): void;
 }
@@ -125,7 +125,7 @@ export function canRetry(call: ModelCall, view: ActivityView): boolean {
 
 /** Whether the learner waits for a call: they asked for it, or it is work on the idea on screen (`onScreen`). */
 export const waitedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean =>
-  call.asked || (onScreen !== undefined && call.about.idea === onScreen);
+  call.demand === "asked" || (onScreen !== undefined && call.about.idea === onScreen);
 
 /** The calls that ended between two views, in the order they ended (ids are given at the start). */
 export function endedBetween(before: ActivityView, after: ActivityView): ModelCall[] {
@@ -154,7 +154,7 @@ export function createActivity(clock: { now(): number }): Activity {
     try {
       return queue().map((w) => {
         const about = keep(w.about);
-        return { task: w.task, line: w.words.doing(about), about, asked: w.asked };
+        return { task: w.task, line: w.words.doing(about), about, demand: w.demand };
       });
     } catch {
       return [];
@@ -162,7 +162,7 @@ export function createActivity(clock: { now(): number }): Activity {
   };
   /** What tells one queue from another on screen. */
   const queueKey = (list: readonly QueuedCall[]): string =>
-    JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.asked]));
+    JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.demand]));
   const changed = () => {
     cached = null;
     for (const listener of [...listeners]) {
@@ -191,7 +191,7 @@ export function createActivity(clock: { now(): number }): Activity {
       });
       changed();
     },
-    begin(task, words, about = {}, asked) {
+    begin(task, words, about = {}, demand) {
       const id = next++;
       const kept = keep(about);
       running.set(id, {
@@ -199,7 +199,7 @@ export function createActivity(clock: { now(): number }): Activity {
         task,
         line: words.doing(kept),
         done: words.done,
-        asked,
+        demand,
         retried: words.retried === true,
         about: kept,
         model: null,
@@ -226,7 +226,7 @@ export function createActivity(clock: { now(): number }): Activity {
           if (was?.done === progress?.done && was?.of === progress?.of) return;
           update({ progress: progress && { done: progress.done, of: Math.max(progress.done, progress.of) } });
         },
-        asked: () => update({ asked: true }),
+        asked: () => update({ demand: "asked" }),
         end(outcome) {
           const call = running.get(id);
           if (!call) return;

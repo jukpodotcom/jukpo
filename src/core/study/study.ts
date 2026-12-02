@@ -261,7 +261,7 @@ export function createStudy(deps: StudyDeps): Study {
       // The line "more are being written" holds until that upkeep is over.
       publish(g, { moreComing: true });
       void Promise.resolve()
-        .then(() => deps.lessons.maintain(space, idea, true))
+        .then(() => deps.lessons.maintain(space, idea, "asked"))
         // More questions are a courtesy: the round goes on with the bank it has.
         .catch(() => undefined)
         .then(() => {
@@ -512,7 +512,7 @@ export function createStudy(deps: StudyDeps): Study {
             publish(c.g, { notice: KNOW_IT.waits });
             // Asked for, not waited on: if it cannot be asked, the learner asks again later.
             void Promise.resolve()
-              .then(() => deps.lessons.maintain(c.s.space, c.s.idea, true))
+              .then(() => deps.lessons.maintain(c.s.space, c.s.idea, "asked"))
               .catch(() => undefined);
             return;
           }

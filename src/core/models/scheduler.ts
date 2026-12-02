@@ -18,13 +18,17 @@ import type { Completion, ProviderId } from "../port";
 import { ModelError } from "./model-error";
 import type { WorkSettings } from "./model-work-settings";
 
+/** Who work is for: the learner, who asked for it and waits, or nobody yet, because it is prepared ahead. */
+export const DEMANDS = ["asked", "ahead"] as const;
+export type Demand = (typeof DEMANDS)[number];
+
 /** Work that may ask for several calls: who asked for it, and how far it is from where the learner is. */
 export interface Work {
   /**
-   * The learner asked for it (true) or it is prepared ahead (false): decided when the work is made, never by where the
-   * learner goes. It may turn true (the learner asked for what was being prepared), never back.
+   * Decided when the work is made, never by where the learner goes. It may turn from "ahead" to "asked" (the learner
+   * asked for what was being prepared), never back.
    */
-  readonly asked: () => boolean;
+  readonly demand: () => Demand;
   /** How far from where the learner is (`NEAR`), read at each turn: it only orders the waiting line. */
   readonly distance: () => number;
 }
@@ -47,10 +51,10 @@ export interface CallRequest {
   readonly work?: Work;
 }
 
-/** A call waiting for a turn: its request (the very object given to `schedule`), and whether it was asked for. */
+/** A call waiting for a turn: its request (the very object given to `schedule`), and who it is for. */
 interface WaitingCall {
   readonly request: CallRequest;
-  readonly asked: boolean;
+  readonly demand: Demand;
 }
 
 interface Scheduler {
@@ -85,7 +89,8 @@ interface Call {
 
 const stoppedError = () => new ModelError("STOPPED", "Stopped.");
 const count = <T>(items: Iterable<T>, test: (item: T) => boolean): number => [...items].filter(test).length;
-const askedOf = (work: Work | undefined): boolean => !work || work.asked();
+const demandOf = (work: Work | undefined): Demand => work?.demand() ?? "asked";
+const askedOf = (work: Work | undefined): boolean => demandOf(work) === "asked";
 const distanceOf = (work: Work | undefined): number => work?.distance() ?? NEAR.idea;
 /** The waiting line's order, read now: asked for first, then nearest, then oldest. */
 const before = (a: { work: Work | undefined; order: number }, b: { work: Work | undefined; order: number }): number =>
@@ -201,7 +206,7 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
       [...waiting]
         .filter((call) => settings().prepareAhead || !ahead(call))
         .sort((a, b) => before(place(a), place(b)))
-        .map((call) => ({ request: call.request, asked: !ahead(call) })),
+        .map((call) => ({ request: call.request, demand: demandOf(call.request.work) })),
     onQueue(listener) {
       queueListeners.add(listener);
       return () => void queueListeners.delete(listener);

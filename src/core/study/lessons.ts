@@ -14,7 +14,7 @@
  * The day's rewrites and the failed checks are kept in the device folder, so a restart lifts neither cap.
  */
 import { isId, type IdeaId, type SpaceId } from "../ids";
-import { NEAR } from "../models/models";
+import { NEAR, type Demand } from "../models/models";
 import type { ModelWork } from "../models/model-work";
 import { workError, type Refusals, type WorkError } from "../learner-message";
 import { ideasFrom, type Place } from "../learning";
@@ -103,10 +103,10 @@ export interface Lessons {
   answerReport(space: SpaceId, idea: IdeaId, report: LessonReport): ReportAnswer;
   /**
    * Upkeep of the idea's bank and its check: retires spent transfer cases, replaces withdrawn questions, asks for the
-   * check if none was made, and tops the bank up when a key point is running out. `urgent`: the learner asked for more,
-   * so the bank is topped up whether or not it is running out.
+   * check if none was made, and tops the bank up when a key point is running out. `"asked"`: the learner asked for
+   * more, so the bank is topped up whether or not it is running out.
    */
-  maintain(space: SpaceId, idea: IdeaId, urgent?: boolean): Promise<void>;
+  maintain(space: SpaceId, idea: IdeaId, demand?: Demand): Promise<void>;
   /**
    * The Space's owed lesson work, prepared ahead: regenerates frozen ideas, rewrites for reports no lesson has
    * answered, and does the upkeep its ideas owe. Cheap when nothing is owed. Nothing for a Space not opened this
@@ -163,8 +163,8 @@ const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.
 interface Job {
   idea: IdeaId;
   state: LessonState;
-  /** The learner asked for it (Start, Retry); false: prepared ahead. Turns true if they ask meanwhile, never back. */
-  asked: boolean;
+  /** "asked": Start or Retry. Turns from "ahead" to "asked" if the learner asks meanwhile, never back. */
+  demand: Demand;
   /** A lesson written again (not the idea's first). */
   again: boolean;
   /** Its calls' place in the queue; each call made is the one `stop` ends. */
@@ -242,10 +242,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const workOf = (
     space: SpaceId,
     idea: IdeaId,
-    asked: () => boolean,
+    demand: () => Demand,
     stopped: () => boolean = () => false,
     onCall?: (stop: () => void) => void,
-  ): Work => ({ asked, distance: () => distance(space, idea), stopped, ...(onCall ? { onCall } : {}) });
+  ): Work => ({ demand, distance: () => distance(space, idea), stopped, ...(onCall ? { onCall } : {}) });
 
   const setState = (job: Job, change: Partial<LessonState>) => {
     job.state = { ...job.state, ...change };
@@ -257,7 +257,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const checks = createChecks({
     teaching: deps.teaching,
     aheadOn,
-    workOf: (space, idea, stopped, onCall) => workOf(space, idea, () => false, stopped, onCall),
+    workOf: (space, idea, stopped, onCall) => workOf(space, idea, () => "ahead", stopped, onCall),
     retry: checkRetry,
     changed: deps.changed,
   });
@@ -301,24 +301,24 @@ export function createLessons(deps: LessonsDeps): Lessons {
     idea.lesson?.checked?.ok !== false || idea.earlierLessons[0]?.checked?.ok !== false;
 
   /**
-   * Why a lesson is written, and what follows from it. `asked`: the learner asked, so it runs whatever Prepare ahead
+   * Why a lesson is written, and what follows from it. `"asked"`: the learner asked, so it runs whatever Prepare ahead
    * says and a failure's pause does not hold it. `again`: it replaces a lesson, so it counts among the day's rewrites.
    * `capped`: refused once the day's rewrites are used up. `owed`: kept while Prepare ahead is off and written when its
    * Space is next settled (reports need no such memory: they wait in the record).
    */
   const WHY = {
     /** The learner opened the lesson (Start, Retry). */
-    opened: { asked: true, again: false, capped: false, owed: false },
+    opened: { demand: "asked", again: false, capped: false, owed: false },
     /** One of the next New ideas, prepared ahead (`prepare`). */
-    ahead: { asked: false, again: false, capped: false, owed: false },
+    ahead: { demand: "ahead", again: false, capped: false, owed: false },
     /**
      * Reports no lesson has answered yet: just made, made while the last was written, or lost to a restart or failure.
      */
-    reports: { asked: false, again: true, capped: true, owed: false },
+    reports: { demand: "ahead", again: true, capped: true, owed: false },
     /** Its check failed: the one regeneration that follows, whatever the day's rewrites. */
-    check: { asked: false, again: true, capped: false, owed: false },
+    check: { demand: "ahead", again: true, capped: false, owed: false },
     /** `regenerate`: a split or a merge changed the idea. */
-    regenerate: { asked: false, again: true, capped: false, owed: true },
+    regenerate: { demand: "ahead", again: true, capped: false, owed: true },
   } as const;
   type Why = keyof typeof WHY;
   /** Whether the day's rewrites refuse a lesson written for `why` now. */
@@ -336,15 +336,15 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
   /** The learner asked for a job prepared ahead: it is theirs from now on, never back; its calls waiting go first. */
   const promote = (job: Job): void => {
-    if (job.asked) return;
-    job.asked = true;
+    if (job.demand === "asked") return;
+    job.demand = "asked";
     pump();
   };
   /** Writes the idea's lesson for `why` (the policy is `WHY`'s); joins the work if it is being written already. */
   async function start(space: SpaceId, idea: IdeaId, why: Why): Promise<void> {
-    const { asked, again, owed } = WHY[why];
+    const { demand, again, owed } = WHY[why];
     if (refused(idea, why)) return;
-    if (!asked && !(await aheadOn())) {
+    if (demand === "ahead" && !(await aheadOn())) {
       if (owed) owedRewrites.set(idea, space);
       return;
     }
@@ -352,11 +352,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const had = jobs.get(idea);
     if (had && busy(had.state)) {
       // Asked for while it was being prepared ahead: it becomes the learner's, as it is (nothing is started again).
-      if (asked) promote(had);
+      if (demand === "asked") promote(had);
       return had.done;
     }
     // Work prepared ahead that failed waits out its pause; the learner asking (Retry) never does.
-    if (had && had.state.phase === "failed" && !asked && !jobRetry.ready(idea)) return;
+    if (had && had.state.phase === "failed" && demand === "ahead" && !jobRetry.ready(idea)) return;
     const handle = handleOf(space);
     if (!handle) return;
     if (again) {
@@ -367,7 +367,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const job: Job = {
       idea,
       state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null },
-      asked,
+      demand,
       again,
       stopped: false,
       stop: () => {},
@@ -377,7 +377,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       work: workOf(
         space,
         idea,
-        () => job.asked,
+        () => job.demand,
         () => job.stopped,
         (stop) => (job.stop = stop),
       ),

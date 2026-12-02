@@ -3,13 +3,14 @@
  * replaced, the bank topped up, then the lesson's check asked for.
  *
  * The bank is topped up only when the learner is on the idea and its practice is about to run out, or they asked for
- * more (`urgent`), so an idea prepared ahead keeps its first bank until practised. Upkeep that left the bank short for
+ * more (`"asked"`), so an idea prepared ahead keeps its first bank until practised. Upkeep that left the bank short for
  * the same reason waits a pause before asking again. One upkeep runs per idea at a time. Nothing here throws: the
  * record is as it was when a step fails, and the next upkeep tries again.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { bankShort, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers } from "../learning/bank";
 import type { Rules } from "../learning/rules";
+import type { Demand } from "../models/models";
 import type { ModelWork } from "../models/model-work";
 import { ideaIn, type IdeaView, type KeyPointView } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
@@ -26,10 +27,10 @@ export interface Withdrawn {
 
 export interface Upkeep {
   /**
-   * Upkeep of the idea's bank, then its check (`urgent`: the learner asked for more). Resolves when over, a once-more
+   * Upkeep of the idea's bank, then its check (`"asked"`: the learner asked for more). Resolves when over, a once-more
    * run included.
    */
-  run(space: SpaceId, idea: IdeaId, urgent?: boolean): Promise<void>;
+  run(space: SpaceId, idea: IdeaId, demand?: Demand): Promise<void>;
   /** A withdrawn question's replacement, asked of upkeep so the bank keeps its size. */
   replace(space: SpaceId, idea: IdeaId, withdrawn: Withdrawn): Promise<void>;
   /** Whether upkeep has bank work to do for the idea now. Reads the state alone, so it is cheap. */
@@ -50,11 +51,11 @@ interface UpkeepDeps {
   /** Whether Prepare ahead is on. */
   aheadOn(): Promise<boolean>;
   handleOf(space: SpaceId): SpaceHandle | null;
-  /** Upkeep's calls in the waiting line: whether they are asked for, stopped, and each call's stop. */
+  /** Upkeep's calls in the waiting line: who they are for, whether stopped, and each call's stop. */
   workOf(
     space: SpaceId,
     idea: IdeaId,
-    asked: () => boolean,
+    demand: () => Demand,
     stopped: () => boolean,
     onCall: (stop: () => void) => void,
   ): Work;
@@ -69,15 +70,15 @@ interface UpkeepDeps {
 /** Upkeep under way for an idea. */
 interface Entry {
   done: Promise<void>;
-  /** The learner asked for it: it may turn so while it waits or runs, never back. */
-  urgent: boolean;
+  /** It may turn from "ahead" to "asked" while it waits or runs, never back. */
+  demand: Demand;
   space: SpaceId;
   stopped: boolean;
   stop: () => void;
   /** Whether it has decided to top the bank up (null until it has): an ask that comes after a "no" is not lost. */
   toppingUp: boolean | null;
-  /** Asked for again after it decided not to top up: once more when it is over (urgent if any such ask was). */
-  again: { urgent: boolean } | null;
+  /** Asked for again after it decided not to top up: once more when it is over ("asked" if any such ask was). */
+  again: { demand: Demand } | null;
 }
 
 export function createUpkeep(deps: UpkeepDeps): Upkeep {
@@ -101,20 +102,20 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
   const dueTopUp = (idea: IdeaView): boolean =>
     deps.onScreen(idea.id) && (needsWhole(idea) || idea.keyPoints.some((k) => runningOut(k, deps.now(), deps.rules())));
 
-  function run(space: SpaceId, ideaId: IdeaId, urgent = false): Promise<void> {
+  function run(space: SpaceId, ideaId: IdeaId, demand: Demand = "ahead"): Promise<void> {
     const running = upkeep.get(ideaId);
     if (running) {
-      if (urgent && !running.urgent) {
-        running.urgent = true;
+      if (demand === "asked" && running.demand === "ahead") {
+        running.demand = "asked";
         deps.modelWork.refresh();
       }
       if (running.toppingUp === false && !running.stopped)
-        running.again = { urgent: urgent || (running.again?.urgent ?? false) };
+        running.again = { demand: running.again?.demand === "asked" ? "asked" : demand };
       return running.done;
     }
     const entry: Entry = {
       done: Promise.resolve(),
-      urgent,
+      demand,
       space,
       stopped: false,
       stop: () => {},
@@ -124,14 +125,14 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
     const calls = deps.workOf(
       space,
       ideaId,
-      () => entry.urgent,
+      () => entry.demand,
       () => entry.stopped,
       (stop) => (entry.stop = stop),
     );
     const release = deps.modelWork.reserve(calls);
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
-      if (!(await deps.aheadOn()) && !entry.urgent) {
+      if (!(await deps.aheadOn()) && entry.demand === "ahead") {
         entry.toppingUp = false;
         return;
       }
@@ -170,7 +171,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
           }
         };
         // A shortfall the last run left as it was waits out its pause. A withdrawn question is replaced all the same.
-        const topUp = (entry.urgent || dueTopUp(idea)) && mayTopUp(idea);
+        const topUp = (entry.demand === "asked" || dueTopUp(idea)) && mayTopUp(idea);
         entry.toppingUp = topUp;
         const views = new Map(idea.keyPoints.map((k) => [k.id, k]));
         const viewOf = (id: KeyPointId): KeyPointView => {
@@ -251,7 +252,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         release();
         upkeep.delete(ideaId);
       })
-      .then(() => (entry.again && !entry.stopped ? run(space, ideaId, entry.again.urgent) : undefined));
+      .then(() => (entry.again && !entry.stopped ? run(space, ideaId, entry.again.demand) : undefined));
     upkeep.set(ideaId, entry);
     return entry.done;
   }

@@ -37,10 +37,10 @@ import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, t
 import type { TaskSettings } from "./task-settings";
 import { createModelSettings, CUSTOMIZE_BY_TASK, type ModelSettings } from "./model-settings";
 import { createModelWork, type ModelWork, type Purpose, type WorkCall } from "./model-work";
-import { NEAR, nearSpace, type Work } from "./scheduler";
+import { NEAR, nearSpace, type Demand, type Work } from "./scheduler";
 
 export { ModelError, Refusal, toModelError, NEAR, nearSpace };
-export type { Work };
+export type { Demand, Work };
 
 export interface AskOptions<T = string> {
   /** Each piece of the reply as it is written. */

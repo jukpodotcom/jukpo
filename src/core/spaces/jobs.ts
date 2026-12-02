@@ -10,6 +10,7 @@
  */
 import type { IdeaDraft, SpaceQuestion } from "../drafting";
 import type { SpaceId } from "../ids";
+import type { Demand } from "../models/models";
 import type { WorkError } from "../learner-message";
 import type { By } from "../types";
 
@@ -104,8 +105,8 @@ export interface Job<K extends Kind = Kind> {
   /** The area or Space it is about. */
   readonly key: string;
   readonly space: SpaceId;
-  /** False when prepared ahead (only a big picture ever is). */
-  asked: boolean;
+  /** Only a big picture is ever prepared ahead. */
+  demand: Demand;
 }
 
 export interface WorkStore {
@@ -114,7 +115,7 @@ export interface WorkStore {
   put<F extends keyof Keyed>(field: F, key: string, next: Keyed[F][string] | null): void;
   subscribe(listener: () => void): () => void;
   /** A new job, live from now; an earlier one of the same kind and key is no longer live. */
-  begin<K extends Kind>(kind: K, key: string, space: SpaceId, asked?: boolean): Job<K>;
+  begin<K extends Kind>(kind: K, key: string, space: SpaceId, demand?: Demand): Job<K>;
   job<K extends Kind>(kind: K, key: string): Job<K> | undefined;
   live(job: Job): boolean;
   /** Calls `start` only while the job is live and stops what it makes when the job ends. Null if already ended. */
@@ -162,8 +163,8 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    begin(kind, key, space, asked = true) {
-      const job = { kind, key, space, asked };
+    begin(kind, key, space, demand = "asked") {
+      const job = { kind, key, space, demand };
       jobs.set(idOf(kind, key), job);
       return job;
     },

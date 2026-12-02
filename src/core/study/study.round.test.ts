@@ -76,7 +76,7 @@ async function world(options: { reasoned?: boolean } = {}) {
     lessonState: () => null,
     ensure: async () => undefined,
     answerReport: () => "replace",
-    maintain: async (_s: string, _i: string, urgent?: boolean) => void maintained.push(urgent ?? false),
+    maintain: async (_s: string, _i: string, demand?: string) => void maintained.push(demand === "asked"),
     prepare: async () => undefined,
     focus: () => undefined,
     subscribe: () => () => undefined,

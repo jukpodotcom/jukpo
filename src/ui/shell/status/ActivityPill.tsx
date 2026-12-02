@@ -314,11 +314,7 @@ function ActivityList({
               )
             }
             highlight={call === lead}
-            detail={[
-              call.asked ? PREPARE_AHEAD.asked : PREPARE_AHEAD.ahead,
-              PHASE[call.phase],
-              callProgress(call.progress),
-            ]
+            detail={[PREPARE_AHEAD[call.demand], PHASE[call.phase], callProgress(call.progress)]
               .filter((p) => p !== null)
               .join(" · ")}
             right={duration(now - call.startedAt)}
@@ -391,7 +387,7 @@ function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spa
   const detail = (call: QueuedCall): string => {
     const elsewhere =
       call.about.space !== undefined && call.about.space !== spaceOnScreen ? titleOf(call.about.space) : undefined;
-    return [call.asked ? PREPARE_AHEAD.asked : PREPARE_AHEAD.ahead, elsewhere !== undefined ? `in ${elsewhere}` : null]
+    return [PREPARE_AHEAD[call.demand], elsewhere !== undefined ? `in ${elsewhere}` : null]
       .filter((p) => p !== null)
       .join(" · ");
   };
