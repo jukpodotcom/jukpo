@@ -79,7 +79,9 @@ describe("export names", () => {
     expect(out.files.find((f) => f.name === "space.md")!.text).toBe("# A/B tests\n\nplans");
     expect(out.files.find((f) => f.name === "Sample -size-.md")!.text).toBe("# Sample [size]\n\nn = $\\frac{1}{2}$");
     expect(out.files.find((f) => f.name === "index.md")!.text).toBe(
-      "# A/B tests\n\n- [Space notebook](space.md)\n\n## Ideas\n\n- [Sample \\[size\\]](Sample%20-size-.md) (Power)\n\n## Notes from removed ideas\n\n- [Notes from Gone](Notes%20from%20Gone.md)\n",
+      "# A/B tests\n\n- [Space notebook](space.md)\n\n## Ideas\n\n- [Sample " +
+        "\\[size\\]](Sample%20-size-.md) (Power)\n\n## Notes from removed ideas\n\n- [Notes from " +
+        "Gone](Notes%20from%20Gone.md)\n",
     );
   });
 
@@ -94,7 +96,8 @@ describe("highlights, one note and everything", () => {
     expect(
       withKept("# Q\n\nwords\n\n", [kept("A quorum overlaps."), kept("Sloppy.", "Lesson", "why it matters")]),
     ).toBe(
-      "# Q\n\nwords\n\n## Highlights from the lesson\n\n> A quorum overlaps.\n>\n> — Lesson · card 2\n\n> Sloppy.\n>\n> — Lesson\n\nwhy it matters\n",
+      "# Q\n\nwords\n\n## Highlights from the lesson\n\n> A quorum overlaps.\n>\n> — Lesson · card " +
+        "2\n\n> Sloppy.\n>\n> — Lesson\n\nwhy it matters\n",
     );
     expect(withKept("# Q\n\nwords\n", [])).toBe("# Q\n\nwords\n");
     const out = exportNotes(

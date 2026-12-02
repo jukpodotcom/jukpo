@@ -34,13 +34,19 @@ import type { IdeaId } from "../ids";
 import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";
 import type { About, CallWords, TaskId } from "./tasks";
 
-/** How a call ended (the feed's word for it; the call log's `CallOutcome` is the line's). A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
+/**
+ * How a call ended (the feed's word for it; the call log's `CallOutcome` is the line's). A stop (the learner pressed
+ * Stop, or what it was for is gone) is not a failure.
+ */
 type CallEnd =
   | { readonly kind: "done" }
   | { readonly kind: "stopped" }
   | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
-/** How far a call's work is, in its caller's units ("card 2 of about 4"): `of` may be a guess that grows, never below `done`. */
+/**
+ * How far a call's work is, in its caller's units ("card 2 of about 4"): `of` may be a guess that grows, never below
+ * `done`.
+ */
 export interface CallProgress {
   readonly done: number;
   readonly of: number;
@@ -59,7 +65,10 @@ export interface ModelCall {
   /** Whether Try again may answer its failure (`CallWords.retried`). */
   readonly retried: boolean;
   readonly about: About;
-  /** The model answering, once chosen; `tier` is null when the task has a model of its own or another provider's tier checks. */
+  /**
+   * The model answering, once chosen; `tier` is null when the task has a model of its own or another provider's tier
+   * checks.
+   */
   readonly model: { readonly provider: ProviderId; readonly model: string; readonly tier: Tier | null } | null;
   /** "starting" until the provider says anything. */
   readonly phase: "starting" | ModelStatus["phase"];
@@ -126,12 +135,16 @@ export interface Activity extends ActivityFeed {
 /** Most finished calls kept for the list. */
 export const RECENT_KEPT = 12;
 
-/** What a call that went well brought, in two or three words, for the moment after it ends: "Lesson ready" (then its name). */
+/**
+ * What a call that went well brought, in two or three words, for the moment after it ends: "Lesson ready" (then its
+ * name).
+ */
 export const doneLine = (call: ModelCall): string => call.done;
 
 /**
- * Whether a call can be tried again from the list: it failed, it was part of an idea's lesson work, and no later call of the
- * same task for the same idea has started since (once one has, Try again has been answered, or the work went on by itself).
+ * Whether a call can be tried again from the list: it failed, it was part of an idea's lesson work, and no later call
+ * of the same task for the same idea has started since (once one has, Try again has been answered, or the work went on
+ * by itself).
  */
 export function canRetry(call: ModelCall, view: ActivityView): boolean {
   if (
@@ -150,7 +163,10 @@ export function canRetry(call: ModelCall, view: ActivityView): boolean {
 export const waitedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean =>
   call.asked || (onScreen !== undefined && call.about.idea === onScreen);
 
-/** The calls that ended between two views, in the order they ended (ids are given at the start, so an id says nothing of the end). */
+/**
+ * The calls that ended between two views, in the order they ended (ids are given at the start, so an id says nothing of
+ * the end).
+ */
 export function endedBetween(before: ActivityView, after: ActivityView): ModelCall[] {
   const known = new Set(before.recent.map((c) => c.id));
   return after.recent.filter((c) => !known.has(c.id)).reverse();

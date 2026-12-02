@@ -19,14 +19,20 @@ import type { PlanId, Platform, ProviderId, ProviderStatus } from "../port";
 
 interface ProviderGuide {
   readonly name: string;
-  /** Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for an address that may be anyone's server. */
+  /**
+   * Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for an address that may
+   * be anyone's server.
+   */
   readonly maker?: string;
   readonly about: string;
   /** One quiet line under `about` for a provider whose behaviour the learner should know before turning it on. */
   readonly caution?: string;
 }
 
-/** For a plan, reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn when that fails, and the sign-in button's words. */
+/**
+ * For a plan, reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn
+ * when that fails, and the sign-in button's words.
+ */
 interface CliGuide {
   readonly name: string;
   /** Each word for word from the vendor's install docs: macOS and Linux (`unix`), Windows PowerShell (`windows`). */
@@ -87,11 +93,14 @@ export const GUIDES: {
   openai: {
     name: "OpenAI-compatible",
     about:
-      "Any server that speaks OpenAI's API: OpenAI, the Gemini API, OpenRouter, Anthropic's compatible endpoint (https://api.anthropic.com/v1), Ollama and LM Studio.",
+      "Any server that speaks OpenAI's API: OpenAI, the Gemini API, OpenRouter, Anthropic's " +
+      "compatible endpoint (https://api.anthropic.com/v1), Ollama and LM Studio.",
   },
 };
 
-/** Whose models a provider's are, where a menu or a settings row says so: "Anthropic"; null when it has none to name. */
+/**
+ * Whose models a provider's are, where a menu or a settings row says so: "Anthropic"; null when it has none to name.
+ */
 export const providerMaker = (id: ProviderId): string | null => GUIDES[id]?.maker ?? null;
 
 /** A provider's name: "Claude". */
@@ -141,7 +150,10 @@ export function planAdvice(status: ProviderStatus): string | null {
   return null;
 }
 
-/** One numbered step: what to do, and a `command` to be copied as it is. A `guide` step ends with the install guide's link. */
+/**
+ * One numbered step: what to do, and a `command` to be copied as it is. A `guide` step ends with the install guide's
+ * link.
+ */
 interface Step {
   readonly text: string;
   readonly command?: string;
@@ -158,7 +170,10 @@ const TERMINAL: Record<Platform, string> = {
 export const installCommand = (install: { unix: string; windows: string }, platform: Platform): string =>
   platform === "windows" ? install.windows : install.unix;
 
-/** The numbered steps under an open plan's advice, for someone who has never used a terminal. Empty when there is nothing to do. */
+/**
+ * The numbered steps under an open plan's advice, for someone who has never used a terminal. Empty when there is
+ * nothing to do.
+ */
 export function connectSteps(status: ProviderStatus, platform: Platform): Step[] {
   const cli = GUIDES[status.id]?.cli;
   if (!cli || !status.enabled) return [];
@@ -167,7 +182,10 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
     return [
       { text: TERMINAL[platform] },
       {
-        text: `Copy the line below (the Copy button, or select it and press ${copy}). Paste it in that window (right-click, and choose Paste if a menu opens), then press Enter. It downloads and installs; this can take a minute.`,
+        text:
+          `Copy the line below (the Copy button, or select it and press ${copy}). ` +
+          `Paste it in that window (right-click, and choose Paste if a menu opens), then press Enter. ` +
+          `It downloads and installs; this can take a minute.`,
         command: installCommand(cli.install, platform),
       },
       { text: "When it says it has finished, come back here and press Check again." },
@@ -183,7 +201,10 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
   return [];
 }
 
-/** What `setProvider("openai", …)` takes from the two fields: both in one change, so an address change cannot forget a key saved for the old one. An empty key field keeps the stored key. */
+/**
+ * What `setProvider("openai", …)` takes from the two fields: both in one change, so an address change cannot forget a
+ * key saved for the old one. An empty key field keeps the stored key.
+ */
 export function openaiChange(baseUrl: string, key: string): { baseUrl: string; apiKey?: string } {
   const apiKey = key.trim();
   return apiKey === "" ? { baseUrl: baseUrl.trim() } : { baseUrl: baseUrl.trim(), apiKey };

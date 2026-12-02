@@ -25,7 +25,7 @@
 import type { IdeaId, SpaceId } from "../ids";
 import type { SpaceLearning } from "../learning";
 import { dayOf } from "../record/calendar";
-import { UNSORTED, type IdeaView, type SpaceState } from "../record/replay";
+import { UNSORTED, ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import { highlights as marksIn, snippet, words } from "../spaces/search";
 import { bodyOf } from "./note-text";
 import type { CardView } from "./notebook";
@@ -63,40 +63,52 @@ export interface NoteRow {
   readonly due: boolean;
 }
 
-/** Whether an idea's material was read within the rules' window (the workspace's `notes.recentRead`): what `dueCover` asks. */
+/**
+ * Whether an idea's material was read within the rules' window (the workspace's `notes.recentRead`): what `dueCover`
+ * asks.
+ */
 export type ReadLately = (space: SpaceId, idea: IdeaId) => boolean;
 
-function rowsOf(s: NotesSpace, readLately: ReadLately): NoteRow[] {
-  const rows: NoteRow[] = s.cards.map((c) => ({
-    space: s.id,
-    spaceTitle: s.title,
-    key: c.key,
-    kind: c.kind,
-    title: c.title,
-    area: c.area,
-    firstLine: c.firstLine,
-    edited: c.edited,
-    idea: c.kind === "idea" ? (c.key as IdeaId) : null,
-    due: dueCover(c, c.kind === "idea" && readLately(s.id, c.key as IdeaId)),
-  }));
-  // Read before its notebook is: the notebook is there all the same, with nothing in it yet.
-  if (!rows.some((r) => r.kind === "space"))
-    rows.unshift({
+/** A Space's rows with its notebook's among them; a notebook not read yet is a row with nothing in it. */
+function rowsOf(s: NotesSpace, readLately: ReadLately): { readonly rows: NoteRow[]; readonly notebook: NoteRow } {
+  const rows: NoteRow[] = s.cards.map((c) => {
+    const idea = c.kind === "idea" ? (ideaIn(s.state, c.key)?.id ?? null) : null;
+    return {
       space: s.id,
       spaceTitle: s.title,
-      key: SPACE_NOTEBOOK,
-      kind: "space",
-      title: SPACE_NOTEBOOK_TITLE,
-      area: null,
-      firstLine: "",
-      edited: null,
-      idea: null,
-      due: false,
-    });
-  return rows;
+      key: c.key,
+      kind: c.kind,
+      title: c.title,
+      area: c.area,
+      firstLine: c.firstLine,
+      edited: c.edited,
+      idea,
+      due: dueCover(c, idea !== null && readLately(s.id, idea)),
+    };
+  });
+  // Read before its notebook is: the notebook is there all the same, with nothing in it yet.
+  const read = rows.find((r) => r.key === SPACE_NOTEBOOK);
+  if (read) return { rows, notebook: read };
+  const notebook: NoteRow = {
+    space: s.id,
+    spaceTitle: s.title,
+    key: SPACE_NOTEBOOK,
+    kind: "space",
+    title: SPACE_NOTEBOOK_TITLE,
+    area: null,
+    firstLine: "",
+    edited: null,
+    idea: null,
+    due: false,
+  };
+  if (!rows.some((r) => r.kind === "space")) rows.unshift(notebook);
+  return { rows, notebook };
 }
 
-/** A row by its Space and key, as the page shows it now (null when the note is not there, as for an idea with no note yet). */
+/**
+ * A row by its Space and key, as the page shows it now (null when the note is not there, as for an idea with no note
+ * yet).
+ */
 export function rowOf(
   spaces: readonly NotesSpace[],
   space: SpaceId,
@@ -104,7 +116,7 @@ export function rowOf(
   readLately: ReadLately,
 ): NoteRow | null {
   const s = spaces.find((x) => x.id === space);
-  return s ? (rowsOf(s, readLately).find((r) => r.key === key) ?? null) : null;
+  return s ? (rowsOf(s, readLately).rows.find((r) => r.key === key) ?? null) : null;
 }
 
 export interface SpaceNotes {
@@ -124,7 +136,7 @@ export function bySpace(spaces: readonly NotesSpace[], filter: SpaceId | null, r
   return spaces
     .filter((s) => filter === null || s.id === filter)
     .map((s) => {
-      const rows = rowsOf(s, readLately);
+      const { rows, notebook } = rowsOf(s, readLately);
       const byKey = new Map(rows.map((r) => [r.key, r]));
       const areas: { title: string | null; rows: NoteRow[] }[] = [];
       const without: { idea: IdeaId; title: string; area: string | null }[] = [];
@@ -139,7 +151,6 @@ export function bySpace(spaces: readonly NotesSpace[], filter: SpaceId | null, r
         if (listed.length > 0) areas.push({ title, rows: listed });
       }
       const removed = rows.filter((r) => r.kind === "removed");
-      const notebook = byKey.get(SPACE_NOTEBOOK)!;
       return {
         space: s.id,
         title: s.title,
@@ -157,7 +168,10 @@ type Bucket = (typeof RECENT_BUCKETS)[number];
 
 const DAY = 86_400_000;
 
-/** Every note with a file, newest first, in day buckets (`utcOffset` in minutes, the learner's own); an empty bucket is left out. */
+/**
+ * Every note with a file, newest first, in day buckets (`utcOffset` in minutes, the learner's own); an empty bucket is
+ * left out.
+ */
 export function recent(
   spaces: readonly NotesSpace[],
   filter: SpaceId | null,
@@ -167,21 +181,25 @@ export function recent(
 ): { readonly bucket: Bucket; readonly rows: readonly NoteRow[] }[] {
   const rows = spaces
     .filter((s) => filter === null || s.id === filter)
-    .flatMap((s) => rowsOf(s, readLately))
-    .filter((r) => r.edited !== null)
-    .sort((a, b) => b.edited! - a.edited!);
+    .flatMap((s) => rowsOf(s, readLately).rows)
+    .flatMap((row) => (row.edited === null ? [] : [{ row, edited: row.edited }]))
+    .sort((a, b) => b.edited - a.edited);
   const today = Date.parse(`${dayOf(now, utcOffset)}T00:00:00Z`);
   const bucketOf = (at: number): Bucket => {
     const day = Date.parse(`${dayOf(at, utcOffset)}T00:00:00Z`);
     const ago = Math.round((today - day) / DAY);
     return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : ago < 7 ? "Last 7 days" : "Earlier";
   };
-  return RECENT_BUCKETS.map((bucket) => ({ bucket, rows: rows.filter((r) => bucketOf(r.edited!) === bucket) })).filter(
-    (b) => b.rows.length > 0,
-  );
+  return RECENT_BUCKETS.map((bucket) => ({
+    bucket,
+    rows: rows.filter((r) => bucketOf(r.edited) === bucket).map((r) => r.row),
+  })).filter((b) => b.rows.length > 0);
 }
 
-/** A highlight as a note shows it: the words kept, the learner's line beside them, and where it was kept ("Lesson · card 2"). */
+/**
+ * A highlight as a note shows it: the words kept, the learner's line beside them, and where it was kept ("Lesson · card
+ * 2").
+ */
 export interface Kept {
   readonly id: IdeaView["highlights"][number]["id"];
   readonly quote: string;
@@ -189,7 +207,9 @@ export interface Kept {
   readonly from: string;
 }
 
-/** An idea's highlights, in the order they were kept, each with the card of the lesson it was kept on (counted from 1). */
+/**
+ * An idea's highlights, in the order they were kept, each with the card of the lesson it was kept on (counted from 1).
+ */
 export function keptOf(idea: IdeaView): Kept[] {
   const lessons = [idea.lesson, ...idea.earlierLessons].filter((l) => l !== null);
   return idea.highlights.map((h) => {
@@ -198,7 +218,9 @@ export function keptOf(idea: IdeaView): Kept[] {
   });
 }
 
-/** A Space's highlights for its notebook: by idea, in the Space's order, each idea with its area and whether it is due. */
+/**
+ * A Space's highlights for its notebook: by idea, in the Space's order, each idea with its area and whether it is due.
+ */
 export function spaceHighlights(
   s: NotesSpace,
   readLately: ReadLately,
@@ -248,8 +270,8 @@ const LINES_PER_NOTE = 3;
 
 /**
  * The notes that hold what was typed, grouped by note: every word typed is in the note's name, its text or its idea's
- * highlights, and one at least in its text or a highlight. Listed with the most matches first (ties in the list's order),
- * with the count "8 matches in 4 notes, 3 of them in highlights". Nothing typed finds nothing.
+ * highlights, and one at least in its text or a highlight. Listed with the most matches first (ties in the list's
+ * order), with the count "8 matches in 4 notes, 3 of them in highlights". Nothing typed finds nothing.
  */
 export function findNotes(
   spaces: readonly NotesSpace[],
@@ -264,10 +286,10 @@ export function findNotes(
   const out: { found: Found; n: number }[] = [];
   for (const s of spaces) {
     if (filter !== null && s.id !== filter) continue;
-    const rows = rowsOf(s, readLately);
-    const ideas = new Map(
+    const { rows } = rowsOf(s, readLately);
+    const ideas = new Map<string, { idea: IdeaView; area: string | null }>(
       s.state.areas.flatMap((a) =>
-        a.ideas.map((i) => [i.id as string, { idea: i, area: a.id === UNSORTED ? null : a.title }] as const),
+        a.ideas.map((i) => [i.id, { idea: i, area: a.id === UNSORTED ? null : a.title }] as const),
       ),
     );
     const consider = (row: NoteRow, text: string, kept: readonly Kept[], noted: boolean) => {
@@ -321,7 +343,8 @@ export function findNotes(
   const summary =
     found.length === 0
       ? "No note holds that."
-      : `${matches} ${matches === 1 ? "match" : "matches"} in ${found.length} ${found.length === 1 ? "note" : "notes"}${inKept > 0 ? `, ${inKept} of them in highlights` : ""}`;
+      : `${matches} ${matches === 1 ? "match" : "matches"} in ${found.length} ` +
+        `${found.length === 1 ? "note" : "notes"}${inKept > 0 ? `, ${inKept} of them in highlights` : ""}`;
   return { found, summary };
 }
 
@@ -333,7 +356,10 @@ export const nothingYet = (spaces: readonly NotesSpace[]): boolean =>
       s.state.areas.every((a) => a.ideas.every((i) => i.highlights.length === 0)),
   );
 
-/** What the empty page says of a Space: how many ideas it has and how many have been studied ("14 ideas · 3 lessons read"). */
+/**
+ * What the empty page says of a Space: how many ideas it has and how many have been studied ("14 ideas · 3 lessons
+ * read").
+ */
 export function spaceSummary(s: NotesSpace): string {
   const ideas = s.state.areas.reduce((n, a) => n + a.ideas.length, 0);
   const read = [...s.learning.ideas.values()].filter((i) => i.level !== "new").length;

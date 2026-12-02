@@ -40,8 +40,8 @@ import type { WorkSettings } from "./model-work-settings";
 /** Work that may ask for several calls: who asked for it, and how far it is from where the learner is. */
 export interface Work {
   /**
-   * The learner asked for it (true) or it is prepared ahead (false): decided when the work is made, never by where the learner
-   * goes. It may turn true (the learner asked for what was being prepared), never back.
+   * The learner asked for it (true) or it is prepared ahead (false): decided when the work is made, never by where the
+   * learner goes. It may turn true (the learner asked for what was being prepared), never back.
    */
   readonly asked: () => boolean;
   /** How far from where the learner is (`NEAR`), read at each turn: it only orders the waiting line. */
@@ -51,11 +51,16 @@ export interface Work {
 /** How far work is from where the learner is: on the idea on screen, in the Space on screen, or elsewhere. */
 export const NEAR = { idea: 0, space: 1, elsewhere: 2 } as const;
 
-/** How near work for `space` is, read at each turn: in the Space on screen (`shown`; with no way to tell, every Space counts as on screen), or elsewhere. */
+/**
+ * How near work for `space` is, read at each turn: in the Space on screen (`shown`; with no way to tell, every Space
+ * counts as on screen), or elsewhere.
+ */
 export const nearSpace = (space: string, on: { shown?(): string | null }) => (): number =>
   !on.shown || on.shown() === space ? NEAR.space : NEAR.elsewhere;
 
-/** What a call asks for: the provider it runs on, and the work it belongs to (none: asked for, on what is on screen). */
+/**
+ * What a call asks for: the provider it runs on, and the work it belongs to (none: asked for, on what is on screen).
+ */
 export interface CallRequest {
   readonly provider: ProviderId;
   readonly work?: Work;
@@ -74,7 +79,10 @@ interface Scheduler {
   reserve(work: Work): () => void;
   /** Take a turn now: where the learner is, who asked, or the settings changed. */
   refresh(): void;
-  /** The calls waiting that will get a turn (with Prepare ahead off, work prepared ahead will not), in the order they will get it. */
+  /**
+   * The calls waiting that will get a turn (with Prepare ahead off, work prepared ahead will not), in the order they
+   * will get it.
+   */
   waiting(): readonly WaitingCall[];
   /** Called when the queue may have changed. Returns the unsubscribe. */
   onQueue(listener: () => void): () => void;
@@ -131,7 +139,8 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     if (running.size + first.length >= callsAtOnce || onProvider >= CALLS_PER_PROVIDER) return false;
     if (!ahead(call)) return true;
     if (!prepareAhead) return false;
-    // One slot is the learner's: work prepared ahead starts only if one is still free after it, and one on its provider.
+    // One slot is the learner's: work prepared ahead starts only if one is still free after it, and one on its
+    // provider.
     return running.size + first.length + 1 < callsAtOnce && onProvider + 1 < CALLS_PER_PROVIDER;
   };
 
@@ -141,11 +150,11 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     try {
       call.inner = call.start();
       call.inner.result.then(
-        (value) => finish(call, null, value),
-        (error: unknown) => finish(call, error),
+        (value) => finish(call, { value }),
+        (error: unknown) => finish(call, { error }),
       );
     } catch (error) {
-      finish(call, error);
+      finish(call, { error });
     }
   };
 
@@ -158,12 +167,12 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     for (const listener of [...queueListeners]) listener();
   };
 
-  const finish = (call: Call, error: unknown, value?: string) => {
+  const finish = (call: Call, ended: { readonly value: string } | { readonly error: unknown }) => {
     running.delete(call);
     call.inner = null;
     if (call.stopped) call.reject(stoppedError());
-    else if (error !== null) call.reject(error);
-    else call.resolve(value!);
+    else if ("error" in ended) call.reject(ended.error);
+    else call.resolve(ended.value);
     turn();
   };
 

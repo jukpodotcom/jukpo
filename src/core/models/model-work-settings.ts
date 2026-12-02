@@ -53,6 +53,11 @@ export function parseWorkSettings(text: string | null): WorkSettings {
   };
 }
 
-/** The rules file's text (`text`, null if there is none) with `settings` written over its keys, the others kept as they were. */
-export const mergeWorkSettings = (text: string | null, settings: WorkSettings): string =>
-  `${JSON.stringify({ ...keysOf(text), callsAtOnce: settings.callsAtOnce, [PREPARE_AHEAD_KEY]: settings.prepareAhead }, null, 2)}\n`;
+/**
+ * The rules file's text (`text`, null if there is none) with `settings` written over its keys, the others kept as they
+ * were.
+ */
+export const mergeWorkSettings = (text: string | null, settings: WorkSettings): string => {
+  const merged = { ...keysOf(text), callsAtOnce: settings.callsAtOnce, [PREPARE_AHEAD_KEY]: settings.prepareAhead };
+  return `${JSON.stringify(merged, null, 2)}\n`;
+};

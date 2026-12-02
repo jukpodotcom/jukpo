@@ -18,7 +18,7 @@ import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-sett
 import { TASK_GROUPS, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
 import { TIER_INFO, keptName, tierMenu } from "./tiers";
 
-const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)!.label;
+const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)?.label ?? tier;
 
 /** A model as a person reads it: "Opus 5.5 · Claude"; its id with a capital if the provider does not list it now. */
 const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string =>
@@ -26,7 +26,10 @@ const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoi
 
 export interface TaskRow {
   readonly task: TaskInfo;
-  /** "Standard · Sonnet 5.5 · Claude", "Moved to Deep · Opus 5.5 · Claude", "Its own model · GPT-5.5 · Codex"; "… · no model yet" when nothing answers. */
+  /**
+   * "Standard · Sonnet 5.5 · Claude", "Moved to Deep · Opus 5.5 · Claude", "Its own model · GPT-5.5 · Codex"; "… · no
+   * model yet" when nothing answers.
+   */
   readonly runsOn: string;
   /** What the closed menu says: "Default (Standard)", "Deep", or the model's name. */
   readonly choice: string;
@@ -35,7 +38,10 @@ export interface TaskRow {
   readonly instructionsChanged: boolean;
   /** The task whose instructions it follows, if it has none of its own. */
   readonly follows: TaskInfo | null;
-  /** Sentences for a row that needs them (its own model cannot be reached; the check is on the lesson writer's provider), else null. */
+  /**
+   * Sentences for a row that needs them (its own model cannot be reached; the check is on the lesson writer's
+   * provider), else null.
+   */
   readonly warning: string | null;
 }
 
@@ -86,10 +92,10 @@ export function taskRows(
 }
 
 /**
- * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the check or the
- * lesson writer so that both are on one provider, say what happens, as the check decides it (`resolveElsewhere`): another tier's
- * model on a provider that is on is used if there is one, else the check is not independent. Null for a task that checks no
- * other's work (`independentOf`).
+ * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the
+ * check or the lesson writer so that both are on one provider, say what happens, as the check decides it
+ * (`resolveElsewhere`): another tier's model on a provider that is on is used if there is one, else the check is not
+ * independent. Null for a task that checks no other's work (`independentOf`).
  */
 export function checkWarning(
   tasks: TaskTable,
@@ -106,31 +112,47 @@ export function checkWarning(
   if (!check || !writer || check.provider !== writer.provider) return null;
   const name = providerName(check.provider);
   return resolveElsewhere(tasks, tiers, settings, statuses, task, writer.provider)?.independent
-    ? `This is ${name}, which also writes the lessons. A check is made on another provider, so a tier's model on another provider will check instead.`
-    : `This is ${name}, which also writes the lessons, and no tier is on another provider that is on: lessons will be checked by the provider that wrote them, and marked as not independently checked.`;
+    ? `This is ${name}, which also writes the lessons. ` +
+        `A check is made on another provider, so a tier's model on another provider will check instead.`
+    : `This is ${name}, which also writes the lessons, and no tier is on another provider that is on: ` +
+        `lessons will be checked by the provider that wrote them, and marked as not independently checked.`;
 }
 
-/** Why a model chosen for a task cannot answer now (its provider is off or not ready, or no longer offers it), once the providers have answered; else null. */
+/**
+ * Why a model chosen for a task cannot answer now (its provider is off or not ready, or no longer offers it), once the
+ * providers have answered; else null.
+ */
 function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string | null {
   const status = statuses?.find((s) => s.id === choice.provider);
   if (!status || status.state === "checking") return null;
   if (!status.enabled)
-    return `${status.name} is turned off, so this task cannot be answered until it is on or the task goes back to its tier.`;
+    return (
+      `${status.name} is turned off, so this task cannot be answered until it is on ` +
+      `or the task goes back to its tier.`
+    );
   if (status.state !== "available")
-    return `${status.name} is not ready, so this task cannot be answered until it is or the task goes back to its tier.`;
+    return (
+      `${status.name} is not ready, so this task cannot be answered ` + `until it is or the task goes back to its tier.`
+    );
   if (!status.models.some((m) => m.id === choice.model))
     return `${status.name} no longer offers this model: choose another, or put the task back on its tier.`;
   return null;
 }
 
-/** One choice in a task's model menu: its key (stable, for the radio group), its words, and what choosing it saves (null: back to the task's own tier). */
+/**
+ * One choice in a task's model menu: its key (stable, for the radio group), its words, and what choosing it saves
+ * (null: back to the task's own tier).
+ */
 interface TaskChoice {
   readonly key: string;
   readonly label: string;
   readonly value: TaskModel | null;
 }
 
-/** What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each thinking level its own choice). */
+/**
+ * What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each
+ * thinking level its own choice).
+ */
 export function taskModelMenu(
   tasks: TaskTable,
   statuses: readonly ProviderStatus[] | null,

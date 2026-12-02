@@ -6,9 +6,9 @@
 import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
 
 /**
- * A reply a task's checks refused (`AskOptions.read`): `why` is the sentence for the learner, and `reason` the stable name its
- * caller tells it by when it recovers from it (a lesson set out wrongly, a bank cut off), else null. Its own type, so no value a
- * reply is read as (a tutor's text included) can be taken for a refusal, or a refusal for a value.
+ * A reply a task's checks refused (`AskOptions.read`): `why` is the sentence for the learner, and `reason` the stable
+ * name its caller tells it by when it recovers from it (a lesson set out wrongly, a bank cut off), else null. Its own
+ * type, so no value a reply is read as (a tutor's text included) can be taken for a refusal, or a refusal for a value.
  */
 export class Refusal {
   constructor(
@@ -18,8 +18,9 @@ export class Refusal {
 }
 
 /**
- * A reply that did not come: `code` says what kind, `message` is safe to show the learner (and may say more than the task's checks
- * did, such as that the learner changed the task). `reason` is a `Refusal`'s, for an INVALID reply refused with one: never shown.
+ * A reply that did not come: `code` says what kind, `message` is safe to show the learner (and may say more than the
+ * task's checks did, such as that the learner changed the task). `reason` is a `Refusal`'s, for an INVALID reply
+ * refused with one: never shown.
  */
 export class ModelError extends Error {
   constructor(
@@ -41,7 +42,9 @@ export function toModelError(e: unknown): ModelError {
   return code ? new ModelError(code, found?.[2] ?? text) : new ModelError("FAILED", text);
 }
 
-/** What `run` brings, with any rejection as a `ModelError` (`toModelError`): what every models/ operation rejects with. */
+/**
+ * What `run` brings, with any rejection as a `ModelError` (`toModelError`): what every models/ operation rejects with.
+ */
 export async function guard<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -67,5 +70,10 @@ const IN_SETTINGS: Readonly<Record<ModelErrorCode, boolean>> = {
   FAILED: false,
 };
 
-/** Any work error's code (a model's, or the record's own): true only for a model that Settings › Model can bring back. */
-export const fixedInSettings = (code: string): boolean => IN_SETTINGS[code as ModelErrorCode] === true;
+/**
+ * Any work error's code (a model's, or the record's own): true only for a model that Settings › Model can bring back.
+ */
+export const fixedInSettings = (code: string): boolean => {
+  const known = MODEL_ERROR_CODES.find((c) => c === code);
+  return known !== undefined && IN_SETTINGS[known];
+};

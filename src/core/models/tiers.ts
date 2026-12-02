@@ -26,13 +26,18 @@ export const TIER_INFO: readonly { readonly id: Tier; readonly label: string; re
 export const NO_TIERS: Tiers = { fast: null, standard: null, deep: null };
 
 export const SAME_AS_STANDARD = "Same as Standard";
-/** What Standard's closed menu says with no model chosen (the error a call then fails with is models.ts's `NO_MODEL`). */
+/**
+ * What Standard's closed menu says with no model chosen (the error a call then fails with is models.ts's `NO_MODEL`).
+ */
 export const CHOOSE_A_MODEL = "Choose a model";
 
 /** The level choosing a model picks, when its provider offers a level by this name. */
 const USUAL_LEVEL = "High";
 
-/** One model in a provider's list. Choosing it picks `usual`; `levels`, lowest first, are empty for a model with no thinking levels (a second, small select offers them once it is chosen). */
+/**
+ * One model in a provider's list. Choosing it picks `usual`; `levels`, lowest first, are empty for a model with no
+ * thinking levels (a second, small select offers them once it is chosen).
+ */
 interface ModelEntry {
   readonly label: string;
   readonly usual: ModelChoice;
@@ -44,7 +49,10 @@ interface TierMenu {
   readonly same: boolean;
   /** A saved choice no provider offers now, kept first; `unavailable` once the providers have answered. */
   readonly kept: { readonly choice: ModelChoice; readonly label: string; readonly unavailable: boolean } | null;
-  /** Each provider that is on and available, alphabetically as given, with its models: two levels of menu, provider then model. */
+  /**
+   * Each provider that is on and available, alphabetically as given, with its models: two levels of menu, provider then
+   * model.
+   */
   readonly providers: readonly {
     readonly id: ProviderId;
     readonly name: string;
@@ -64,7 +72,10 @@ export const isModel = (entry: ModelEntry, choice: ModelChoice | null): boolean 
 const offered = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): ModelInfo | undefined =>
   statuses?.find((s) => s.id === choice.provider)?.models.find((m) => m.id === choice.model);
 
-/** A saved model as a person reads it, with its level: its name if its provider lists it, else its id with a capital ("haiku" is "Haiku"). */
+/**
+ * A saved model as a person reads it, with its level: its name if its provider lists it, else its id with a capital
+ * ("haiku" is "Haiku").
+ */
 export const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string =>
   offered(statuses, saved)?.name ?? saved.model.replace(/^./, (c) => c.toUpperCase());
 
@@ -87,9 +98,11 @@ export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tier
       }
       const entries = [...grouped.values()].map(({ label, models }): ModelEntry => {
         const choice = (m: ModelInfo): ModelChoice => ({ provider: s.id, model: m.id });
-        if (models.length === 1 && !models[0]!.thinking) return { label, usual: choice(models[0]!), levels: [] };
-        const usual =
-          models.find((m) => m.thinking?.level === USUAL_LEVEL) ?? models[Math.floor((models.length - 1) / 2)]!;
+        const [only] = models;
+        if (models.length === 1 && only && !only.thinking) return { label, usual: choice(only), levels: [] };
+        const middle = models[Math.floor((models.length - 1) / 2)];
+        const usual = models.find((m) => m.thinking?.level === USUAL_LEVEL) ?? middle;
+        if (usual === undefined) throw new Error(`The group ${label} lists no model.`);
         return {
           label,
           usual: choice(usual),
@@ -110,7 +123,10 @@ export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tier
   return { same: tier !== "standard", kept, providers };
 }
 
-/** The thinking levels of the model a tier has chosen, for the small select beside the menu; empty when the model has none (or none is chosen). */
+/**
+ * The thinking levels of the model a tier has chosen, for the small select beside the menu; empty when the model has
+ * none (or none is chosen).
+ */
 export function levelsOf(
   menu: TierMenu,
   current: ModelChoice | null,

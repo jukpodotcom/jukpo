@@ -41,7 +41,8 @@ describe("a call's line", () => {
 
   it("reads an older line, written before it said the tier and tokens", () => {
     const old =
-      "model call task=idea.bank provider=antigravity model=gemini prompt=15000 first-activity-ms=4600 first-text-ms=46000 total-ms=88000 output=21000 outcome=ok";
+      "model call task=idea.bank provider=antigravity model=gemini prompt=15000 " +
+      "first-activity-ms=4600 first-text-ms=46000 total-ms=88000 output=21000 outcome=ok";
     expect(parseCall(old)).toMatchObject({
       task: "idea.bank",
       tier: null,

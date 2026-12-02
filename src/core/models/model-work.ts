@@ -33,7 +33,10 @@ import { createScheduler, type CallRequest, type Work } from "./scheduler";
 export interface ModelWork {
   /** Every call to a model, as it happens (activity.ts). */
   readonly activity: ActivityFeed;
-  /** This device's work settings; rejects while their file cannot be read (calls run on the defaults meanwhile), and reads it again when next asked. */
+  /**
+   * This device's work settings; rejects while their file cannot be read (calls run on the defaults meanwhile), and
+   * reads it again when next asked.
+   */
   settings(): Promise<WorkSettings>;
   /** Keeps `settings` (INVALID if they are not work settings) and puts them to use at once. */
   setSettings(settings: WorkSettings): Promise<void>;
@@ -41,7 +44,10 @@ export interface ModelWork {
   onSettings(listener: (settings: WorkSettings) => void): () => void;
   /** Order the waiting line again: the learner moved, or work turned from prepared ahead to asked for. */
   refresh(): void;
-  /** Keep a multi-call job's place in the waiting line between its calls, without taking a model slot. Returns the release. */
+  /**
+   * Keep a multi-call job's place in the waiting line between its calls, without taking a model slot. Returns the
+   * release.
+   */
   reserve(work: Work): () => void;
 }
 
@@ -51,8 +57,9 @@ export type Purpose = Omit<Waiting, "asked">;
 /** One call through the waiting line and the feed. */
 export interface WorkCall {
   /**
-   * Waits for the call's turn on `model`'s provider (once the work settings are read, or found unreadable), then starts it with
-   * `start`, which tells `heard` the call's status and progress. `tier` is the feed's: null for a model of the task's own.
+   * Waits for the call's turn on `model`'s provider (once the work settings are read, or found unreadable), then starts
+   * it with `start`, which tells `heard` the call's status and progress. `tier` is the feed's: null for a model of the
+   * task's own.
    */
   run(
     model: ModelChoice,
@@ -69,15 +76,18 @@ export interface WorkLine extends ModelWork {
   call(purpose: Purpose, work?: Work): WorkCall;
 }
 
-/** `files` is the device folder, where the work settings are kept (without it, tests: they live only as long as this object); `clock` times the feed's calls. */
+/**
+ * `files` is the device folder, where the work settings are kept (without it, tests: they live only as long as this
+ * object); `clock` times the feed's calls.
+ */
 export function createModelWork(files: DeviceFiles | null, clock: { now(): number }): WorkLine {
   const activity: Activity = createActivity(clock);
   let current: WorkSettings = DEFAULT_WORK_SETTINGS;
   let writing: Promise<unknown> = Promise.resolve();
   const listeners = new Set<(settings: WorkSettings) => void>();
   /**
-   * The device's work settings, read once a read succeeds (or a change is kept): a read that fails is not kept, so the next
-   * asking reads again. Until then `current` is the defaults, which the scheduler runs calls on.
+   * The device's work settings, read once a read succeeds (or a change is kept): a read that fails is not kept, so the
+   * next asking reads again. Until then `current` is the defaults, which the scheduler runs calls on.
    */
   let known = false;
   let reading: Promise<void> | null = null;
@@ -98,7 +108,9 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
     return reading;
   };
   const scheduler = createScheduler(() => current);
-  /** What each call at the scheduler is for, by the request it was scheduled with: the feed words the ones that wait. */
+  /**
+   * What each call at the scheduler is for, by the request it was scheduled with: the feed words the ones that wait.
+   */
   const purposes = new WeakMap<CallRequest, Purpose>();
   activity.watchQueue(
     () =>
@@ -108,7 +120,10 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
       }),
     scheduler.onQueue,
   );
-  /** Calls running that were prepared ahead: the feed hears when the learner asks for their work (every turn is a chance to). */
+  /**
+   * Calls running that were prepared ahead: the feed hears when the learner asks for their work (every turn is a chance
+   * to).
+   */
   const aheadRunning = new Map<CallTrack, Work>();
   scheduler.onQueue(() => {
     for (const [track, work] of [...aheadRunning]) {
@@ -154,7 +169,8 @@ export function createModelWork(files: DeviceFiles | null, clock: { now(): numbe
       let track: CallTrack | null = null;
       return {
         async run(model, tier, start) {
-          // Settings that cannot be read are Settings' to say (`settings` rejects); a call runs on the defaults meanwhile.
+          // Settings that cannot be read are Settings' to say (`settings` rejects); a call runs on the defaults
+          // meanwhile.
           await load().catch(() => undefined);
           const request: CallRequest = { provider: model.provider, ...(work ? { work } : {}) };
           purposes.set(request, purpose);

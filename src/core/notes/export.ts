@@ -45,11 +45,14 @@ export interface ExportedSpace {
   readonly kept: KeptBy;
 }
 
-/** A Space's title, its notes as their files hold them (what was typed must be written first: `unsavedNotice`), and each idea's highlights. */
+/**
+ * A Space's title, its notes as their files hold them (what was typed must be written first: `unsavedNotice`), and each
+ * idea's highlights.
+ */
 export async function readExported(space: Pick<SpaceHandle, "state" | "notes">): Promise<ExportedSpace> {
   const [st, cards] = await Promise.all([space.state(), space.notes()]);
   const kept = new Map<string, readonly Kept[]>(
-    st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)),
+    st.areas.flatMap((a) => a.ideas.map((i) => [i.id, keptOf(i)] as const)),
   );
   return {
     title: st.title,
@@ -61,17 +64,23 @@ export async function readExported(space: Pick<SpaceHandle, "state" | "notes">):
 const FOLDER_BYTES = 100;
 
 /**
- * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are the whole names already used beside
- * them, compared as the names made are (with `ext`), so a folder (no `ext`) is never called what a file beside it is.
+ * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are the whole names already used
+ * beside them, compared as the names made are (with `ext`), so a folder (no `ext`) is never called what a file beside
+ * it is.
  */
-function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext = ".md", max?: number): string[] {
+function uniqueNames<T extends { readonly title: string }>(
+  items: readonly T[],
+  taken: ReadonlySet<string>,
+  ext = ".md",
+  max?: number,
+): { readonly item: T; readonly name: string }[] {
   const used = new Set([...taken].map(collisionKey));
-  return titles.map((title) => {
-    const base = safeName(title, max);
+  return items.map((item) => {
+    const base = safeName(item.title, max);
     let name = base;
     for (let n = 2; used.has(collisionKey(`${name}${ext}`)); n++) name = `${base} ${n}`;
     used.add(collisionKey(`${name}${ext}`));
-    return `${name}${ext}`;
+    return { item, name: `${name}${ext}` };
   });
 }
 
@@ -95,16 +104,12 @@ export function withKept(text: string, kept: readonly Kept[]): string {
 export function exportNotes(spaceTitle: string, cards: readonly Exported[], kept: KeptBy = new Map()): Export {
   const ideas = cards.filter((c) => c.kind === "idea");
   const removed = cards.filter((c) => c.kind === "removed");
-  const names = uniqueNames(
-    [...ideas, ...removed].map((c) => c.title),
-    new Set(["space.md", "index.md"]),
-  );
+  const named = uniqueNames([...ideas, ...removed], new Set(["space.md", "index.md"]));
   const files: ExportFile[] = [];
   const notebook = cards.find((c) => c.kind === "space");
   files.push({ name: "space.md", text: notebook?.text ?? `# ${spaceTitle}\n\n` });
-  const named = [...ideas, ...removed].map((c, i) => ({ card: c, name: names[i]! }));
-  for (const { card, name } of named)
-    files.push({ name, text: withKept(card.text, card.kind === "idea" ? (kept.get(card.key) ?? []) : []) });
+  for (const { item, name } of named)
+    files.push({ name, text: withKept(item.text, item.kind === "idea" ? (kept.get(item.key) ?? []) : []) });
 
   const lines = [`# ${spaceTitle}`, "", `- ${link(SPACE_NOTEBOOK_TITLE, "space.md")}`];
   if (ideas.length > 0)
@@ -113,15 +118,15 @@ export function exportNotes(spaceTitle: string, cards: readonly Exported[], kept
       "## Ideas",
       "",
       ...named
-        .filter((n) => n.card.kind === "idea")
-        .map((n) => `- ${link(n.card.title, n.name)}${n.card.area ? ` (${n.card.area})` : ""}`),
+        .filter((n) => n.item.kind === "idea")
+        .map((n) => `- ${link(n.item.title, n.name)}${n.item.area ? ` (${n.item.area})` : ""}`),
     );
   if (removed.length > 0)
     lines.push(
       "",
       "## Notes from removed ideas",
       "",
-      ...named.filter((n) => n.card.kind === "removed").map((n) => `- ${link(n.card.title, n.name)}`),
+      ...named.filter((n) => n.item.kind === "removed").map((n) => `- ${link(n.item.title, n.name)}`),
     );
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
   return { folder: safeName(spaceTitle, FOLDER_BYTES), files };
@@ -136,7 +141,10 @@ export function exportNote(spaceTitle: string, card: Exported, kept: readonly Ke
   };
 }
 
-/** A Space's notes, or (`note`) that one note alone: null if it is not there any more (`NOTE_GONE`), never the whole Space in its place. */
+/**
+ * A Space's notes, or (`note`) that one note alone: null if it is not there any more (`NOTE_GONE`), never the whole
+ * Space in its place.
+ */
 export function exportSpace(space: ExportedSpace, note?: string): Export | null {
   if (note === undefined) return exportNotes(space.title, space.cards, space.kept);
   const card = space.cards.find((c) => c.key === note);
@@ -146,25 +154,22 @@ export function exportSpace(space: ExportedSpace, note?: string): Export | null 
 /** The folder every Space's notes go in together. */
 export const EVERYTHING_FOLDER = "Jukpo notes";
 
-/** Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an index of the Spaces. */
+/**
+ * Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an
+ * index of the Spaces.
+ */
 export function exportEverything(
   spaces: readonly (Omit<ExportedSpace, "kept"> & { readonly kept?: KeptBy })[],
 ): Export {
   // A folder sits beside the index: "index.md" is taken as a folder's name too.
-  const folders = uniqueNames(
-    spaces.map((s) => s.title),
-    new Set(["index.md"]),
-    "",
-    FOLDER_BYTES,
-  );
+  const folders = uniqueNames(spaces, new Set(["index.md"]), "", FOLDER_BYTES);
   const files: ExportFile[] = [];
   const lines = ["# Notes", ""];
-  spaces.forEach((s, i) => {
-    const folder = folders[i]!;
+  for (const { item: s, name: folder } of folders) {
     for (const f of exportNotes(s.title, s.cards, s.kept).files)
       files.push({ name: `${folder}/${f.name}`, text: f.text });
     lines.push(`- ${link(s.title, `${folder}/index.md`)}`);
-  });
+  }
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
   return { folder: EVERYTHING_FOLDER, files };
 }
@@ -179,12 +184,15 @@ const REASONS: Record<string, string> = {
   ENOENT: "that place is gone:",
 };
 
-/** What the learner reads when one note was asked for and it is not there (gone since the menu was opened): nothing is written. */
+/**
+ * What the learner reads when one note was asked for and it is not there (gone since the menu was opened): nothing is
+ * written.
+ */
 export const NOTE_GONE = "Couldn't export: that note is not there any more.";
 
 /**
- * What the learner reads when what they typed in a note the export takes could not be written (it changed on another device,
- * or the save failed): nothing is exported, as the files would not hold what they see.
+ * What the learner reads when what they typed in a note the export takes could not be written (it changed on another
+ * device, or the save failed): nothing is exported, as the files would not hold what they see.
  */
 export function unsavedNotice(titles: readonly string[]): string {
   const others = titles.length - 1;
@@ -198,8 +206,8 @@ export function unsavedNotice(titles: readonly string[]): string {
  */
 export function exportNotice(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  const m = /\b(E[A-Z]+): ([^\n]*)$/.exec(message);
-  if (!m) return "Couldn't export the notes.";
-  const reason = REASONS[m[1]!];
-  return reason ? `Couldn't export: ${reason} ${m[2]}` : `Couldn't export: ${m[2]} could not be written`;
+  const [, code, where] = /\b(E[A-Z]+): ([^\n]*)$/.exec(message) ?? [];
+  if (code === undefined || where === undefined) return "Couldn't export the notes.";
+  const reason = REASONS[code];
+  return reason ? `Couldn't export: ${reason} ${where}` : `Couldn't export: ${where} could not be written`;
 }

@@ -30,15 +30,27 @@ import type { NoteCard } from "./notes";
 export interface Notebooks {
   /** A Space's notebook, made (and read) when first asked for. */
   get(space: SpaceId): Notebook;
-  /** Reads the notes again (files another device may have changed): one Space's notebook if it is kept, else every one kept. */
+  /**
+   * Reads the notes again (files another device may have changed): one Space's notebook if it is kept, else every one
+   * kept.
+   */
   refresh(space?: SpaceId): Promise<void>;
-  /** Writes what was typed in these Spaces' notebooks (those kept: nothing is typed in one never drawn); answers the notes still not written after. */
+  /**
+   * Writes what was typed in these Spaces' notebooks (those kept: nothing is typed in one never drawn); answers the
+   * notes still not written after.
+   */
   saveAll(spaces: readonly SpaceId[]): Promise<Unsaved[]>;
-  /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
+  /**
+   * Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or
+   * reloading).
+   */
   flush(): Promise<void>;
   /** Lets go of the notebooks of Spaces not in `live`, rescuing what was typed in them. */
   keepSpaces(live: ReadonlySet<SpaceId>): void;
-  /** Rescues the text this device keeps for these gone Spaces (a rescue that failed before, or an earlier session's); never rejects. */
+  /**
+   * Rescues the text this device keeps for these gone Spaces (a rescue that failed before, or an earlier session's);
+   * never rejects.
+   */
   rescueStashes(gone: ReadonlySet<SpaceId>): Promise<void>;
   /** The learner erased these Spaces here: their notebooks and the text this device keeps for them go, unrescued. */
   discard(gone: ReadonlySet<SpaceId>): Promise<void>;
@@ -56,7 +68,9 @@ interface Rescue {
 
 interface NotebooksDeps {
   record(): LearningRecord | null;
-  /** A Space's notes as the window's reading of the record lists them (the Space's logs are not read again for them). */
+  /**
+   * A Space's notes as the window's reading of the record lists them (the Space's logs are not read again for them).
+   */
   notes?(space: SpaceId): Promise<NoteCard[]>;
   device: NotesDevice;
   now(): number;
@@ -74,20 +88,26 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
     rescuing.set(space, next);
     return next;
   };
-  /** The drafts each Space's rescues were given this session, by note, text and base: none is given twice, whichever of the Space's notebooks it was typed in. */
+  /**
+   * The drafts each Space's rescues were given this session, by note, text and base: none is given twice, whichever of
+   * the Space's notebooks it was typed in.
+   */
   const given = new Map<SpaceId, Set<string>>();
 
-  /** Rescues a gone Space's text: what its notebook had (`typed`) over what the device kept, less what a rescue was given already. */
+  /**
+   * Rescues a gone Space's text: what its notebook had (`typed`) over what the device kept, less what a rescue was
+   * given already.
+   */
   function rescue(space: SpaceId, typed: Stash): Promise<void> {
     return inTurn(space, async () => {
       const drafts = { ...(await deps.device.readStash(space)), ...typed };
       const done = given.get(space) ?? new Set<string>();
       given.set(space, done);
       // The drafts no rescue was given yet, each with what names it.
-      const fresh = new Map<string, string>();
+      const fresh = new Map<string, { readonly id: string; readonly draft: Stash[string] }>();
       for (const [key, d] of Object.entries(drafts)) {
         const id = JSON.stringify([key, d.text, d.base]);
-        if (!done.has(id)) fresh.set(key, id);
+        if (!done.has(id)) fresh.set(key, { id, draft: d });
       }
       if (fresh.size === 0) return;
       // On the device first: from here, a failure (or a sweep) cannot lose it.
@@ -95,9 +115,9 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
         deps.device.writeStash(space, drafts);
         await deps.device.flush();
       }
-      for (const id of fresh.values()) done.add(id);
+      for (const { id } of fresh.values()) done.add(id);
       try {
-        await deps.rescue.keep(space, Object.fromEntries([...fresh.keys()].map((key) => [key, drafts[key]!])));
+        await deps.rescue.keep(space, Object.fromEntries([...fresh].map(([key, f]) => [key, f.draft])));
       } catch {
         deps.rescue.notKept(space);
         return;
