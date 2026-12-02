@@ -1,59 +1,26 @@
 /**
- * The models/ folder is the models port in the main process: one module per
- * provider (claude, codex, antigravity, openai) behind `Provider` (provider.ts),
- * put behind the port by this module; how children are started and ended
- * (launcher, executables, jsonrpc, openurl), what is kept on disk (store), how
- * it fails (fault), thoughts and timing, the bridge's side of a reply
- * (replies.ts), and the fakes its tests use. Nothing here is the renderer's.
+ * The models port in the main process: the one object main.ts hands to the bridge, which puts the four providers
+ * (claude, codex, antigravity, openai, each behind `Provider`) behind the core's `ModelsPort`. Nothing in models/ is
+ * the renderer's.
  *
- * The desktop adapter's models port: the one object main.ts hands to the
- * bridge, which puts the four providers behind the core's `ModelsPort`.
+ * Hides: which provider module answers, the settings and key store, the empty folder the CLIs work in (inside the
+ * device folder, out of the renderer's reach), the last answer each provider gave about how it stands, and one deadline
+ * per call: a reply, check and sign-in each get one `AbortSignal` that both `stop()` and the clock abort, with a
+ * `Fault` as the reason, so every provider ends its process the same way. A reply's liveness: text and any reported
+ * activity restart the idle wait, the total limit counts whatever happens, and a thought is never the reply.
  *
- * Hides: which provider module answers (claude, codex, antigravity, openai
- * behind one `Provider` interface), the settings and key store, the folder
- * the CLIs work in (an empty one of Jukpo's own inside the device folder, which
- * the renderer cannot reach), the last answer each provider gave about how it
- * stands (kept until the next check; a reply that finds a provider signed out
- * updates it), and one deadline per call: a reply, a check and a sign-in each
- * get one `AbortSignal` that both `stop()` and the clock abort, with a `Fault`
- * as the reason, so every provider ends its process the same way.
+ * Callers may rely on: nothing here takes a command, a path or a URL from the renderer (an address is validated, kept
+ * and used only here); every rejection is a `Fault` ("CODE: message") with no absolute path; the API key is never
+ * returned; `shutdown()` ends every process, and once it has begun every piece of work is refused (STOPPED) before any
+ * provider is asked. One entry per call (task, tier, sizes, tokens, times; no content) goes to the call log.
  *
- * A caller may rely on: nothing here takes a command, a path or a URL from
- * the renderer (an address is validated and kept, then used only by this
- * module); every rejection is a `Fault` ("CODE: message") with no absolute
- * path; the API key is never returned; `shutdown()` ends every process.
+ * Plan usage is read with no prompt and kept: used as it is for `USAGE_FRESH`, read again after a reply once it is
+ * older than `USAGE_AFTER_REPLY` (unless the reply carried the limits), at once when asked but never twice within
+ * `USAGE_FLOOR`. A failed read keeps the last good reading and waits `USAGE_BACKOFF`: a failure is never shown as "not
+ * reported". A provider that is signed out, not installed, or off is not asked.
  *
- * Shutting down: every piece of provider work (a reply, a check, a sign-in, a
- * usage reading) is admitted through `admit`, which keeps its controller so
- * `shutdown()` aborts it. Once shutdown has begun the controller is made
- * already aborted, so the work is refused (STOPPED: "Jukpo is closing.")
- * before any provider is asked; the launcher, closed by its `killAll`, starts
- * nothing either.
- *
- * Also hides how a reply's liveness is judged: text and any activity a
- * provider reports (thinking, tool calls) restart the idle wait, while the
- * total limit counts from the start whatever happens, and a thought is never
- * the reply. It reports a coarse status (thinking, working, writing, and the
- * seconds so far) and logs one entry per call (task, tier, sizes, the tokens the
- * provider counted, times; no content) to the call log.
- *
- * Plan usage: what each provider in use (the core names them) reports about
- * its plan's limits, read with no prompt (`Provider.usage`) and kept. A reading
- * is used as it is for `USAGE_FRESH`; it is read again once a reply on that
- * provider has ended and the reading is older than `USAGE_AFTER_REPLY`, unless
- * the reply itself carried the limits (Codex says them during a turn), and at
- * once when asked, but never twice within `USAGE_FLOOR`. A read that fails keeps
- * the last good reading and is not tried again for `USAGE_BACKOFF`: a failure
- * is never shown as "not reported". Due readings are awaited so the caller
- * receives the refreshed values. A provider found signed out, not installed,
- * or off is not asked.
- *
- * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the
- * learner allows it (Settings › Model, per device) and the request does (`thoughts`, from the task's row; thoughts.ts).
- * It is read once, as the call begins, never stored or logged, and forgotten when the call ends.
- *
- * The bridge's side of a reply (which window asked for which, and ending a window's replies when it goes) is
- * replies.ts.
+ * Thoughts are passed on with the status (the last few thousand characters) only when the learner allows it and the
+ * request does; never stored or logged. The bridge's side of a reply (which window asked) is replies.ts.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -216,10 +183,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
   /** What each provider last said about how it stands; absent means not asked yet. */
   const found = new Map<ProviderId, Standing | "checking">();
-  /**
-   * Each provider's settings generation: a check that began under an earlier one is not kept, as what it found no
-   * longer holds.
-   */
+  /** Each provider's settings generation: a check that began under an earlier one is not kept. */
   const generation = new Map<ProviderId, number>();
   const forget = (id: ProviderId) => {
     generation.set(id, (generation.get(id) ?? 0) + 1);
@@ -232,8 +196,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
   /**
    * A deadline of `ms` for one piece of provider work, kept in `active` until `done`. Once shutdown has begun it is
-   * aborted from the start, so a caller that checks its signal before asking a provider is refused, having asked
-   * nothing.
+   * aborted from the start.
    */
   function admit(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
     const { controller, done } = deadline(ms, timeout);
@@ -342,8 +305,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   return {
     async providers(check) {
       if (check === true) {
-        // A check already under way is joined, not repeated; but it asked only the providers that were on when it
-        // began, so one switched on since is asked by another round.
+        // A check already under way is joined, not repeated; one switched on since it began is asked by another round.
         for (;;) {
           checking ??= (async () => {
             const settings = await store.settings();
@@ -496,9 +458,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           ...(thought !== "" ? { thoughts: thought } : {}),
         });
       };
-      /**
-       * A thought is said soon, not at once: a model streams them in dozens a second and the window need not hear each.
-       */
+      /** A thought is said soon, not at once: a model streams dozens a second and the window need not hear each. */
       const reportSoon = () => {
         soon ??= setTimeout(report, THOUGHT_DELAY);
       };
@@ -558,16 +518,14 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
                 },
                 controller.signal,
                 (kind, thought) => {
-                  // A thought restarts the idle wait and is counted; the total limit is not touched. Its text is held
-                  // only if allowed.
+                  // A thought restarts the idle wait and is counted; the total limit is not touched.
                   wait();
                   timer.activity();
                   show(kind);
                   if (thought !== undefined && phase !== "writing" && thoughts.add(thought)) reportSoon();
                 },
                 (windows) => {
-                  // The limits the reply itself reported: a reading as good as one asked for, so none is needed after
-                  // it.
+                  // The limits the reply itself reported: as good as a reading asked for, so none is needed after it.
                   const kept = readings.get(choice.provider)?.reading;
                   readings.set(choice.provider, {
                     reading: {

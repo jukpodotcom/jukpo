@@ -70,9 +70,8 @@ export function fakeLauncher(
 type Message = { id?: number | string; method?: string; params?: Record<string, unknown> };
 
 /**
- * Makes `child` a JSON-RPC peer: each message the client sends goes to
- * `handle`, which may answer with `reply(id, result)`, `fail(id, code, msg)`
- * or `say(message)`. The client's answers to the peer's own requests arrive too.
+ * Makes `child` a JSON-RPC peer: each message the client sends goes to `handle`, which may answer with `reply`, `fail`
+ * or `say`.
  */
 export function peer(
   child: FakeChild,
@@ -99,11 +98,7 @@ import { join } from "node:path";
 import { findExecutable, type Where } from "./executables";
 import type { Environment } from "./provider";
 
-/**
- * An `Environment` over the real launcher and real folders under `root`, finding CLIs only where `where` says
- * (so a test's PATH holds the fake scripts it wrote), and recording the
- * addresses it was asked to open.
- */
+/** An `Environment` over the real launcher and real folders under `root`, finding CLIs only where `where` says. */
 export function testEnvironment(
   root: string,
   where: Where,

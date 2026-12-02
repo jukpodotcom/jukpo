@@ -1,11 +1,9 @@
 /**
- * The words of one highlight's note box and whether they are saved: highlighting.ts keeps one for each box whose words
- * are not all written, and the box calls `flush` on its pause, on blur and on close, and draws `text()` and `state()`.
+ * The words of one highlight's note box and whether they are saved; the box calls `flush` on its pause, on blur and
+ * on close.
  *
- * What a caller may rely on: "saved" only once a save of exactly the words in the box said it succeeded. A save that
- * fails (or throws) leaves them unsaved ("failed" until they are typed over), and the next `flush` tries again. Saves
- * run one at a time, in order, so a slow one cannot land after a newer one. While a save is under way nothing is
- * "saved": it may still change what the note holds (words typed back to the last written ones are written again).
+ * "saved" means a save of exactly the words in the box succeeded. A failed or thrown save leaves them unsaved, and the
+ * next `flush` tries again. Saves run one at a time, in order, so a slow one cannot land after a newer one.
  */
 export type SaveState = "saved" | "pending" | "failed";
 

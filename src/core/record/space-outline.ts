@@ -30,11 +30,9 @@ import { after, placeAmong, room, type Moved } from "./sibling-places";
 import type { SpaceAccess } from "./space-access";
 
 /**
- * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held;
- * and what the change keeps of each idea or area (its title, exactly, and its line), as it was then. Checked in the
- * record's queue, against the Space as it is on disk then; if anything differs (another device moved, added, deleted or
- * merged something, or the learner renamed what a part keeps the name of) nothing is written and the call throws
- * `RecordError("stale")`.
+ * What a split or merge was worked out from: what each idea (its key points) or area (its ideas) held, and the title
+ * and line each part keeps. Checked in the record's queue against the Space as it is on disk then; if anything differs
+ * nothing is written and the call throws `RecordError("stale")`.
  */
 export interface Held {
   readonly expect?: Readonly<Record<string, readonly string[]>>;
@@ -69,12 +67,10 @@ const findArea = (state: SpaceState, area: AreaId): AreaView | undefined => stat
 /** Edits to a Space's outline. Each runs in the record's queue against the Space as it is on disk then. */
 export interface SpaceOutline {
   /**
-   * Changes one thing, named by its id; what may change depends on what it is.
-   * An idea's change also carries the learner's acts on it (opened, mastered, a
-   * take, a size, a card read). Throws `not-found` for an id that is not in this
-   * Space; for one that was deleted elsewhere it does nothing harmful. With
-   * `unique`, an area or idea is renamed only to a name no other one has now
-   * (names.ts), checked inside the record's queue; else this throws `taken`.
+   * Changes one thing, named by its id; what may change depends on what it is. An idea's change also carries the
+   * learner's acts on it (opened, mastered, a take, a size, a card read). Throws `not-found` for an id that is not in
+   * this Space; for one deleted elsewhere it does nothing harmful. With `unique`, an area or idea is renamed only to a
+   * name no other one has now (names.ts), else this throws `taken`.
    */
   set(space: SpaceId, change: SpaceChange): Promise<void>;
   set(area: AreaId, change: AreaChange, opts?: { unique?: boolean }): Promise<void>;
@@ -112,16 +108,11 @@ export interface SpaceOutline {
   ): Promise<IdeaId>;
   /**
    * Adds drafted ideas to an area, with their key points and what they build on (titles of earlier ideas in this list
-   * or ideas the Space has; a title that names nothing is left out), as one change: all of it is written or none of it.
-   * With `ifEmpty` the area must have no ideas *now*, inside the record's queue, else nothing is written and this
-   * answers null (another device, or another window, opened it first). Otherwise answers the ideas' ids, in order.
-   * `backlinks` (titles: an idea the Space already has, and one of these new ideas) make the existing idea build on the
-   * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise
-   * untouched. The area must be live *now* (not removed, split or merged away meanwhile), else this throws `not-found`.
-   * With `unique` nothing is written, and this throws `taken`, if the Space already has an idea of one of these titles
-   * (names.ts), checked inside the record's queue. `areaTitle` renames the area in the same change (before its ideas),
-   * unless another area has that name now (then the area keeps its own): an added area taking the name its draft
-   * tidied.
+   * or ideas the Space has; a title that names nothing is left out), as one change, all or none. With `ifEmpty` the
+   * area must have no ideas *now*, else nothing is written and this answers null. Otherwise answers the ideas' ids. The
+   * area must be live *now*, else this throws `not-found`. With `unique`, a title the Space already has throws `taken`
+   * and writes nothing. `backlinks` make an idea the Space already has build on one of the new ideas, in the same
+   * change. `areaTitle` renames the area first, unless another area has that name now (then the area keeps its own).
    */
   addIdeas(
     area: AreaId,

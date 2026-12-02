@@ -1,22 +1,9 @@
 /**
- * The idea's head: what it offers when the learner is not in a walk, and what
- * to say of where the idea stands beside it.
+ * The idea's head: what it offers when the learner is not in a walk, and where the idea stands beside it.
  *
- * Hides: how the head's one action is chosen (Start, Continue or Practice: the
- * lesson comes first until some of it has been read, and again while the idea
- * has no bank of its own to practise from, whatever else was read), which
- * extras it offers beside it (Practice next to a lesson left halfway, Read
- * lesson, "I already know this") and which ideas it builds on that are not
- * yet Learned. A lesson's quick checks are not a bank: Practice waits for a
- * question that is not a card's own, as the record has it.
- *
- * What a caller may rely on:
- * - `headOf` is a pure reading of the idea as the record has it (and of the
- *   reading's `midway`): it asks nothing and writes nothing;
- * - `toHeadNow` puts the head on screen for the session of generation `g`
- *   (nothing if another idea is open by then), with a notice if one is given;
- * - `practise` is the one answer the head, the lesson's end and the lesson
- *   read again all draw about offering Practice.
+ * The lesson comes first until some of it has been read, and again while the idea has no bank of its own. A lesson's
+ * quick checks are not a bank. `headOf` is pure; `practise` is the one answer the head, the lesson's end and the lesson
+ * read again all draw about offering Practice.
  */
 import type { IdeaId } from "../ids";
 import { pointsShort } from "../learning/bank";

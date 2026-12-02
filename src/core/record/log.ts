@@ -1,35 +1,21 @@
 /**
- * A Space's logs, read and appended: its replay set on disk. This is where
- * events get their clock and their line, and where the fold is kept current
- * without rereading what has not changed.
+ * A Space's logs, read and appended: its replay set on disk. This is where events get their clock and their line, and
+ * where the fold is kept current without rereading what has not changed.
  *
- * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, `<home>` a Space's folder
- * (`spaceHome`: `spaces/<id>`) or the record's root for its own log, one
- * change per line (an event, or a batch of a change's events: events.ts
- * `pack`), written only by the device it is named for; a new month starts a
- * new file. Every reader of the record walks the logs through `logFiles`, so
- * what counts as a log is decided once; erasure alone reads every file under
- * `log/` (`everyFileOfLogs`), whatever its name. A Space's replay set is its
- * own logs plus those of every Space it came from (a split's source and its
- * other successors, a merge's sources), transitively; the record's bridges are
- * a log of their own with no sources.
+ * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, one change per line (an event, or a batch: events.ts `pack`),
+ * written only by the device it is named for. Every reader walks the logs through `logFiles`, so what counts as a log
+ * is decided once; only erasure reads every file under `log/` (`everyFileOfLogs`). A Space's replay set is its own logs
+ * plus those of every Space it came from, transitively; the record's bridges are a log of their own.
  *
- * Hides: files, sizes and parsing; the hybrid logical clock; the order of a
- * write (device identity first, then `lastWritten`, then the append). What a
- * caller may rely on:
- * - `refresh` reads only files whose size changed and folds only events not
- *   seen; a torn last line is skipped now and read when the rest arrives;
- * - `append` writes one change as one line, so a write cut short (a crash,
- *   or a sync tool part-way through copying it) shows none of the change;
- *   it first refreshes, so an event is ordered after every event this
- *   device could have seen; its `h` is `[now, 0]` if now is ahead of the
- *   latest event in the set by this device, by others whose clock is at
- *   most 24 hours ahead of now, and the last this device wrote anywhere
- *   (`Identity.floor`), else the next counter after it. A device's own events
- *   never go backwards, in one Space or across them, and a far-future clock
- *   elsewhere does not drag this device's forward (it is ordered by its `h`,
- *   but not adopted);
- * - nothing is ever rewritten: a log file is only appended to.
+ * What a caller may rely on:
+ * - `refresh` folds only events not seen; a torn last line is skipped now and read when the rest arrives.
+ * - `append` writes one change as one line, so a write cut short (a crash, or a sync tool part-way through copying it)
+ *   shows none of it. It refreshes first, so an event is ordered after every event this device could have seen. Its
+ *   `h` is `[now, 0]` if now is ahead of this device's latest event in the set, of others' events whose clock is at
+ *   most 24 hours ahead of now, and of the last this device wrote anywhere (`Identity.floor`); else the next counter
+ *   after it. A device's own events never go backwards, in one Space or across them, and a far-future clock elsewhere
+ *   does not drag this device's forward.
+ * - Nothing is ever rewritten: a log file is only appended to.
  */
 import {
   compareEvents,
@@ -201,10 +187,8 @@ export class Scope {
   }
 
   /**
-   * Reads what changed on disk, the whole lineage included; true if the fold
-   * changed. A member of the lineage that has no create in its own log (a
-   * split's successor) cannot say where it came from, so the record is asked
-   * which Space does (`discover`, unless this is that asking).
+   * Reads what changed on disk, the whole lineage included; true if the fold changed. A lineage member with no create
+   * in its own log (a split's successor) cannot say where it came from, so the record is asked (`discover`).
    */
   async refresh(discover = true): Promise<boolean> {
     let changed = false;
@@ -270,22 +254,14 @@ export class Scope {
   }
 
   /**
-   * Appends the events `plan` says, in order, to this device's log for this
-   * scope, as one line: all of them or, cut short, none; returns them as
-   * written. Their clocks follow one another, so the batch keeps the order it
-   * was given. `also` names other scopes that get the very same line (a merge
-   * is one event with one id, in the target's log and in each source's); its
-   * clock then follows every one of them.
+   * Appends the events `plan` says, in order, to this device's log for this scope as one line (all of them or, cut
+   * short, none), and returns them as written. `also` names other scopes that get the very same line (a merge is one
+   * event with one id, in the target's and each source's log).
    *
-   * `plan` runs after this scope and each of `also` have read what is on disk,
-   * just before the write, so whatever it decides from (whether a Space may be
-   * written, where a new sibling goes, what a split holds) includes what
-   * another device wrote that this one can see: no precondition is checked
-   * against an older reading. A plan that waits (it writes a file first) is
-   * decided again if what it read changed while it waited. It throws to write
-   * nothing; an empty plan writes nothing. It may also run again if a clone
-   * was found meanwhile (nothing was written; the events are made again,
-   * under a new id).
+   * `plan` runs after every scope has read what is on disk, just before the write, so what it decides from includes
+   * what another device wrote that this one can see; no precondition is checked against an older reading. A plan that
+   * waits is decided again if what it read changed meanwhile. It throws to write nothing, and an empty plan writes
+   * nothing; it may run again if a clone was found (the events are then made again under a new id).
    */
   async append(
     plan: () => readonly Draft[] | Promise<readonly Draft[]>,
@@ -347,20 +323,14 @@ export class Scope {
   }
 }
 
-/**
- * Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown
- * lines kept: what this log adds to any replay set it is in.
- */
+/** Every line of one Space's logs as a fold takes it, repeats and unknown lines kept: what it adds to a replay set. */
 export async function readLines(files: LogReads, space: SpaceId): Promise<Parsed[]> {
   const out: Parsed[] = [];
   await new LogFolder(files, space).refresh((line) => out.push(line));
   return out;
 }
 
-/**
- * Every event in these folders' logs, once each (a repeated id is one event), in the order of events, each change of a
- * batch or a teaching as its own event (`unpack`). Unreadable and unknown lines are skipped, as everywhere.
- */
+/** Every event in these folders' logs, once each, in the order of events, a batch or teaching as its single events. */
 export async function readEvents(port: Port, homes: readonly string[]): Promise<SingleEvent[]> {
   const out = new Map<string, Line>();
   for (const home of homes) {
@@ -371,8 +341,7 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
       }
     }
   }
-  // Unpacked first: a batch's parts each keep their own place in the order (the sort is stable, so a teaching's keep
-  // theirs).
+  // Unpacked first: a batch's parts each keep their own place in the order (the sort is stable).
   return [...out.values()].flatMap(unpack).sort(compareEvents);
 }
 

@@ -1,27 +1,19 @@
 /**
- * The learning rules: every number the learning design states, in one place.
- * Nothing else in the app writes one of these numbers inline; a module that
- * needs one reads it from the `Rules` it is given.
+ * The learning rules: every number the learning design states, in one place. A module that needs one reads it from the
+ * `Rules` it is given and never writes it inline.
  *
- * Hides: that the learner's `rules.json` overrides the defaults one key at a
- * time. `parseRules` takes the file's text (or null for no file) and never
- * throws: text that is not a JSON object changes nothing, and a key whose
- * value is unusable (wrong type, negative, not finite, or zero where a length is meant (the cold window, the retry and
- * the undo wait), a list of the wrong length, one that decreases, a range whose least is above its greatest, or a first
- * bank larger than the bank's least size) keeps its default while the good keys beside it still apply. Nested keys
- * (`selfMark`) are checked the same way, each on its own. Unknown keys are ignored.
+ * Hides: that the learner's `rules.json` overrides the defaults one key at a time. `parseRules` never throws: text
+ * that is not a JSON object changes nothing, and a key whose value is unusable keeps its default while the good keys
+ * beside it still apply. Unknown keys are ignored.
  *
- * What a caller may rely on: every field of a `Rules` is present and usable.
+ * Callers may rely on: every field of a `Rules` is present and usable.
  */
 import { isObject } from "../record/schema";
 
 export interface Rules {
   /** Of two cold answers on one key point within this many hours, the later is practice. */
   readonly coldWindowHours: number;
-  /**
-   * The gap table: the least wait before a key point's next cold answer, one per step. A step is a gap the point has
-   * been recalled across, measured from its last exposure (schedule.ts), so a late return proves the gaps it survived.
-   */
+  /** The gap table: the least wait before a key point's next cold answer, one per step (schedule.ts). */
   readonly gapsDays: readonly number[];
   /** A tap question answered within this many days is practice. */
   readonly seenDays: number;
@@ -32,27 +24,22 @@ export interface Rules {
   /** Key points ready within this many days of each other are asked together. */
   readonly combineDays: number;
   /**
-   * A key point's weight is its must-haves plus its wrong answers; the lesson gives it `ceil(weight / checkWeight)`
-   * checks, kept within `checksPerPoint` (least, most). See `checksFor` in learning/bank.ts.
+   * A key point gets `ceil(weight / checkWeight)` checks within `checksPerPoint` (least, most): see `checksFor` in
+   * bank.ts.
    */
   readonly checkWeight: number;
   readonly checksPerPoint: readonly [number, number];
   /**
-   * A key point's bank is brought up to its weight plus one, within `bankRange` (least, most): a top-up never grows it
-   * past the most, and nothing is retired to make room. See `needOf` in learning/bank.ts.
+   * A key point's bank is topped up to its weight plus one, within `bankRange` (least, most), retiring nothing: see
+   * `needOf` in bank.ts.
    */
   readonly bankRange: readonly [number, number];
   /**
-   * The practice questions per key point the first bank asks for: what a first practice needs (one or two questions on
-   * each key point, and a re-ask after a miss can use the lesson's own check). The lesson is ready once they are
-   * written; the rest of the bank (up to the point's size, and the transfer cases) is prepared ahead after it. At most
-   * the least of `bankRange`.
+   * Practice questions per key point written before the lesson is ready; the rest of the bank follows. At most the
+   * least of `bankRange`.
    */
   readonly firstBank: number;
-  /**
-   * A key point with fewer fresh practice questions than this is about to run out: the idea's bank is topped up
-   * (`runningOut`).
-   */
+  /** A key point with fewer fresh practice questions than this is running out, and its bank is topped up. */
   readonly refillBelow: number;
   /** A learner with no answer in a Space for this many days is "back after a break", for the close's first line. */
   readonly firstBackDays: number;
@@ -61,8 +48,8 @@ export interface Rules {
   /** The share of must-haves ticked above which the self-mark is Mostly. */
   readonly selfMark: { readonly mostly: number };
   /**
-   * Confirmed cold successes, on distinct days, that an idea's key point needs for Learned (one of them recalled across
-   * the gap before it, one typed).
+   * Confirmed cold successes, on distinct days, that a key point needs for Learned (one across the gap before it, one
+   * typed).
    */
   readonly learnedSuccesses: number;
   /** Confirmed misses, on different days, that drop a level. */
@@ -76,8 +63,7 @@ export interface Rules {
   /** A question disputed this many times is retired. */
   readonly retireDisputes: number;
   /**
-   * The most times in a day a learner's report may have an idea's lesson written again; later reports wait for the next
-   * rewrite.
+   * The most times in a day a report may have an idea's lesson written again; later reports wait for the next rewrite.
    */
   readonly rewritesPerDay: number;
   /** A question whose quote check fails this many times is retired as flagged. */
@@ -86,31 +72,22 @@ export interface Rules {
   readonly transferUnseen: number;
   /** A notes hint is shown at most this many times. */
   readonly notesHintShows: number;
-  /**
-   * Holding reads the gap at this index of `gapsDays` (the 14-day one), never a literal. A late return's credit stops
-   * at this step.
-   */
+  /** Holding reads the gap at this index of `gapsDays` (the 14-day one); a late return's credit stops at this step. */
   readonly holdingGapIndex: number;
   /**
-   * Holding's second route, for a learner who practises often: a key point with this many confirmed cold successes in a
-   * run (each on a day of its own, no confirmed Not yet among or after them), the first and the last at least
-   * `holdingSpanDays` apart.
+   * Holding's second route, for a learner who practises often: this many confirmed cold successes in a run (each on its
+   * own day, no confirmed Not yet after the first), the first and last at least `holdingSpanDays` apart.
    */
   readonly holdingDays: number;
   /**
-   * Learned's second route, for a learner who practises daily and so never leaves the gap before Learned open: a key
-   * point with this many confirmed cold successes (each on a day of its own), one typed.
+   * Learned's second route, for a learner who practises daily: this many confirmed cold successes on distinct days,
+   * one typed.
    */
   readonly learnedDays: number;
   readonly holdingSpanDays: number;
-  /**
-   * A visit for both: the most review questions asked before the new idea, beyond those on the new idea's
-   * prerequisites.
-   */
+  /** The most review questions asked before the new idea, beyond those on its prerequisites. */
   readonly reviewBlock: number;
-  /**
-   * A key point missed in a visit is re-taught and asked again until right once, at most this many times in the visit.
-   */
+  /** A key point missed in a visit is re-taught and asked again, at most this many times. */
   readonly relearnTries: number;
   /** Other questions asked between a miss and its next re-ask, when there are any to ask. */
   readonly relearnSpacing: number;
@@ -119,22 +96,16 @@ export interface Rules {
    * Partly.
    */
   readonly partlyRevisit: number;
-  /**
-   * The most characters a typed answer may have: more is not accepted by the box, and a longer one already in the
-   * record is cut before it is graded.
-   */
+  /** The box accepts no more; a longer answer already in the record is cut before it is graded. */
   readonly answerMaxChars: number;
   /** An idea with this many key points or more is offered a split. */
   readonly splitPoints: number;
-  /**
-   * Partly on at least this many key points on each of the last `splitPartlyDays` days of answers is "keeps being
-   * partly right".
-   */
+  /** Partly on this many key points on each of the last `splitPartlyDays` days is "keeps being partly right". */
   readonly splitPartlyPoints: number;
   readonly splitPartlyDays: number;
   /**
-   * An idea of one key point with this many confirmed successes and no miss is offered a merge, if its typed answers
-   * are no longer than `mergeWords`.
+   * A one-key-point idea with this many confirmed successes and no miss is offered a merge if its typed answers are
+   * short (`mergeWords`).
    */
   readonly mergeSuccesses: number;
   readonly mergeWords: number;
@@ -197,16 +168,13 @@ const whole = (v: unknown): v is number => nonNegative(v) && Number.isInteger(v)
 const atLeastOne = (v: unknown): v is number => whole(v) && v >= 1;
 const factor = (v: unknown): v is number => finite(v) && v >= 1;
 const share = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
-/** A (least, most) pair of whole numbers, each at least one. */
 const range = (v: unknown): v is readonly [number, number] =>
   Array.isArray(v) && v.length === 2 && atLeastOne(v[0]) && atLeastOne(v[1]) && v[0] <= v[1];
 
-/** `value` if it passes `ok`, else `fallback`. */
 function pick<T>(value: unknown, ok: (v: unknown) => v is T, fallback: T): T {
   return ok(value) ? value : fallback;
 }
 
-/** The rules in force: the defaults, with each usable key of `rules.json`'s text over them. */
 export function parseRules(text: string | null): Rules {
   let raw: unknown;
   try {
@@ -277,8 +245,7 @@ export function parseRules(text: string | null): Rules {
     relearnSpacing: pick(raw["relearnSpacing"], whole, d.relearnSpacing),
     partlyRevisit: pick(raw["partlyRevisit"], atLeastOne, d.partlyRevisit),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
-    // Read under its old name too ("stopAfterMisses", when two misses stopped free study), so a learner's file keeps
-    // its say.
+    // The old name "stopAfterMisses" still counts, so an existing rules.json keeps its say.
     lessonOfferMisses: pick(
       raw["lessonOfferMisses"],
       atLeastOne,

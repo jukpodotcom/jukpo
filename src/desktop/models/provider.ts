@@ -1,13 +1,8 @@
 /**
- * What every provider module (claude, codex, antigravity, openai) offers the
- * adapter, so the adapter treats them alike: how it stands, how to sign in,
- * and one reply. Stopping and the deadline are one `AbortSignal` per call,
- * whose `reason` is the `Fault` to reject with; a provider that sees it abort
- * ends its process or connection and rejects with that reason.
- *
- * Also here, because two or more providers share them: how a conversation
- * becomes the one prompt a CLI takes, the rules added to a system prompt, and
- * what a plan's provider says when its CLI is not on this computer.
+ * What every provider module (claude, codex, antigravity, openai) offers the adapter, so it treats them alike: how it
+ * stands, how to sign in, and one reply. Stopping and the deadline are one `AbortSignal` per call, whose `reason` is
+ * the `Fault` to reject with. Also here, because several providers share them: how a conversation becomes one prompt,
+ * and the rules added to a system prompt.
  */
 import { GUIDES } from "../../core/models/providers";
 import type { ChatMessage, ModelInfo, PlanId, UsageFact, UsageWindow } from "../../core/port";
@@ -21,7 +16,7 @@ export function notInstalled(plan: PlanId): Fault {
 
 /**
  * A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max`
- * characters; null if nothing is left.
+ * characters; null if empty.
  */
 export function cleanWord(x: unknown, max = 40): string | null {
   if (typeof x !== "string") return null;
@@ -38,8 +33,8 @@ export function cleanWord(x: unknown, max = 40): string | null {
 const RESET_HORIZON = 31 * 86_400_000;
 
 /**
- * A window as a provider gave it, made safe: whole minutes, a percent within 0–100, a reset within a month of `now`, a
- * short scope.
+ * A window as a provider gave it, made safe: whole minutes, a percent within 0–100, a reset within a month, a short
+ * scope.
  */
 export function cleanWindow(
   w: { minutes: unknown; scope: unknown; usedPercent: number; resetsAt: number | null },
@@ -83,10 +78,9 @@ export interface Job {
 }
 
 /**
- * Proof that a reply is still coming though no text has: the model is "thinking" (reasoning, in whatever words the
- * provider reports it) or "working" (anything else it does before and between pieces of the reply). It carries no
- * content: thought text is never the reply and is never kept. A thinking chunk may come with its own text
- * (`onActivity`'s second argument) for the adapter to show if the learner allows it; no provider decides that.
+ * Proof that a reply is still coming though no text has: the model is "thinking" or "working". It carries no content:
+ * thought text is never the reply and is never kept. A thinking chunk may come with its own text for the adapter to
+ * show if the learner allows it.
  */
 export type Activity = "thinking" | "working";
 
@@ -97,9 +91,8 @@ export interface Provider {
   signIn(signal: AbortSignal): Promise<void>;
   /**
    * One reply, each piece to `onText`. Rejects with a `Fault`. `onActivity` is called for each sign of progress that is
-   * not reply text (a thinking chunk, with its text if it has any; a tool call, a plan), so a model that thinks for
-   * minutes before it writes is not taken for dead. Resolves with the tokens the provider counted for the reply where
-   * it says them (for the call log; never shown to the learner).
+   * not reply text, so a model that thinks for minutes is not taken for dead. Resolves with the tokens the provider
+   * counted, where it says them (for the call log; never shown to the learner).
    */
   stream(
     job: Job,
@@ -109,11 +102,8 @@ export interface Provider {
     onPlan?: (windows: readonly UsageWindow[]) => void,
   ): Promise<Tokens | void>;
   /**
-   * The plan's limits as the provider reports them, read without sending a prompt; null when it says there are none
-   * (signed out, an API key, no such plan, a CLI that does not know the request). Absent for a provider that has no way
-   * to say. Rejects when it could not be read (no answer, a process that died, the signal): that is not "none".
-   *
-   * (`stream`'s `onPlan` hears the limits a provider reports during a reply, where it does: a reading for free.)
+   * The plan's limits as the provider reports them, read without a prompt; null when it says there are none. Absent for
+   * a provider with no way to say. Rejects when it could not be read: that is not "none".
    */
   usage?(signal: AbortSignal): Promise<PlanReading | null>;
 }

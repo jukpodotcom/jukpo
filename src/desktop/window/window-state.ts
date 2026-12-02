@@ -1,16 +1,11 @@
 /**
- * The window's memory, for window.ts: where the window was, so the next start opens it the same.
- * Responsible for when the window's state is written (moves and resizes settle, then one write;
- * the closing one at once) and for whether this platform can place a window at all. What the file
- * says and how it is read (a size within the screen, a place that is still on a screen) is the
- * core's (`reopen.ts`); this file only watches a window and keeps `window.json`.
+ * The window's memory, for window.ts: where the window was, so the next start opens it the same. Responsible for when
+ * the state is written (moves and resizes settle, then one write; the closing one at once) and whether this platform
+ * can place a window at all. What the file says and how it is read is the core's (`reopen.ts`).
  *
- * Hides: that the file is in the device folder but not among the names the renderer may reach (the
- * renderer has no say in where the window opens); that the size and place kept are the window's
- * normal ones, not those of a maximised or full-screen window (leaving either returns the window
- * to them); and that a write that fails is dropped, since remembering a window is a courtesy.
- * Pure of Electron: everything it does to the window is a `WatchedWindow` call, so it is tested
- * without one.
+ * Hides: that the file is in the device folder but not among the names the renderer may reach, that the size kept is
+ * the window's normal one (not a maximised or full-screen one), and that a failed write is dropped. Pure of Electron:
+ * everything it does to the window is a `WatchedWindow` call.
  */
 import {
   parseWindow,
@@ -27,8 +22,8 @@ export const WINDOW_FILE = "window.json";
 export const SETTLE_MS = 400;
 
 /**
- * Whether an app may choose where its window goes. Wayland does not let it (the compositor places
- * windows), and Electron uses Wayland itself when the session is one, unless X11 is asked for.
+ * Whether an app may choose where its window goes. Wayland does not let it, and Electron uses Wayland when the session
+ * is one.
  */
 export function canPlaceWindows(
   platform: string,
@@ -65,7 +60,7 @@ export function watchWindow(
   host: { write(text: string): void; later(run: () => void, ms: number): void },
   start: Rect | null,
 ): Watch {
-  // The window as it is when it is neither maximised nor full screen: what a state change must not overwrite.
+  // The window as it is when neither maximised nor full screen: what a state change must not overwrite.
   let normal: Rect | null = start;
   let pending = 0;
   let closed = false;

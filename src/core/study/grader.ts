@@ -1,48 +1,16 @@
 /**
- * The grader: gets the model's reading of typed answers and writes it to the
- * record as `grade` events: each answer at once, alone, when it is marked
- * (`answered`), and the ones left over in batches, without the learner waiting.
- * All of it is work the learner asked for (they gave the answers, and are owed
- * the grades): it runs whatever Prepare ahead says, and finishes wherever they
- * go. An answer just given goes first; a flush's batches wait behind what the
- * learner waits on now (the Space on screen's before another's).
+ * The grader: gets the model's reading of typed answers and writes it to the record as `grade` events, each answer at
+ * once when it is marked (`answered`), the rest in batches (`flush`). It is work the learner is owed, so it runs
+ * whatever Prepare ahead says; an answer just given goes first.
  *
- * Hides: that there is no queue to lose. An answer is waiting for the model
- * exactly when the record holds a typed answer of this device, not cancelled,
- * that no model has graded, so a restart, a failed call or a closed window
- * forgets nothing and a retry is simply the next trigger. Also hidden: the
- * batch size (the rules' `gradeBatch`, three); that flushes run one after
- * another, one batch in flight at a time, while an answer graded at once
- * never waits behind them; and the claims that keep the two apart: an answer
- * is claimed by the batch it is in while that batch is with the model, so no
- * other work sends it then, and an answer graded once stays claimed (a record
- * read taken before its grade was written cannot send it again). An answer
- * graded at once that a flush's batch holds waits for that batch, not the
- * whole flush, and is graded alone if the batch did not grade it.
- * Not defended against: a model that swaps two answers' labels (the quote check catches
- * it only for a Got it or Mostly), and answers of a device that is gone (each device grades its
- * own, so they stay ungraded).
+ * There is no queue to lose: an answer is waiting exactly when the record holds a typed answer of this device that no
+ * model has graded, so a restart or failed call forgets nothing and a retry is the next trigger. Not defended against:
+ * a model that swaps two answers' labels (the quote check catches it only for a Got it or Mostly), and answers of a
+ * gone device (each device grades its own).
  *
- * Triggers (the caller says when, the grader says what): `answered` the moment a
- * typed answer is sent (or a pick's reason given), which grades that answer alone,
- * now (the reply carries the feedback the learner is waiting to see), and says
- * whether it did, so the caller can fall back to the learner's own marks; `flush` for the others (a sitting's
- * close, leaving an idea, app start, and what a failure left), which grades
- * everything waiting in batches, the last one short.
- *
- * What a caller may rely on:
- * - nothing here throws and nothing waits on it: `answered` and `flush` resolve
- *   when the work they started is over (graded, or left waiting; `answered` says
- *   which), and a caller need not await them;
- * - an Explain it is graded like any typed answer; its first guess, which only
- *   the device knows, goes with it when it is graded at once (never in a flush);
- * - only this device's answers are graded, each device grading its own;
- * - a failure (no model, signed out, a refused reply) writes nothing, leaves
- *   the answers waiting, shows in `state().failed`, ends that flush, and is
- *   retried by the next trigger;
- * - a reply is validated whole (grading/grade.ts) before anything is written;
- * - a Got it or Mostly without a quote is written as the model said it; replay
- *   reads it as Partly.
+ * Nothing here throws. A failure writes nothing, leaves the answers waiting, shows in `state().failed`, and is retried
+ * by the next trigger. A reply is validated whole (grading/grade.ts) before anything is written, and a Got it or Mostly
+ * without a quote is written as the model said it (replay reads it as Partly).
  */
 import type { EventId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Hash } from "../record/sha256";
@@ -60,23 +28,19 @@ interface GraderState {
   /** A batch is with the model now. */
   readonly grading: boolean;
   /**
-   * Why the last flush left answers ungraded, or that its grades could not be saved (`RECORD`); cleared by a flush that
-   * leaves none. The answers still wait.
+   * Why the last flush left answers ungraded, or that its grades could not be saved (`RECORD`); cleared by a clean
+   * flush.
    */
   readonly failed: { readonly code: ModelErrorCode | "RECORD"; readonly message: string } | null;
 }
 
 export interface Grader {
   state(): GraderState;
-  /**
-   * Told when a batch goes to the model and when it is over: by then its grades are in the record (or it wrote none),
-   * so a subscriber that reads the record finds them.
-   */
+  /** Told when a batch goes to the model and when it is over, by when its grades are in the record. */
   subscribe(listener: () => void): () => void;
   /**
-   * A typed answer was given in `space`: grades that answer alone, now, with `guess` (an Explain it's first guess) as
-   * data. True once it is graded (by this call or other work); false if it could not be (no model, a failure): it waits
-   * for a `flush`.
+   * A typed answer was given in `space`: grades it alone, now, with `guess` (an Explain it's first guess). True once it
+   * is graded (by this call or other work); false if it could not be, and it waits for a `flush`.
    */
   answered(space: SpaceId, attempt: EventId, extra?: { readonly guess?: string }): Promise<boolean>;
   /** Grades every answer waiting: in `space`, or in every Space (app start). */
@@ -90,8 +54,8 @@ interface GraderDeps {
   models: Asking;
   rules(): Rules;
   /**
-   * The Space on screen (null: none, as at Home): its flushed answers go first in the waiting line. Without it, every
-   * Space's counts as on screen.
+   * The Space on screen (null: none): its flushed answers go first in the waiting line. Without it, every Space counts
+   * as on screen.
    */
   shown?(): SpaceId | null;
 }
@@ -103,11 +67,9 @@ interface Waiting {
   readonly ask: GradeAsk;
 }
 
-/** The typed answers of `device` in `state` that no model has graded, oldest first, each cut to `maxChars`. */
 /**
  * The criteria an answer is graded against for one key point: the must-haves of the lesson its question was written
- * with (and those that belong to every lesson), even when the idea's lesson has been written again since. A question
- * that names no lesson is graded against the must-haves in force now.
+ * with, even if the lesson has been written again since; else those in force now.
  */
 function criteriaFor(
   state: SpaceState,
@@ -121,6 +83,7 @@ function criteriaFor(
   return asked.length > 0 ? asked : point.mustHaves.map((m) => m.text);
 }
 
+/** The typed answers of `device` in `state` that no model has graded, oldest first, each cut to `maxChars`. */
 export function waitingIn(state: SpaceState, device: string, maxChars = Infinity): Waiting[] {
   const found = new Map<EventId, Waiting>();
   const pointsOf = new Map<EventId, GradeAsk["points"][number][]>();
@@ -129,7 +92,7 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
       for (const k of idea.keyPoints)
         for (const e of k.evidence) {
           const words = wordsOf(e.answer);
-          // A typed answer (an Explain it too), or the reason given with a pick; every other answer is checked by code.
+          // Typed words, or the reason given with a pick; every other answer is checked by code.
           if (e.dev !== device || e.cancelled || words.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entryPoints = pointsOf.get(e.id);
@@ -189,10 +152,7 @@ export function createGrader(deps: GraderDeps): Grader {
   const claimed = new Map<EventId, Promise<void>>();
   const graded = new Set<EventId>();
   let generation = 0;
-  /**
-   * A failure of the model itself (no model, signed out) was met: `answered` sends nothing until a `flush`, and its
-   * answer waits.
-   */
+  /** A failure of the model itself was met: `answered` sends nothing until a `flush`. */
   let held = false;
   /** What one run of the grader met: its own, so a run beside it cannot clear or overwrite it. */
   interface Run {
@@ -215,7 +175,7 @@ export function createGrader(deps: GraderDeps): Grader {
     try {
       try {
         if (mine !== generation) return "stopped";
-        // A flush's batch is asked for too, but behind an answer just given (which has no work: on screen, first).
+        // A flush's batch waits behind an answer just given.
         const asked = gradeAnswers(
           deps.models,
           batch.map((w) => w.ask),
@@ -230,8 +190,7 @@ export function createGrader(deps: GraderDeps): Grader {
         const m = toModelError(e);
         if (m.code === "STOPPED") return "stopped";
         run.failure = { code: m.code, message: m.message };
-        // A model only Settings can bring back fails every answer and batch alike: nothing is asked again until the
-        // next flush.
+        // A model only Settings can bring back fails every answer alike: nothing is asked again until the next flush.
         return fixedInSettings(m.code) ? "down" : "bad";
       } finally {
         if (call) calls.delete(call);
@@ -258,7 +217,7 @@ export function createGrader(deps: GraderDeps): Grader {
       }
       return "graded";
     } finally {
-      // The batch is over only once what it graded is written: a subscriber that reads the record now finds its grades.
+      // A subscriber that reads the record now finds the batch's grades.
       if (call) set({ ...state, grading: calls.size > 0 });
     }
   }
@@ -273,8 +232,7 @@ export function createGrader(deps: GraderDeps): Grader {
     run: Run,
   ): Promise<boolean> {
     for (;;) {
-      // Each batch is taken from what no other work has claimed or graded meanwhile, and claimed for as long as it is
-      // with the model.
+      // Taken from what no other work has claimed or graded meanwhile, and claimed while with the model.
       const free = waiting.filter((w) => !claimed.has(w.attempt) && !graded.has(w.attempt));
       const batch = free.slice(0, size);
       if (batch.length === 0) return true;
@@ -284,8 +242,7 @@ export function createGrader(deps: GraderDeps): Grader {
         if (outcome === "down") held = true;
         if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
         if (outcome === "bad") {
-          // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed
-          // over for this flush and stays waiting for the next.
+          // One answer the model cannot grade must not hold the others: try each alone.
           for (const w of batch.length > 1 ? batch : []) {
             const alone = await gradeBatch(record, id, [w], automatic, run);
             if (alone !== "graded" && alone !== "bad") {
@@ -301,10 +258,7 @@ export function createGrader(deps: GraderDeps): Grader {
     }
   }
 
-  /**
-   * Claims `batch`'s answers for the work grading them; returns the release, which ends the claim and tells whoever
-   * waits on it.
-   */
+  /** Claims `batch`'s answers; returns the release, which ends the claim and tells whoever waits on it. */
   function claim(batch: readonly Waiting[]): () => void {
     let end!: () => void;
     const over = new Promise<void>((r) => (end = r));
@@ -315,10 +269,7 @@ export function createGrader(deps: GraderDeps): Grader {
     };
   }
 
-  /**
-   * The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one, with `guess` sent
-   * beside it.
-   */
+  /** The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one, with `guess`. */
   async function waitingOf(
     record: LearningRecord,
     id: SpaceId,
@@ -335,10 +286,7 @@ export function createGrader(deps: GraderDeps): Grader {
     }
   }
 
-  /**
-   * One run of the grader: `only` is the one answer of `space` to grade alone, else everything waiting is graded in
-   * batches.
-   */
+  /** One run: `only` is the one answer of `space` to grade alone, else everything waiting is graded in batches. */
   async function job(space: SpaceId | undefined, only: EventId | undefined, guess?: string): Promise<void> {
     const record = deps.record();
     if (!record || record.readOnly) return;
@@ -350,9 +298,8 @@ export function createGrader(deps: GraderDeps): Grader {
       : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
     for (const id of spaces) {
       let waiting = await waitingOf(record, id, only, guess);
-      // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it
-      // (stopped, or failed), read again and grade it alone. Read and claim happen in one continuation, so none slips
-      // between.
+      // The answer graded at once may be with a flush's batch: wait for it, then grade alone if it did not. Read and
+      // claim happen in one continuation, so none slips between.
       if (only) {
         for (let e = claimed.get(only); e; e = claimed.get(only)) {
           await e;

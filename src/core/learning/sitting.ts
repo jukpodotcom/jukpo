@@ -1,56 +1,30 @@
 /**
- * The sitting planner: what to do next in a visit, and how a visit is told
- * when it closes. The one place that decides "which Space?", "what comes next?"
- * and "what stuck?"; the service that runs a sitting (`sittings.ts`) keeps one
- * `Visit` per sitting, does what its `next` says, tells it each step that is
- * over (`done`) and what Keep going chose (`keepGoing`), and writes nothing the
- * planner decides.
+ * The sitting planner: what to do next in a visit, and how a visit is told when it closes. The service that runs a
+ * sitting (`sittings.ts`) keeps one `Visit`, does what `next` says, tells it each step that is over (`done`) and what
+ * Keep going chose (`keepGoing`), and writes nothing the planner decides.
  *
- * Hides the plan, which is never made as a list: `next` is asked again after
- * every answer, from the Space as the record has it and what the visit has
- * done so far (`Progress`, kept inside the `Visit`), so stopping costs nothing and a new visit picks up
- * where the record stands. A visit has an intent (`learn`, `review`, `both` or
- * `practice`), and goes, in order:
+ * Hides the plan, which is never made as a list: `next` is asked again after every answer from the record and what the
+ * visit has done (`Progress`), so stopping costs nothing. A visit has an intent (`learn`, `review`, `both`, `practice`)
+ * and goes, in order:
  * - a Space's first visit opens with its big picture;
- * - a key point this visit asked whose latest answer today is Partly, Not yet
- *   or a guess is re-taught at once: the cards that teach it, once a visit;
- * - a point missed today is asked again, in a new form, once `relearnSpacing`
- *   other questions have come between (a miss on a re-ask too), until it is
- *   right once or it has been asked again `relearnTries` times in the visit;
- * - before any lesson: review. `review` asks every ready point, riskiest first
- *   (an idea's points together); `both` asks the ready points of the ideas the
- *   next lesson builds on, then others, riskiest first, until `reviewBlock` of
- *   them; `learn` asks only those the next lesson builds on, as a warm-up;
- * - for `learn` and `both`, the half-finished idea, else the next new idea,
- *   once (no time budget: a visit runs until the learner stops);
- * - (a lesson ends with its own wrap-up, in the idea session: Explain it, and one
- *   question on each key point it missed; the visit has no recall round of its own);
+ * - a point missed today is re-taught once, then asked again in a new form after `relearnSpacing` other questions,
+ * until
+ *   right once or `relearnTries` re-asks;
+ * - before any lesson, review: the ready points the next lesson builds on, then (`review`, `both`) others, riskiest
+ *   first, `both` stopping at `reviewBlock`;
+ * - for `learn` and `both`, the half-finished idea, else the next new idea, once;
  * - then the misses still owed a re-ask, whatever the spacing;
- * - for `practice` (and Keep going's Practise): practice, round and round
- *   until the learner stops: one question on a key point of a begun, unfrozen
- *   idea that has a question practice can ask (not a card's check, a transfer case or one held back), the weakest first
- *   (the fewest asked in this visit, then the lowest step, then the longest since it was last exposed),
- *   and of the least asked, not the idea just practised while another is there. Its answers count as
- *   any do (cold.ts: the first of the day on a point is evidence); misses are
- *   re-taught and re-asked as above;
- * - then "that's a full visit", which offers Keep going: more review, the
- *   next new idea (with a quiet note once several are new today) or
- *   practice. What Keep going chose is given until it is done (a new idea
- *   once; review and practice until there is none, practice never is), and
- *   then the planner says "everything" again; and, whatever the planner says,
- *   a visit never passes steps over without end: past `MAX_PASSED_OVER` in a
- *   row it is the full visit.
+ * - for `practice` (and Keep going's Practise), round and round until the learner stops, weakest point first;
+ * - then "that's a full visit", which offers Keep going. A visit never passes steps over without end: past
+ *   `MAX_PASSED_OVER` in a row it is the full visit.
  *
- * `chooseSpace` picks the one Space for a visit with an intent: for review, the
- * most at-risk ready points (the sum of their ranks). `closeOf` says what stuck
- * and what moved, from confirmed grades only: a typed answer the model has not
- * read yet is named as waiting, never counted.
+ * `chooseSpace` picks the Space for an intent (for review, the most at-risk ready points). `closeOf` says what stuck
+ * and
+ * what moved from confirmed grades only: a typed answer the model has not read yet is named as waiting, never counted.
  *
- * What a caller may rely on: everything here but a `Visit` is pure and returns
- * the same for the same arguments; `next` never says "close" (only the
- * learner stops a visit), gives the same while it is not told `done`, and
- * never gives the same step twice for what `done` was told; no number of the
- * learning design is written here (see rules.ts).
+ * Callers may rely on: everything here but a `Visit` is pure; `next` never says "close" (only the learner stops a
+ * visit), gives the same until told `done`, and never gives the same step twice for what `done` was told; no number of
+ * the learning design is written here (see rules.ts).
  */
 import { plural } from "../counts";
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
@@ -62,98 +36,58 @@ import { nextNewIdea, type SpaceLearning } from "./index";
 import type { Rules } from "./rules";
 import { DAY_MS } from "./schedule";
 
-/**
- * What the learner came for: a new lesson (with a warm-up on what it builds on), review of what is ready, some of both,
- * or practice on what is begun.
- */
 export type Intent = "learn" | "review" | "both" | "practice";
 
 export interface Request {
   readonly intent: Intent;
 }
 
-/** What one step of a visit is. */
 export type Item =
-  /** The Space's big picture, read once. */
   | { readonly kind: "overview" }
-  /** A key point just missed: the cards that teach it, before it is asked again. */
   | { readonly kind: "reteach"; readonly idea: IdeaId; readonly point: KeyPointId }
-  /** One review question on an idea's key points that are ready (the first is the one asked about first). */
+  /** One review question on an idea's ready key points, the first being the one asked about first. */
   | { readonly kind: "question"; readonly idea: IdeaId; readonly points: readonly KeyPointId[] }
-  /** The half-finished lesson of an idea, from its card. */
   | { readonly kind: "continue"; readonly idea: IdeaId }
-  /** An idea not started: its lesson. */
   | { readonly kind: "new"; readonly idea: IdeaId }
-  /** A key point missed today, asked again in a new form: practice (`reAsk`). */
   | { readonly kind: "reask"; readonly idea: IdeaId; readonly point: KeyPointId }
-  /**
-   * Practice (a practice visit, or Keep going's Practise): one question on a key point of a begun idea; it counts as
-   * any answer does.
-   */
   | { readonly kind: "practice"; readonly idea: IdeaId; readonly point: KeyPointId }
-  /** A full visit is done: the learner may Keep going or finish. */
   | { readonly kind: "everything"; readonly more: More };
 
-/** What Keep going can offer. */
 export interface More {
-  /** Ready points this visit has not asked are left. */
   readonly review: boolean;
-  /** Another new idea (or the half-finished one) is there. */
   readonly newIdea: boolean;
-  /** Several ideas are new today already: the offer carries a quiet note. */
+  /** Several ideas are new today already, so the offer carries a quiet note. */
   readonly manyNewToday: boolean;
-  /** Practice is there: a begun idea with questions. */
   readonly practice: boolean;
 }
 
-/** What Keep going can choose at "everything". */
 export type KeepGoing = "review" | "new" | "practice";
 
-/**
- * What the visit has done so far: all the planner needs besides the record. Kept inside a `Visit`, and written only by
- * it.
- */
+/** All the planner needs besides the record; written only by its `Visit`. */
 interface Progress {
-  /** Questions given in this visit so far: the number the next one has. */
   asks: number;
-  /** Each key point asked in this visit, by the number of the last question on it. */
   readonly lastAsked: Map<KeyPointId, number>;
-  /** Key points a review question has spoken to. */
   readonly reviewed: Set<KeyPointId>;
-  /** Key points re-taught after a miss. */
   readonly retaught: Set<KeyPointId>;
-  /** How many times each key point has been asked again after a miss. */
   readonly reasked: Map<KeyPointId, number>;
-  /** How many times practice has asked each key point in this visit. */
   readonly practised: Map<KeyPointId, number>;
-  /** The idea practice asked last, so the next goes to another while there is one. */
   lastPractised: IdeaId | null;
-  /** Ideas whose lesson was worked on in this visit and is over. */
   readonly done: Set<IdeaId>;
-  /** The big picture has been shown. */
   overviewShown: boolean;
-  /** What the learner chose at "everything", until it is done. */
   more: KeepGoing | null;
-  /** Steps passed over (no question to give) since the last one that was not. */
   passedOver: number;
 }
 
-/**
- * The most steps in a row with no question that a visit passes over before it says "everything" (the planner ends
- * sooner; this is only so that it cannot be made not to).
- */
+// Only a guard: the planner ends sooner.
 const MAX_PASSED_OVER = 50;
 
-/** One visit's plan as it goes: the one place what the visit has done is kept and changed. */
 export interface Visit {
-  /** The next thing to do, from the record as it stands now (`c`) and what the visit has done. */
   next(c: Context): Item;
   /**
    * An item is over: `spoke` is the key points its question spoke to, or null when it had no question to give (it is
    * passed over, and not given again in this visit).
    */
   done(item: Item, spoke?: readonly KeyPointId[] | null): void;
-  /** At "everything": what Keep going chose. */
   keepGoing(choice: KeepGoing): void;
 }
 
@@ -202,18 +136,16 @@ function itemDone(progress: Progress, item: Item, spoke: readonly KeyPointId[] |
       for (const p of spoke === null ? item.points : [...item.points.slice(0, 1), ...spoke]) progress.reviewed.add(p);
       return asked(...item.points.slice(0, 1));
     case "reask":
-      // Passed over: no question is left to ask it with, so it is owed nothing more this visit.
       progress.reasked.set(item.point, spoke === null ? Infinity : (progress.reasked.get(item.point) ?? 0) + 1);
       return asked(item.point);
     case "practice":
-      // Passed over: it has no question to give, so it is owed nothing more this visit (`practiceNext` leaves it out).
+      // Passed over (null): owed nothing more this visit, and `practiceNext` leaves it out.
       progress.practised.set(item.point, spoke === null ? Infinity : (progress.practised.get(item.point) ?? 0) + 1);
       if (spoke !== null) progress.lastPractised = item.idea;
       return asked(item.point);
     case "continue":
     case "new":
       progress.done.add(item.idea);
-      // Keep going's new idea is given once.
       progress.more = null;
       return;
     case "everything":
@@ -224,9 +156,8 @@ function itemDone(progress: Progress, item: Item, spoke: readonly KeyPointId[] |
 // ---- the Space -----------------------------------------------------------------------------------------------------
 
 /**
- * The ready points a review can ask (`askable`), most at risk first: the one reading of "something to review" for
- * Start, the choice of a Space, a visit's review and its close, so a point due but with nothing to ask never opens a
- * visit that asks nothing.
+ * The one reading of "something to review", so a point due but with nothing to ask never opens a visit that asks
+ * nothing.
  */
 function readyToAsk(state: SpaceState, learning: SpaceLearning): SpaceLearning["ready"] {
   return learning.ready.filter((r) => {
@@ -235,7 +166,6 @@ function readyToAsk(state: SpaceState, learning: SpaceLearning): SpaceLearning["
   });
 }
 
-/** How much is at risk in a Space: the sum of the ranks of the ready points a review can ask. */
 const riskOf = (c: Candidate<unknown>): number => readyToAsk(c.state, c.learning).reduce((sum, r) => sum + r.rank, 0);
 
 interface Candidate<Id> {
@@ -244,9 +174,6 @@ interface Candidate<Id> {
   readonly learning: SpaceLearning;
 }
 
-/**
- * The key points practice may ask: those of begun, unfrozen ideas with a question to ask (`askable`).
- */
 export function practisable(
   state: SpaceState,
   learning: SpaceLearning,
@@ -260,10 +187,6 @@ export function practisable(
     );
 }
 
-/**
- * Whether a visit with this intent has something to do in the Space: review needs a ready point with a question to ask,
- * learn a lesson to go on with or begin, both either, practice a begun idea with questions.
- */
 export function canSit(learning: SpaceLearning, intent: Intent, state: SpaceState): boolean {
   if (intent === "practice") return practisable(state, learning).length > 0;
   const review = readyToAsk(state, learning).length > 0;
@@ -272,9 +195,8 @@ export function canSit(learning: SpaceLearning, intent: Intent, state: SpaceStat
 }
 
 /**
- * The Space a visit with `intent` is for: the one with the most at-risk ready points (to learn, risk does not matter);
- * failing that, the first with something to do. `candidates` come in the order Home shows them (the one most recently
- * worked in first), which breaks ties. Null if none has anything.
+ * The Space with the most at-risk ready points (to learn, risk does not matter), else the first with something to do;
+ * null if none. `candidates` come in the order Home shows them, which breaks ties.
  */
 export function chooseSpace<Id>(candidates: readonly Candidate<Id>[], intent: Intent): Id | null {
   let best: Candidate<Id> | null = null;
@@ -285,10 +207,7 @@ export function chooseSpace<Id>(candidates: readonly Candidate<Id>[], intent: In
   return best?.id ?? null;
 }
 
-/**
- * The lesson a visit would give next: the half-finished idea, else the next new one, past any in `skip` (those it has
- * given).
- */
+/** The half-finished idea, else the next new one, past any in `skip` (those the visit has given). */
 export function lessonNext(
   state: SpaceState,
   learning: SpaceLearning,
@@ -296,15 +215,10 @@ export function lessonNext(
 ): { kind: "continue" | "new"; idea: IdeaId } | null {
   const going = learning.inProgress.find((i) => !skip.has(i));
   if (going) return { kind: "continue", idea: going };
-  // The next idea not yet met, past any this visit has already given (one reported or left unread is still New).
   const next = nextNewIdea(state, (id) => learning.ideas.get(id)?.level ?? "learning", skip);
   return next ? { kind: "new", idea: next } : null;
 }
 
-/**
- * Days since the last answer in the Space when that is `firstBackDays` or more, for the close's first line; null
- * otherwise (or if it never had one).
- */
 export function awayFor(state: SpaceState, rules: Rules, now: number): number | null {
   if (state.lastActivity === null) return null;
   const days = (now - state.lastActivity) / DAY_MS;
@@ -318,17 +232,11 @@ export interface Context {
   readonly learning: SpaceLearning;
   readonly rules: Rules;
   readonly now: number;
-  /** The start of the learner's day, for "today's misses". */
   readonly dayStart: number;
   readonly request: Request;
-  /** The Space has a big picture the learner has not been shown. */
   readonly overviewToShow: boolean;
 }
 
-/**
- * The points of the idea to ask together: those ready, then those that come ready within `combineDays` (not yet asked),
- * the first being the riskiest.
- */
 function groupOf(first: KeyPointId, idea: IdeaId, c: Context, progress: Progress): KeyPointId[] {
   const standing = c.learning.ideas.get(idea);
   const soon = c.now + c.rules.combineDays * DAY_MS;
@@ -346,9 +254,8 @@ function groupOf(first: KeyPointId, idea: IdeaId, c: Context, progress: Progress
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
 /**
- * Points whose latest answer today is a miss, in the order they were answered: those this visit asked (a miss on a
- * re-ask too), and those an earlier visit today left missed but not on a re-ask. Each is owed a re-ask while it has had
- * fewer than `relearnTries` in this visit.
+ * Points whose latest answer today is a miss, in answer order, including those an earlier visit left missed (but not on
+ * a re-ask). Each is owed a re-ask while it has had fewer than `relearnTries` in this visit.
  */
 function misses(c: Context, progress: Progress): { idea: IdeaId; point: KeyPointId; at: number }[] {
   const out: { idea: IdeaId; point: KeyPointId; at: number }[] = [];
@@ -356,7 +263,6 @@ function misses(c: Context, progress: Progress): { idea: IdeaId; point: KeyPoint
     if (idea.frozen) continue;
     for (const k of idea.keyPoints) {
       const last = [...k.evidence].reverse().find((a) => !a.cancelled && a.outcome !== null);
-      // A miss to learn from: Partly, Not yet, or a guess.
       const outcome = last?.outcome;
       if (
         !last ||
@@ -373,23 +279,19 @@ function misses(c: Context, progress: Progress): { idea: IdeaId; point: KeyPoint
   return out.sort((a, b) => a.at - b.at || (a.point < b.point ? -1 : 1));
 }
 
-/** The ideas whose first card was read today, in the order of the Space. */
 const newToday = (state: SpaceState, dayStart: number): IdeaView[] =>
   ideasOf(state).filter((i) => i.cardReads.length > 0 && Math.min(...i.cardReads.map((r) => r.at)) >= dayStart);
 
-/** The next thing to do (`Visit.next`). */
 function nextItem(c: Context, progress: Progress): Item {
   const { state, learning, request, rules } = c;
   const intent = request.intent;
 
   if (c.overviewToShow && !progress.overviewShown) return { kind: "overview" };
 
-  // A miss is taught again at once, from the cards that teach it.
   const owed = misses(c, progress);
   const reteach = owed.find((o) => progress.lastAsked.has(o.point) && !progress.retaught.has(o.point));
   if (reteach) return { kind: "reteach", idea: reteach.idea, point: reteach.point };
 
-  // Then asked again, once other questions have come between.
   const spaced = (point: KeyPointId): boolean => {
     const last = progress.lastAsked.get(point);
     return last === undefined || progress.asks - last - 1 >= rules.relearnSpacing;
@@ -397,44 +299,36 @@ function nextItem(c: Context, progress: Progress): Item {
   const due = owed.find((o) => spaced(o.point));
   if (due) return { kind: "reask", idea: due.idea, point: due.point };
 
-  // Ready points not yet asked in this visit, riskiest first.
   const ready = readyToAsk(state, learning).filter(
     (r) => !progress.reviewed.has(r.point) && !progress.lastAsked.has(r.point),
   );
   const lesson = lessonNext(state, learning, progress.done);
   const learns = intent === "learn" || intent === "both";
 
-  // A practice visit: practice, round and round.
   if (intent === "practice" && progress.more === null) {
     const p = practiceNext(c, progress);
     if (p) return p;
   }
 
-  // Before any lesson: review, as the intent has it.
   if (intent !== "practice" && progress.more === null && progress.done.size === 0) {
-    // The ideas the next lesson builds on: what a learning visit warms up on first.
     const builds = new Set(learns && lesson ? (ideaIn(state, lesson.idea)?.buildsOn ?? []) : []);
     const warmUp = ready.find((r) => builds.has(r.idea));
     if (warmUp) return question(c, progress, warmUp.idea, warmUp.point);
     const others = ready.find((r) => !builds.has(r.idea));
     if (others && intent === "review") return question(c, progress, others.idea, others.point);
     if (others && intent === "both") {
-      // Beyond the warm-up, only `reviewBlock` points before the lesson; the rest wait for Keep going. With no lesson,
-      // no cap.
+      // Beyond the warm-up, only `reviewBlock` points before the lesson; with no lesson, no cap.
       const prereqPoints = new Set([...builds].flatMap((i) => learning.ideas.get(i)?.points.map((p) => p.id) ?? []));
       const asked = [...progress.reviewed].filter((p) => !prereqPoints.has(p)).length;
       if (lesson === null || asked < rules.reviewBlock) return question(c, progress, others.idea, others.point);
     }
   }
 
-  // The lesson, once, or again when Keep going chose a new idea.
   if (lesson && ((learns && progress.more === null && progress.done.size === 0) || progress.more === "new"))
     return lesson;
 
-  // The misses still owed, whatever the spacing.
   if (owed[0]) return { kind: "reask", idea: owed[0].idea, point: owed[0].point };
 
-  // Keep going, as chosen.
   if (progress.more === "review" && ready[0]) return question(c, progress, ready[0].idea, ready[0].point);
   const practice = practiceNext(c, progress);
   if (progress.more === "practice" && practice) return practice;
@@ -451,8 +345,8 @@ function nextItem(c: Context, progress: Progress): Item {
 }
 
 /**
- * The next practice question's point: the fewest asked in this visit, then the lowest step, then the longest since it
- * was last exposed; another idea than the last practised while there is one.
+ * The fewest asked in this visit, then the lowest step, then the longest since exposed; another idea than the last
+ * while there is one.
  */
 function practiceNext(c: Context, progress: Progress): Item | null {
   const asked = (p: KeyPointId) => progress.practised.get(p) ?? 0;
@@ -462,14 +356,12 @@ function practiceNext(c: Context, progress: Progress): Item | null {
       (a, b) =>
         asked(a.point) - asked(b.point) || a.step - b.step || a.exposedAt - b.exposedAt || (a.point < b.point ? -1 : 1),
     );
-  // Among the least asked, another idea than the last practised while there is one: weakness first, then the mix.
   const [fewest] = order;
   const least = fewest ? order.filter((p) => asked(p.point) === asked(fewest.point)) : [];
   const next = least.find((p) => p.idea !== progress.lastPractised) ?? order[0];
   return next ? { kind: "practice", idea: next.idea, point: next.point } : null;
 }
 
-/** A review question about `point` and its idea's other points that come ready together. */
 const question = (c: Context, progress: Progress, idea: IdeaId, point: KeyPointId): Item => ({
   kind: "question",
   idea,
@@ -478,25 +370,17 @@ const question = (c: Context, progress: Progress, idea: IdeaId, point: KeyPointI
 
 // ---- the close -----------------------------------------------------------------------------------------------------
 
-/** What a sitting leaves the learner with, as sentences. Nothing here is a count of what waits. */
+/** Sentences, never a count of what waits. */
 export interface Close {
   /**
-   * What stuck, first: "Back after 3 weeks: you still had 14 of 18 points." Null when no point was answered cold and
-   * confirmed.
+   * What stuck, first ("Back after 3 weeks: you still had 14 of 18 points."); null when no point was confirmed cold.
    */
   readonly stuck: string | null;
-  /**
-   * Cold answers the model has not read yet, and those you and the grader read differently: named, never counted in
-   * `stuck`.
-   */
+  /** Cold answers not yet read, or read differently by the learner and grader; never counted in `stuck`. */
   readonly pending: string | null;
-  /** Ideas that changed level. */
   readonly moved: readonly string[];
-  /** When this Space has something ready again. */
   readonly next: string | null;
-  /** "4 answers were practice, because notes were open just before." */
   readonly practice: readonly string[];
-  /** How many questions were answered. */
   readonly answered: number;
 }
 
@@ -507,20 +391,15 @@ const PRACTICE_BECAUSE: Partial<Record<NonNullable<AttemptView["why"]>, string>>
   guessing: "they were marked as guesses",
 };
 
-/**
- * One practice line: "4 answers were practice, because notes were open just before." The one place the wording is made.
- */
 const practiceLine = (n: number, because: string): string =>
   `${plural(n, "answer was", "answers were")} practice, because ${because}.`;
 
-/** How long, as a person says it: "3 weeks", "10 days". */
 function spanWord(days: number): string {
   const d = Math.round(days);
   if (d >= 14) return `${Math.round(d / 7)} weeks`;
   return plural(d, "day");
 }
 
-/** When something is next ready, as a day word: "tomorrow", "in 3 days". */
 function whenWord(at: number, now: number): string {
   const days = Math.ceil((at - now) / DAY_MS);
   return days <= 1 ? "tomorrow" : days < 14 ? `in ${days} days` : `in ${Math.round(days / 7)} weeks`;
@@ -534,10 +413,7 @@ const LEVEL_WORD: Record<Level, string> = {
   mastered: "Mastered",
 };
 
-/**
- * What the sitting `id` came to: `before` is the Space's learning when it began, `after` now (the record read again).
- * Only confirmed cold grades say what stuck: a point counts once, by its last cold answer in the sitting.
- */
+/** A point counts once, by its last cold answer in the sitting; only confirmed cold grades say what stuck. */
 export function closeOf(input: {
   id: SittingId;
   state: SpaceState;
@@ -553,8 +429,6 @@ export function closeOf(input: {
       for (const a of k.evidence) if (a.sitting === input.id && !a.cancelled && !mine.includes(a)) mine.push(a);
   const answered = new Set(mine.map((a) => a.id)).size;
 
-  // What stuck: each point once, by its last cold answer in the sitting (`attempt`: that answer, as what waits is
-  // counted).
   const cold = new Map<KeyPointId, { attempt: AttemptView["id"]; ok: boolean; confirmed: boolean; pending: boolean }>();
   for (const idea of state.areas.flatMap((a) => a.ideas)) {
     for (const k of idea.keyPoints) {
@@ -564,7 +438,6 @@ export function closeOf(input: {
           (a) =>
             a.sitting === input.id && a.counts === "cold" && !a.cancelled && (a.outcome !== null || waitsForModel(a)),
         );
-      // Words no one has graded yet have no outcome: they wait for the model.
       if (last)
         cold.set(k.id, {
           attempt: last.id,
@@ -576,7 +449,7 @@ export function closeOf(input: {
   }
   const settled = [...cold.values()].filter((v) => v.confirmed);
   const kept = settled.filter((v) => v.ok).length;
-  // What waits is answers, not points: one answer on several points (a whole-idea question) is one.
+  // What waits is counted in answers, not points: a whole-idea question is one.
   const answers = (which: (v: { confirmed: boolean; pending: boolean }) => boolean): number =>
     new Set([...cold.values()].filter(which).map((v) => v.attempt)).size;
   const waiting = answers((v) => v.pending);
