@@ -20,11 +20,11 @@ export function Offer({ step }: { step: StepOf<"offer"> }) {
       </Part>
       <Foot>
         {step.missed !== null ? (
-          <Button variant="primary" autoFocus onClick={() => void study.lessonAtMissed()}>
+          <Button variant="primary" autoFocus onClick={() => void study.lesson.atMissed()}>
             {OFFER.read}
           </Button>
         ) : (
-          <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>
+          <Button variant="primary" autoFocus onClick={() => void study.lesson.read()}>
             {OFFER.read}
           </Button>
         )}

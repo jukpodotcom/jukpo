@@ -161,7 +161,11 @@ export interface Sittings {
    * "This wasn't taught" or "Report an error" on the question the sitting is at (`about`: the question and its answer):
    * once the report is written the question is over, and the visit goes on to its next step, with the report's notice.
    */
-  report(what: "notTaught" | "error", note: string, about: Parameters<Study["report"]>[3] & object): Promise<void>;
+  report(
+    what: "notTaught" | "error",
+    note: string,
+    about: Parameters<Study["objections"]["report"]>[3] & object,
+  ): Promise<void>;
   /** After an error: plans again. */
   retry(): Promise<void>;
 }
@@ -179,11 +183,11 @@ interface SittingsDeps {
   random: RandomPort;
   device: DeviceFiles;
   /**
-   * The idea session a visit drives, item by item: it opens a question (`sit`) or a lesson (`sitLesson`), presses Next
-   * and reports on the question on screen for the learner, watches the step drawn (`state`, `subscribe`), and leaves
+   * The idea session a visit drives, item by item: it opens a question or a lesson (`sitting`), presses Next and
+   * reports on the question on screen for the learner, watches the step drawn (`state`, `subscribe`), and leaves
    * it.
    */
-  study: Pick<Study, "state" | "subscribe" | "sit" | "sitLesson" | "next" | "report" | "leave">;
+  study: Pick<Study, "state" | "subscribe" | "sitting" | "next" | "objections" | "leave">;
   /** The Space's big picture is written if it has none (and the model is there). */
   ensureOverview(space: SpaceId): Promise<void>;
   /** The model's reading of typed answers: what waits is flushed when a sitting closes. */
@@ -302,7 +306,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
    * is the sitting's error, as a question that could not be loaded is: Try again opens it again.
    */
   const openLesson = async (r: Running, idea: IdeaId): Promise<void> => {
-    await deps.study.sitLesson(r.space, idea, r.id);
+    await deps.study.sitting.lesson(r.space, idea, r.id);
     if (!going(r.gen)) return endedMeanwhile(r);
     const s = deps.study.state();
     const failure = s?.sitting === r.id && s.step.kind === "head" ? s.error : null;
@@ -365,7 +369,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const practice = item.kind === "reask" ? ("reAsk" as const) : undefined;
         // The idea session is the sitting's to open: not for a sitting that has ended or closed.
         if (!going(g)) return;
-        const sat = await deps.study.sit(r.space, item.idea, {
+        const sat = await deps.study.sitting.question(r.space, item.idea, {
           sitting: r.id,
           points,
           ...(practice ? { practice } : {}),
@@ -707,7 +711,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       // Claimed as Next is: a press of Next while the report is written does not move the visit on a second time.
       r.busy = true;
       try {
-        const notice = await deps.study.report(what, "question", note, about);
+        const notice = await deps.study.objections.report(what, "question", note, about);
         if (!notice) return;
         // The question is gone from the screen (and, reported as wrong, from the bank): its step is over, as after
         // Next.

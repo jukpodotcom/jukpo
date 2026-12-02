@@ -106,7 +106,7 @@ describe("an unsent answer", () => {
     w.port.time.now += 2 * DAY;
     const typedOn = async (study: Study) => {
       await study.open(w.spaceId, w.idea);
-      await study.practice();
+      await study.practice.start();
       // The typed question is the one asked first, whatever the taps' order: they are the cards' checks.
       while (askOf(study)?.question.prompt !== "Explain the ring.") await study.next();
       const ask = askOf(study)!;
@@ -114,7 +114,7 @@ describe("an unsent answer", () => {
       return ask;
     };
     expect((await typedOn(w.study)).draft).toBe("");
-    w.study.draft("Only the nearby keys");
+    w.study.answer.draft("Only the nearby keys");
     await w.study.leave();
     expect((await typedOn(w.study)).draft).toBe("Only the nearby keys");
     await w.study.leave();
@@ -127,18 +127,18 @@ describe("an Explain it's words", () => {
   it("start the idea's note as soon as they are sent, before any mark", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
-    await w.study.startCards();
+    await w.study.lesson.continue();
+    await w.study.lesson.startCards();
     for (let i = 0; i < 3; i++) {
       const ask = askOf(w.study)!;
       if (ask.form !== "tap" || ask.layout.shape !== "choose") throw new Error("not a card's choose check");
       const layout = ask.layout;
       const right = layout.options.find((o) => o.text === "right")!;
-      await w.study.answerTap([right.id], false);
+      await w.study.answer.tap([right.id], false);
       await w.study.next();
     }
     expect(w.study.state()!.step.kind).toBe("explain");
-    await w.study.sendTyped("Only the keys next to the new node move.", false);
+    await w.study.answer.typed("Only the keys next to the new node move.", false);
     expect(askOf(w.study)!.stage).not.toBe("marking");
     expect((await w.space.notes.read({ idea: w.idea })).text).toBe(
       "# Ring\n\nOnly the keys next to the new node move.\n",

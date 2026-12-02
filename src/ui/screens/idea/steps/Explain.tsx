@@ -92,7 +92,7 @@ export function End({
   const quiet = !sitting && (
     <>
       {step.readAgain && (
-        <Button variant="quiet" onClick={() => void study.readLesson()}>
+        <Button variant="quiet" onClick={() => void study.lesson.read()}>
           {LESSON_END.readAgain}
         </Button>
       )}
@@ -134,7 +134,7 @@ export function End({
           </Button>
         )}
         {step.practise && (
-          <Button variant="secondary" onClick={() => void study.practice()}>
+          <Button variant="secondary" onClick={() => void study.practice.start()}>
             {LESSON_END.practise}
           </Button>
         )}

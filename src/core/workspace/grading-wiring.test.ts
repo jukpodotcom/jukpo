@@ -112,8 +112,8 @@ async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt
 /** The learner opens the idea, is asked the typed question and sends this answer: it is graded at once. */
 async function sends(w: Awaited<ReturnType<typeof started>>, text: string) {
   await w.ws.study.open(w.space, w.idea);
-  await w.ws.study.practice();
-  await w.ws.study.sendTyped(text, false);
+  await w.ws.study.practice.start();
+  await w.ws.study.answer.typed(text, false);
   await settle();
 }
 

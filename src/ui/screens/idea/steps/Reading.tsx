@@ -61,7 +61,7 @@ export function Reading({
               {
                 what: "error",
                 label: "Report an error in this lesson",
-                onSend: (note) => void study.report("error", "lesson", note),
+                onSend: (note) => void study.objections.report("error", "lesson", note),
               },
             ]}
           />
@@ -69,7 +69,7 @@ export function Reading({
       >
         {head?.practise ? (
           <>
-            <Button variant="primary" autoFocus onClick={() => void study.practice()}>
+            <Button variant="primary" autoFocus onClick={() => void study.practice.start()}>
               Practice
             </Button>
             <Button variant="quiet" onClick={() => void study.next()}>

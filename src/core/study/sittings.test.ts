@@ -142,7 +142,7 @@ async function world(
   const blankStudy = options.blank
     ? {
         ...study,
-        sit: async () => ({ to: "unavailable" }) as const,
+        sitting: { ...study.sitting, question: async () => ({ to: "unavailable" }) as const },
         state: () => ({ step: { kind: "practice", ask: null } }) as never,
       }
     : study;
@@ -151,9 +151,12 @@ async function world(
     : options.gate
       ? {
           ...study,
-          sit: async (...a: Parameters<typeof study.sit>) => {
-            await options.gate;
-            return study.sit(...a);
+          sitting: {
+            ...study.sitting,
+            question: async (...a: Parameters<typeof study.sitting.question>) => {
+              await options.gate;
+              return study.sitting.question(...a);
+            },
           },
         }
       : study;
@@ -161,13 +164,15 @@ async function world(
   const opened: string[] = [];
   const watched = {
     ...slowStudy,
-    sit: async (...a: Parameters<typeof study.sit>) => {
-      opened.push(a[1]);
-      return slowStudy.sit(...a);
-    },
-    sitLesson: async (...a: Parameters<typeof study.sitLesson>) => {
-      opened.push(a[1]);
-      return slowStudy.sitLesson(...a);
+    sitting: {
+      question: async (...a: Parameters<typeof study.sitting.question>) => {
+        opened.push(a[1]);
+        return slowStudy.sitting.question(...a);
+      },
+      lesson: async (...a: Parameters<typeof study.sitting.lesson>) => {
+        opened.push(a[1]);
+        return slowStudy.sitting.lesson(...a);
+      },
     },
   };
   // A record whose first read of the Spaces waits, for a Start that is still planning when another comes.
@@ -228,11 +233,11 @@ async function world(
   });
   const right = async () => {
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
-    await study.answerTap([ask.layout.options.find((o) => o.text === "right")!.id], false);
+    await study.answer.tap([ask.layout.options.find((o) => o.text === "right")!.id], false);
   };
   const wrong = async () => {
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
-    await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
+    await study.answer.tap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
   };
   return {
     port,
@@ -583,7 +588,7 @@ describe("stopping in a lesson", () => {
     const w = await world(1, { unread: true });
     await w.sittings.begin({});
     expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
-    await w.study.startCards();
+    await w.study.lesson.startCards();
     expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
     await w.sittings.stop();
     expect(w.sittings.state()!.step.kind).toBe("close");
@@ -620,7 +625,7 @@ describe("after a lesson", () => {
       const w = await world(1, { unread: true });
       await w.sittings.begin({ intent: "learn" });
       expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
-      await w.study.startCards();
+      await w.study.lesson.startCards();
       const after = new Promise<void>((done) =>
         w.sittings.subscribe(() => w.sittings.state()?.step.kind === "everything" && done()),
       );

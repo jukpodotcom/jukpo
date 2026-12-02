@@ -125,12 +125,12 @@ async function world(grading: () => Grading) {
   const ask = (): Ask => (step() as { ask: Ask }).ask;
   const pick = async (text: "right" | "wrong") => {
     const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
-    await study.answerTap([layout.options.find((o) => o.text === text)!.id], false);
+    await study.answer.tap([layout.options.find((o) => o.text === text)!.id], false);
   };
   /** Through the cards to Explain it, answering each check right. */
   const toExplain = async () => {
     await study.open(spaceId, idea);
-    await study.continueLesson();
+    await study.lesson.continue();
     for (let i = 0; i < 6 && step().kind === "card"; i++) {
       const s = step() as Extract<Step, { kind: "card" }>;
       if (s.ask) await pick("right");
@@ -148,7 +148,7 @@ describe("a report or a dispute on a past question", () => {
     async () => {
       const w = await world(() => null);
       await w.study.open(w.spaceId, w.idea);
-      await w.study.continueLesson();
+      await w.study.lesson.continue();
       await w.pick("right");
       await w.study.next();
       const card = w.step() as Extract<Step, { kind: "card" }>;
@@ -156,7 +156,7 @@ describe("a report or a dispute on a past question", () => {
       await w.pick("right");
       const second = (w.step() as Extract<Step, { kind: "card" }>).ask!;
       expect(second.question.prompt).toBe("q2");
-      await w.study.report("error", "question", "This option is wrong.", {
+      await w.study.objections.report("error", "question", "This option is wrong.", {
         question: card.answered[0]!.question.id,
         ...(card.answered[0]!.attempt ? { attempt: card.answered[0]!.attempt } : {}),
       });
@@ -171,21 +171,21 @@ describe("a report or a dispute on a past question", () => {
   it("without it, it is the question on screen", async () => {
     const w = await world(() => null);
     await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
+    await w.study.lesson.continue();
     await w.pick("right");
-    await w.study.report("error", "question", "Wrong.");
+    await w.study.objections.report("error", "question", "Wrong.");
     expect(w.reported).toEqual([{ prompt: "q1", what: "error", on: "question" }]);
   });
 
   it("a dispute is of the attempt it is told about", async () => {
     const w = await world(() => ({ [w.k1]: "notYet", [w.k2]: "notYet" }));
     await w.toExplain();
-    await w.study.sendTyped("x", false);
+    await w.study.answer.typed("x", false);
     await w.settle();
     const attempt = w.ask().attempt!;
     await w.study.next();
     expect(w.step().kind).not.toBe("explain");
-    await w.study.dispute(w.k1, attempt);
+    await w.study.answer.dispute(w.k1, attempt);
     const state = (await w.space.state()).areas[0]!.ideas[0]!;
     expect(state.keyPoints.flatMap((k) => k.evidence).find((a) => a.id === attempt)?.disputed).toBe(true);
   });
@@ -195,10 +195,10 @@ describe("a disputed key point", () => {
   it("is said to be disputed by the answer's feedback, from the record: the one disputed, not the other", async () => {
     const w = await world(() => ({ [w.k1]: "notYet", [w.k2]: "gotIt" }));
     await w.toExplain();
-    await w.study.sendTyped("x", false);
+    await w.study.answer.typed("x", false);
     await w.settle();
     expect(w.ask().typed!.map((p) => p.disputed)).toEqual([false, false]);
-    await w.study.dispute(w.k1);
+    await w.study.answer.dispute(w.k1);
     await w.settle();
     expect(w.ask().typed!.map((p) => [p.id, p.disputed])).toEqual([
       [w.k1, true],
@@ -214,7 +214,7 @@ describe("a lesson's cards", () => {
     async () => {
       const w = await world(() => null);
       await w.study.open(w.spaceId, w.idea);
-      await w.study.continueLesson();
+      await w.study.lesson.continue();
       // No opener step: the hook is the top of card 1.
       expect(w.step()).toMatchObject({
         kind: "card",
@@ -244,11 +244,11 @@ describe("a lesson's cards", () => {
   it("a card left with one of its two checks answered asks only the other when it is shown again", async () => {
     const w = await world(() => null);
     await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
+    await w.study.lesson.continue();
     await w.pick("right");
     await w.study.leave();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.continueLesson();
+    await w.study.lesson.continue();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, more: 0 });
     expect(w.ask().question.prompt).toBe("q2");
   });
@@ -266,7 +266,7 @@ describe("Explain it", () => {
         reference: "A good answer.",
         keyPoints: [w.k1, w.k2],
       });
-      await w.study.sendTyped("Only the keys next to it move, and virtual nodes even the load.", false);
+      await w.study.answer.typed("Only the keys next to it move, and virtual nodes even the load.", false);
       // At once: answered, the learner's words kept beside a good answer, the grader at work.
       expect(w.ask()).toMatchObject({
         stage: "answered",
@@ -286,7 +286,7 @@ describe("Explain it", () => {
   it("an explanation that covers every point ends the lesson: no question follows", async () => {
     const w = await world(() => ({ [w.k1]: "gotIt", [w.k2]: "mostly" }));
     await w.toExplain();
-    await w.study.sendTyped("Only the keys next to it move, and virtual nodes even the load.", false);
+    await w.study.answer.typed("Only the keys next to it move, and virtual nodes even the load.", false);
     await w.settle();
     await w.study.next();
     expect(w.step()).toMatchObject({ kind: "end", level: expect.any(String) });
@@ -300,7 +300,7 @@ describe("Explain it", () => {
     async () => {
       const free: Awaited<ReturnType<typeof world>> = await world(() => ({ [free.k1]: "gotIt", [free.k2]: "gotIt" }));
       await free.toExplain();
-      await free.study.sendTyped("x", false);
+      await free.study.answer.typed("x", false);
       await free.settle();
       await free.study.next();
       for (let i = 0; i < 4 && free.step().kind === "recall"; i++) {
@@ -311,21 +311,21 @@ describe("Explain it", () => {
       // The head says the same, from the one decision: it offers Practice when the end does.
       await free.study.next();
       expect(free.study.state()!.head).toMatchObject({ practise: true, readLesson: true });
-      await free.study.practice();
+      await free.study.practice.start();
       expect(free.step().kind).toBe("practice");
 
       const visit: Awaited<ReturnType<typeof world>> = await world(() => ({
         [visit.k1]: "gotIt",
         [visit.k2]: "gotIt",
       }));
-      await visit.study.sitLesson(visit.spaceId, visit.idea, "sit_1" as never);
-      await visit.study.startCards();
+      await visit.study.sitting.lesson(visit.spaceId, visit.idea, "sit_1" as never);
+      await visit.study.lesson.startCards();
       for (let i = 0; i < 6 && visit.step().kind === "card"; i++) {
         const s = visit.step() as Extract<Step, { kind: "card" }>;
         if (s.ask) await visit.pick("right");
         await visit.study.next();
       }
-      await visit.study.sendTyped("x", false);
+      await visit.study.answer.typed("x", false);
       await visit.settle();
       await visit.study.next();
       for (let i = 0; i < 4 && visit.step().kind === "recall"; i++) {
@@ -343,7 +343,7 @@ describe("Explain it", () => {
       await w.toExplain();
       // The head as the idea was opened: the lesson not yet read, so no Practice.
       expect(w.study.state()!.head).toMatchObject({ action: "start", practise: false });
-      await w.study.sendTyped("x", false);
+      await w.study.answer.typed("x", false);
       await w.settle();
       await w.study.next();
       for (let i = 0; i < 4 && w.step().kind === "recall"; i++) {
@@ -351,7 +351,7 @@ describe("Explain it", () => {
         await w.study.next();
       }
       expect(w.step()).toMatchObject({ kind: "end", readAgain: true });
-      await w.study.readLesson();
+      await w.study.lesson.read();
       expect(w.step().kind).toBe("reading");
       expect(w.study.state()!.head).toMatchObject({ practise: true, readLesson: true });
     },
@@ -363,7 +363,7 @@ describe("Explain it", () => {
     async () => {
       const w = await world(() => ({ [w.k1]: "gotIt", [w.k2]: "untested" }));
       await w.toExplain();
-      await w.study.sendTyped("Only the keys next to it move.", false);
+      await w.study.answer.typed("Only the keys next to it move.", false);
       await w.settle();
       await w.study.next();
       expect(w.step()).toMatchObject({ kind: "recall", n: 1, of: 1 });
@@ -379,7 +379,7 @@ describe("Explain it", () => {
     let grade: Grading = null;
     const w = await world(() => grade);
     await w.toExplain();
-    await w.study.sendTyped("Only the keys next to it move.", false);
+    await w.study.answer.typed("Only the keys next to it move.", false);
     // Pressed at once, while the grader is still reading.
     await w.study.next();
     expect(w.step().kind).toBe("end");
@@ -389,10 +389,10 @@ describe("Explain it", () => {
   it("with no model to grade it, the learner marks it, and their marks say what is asked again", async () => {
     const w = await world(() => null);
     await w.toExplain();
-    await w.study.sendTyped("Only the keys next to it move.", false);
+    await w.study.answer.typed("Only the keys next to it move.", false);
     await w.settle();
     expect(w.ask().stage).toBe("marking");
-    await w.study.marked({
+    await w.study.answer.marked({
       by: { kind: "learner" },
       points: { [w.k1]: { mark: "gotIt" }, [w.k2]: { mark: "notYet" } },
     } as never);

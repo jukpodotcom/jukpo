@@ -57,7 +57,7 @@ export function Practice({
             </p>
           </Part>
           <Foot>
-            <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>
+            <Button variant="primary" autoFocus onClick={() => void study.lesson.read()}>
               Read the lesson
             </Button>
             {upNext}

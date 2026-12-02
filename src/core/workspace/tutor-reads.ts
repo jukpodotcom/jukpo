@@ -50,7 +50,7 @@ export function watchTutorReads({ tutor, study, route, device, now }: TutorReads
     if (shown) read(shown, false);
     shown = idea;
     if (idea) read(idea, true);
-    void study.retag();
+    void study.outside.readsChanged();
   };
   tutor.subscribe(check);
   study.subscribe(check);

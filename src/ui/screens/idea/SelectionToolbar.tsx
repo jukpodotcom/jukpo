@@ -310,14 +310,19 @@ function Toolbar({
     kind: "note",
     id,
     at,
-    note: study.marginNote(space, id, highlights.find((h) => h.id === id)?.note ?? ""),
+    note: study.highlights.marginNote(space, id, highlights.find((h) => h.id === id)?.note ?? ""),
   });
 
   const highlight = async (note: boolean) => {
     const s = now.current;
     if (s?.kind !== "selection" || !s.highlight || !isIdOf("c", s.highlight.card)) return;
     const keyboard = bar.current?.contains(document.activeElement) ?? false;
-    const id = await study.highlight(s.highlight.card, s.highlight.quote, undefined, s.highlight.place ?? undefined);
+    const id = await study.highlights.add(
+      s.highlight.card,
+      s.highlight.quote,
+      undefined,
+      s.highlight.place ?? undefined,
+    );
     window.getSelection()?.removeAllRanges();
     if (id === null) return setShowing(null);
     setAnnounce(note ? "Highlighted. Write your note." : "Highlighted.");
@@ -327,7 +332,7 @@ function Toolbar({
   const remove = (id: EventId) => {
     // The focus goes to the card the highlight was in, not to the page's top.
     const card = highlightOnPage(id)?.first.closest<HTMLElement>("[data-highlight-card]");
-    void study.unhighlight(id);
+    void study.highlights.remove(id);
     setShowing(null);
     setAnnounce("Highlight removed.");
     if (card && bar.current?.contains(document.activeElement)) {
