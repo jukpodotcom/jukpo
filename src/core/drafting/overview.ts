@@ -1,15 +1,10 @@
 /**
  * Drafting a Space's big picture: about two minutes of reading on what the subject is and how its areas fit together,
- * shown before the first idea.
+ * shown before the first idea. Nothing here writes the record.
  *
- * Hides the prompt, the reply's shape (plain Markdown, not JSON) and what makes a reply acceptable. Nothing here
- * writes the record (spaces/).
- *
- * The Markdown is a model's, stored as it came: whatever renders it must not render raw HTML or load remote images or
- * links.
- *
- * Callers may rely on: `readOverview` returns Markdown of 150 to 500 words with any code fence removed, or a sentence
- * safe to show on why not; the Space's words reach the model as data, never instructions.
+ * Hides the prompt and the reply's shape (plain Markdown). The Markdown is a model's: whatever renders it must not
+ * render raw HTML or load remote images or links. Callers may rely on: `readOverview` returns Markdown of 150 to 500
+ * words with any code fence removed, or a sentence safe to show on why not.
  */
 
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";

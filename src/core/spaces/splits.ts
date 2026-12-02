@@ -2,14 +2,9 @@
  * Splits and merges: the offers a Space makes, the proposal the learner reads, and what happens on yes. One store of
  * work in progress that the workspace holds and the UI draws, like `spaces.ts`.
  *
- * Hides that the model proposes and the learner says yes (nothing is written until `accept`), that the plan names
- * things by place and this module turns it into ids, that the record moves evidence, schedule and bank with the key
- * points (so nothing here copies them), that the first part of a split of the learner's own idea or area keeps their
- * words (a proposal gone stale writes nothing), and which offers were dismissed (`offers.json`, 30 days).
- *
- * Callers may rely on: no method throws; a failure is in the state and the record is as it was; there is one proposal
- * at a time; `accept` of a proposal that is not ready does nothing, and nor do `cancel` and `propose` while a yes is
- * being written, since that write cannot be stopped.
+ * Hides that the model proposes and the learner says yes (nothing is written until `accept`) and that the plan names
+ * things by place and this module turns it into ids. Callers may rely on: no method throws (a failure is in the state
+ * and the record is as it was); one proposal at a time; `accept` of a proposal that is not ready does nothing.
  */
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Drafting } from "../drafting";

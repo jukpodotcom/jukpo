@@ -1,19 +1,11 @@
 /**
  * The one store the window draws, and the objects the window calls on it. The core is the source of truth and the UI
- * keeps no copy: the UI calls an intent on the object that owns it, the intent changes the record or the device folder
- * through the port, the workspace publishes a new snapshot, and the UI draws it, so a screen cannot disagree with the
- * record. The window always starts on Home.
+ * keeps no copy: an intent changes the record or the device folder through the port, the workspace publishes a new
+ * snapshot, and the UI draws it.
  *
- * Hides how its parts are wired, and:
- * - that the record may not open (a chosen folder is missing): the sidebar and Settings still work;
- * - what follows from each reading of the record: what this device keeps for forgettable Spaces is forgotten once and
- *   never waited for, a gone Space's drafts, page state and notebook go, and lesson work and routes are brought up to
- *   date;
- * - that a Space erased here takes what this device keeps for it at once, so a crash between leaves nothing behind;
- * - what the window waits for before it closes: typed text saved, an undoable archiving written, device files written.
- *
- * No method throws: a failure is `snapshot().notice` and the change is not shown as made. A selected Space that is
- * deleted, or that sync takes away, is replaced by Home.
+ * Hides how its parts are wired, that the record may not open (the sidebar and Settings still work), and what follows
+ * from each reading of the record. No method throws: a failure is `snapshot().notice`. A selected Space that is deleted
+ * or taken away by sync is replaced by Home.
  */
 import { createDrafting } from "../drafting";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";

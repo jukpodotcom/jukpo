@@ -2,15 +2,9 @@
  * The raw fold of a Space's events: what the events say, before any repair. It is a join of facts, so the same set of
  * events gives the same fold however it arrives, in pieces, late or twice. Nothing here reads a file or a clock.
  *
- * What the rest of the core may rely on:
- * - A **register** (an entity's field) keeps the value of the latest event in the total order (`compareEvents`).
- * - An **entity** exists once any `create` of it is in the fold and stops for good once any delete is; its registers
- *   are kept either way. An event about an entity whose create has not arrived is stored and inert.
- * - A **retirement** (a split or merge) names successors; of several, the earliest in the order stands.
- * - Evidence, lessons, questions and acts are kept as sets of events, and their meaning is derived from the whole set
- *   (replay.ts). A repeated event id is dropped.
- * - `version` moves with every change, to a number no fold has had before, so a reader can keep what it derived until
- *   it moves, even across a fold dropped and read afresh.
+ * What the rest of the core may rely on: a register keeps the value of the latest event in the total order
+ * (`compareEvents`); an entity stops for good once any delete is in; a repeated event id is dropped; `version` moves
+ * with every change, so a reader can keep what it derived until it moves.
  */
 import type { EventId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";

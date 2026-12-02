@@ -1,14 +1,9 @@
 /**
  * JSON-RPC 2.0 over a child's standard input and output, one message per line: the transport under Codex's app-server
- * and Antigravity's ACP agent.
+ * and Antigravity's ACP agent. It knows no method: what a protocol's messages mean belongs to the protocol.
  *
- * Hides: framing, request ids, telling an answer from a notification from a request from the peer, a log line on
- * stdout that is not a message, and why a peer that went away did (its stderr, with paths hidden). It knows no method:
- * what a protocol's notifications mean and its requests are owed belong to the protocol. Written here rather than
- * using @agentclientprotocol/sdk, because Codex needs the same transport and is not ACP.
- *
- * Callers may rely on: `request` settles exactly once: with the result, an `RpcError`, the signal's reason if it
- * aborts, or the `gone` fault if the peer ends first. A request from the peer that nobody handles is answered "method
+ * Callers may rely on: `request` settles exactly once, with the result, an `RpcError`, the signal's reason if it
+ * aborts, or the `gone` fault if the peer ends first; a request from the peer that nobody handles is answered "method
  * not found".
  */
 import { createInterface } from "node:readline";

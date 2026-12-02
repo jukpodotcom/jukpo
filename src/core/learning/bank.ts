@@ -1,17 +1,10 @@
 /**
  * The question bank, choosing: which question comes next for a key point, and when a key point's bank needs more.
  *
- * Hides: a key point's weight and what it implies for lesson checks and bank size (`weightOf`, `checksFor`,
- * `bankSizeOf`); what "seen" means (answered within `seenDays`, not cancelled); the least-recently-used choice of type,
- * way of asking and context; that a transfer case stays unseen until used; when a bank is short or about to run out
- * (`refillNeed`, `runningOut`), the only moment it is topped up unasked; and `eligibility`, so Start, a sitting,
- * practice
- * and top-up never disagree on whether a point can be asked. It reads replayed state, the rules and `now`; it writes
- * nothing and asks no model.
- *
- * Callers may rely on: every function is pure; `nextQuestion` gives a question of the bank (never a retired one) or
- * null
- * only if there is none, whatever the point is owed; a refill need is null when nothing is short.
+ * Hides a key point's weight and what it implies for bank size, what "seen" means, the choice of type and way of
+ * asking, and `eligibility`, so Start, a sitting, practice and top-up never disagree on whether a point can be asked.
+ * It reads replayed state and writes nothing. Callers may rely on: every function is pure; `nextQuestion` gives a
+ * question of the bank (never a retired one) or null only if there is none.
  */
 import type { KeyPointId, QuestionId } from "../ids";
 import type { KeyPointView, IdeaView, AttemptView } from "../record/replay";

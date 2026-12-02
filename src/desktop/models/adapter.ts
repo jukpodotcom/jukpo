@@ -1,26 +1,11 @@
 /**
- * The models port in the main process: the one object main.ts hands to the bridge, which puts the four providers
- * (claude, codex, antigravity, openai, each behind `Provider`) behind the core's `ModelsPort`. Nothing in models/ is
- * the renderer's.
+ * The models port in the main process: the one object main.ts hands to the bridge, which puts the providers (each
+ * behind `Provider`) behind the core's `ModelsPort`. Nothing in models/ is the renderer's.
  *
- * Hides: which provider module answers, the settings and key store, the empty folder the CLIs work in (inside the
- * device folder, out of the renderer's reach), the last answer each provider gave about how it stands, and one deadline
- * per call: a reply, check and sign-in each get one `AbortSignal` that both `stop()` and the clock abort, with a
- * `Fault` as the reason, so every provider ends its process the same way. A reply's liveness: text and any reported
- * activity restart the idle wait, the total limit counts whatever happens, and a thought is never the reply.
- *
- * Callers may rely on: nothing here takes a command, a path or a URL from the renderer (an address is validated, kept
- * and used only here); every rejection is a `Fault` ("CODE: message") with no absolute path; the API key is never
- * returned; `shutdown()` ends every process, and once it has begun every piece of work is refused (STOPPED) before any
- * provider is asked. One entry per call (task, tier, sizes, tokens, times; no content) goes to the call log.
- *
- * Plan usage is read with no prompt and kept: used as it is for `USAGE_FRESH`, read again after a reply once it is
- * older than `USAGE_AFTER_REPLY` (unless the reply carried the limits), at once when asked but never twice within
- * `USAGE_FLOOR`. A failed read keeps the last good reading and waits `USAGE_BACKOFF`: a failure is never shown as "not
- * reported". A provider that is signed out, not installed, or off is not asked.
- *
- * Thoughts are passed on with the status (the last few thousand characters) only when the learner allows it and the
- * request does; never stored or logged. The bridge's side of a reply (which window asked) is replies.ts.
+ * Hides which provider answers, the settings and key store, the empty folder the CLIs work in, plan usage and one
+ * deadline per call. Callers may rely on: nothing takes a command, a path or a URL from the renderer; every rejection
+ * is a `Fault` with no absolute path; the API key is never returned; `shutdown()` ends every process and refuses
+ * further work.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

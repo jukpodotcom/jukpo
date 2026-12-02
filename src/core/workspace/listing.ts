@@ -1,15 +1,10 @@
 /**
  * The record, and the one reading of it whose Space list the window shows, so each Space's logs are read once however
  * many screens draw it. Owns opening the record, reading again (`read`), and `act` (a change followed by that read).
- * Hides:
- * - that a read first sweeps what another device erased, and hands the forgettable Spaces to `swept` without waiting,
- *   so a removal that fails or hangs never holds up the list;
- * - the change token and the minute: a read that finds nothing new does not bump `revision`, but a new minute counts
- *   as new, as what time decides changes with it;
- * - overtaken reads: one overtaken by a later one already shown publishes no list, since what it read is older;
- * - that a reading asked for before the first is shown is shared by every screen asking meanwhile.
- * One reading is one publication: the list, its revision, the route's recovery, the sidebar and any notice go out in
- * one `set`, so no snapshot shows a list without its route; `shown` runs after, and only for a reading shown.
+ *
+ * Callers may rely on: one reading is one publication (the list, its revision, the route's recovery, the sidebar and
+ * any notice go out in one `set`); a reading overtaken by a later one publishes nothing; a removal of what another
+ * device erased never holds up the list.
  */
 import type { SpaceId } from "../ids";
 import type { Port } from "../port";

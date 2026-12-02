@@ -1,16 +1,10 @@
 /**
  * One question on the idea page or in a sitting, as the parts of the host's step card: the question as the tap or typed
- * components draw it, what the answer earned, and the self-marking used only when no model can grade it now, each with
- * its head and foot. The learn/ folder is the question kinds as a learner answers them; every rule is the core's
- * (learning/ and the study session), which hands in the stage and feedback, so no combination with nothing to draw can
- * arrive. It keeps only the tap in progress and the ticks.
+ * components draw it, what the answer earned, and the self-marking used only when no model can grade it now.
  *
- * A host gives the head (`AskHead`) and, for the question being asked, its actions (`AskActions`): the reports, which
- * act on the question drawn here, and the foot's ways on and out. A past question shown above gets none. The way on
- * (`next`) shows once answered, the way out (`leave`) always.
- *
- * Words may be selected and asked about only once answered (content/selection.ts): asking about an open question
- * would answer it.
+ * Every rule is the core's, which hands in the stage and feedback; this keeps only the tap in progress and the ticks. A
+ * host gives the head and, for the question being asked, its actions. Words may be asked about only once answered:
+ * asking about an open question would answer it.
  */
 import { useState, type ReactNode } from "react";
 import {

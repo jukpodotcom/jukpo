@@ -1,20 +1,12 @@
 /**
- * One Space of the learning record: its state, and every way to change it. A handle has four parts: `outline`,
- * `teaching` (lessons, the big picture, questions), `evidence` (what the learner did) and `notes`. Edits are intent
- * methods and `set(id, change)`, not a draft the caller edits (see record.ts for why); each runs in the record's queue,
- * works out what to say from the Space as it is now, appends the events, and returns what it made.
+ * One Space of the learning record: its state, and every way to change it, in four parts: `outline`, `teaching`,
+ * `evidence` and `notes`. Edits are intent methods and `set(id, change)`, each run in the record's queue
+ * (docs/decisions/0005-intents-and-sessions.md).
  *
- * What a caller may rely on:
- * - An edit of a thing another device has deleted or moved away is harmless: replay repairs it, so an edit never
- *   fails because of what another device did, and no method returns "conflict".
- * - A Space that is not live (deleted, archived, retired) or was made by a newer Jukpo, and every Space of a record
- *   made by one, is read-only: every edit and every note started or written throws `RecordError("read-only")` and
- *   writes nothing (its notes still read); one waiting for its first event throws "not-found". This is judged against
- *   the Space as the write reads it, so an archive that arrives meanwhile refuses it too (`writeRefusal`).
- * - An edit either throws and writes nothing, or writes its events and answers. Nothing after the write makes it
- *   throw: a split's or merge's note copies follow it, and one that fails leaves what the notes read anyway.
- * - `state()` is always the replay of everything on disk now, and is the same object until something changes.
- * - Notes and generated content are written by the file rules of notes.ts and content.ts, never rewritten.
+ * Callers may rely on: an edit never fails because of what another device did (replay repairs it); a Space that is not
+ * live or was made by a newer Jukpo throws `RecordError("read-only")` and writes nothing, one waiting for its first
+ * event throws "not-found"; an edit either throws and writes nothing or writes and answers; `state()` is the replay of
+ * everything on disk now, the same object until something changes.
  */
 import type { Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";

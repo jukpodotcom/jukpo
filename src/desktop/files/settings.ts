@@ -3,13 +3,8 @@
  * in it (places.ts, the models' store), and each changes it only through `changeSettings`, so neither writes back a
  * copy it read before the other's change landed.
  *
- * Hides: the file's name and shape, the atomic write of the whole file, and the one queue of changes per file in this
- * process (found by absolute path).
- *
- * Callers may rely on: `readSettings` gives the object or "damaged", and rejects with a code and no path if the file
- * cannot be read (the failure may cross the bridge); `changeSettings` applies `change` to the file as it is once
- * earlier changes landed, leaves a damaged file alone (false), and writes nothing for a change that returns what it was
- * given. Another process writing the file is not guarded against: main.ts holds the single-instance lock.
+ * Callers may rely on: `readSettings` gives the object or "damaged"; `changeSettings` applies `change` to the file as
+ * it is once earlier changes landed and leaves a damaged file alone.
  */
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";

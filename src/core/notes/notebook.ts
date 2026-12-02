@@ -1,18 +1,11 @@
 /**
  * A Space's notebook as the panel beside its pages shows it: the notes, which one is shown, what the learner has typed
  * that is not saved yet, and everything that can go wrong with saving. One session per Space, kept while the window
- * lives. Rules it keeps:
- * - A note is only written if it is still what was read. If not, nothing is overwritten and the card is "changed
- *   elsewhere", with the other text beside it, for the learner to `choose`.
- * - Saving is the caller's schedule (the core has no timers): the UI calls `edit` on every change and `save` after a
- *   pause. Saves go one at a time.
- * - A re-read never loses a draft: a card with one, whose file changed, becomes "changed elsewhere" at once.
- * - A draft backed up in the device folder stays there until written or dropped; `saveAll` backs up every draft before
- *   it writes any, and the next session restores them.
- * - Sync copies are shown in the card until dismissed on this device, and are never merged.
- * - The shown note counts as read (reads.ts) only while the panel shows and only if the learner chose it; `tick` is
- *   the heartbeat.
- * No method throws: a failure is `error` in the view (or a card's `save: "failed"`) and the draft is kept.
+ * lives.
+ *
+ * Callers may rely on: a note is only written if it is still what was read, otherwise nothing is overwritten and the
+ * card says "changed elsewhere"; a draft is never lost by a re-read and is backed up in the device folder until
+ * written or dropped; saving is the caller's schedule (the core has no timers); no method throws.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";

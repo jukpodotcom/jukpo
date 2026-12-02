@@ -1,20 +1,11 @@
 /**
- * ChatGPT through the person's own Codex CLI, so a ChatGPT plan can teach. Jukpo never handles an OpenAI credential:
- * `codex` keeps the sign-in. Each call runs `codex app-server` (JSON-RPC) in an empty folder of Jukpo's own; a reply
- * opens a thread whose instructions are Jukpo's system prompt behind a rule to answer in text alone, read-only,
- * approvals set to never, not saved as a session.
+ * ChatGPT through the person's own Codex CLI (docs/decisions/0004-providers-through-own-apps.md). Each call runs
+ * `codex app-server` (JSON-RPC) in an empty folder of Jukpo's own, with its tools and the person's MCP servers turned
+ * off; no setting turns off the person's skills or instructions, so what finally keeps the model to text is the rule it
+ * is given. Needs a live test that no tool call happens.
  *
- * What keeps it to text, and what does not: the server starts with web search, the shell tools, multi-agent, apps,
- * plugins, hooks, memories, skills search and installs, and image tools disabled, and every MCP server in the person's
- * config turned off by name (`mcp_servers={}` removes nothing). Not turned off, because no setting was found: skills
- * the person installed and their personal instructions file. The read-only sandbox would still let a command read
- * files, so what finally keeps the model to text is the rule it is given. Needs a live test that a configured MCP
- * server is not started and no tool call happens. An approval the server asks for is cancelled; any other request is
- * answered "method not found".
- *
- * Hides: the app-server's calls and their order, how the sign-in, plan, plan limits and models are read, and that Codex
- * has a thinking effort apart from the model: a model offered at several efforts is several entries here,
- * `<model>@<effort>` named "<Name> (<Level>)"; `stream` splits the id again.
+ * Hides the app-server's calls and their order, how the sign-in, plan limits and models are read, and that a model
+ * offered at several efforts is several entries here, `<model>@<effort>`.
  */
 import { isObject } from "../../core/record/schema";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";

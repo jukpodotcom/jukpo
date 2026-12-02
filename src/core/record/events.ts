@@ -1,31 +1,11 @@
 /**
  * The event catalogue: every change to a Space and every act of the learner is one of these lines in a device's own
- * log, and a Space's state is the replay of all its devices' events (replay.ts). One declaration per kind gives both
- * the TypeScript type and the check that guards the disk.
+ * log, and a Space's state is the replay of all its events (replay.ts). One declaration per kind gives both the
+ * TypeScript type and the check that guards the disk.
  *
- * `parseLine` never throws and answers one of three ways:
- * - `event`: a kind and version this app knows, whose shape checks;
- * - `unknown`: a valid envelope of a kind (or newer version) this app does not know; it is kept in the log and not
- *   applied, and if it carries `map: true` the Space must open read-only because it may have changed the structure;
- * - `skip`: not JSON, not an envelope, or a known kind whose shape fails. A bad line costs that line only and is never
- *   overwritten.
- *
- * Compatibility with older readers: an optional field added to a kind is an unknown key to a reader that predates it
- * and does not change `v`; a change a reader must understand raises `v` or is a kind of its own. A new value of a
- * known field (a question shape, form or answer) fails the old reader's check, so it skips the line and the questions
- * do not exist on that device. A non-structural kind (no `map`, such as `checked` or `margin`) is simply ignored by a
- * reader that predates it.
- *
- * `space.create` and `idea.create` name their kind `spaceKind` and `ideaKind`, because `kind` is the envelope's own.
- *
- * A lesson written with its criteria, checklist and questions is one `teaching.set` line, and any other change of
- * several events is one `batch` line (`pack`), so a write cut short leaves the line unreadable and none of it shows.
- * Both replay exactly as the separate lines would have (`unpack`), and are structural when any part is, so a Jukpo that
- * predates them opens the Space read-only rather than miss a change. A part this app cannot read makes the whole line
- * unknown or skipped, never half applied.
- *
- * An `Event` is whole (its fields are what its kind declares) and never edited; a change to what it said is a later
- * event. This app knows version 1 of every kind.
+ * `parseLine` never throws: it answers an `event` it knows, an `unknown` kind or version (kept, not applied; read-only
+ * if it may have changed the structure) or a `skip` (that line only). An `Event` is whole and never edited; a later
+ * event changes what it said. Compatibility rules for older readers: docs/decisions/0003-the-learning-record.md.
  */
 import type { SpaceId } from "../ids";
 import {

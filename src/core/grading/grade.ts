@@ -1,17 +1,10 @@
 /**
  * Grading typed answers with a model: the prompt, and the check that a reply is fit to be written.
  *
- * Hides: the prompt, the labels it uses instead of ids (answers A1…, key points P1…), the reply's shape and what makes
- * it acceptable. The learner's answer, the question and the criteria go in as JSON strings: data, never instructions.
- *
- * Callers may rely on:
- * - `gradeAnswers` asks once for a batch and resolves with one `Graded` per ask in order, or rejects with a
- *   `ModelError` (`INVALID`, with a sentence for the learner). It never writes anything.
- * - An accepted reply names every asked answer once and marks every asked key point; an unknown label or mark, or a
- *   non-string text field, refuses the whole reply. A Got it or Mostly with no quote is accepted (the quote check
- *   reads it as Partly later), and the feedback fields are optional.
- * - Quotes are kept as the model copied them (shown as text); the other text is repaired as Markdown and cut to its
- *   `MAX_*` length.
+ * Hides the prompt, the labels it uses instead of ids and the reply's shape. The learner's answer, the question and the
+ * criteria go in as JSON strings: data, never instructions. Callers may rely on: `gradeAnswers` asks once for a batch
+ * and resolves with one `Graded` per ask in order, or rejects with a `ModelError`; a reply that names an unknown label
+ * or mark is refused whole; it never writes anything.
  */
 import type { KeyPointId, EventId } from "../ids";
 import { Refusal } from "../models/model-error";

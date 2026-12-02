@@ -1,16 +1,9 @@
 /**
  * The activity pill: what the model is doing, always there, floating centred above the foot of the main pane. Click or
- * Enter opens a list of what runs, waits, finished and failed, with the Prepare ahead switch. The status/ folder is
- * what the window says about model work; this pill reads `useModelWork`. Never any prompt, reply or thought.
+ * Enter opens a list of what runs, waits, finished and failed, with the Prepare ahead switch. Never any prompt, reply
+ * or thought.
  *
- * It floats over the pane's foot band (theme.css `.pane-foot`), which every page's end padding scrolls clear of, so it
- * covers nothing and nothing moves when it appears. While it shows it sets `--pill-space` on the document so the
- * window's notices rise above it. It stays one line however much runs.
- *
- * One clock per wait: the seconds of a call whose wait the page itself shows are left to the page. Screen readers hear
- * failures and the start and end of what the learner asked for, once each, politely; never the seconds or how far a
- * call is. The button has a fixed name ("Model activity"), so its changing text is not its name.
- *
+ * It floats over the pane's foot band so it covers nothing and nothing moves when it appears.
  * Adapted from Beautiful UI's TaskRows (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
 import * as Popover from "@radix-ui/react-popover";

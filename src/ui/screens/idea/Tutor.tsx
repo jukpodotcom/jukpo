@@ -2,13 +2,7 @@
  * "Explain it simpler" and "Ask anything" on the idea page: two ways to ask the tutor about the idea, and its reply as
  * it streams. The reply is text to read (never graded, never kept); what it is built from is the core's.
  *
- * Folded by default to one quiet "Ask about this idea", so it never competes with the step's one primary action. Words
- * selected on the page may be asked about too (the page's toolbar offers asking exactly while this panel is mounted,
- * `useOfferAsk`); the quote goes with the next question, or is taken off with its ×, and Explain explains it meanwhile.
- *
- * The reply's fade and caret are CSS (`reply-stream` in the theme), so Prose is untouched and Reduce motion simply
- * shows the blocks.
- *
+ * Folded by default, so it never competes with the step's one primary action.
  * Adapted from Beautiful UI's StreamingText, StreamText, PromptBar and ContextCards (MIT, © 2026 Shane Levine); see
  * THIRD_PARTY_NOTICES.md.
  */

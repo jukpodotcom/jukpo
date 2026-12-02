@@ -1,16 +1,10 @@
 /**
- * Google Antigravity through the person's own Antigravity CLI (`agy`), so a Google AI plan can teach. Jukpo never
- * handles a Google credential: `agy` keeps the sign-in. Each call runs `agy acp` (JSON-RPC over stdio) in an empty
- * folder of Jukpo's own, appends Jukpo's system prompt behind a rule to answer in text alone, and offers the agent
- * nothing: no client capability, every permission refused, any other request answered "method not found".
+ * Google Antigravity through the person's own Antigravity CLI, `agy`
+ * (docs/decisions/0004-providers-through-own-apps.md). Each call runs `agy acp` in an empty folder of Jukpo's own and
+ * offers the agent nothing, every permission refused. No setting turns off its own tools, so what keeps it to text is
+ * the rule it is given; never live-tested for this.
  *
- * What this does not contain: `agy` is a coding agent with tools of its own, and no setting was found that turns them
- * off. An action it takes without asking permission is not stopped by Jukpo, and nothing confines its reads to the
- * empty folder; what finally keeps it to text is the rule it is given. Never live-tested for this: ask it to read a
- * file outside the folder and to run a command.
- *
- * Hides: the ACP calls and their order, how the models and sign-in are read (with nobody signed in a new session fails
- * with -32000), that `agy` writes a model's thinking level in its name, and how a conversation becomes one prompt.
+ * Hides the ACP calls and their order, how the models and sign-in are read, and how a conversation becomes one prompt.
  */
 import { isObject } from "../../core/record/schema";
 import type { ModelInfo } from "../../core/port";

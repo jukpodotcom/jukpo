@@ -1,21 +1,10 @@
 /**
  * Free study of one idea: where it stands, the lesson, practice and "I already know this", as one session the idea page
- * draws (`state()`) and drives with intents. The page decides nothing: which step is next, which question, and what an
- * answer counts for are all here, though what counts as learning is asked of learning/.
+ * draws (`state()`) and drives with intents. The page decides nothing; what counts as learning is asked of learning/.
  *
- * This module is the public face and the orchestration: `Study` and the intents that move the session between its
- * walks. The decisions each part hides live in its own module (session, screen, head, asking, answering, round, walk,
- * reporting, highlighting), which this one wires together.
- *
- * The unsent draft and the learner's first guess are kept in the device folder, never in the record. A typed answer is
- * the model's to grade: it is answered at once and the grade is drawn in as it lands, and the learner marks it only
- * when no model can. A grader failure is never the learner's wait.
- *
- * `state()` is null when no idea is open, else a new `IdeaSession` after every change. No intent throws: a failure is
- * `session.error`, and the record is as it was. An intent for an idea no longer open does nothing, and of several
- * ideas opened in a row the last wins. `leave` ends what was on screen at once and asks for grading without waiting,
- * so opening the next idea never waits on a model. A sitting drives the session through `sitting.question` and
- * `sitting.lesson`: its answers carry the sitting's id, and its close, not moving between ideas, asks for grading.
+ * Callers may rely on: `state()` is null when no idea is open, else a new `IdeaSession` after every change; no intent
+ * throws (a failure is `session.error` and the record is as it was); of several ideas opened in a row the last wins;
+ * `leave` never waits on a model. The unsent draft is kept in the device folder, never in the record.
  */
 import { newId, type IdeaId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { createReading } from "./reading";

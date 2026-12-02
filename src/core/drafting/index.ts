@@ -1,17 +1,10 @@
 /**
  * Drafting: asking a model for the first shape of a Space, an area's ideas, an idea the learner names, splits and the
- * bridges between ideas, and getting typed drafts back. The one place that knows what the model is asked and how it
- * must answer; the UI and the workspace see only `Drafting`, the drafts and `ModelError`.
+ * bridges between ideas, and getting typed drafts back. The UI and the workspace see only `Drafting`.
  *
  * Hides tiers and that a reply is never trusted: `result` resolves with a validated draft or rejects with a
- * `ModelError` (`INVALID` with a sentence for the learner, or the provider's own code). Nothing here writes the record.
- *
- * Callers may rely on: `stop()` is safe at any moment and ends the reply with `STOPPED`; `onPartial` is called only
- * when the reply grew, and never after `result` has settled.
- *
- * Design it twice: one function per draft, each returning `{ result, stop }`, because the drafts differ in input and
- * output and share only streaming and failure (`models/streamed.ts`). Rejected: one generic `draft(kind, input)` over a
- * registry of kinds, whose types would be a union every caller must narrow.
+ * `ModelError`. Nothing here writes the record. Callers may rely on: `stop()` is safe at any moment and ends the reply
+ * with `STOPPED`; `onPartial` is never called after `result` has settled.
  */
 import { ModelError, NEAR, Refusal, onThoughts, type Asking, type Work } from "../models/models";
 import { streamed, type StreamedOptions } from "../models/streamed";

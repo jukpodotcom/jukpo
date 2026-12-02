@@ -3,14 +3,9 @@
  * grade confirmed?", "did the answer leave this point out?", "is this quote in the answer?" and whether an "I already
  * know this" run passed.
  *
- * Hides how an answer's marks combine. A tap is graded by code and confirmed at once. A typed answer waits for the
- * model; its mark is then confirmed unless the learner disputed it ("I did say that"), which settles nothing and times
- * the point as Got it. Where the learner marked too, it is confirmed only when both marks agree in class, and the lower
- * stands. A Got it or Mostly with no quote in the answer reads as Partly. The quote check is loose (case, spacing,
- * punctuation, about one typo in eight letters) and bounded in how much it reads.
- *
- * Callers may rely on: everything here is pure and never throws. An outcome's `mark` is what a level may use (only
- * when `confirmed`); its `timing` schedules the return and uses what is known even while a grade is pending.
+ * Hides how an answer's marks combine (a tap is confirmed at once; a typed answer waits for the model). Callers may
+ * rely on: everything here is pure and never throws; an outcome's `mark` is what a level may use, only when
+ * `confirmed`; its `timing` uses what is known even while a grade is pending.
  */
 import type { KeyPointId } from "../ids";
 import type { AttemptAnswer, Grade, Mark } from "../types";

@@ -1,15 +1,10 @@
 /**
- * Claude through the person's own Claude Code, so a Claude plan can teach. Jukpo never handles a Claude credential:
- * signing in runs Claude Code's own `claude auth login`, and each reply runs `claude -p` with Jukpo's system prompt in
- * place of Claude Code's, no tools, MCP servers, skills, settings files or saved session, in an empty folder of
- * Jukpo's own. Usage counts against whatever Claude Code is signed in with.
+ * Claude through the person's own Claude Code (docs/decisions/0004-providers-through-own-apps.md). Each reply runs
+ * `claude -p` with Jukpo's system prompt in place of Claude Code's, no tools, MCP servers, skills, settings files or
+ * saved session, in an empty folder of Jukpo's own.
  *
- * Hides: the command lines, the `stream-json` output, that the system prompt goes in a file (a long one would not fit a
- * Windows command line), and that Claude Code cannot list its models: they are offered by alias, because naming the
- * model behind an alias would take a prompt and a status check never sends one.
- *
- * The plan's limits are read without a prompt: one `get_usage` control request (with `skip_behaviors`, so it does not
- * scan transcripts) on an input left open until the answer comes; no message is written, so no turn starts.
+ * Hides the command lines, the `stream-json` output, and that Claude Code cannot list its models (they are offered by
+ * alias). The plan's limits are read without a prompt, so no turn starts.
  */
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";

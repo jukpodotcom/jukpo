@@ -2,26 +2,10 @@
  * The port's `RecordFiles` and `DeviceFiles` over node:fs, each rooted at one folder. Next to it: where the folders are
  * and how the record is moved (places.ts), and the device folder's settings.json (settings.ts).
  *
- * Hides: absolute paths, symlinks, atomic replacement, the check behind a conditional write, and the mapping of "not
- * there" to the port's quiet answers.
- *
- * What a caller may rely on:
- * - A path names the file it spells: `..`, absolute paths and any path through a symlink below the root are refused
- *   (ESCAPE) in every operation, and nothing outside the root is touched. The record's files take only a record path
- *   (record-path.ts), so the erasure rule and the file system read one name alike on every platform (UNSAFE).
- * - Links below the root are hidden from `list` rather than failing it, so one stray link from a sync cannot make the
- *   record unreadable; naming one is refused.
- * - `.tmp` is reserved in every case (a file system may ignore case); `clearTemp` empties it at start-up.
- * - Not defended against: a change between the check and the operation, and a hard link.
- * - Failures carry a code and the caller's relative path, never an absolute one, which would cross the bridge into the
- *   renderer: "EACCES: readText a/b".
- * - `appendText` is the one write that is not atomic: a crash leaves at most a torn last line, which the next append
- *   starts after.
- * - Other writes go through `.tmp/`, so `list("")` never shows a half-written file. A write that expects "absent" uses
- *   a hard link, so it cannot replace a file that arrived in between (without links it checks and renames); one that
- *   expects a `FileVersion` checks size, modified time and content hash just before the rename.
- * - The record's one removal is `eraseSpace`, by the core's erase.ts rule. Writes under `erased/` are refused (DENIED),
- *   and so are writes into an erased Space's folder (ERASED).
+ * Hides absolute paths, symlinks, atomic replacement and the check behind a conditional write. Callers may rely on: a
+ * path names the file it spells (`..`, absolute paths and links below the root are refused and nothing outside the root
+ * is touched); failures carry a code and the caller's relative path, never an absolute one; `appendText` leaves at most
+ * a torn last line; other writes are atomic and never show half a file; the record's one removal is `eraseSpace`.
  */
 import { link, mkdir, open, readdir, readFile, lstat, rename, rm, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";

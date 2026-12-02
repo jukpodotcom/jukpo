@@ -2,26 +2,9 @@
  * Levels: what level an idea is, and what each of its key points stands at. The one place that decides it.
  *
  * Hides the state machine. A level is a function of the key points' confirmed cold outcomes in the order they happened,
- * and of the gap each recall survived (schedule.ts), never of `now`: time only decides what is ready, worth revisiting,
- * asked as the transfer case and remembered for. For events in the record's order only a confirmed miss lowers a level;
- * an earlier answer arriving late (from another device) may, because it shortens a later recall's gap or makes a later
- * answer that day practice (cold.ts).
- * - New: not opened and never answered. Learning: opened.
- * - Learned: every key point has `learnedSuccesses` confirmed cold successes, one typed, one across the gap before
- *   Learned; or, for a learner who practises daily, `learnedDays` such successes, one typed.
- * - Holding: Learned, a transfer case passed cold, and every key point held by the long gap (`holdingGapIndex`) or by
- *   steady practice (`holdingDays` successes spanning `holdingSpanDays`, a Not yet restarting the run). A passed "I
- *   already know this" run makes a New or Learning idea Holding at once.
- * - Mastered: the learner's mark, shown only on an idea that has been Holding; it never drops.
- * - A drop is `dropMisses` confirmed cold Not yets on one key point with no success between, after Learned or Holding
- *   (earlier misses are forgotten): one level down, and the point must succeed again. Partly is not a miss.
- * - The transfer case is asked of a point (`needsTransfer`) once its idea could reach Holding on that visit.
- * - Worth revisiting (Learned or Holding): an unanswered confirmed miss, a recovery from a drop, a point more than
- *   `revisitFactor` of its gaps past ready, or `partlyRevisit` Partly answers in a row.
- * - A frozen idea shows the level it stood at; answers while frozen count for nothing and nothing is ready until a new
- *   lesson.
- *
- * Callers may rely on: the result is pure in the idea, the rules and `now`; the level does not change with `now`.
+ * and of the gap each recall survived (schedule.ts), never of `now`; the thresholds are rules.ts's. Callers may rely
+ * on: the result is pure in the idea, the rules and `now`, the level does not change with `now`, and a frozen idea
+ * shows the level it stood at.
  */
 import type { IdeaView } from "../record/replay";
 import type { KeyPointId } from "../ids";

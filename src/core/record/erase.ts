@@ -1,29 +1,12 @@
 /**
- * Erasing a Space from the record's files: the one rule every files adapter applies (the desktop's, the test fake)
- * and the record asks first (`erasePlan`), so it is written once. The port's only way to remove anything is
- * `eraseSpace(id)` (port.ts): it takes an id, never a path, and removes `spaces/<id>/` whole.
+ * Erasing a Space from the record's files: the one rule every files adapter applies (the desktop's, the test fake) and
+ * the record asks first (`erasePlan`). The port's only way to remove anything is `eraseSpace(id)`: it takes an id,
+ * never a path, and removes `spaces/<id>/` whole (marker, trade-offs: docs/decisions/0003-the-learning-record.md).
  *
- * What a caller may rely on:
- * - **The marker comes first.** `erased/<id>.json` is written before any byte goes, so a crash in between is finished
- *   by the next request, and a device that sees only the marker erases its own copy.
- * - **A marker is final.** Nothing else writes under `erased/`, and nothing writes into a marked Space's folder
- *   (`writeGuard`): a device that had not seen the marker is refused once it has, and its older lines go with the
- *   folder.
- * - **When in doubt it does not erase.** It needs the Space's logs to show it archived, deleted, or split or merged
- *   away, nothing from a newer Jukpo in any file under `log/` (`everyFileOfLogs`), every Space it went into marked,
- *   and no other Space of its lineage that stays reading its logs. A marker whose bytes are not exactly a marker's
- *   (torn, empty, a sync tool's placeholder) is no marker for erasing, though it still stops writes.
- * - Once a marker is there the request is always granted, and nothing outside `spaces/<id>/` and the marker is touched.
- * - Nothing is erased in a record made by a newer Jukpo, even a Space already marked: the port must not do what the
- *   record would not.
- *
- * A Space reads every log of its lineage, not only those of the Spaces it came from (an edit on a device that had not
- * seen a split can put an area in one part and its idea in the other's log), so whether a staying Space reads a log is
- * judged by its whole state with and without it. That uses the app's own learning rules, not this device's
- * `rules.json`, because the port cannot read that file and both sides must decide alike.
- *
- * Against a renderer that is not the app's this guards the files, not the learner's intent: it could append an archive
- * event first, but it cannot name a path, erase a Space whose logs do not say it is gone, or write a marker by hand.
+ * Callers may rely on: the marker `erased/<id>.json` is written before any byte goes and is final, nothing writes
+ * into a marked Space (`writeGuard`), and when in doubt (a newer Jukpo's files, a Space of the lineage still reading
+ * these logs) nothing is erased. Against a renderer that is not the app's this guards the files, not the learner's
+ * intent.
  */
 import { Fold } from "./fold";
 import { bool } from "./schema";

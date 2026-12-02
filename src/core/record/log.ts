@@ -1,21 +1,11 @@
 /**
- * A Space's logs, read and appended: its replay set on disk. This is where events get their clock and their line, and
- * where the fold is kept current without rereading what has not changed.
+ * A Space's logs, read and appended: its replay set on disk, where events get their clock and their line and where the
+ * fold is kept current without rereading what has not changed.
  *
- * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, one change per line (an event, or a batch: events.ts `pack`),
- * written only by the device it is named for. Every reader walks the logs through `logFiles`, so what counts as a log
- * is decided once; only erasure reads every file under `log/` (`everyFileOfLogs`). A Space's replay set is its own logs
- * plus those of every Space it came from, transitively; the record's bridges are a log of their own.
- *
- * What a caller may rely on:
- * - `refresh` folds only events not seen; a torn last line is skipped now and read when the rest arrives.
- * - `append` writes one change as one line, so a write cut short (a crash, or a sync tool part-way through copying it)
- *   shows none of it. It refreshes first, so an event is ordered after every event this device could have seen. Its
- *   `h` is `[now, 0]` if now is ahead of this device's latest event in the set, of others' events whose clock is at
- *   most 24 hours ahead of now, and of the last this device wrote anywhere (`Identity.floor`); else the next counter
- *   after it. A device's own events never go backwards, in one Space or across them, and a far-future clock elsewhere
- *   does not drag this device's forward.
- * - Nothing is ever rewritten: a log file is only appended to.
+ * Callers may rely on: a log file (`<home>/log/<device>/<yyyy-mm>.jsonl`) is only appended to, by the device it names;
+ * `refresh` folds only events not seen and skips a torn last line until the rest arrives; `append` writes one change as
+ * one line, ordered after every event this device could have seen, and a device's own events never go backwards.
+ * Why: docs/decisions/0003-the-learning-record.md.
  */
 import {
   compareEvents,

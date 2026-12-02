@@ -1,20 +1,12 @@
 /**
  * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the
- * validated results that come back. The one place that knows every teaching prompt, reply schema and check
- * (`lesson.ts`, `bank.ts`, `check.ts` and the modules they read replies with). It never writes the record: study/ does.
+ * validated results that come back. It never writes the record: study/ does.
  *
- * Hides which tier answers, that a refused reply is `INVALID` and recovered from by the refusal's reason, never its
- * words (a lesson refused only for how it is set out is asked once more; a first bank that timed out or came back cut
- * is written again one key point at a time), and how many calls a result took.
- *
- * Callers may rely on: every operation returns `{ result, stop }`; `result` resolves with what the reader accepted and
- * the model that wrote it (a first bank: per batch, so no question is credited to another call's model), or rejects
- * with a `ModelError`; `stop()` is safe at any moment and ends the work with `STOPPED`. A reply is held to what its
- * request asked for, and one left with nothing usable is refused, never resolved empty. `onPartial` is called only when
- * a lesson grew, never after `result` has settled; a second reply that only sets the lesson out again is not streamed.
- *
- * Design it twice: one function per kind of request, as `drafting/` does, because each has its own input, output and
- * checks. Rejected: one `teach(kind, input)` returning a union, which every caller would narrow.
+ * Hides which tier answers, that a refused reply is `INVALID` and recovered from by the refusal's reason, and how many
+ * calls a result took. Callers may rely on: every operation returns `{ result, stop }`; `result` resolves with what the
+ * reader accepted or rejects with a `ModelError`; `stop()` is safe at any moment; `onPartial` is never called after
+ * `result` has settled. One function per kind of request, as in drafting/
+ * (docs/decisions/0005-intents-and-sessions.md).
  */
 import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";

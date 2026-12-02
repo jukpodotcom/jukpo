@@ -1,20 +1,10 @@
 /**
  * Taps: checking a tap question's answer against its key, the feedback a wrong answer earns, and the order its options
- * are shown in.
+ * are shown in. Hides what "right" means for each of the six shapes, so no caller compares ids itself.
  *
- * Hides: what "right" means for each of the six shapes (`choose`, `spot`, `order`, `match`, `sort`, `label`), so no
- * caller compares ids itself. A choice's `reason` is read by a grader, never here. A `spot` shows the misconception on
- * every wrong step, picked or missed.
- *
- * Callers may rely on:
- * - `checkTap` never throws: an empty answer, a repeated option or an unknown one is simply wrong, with no part credit.
- * - A tap is graded whole by code (`tapGrade`): Got it or Not yet on every key point it tests. Whether it counts is the
- *   cold rule's business.
- * - `validateTapQuestion` says whether a key fits its shape; `checkTap` needs no valid question.
- * - `layoutTap` orders options only by the bytes the random port gives, so a seeded port repeats it, and an `order`
- *   question is never shown solved.
- * - Feedback is only what the question carries; a right answer carries none.
- * - `marks` says how each option came out, so a screen needs no idea what "right" means for a shape.
+ * Callers may rely on: `checkTap` never throws (an empty, repeated or unknown option is simply wrong, with no part
+ * credit); a tap is graded whole by code (`tapGrade`); `layoutTap` uses only the random port, so a seeded port repeats
+ * it, and an `order` question is never shown solved.
  */
 import type { OptionId } from "../ids";
 import type { RandomPort } from "../port";
