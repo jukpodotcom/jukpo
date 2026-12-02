@@ -1,4 +1,7 @@
-/** The notes beside a Space's pages: the rail, the panel and its width, the note picker, writing, saving, reopening, maths, the keyboard. */
+/**
+ * The notes beside a Space's pages: the rail, the panel and its width, the note picker, writing, saving, reopening,
+ * maths, the keyboard.
+ */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -48,409 +51,479 @@ const pick = async (win: Page, title: string) => {
   await expect(picker(win)).toContainText(title);
 };
 
-test("the notes start as a rail; open, write in the Space notebook, pick an idea's note, and find both after the app is closed and opened again", async () => {
-  let id = "";
-  const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
-  try {
-    let win = await launched.app.firstWindow();
-    await space(win, "Stoicism").getByRole("button").first().click();
-    // Closed by default: a rail that says how many notes have writing.
-    await expect(rail(win)).toBeVisible();
-    await expect(panel(win)).toHaveCount(0);
-    await expect(rail(win).getByTestId("notes-count")).toHaveText("1");
-    await rail(win).getByRole("button").click();
-    // Opened, the Space notebook is shown and the focus is on the picker, not in the note.
-    await expect(picker(win)).toContainText("Space notebook");
-    await expect(picker(win)).toBeFocused();
-    await expect(panel(win).getByTestId("note-purpose")).toBeVisible();
+test(
+  "the notes start as a rail; open, " +
+    "write in the Space " +
+    "notebook, pick an " +
+    "idea's note, and find both after " +
+    "the app is closed and opened again",
+  async () => {
+    let id = "";
+    const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
+    try {
+      let win = await launched.app.firstWindow();
+      await space(win, "Stoicism").getByRole("button").first().click();
+      // Closed by default: a rail that says how many notes have writing.
+      await expect(rail(win)).toBeVisible();
+      await expect(panel(win)).toHaveCount(0);
+      await expect(rail(win).getByTestId("notes-count")).toHaveText("1");
+      await rail(win).getByRole("button").click();
+      // Opened, the Space notebook is shown and the focus is on the picker, not in the note.
+      await expect(picker(win)).toContainText("Space notebook");
+      await expect(picker(win)).toBeFocused();
+      await expect(panel(win).getByTestId("note-purpose")).toBeVisible();
 
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("Read Epictetus this week.");
-    await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
-    await expect(panel(win).getByTestId("note-purpose")).toHaveCount(0);
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("Read Epictetus this week.");
+      await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
+      await expect(panel(win).getByTestId("note-purpose")).toHaveCount(0);
 
-    // The picker lists every idea under its area, saying which have writing.
-    await picker(win).click();
-    const list = win.getByRole("listbox", { name: "Notes" });
-    await expect(list.getByRole("group", { name: "Space" })).toContainText("Read Epictetus this week.");
-    await expect(list.getByRole("group", { name: "Control" }).getByRole("option")).toHaveCount(2);
-    await expect(list.getByRole("option", { name: /^Dichotomy/ })).toContainText("Some things are up to us");
-    await expect(list.getByRole("option", { name: /^Premeditation/ })).toContainText("No note");
-    await list.getByRole("option", { name: /^Dichotomy/ }).click();
-    const dichotomy = await panel(win).locator("[data-note]").getAttribute("data-note");
-    // Chosen by the learner: the cursor is in it.
-    await expect(editor(win, dichotomy!)).toBeFocused();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type(" What is up to us is my judgement.");
-    await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
+      // The picker lists every idea under its area, saying which have writing.
+      await picker(win).click();
+      const list = win.getByRole("listbox", { name: "Notes" });
+      await expect(list.getByRole("group", { name: "Space" })).toContainText("Read Epictetus this week.");
+      await expect(list.getByRole("group", { name: "Control" }).getByRole("option")).toHaveCount(2);
+      await expect(list.getByRole("option", { name: /^Dichotomy/ })).toContainText("Some things are up to us");
+      await expect(list.getByRole("option", { name: /^Premeditation/ })).toContainText("No note");
+      await list.getByRole("option", { name: /^Dichotomy/ }).click();
+      const dichotomy = await panel(win).locator("[data-note]").getAttribute("data-note");
+      // Chosen by the learner: the cursor is in it.
+      await expect(editor(win, dichotomy!)).toBeFocused();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type(" What is up to us is my judgement.");
+      await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
 
-    // On disk: plain Markdown, the title line first.
-    const notes = join(launched.home, "record", "spaces", id, "notes");
-    await expect.poll(() => readFile(join(notes, "space.md"), "utf8")).toBe("# Stoicism\n\nRead Epictetus this week.");
-    // A copy a sync tool left, read when the window gains the focus: shown in the note's card until dismissed on this device.
-    await writeFile(
-      join(notes, "ideas", `${dichotomy}.sync-conflict-20261122-120000-ABCDEFG.md`),
-      "# Dichotomy\n\nthe other copy\n",
-    );
-    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
-    const copy = panel(win).getByTestId("sync-copy");
-    await expect(copy).toContainText("the other copy");
-    await copy.getByRole("button", { name: "Dismiss" }).click();
-    await expect(copy).toHaveCount(0);
+      // On disk: plain Markdown, the title line first.
+      const notes = join(launched.home, "record", "spaces", id, "notes");
+      await expect
+        .poll(() => readFile(join(notes, "space.md"), "utf8"))
+        .toBe("# Stoicism\n\nRead Epictetus this week.");
+      // A copy a sync tool left, read when the window gains the focus: shown in the note's card until dismissed on this
+      // device.
+      await writeFile(
+        join(notes, "ideas", `${dichotomy}.sync-conflict-20261122-120000-ABCDEFG.md`),
+        "# Dichotomy\n\nthe other copy\n",
+      );
+      await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+      const copy = panel(win).getByTestId("sync-copy");
+      await expect(copy).toContainText("the other copy");
+      await copy.getByRole("button", { name: "Dismiss" }).click();
+      await expect(copy).toHaveCount(0);
 
-    // Closed and opened again: the panel is open as it was left, and the dismissed copy stays dismissed.
-    win = await (await launched.reopen()).firstWindow();
-    await openStoicism(win);
-    await expect(editor(win, "space")).toContainText("Read Epictetus this week.");
-    await pick(win, "Dichotomy");
-    await expect(editor(win, dichotomy!)).toContainText("What is up to us is my judgement.");
-    await expect(panel(win).getByTestId("sync-copy")).toHaveCount(0);
-  } finally {
-    await launched.close();
-  }
-});
+      // Closed and opened again: the panel is open as it was left, and the dismissed copy stays dismissed.
+      win = await (await launched.reopen()).firstWindow();
+      await openStoicism(win);
+      await expect(editor(win, "space")).toContainText("Read Epictetus this week.");
+      await pick(win, "Dichotomy");
+      await expect(editor(win, dichotomy!)).toContainText("What is up to us is my judgement.");
+      await expect(panel(win).getByTestId("sync-copy")).toHaveCount(0);
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("an idea's note is started from the picker or the areas list, ready to type in; export writes the Space's notes into the folder the learner picks; the idea's page shows its own note", async () => {
-  let id = "";
-  const launched = await launch({
-    before: async (home) => void (id = await seeded(home, ["Dichotomy", "Premeditation", "Virtue"])),
-  });
-  const target = await scratchDir("jukpo-e2e-export-");
-  try {
-    const win = await launched.app.firstWindow();
-    await openStoicism(win);
-    // An idea with no note says what a note is for and starts one.
-    await pick(win, "Premeditation");
-    const empty = panel(win).getByTestId("no-note");
-    await expect(empty).toContainText("No note for Premeditation yet");
-    await empty.getByRole("button", { name: "Start a note" }).click();
-    await expect(panel(win).getByTestId("note-text")).toBeFocused();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("Imagine it going wrong.");
-    await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
-    // Add a note from an idea in the areas list: made and shown, the cursor in it.
-    await win.getByRole("button", { name: "Add a note to Virtue" }).click();
-    await expect(picker(win)).toContainText("Virtue");
-    await expect(panel(win).locator("section[aria-label='Virtue']").getByTestId("note-text")).toBeFocused();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("The only good.");
-    await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
-    await expect(win.getByRole("button", { name: "Open the note of Virtue" })).toBeVisible();
-    expect(await readdir(join(seedDir(launched.home, id), "ideas"))).toHaveLength(3);
+test(
+  "an idea's note is started from the picker or " +
+    "the areas list, ready to " +
+    "type in; export writes " +
+    "the Space's notes into the folder the learner " +
+    "picks; the idea's page shows its own note",
+  async () => {
+    let id = "";
+    const launched = await launch({
+      before: async (home) => void (id = await seeded(home, ["Dichotomy", "Premeditation", "Virtue"])),
+    });
+    const target = await scratchDir("jukpo-e2e-export-");
+    try {
+      const win = await launched.app.firstWindow();
+      await openStoicism(win);
+      // An idea with no note says what a note is for and starts one.
+      await pick(win, "Premeditation");
+      const empty = panel(win).getByTestId("no-note");
+      await expect(empty).toContainText("No note for Premeditation yet");
+      await empty.getByRole("button", { name: "Start a note" }).click();
+      await expect(panel(win).getByTestId("note-text")).toBeFocused();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("Imagine it going wrong.");
+      await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
+      // Add a note from an idea in the areas list: made and shown, the cursor in it.
+      await win.getByRole("button", { name: "Add a note to Virtue" }).click();
+      await expect(picker(win)).toContainText("Virtue");
+      await expect(panel(win).locator("section[aria-label='Virtue']").getByTestId("note-text")).toBeFocused();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("The only good.");
+      await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
+      await expect(win.getByRole("button", { name: "Open the note of Virtue" })).toBeVisible();
+      expect(await readdir(join(seedDir(launched.home, id), "ideas"))).toHaveLength(3);
 
-    // Export, with words not saved yet: they are in it.
-    await launched.app.evaluate(({ dialog }, p) => {
-      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [p],
-      });
-    }, target);
-    await pick(win, "Space notebook");
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("Unsaved when export is pressed");
-    await panel(win).getByRole("button", { name: "Export the notes" }).click();
-    await expect(panel(win).getByTestId("exported")).toContainText("Stoicism");
-    const folder = join(target, "Stoicism");
-    expect((await readdir(folder)).sort()).toEqual([
-      "Dichotomy.md",
-      "Premeditation.md",
-      "Virtue.md",
-      "index.md",
-      "space.md",
-    ]);
-    expect(await readFile(join(folder, "space.md"), "utf8")).toBe("# Stoicism\n\nUnsaved when export is pressed");
-    expect(await readFile(join(folder, "index.md"), "utf8")).toContain("[Dichotomy](Dichotomy.md) (Control)");
+      // Export, with words not saved yet: they are in it.
+      await launched.app.evaluate(({ dialog }, p) => {
+        (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [p],
+        });
+      }, target);
+      await pick(win, "Space notebook");
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("Unsaved when export is pressed");
+      await panel(win).getByRole("button", { name: "Export the notes" }).click();
+      await expect(panel(win).getByTestId("exported")).toContainText("Stoicism");
+      const folder = join(target, "Stoicism");
+      expect((await readdir(folder)).sort()).toEqual([
+        "Dichotomy.md",
+        "Premeditation.md",
+        "Virtue.md",
+        "index.md",
+        "space.md",
+      ]);
+      expect(await readFile(join(folder, "space.md"), "utf8")).toBe("# Stoicism\n\nUnsaved when export is pressed");
+      expect(await readFile(join(folder, "index.md"), "utf8")).toContain("[Dichotomy](Dichotomy.md) (Control)");
 
-    // On the idea's page, the panel shows that idea's note, listed first as "This idea".
-    await win.locator("[data-idea-chip]").first().click();
-    await expect(win.getByTestId("idea-head")).toBeVisible();
-    await expect(picker(win)).toContainText("Dichotomy");
-    await picker(win).click();
-    await expect(win.getByRole("listbox", { name: "Notes" }).getByRole("group", { name: "This idea" })).toContainText(
-      "Dichotomy",
-    );
-  } finally {
-    await launched.close();
-  }
-});
+      // On the idea's page, the panel shows that idea's note, listed first as "This idea".
+      await win.locator("[data-idea-chip]").first().click();
+      await expect(win.getByTestId("idea-head")).toBeVisible();
+      await expect(picker(win)).toContainText("Dichotomy");
+      await picker(win).click();
+      await expect(win.getByRole("listbox", { name: "Notes" }).getByRole("group", { name: "This idea" })).toContainText(
+        "Dichotomy",
+      );
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("the panel is resized by its edge, with the mouse or the keyboard; the width is remembered, a double click resets it, and closing it mid-drag keeps the width it had", async () => {
-  const launched = await launch({ before: async (home) => void (await seeded(home)) });
-  try {
-    let win = await launched.app.firstWindow();
-    // The panel may be at most the room of the page's row less what the page keeps (360). In the first window (960 wide) the sidebar leaves a row of 720, so the panel could not pass 360 and a drag to 460 would stop there; with the sidebar collapsed the row has room for every width this test asks for.
-    await openStoicism(win);
-    await win.getByRole("button", { name: "Collapse the sidebar" }).click();
-    await expect
-      .poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width))
-      .toBeGreaterThanOrEqual(900);
-    const width = async () => Math.round((await panel(win).boundingBox())!.width);
-    await expect.poll(width).toBe(360);
-    const handle = () => panel(win).getByRole("separator", { name: "Resize the notes" });
-    // The sidebar's collapse slides the panel's edge: wait until it is still before pressing on it, or the drag starts where the edge was.
-    let last = -1;
-    await expect
-      .poll(async () => {
-        const x = Math.round((await handle().boundingBox())!.x);
-        const still = x === last;
-        last = x;
-        return still;
-      })
-      .toBe(true);
-    const box = (await handle().boundingBox())!;
-    await win.mouse.move(box.x + box.width / 2, box.y + 200);
-    await win.mouse.down();
-    await win.mouse.move(box.x + box.width / 2 - 60, box.y + 200, { steps: 4 });
-    await win.mouse.move(box.x + box.width / 2 - 100, box.y + 200, { steps: 4 });
-    await win.mouse.up();
-    await expect.poll(width).toBe(460);
-    // The keyboard: Left widens, Right narrows, Home is the narrowest.
-    await handle().focus();
-    await win.keyboard.press("ArrowLeft");
-    await expect.poll(width).toBe(476);
-    await win.keyboard.press("Home");
-    await expect.poll(width).toBe(280);
-    await win.keyboard.press("Shift+ArrowLeft");
-    await expect.poll(width).toBe(344);
-    // Closing the app before the width is written would lose it: wait for the device file to say so.
-    await expect
-      .poll(
-        async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth,
-      )
-      .toBe(344);
-    // The app starts on Home with the sidebar still collapsed; on the Space, the panel is open.
-    win = await (await launched.reopen()).firstWindow();
-    await windowUp(win);
-    await win.getByRole("button", { name: "Show the sidebar" }).click();
-    await openStoicism(win);
-    await win.getByRole("button", { name: "Collapse the sidebar" }).click();
-    await expect
-      .poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width))
-      .toBeGreaterThanOrEqual(900);
-    await expect(panel(win)).toBeVisible();
-    await expect.poll(width).toBe(344);
-    await handle().dblclick();
-    await expect.poll(width).toBe(360);
-    // Closing the panel mid-drag (Ctrl+Shift+N) ends the drag where it began: the cursor is the page's again at once, and the later release changes no width.
-    const at = (await handle().boundingBox())!;
-    await win.mouse.move(at.x + at.width / 2, at.y + 200);
-    await win.mouse.down();
-    await win.mouse.move(at.x + at.width / 2 - 80, at.y + 200, { steps: 4 });
-    await expect.poll(width).toBe(440);
-    await expect.poll(() => win.evaluate(() => document.body.style.cursor)).toBe("col-resize");
-    await win.keyboard.press("ControlOrMeta+Shift+N");
-    await expect(panel(win)).toHaveCount(0);
-    await expect.poll(() => win.evaluate(() => document.body.style.cursor)).toBe("");
-    await win.mouse.move(at.x + at.width / 2 - 120, at.y + 200, { steps: 4 });
-    await win.mouse.up();
-    await win.keyboard.press("ControlOrMeta+Shift+N");
-    await expect(panel(win)).toBeVisible();
-    await expect.poll(width).toBe(360);
-    await expect
-      .poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8")).panelWidth)
-      .toBe(360);
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "the panel is resized by its edge, with " +
+    "the mouse or the keyboard; the width is " +
+    "remembered, a double " +
+    "click resets it, and " +
+    "closing it mid-drag keeps the width it had",
+  async () => {
+    const launched = await launch({ before: async (home) => void (await seeded(home)) });
+    try {
+      let win = await launched.app.firstWindow();
+      // The panel may be at most the room of the page's row less what the page keeps (360). In the first window (960
+      // wide) the sidebar leaves a row of 720, so the panel could not pass 360 and a drag to 460 would stop there; with
+      // the sidebar collapsed the row has room for every width this test asks for.
+      await openStoicism(win);
+      await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+      await expect
+        .poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width))
+        .toBeGreaterThanOrEqual(900);
+      const width = async () => Math.round((await panel(win).boundingBox())!.width);
+      await expect.poll(width).toBe(360);
+      const handle = () => panel(win).getByRole("separator", { name: "Resize the notes" });
+      // The sidebar's collapse slides the panel's edge: wait until it is still before pressing on it, or the drag
+      // starts where the edge was.
+      let last = -1;
+      await expect
+        .poll(async () => {
+          const x = Math.round((await handle().boundingBox())!.x);
+          const still = x === last;
+          last = x;
+          return still;
+        })
+        .toBe(true);
+      const box = (await handle().boundingBox())!;
+      await win.mouse.move(box.x + box.width / 2, box.y + 200);
+      await win.mouse.down();
+      await win.mouse.move(box.x + box.width / 2 - 60, box.y + 200, { steps: 4 });
+      await win.mouse.move(box.x + box.width / 2 - 100, box.y + 200, { steps: 4 });
+      await win.mouse.up();
+      await expect.poll(width).toBe(460);
+      // The keyboard: Left widens, Right narrows, Home is the narrowest.
+      await handle().focus();
+      await win.keyboard.press("ArrowLeft");
+      await expect.poll(width).toBe(476);
+      await win.keyboard.press("Home");
+      await expect.poll(width).toBe(280);
+      await win.keyboard.press("Shift+ArrowLeft");
+      await expect.poll(width).toBe(344);
+      // Closing the app before the width is written would lose it: wait for the device file to say so.
+      await expect
+        .poll(
+          async () =>
+            JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth,
+        )
+        .toBe(344);
+      // The app starts on Home with the sidebar still collapsed; on the Space, the panel is open.
+      win = await (await launched.reopen()).firstWindow();
+      await windowUp(win);
+      await win.getByRole("button", { name: "Show the sidebar" }).click();
+      await openStoicism(win);
+      await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+      await expect
+        .poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width))
+        .toBeGreaterThanOrEqual(900);
+      await expect(panel(win)).toBeVisible();
+      await expect.poll(width).toBe(344);
+      await handle().dblclick();
+      await expect.poll(width).toBe(360);
+      // Closing the panel mid-drag (Ctrl+Shift+N) ends the drag where it began: the cursor is the page's again at once,
+      // and the later release changes no width.
+      const at = (await handle().boundingBox())!;
+      await win.mouse.move(at.x + at.width / 2, at.y + 200);
+      await win.mouse.down();
+      await win.mouse.move(at.x + at.width / 2 - 80, at.y + 200, { steps: 4 });
+      await expect.poll(width).toBe(440);
+      await expect.poll(() => win.evaluate(() => document.body.style.cursor)).toBe("col-resize");
+      await win.keyboard.press("ControlOrMeta+Shift+N");
+      await expect(panel(win)).toHaveCount(0);
+      await expect.poll(() => win.evaluate(() => document.body.style.cursor)).toBe("");
+      await win.mouse.move(at.x + at.width / 2 - 120, at.y + 200, { steps: 4 });
+      await win.mouse.up();
+      await win.keyboard.press("ControlOrMeta+Shift+N");
+      await expect(panel(win)).toBeVisible();
+      await expect.poll(width).toBe(360);
+      await expect
+        .poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8")).panelWidth)
+        .toBe(360);
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("the panel's open or closed state is remembered, and the rail, the close button and Ctrl+Shift+N toggle it", async () => {
-  const launched = await launch({ before: async (home) => void (await seeded(home)) });
-  try {
-    let win = await launched.app.firstWindow();
-    await openStoicism(win);
-    await panel(win).getByRole("button", { name: "Close the notes" }).click();
-    await expect(panel(win)).toHaveCount(0);
-    await expect(rail(win).getByRole("button")).toBeFocused();
-    win = await (await launched.reopen()).firstWindow();
-    await space(win, "Stoicism").getByRole("button").first().click();
-    await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
-    await expect(rail(win)).toBeVisible();
-    // The keyboard opens it and puts the cursor in the shown note; again, and it closes.
-    await win.keyboard.press("ControlOrMeta+Shift+N");
-    await expect(panel(win)).toBeVisible();
-    await expect(editor(win, "space")).toBeFocused();
-    await win.keyboard.type("typed at once");
-    await win.keyboard.press("ControlOrMeta+Shift+N");
-    await expect(panel(win)).toHaveCount(0);
-    await win.keyboard.press("ControlOrMeta+Shift+N");
-    await expect(editor(win, "space")).toContainText("typed at once");
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "the panel's open or closed " +
+    "state is remembered, and " +
+    "the rail, the close button " +
+    "and Ctrl+Shift+N toggle it",
+  async () => {
+    const launched = await launch({ before: async (home) => void (await seeded(home)) });
+    try {
+      let win = await launched.app.firstWindow();
+      await openStoicism(win);
+      await panel(win).getByRole("button", { name: "Close the notes" }).click();
+      await expect(panel(win)).toHaveCount(0);
+      await expect(rail(win).getByRole("button")).toBeFocused();
+      win = await (await launched.reopen()).firstWindow();
+      await space(win, "Stoicism").getByRole("button").first().click();
+      await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
+      await expect(rail(win)).toBeVisible();
+      // The keyboard opens it and puts the cursor in the shown note; again, and it closes.
+      await win.keyboard.press("ControlOrMeta+Shift+N");
+      await expect(panel(win)).toBeVisible();
+      await expect(editor(win, "space")).toBeFocused();
+      await win.keyboard.type("typed at once");
+      await win.keyboard.press("ControlOrMeta+Shift+N");
+      await expect(panel(win)).toHaveCount(0);
+      await win.keyboard.press("ControlOrMeta+Shift+N");
+      await expect(editor(win, "space")).toContainText("typed at once");
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("maths is drawn in place, and its source shows on the line the cursor is on; marks hide off the active line", async () => {
-  const launched = await launch({ before: async (home) => void (await seeded(home)) });
-  try {
-    const win = await launched.app.firstWindow();
-    await openStoicism(win);
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("Area is $\\pi r^2$ and **bold**\n\n$$\n\\int_0^1 x\\,dx\n$$\n\nlast line");
-    const content = editor(win, "space");
-    await expect(content.locator(".katex")).toHaveCount(2);
-    // The source of the line with the cursor is not shown rendered; the others are (a drawn formula keeps its source only
-    // inside KaTeX's hidden MathML, never with its dollars).
-    await expect(content).not.toContainText("$\\pi");
-    await expect(content).not.toContainText("$$");
-    await expect(content.getByText("bold", { exact: true })).toHaveCSS("font-weight", "700");
-    await expect(content).not.toContainText("**bold**");
-    // Up from the last line, past the blank one, the cursor enters the drawn block and its source opens.
-    await win.keyboard.press("ArrowUp");
-    await win.keyboard.press("ArrowUp");
-    await expect(content).toContainText("$$\\int_0^1 x\\,dx$$");
-    await expect(content.locator(".katex")).toHaveCount(1);
-    // A press on the drawn formula opens its source too.
-    const formula = (await content.locator(".katex").boundingBox())!;
-    await win.mouse.click(formula.x + formula.width / 2, formula.y + formula.height / 2);
-    await expect(content).toContainText("$\\pi r^2$");
-    await expect(content).not.toContainText("$$");
-    // The cursor blinks for ever, and a picture waits for animations to end: leave the editor first.
-    await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await shot(win, "notes-math");
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "maths is drawn in place, " +
+    "and its source shows on the " +
+    "line the cursor is on; marks " +
+    "hide off the active line",
+  async () => {
+    const launched = await launch({ before: async (home) => void (await seeded(home)) });
+    try {
+      const win = await launched.app.firstWindow();
+      await openStoicism(win);
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("Area is $\\pi r^2$ and **bold**\n\n$$\n\\int_0^1 x\\,dx\n$$\n\nlast line");
+      const content = editor(win, "space");
+      await expect(content.locator(".katex")).toHaveCount(2);
+      // The source of the line with the cursor is not shown rendered; the others are (a drawn formula keeps its source
+      // only inside KaTeX's hidden MathML, never with its dollars).
+      await expect(content).not.toContainText("$\\pi");
+      await expect(content).not.toContainText("$$");
+      await expect(content.getByText("bold", { exact: true })).toHaveCSS("font-weight", "700");
+      await expect(content).not.toContainText("**bold**");
+      // Up from the last line, past the blank one, the cursor enters the drawn block and its source opens.
+      await win.keyboard.press("ArrowUp");
+      await win.keyboard.press("ArrowUp");
+      await expect(content).toContainText("$$\\int_0^1 x\\,dx$$");
+      await expect(content.locator(".katex")).toHaveCount(1);
+      // A press on the drawn formula opens its source too.
+      const formula = (await content.locator(".katex").boundingBox())!;
+      await win.mouse.click(formula.x + formula.width / 2, formula.y + formula.height / 2);
+      await expect(content).toContainText("$\\pi r^2$");
+      await expect(content).not.toContainText("$$");
+      // The cursor blinks for ever, and a picture waits for animations to end: leave the editor first.
+      await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await shot(win, "notes-math");
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("notes are in the search: the Notes group, the path, and the match in the note's text; choosing one opens it on All notes", async () => {
-  const launched = await launch({ before: async (home) => void (await seeded(home)) });
-  try {
-    const win = await launched.app.firstWindow();
-    await win.getByRole("button", { name: "Search", exact: true }).first().click();
-    await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("mitochondria");
-    const hit = win.getByRole("group", { name: "Notes" }).getByRole("option");
-    await expect(hit).toHaveCount(1);
-    await expect(hit).toContainText("Stoicism › Dichotomy");
-    await expect(hit.getByTestId("note-snippet")).toContainText("mitochondria of Stoic ethics");
-    // A note opens on All notes, the cursor in it.
-    await win.keyboard.press("Enter");
-    await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
-    await expect(
-      win.getByTestId("note-pane").locator("section[aria-label='Dichotomy']").getByTestId("note-text"),
-    ).toBeFocused();
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "notes are in the search: the " +
+    "Notes group, the path, and the " +
+    "match in the note's text; " +
+    "choosing one opens " +
+    "it on All notes",
+  async () => {
+    const launched = await launch({ before: async (home) => void (await seeded(home)) });
+    try {
+      const win = await launched.app.firstWindow();
+      await win.getByRole("button", { name: "Search", exact: true }).first().click();
+      await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("mitochondria");
+      const hit = win.getByRole("group", { name: "Notes" }).getByRole("option");
+      await expect(hit).toHaveCount(1);
+      await expect(hit).toContainText("Stoicism › Dichotomy");
+      await expect(hit.getByTestId("note-snippet")).toContainText("mitochondria of Stoic ethics");
+      // A note opens on All notes, the cursor in it.
+      await win.keyboard.press("Enter");
+      await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
+      await expect(
+        win.getByTestId("note-pane").locator("section[aria-label='Dichotomy']").getByTestId("note-text"),
+      ).toBeFocused();
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("the keyboard path: Tab reaches the panel's controls and its editor, undo and redo work, and Ctrl+F finds in the note", async () => {
-  const launched = await launch({ before: async (home) => void (await seeded(home)) });
-  try {
-    const win = await launched.app.firstWindow();
-    await openStoicism(win);
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("alpha beta gamma");
-    await win.keyboard.press("ControlOrMeta+z");
-    await expect(editor(win, "space")).not.toContainText("alpha beta gamma");
-    await win.keyboard.press("ControlOrMeta+Shift+z");
-    await expect(editor(win, "space")).toContainText("alpha beta gamma");
-    // Bold from the keyboard: the marks go when the cursor leaves the line.
-    await win.keyboard.press("Home");
-    // the next word: Ctrl+Shift+Right, and Option+Shift+Right on a Mac (where Cmd goes to the line end)
-    await win.keyboard.press(`${process.platform === "darwin" ? "Alt" : "Control"}+Shift+ArrowRight`);
-    await win.keyboard.press("ControlOrMeta+b");
-    await win.keyboard.press("ControlOrMeta+Home");
-    await expect(editor(win, "space").getByText("alpha", { exact: true })).toHaveCSS("font-weight", "700");
-    // Find in note.
-    await win.keyboard.press("ControlOrMeta+f");
-    const find = win.getByRole("textbox", { name: "Find in note" });
-    await expect(find).toBeFocused();
-    await find.fill("gamma");
-    await win.keyboard.press("Enter");
-    // The match is marked: CodeMirror's own mark (the find is the library's; nothing of the app's draws it).
-    await expect(editor(win, "space").locator(".cm-searchMatch").first()).toBeVisible();
-    await win.keyboard.press("Escape");
-    // Shift+Tab leaves the editor (it is no trap) for the panel's header; the picker is worked from the keyboard.
-    await editor(win, "space").click();
-    await win.keyboard.press("Shift+Tab");
-    await expect(panel(win).getByRole("button", { name: "Close the notes" })).toBeFocused();
-    await picker(win).focus();
-    await win.keyboard.press("ArrowDown");
-    const finder = win.getByRole("combobox", { name: "Find a note" });
-    await expect(finder).toBeFocused();
-    await win.keyboard.press("ArrowDown");
-    await expect(win.getByRole("option", { name: /^Dichotomy/ })).toHaveAttribute("aria-selected", "true");
-    await win.keyboard.press("Escape");
-    await expect(picker(win)).toBeFocused();
-    await win.keyboard.press("Enter");
-    await win.keyboard.type("dich");
-    await win.keyboard.press("Enter");
-    await expect(picker(win)).toContainText("Dichotomy");
-    await expect(panel(win).locator("section[aria-label='Dichotomy']").getByTestId("note-text")).toBeFocused();
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "the keyboard path: Tab reaches " +
+    "the panel's controls and " +
+    "its editor, undo " +
+    "and redo work, " +
+    "and Ctrl+F finds in the note",
+  async () => {
+    const launched = await launch({ before: async (home) => void (await seeded(home)) });
+    try {
+      const win = await launched.app.firstWindow();
+      await openStoicism(win);
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("alpha beta gamma");
+      await win.keyboard.press("ControlOrMeta+z");
+      await expect(editor(win, "space")).not.toContainText("alpha beta gamma");
+      await win.keyboard.press("ControlOrMeta+Shift+z");
+      await expect(editor(win, "space")).toContainText("alpha beta gamma");
+      // Bold from the keyboard: the marks go when the cursor leaves the line.
+      await win.keyboard.press("Home");
+      // the next word: Ctrl+Shift+Right, and Option+Shift+Right on a Mac (where Cmd goes to the line end)
+      await win.keyboard.press(`${process.platform === "darwin" ? "Alt" : "Control"}+Shift+ArrowRight`);
+      await win.keyboard.press("ControlOrMeta+b");
+      await win.keyboard.press("ControlOrMeta+Home");
+      await expect(editor(win, "space").getByText("alpha", { exact: true })).toHaveCSS("font-weight", "700");
+      // Find in note.
+      await win.keyboard.press("ControlOrMeta+f");
+      const find = win.getByRole("textbox", { name: "Find in note" });
+      await expect(find).toBeFocused();
+      await find.fill("gamma");
+      await win.keyboard.press("Enter");
+      // The match is marked: CodeMirror's own mark (the find is the library's; nothing of the app's draws it).
+      await expect(editor(win, "space").locator(".cm-searchMatch").first()).toBeVisible();
+      await win.keyboard.press("Escape");
+      // Shift+Tab leaves the editor (it is no trap) for the panel's header; the picker is worked from the keyboard.
+      await editor(win, "space").click();
+      await win.keyboard.press("Shift+Tab");
+      await expect(panel(win).getByRole("button", { name: "Close the notes" })).toBeFocused();
+      await picker(win).focus();
+      await win.keyboard.press("ArrowDown");
+      const finder = win.getByRole("combobox", { name: "Find a note" });
+      await expect(finder).toBeFocused();
+      await win.keyboard.press("ArrowDown");
+      await expect(win.getByRole("option", { name: /^Dichotomy/ })).toHaveAttribute("aria-selected", "true");
+      await win.keyboard.press("Escape");
+      await expect(picker(win)).toBeFocused();
+      await win.keyboard.press("Enter");
+      await win.keyboard.type("dich");
+      await win.keyboard.press("Enter");
+      await expect(picker(win)).toContainText("Dichotomy");
+      await expect(panel(win).locator("section[aria-label='Dichotomy']").getByTestId("note-text")).toBeFocused();
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("words are never lost: typing then closing the app at once, or reloading, finds them again; a note changed elsewhere is the learner's choice", async () => {
-  let id = "";
-  const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
-  try {
-    let win = await launched.app.firstWindow();
-    await openStoicism(win);
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    // Typed and the window closed before the pause that saves.
-    await win.keyboard.type("last words");
-    win = await (await launched.reopen()).firstWindow();
-    await openStoicism(win);
-    await expect(editor(win, "space")).toContainText("last words");
+test(
+  "words are never lost: typing then " +
+    "closing the app at " +
+    "once, or reloading, " +
+    "finds them again; a note changed " +
+    "elsewhere is the learner's choice",
+  async () => {
+    let id = "";
+    const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
+    try {
+      let win = await launched.app.firstWindow();
+      await openStoicism(win);
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      // Typed and the window closed before the pause that saves.
+      await win.keyboard.type("last words");
+      win = await (await launched.reopen()).firstWindow();
+      await openStoicism(win);
+      await expect(editor(win, "space")).toContainText("last words");
 
-    // Typed and the page reloaded.
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type(" and after a reload");
-    await win.reload();
-    await openStoicism(win);
-    await expect(editor(win, "space")).toContainText("last words and after a reload");
+      // Typed and the page reloaded.
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type(" and after a reload");
+      await win.reload();
+      await openStoicism(win);
+      await expect(editor(win, "space")).toContainText("last words and after a reload");
 
-    // Changed on another device under the learner's typing: nothing is overwritten, they choose, and Keep both writes both.
-    const file = join(seedDir(launched.home, id), "space.md");
-    await expect.poll(() => readFile(file, "utf8")).toContain("after a reload");
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type(" unanswered");
-    await writeFile(file, "# Stoicism\n\nfrom the phone\n");
-    const choice = panel(win).getByTestId("changed-elsewhere");
-    await expect(choice.getByTestId("elsewhere-text")).toHaveText("# Stoicism\n\nfrom the phone\n");
-    await expect(editor(win, "space")).toContainText("unanswered");
-    await choice.getByRole("button", { name: "Keep both" }).click();
-    await expect.poll(() => readFile(file, "utf8")).toContain("from the phone\n\n## From this device\n\n");
-  } finally {
-    await launched.close();
-  }
-});
+      // Changed on another device under the learner's typing: nothing is overwritten, they choose, and Keep both writes
+      // both.
+      const file = join(seedDir(launched.home, id), "space.md");
+      await expect.poll(() => readFile(file, "utf8")).toContain("after a reload");
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type(" unanswered");
+      await writeFile(file, "# Stoicism\n\nfrom the phone\n");
+      const choice = panel(win).getByTestId("changed-elsewhere");
+      await expect(choice.getByTestId("elsewhere-text")).toHaveText("# Stoicism\n\nfrom the phone\n");
+      await expect(editor(win, "space")).toContainText("unanswered");
+      await choice.getByRole("button", { name: "Keep both" }).click();
+      await expect.poll(() => readFile(file, "utf8")).toContain("from the phone\n\n## From this device\n\n");
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("a note with Windows line ends keeps them: opening it is not an edit, and typing in it changes nothing else", async () => {
-  let id = "";
-  const crlf = "# Stoicism\r\n\r\nline one\r\nline two\r\n";
-  const launched = await launch({
-    before: async (home) => {
-      id = await seeded(home);
-      await mkdir(seedDir(home, id), { recursive: true });
-      await writeFile(join(seedDir(home, id), "space.md"), crlf);
-    },
-  });
-  try {
-    const win = await launched.app.firstWindow();
-    await openStoicism(win);
-    await expect(editor(win, "space")).toContainText("line two");
-    // Undo straight after opening has nothing to undo, so nothing is written back: any text it put back (the note without its
-    // line ends, or empty) would be what the typed "x" lands on, so the one file this ends with shows both rules held.
-    await editor(win, "space").click();
-    await win.keyboard.press("ControlOrMeta+z");
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type("x");
-    await expect.poll(() => readFile(join(seedDir(launched.home, id), "space.md"), "utf8")).toBe(`${crlf}x`);
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "a note with Windows line " +
+    "ends keeps them: opening it " +
+    "is not an edit, and typing " +
+    "in it changes nothing else",
+  async () => {
+    let id = "";
+    const crlf = "# Stoicism\r\n\r\nline one\r\nline two\r\n";
+    const launched = await launch({
+      before: async (home) => {
+        id = await seeded(home);
+        await mkdir(seedDir(home, id), { recursive: true });
+        await writeFile(join(seedDir(home, id), "space.md"), crlf);
+      },
+    });
+    try {
+      const win = await launched.app.firstWindow();
+      await openStoicism(win);
+      await expect(editor(win, "space")).toContainText("line two");
+      // Undo straight after opening has nothing to undo, so nothing is written back: any text it put back (the note
+      // without its line ends, or empty) would be what the typed "x" lands on, so the one file this ends with shows
+      // both rules held.
+      await editor(win, "space").click();
+      await win.keyboard.press("ControlOrMeta+z");
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.type("x");
+      await expect.poll(() => readFile(join(seedDir(launched.home, id), "space.md"), "utf8")).toBe(`${crlf}x`);
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
 test("with many notes the picker finds one by its name, and the editor keeps the panel", async () => {
   const launched = await launch({

@@ -1,8 +1,9 @@
 /**
- * Adding the learner's own area or idea, both themes, into test-results/screens/add-<nn>-<name>-<graphite|paper>.png: the Add an
- * area dialog, the added area opening, the Add an idea dialog (with a name the Space has refused under the field), the added idea's
- * key points arriving, a failure with Try again, and a name typed with typos saved tidied with Keep (an area, then an idea). Against the fake model and a seeded Space; like the other screens it asserts
- * only that each state was reached.
+ * Adding the learner's own area or idea, both themes, into test-results/screens/add-<nn>-<name>-<graphite|paper>.png:
+ * the Add an area dialog, the added area opening, the Add an idea dialog (with a name the Space has refused under the
+ * field), the added idea's key points arriving, a failure with Try again, and a name typed with typos saved tidied with
+ * Keep (an area, then an idea). Against the fake model and a seeded Space; like the other screens it asserts only that
+ * each state was reached.
  */
 import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
@@ -70,7 +71,12 @@ test("adding an area and an idea", async () => {
         {
           when: 'Area to open: "Leaf structure"',
           reply: [
-            '{"ideas":[{"title":"Leaf layers","kind":"concept","afterThis":"Describe the layers of a leaf.","keyPoints":["The epidermis"]},{"title":"Stomata","kind":"concept","afterThis":"Explain what stomata do.","keyPoints":[',
+            '{"ideas":[{"title":"Leaf ' +
+              'layers","kind":"concept","afterThis":"Describe' +
+              ' the layers of a leaf.","keyPoints":["The ' +
+              'epidermis"]},{"title":"Stomata' +
+              '","kind":"concept","afterThis":"Explain ' +
+              'what stomata do.","keyPoints":[',
           ],
           pieceDelayMs: 20,
           hang: true,
@@ -90,7 +96,10 @@ test("adding an area and an idea", async () => {
         {
           when: "The learner's name for the idea",
           reply: [
-            '{"idea":{"kind":"concept","afterThis":"Explain why leaves look green.","keyPoints":["Chlorophyll absorbs red and blue light","Green light is reflected',
+            '{"idea":{"kind":"concept","afterThis":"Explain ' +
+              "why leaves look " +
+              'green.","keyPoints":["Chlorophyll absorbs ' +
+              'red and blue light","Green light is reflected',
           ],
           pieceDelayMs: 20,
           hang: true,

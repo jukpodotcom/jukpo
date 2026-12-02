@@ -1,8 +1,8 @@
 /**
  * The tutor's thinking once it has settled ("Thought for 12 s", closed and open), in both themes, into
- * test-results/screens/99-thinking-settled[-open]-<theme>.png. The real ThinkingNotes is drawn on a page of the screens'
- * own (fixtures/thinking-settled.tsx), served by Vite with the window's theme and opened in Electron at the screens'
- * size and scale, because the window shows this state only once the tutor's reply passes it on.
+ * test-results/screens/99-thinking-settled[-open]-<theme>.png. The real ThinkingNotes is drawn on a page of the
+ * screens' own (fixtures/thinking-settled.tsx), served by Vite with the window's theme and opened in Electron at the
+ * screens' size and scale, because the window shows this state only once the tutor's reply passes it on.
  */
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -17,7 +17,13 @@ const FIXTURES = resolve("tests/screens/fixtures");
 
 /** One window, sandboxed, on the URL it is given: nothing of Jukpo's main process. */
 const MAIN = `const { app, BrowserWindow } = require("electron");
-app.whenReady().then(() => new BrowserWindow({ width: 1440, height: 900, webPreferences: { sandbox: true, contextIsolation: true } }).loadURL(process.env.FIXTURE_URL));
+app.whenReady().then(() =>
+  new BrowserWindow({
+    width: 1440,
+    height: 900,
+    webPreferences: { sandbox: true, contextIsolation: true },
+  }).loadURL(process.env.FIXTURE_URL),
+);
 app.on("window-all-closed", () => app.quit());
 `;
 

@@ -1,6 +1,7 @@
 /**
  * All notes' scene, for its spec and its screens: two Spaces as another device left them.
- * - "Hashing": Ring, its lesson read two days ago (so a key point is ready: its recall is due), a note and a highlight on
+ * - - "Hashing": Ring, its lesson read two days ago (so a key point is ready: its recall is due), a note and a
+ *   highlight on
  *   its second card; Vnodes, a lesson not read (nothing due), a note, and two highlights; Spread, with no note; the
  *   notebook, with a line about quorums.
  * - "Stoicism": Dichotomy's note, written three days ago; Premeditation, with no note; an empty notebook.

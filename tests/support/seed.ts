@@ -33,7 +33,10 @@ export interface Seeder {
   answer(space: string, at: number): Promise<void>;
 }
 
-/** `ids`: where the fixed sequence of ids starts; a second seed into a record already seeded starts elsewhere, or its ids are the first's. */
+/**
+ * `ids`: where the fixed sequence of ids starts; a second seed into a record already seeded starts elsewhere, or its
+ * ids are the first's.
+ */
 export async function seed(
   home: string,
   build: (s: Seeder) => Promise<void>,

@@ -10,7 +10,8 @@ test("each tap shape can be answered with the keyboard alone", async () => {
     const key = (k: string) => win.keyboard.press(k);
     const grade = (shape: string) => win.getByTestId(`tap-${shape}`).getByTestId("grade");
 
-    // choose: the guessing tick comes first; the arrows move the choice without answering; Enter on the right one answers with it.
+    // choose: the guessing tick comes first; the arrows move the choice without answering; Enter on the right one
+    // answers with it.
     const choose = win.getByTestId("tap-choose");
     await choose.getByRole("radio").first().focus();
     for (let i = 0; i < 4; i++) {

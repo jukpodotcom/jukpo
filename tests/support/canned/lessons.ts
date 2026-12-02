@@ -1,4 +1,7 @@
-/** The fake model's replies for lessons, banks and checks: one lesson for any idea seeded with three key points (P1 to P3). */
+/**
+ * The fake model's replies for lessons, banks and checks: one lesson for any idea seeded with three key points (P1 to
+ * P3).
+ */
 import { BANK_MARKER, CHECK_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../../src/core/teaching";
 import { bankReply, lessonReply, refillReply, whole } from "../../../src/core/teaching/fixtures";
 
@@ -9,7 +12,10 @@ const OPENERS = {
   viewpoint: { kind: "take", text: "What is your take?" },
 } as const;
 
-/** Replies told apart by the markers in the prompts (and the kind in the lesson's message). `passes: false` makes the check fail. */
+/**
+ * Replies told apart by the markers in the prompts (and the kind in the lesson's message). `passes: false` makes the
+ * check fail.
+ */
 export const LESSON_REPLIES = (options: { passes?: boolean } = {}) => [
   ...(Object.keys(OPENERS) as (keyof typeof OPENERS)[]).map((kind) => ({
     when: `Kind: ${kind}`,

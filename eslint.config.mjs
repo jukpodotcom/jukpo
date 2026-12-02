@@ -92,14 +92,6 @@ export const corePurityRules = {
  * shrinks; a file outside it is held to every rule now.
  */
 const STILL_TO_FIX = [
-  "tests/drag/**",
-  "tests/e2e/**",
-  "tests/packaged/**",
-  "tests/purity/**",
-  "tests/repo/**",
-  "tests/screens/**",
-  "tests/support/**",
-  "tests/ui/**",
 ];
 
 export default tseslint.config(

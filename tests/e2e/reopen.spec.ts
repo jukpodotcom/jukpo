@@ -1,8 +1,9 @@
 /**
- * A restart is a fresh session: Jukpo starts on Home, with the window's size and the sidebar as they were. Within a session each Space
- * remembers where the learner was in it (an idea's lesson card, a question with its unsent words), and going into the Space again from
- * outside returns there, its own page one click away by the breadcrumb. What is progress survives a restart (how far a lesson was read;
- * an unsent answer too, which src/core/study/typed-words.test.ts covers); where the learner was does not, so a Space then opens on its page.
+ * A restart is a fresh session: Jukpo starts on Home, with the window's size and the sidebar as they were. Within a
+ * session each Space remembers where the learner was in it (an idea's lesson card, a question with its unsent words),
+ * and going into the Space again from outside returns there, its own page one click away by the breadcrumb. What is
+ * progress survives a restart (how far a lesson was read; an unsent answer too, which
+ * src/core/study/typed-words.test.ts covers); where the learner was does not, so a Space then opens on its page.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
@@ -40,69 +41,83 @@ const typed = (kp: string) => ({
   reference: "Only nearby keys move.",
 });
 
-test("on a question in one Space, then another Space: going back lands on the same question with its typed words; the breadcrumb is the Space's page", async () => {
-  const launched = await launch({
-    before: (h) =>
-      seed(h, async (s) => {
-        await ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp)] as never });
-        await beta(s);
-      }),
-  });
-  try {
-    const win = await launched.app.firstWindow();
-    await open(win);
-    await win.getByRole("button", { name: "Practice", exact: true }).click();
-    await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
-    await win.getByRole("textbox", { name: "Your answer" }).fill("Only the nearby keys");
-    await home(win).click();
-    await windowUp(win);
-    await into(win, "Beta");
-    await onSpacePage(win, "Beta");
-    await into(win, "Hashing");
-    await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
-    await expect(win.getByRole("textbox", { name: "Your answer" })).toHaveValue("Only the nearby keys");
-    // The Space's own page is one click away.
-    await crumbs(win).getByRole("button", { name: "Hashing", exact: true }).click();
-    await onSpacePage(win, "Hashing");
-  } finally {
-    await launched.close();
-  }
-});
+test(
+  "on a question in one Space, then " +
+    "another Space: going " +
+    "back lands on the " +
+    "same question with its typed words; " +
+    "the breadcrumb is the Space's page",
+  async () => {
+    const launched = await launch({
+      before: (h) =>
+        seed(h, async (s) => {
+          await ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp)] as never });
+          await beta(s);
+        }),
+    });
+    try {
+      const win = await launched.app.firstWindow();
+      await open(win);
+      await win.getByRole("button", { name: "Practice", exact: true }).click();
+      await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
+      await win.getByRole("textbox", { name: "Your answer" }).fill("Only the nearby keys");
+      await home(win).click();
+      await windowUp(win);
+      await into(win, "Beta");
+      await onSpacePage(win, "Beta");
+      await into(win, "Hashing");
+      await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
+      await expect(win.getByRole("textbox", { name: "Your answer" })).toHaveValue("Only the nearby keys");
+      // The Space's own page is one click away.
+      await crumbs(win).getByRole("button", { name: "Hashing", exact: true }).click();
+      await onSpacePage(win, "Hashing");
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
-test("a lesson card is returned to in the session; after a restart Jukpo starts on Home, the Space opens on its page, and the lesson goes on from that card", async () => {
-  const launched = await launch({
-    before: (h) =>
-      seed(h, async (s) => {
-        await ring(s);
-        await beta(s);
-      }),
-  });
-  try {
-    let win = await launched.app.firstWindow();
-    await open(win);
-    await win.getByRole("button", { name: "Start the lesson" }).click();
-    await win.getByRole("button", { name: "Skip", exact: true }).click();
-    await win.getByText("Right 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Next card" }).click();
-    await expect(card(win)).toContainText("Card two");
-    await into(win, "Beta");
-    await onSpacePage(win, "Beta");
-    await into(win, "Hashing");
-    await expect(card(win)).toContainText("Card two");
+test(
+  "a lesson card is returned to in the " +
+    "session; after a " +
+    "restart Jukpo starts " +
+    "on Home, the Space opens on its page, " +
+    "and the lesson goes on from that card",
+  async () => {
+    const launched = await launch({
+      before: (h) =>
+        seed(h, async (s) => {
+          await ring(s);
+          await beta(s);
+        }),
+    });
+    try {
+      let win = await launched.app.firstWindow();
+      await open(win);
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await win.getByRole("button", { name: "Skip", exact: true }).click();
+      await win.getByText("Right 1", { exact: true }).click();
+      await win.getByRole("button", { name: "Next card" }).click();
+      await expect(card(win)).toContainText("Card two");
+      await into(win, "Beta");
+      await onSpacePage(win, "Beta");
+      await into(win, "Hashing");
+      await expect(card(win)).toContainText("Card two");
 
-    win = await (await launched.reopen()).firstWindow();
-    win.setDefaultTimeout(5000);
-    await windowUp(win);
-    await into(win, "Hashing");
-    await onSpacePage(win, "Hashing");
-    // How far the lesson was read is progress, and is kept.
-    await ringFromItsPage(win);
-    await win.getByRole("button", { name: "Continue the lesson" }).click();
-    await expect(card(win)).toContainText("Card two");
-  } finally {
-    await launched.close();
-  }
-});
+      win = await (await launched.reopen()).firstWindow();
+      win.setDefaultTimeout(5000);
+      await windowUp(win);
+      await into(win, "Hashing");
+      await onSpacePage(win, "Hashing");
+      // How far the lesson was read is progress, and is kept.
+      await ringFromItsPage(win);
+      await win.getByRole("button", { name: "Continue the lesson" }).click();
+      await expect(card(win)).toContainText("Card two");
+    } finally {
+      await launched.close();
+    }
+  },
+);
 
 test("the window's size and the sidebar's collapsed rail are found as they were left", async () => {
   const launched = await launch({});

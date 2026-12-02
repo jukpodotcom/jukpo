@@ -93,7 +93,10 @@ async function tiersChosen(home: string) {
   );
 }
 
-/** Four Spaces in the shapes the screens show, with ideas that build on one another, answers over weeks, a colour and an icon each (one has none), and two bridges. */
+/**
+ * Four Spaces in the shapes the screens show, with ideas that build on one another, answers over weeks, a colour and an
+ * icon each (one has none), and two bridges.
+ */
 async function seeded(home: string) {
   await seed(home, async (s) => {
     const t = Date.parse("2026-10-05T09:00:00Z");
@@ -110,7 +113,8 @@ async function seeded(home: string) {
         for (let i = 1; i < area.ideas.length; i++)
           await s.record.space(id).setBuildsOn(area.ideas[i]!.id as IdeaId, area.ideas[i - 1]!.id as IdeaId);
       await s.record.space(id).set(id, { colour: style.colour, ...(style.icon ? { icon: style.icon } : {}) });
-      // How the learner stands: in each area the first idea is held, the second opened and being learned, the rest not started.
+      // How the learner stands: in each area the first idea is held, the second opened and being learned, the rest not
+      // started.
       for (const area of state.areas) {
         if (area.ideas[0]) await s.record.space(id).set(area.ideas[0].id as IdeaId, { opened: true, mastered: true });
         if (area.ideas[1]) await s.record.space(id).set(area.ideas[1].id as IdeaId, { opened: true });
@@ -194,7 +198,11 @@ async function seeded(home: string) {
       };
       await typed(
         9,
-        "The leader takes every write and sends it to the followers in order.\nFollowers apply the log in the same order, so they all end up the same.",
+        "The leader takes every write and " +
+          "sends it to the " +
+          "followers in order.\n" +
+          "Followers apply the log in the same " +
+          "order, so they all end up the same.",
         "gotIt",
         "gotIt",
         "cold",
@@ -242,9 +250,14 @@ const quorum = Math.floor(n / 2) + 1;
 \`\`\`
 `;
 const LEADER =
-  "# Leader election\n\nA node wins when a **majority** votes for it in a term. Write it in your own words: the term number is the clock.\n";
+  "# Leader election\n\nA node wins " +
+  "when a **majority** votes for it in " +
+  "a term. Write it in your own words: the term number is the clock.\n";
 
-/** Notes in the seeded record: the Space notebook of A, and the note of its first idea; the ids come back for a test that changes a file. */
+/**
+ * Notes in the seeded record: the Space notebook of A, and the note of its first idea; the ids come back for a test
+ * that changes a file.
+ */
 async function withNotes(home: string): Promise<{ space: string; idea: string }> {
   await seeded(home);
   const ids = { space: "", idea: "" };
@@ -618,7 +631,8 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "99-settings-model-tier-submenu", theme);
       await win.keyboard.press("Escape");
       await win.keyboard.press("Escape");
-      // Customize by task: the list, a task moved and its instructions open, the check moved onto the writer's provider, and Reset all asking first.
+      // Customize by task: the list, a task moved and its instructions open, the check moved onto the writer's
+      // provider, and Reset all asking first.
       const customize = win.locator('[data-setting="customize-by-task"]');
       await customize.getByRole("button", { name: "Customize" }).click();
       await expect(win.getByTestId("task-list")).toBeVisible();
@@ -640,7 +654,12 @@ for (const [scheme, theme] of THEMES) {
       await editor
         .getByRole("textbox", { name: "Instructions" })
         .fill(
-          "You write one lesson for Jukpo: one idea, taught in short cards.\n\nWrite for a curious teenager: plain words, short sentences, one everyday example per card. Be warm, never gushing.",
+          "You write one lesson for Jukpo: " +
+            "one idea, taught in short " +
+            "cards.\n\nWrite for a curious " +
+            "teenager: plain words, short " +
+            "sentences, one everyday example " +
+            "per card. Be warm, never gushing.",
         );
       await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await snap(win, "100a-settings-model-task-editor", theme);
@@ -770,7 +789,8 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis", { timeout: 15_000 });
       await rest(win);
       await snap(win, "47-new-space-drafted-space-page", theme);
-      // The big picture, written as part of making the Space: the quiet link beside the subtitle, then the dialog it opens.
+      // The big picture, written as part of making the Space: the quiet link beside the subtitle, then the dialog it
+      // opens.
       await expect(win.getByTestId("big-picture-link")).toBeVisible({ timeout: 15_000 });
       await rest(win);
       await snap(win, "68-space-big-picture-link", theme);
@@ -844,7 +864,8 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// The typed-answer components in their stand-in host (reference screens 78, 84 and 85 show the original's question, a right answer and a missed one with its short re-teach).
+// The typed-answer components in their stand-in host (reference screens 78, 84 and 85 show the original's question, a
+// right answer and a missed one with its short re-teach).
 for (const [scheme, theme] of THEMES) {
   test(`the typed-answer components in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
@@ -870,7 +891,8 @@ for (const [scheme, theme] of THEMES) {
         await marking.getByRole("checkbox", { name }).check();
       await marking.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model agrees" }).click();
-      // Model-first feedback: the whole answer's word, then each point with its mark, the point and the learner's own quoted words.
+      // Model-first feedback: the whole answer's word, then each point with its mark, the point and the learner's own
+      // quoted words.
       const feedback = harness.getByTestId("typed-feedback");
       await expect(feedback.getByTestId("overall-word")).toHaveText("Right");
       await expect(feedback.getByTestId("typed-point")).toHaveCount(2);
@@ -898,7 +920,8 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// Splits: the offer card on a Space's page and the plan shown before the learner says yes (the original has no screen for these, so no reference number: they are 100 and 101).
+// Splits: the offer card on a Space's page and the plan shown before the learner says yes (the original has no screen
+// for these, so no reference number: they are 100 and 101).
 for (const [scheme, theme] of THEMES) {
   test(`the split offer and its proposal in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-splits-");
@@ -943,7 +966,8 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// The idea page (reference screens 70 to 77, 88 and 89; named idea-<nn>-… so they do not meet the notes' own 70 to 73). The lesson and bank are in the record already except where a shot says the lesson is being written.
+// The idea page (reference screens 70 to 77, 88 and 89; named idea-<nn>-… so they do not meet the notes' own 70 to 73).
+// The lesson and bank are in the record already except where a shot says the lesson is being written.
 const learnedBack = async (s: Parameters<typeof ring>[0], at: number[], typed: boolean) => {
   await ring(s, { readCardsAt: Date.now() - (at[0]! + 1) * DAY, ageDays: at[0]! + 5 });
   const handle = s.record.space((await s.record.spaces())[0]!.id as never);
@@ -991,18 +1015,21 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("thats-today")).toBeVisible();
       await rest(win);
       await snap(win, "idea-77-answered", theme);
-      // Misses in a row offer the lesson again. A typed answer is a miss once it is marked (a model's reading, or here the learner's own marks), a tap at once: answer each question as it comes until it is offered.
+      // Misses in a row offer the lesson again. A typed answer is a miss once it is marked (a model's reading, or here
+      // the learner's own marks), a tap at once: answer each question as it comes until it is offered.
       const stopped = win.getByTestId("lesson-offer");
       for (let i = 0; i < 8; i++) {
         await win.getByRole("button", { name: "Next question" }).click();
-        // The next question is on screen once the ask group is; a typed one has its answer box, a choose is answered by picking.
+        // The next question is on screen once the ask group is; a typed one has its answer box, a choose is answered by
+        // picking.
         await expect(win.getByTestId("ask").or(stopped)).toBeVisible();
         if (await stopped.isVisible()) break;
         const box = win.getByRole("textbox", { name: "Your answer" });
         if (await box.isVisible()) {
           await box.fill("I do not know.");
           await win.getByRole("button", { name: "Submit answer" }).click();
-          // The answer is read first ("Reading your answer"). With a model's reading there are no marks to save; when none can read it (this home has no model) the marks box follows.
+          // The answer is read first ("Reading your answer"). With a model's reading there are no marks to save; when
+          // none can read it (this home has no model) the marks box follows.
           const save = win.getByRole("button", { name: "Save my marks" });
           await expect(save.or(win.getByTestId("overall-word"))).toBeVisible({ timeout: 20_000 });
           if (await save.isVisible()) await save.click();
@@ -1136,8 +1163,9 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// ---- the sitting: Start, a question, a miss taught again, a lesson picked up again, and the close --------------------------------
-// The original design has no sitting screens, so these carry numbers of their own and nothing to compare with.
+// ---- the sitting: Start, a question, a miss taught again, a lesson picked up again, and the close
+// -------------------------------- The original design has no sitting screens, so these carry numbers of their own and
+// nothing to compare with.
 
 for (const [scheme, theme] of THEMES) {
   test(`the sitting in ${theme}`, async () => {
@@ -1225,7 +1253,9 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// An idea's note, highlights and the tutor (beside reference screen 76, "Ask anything about this", and the idea page with the notes panel open): the lesson read through with a highlight and a margin note, the tutor's reply, and a question that is practice because the note is open.
+// An idea's note, highlights and the tutor (beside reference screen 76, "Ask anything about this", and the idea page
+// with the notes panel open): the lesson read through with a highlight and a margin note, the tutor's reply, and a
+// question that is practice because the note is open.
 for (const [scheme, theme] of THEMES) {
   test(`the idea page with its note, highlights and the tutor in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-l9-");
@@ -1310,7 +1340,13 @@ for (const [scheme, theme] of THEMES) {
         await seed(h, async (s) => {
           const entry = (await s.record.spaces()).find((e) => e.title === A)!;
           const handle = s.record.space(entry.id);
-          const text = `${NOTEBOOK}\nHow a vote travels:\n\n\`\`\`mermaid\nflowchart LR\n  Candidate[Candidate] --> Vote[Asks for votes]\n  Vote --> Majority{Majority?}\n  Majority -->|yes| Leader[Becomes leader]\n  Majority -->|no| Candidate\n\`\`\`\n\nThen the leader sends heartbeats.\n`;
+          const text =
+            `${NOTEBOOK}\nHow a vote travels:\n\n\`\`\`mermaid\n` +
+            `flowchart LR\n  Candidate[Candidate] ` +
+            `--> Vote[Asks for votes]\n  Vote --> ` +
+            `Majority{Majority?}\n  Majority -->|yes| Leader[Beco` +
+            `mes leader]\n  Majority -->|no| Candidate\n` +
+            `\`\`\`\n\nThen the leader sends heartbeats.\n`;
           await handle.writeNote("space", text, await handle.startNote("space"));
         });
       },
@@ -1372,7 +1408,8 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// The tutor's reply as it arrives: its first block in, the second still being written with the caret after it, the work mark and Stop below.
+// The tutor's reply as it arrives: its first block in, the second still being written with the caret after it, the work
+// mark and Stop below.
 for (const [scheme, theme] of THEMES) {
   test(`the tutor's reply as it arrives in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-tutor-");
@@ -1484,7 +1521,8 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// The Archive: two archived Spaces (one yesterday, one 25 days ago) and the sidebar's Archived entry, Delete forever's warning, and the empty page.
+// The Archive: two archived Spaces (one yesterday, one 25 days ago) and the sidebar's Archived entry, Delete forever's
+// warning, and the empty page.
 for (const [scheme, theme] of THEMES) {
   test(`the archive in ${theme}`, async () => {
     const { app, close } = await launch({

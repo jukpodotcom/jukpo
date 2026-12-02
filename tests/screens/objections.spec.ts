@@ -1,7 +1,8 @@
 /**
- * What the objections show, both themes, into test-results/screens/obj-<nn>-<name>-<graphite|paper>.png: the inline form of
- * "Report an error" and of "This wasn't taught" on a question, the split and the join previews that Too big and Too small open, and
- * the reason shown in place when there is nothing to split or join. Like the other screens it asserts only that each state was reached.
+ * What the objections show, both themes, into test-results/screens/obj-<nn>-<name>-<graphite|paper>.png: the inline
+ * form of "Report an error" and of "This wasn't taught" on a question, the split and the join previews that Too big and
+ * Too small open, and the reason shown in place when there is nothing to split or join. Like the other screens it
+ * asserts only that each state was reached.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { ring3, withModel } from "../support/objections";

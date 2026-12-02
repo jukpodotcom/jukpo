@@ -32,7 +32,13 @@ for (const [scheme, theme] of THEMES) {
             readCardsAt: Date.now() - 3 * DAY,
             text: {
               opener: "Suppose a node joins a ring of four. Which keys have to move?",
-              card: "On a ring, each key belongs to the **first node clockwise** from it. When a node joins, it takes over only the keys between it and the node before it.\n\nEvery other key stays where it was, which is why the ring scales.",
+              card:
+                "On a ring, each key belongs to the " +
+                "**first node clockwise** from it. When " +
+                "a node joins, it takes over only the " +
+                "keys between it and the node before " +
+                "it.\n\nEvery other key stays where " +
+                "it was, which is why the ring scales.",
               more: ["Card two says few move.", "Card three says the rest stay."],
             },
           });

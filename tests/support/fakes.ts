@@ -1,4 +1,7 @@
-/** Fake CLIs for the e2e tests, found on a PATH of their own under a HOME of their own, so no test reaches the real ones. */
+/**
+ * Fake CLIs for the e2e tests, found on a PATH of their own under a HOME of their own, so no test reaches the real
+ * ones.
+ */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { SPACE_MARKER } from "../../src/core/drafting";
@@ -28,7 +31,9 @@ const rl = require("node:readline").createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   const m = JSON.parse(line);
   if (m.id === undefined) return;
-  const result = m.method === "initialize" ? { authMethods: [] } : m.method === "session/new" ? { sessionId: "s", models: { availableModels: [{ modelId: "gemini-pro", name: "Gemini Pro" }] } } : {};
+  const models = { availableModels: [{ modelId: "gemini-pro", name: "Gemini Pro" }] };
+  const session = { sessionId: "s", models };
+  const result = m.method === "initialize" ? { authMethods: [] } : m.method === "session/new" ? session : {};
   console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
 });
 `;
@@ -59,15 +64,21 @@ export async function fakePlans(bin: string) {
   await chmod(join(bin, "agy"), 0o755);
 }
 
-/** An `agy` that starts and greets, then answers a new session as an agent nobody is signed in to does; or, while a file called `agy-error` is beside it, as one that cannot reach its service. */
+/**
+ * An `agy` that starts and greets, then answers a new session as an agent nobody is signed in to does; or, while a file
+ * called `agy-error` is beside it, as one that cannot reach its service.
+ */
 const AGY_SIGNED_OUT = `#!/usr/bin/env node
 const { existsSync } = require("node:fs");
 const broken = () => existsSync(require("node:path").join(__dirname, "agy-error"));
 const rl = require("node:readline").createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   const m = JSON.parse(line);
-  if (m.method === "initialize") console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { authMethods: [{ id: "oauth-personal" }] } }));
-  else if (m.id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: broken() ? { code: -32603, message: "internal error: could not reach the Antigravity service" } : { code: -32000, message: "authentication required" } }));
+  const reply = (body) => console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, ...body }));
+  const unauthenticated = { code: -32000, message: "authentication required" };
+  const broke = { code: -32603, message: "internal error: could not reach the Antigravity service" };
+  if (m.method === "initialize") reply({ result: { authMethods: [{ id: "oauth-personal" }] } });
+  else if (m.id !== undefined) reply({ error: broken() ? broke : unauthenticated });
 });
 `;
 
@@ -83,7 +94,10 @@ export type Scene =
   | "signed-in-claude"
   /** Claude signed out (and able to sign in), Codex signed in with models at levels, no Antigravity. */
   | "settings"
-  /** Claude whose status cannot be read (an error), no Codex, Antigravity there and signed out: the states a provider card has besides working. */
+  /**
+   * Claude whose status cannot be read (an error), no Codex, Antigravity there and signed out: the states a provider
+   * card has besides working.
+   */
   | "provider-states";
 
 export async function fakeEnvironment(root: string, scene: Scene) {
@@ -109,7 +123,8 @@ export async function fakeEnvironment(root: string, scene: Scene) {
   return { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home };
 }
 
-// ---- the Spaces' model: a fake claude that answers what the drafting module asks, with canned JSON -----------------------------
+// ---- the Spaces' model: a fake claude that answers what the drafting module asks, with canned JSON
+// -----------------------------
 
 const json = (value: unknown) => JSON.stringify(value);
 /** The reply cut into `n` pieces, as a stream: the pieces are what makes partial results show. */
@@ -227,7 +242,8 @@ const spaceTitled = (title: string) =>
 
 /** The replies the drafting module's three requests get, told apart by words in their own prompts. */
 const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
-  // Narrowing at entry: "Chemistry" (asking allowed) is a question (a pick's request names "Chemistry" too, so the picks come first); a pick, the words they said instead, and Keep (asking not allowed) are mapped.
+  // Narrowing at entry: "Chemistry" (asking allowed) is a question (a pick's request names "Chemistry" too, so the
+  // picks come first); a pick, the words they said instead, and Keep (asking not allowed) are mapped.
   {
     when: 'JSON string: "Organic chemistry"\nThis is the part I picked',
     reply: pieces(spaceTitled("Organic chemistry"), 4),
@@ -250,7 +266,8 @@ const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
   ...DRAFTING_REPLIES(pieces, delay),
   ...SPLIT_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
-  // A lesson streams in pieces too, so a test that gives the pieces a delay sees the waiting screen while it is written.
+  // A lesson streams in pieces too, so a test that gives the pieces a delay sees the waiting screen while it is
+  // written.
   ...LESSON_REPLIES().map((r) => ({
     ...r,
     reply: pieces(r.reply.join(""), 6),
@@ -263,10 +280,10 @@ const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
 ];
 
 /**
- * A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose
- * it for the Fast and Standard tiers. Its replies stream at once unless `delay` (ms between pieces) is given: only a test that
- * watches a reply arrive needs one, and one that looks at a reply under way holds it open instead (`holdUntil`), however slow
- * the machine. `think`: each lesson's reply thinks this long first.
+ * A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings
+ * that choose it for the Fast and Standard tiers. Its replies stream at once unless `delay` (ms between pieces) is
+ * given: only a test that watches a reply arrive needs one, and one that looks at a reply under way holds it open
+ * instead (`holdUntil`), however slow the machine. `think`: each lesson's reply thinks this long first.
  */
 export async function fakeSpacesModel(root: string, delay = 0, think = 0, thought?: string) {
   const bin = join(root, "fakebin");

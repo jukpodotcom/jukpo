@@ -1,4 +1,7 @@
-/** The activity grid fills its column at every content width, text size and window width, on Home and on a Space, with each weekday name level with its row. */
+/**
+ * The activity grid fills its column at every content width, text size and window width, on Home and on a Space, with
+ * each weekday name level with its row.
+ */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
@@ -11,8 +14,9 @@ async function choose(win: Page, group: "Text size" | "Content width", option: s
 }
 
 /**
- * What keeps the grid from filling the column the card above it spans: an edge off the column's, cells that are not square,
- * a weekday name beside its row of cells, a page that scrolls sideways. Nothing when it fits. Measured in the window in one
+ * What keeps the grid from filling the column the card above it spans: an edge off the column's, cells that are not
+ * square, a weekday name beside its row of cells, a page that scrolls sideways. Nothing when it fits. Measured in the
+ * window in one
  * go: one round trip per look, which a loaded machine can afford at every one of the many sizes.
  */
 const misfits = (card: Locator) =>
@@ -36,46 +40,54 @@ const misfits = (card: Locator) =>
     return out;
   });
 
-// One test per content width, so the three run side by side and each has the time its nine sizes take on a loaded machine.
+// One test per content width, so the three run side by side and each has the time its nine sizes take on a loaded
+// machine.
 for (const width of ["Narrow", "Default", "Wide"]) {
-  test(`the activity grid fills its column at the ${width.toLowerCase()} content width, at every text size and window width`, async () => {
-    const { app, close } = await launch({
-      before: (home) =>
-        seed(home, async (s) => {
-          const id = await s.space(
-            "Optics",
-            { Light: ["Refraction", "Reflection"] },
-            Date.parse("2026-10-01T10:00:00Z"),
-          );
-          for (const day of [3, 9, 17, 25])
-            await s.answer(id, Date.parse(`2026-10-${String(day).padStart(2, "0")}T10:00:00Z`));
-        }),
-    });
-    try {
-      const win = await app.firstWindow();
-      await choose(win, "Content width", width);
-      for (const size of ["Small", "Default", "Large"]) {
-        await choose(win, "Text size", size);
-        for (const viewport of [1000, 1440, 1920]) {
-          await win.setViewportSize({ width: viewport, height: 900 });
-          const where = `${width} width, ${size} text, ${viewport} px window`;
-          await win.getByRole("button", { name: "Home", exact: true }).click();
-          // The page may still be settling (a scrollbar appearing as Home's cards load): look until it has.
-          await expect
-            .poll(() => misfits(win.getByRole("region", { name: "Spaces" })), { message: `Home, ${where}` })
-            .toEqual([]);
-          await win.locator('aside [data-space="Optics"]').click();
-          // This is about the page's own column: the notes panel, which takes room from it, is put away.
-          if ((await win.getByTestId("notes-panel").count()) > 0)
-            await win.getByRole("button", { name: "Close the notes" }).click();
-          await expect
-            .poll(() => misfits(win.getByRole("list", { name: "Areas" })), { message: `Space, ${where}` })
-            .toEqual([]);
-          if (viewport === 1440 && size === "Default") await shot(win, `activity-${width.toLowerCase()}`);
+  test(
+    `the activity grid ` +
+      `fills its column ` +
+      `at the ${width.toLowerCase()} ` +
+      `content width, at every ` +
+      `text size and window width`,
+    async () => {
+      const { app, close } = await launch({
+        before: (home) =>
+          seed(home, async (s) => {
+            const id = await s.space(
+              "Optics",
+              { Light: ["Refraction", "Reflection"] },
+              Date.parse("2026-10-01T10:00:00Z"),
+            );
+            for (const day of [3, 9, 17, 25])
+              await s.answer(id, Date.parse(`2026-10-${String(day).padStart(2, "0")}T10:00:00Z`));
+          }),
+      });
+      try {
+        const win = await app.firstWindow();
+        await choose(win, "Content width", width);
+        for (const size of ["Small", "Default", "Large"]) {
+          await choose(win, "Text size", size);
+          for (const viewport of [1000, 1440, 1920]) {
+            await win.setViewportSize({ width: viewport, height: 900 });
+            const where = `${width} width, ${size} text, ${viewport} px window`;
+            await win.getByRole("button", { name: "Home", exact: true }).click();
+            // The page may still be settling (a scrollbar appearing as Home's cards load): look until it has.
+            await expect
+              .poll(() => misfits(win.getByRole("region", { name: "Spaces" })), { message: `Home, ${where}` })
+              .toEqual([]);
+            await win.locator('aside [data-space="Optics"]').click();
+            // This is about the page's own column: the notes panel, which takes room from it, is put away.
+            if ((await win.getByTestId("notes-panel").count()) > 0)
+              await win.getByRole("button", { name: "Close the notes" }).click();
+            await expect
+              .poll(() => misfits(win.getByRole("list", { name: "Areas" })), { message: `Space, ${where}` })
+              .toEqual([]);
+            if (viewport === 1440 && size === "Default") await shot(win, `activity-${width.toLowerCase()}`);
+          }
         }
+      } finally {
+        await close();
       }
-    } finally {
-      await close();
-    }
-  });
+    },
+  );
 }

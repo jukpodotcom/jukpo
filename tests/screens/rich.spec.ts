@@ -1,7 +1,8 @@
 /**
- * The rich lesson card, both themes, into test-results/screens/rich-<nn>-<name>-<graphite|paper>.png:
- * a table, maths, code and a flowchart; a diagram that cannot be drawn; a sequence, a state and a class diagram; a chart, a pie, a timeline, a mind map and a quadrant. Every card carries \\ce equations.
- * Like the other screens it asserts only that each state was reached.
+ * The rich lesson card, both themes, into test-results/screens/rich-<nn>-<name>-<graphite|paper>.png: a table, maths,
+ * code and a flowchart; a diagram that cannot be drawn; a sequence, a state and a class diagram; a chart, a pie, a
+ * timeline, a mind map and a quadrant. Every card carries \\ce equations. Like the other screens it asserts only that
+ * each state was reached.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { FLOW, NEW_KINDS, run } from "../support/rich";

@@ -10,7 +10,10 @@ export const THEMES = [
   ["light", "paper"],
 ] as const;
 
-/** The window at 1440×900 (unless told otherwise), drawn at 1.165 scale for the capture only: the app itself is never zoomed. */
+/**
+ * The window at 1440×900 (unless told otherwise), drawn at 1.165 scale for the capture only: the app itself is never
+ * zoomed.
+ */
 export async function scaled(app: ElectronApplication, win: Page, width = 1440, height = 900) {
   await win.setViewportSize({ width, height });
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));

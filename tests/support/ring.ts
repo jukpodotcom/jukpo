@@ -8,21 +8,29 @@ import { patiently, windowUp } from "./ui";
 export const DAY = 86_400_000;
 export const MODEL = { provider: "openai", model: "m" } as const;
 
-/** One idea ("Ring") with one key point, a three-card lesson with a tap after the first two cards, five practice taps and a whole typed question. */
+/**
+ * One idea ("Ring") with one key point, a three-card lesson with a tap after the first two cards, five practice taps
+ * and a whole typed question.
+ */
 export async function ring(
   s: Seeder,
   options: {
     readCardsAt?: number;
     /** Cold tap successes, this many days back each. */ successesAt?: number[];
     /** How long ago the Space was made (days). */ ageDays?: number;
-    /** The opener's text and the first card's, as stored (a lesson kept before steps were set on their own lines), and the other two cards' if given. */ text?: {
+    /**
+     * The opener's text and the first card's, as stored (a lesson kept before steps were set on their own lines), and
+     * the other two cards' if given.
+     */
+    text?: {
       opener: string;
       card: string;
       more?: readonly [string, string];
     };
-    /** Questions of the bank in place of the usual taps and typed ones (for a test of one kind of question). */ questions?: (
-      kp: KeyPointId,
-    ) => TeachingQuestion[];
+    /**
+     * Questions of the bank in place of the usual taps and typed ones (for a test of one kind of question).
+     */
+    questions?: (kp: KeyPointId) => TeachingQuestion[];
   } = {},
 ) {
   const now = Date.now();
@@ -112,8 +120,8 @@ export async function ring(
 }
 
 export async function open(win: Page, idea = "Ring") {
-  // A step that hangs fails at once rather than at the test's end; a loaded CI runner may leave the window without a frame for
-  // seconds just after it is up, so there it has longer.
+  // A step that hangs fails at once rather than at the test's end; a loaded CI runner may leave the window without a
+  // frame for seconds just after it is up, so there it has longer.
   win.setDefaultTimeout(patiently(5000));
   await windowUp(win);
   await win.locator('[data-recent="Hashing"]').click();
@@ -124,9 +132,13 @@ export async function open(win: Page, idea = "Ring") {
   await expect(win.getByTestId("idea-head")).toBeVisible();
 }
 
-/** An idea with three key points and no lesson (the fake model writes it): P1 to P3 are what its canned replies speak of. */
+/**
+ * An idea with three key points and no lesson (the fake model writes it): P1 to P3 are what its canned replies speak
+ * of.
+ */
 export async function bare(s: Seeder) {
-  // The third idea: the next New idea is written ahead in the background, so this one is written when the learner starts it.
+  // The third idea: the next New idea is written ahead in the background, so this one is written when the learner
+  // starts it.
   const id = await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, Date.now() - 10 * DAY);
   const handle = s.record.space(id as never);
   const idea = (await handle.state()).areas[0]!.ideas[2]!;

@@ -13,7 +13,9 @@ import { THEMES, scaled } from "../support/screens";
 const STAGE = process.env["UX_STAGE"] ?? "after";
 const MODEL = { provider: "openai", model: "m" } as const;
 
-/** Ring, opened a week ago and answered on three days since, a typed answer among them confirmed by the model: Learned. */
+/**
+ * Ring, opened a week ago and answered on three days since, a typed answer among them confirmed by the model: Learned.
+ */
 async function learned(s: Seeder) {
   const now = Date.now();
   await ring(s, { ageDays: 20, readCardsAt: now - 7 * DAY });

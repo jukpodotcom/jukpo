@@ -1,8 +1,9 @@
 /**
- * The fake model's replies for drafting by kind: an area of ten ideas, an area with one idea the size test refuses and its redraft,
- * the big picture, an area the learner adds ("Leaf structure") and an idea the learner adds (any name; "Everything about leaves" is
- * refused by the size test every time). A learner's name comes back as given ("Leaf structure"), or tidied: the area typed
- * "leaf strucure" comes back as "Leaf structure", the idea typed "why leafs are grene" as "Why leaves are green".
+ * The fake model's replies for drafting by kind: an area of ten ideas, an area with one idea the size test refuses and
+ * its redraft, the big picture, an area the learner adds ("Leaf structure") and an idea the learner adds (any name;
+ * "Everything about leaves" is refused by the size test every time). A learner's name comes back as given ("Leaf
+ * structure"), or tidied: the area typed "leaf strucure" comes back as "Leaf structure", the idea typed "why leafs are
+ * grene" as "Why leaves are green".
  */
 import { IDEA_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER } from "../../../src/core/drafting";
 

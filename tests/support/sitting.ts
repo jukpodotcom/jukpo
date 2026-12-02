@@ -1,4 +1,7 @@
-/** A Space for the sitting's tests and screens: ideas whose lessons and banks are in the record, back-dated as the test says. */
+/**
+ * A Space for the sitting's tests and screens: ideas whose lessons and banks are in the record, back-dated as the test
+ * says.
+ */
 import type { Seeder } from "./seed";
 import { MODEL } from "./ring";
 
