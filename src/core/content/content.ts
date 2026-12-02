@@ -39,7 +39,10 @@ import { DAMAGED } from "../device/device-files";
 import type { IdeaId } from "../ids";
 import { isOpener, type Opener } from "../types";
 
-/** Whether a line reads as one of the lesson file's own markers: judged the way `parseLesson` reads a line, after `trim()` (which also drops no-break spaces, byte order marks, em spaces and the like). */
+/**
+ * Whether a line reads as one of the lesson file's own markers: judged the way `parseLesson` reads a line, after
+ * `trim()` (which also drops no-break spaces, byte order marks, em spaces and the like).
+ */
 export const isMarkerLine = (line: string): boolean => /^<!--\s*jukpo:/i.test(line.trim());
 
 export function lessonMarkdown(lesson: {
@@ -51,14 +54,18 @@ export function lessonMarkdown(lesson: {
   return `${parts.join("\n")}\n`;
 }
 
-/** The opener and the card texts of a lesson's Markdown; null if it is not in the shape `lessonMarkdown` makes (a file someone else wrote). */
+/**
+ * The opener and the card texts of a lesson's Markdown; null if it is not in the shape `lessonMarkdown` makes (a file
+ * someone else wrote).
+ */
 export function parseLesson(
   markdown: string,
 ): { opener: { kind: Opener; text: string }; cards: { card: CardId; text: string }[] } | null {
   const sections: { what: string; arg: string; lines: string[] }[] = [];
   for (const line of markdown.split("\n")) {
     const mark = isMarkerLine(line) ? /^<!-- jukpo:(opener|card) (\S+) -->$/.exec(line.trim()) : null;
-    if (mark) sections.push({ what: mark[1]!, arg: mark[2]!, lines: [] });
+    const [, what, arg] = mark ?? [];
+    if (what !== undefined && arg !== undefined) sections.push({ what, arg, lines: [] });
     else sections[sections.length - 1]?.lines.push(line);
   }
   const [first, ...rest] = sections;
@@ -72,16 +79,19 @@ export function parseLesson(
   return { opener: { kind, text: grouped(first.lines.join("\n").trim()) }, cards };
 }
 
-/** Copies a file that is not what its name says to the device's `damaged/`, once per name: reading it again does not set another aside. */
+/**
+ * Copies a file that is not what its name says to the device's `damaged/`, once per name: reading it again does not set
+ * another aside.
+ */
 async function setAside(port: Port, file: Hash, bytes: string): Promise<void> {
   const path = DAMAGED.content(file);
   if ((await port.device.stat(path)) === null) await port.device.writeText(path, bytes);
 }
 
 /**
- * Writes `text` under its hash in `folder` (a Space's `lessons/<idea>` or `overview`) and returns the hash, only once those
- * bytes are there: written now, or found. A file that went, or changed, between two steps is judged again, twice more at
- * most; then the write throws `RecordError("stale")`, so no event ever names bytes that are not on disk.
+ * Writes `text` under its hash in `folder` (a Space's `lessons/<idea>` or `overview`) and returns the hash, only once
+ * those bytes are there: written now, or found. A file that went, or changed, between two steps is judged again, twice
+ * more at most; then the write throws `RecordError("stale")`, so no event ever names bytes that are not on disk.
  */
 export async function writeContent(port: Port, folder: string, text: string): Promise<Hash> {
   const file = hashText(text);

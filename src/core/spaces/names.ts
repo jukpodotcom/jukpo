@@ -40,7 +40,10 @@ export function newIdeaProblem(state: SpaceState, title: string, self?: IdeaId):
 
 /** A tidied name: the learner's own put back, or its notice put away. */
 export interface Names {
-  /** Puts the learner's own name back on an area or idea whose name was tidied (a rename, theirs), unless the Space has another of that name now (`tidied` says so). */
+  /**
+   * Puts the learner's own name back on an area or idea whose name was tidied (a rename, theirs), unless the Space has
+   * another of that name now (`tidied` says so).
+   */
   keepName(id: AreaId | IdeaId): Promise<void>;
   /** Puts a tidied name's notice away; the tidied name stays. */
   dismissTidied(id: AreaId | IdeaId): void;
@@ -56,12 +59,13 @@ export function createNames(
       const record = deps.record();
       if (!had || !record) return;
       const space = record.space(had.space);
-      // The record checks, as it writes, that no other area or idea has the learner's name now: if one has, it says which.
+      // The record checks, as it writes, that no other area or idea has the learner's name now: if one has, it says
+      // which.
       const saved = await commit(
         () =>
           isId("a", id)
             ? space.set(id, { title: had.learner }, { unique: true })
-            : space.set(id as IdeaId, { title: had.learner }, { unique: true }),
+            : space.set(id, { title: had.learner }, { unique: true }),
         deps.changed,
         {
           follow: () => (store.put("tidied", id, null), null),

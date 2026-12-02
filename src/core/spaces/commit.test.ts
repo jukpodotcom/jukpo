@@ -122,13 +122,16 @@ describe("a change written whose record then cannot be read again", () => {
     expect(w.work.state().notice).toMatch(UNREAD);
   });
 
-  it("Keep puts the learner's name back and puts the tidied notice away, never saying the name could not be kept", async () => {
-    const w = await world((r) => (r.task === "idea.draft" ? [IDEA] : ["?"]));
-    const id = (await w.work.addIdea(w.id, w.light, { title: "why leafs are grene", about: "" }))!;
-    w.unreadable();
-    await w.work.keepName(id);
-    expect((await w.space.state()).areas[0]!.ideas[0]!.title).toBe("why leafs are grene");
-    expect(w.work.state().tidied).toEqual({});
-    expect(w.work.state().notice).toMatch(UNREAD);
-  });
+  it(
+    "Keep puts the learner's name back and puts the tidied notice away, never saying the name " + "could not be kept",
+    async () => {
+      const w = await world((r) => (r.task === "idea.draft" ? [IDEA] : ["?"]));
+      const id = (await w.work.addIdea(w.id, w.light, { title: "why leafs are grene", about: "" }))!;
+      w.unreadable();
+      await w.work.keepName(id);
+      expect((await w.space.state()).areas[0]!.ideas[0]!.title).toBe("why leafs are grene");
+      expect(w.work.state().tidied).toEqual({});
+      expect(w.work.state().notice).toMatch(UNREAD);
+    },
+  );
 });

@@ -70,7 +70,8 @@ describe("diagrams", () => {
   });
   it("removes what could act: click handlers, callbacks, links, init directives, comments", () => {
     const clean = cleanDiagram(
-      `%%{init: {"securityLevel":"loose"}}%%\n${flow}\n  click A callback "tip"\n  click B href "https://e.com"\n  %% a comment\n  link A "https://e.com"`,
+      `%%{init: {"securityLevel":"loose"}}%%\n${flow}\n  click A callback "tip"\n` +
+        `  click B href "https://e.com"\n  %% a comment\n  link A "https://e.com"`,
     );
     expect(clean).toBe(flow);
   });
@@ -90,7 +91,9 @@ describe("diagrams", () => {
   });
   it("removes an init directive wherever it sits, closed or not, and refuses configuration", () => {
     const payload =
-      'flowchart LR\nA["<img src=x onerror=alert(1)>"]-->B %%{init: {"htmlLabels": true, "flowchart": {"htmlLabels": true}, "look": "handDrawn", "themeCSS": "rect{fill:red}"}';
+      'flowchart LR\nA["<img src=x onerror=alert(1)>"]-->B ' +
+      '%%{init: {"htmlLabels": true, "flowchart": {"htmlLabels": true}, "look": "handDrawn", ' +
+      '"themeCSS": "rect{fill:red}"}';
     expect(cleanDiagram(payload)).not.toMatch(/htmlLabels|themeCSS|handDrawn|%%/);
     expect(diagramProblem(payload)).toMatch(/configuration/);
     expect(diagramProblem("---\nconfig:\n  look: handDrawn\n---\nflowchart LR\nA-->B")).toMatch(/configuration/);
@@ -169,7 +172,8 @@ describe("a lesson with rich text", () => {
 
   it("keeps a table, maths and a diagram, takes out HTML and closes an open fence", () => {
     const r = read(
-      `### Card 1\n${sentenceOf(1)}\n\n| a | b |\n| - | - |\n| 1 | $x$ |\n\n<b>hi</b>\n\n\`\`\`mermaid\nflowchart TD\n  A --> B`,
+      `### Card 1\n${sentenceOf(1)}\n\n| a | b |\n| - | - |\n| 1 | $x$ |\n\n<b>hi</b>\n\n` +
+        `\`\`\`mermaid\nflowchart TD\n  A --> B`,
     );
     if (typeof r === "string" || !("kind" in r)) throw new Error(JSON.stringify(r));
     if (r.kind !== "lesson") throw new Error("split");

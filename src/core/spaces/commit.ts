@@ -18,22 +18,29 @@ export const GONE = "That Space or area is no longer there, so nothing was saved
 const REFUSED: Refusals = {
   "not-found": GONE,
   "read-only":
-    "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
+    "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), " +
+    "so nothing was saved.",
 };
-/** Why a write did not happen, in the learner's words: a name the Space has now as the record words it (naming the other), else as `words` says. */
+/**
+ * Why a write did not happen, in the learner's words: a name the Space has now as the record words it (naming the
+ * other), else as `words` says.
+ */
 export const refusal = (e: unknown, words: Refusals = REFUSED): WorkError =>
   e instanceof RecordError && e.code === "taken" ? { code: "RECORD", message: learnerMessage(e) } : workError(e, words);
 
-/** What a write came to: refused (nothing was written), or written, with a sentence for the learner on what is missing (null: nothing is). */
+/**
+ * What a write came to: refused (nothing was written), or written, with a sentence for the learner on what is missing
+ * (null: nothing is).
+ */
 export type Committed<T> = { readonly refused: WorkError } | { readonly written: T; readonly warning: string | null };
 
 const UNREAD = "The record could not be read again just now, so the change may not show yet.";
 const FOLLOW_LOST = "Something that goes with it could not be saved.";
 
 /**
- * Writes `write` (one record change) and, once it is written, runs `follow` (what only adds to it: it answers a sentence
- * saying what it could not do, or null) and reads the record again (`changed`). `words` are the refusals in this
- * workflow's words.
+ * Writes `write` (one record change) and, once it is written, runs `follow` (what only adds to it: it answers a
+ * sentence saying what it could not do, or null) and reads the record again (`changed`). `words` are the refusals in
+ * this workflow's words.
  */
 export async function commit<T>(
   write: () => Promise<T>,

@@ -47,9 +47,8 @@ import {
 import type { Level } from "../learning/levels";
 import type { DeviceFiles } from "../port";
 import type { LearningRecord } from "../record/record";
-import { UNSORTED, ideaIn, type SpaceState } from "../record/replay";
+import { UNSORTED, ideaIn, type AreaView, type SpaceState } from "../record/replay";
 import type { Rules } from "../learning/rules";
-import type { IdeaKind } from "../types";
 import { workError, type Refusals, type WorkError } from "../learner-message";
 import { DEVICE_FILES } from "../device/device-files";
 import { commit } from "./commit";
@@ -101,7 +100,10 @@ export interface SplitsApi {
   propose(space: SpaceId, offer: Proposable): Promise<void>;
   /** The learner says yes. `folder`: for a Space split, put the new Spaces in a folder named for the old one. */
   accept(options?: { folder?: boolean }): Promise<void>;
-  /** Ends the draft or closes the proposal; nothing is written. While a yes is being written it does nothing (see above). */
+  /**
+   * Ends the draft or closes the proposal; nothing is written. While a yes is being written it does nothing (see
+   * above).
+   */
   cancel(): void;
   /** Not now: the offer is not made again for 30 days. */
   dismiss(offer: Offer): Promise<void>;
@@ -117,8 +119,9 @@ interface SplitsDeps {
   /** The record changed: read it again. */
   changed(): Promise<void>;
   /**
-   * New ideas (or an idea that took points) whose lesson should be written again, prepared ahead; the saved text stays readable
-   * and stale until then. Asked for after the change is written, never waited on. Not wired until lessons exist.
+   * New ideas (or an idea that took points) whose lesson should be written again, prepared ahead; the saved text stays
+   * readable and stale until then. Asked for after the change is written, never waited on. Not wired until lessons
+   * exist.
    */
   regenerate?(space: SpaceId, ideas: readonly IdeaId[]): void;
   /** A new folder named `name` holding these Spaces, after the old Space's place. */
@@ -131,15 +134,27 @@ const GONE = "That is no longer there, or can no longer be changed, so nothing w
 /** The record's refusals, in the learner's words. */
 const REFUSED: Refusals = { stale: STALE, "not-found": GONE, "read-only": GONE };
 
-/** Whether a Space can be offered "Split this Space": it has more than one area the learner can see as a part (Unsorted is not one). */
-export const canSplitSpace = (state: SpaceState): boolean => state.areas.filter((a) => a.id !== UNSORTED).length > 1;
+/**
+ * Whether a Space can be offered "Split this Space": it has more than one area the learner can see as a part (Unsorted
+ * is not one).
+ */
+export const canSplitSpace = (state: SpaceState): boolean => state.areas.filter(isRealArea).length > 1;
 
-const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n) => list[n]!);
+/** The entry at `at`; the plans this reads were checked against their lists, so a miss is a bug, not a case. */
+function entryAt<T>(list: readonly T[], at: number): T {
+  const entry = list[at];
+  if (entry === undefined) throw new Error(`No entry ${at} among ${list.length}.`);
+  return entry;
+}
+
+const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n) => entryAt(list, n));
+
+const isRealArea = (area: AreaView): area is AreaView & { readonly id: AreaId } => area.id !== UNSORTED;
 
 /**
- * What `accept` writes, worked out when the proposal was made: names and ids only. It writes the change, and resolves with
- * what only adds to it (`commit`'s follow: a sentence for the learner on what it could not do, or null), which can fail
- * without undoing the change.
+ * What `accept` writes, worked out when the proposal was made: names and ids only. It writes the change, and resolves
+ * with what only adds to it (`commit`'s follow: a sentence for the learner on what it could not do, or null), which
+ * can fail without undoing the change.
  */
 type Writer = (options: { folder?: boolean }) => Promise<() => Promise<string | null>>;
 
@@ -209,32 +224,35 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const levels = splitLevels(idea, groups, r, now);
         // The idea's own words are the learner's if they wrote it: the first part keeps them.
         const mine1 = idea.by === "learner";
-        const titles = plan.parts.map((p, i) => (i === 0 && mine1 ? idea.title : p.title));
-        const parts: ProposalPart[] = plan.parts.map((p, i) => ({
-          title: titles[i]!,
+        const named = plan.parts.map((p, i) => ({ ...p, title: i === 0 && mine1 ? idea.title : p.title }));
+        const parts: ProposalPart[] = named.map((p, i) => ({
+          title: p.title,
           items: pickAt(idea.keyPoints, p.points).map((k) => k.text),
-          level: levels[i]!,
+          level: entryAt(levels, i),
         }));
         writer = async () => {
           const ids = await handle.splitIdea(
             idea.id,
-            plan.parts.map((p, i) => ({
-              title: titles[i]!,
-              kind: p.kind as IdeaKind,
+            named.map((p, i) => ({
+              title: p.title,
+              kind: p.kind,
               afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis,
-              keyPoints: groups[i]!,
+              keyPoints: entryAt(groups, i),
             })),
             {
               expect: { [idea.id]: idea.keyPoints.map((k) => k.id) },
               ...(mine1 ? { keeps: { [idea.id]: { title: idea.title, afterThis: idea.afterThis } } } : {}),
             },
           );
-          // Each part builds on the one before it (the order the points are best learned in). If a link cannot be written the
-          // split stands (undoing it is not possible), and the learner is told rather than shown a finished split.
+          // Each part builds on the one before it (the order the points are best learned in). If a link cannot be
+          // written the split stands (undoing it is not possible), and the learner is told rather than shown a finished
+          // split.
           return async () => {
             let linksLost = false;
-            for (let i = 1; i < ids.length; i++)
-              await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => void (linksLost = true));
+            for (const [i, id] of ids.entries()) {
+              const before = ids[i - 1];
+              if (before !== undefined) await handle.setBuildsOn(id, before).catch(() => void (linksLost = true));
+            }
             deps.regenerate?.(space, ids);
             return linksLost ? LINKS_LOST : null;
           };
@@ -286,12 +304,12 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const plan = await draft.result;
         if (!live()) return;
         const mine1 = area.by === "learner";
-        const titles = plan.parts.map((p, i) => (i === 0 && mine1 ? area.title : p.title));
+        const named = plan.parts.map((p, i) => ({ ...p, title: i === 0 && mine1 ? area.title : p.title }));
         writer = async () => {
           await handle.splitArea(
-            area.id as AreaId,
-            plan.parts.map((p, i) => ({
-              title: titles[i]!,
+            offer.area,
+            named.map((p, i) => ({
+              title: p.title,
               afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis,
               ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
             })),
@@ -306,8 +324,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
           proposal: {
             ...opening,
             phase: "ready",
-            parts: plan.parts.map((p, i) => ({
-              title: titles[i]!,
+            parts: named.map((p) => ({
+              title: p.title,
               items: pickAt(area.ideas, p.ideas).map((x) => x.title),
               level: null,
             })),
@@ -317,7 +335,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       }
 
       // splitSpace
-      const areas = current.areas.filter((a) => a.id !== UNSORTED);
+      const areas = current.areas.filter(isRealArea);
       opening = base(space, offer, current.title);
       set({ proposal: opening });
       const draft = deps.drafting.splitSpace({
@@ -330,8 +348,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       writer = async (options) => {
         const made = await record.splitSpace(
           space,
-          plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })),
-          { expect: areas.map((a) => a.id as AreaId) },
+          plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id) })),
+          { expect: areas.map((a) => a.id) },
         );
         // The new Spaces take the old one's colour and icon.
         return async () => {
@@ -392,7 +410,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const write = writer;
       if (!p || p.phase !== "ready" || !write) return;
       set({ proposal: { ...p, phase: "writing" } });
-      // Once written, what fails after it is said beside "Done", never as a failed split to try again (that would split twice).
+      // Once written, what fails after it is said beside "Done", never as a failed split to try again (that would split
+      // twice).
       const saved = await commit(() => write(options), deps.changed, { words: REFUSED, follow: (more) => more() });
       if ("refused" in saved) return set({ proposal: { ...p, phase: "failed", error: saved.refused } });
       writer = null;

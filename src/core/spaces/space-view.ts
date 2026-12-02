@@ -5,12 +5,12 @@
  * window lives, where the page was scrolled and where the graph's camera was, with the picture it was set on.
  * Per Space, so one Space's state never shows in another.
  *
- * Hides: that the first three are kept on this device (in the notes' device file, whose shape and
- * reading are notes-device.ts's) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a Space or area that is gone is dropped from both
- * (stale ids are never an error, they are forgotten); and that a Space never seen reads as
- * `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and
- * areas still exist. What an explicit target (a search result, Back) shows is the route's, and
- * it wins over what is remembered here: `opening` is what the page puts back given its route.
+ * Hides: that the first three are kept on this device (in the notes' device file, whose shape and reading are
+ * notes-device.ts's) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a
+ * Space or area that is gone is dropped from both (stale ids are never an error, they are forgotten); and that a Space
+ * never seen reads as `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and areas
+ * still exist. What an explicit target (a search result, Back) shows is the route's, and it wins over what is
+ * remembered here: `opening` is what the page puts back given its route.
  */
 import { isDefaultKept, type KeptView, type NotesDevice } from "../notes/notes-device";
 
@@ -20,7 +20,10 @@ export interface Camera {
   readonly k: number;
 }
 
-/** The graph's camera and the picture it was set on (`layout`: the layout's signature, which this module never reads), so a caller puts it back only on the same picture. */
+/**
+ * The graph's camera and the picture it was set on (`layout`: the layout's signature, which this module never reads),
+ * so a caller puts it back only on the same picture.
+ */
 export interface KeptCamera {
   readonly at: Camera;
   readonly layout: string;
@@ -48,7 +51,10 @@ export interface Opening {
 
 export interface SpaceViews {
   get(space: string): SpaceViewState;
-  /** How the page of `space` opens on `route`: as it was left, unless the route names an idea or an area, which then shows instead. (The graph's camera is read with `get` as the graph opens, which may be long after the page did.) */
+  /**
+   * How the page of `space` opens on `route`: as it was left, unless the route names an idea or an area, which then
+   * shows instead. (The graph's camera is read with `get` as the graph opens, which may be long after the page did.)
+   */
   opening(space: string, route: { readonly idea?: string; readonly area?: string }): Opening;
   /** Changes some of a Space's state, apart from its areas (see `setAreaOpen`). */
   set(space: string, change: Partial<Omit<SpaceViewState, "areas">>): void;

@@ -1,6 +1,6 @@
 /**
- * Property: whatever was answered, an accepted split or merge keeps every attempt on every key point, and the levels afterwards are what
- * `splitLevels` / `mergeLevels` said before (which is `levelsOf` of the points moved).
+ * Property: whatever was answered, an accepted split or merge keeps every attempt on every key point, and the levels
+ * afterwards are what `splitLevels` / `mergeLevels` said before (which is `levelsOf` of the points moved).
  * JUKPO_PROP_RUNS=1000 for a long soak.
  */
 import fc from "fast-check";
