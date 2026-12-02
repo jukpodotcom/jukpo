@@ -32,7 +32,7 @@ export function useProviders() {
     setFailed(null);
     setStatuses(known);
     setAsking(new Set(ids ?? known.filter((s) => s.enabled).map((s) => s.id)));
-    const answered = await modelSettings.providers(true).catch(unread);
+    const answered = await modelSettings.checkProviders().catch(unread);
     if (!answered || !current()) return;
     setStatuses(answered);
     setAsking(new Set());
