@@ -109,15 +109,15 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
           `LIVE ${k.text.slice(0, 40)}: ${k.bank.length} questions (` +
             `${k.bank.filter((q) => q.form === "tap").length} tap), ` +
             `${k.mustHaves.length} must-haves, ${k.wrongs.length} wrongs; types ` +
-            `${[...new Set(k.bank.map((q) => q.type))].join("/")}`,
+            `${[...new Set(k.bank.map((q) => q.asks))].join("/")}`,
         );
-      const sample = state.keyPoints[0]!.bank.filter((q) => q.type !== "recall").slice(0, 3);
+      const sample = state.keyPoints[0]!.bank.filter((q) => q.asks !== "recall").slice(0, 3);
       for (const q of sample) {
         const answer =
           q.form === "tap"
             ? ` | ${q.options.map((o) => o.text).join(" / ")}`
             : ` | ref: ${q.form === "typed" ? q.reference : ""}`;
-        console.log(`LIVE sample ${q.type} ${q.form}: ${q.prompt}${answer}`);
+        console.log(`LIVE sample ${q.asks} ${q.form}: ${q.prompt}${answer}`);
       }
       expect(lessons.lessonState(idea)?.phase).toBe("ready");
     } finally {

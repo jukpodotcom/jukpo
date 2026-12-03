@@ -23,9 +23,28 @@ export const isOpener = (x: unknown): x is Opener => OPENERS.some((opener) => op
 /** How well an answer met a key point: the one list the type, the event check and the grading reader are made from. */
 export const MARKS = ["gotIt", "mostly", "partly", "notYet"] as const;
 export type Mark = (typeof MARKS)[number];
-/** The mechanics a question can test: the one list the type, the event check and the bank reader are made from. */
-export const QUESTION_TYPES = ["recall", "apply", "tellApart", "spotError", "transfer"] as const;
-export type QuestionType = (typeof QUESTION_TYPES)[number];
+/**
+ * What a question asks the learner to do, its type: the one list the type and the readers are made from. `transfer` and
+ * `whole` are the transfer case and the whole-idea question; learning/catalogue.ts says which mechanics carry each.
+ */
+export const ASKS = [
+  "recall",
+  "classify",
+  "explain",
+  "predict",
+  "diagnose",
+  "perform",
+  "decide",
+  "critique",
+  "teach",
+  "write",
+  "transfer",
+  "whole",
+] as const;
+export type Asks = (typeof ASKS)[number];
+/** What kind of content a part of a key point is, which decides the types that test it (learning/catalogue.ts). */
+export const TARGET_KINDS = ["term", "distinction", "mechanism", "procedure", "tradeoff", "code"] as const;
+export type TargetKind = (typeof TARGET_KINDS)[number];
 /** The shapes a tap question takes: the one list the type, the event check and the readers are made from. */
 export const TAP_SHAPES = ["choose", "order", "match", "spot", "sort", "label"] as const;
 export type TapShape = (typeof TAP_SHAPES)[number];
@@ -116,10 +135,8 @@ export interface LessonRead {
 interface QuestionBase {
   readonly id: QuestionId;
   readonly keyPoints: KeyPointId[];
-  readonly type: QuestionType;
+  readonly asks: Asks;
   readonly context?: string;
-  /** A framing of the mechanic it already is. */
-  readonly frame?: "predict" | "teach" | "cue";
   readonly taughtBy: { readonly card?: CardId; readonly sentence: string };
   /** Set when it is a card's one-tap check. */
   readonly card?: CardId;

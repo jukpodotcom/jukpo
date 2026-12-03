@@ -44,7 +44,7 @@ const k = (n: string): TapQuestion["keyPoints"][number] => `k_${n.padStart(12, "
 const o = (n: string): OptionId => `o_${n.padStart(12, "0")}`;
 const base = {
   keyPoints: [k("1")],
-  type: "recall" as const,
+  asks: "recall" as const,
   taughtBy: { sentence: "Taught in the lesson." },
   form: "tap" as const,
 };
@@ -137,7 +137,7 @@ export const SAMPLES: TapQuestion[] = [
   {
     ...base,
     id: q("7"),
-    type: "tellApart",
+    asks: "explain",
     shape: "choose",
     reason: "Each key belongs to the next node clockwise, so only the keys the new node takes over change owner.",
     prompt: "A node joins a ring. Which keys move?",

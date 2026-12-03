@@ -31,7 +31,7 @@ async function world() {
   const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const tap = (card: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },
@@ -53,7 +53,7 @@ async function world() {
         questions: [
           {
             keyPoints: [kp],
-            type: "apply",
+            asks: "predict",
             form: "typed",
             taughtBy: { sentence: "t" },
             prompt: "Explain the ring.",

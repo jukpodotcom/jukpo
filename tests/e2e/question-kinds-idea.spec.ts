@@ -15,7 +15,7 @@ import { DAY, open, ring } from "../support/ring";
 import { seed } from "../support/seed";
 import { scratchDir } from "../support/scratch";
 
-const base = (kp: KeyPointId) => ({ keyPoints: [kp], type: "apply" as const, taughtBy: { sentence: "Taught." } });
+const base = (kp: KeyPointId) => ({ keyPoints: [kp], asks: "explain" as const, taughtBy: { sentence: "Taught." } });
 const READ = { readCardsAt: Date.now() - 10 * DAY };
 const SAID = "Only the keys next to the new node move";
 
@@ -102,16 +102,16 @@ test(
           prompt: "Write owner(ring, key).",
           reference: "def owner(ring, key):\n    return min(n for n in ring if n >= key)",
         },
-        ...(["predict", "teach", "cue"] as const).map((frame) => ({
+        ...(["predict", "teach", "recall"] as const).map((asks) => ({
           ...base(kp),
           form: "typed" as const,
-          frame,
-          prompt: `Ring (${frame}).`,
+          asks,
+          prompt: `Ring (${asks}).`,
           reference: "Only nearby keys move.",
         })),
         {
           ...base(kp),
-          type: "spotError",
+          asks: "critique",
           form: "tap",
           shape: "spot",
           prompt: "Which sentence of this explanation is wrong?",

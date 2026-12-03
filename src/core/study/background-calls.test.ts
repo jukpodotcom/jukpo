@@ -84,7 +84,7 @@ it(
     await earlier.ensure(b.id, b.ideas[0]!);
     await earlier.idle();
     for (const k of (await viewOf(b.space, b.ideas[0]!)).keyPoints)
-      for (const q of k.bank.filter((x) => x.keyPoints.length === 1 && x.type !== "transfer"))
+      for (const q of k.bank.filter((x) => x.keyPoints.length === 1 && x.asks !== "transfer"))
         await answer(b.space, b.ideas[0]!, q);
     const a = await add("Light", ["First", "Second", "Third", "Fourth"]);
     port.models.requests.length = 0;
@@ -129,7 +129,7 @@ it(
       await answer(
         a.space,
         first,
-        k.bank.find((x) => !x.card && x.keyPoints.length === 1 && x.type !== "transfer")!,
+        k.bank.find((x) => !x.card && x.keyPoints.length === 1 && x.asks !== "transfer")!,
       );
       work.recordChanged(a.id);
       await settle();

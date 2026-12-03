@@ -44,7 +44,7 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
         questions: [
           {
             keyPoints: [k],
-            type: "apply",
+            asks: "predict",
             form: "typed",
             taughtBy: { sentence: "t" },
             prompt: "Explain",

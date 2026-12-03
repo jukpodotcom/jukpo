@@ -9,6 +9,7 @@ import type { ModelWork } from "../models/model-work";
 import { workError, type Refusals, type WorkError } from "../learner-message";
 import { ideasFrom, type Place } from "../learning";
 import { DAY_MS } from "../learning/schedule";
+import { isTransfer } from "../learning/kinds";
 import type { Rules } from "../learning/rules";
 import type { ModelStatus } from "../port";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
@@ -119,7 +120,7 @@ export interface LessonReport {
   readonly what: "error" | "notTaught";
   readonly on: "question" | "card" | "lesson";
   /** The question reported, when `on` is "question". */
-  readonly question?: Pick<Question, "keyPoints" | "type" | "prompt">;
+  readonly question?: Pick<Question, "keyPoints" | "asks" | "prompt">;
   /** The record withdrew the question (reported as wrong). */
   readonly retired: boolean;
   /** What the learner said, cleaned; null for nothing. */
@@ -478,7 +479,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // A practice question of one key point is replaced; a whole-idea or transfer one is left to upkeep.
         const q = report.question;
         const keyPoint = q?.keyPoints.length === 1 ? q.keyPoints[0] : undefined;
-        if (!report.retired || !q || !keyPoint || q.type === "transfer") return "none";
+        if (!report.retired || !q || !keyPoint || isTransfer(q)) return "none";
         detach(upkeep.replace(space, idea, { keyPoint, prompt: q.prompt, note: report.note }));
         return "replace";
       }

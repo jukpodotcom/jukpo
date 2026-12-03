@@ -220,7 +220,7 @@ describe("answers in History", () => {
   const [i1, i2] = [tid("i", 1), tid("i", 2)];
   const [k1, k2] = [tid("k", 1), tid("k", 2)];
   const BY = { provider: "claude-code", model: "m" } as const;
-  const question = (n: number, type: "recall" | "apply" | "transfer") =>
+  const question = (n: number, asks: "recall" | "predict" | "transfer") =>
     ev(
       {
         kind: "question.add",
@@ -228,7 +228,7 @@ describe("answers in History", () => {
         question: {
           id: tid("q", n),
           keyPoints: [k1],
-          type,
+          asks,
           taughtBy: { sentence: "s" },
           form: "typed",
           prompt: `q${n}`,
@@ -267,7 +267,7 @@ describe("answers in History", () => {
       { h: 2 },
     ),
     question(1, "recall"),
-    question(2, "apply"),
+    question(2, "predict"),
     question(3, "transfer"),
   ];
   type Attempt = Extract<Draft, { kind: "attempt" }>;

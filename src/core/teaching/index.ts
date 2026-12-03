@@ -106,6 +106,7 @@ const refillAbout = (ask: RefillInput): About => {
 const addDropped = (a: Dropped, b: Dropped): Dropped => ({
   untaught: a.untaught + b.untaught,
   shape: a.shape + b.shape,
+  unfit: a.unfit + b.unfit,
   transferContext: a.transferContext + b.transferContext,
   repeated: a.repeated + b.repeated,
   misplaced: a.misplaced + b.misplaced,
@@ -179,7 +180,7 @@ export function createTeaching(models: Asking): Teaching {
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
         }
         const batches: AuthoredQuestions[] = [];
-        let dropped: Dropped = { untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 };
+        let dropped: Dropped = { untaught: 0, shape: 0, unfit: 0, transferContext: 0, repeated: 0, misplaced: 0 };
         let failure: unknown = null;
         for (const point of input.points) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");

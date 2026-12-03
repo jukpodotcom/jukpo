@@ -18,7 +18,7 @@ const q = (point: KeyPointId, over: Partial<Question> = {}): Question =>
   ({
     id: tid("q", ++n),
     keyPoints: [point],
-    type: "recall",
+    asks: "recall",
     form: "typed",
     prompt: "p",
     reference: "r",
@@ -82,7 +82,7 @@ describe("which points are asked", () => {
       const typing = standing("learned", [{ id: K1, needsTyped: true }]);
       expect(asks(at([point(K1, [tap, typed])], { ready: [K1], standing: typing }))).toBe(typed.id);
       expect(asks(at([point(K1, [tap, typed])], { standing: typing }))).toBe(tap.id);
-      const [plain, transfer] = [q(K1), q(K1, { type: "transfer" })];
+      const [plain, transfer] = [q(K1), q(K1, { asks: "transfer" })];
       const owed = standing("learned", [{ id: K1, needsTransfer: true }]);
       expect(asks(at([point(K1, [plain, transfer])], { ready: [K1], standing: owed }))).toBe(transfer.id);
       expect(asks(at([point(K1, [plain, transfer])], { standing: owed }))).toBe(plain.id);
@@ -98,7 +98,7 @@ describe("which points are asked", () => {
         asks(at([point(K1, [tap])], { ready: [K1], standing: standing("learned", [{ id: K1, needsTyped: true }]) })),
       ).toBe(tap.id);
       const plain = q(K1);
-      const used = q(K1, { type: "transfer" });
+      const used = q(K1, { asks: "transfer" });
       const owed = standing("learned", [{ id: K1, needsTransfer: true }]);
       expect(
         asks(at([point(K1, [plain, used], [attempt(used, { mark: "gotIt" })])], { ready: [K1], standing: owed })),
@@ -113,7 +113,7 @@ describe("what is asked next, and when a round ends", () => {
     "asks what this session has not asked first; past the bank it goes round again, the one asked longest ago " +
       "first, never the one just asked",
     () => {
-      const [a, b, c] = [q(K1), q(K1, { type: "apply" }), q(K1, { type: "tellApart" })];
+      const [a, b, c] = [q(K1), q(K1, { asks: "predict" }), q(K1, { asks: "classify" })];
       const points = [point(K1, [a, b])];
       const first = ask(at(points));
       expect(first).toMatchObject({ to: "question", again: false });
@@ -136,7 +136,7 @@ describe("what is asked next, and when a round ends", () => {
       expect(ask(at([point(K1, [])], { asked: [a.id] }))).toEqual({ to: "write" });
       // None that may be asked, and a bank at its cap of every type: nothing, and nothing to write.
       const checks = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
-        q(K1, { card: tid("c", i), type: (["recall", "apply", "tellApart"] as const)[i % 3] } as Partial<Question>),
+        q(K1, { card: tid("c", i), asks: (["recall", "predict", "classify"] as const)[i % 3] } as Partial<Question>),
       );
       expect(ask(at([point(K1, checks)]))).toEqual({ to: "nothing" });
     },
@@ -192,7 +192,7 @@ describe("what practice can ask", () => {
 
 describe("I already know this", () => {
   it("a question for each key point, then one unseen transfer case; with none written, it waits", () => {
-    const [a, b, t] = [q(K1), q(K2), q(K2, { type: "transfer" })];
+    const [a, b, t] = [q(K1), q(K2), q(K2, { asks: "transfer" })];
     const run = knowRun({ keyPoints: [point(K1, [a]), point(K2, [b, t])] }, DEFAULT_RULES, NOW);
     expect(run).toEqual({ to: "run", questions: [a, b, t] });
     // A transfer case already answered is not unseen.
@@ -205,7 +205,7 @@ describe("I already know this", () => {
     "only a question its key point never answered, however long ago: a run's answer to one answered before could " +
       "not pass it",
     () => {
-      const [old, other, t] = [q(K1), q(K1), q(K1, { type: "transfer" })];
+      const [old, other, t] = [q(K1), q(K1), q(K1, { asks: "transfer" })];
       const answeredLongAgo = [attempt(old, { daysAgo: 25 })];
       // Past `seenDays` the question is fresh to practice, but not to a run: the unanswered one is chosen.
       expect(knowRun({ keyPoints: [point(K1, [old, other, t], answeredLongAgo)] }, DEFAULT_RULES, NOW)).toEqual({

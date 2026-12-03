@@ -68,7 +68,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
         {
           form: "typed",
           keyPoints: [k1, k2],
-          type: "recall",
+          asks: "recall",
           prompt: "On a hash ring, which keys move when a node joins, and where do they go?",
           reference: "Only the keys between the new node and the one before it, and they go to the new node.",
           taughtBy: { sentence: "Taught." },

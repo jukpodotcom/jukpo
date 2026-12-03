@@ -343,7 +343,7 @@ describe("a first bank reply is held to what the first bank asks for", () => {
   it("keeps only the practice asked for per key point, in the order written, and the whole-idea question", () => {
     const r = first(bankReply(), 2);
     expect(r.questions).toHaveLength(3 * 2 + 1);
-    expect(r.questions.filter((q) => q.keyPoints.length === 1 && q.type !== "transfer").map((q) => q.prompt)).toEqual(
+    expect(r.questions.filter((q) => q.keyPoints.length === 1 && q.asks !== "transfer").map((q) => q.prompt)).toEqual(
       [1, 2, 3].flatMap((n) => [`Practice ${n}.0: which is true?`, `Practice ${n}.1: explain it.`]),
     );
     // 4 practice questions over the cap for each of 3 key points (3 x 4 = 12), and the 3 transfer cases.
@@ -353,7 +353,7 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     const r = first(JSON.stringify({ questions: [question(1, 0), question(1, 1), transfer(1), transfer(2)] }), 2, {
       points: bankInput().points.slice(0, 2),
     });
-    expect(r.questions.map((q) => q.type)).toEqual(["recall", "apply"]);
+    expect(r.questions.map((q) => q.asks)).toEqual(["classify", "explain"]);
     expect(r.dropped.misplaced).toBe(2);
   });
   it(
@@ -420,10 +420,10 @@ describe("a bank reply", () => {
   it("keeps a first bank's grid: practice over several types, no transfer case, one whole-idea question", () => {
     const r = bank(firstBankReply(6));
     expect(r.questions).toHaveLength(3 * 6 + 1);
-    expect(r.dropped).toEqual({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
+    expect(r.dropped).toEqual({ untaught: 0, shape: 0, unfit: 0, transferContext: 0, repeated: 0, misplaced: 0 });
     const q = r.questions[0]!;
-    expect(q).toMatchObject({ keyPoints: [K[0]], type: "recall", context: CONTEXTS[0], taughtBy: { card: 0 } });
-    expect(r.questions.some((x) => x.type === "transfer")).toBe(false);
+    expect(q).toMatchObject({ keyPoints: [K[0]], asks: "classify", context: CONTEXTS[0], taughtBy: { card: 0 } });
+    expect(r.questions.some((x) => x.asks === "transfer")).toBe(false);
     expect(r.questions.filter((x) => x.keyPoints.length === 3)).toHaveLength(1);
   });
 
@@ -445,7 +445,7 @@ describe("a bank reply", () => {
       JSON.stringify({
         questions: [
           ...base,
-          { ...question(1, 0), type: "transfer", context: "the moon" },
+          { ...question(1, 0), asks: "transfer", context: "the moon" },
           { ...question(1, 2), points: ["P1", "P2"] },
           whole({ form: "tap" }),
           whole(),
@@ -454,7 +454,8 @@ describe("a bank reply", () => {
         ],
       }),
     );
-    expect(r.dropped.shape + r.dropped.misplaced).toBe(5);
+    // A transfer case is typed, so a tap one is unfit; a tap with no options has no shape.
+    expect(r.dropped).toMatchObject({ shape: 1, unfit: 1, misplaced: 3 });
     expect(r.questions.filter((q) => q.keyPoints.length === 3)).toHaveLength(1);
   });
 
@@ -492,6 +493,7 @@ describe("a bank reply", () => {
       const taps = [
         {
           ...question(1, 0),
+          asks: "perform",
           shape: "order",
           options: undefined,
           items: ["first", "second", "third"],
@@ -510,6 +512,7 @@ describe("a bank reply", () => {
         },
         {
           ...question(1, 4),
+          asks: "critique",
           shape: "spot",
           options: undefined,
           items: [{ text: "ok" }, { text: "bad", wrong: "P1.W2" }, { text: "fine" }],
@@ -616,6 +619,7 @@ describe("a bank reply", () => {
     () => {
       const label = {
         ...question(1, 0),
+        asks: "perform",
         shape: "label",
         options: undefined,
         prompt: "Label it.",
@@ -656,6 +660,7 @@ describe("a bank reply", () => {
     () => {
       const fill = (over: Record<string, unknown>) => ({
         ...question(1, 0),
+        asks: "recall",
         form: "fill",
         shape: undefined,
         options: undefined,
@@ -692,7 +697,7 @@ describe("a bank reply", () => {
       const t = bank(
         JSON.stringify({
           questions: [
-            fill({ type: "transfer", context: "the moon" }),
+            fill({ asks: "transfer", context: "the moon" }),
             whole({ form: "fill", gaps: [{ accepted: ["x"] }] }),
             question(1, 3),
           ],
@@ -707,7 +712,10 @@ describe("a bank reply", () => {
     const one = bankInput({ points: bankInput().points.slice(0, 1) });
     const r = bank(
       JSON.stringify({
-        questions: [question(1, 0, { reason: "Because only nearby keys move." }), question(1, 2, { reason: " " })],
+        questions: [
+          question(1, 0, { asks: "explain", reason: "Because only nearby keys move." }),
+          question(1, 2, { reason: " " }),
+        ],
       }),
       one,
     );
@@ -729,6 +737,7 @@ describe("a bank reply", () => {
       const one = bankInput({ points: bankInput().points.slice(0, 1) });
       const code = (over: Record<string, unknown> = {}) => ({
         ...question(1, 1),
+        asks: "write",
         language: "Python",
         reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>",
         ...over,
@@ -739,13 +748,16 @@ describe("a bank reply", () => {
         language: "python",
         reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>",
       });
-      const dropped = (over: Record<string, unknown>) =>
-        bank(JSON.stringify({ questions: [code(over), question(1, 3)] }), one).dropped.shape;
+      const drops = (over: Record<string, unknown>) =>
+        bank(JSON.stringify({ questions: [code(over), question(1, 3)] }), one).dropped;
+      const dropped = (over: Record<string, unknown>) => drops(over).shape;
       expect(dropped({ language: "not a language!" })).toBe(1);
       // No longer than the prompt asks: at most 15 lines.
       expect(dropped({ reference: Array.from({ length: 15 }, (_, i) => `x = ${i}`).join("\n") })).toBe(0);
       expect(dropped({ reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
-      expect(dropped({ type: "transfer", context: "the moon" })).toBe(1);
+      expect(drops({ asks: "transfer", context: "the moon" }).unfit).toBe(1);
+      // Code is only ever a write question.
+      expect(drops({ asks: "explain" }).unfit).toBe(1);
       const t = bank(
         JSON.stringify({ questions: [code({ points: ["P1", "P2", "P3"] }), question(1, 3)] }),
         bankInput(),
@@ -757,26 +769,27 @@ describe("a bank reply", () => {
   );
 
   it(
-    "reads a framing where it fits the mechanic: predict on a choice, a fill or a typed answer; teach and cue on a " +
-      "typed one; never on a whole-idea question",
+    "reads a type its mechanic carries: never options for a recall, never a bare choice for a why, a teach only " +
+      "typed; a whole-idea question only typed",
     () => {
       const one = bankInput({ points: bankInput().points.slice(0, 1) });
       const kept = (over: Record<string, unknown>, i = 0) =>
         bank(JSON.stringify({ questions: [question(1, i, over), question(1, 3)] }), one).questions.filter(
           (q) => q.keyPoints.length === 1 && q.prompt === question(1, i, over).prompt,
         )[0];
-      expect(kept({ frame: "predict" })).toMatchObject({ frame: "predict", shape: "choose" });
-      expect(kept({ frame: "predict" }, 1)).toMatchObject({ frame: "predict", form: "typed" });
-      expect(kept({ frame: "teach" }, 1)).toMatchObject({ frame: "teach" });
-      expect(kept({ frame: "cue" }, 1)).toMatchObject({ frame: "cue" });
-      expect(kept({})).not.toHaveProperty("frame");
+      expect(kept({ asks: "predict" })).toMatchObject({ asks: "predict", shape: "choose" });
+      expect(kept({ asks: "predict" }, 1)).toMatchObject({ asks: "predict", form: "typed" });
+      expect(kept({ asks: "teach" }, 1)).toMatchObject({ asks: "teach" });
+      expect(kept({ asks: "recall" }, 1)).toMatchObject({ asks: "recall" });
       const dropped = (q: Record<string, unknown>) =>
-        bank(JSON.stringify({ questions: [q, question(1, 3)] }), one).dropped.shape;
-      expect(dropped(question(1, 0, { frame: "teach" }))).toBe(1);
-      expect(dropped(question(1, 0, { frame: "cue" }))).toBe(1);
-      expect(dropped(question(1, 1, { frame: "nonsense" }))).toBe(1);
-      expect(dropped(question(1, 1, { frame: "teach", language: "python", reference: "x = 1" }))).toBe(1);
-      const t = bank(JSON.stringify({ questions: [whole({ frame: "teach" }), question(1, 3)] }), bankInput());
+        bank(JSON.stringify({ questions: [q, question(1, 3)] }), one).dropped;
+      for (const asks of ["teach", "recall", "explain", "decide", "perform"])
+        expect(dropped(question(1, 0, { asks })).unfit, asks).toBe(1);
+      expect(dropped(question(1, 1, { asks: "nonsense" })).shape).toBe(1);
+      expect(dropped(question(1, 1, { asks: "teach", language: "python", reference: "x = 1" })).unfit).toBe(1);
+      const tapWhole = { ...question(1, 0), points: ["P1", "P2", "P3"], asks: "whole" };
+      const t = bank(JSON.stringify({ questions: [tapWhole, question(1, 3)] }), bankInput());
+      expect(t.dropped.unfit).toBe(1);
       expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
     },
   );
@@ -809,7 +822,7 @@ describe("a bank reply", () => {
     );
     expect(r.questions.filter((q) => q.form === "tap" && q.shape === "sort")).toHaveLength(2);
     expect(r.dropped.misplaced).toBe(2);
-    expect(r.questions.filter((q) => q.type === "spotError")).toHaveLength(3);
+    expect(r.questions.filter((q) => q.asks === "diagnose")).toHaveLength(3);
   });
 
   it("counts the kinds a key point already has toward the cap when it is refilled", () => {
@@ -912,8 +925,8 @@ describe("a refill reply", () => {
   };
   it("keeps the same rules for one key point, no more than asked for, and none that repeat a prompt it has", () => {
     const r = ok(readRefill(refillReply(1, 4, true), input()));
-    expect(r.questions.filter((q) => q.type !== "transfer")).toHaveLength(2);
-    expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
+    expect(r.questions.filter((q) => q.asks !== "transfer")).toHaveLength(2);
+    expect(r.questions.filter((q) => q.asks === "transfer")).toHaveLength(1);
     const repeat = ok(readRefill(JSON.stringify({ questions: [question(1, 0), question(1, 3)] }), input()));
     expect(repeat.dropped.repeated).toBe(1);
     // Only wanted if asked for: a transfer case when none is needed is left out; a whole-idea question is never in a
@@ -979,10 +992,10 @@ describe("a refill reply", () => {
       ],
     });
     const r = ok(readRefill(reply, ask));
-    expect(r.questions.filter((q) => q.keyPoints[0] === all[0]!.id).map((q) => q.type)).toEqual(["recall"]);
-    expect(r.questions.filter((q) => q.keyPoints[0] === all[1]!.id).map((q) => q.type)).toEqual([
-      "recall",
-      "apply",
+    expect(r.questions.filter((q) => q.keyPoints[0] === all[0]!.id).map((q) => q.asks)).toEqual(["classify"]);
+    expect(r.questions.filter((q) => q.keyPoints[0] === all[1]!.id).map((q) => q.asks)).toEqual([
+      "classify",
+      "explain",
       "transfer",
     ]);
   });
@@ -1012,7 +1025,7 @@ describe("a refill reply", () => {
         ),
       );
       expect(r.dropped.transferContext).toBe(4);
-      expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
+      expect(r.questions.filter((q) => q.asks === "transfer")).toHaveLength(1);
     },
   );
 
@@ -1042,7 +1055,7 @@ describe("a refill reply", () => {
         ask,
       ),
     );
-    expect(r.questions.filter((q) => q.type === "transfer").map((q) => q.keyPoints)).toEqual([[all[1]!.id]]);
+    expect(r.questions.filter((q) => q.asks === "transfer").map((q) => q.keyPoints)).toEqual([[all[1]!.id]]);
     expect(r.dropped).toMatchObject({ misplaced: 1, transferContext: 0 });
   });
 
@@ -1104,8 +1117,8 @@ describe("more of the bank's rules", () => {
     expect(r.questions).toHaveLength(1);
     expect(r.questions[0]).toMatchObject({ form: "typed", keyPoints: K });
     refused(readWhole(JSON.stringify({ questions: [question(1, 0)] }), input));
-    // Only of the types the prompt asks for.
-    refused(readWhole(JSON.stringify({ questions: [whole({ type: "recall" })] }), input));
+    // Only a whole-idea question.
+    refused(readWhole(JSON.stringify({ questions: [whole({ asks: "explain" })] }), input));
   });
 });
 

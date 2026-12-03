@@ -125,7 +125,7 @@ const transfer = (id: number): Event =>
       question: {
         id: tid("q", id),
         keyPoints: [K1],
-        type: "transfer",
+        asks: "transfer",
         taughtBy: { sentence: "s" },
         form: "typed",
         prompt: "p",
@@ -191,6 +191,14 @@ describe("levels", () => {
     const passed = [...toLearned(), transfer(900), answer(D0 + 20 * DAY, { form: "typed", q: 900 })];
     expect(learn(passed, D0 + 21 * DAY).transferPassed).toBe(true);
     expect(learn(passed, D0 + 21 * DAY).points[0]!.needsTransfer).toBe(false);
+  });
+
+  it("keeps a question of a type this version does not know out of the bank, and never counts it a transfer", () => {
+    const later = transfer(901);
+    if (later.kind !== "question.add") throw new Error("a question");
+    const unknown: Event = { ...later, question: { ...later.question, id: tid("q", 902), asks: "someLaterType" } };
+    const state = make([...world(), transfer(900), unknown]);
+    expect(state.areas[0]!.ideas[0]!.keyPoints[0]!.bank.map((q) => q.id)).toEqual([tid("q", 900)]);
   });
 
   it("answers at 23:50 and 00:10 are one day", () => {

@@ -136,7 +136,7 @@ function synthesize(spaceId: typeof S, attempts: number, perArea = 10, areas = 1
         question: {
           id: tid("q", q + 1),
           keyPoints: [kp],
-          type: "recall",
+          asks: "recall",
           taughtBy: { sentence: prose },
           form: "tap",
           shape: "choose",

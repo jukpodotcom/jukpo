@@ -7,6 +7,7 @@
 import type { EventId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
+import { forBeginner } from "../learning/kinds";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
 import { fixedInSettings } from "../models/model-error";
@@ -115,7 +116,7 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
                     : null,
               ...(picked ? { picked } : {}),
               ...(question?.form === "typed" && question.language ? { language: question.language } : {}),
-              ...(question?.frame === "teach" ? { audience: "beginner" as const } : {}),
+              ...(question && forBeginner(question) ? { audience: "beginner" as const } : {}),
               answer: words.slice(0, maxChars),
               points,
             },

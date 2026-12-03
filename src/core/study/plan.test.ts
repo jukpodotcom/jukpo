@@ -29,9 +29,9 @@ const card = (index: number, of = 3): Step => ({
   owed: null,
   then: "card",
 });
-const ask = (id: string, stage: Ask["stage"], counts = true, type: "recall" | "transfer" = "recall"): Ask =>
+const ask = (id: string, stage: Ask["stage"], counts = true, asks: "recall" | "transfer" = "recall"): Ask =>
   ({
-    question: { id, type, form: "tap" },
+    question: { id, asks, form: "tap" },
     stage,
     tag: { counts },
     counted: stage === "answered" ? { counts, why: null } : null,
@@ -177,7 +177,7 @@ describe("the plan of a walk", () => {
 
 describe("where the learner is", () => {
   const typed = (stage: Ask["stage"]): Ask =>
-    ({ ...ask("e", stage), question: { id: "e", type: "recall", form: "typed" } }) as unknown as Ask;
+    ({ ...ask("e", stage), question: { id: "e", asks: "recall", form: "typed" } }) as unknown as Ask;
   const at = (step: Step) => {
     const p = placeOf(step)!;
     return `${p.group}:${p.n}/${p.of}${p.about ? "~" : ""}${p.answered ? "!" : ""}`;

@@ -8,6 +8,7 @@ import { readGuess, writeGuess } from "../grading";
 import type { CardId, KeyPointId, QuestionId } from "../ids";
 import { isAnswerTo } from "../learning/bank";
 import type { Rules } from "../learning/rules";
+import { isTransfer } from "../learning/kinds";
 import type { DeviceFiles } from "../port";
 import type { IdeaView } from "../record/replay";
 import type { LessonRead } from "../types";
@@ -193,7 +194,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (!live(g) || !r || !session) return;
     const typed = bankOf(r.view)
       .filter(isTyped)
-      .filter((q) => q.type !== "transfer");
+      .filter((q) => !isTransfer(q));
     const q = typed.find((x) => x.keyPoints.length > 1) ?? typed[0];
     if (!q && head.firstBankComing(session.idea))
       return setStep(

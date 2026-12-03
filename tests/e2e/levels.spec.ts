@@ -57,7 +57,7 @@ test("the areas list and the graph show each idea's level, and what is worth rev
         const transfer = await handle.teaching.addQuestion(
           {
             keyPoints: [reflection.keyPoints[0]!.id],
-            type: "transfer",
+            asks: "transfer",
             form: "typed",
             prompt: "p",
             reference: "r",

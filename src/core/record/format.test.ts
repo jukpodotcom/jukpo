@@ -174,7 +174,7 @@ describe("a tap option's side", () => {
         question: {
           id: tid("q", 1),
           keyPoints: [K1],
-          type: "recall",
+          asks: "recall",
           taughtBy: { sentence: "s" },
           form: "tap",
           shape: "match",

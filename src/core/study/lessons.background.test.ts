@@ -190,7 +190,7 @@ it("forgetting a Space ends its detached upkeep", async () => {
   await w.lessons.idle();
   // Practice on it about to run out: its upkeep asks for more, detached.
   const point = (await w.view(idea)).keyPoints[0]!;
-  for (const q of point.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
+  for (const q of point.bank.filter((x) => x.asks !== "transfer" && x.keyPoints.length === 1)) {
     await w.space.evidence.recordAttempt({
       idea: idea as never,
       keyPoints: [point.id],
@@ -233,7 +233,7 @@ it(
     await w.lessons.ensure(w.sid, idea);
     await w.lessons.idle();
     const gone = (await w.view(idea)).keyPoints[0]!.bank.find(
-      (q) => q.type !== "transfer" && q.keyPoints.length === 1,
+      (q) => q.asks !== "transfer" && q.keyPoints.length === 1,
     )!;
     await w.space.evidence.report({ what: "error", idea, question: gone.id, note: "two answers are right" });
     await w.space.teaching.retireQuestion(gone.id, "reported");
