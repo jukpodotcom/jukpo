@@ -10,6 +10,7 @@ import { taskRows, type TaskGroupRows } from "./models/customize";
 import type { ProviderStatus, Tiers } from "./port";
 import type { TaskSettings } from "./models/task-settings";
 import type { Port } from "./port";
+import { createUpdates, type Updates } from "./device/updates";
 import { openRecord, type LearningRecord } from "./record/record";
 
 interface Core {
@@ -20,6 +21,8 @@ interface Core {
   readonly models: Models;
   /** Settings' task list over the app's task table, each row with its model menu (models/customize.ts). Pure. */
   taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): TaskGroupRows[];
+  /** Updating the app, each status as About's line (device/updates.ts). */
+  readonly updates: Updates;
 }
 
 export function createCore(port: Port): Core {
@@ -28,6 +31,7 @@ export function createCore(port: Port): Core {
     openRecord: () => openRecord(port),
     models: createModels(port.models, TASKS, port.device, port.clock),
     taskRows: (statuses, tiers, settings) => taskRows(TASKS, statuses, tiers, settings),
+    updates: createUpdates(port.updates),
   };
 }
 
@@ -90,7 +94,6 @@ export type { SearchGroup } from "./spaces/search";
 
 // Device: appearance, updates, icons and colours.
 export { THEMES, TEXT_SIZES, WIDTHS, WINDOW_BUTTONS, resolveTheme, resolveMotion } from "./device/appearance";
-export { updateLine } from "./device/updates";
 export { whenIconsLoaded, iconsLoaded, NO_ICON, styleOf, searchIcons } from "./look/style";
 export type { IconEntry } from "./look/style";
 export { HUES, colourOfHue } from "./record/colour";

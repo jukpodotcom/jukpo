@@ -33,9 +33,6 @@ export function useWindowFrame(): "system" | "own" {
   return useAsync(() => windowPort.frame(), [])[0] ?? "system";
 }
 
-/** Updating the app itself (three fixed operations). */
-export const updates = window.jukpo.updates;
-
 /** The operating system, asked once. */
 const system = shell.about().then((a) => a.platform);
 

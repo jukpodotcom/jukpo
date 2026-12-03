@@ -8,7 +8,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 /** The counts the index was trimmed to. Lower them when an export goes; raise them only with a reason (below). */
-const MOST = { values: 112, types: 103 };
+const MOST = { values: 111, types: 103 };
 
 const index = resolve(__dirname, "../../src/core/index.ts");
 
