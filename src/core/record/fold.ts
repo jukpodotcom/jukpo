@@ -4,7 +4,7 @@
  * the total order (`compareEvents`); an entity stops for good once any delete is in; a repeated event id is dropped;
  * `version` moves with every change.
  */
-import type { EventId, QuestionId, SpaceId } from "../ids";
+import type { EventId, QuestionId, SpaceId, TargetId } from "../ids";
 import { spread } from "./positions";
 import { either, id, nul, obj, str, type Schema } from "./schema";
 import { compareEvents, unpack, type By, type EventOf, type Parsed, type SingleEvent, type Stamp } from "./events";
@@ -74,6 +74,7 @@ export class Fold {
   readonly entities = new Map<string, Entity>();
   readonly lessons = new Map<string, EventOf<"lesson.set">[]>();
   readonly questions = new Map<QuestionId, EventOf<"question.add">>();
+  readonly targets = new Map<TargetId, EventOf<"target.create">>();
   readonly retiredQuestions = new Map<QuestionId, EventOf<"question.retire">>();
   readonly attempts = new Map<EventId, EventOf<"attempt">>();
   readonly grades = new Map<EventId, EventOf<"grade">[]>();
@@ -432,6 +433,11 @@ export class Fold {
         const list = this.lessons.get(e.idea) ?? [];
         list.push(e);
         this.lessons.set(e.idea, list);
+        return;
+      }
+      case "target.create": {
+        const old = this.targets.get(e.target);
+        if (!old || later(old, e)) this.targets.set(e.target, e);
         return;
       }
       case "question.add": {

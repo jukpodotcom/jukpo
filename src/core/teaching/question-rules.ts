@@ -3,19 +3,11 @@
  * the bank prompts use and the reader's checks sit together, so they cannot drift apart. Callers may rely on: every
  * check is pure, and a check's threshold is the constant beside it.
  */
-import { TARGET_KINDS, type Asks, type TargetKind } from "../types";
+import { TARGET_KINDS, type Asks } from "../types";
 import type { TeachingQuestion } from "../record/space-teaching";
 import { CARRIERS, CHECK_ASKS, FITS, type Mechanic } from "../learning/catalogue";
 import { appearsIn, sameWords, wordKey } from "./loose-match";
-
-const KIND_WORDS: Readonly<Record<TargetKind, string>> = {
-  term: "a definition, a name or a fact",
-  distinction: "a line between this and a neighbouring idea",
-  mechanism: "a cause: why or how something comes about",
-  procedure: "steps in an order, or a calculation",
-  tradeoff: "a choice that depends on conditions",
-  code: "something written or read in a formal language",
-};
+import { KIND_WORDS } from "./targets";
 
 const DOES: Readonly<Record<Asks, { readonly does: string; readonly hard: string }>> = {
   recall: {

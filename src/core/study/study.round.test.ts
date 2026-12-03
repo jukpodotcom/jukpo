@@ -49,7 +49,7 @@ async function world(options: { reasoned?: boolean } = {}) {
   });
   await space.teaching.setTeaching(idea, {
     lesson: { opener: { kind: "hook", text: "Why it matters." }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
     checklist: [],
     questions: [
       {

@@ -65,8 +65,8 @@ async function world(grading: () => Grading) {
       by: MODEL,
     },
     criteria: [
-      { keyPoint: k1, mustHaves: ["m1"], wrongs: [] },
-      { keyPoint: k2, mustHaves: ["m2"], wrongs: [] },
+      { keyPoint: k1, mustHaves: ["m1"], wrongs: [], targets: [] },
+      { keyPoint: k2, mustHaves: ["m2"], wrongs: [], targets: [] },
     ],
     checklist: [],
     // Card 1 has two checks, card 2 none.

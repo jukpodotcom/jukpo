@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASKS, TARGET_KINDS } from "../types";
-import { CARRIERS, CHECK_ASKS, FITS, PRACTICE_ASKS, asksOf, carries } from "./catalogue";
+import { CARRIERS, CHECK_ASKS, FITS, PRACTICE_ASKS, asksOf, carries, targetKindOf } from "./catalogue";
 import { BANK_ROWS } from "../teaching/bank";
 
 describe("the catalogue of question types", () => {
@@ -39,5 +39,12 @@ describe("the catalogue of question types", () => {
     expect(asksOf("predict")).toBe("predict");
     expect(asksOf("apply")).toBeNull();
     expect(asksOf(undefined)).toBeNull();
+  });
+
+  it("narrows a target's kind from disk, taking an unknown one as the idea's usual kind", () => {
+    expect(targetKindOf("distinction", "fact")).toBe("distinction");
+    expect(targetKindOf("riddle", "fact")).toBe("term");
+    expect(targetKindOf(undefined, "concept")).toBe("mechanism");
+    expect(targetKindOf(3, "viewpoint")).toBe("tradeoff");
   });
 });

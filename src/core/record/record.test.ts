@@ -772,7 +772,22 @@ describe("generated content", () => {
           cards: [{ text: word, keyPoints: [kp] }],
           by: model,
         },
-        criteria: [{ keyPoint: kp, mustHaves: [`${word} must`], wrongs: [{ text: `${word} wrong`, why: "because" }] }],
+        criteria: [
+          {
+            keyPoint: kp,
+            mustHaves: [`${word} must`],
+            wrongs: [{ text: `${word} wrong`, why: "because" }],
+            targets: [
+              {
+                kind: "mechanism" as const,
+                claim: `${word} claim`,
+                shows: [0],
+                guards: 0,
+                taughtBy: { card: 0, sentence: word },
+              },
+            ],
+          },
+        ],
         checklist: [`${word} item`],
         questions: [
           {
@@ -805,6 +820,19 @@ describe("generated content", () => {
       const old = shown(before);
       const next = shown(before + written);
       expect(next.lesson?.id).not.toBe(old.lesson?.id);
+      // A target names its key point's must-have and wrong answer by id, and is active only with its lesson.
+      const [point] = next.keyPoints;
+      expect(point!.targets).toEqual([
+        {
+          id: expect.stringMatching(/^g_/),
+          kind: "mechanism",
+          claim: "new claim",
+          shows: [point!.mustHaves[0]!.id],
+          guards: point!.wrongs[0]!.id,
+          taughtBy: { card: next.lesson!.cards[0]!.card, sentence: "new" },
+        },
+      ]);
+      expect(old.keyPoints[0]!.targets.map((t) => t.claim)).toEqual(["old claim"]);
       for (let cut = 0; cut < written.length; cut++) {
         const got = shown(before + written.slice(0, cut));
         // A line whole but for its newline is the event whole: only then does the new lesson show, with everything

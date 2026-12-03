@@ -214,6 +214,16 @@ describe("a teaching written as one line", () => {
   const before = [...base(), ev({ kind: "checklist.create", item: X0, idea: I, pos: "m", text: "old item" }, { h: 5 })];
 
   it("replays exactly as the lines that said the same before it existed, which still replay as they did", () => {
+    const target = {
+      target: tid("g", 1),
+      keyPoint: K,
+      pos: "m",
+      content: "mechanism",
+      claim: "Why it holds.",
+      taughtBy: { card: C, sentence: "Taught." },
+      shows: [tid("m", 1)],
+      guards: tid("w", 1),
+    };
     const lines: Draft[] = [
       {
         kind: "lesson.set",
@@ -226,6 +236,7 @@ describe("a teaching written as one line", () => {
       },
       { kind: "mustHave.create", mustHave: tid("m", 1), keyPoint: K, pos: "m", text: "must", lesson: F1 },
       { kind: "wrong.create", wrong: tid("w", 1), keyPoint: K, pos: "m", text: "wrong", why: "y", lesson: F1 },
+      { kind: "target.create", ...target, lesson: F1 },
       { kind: "checklist.delete", item: X0 },
       { kind: "checklist.create", item: X1, idea: I, pos: "m", text: "new item" },
       { kind: "question.add", question, by: BY, lesson: F1 },
@@ -242,6 +253,7 @@ describe("a teaching written as one line", () => {
         told: [T],
         mustHaves: [{ mustHave: tid("m", 1), keyPoint: K, pos: "m", text: "must" }],
         wrongs: [{ wrong: tid("w", 1), keyPoint: K, pos: "m", text: "wrong", why: "y" }],
+        targets: [target],
         checklist: { removed: [X0], added: [{ item: X1, pos: "m", text: "new item" }] },
         questions: [{ question, by: BY }],
       },
@@ -252,5 +264,15 @@ describe("a teaching written as one line", () => {
     expect(fromLines.areas[0]!.ideas[0]!.lesson?.id).toBe(F1);
     expect(fromLines.areas[0]!.ideas[0]!.checklist.map((x) => x.text)).toEqual(["new item"]);
     expect(fromLines.areas[0]!.ideas[0]!.keyPoints[0]!.mustHaves.map((m) => m.text)).toEqual(["must"]);
+    expect(fromLines.areas[0]!.ideas[0]!.keyPoints[0]!.targets).toEqual([
+      {
+        id: tid("g", 1),
+        kind: "mechanism",
+        claim: "Why it holds.",
+        shows: [tid("m", 1)],
+        guards: tid("w", 1),
+        taughtBy: { card: C, sentence: "Taught." },
+      },
+    ]);
   });
 });

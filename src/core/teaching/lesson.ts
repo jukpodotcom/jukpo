@@ -19,6 +19,8 @@ import { checksFor, weightOf } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";
 import { CHECK_LINES } from "./question-rules";
+import { TARGETS_ASKED, readTargets } from "./targets";
+import { nth } from "../record/nth";
 import { CHECK_ASKS, carries } from "../learning/catalogue";
 import { ReplyError, labelled, labels, type PointInfo } from "./labels";
 import { appearsIn } from "./loose-match";
@@ -117,7 +119,7 @@ export interface LessonInput {
   readonly again?: { readonly why: string | null; readonly complaints?: readonly Complaint[] };
   /** For the model work feed; never sent to the model. */
   readonly about?: { readonly space: SpaceId; readonly idea: IdeaId };
-  readonly rules?: Pick<Rules, "checkWeight" | "checksPerPoint">;
+  readonly rules?: Pick<Rules, "checkWeight" | "checksPerPoint" | "targetsPerPoint" | "targetsPerIdea">;
 }
 
 /** Ready for `Space.setTeaching`, which also needs who wrote it, and the bank. */
@@ -235,10 +237,13 @@ a "choose" option's "wrong" may name.
 For every key point write "mustHaves": 1 to 4 short phrases that a right answer must contain, and "wrongs": 1 to 3 \
 common wrong answers, each {"text": "the wrong answer", "why": "why it is wrong, in a sentence"}.
 
+${TARGETS_ASKED}
+
 ${again ? "" : SEVERAL}${again ? "Reply" : "Otherwise reply"} with one JSON object and nothing else, no code fence:
 {"opener": {"kind": "hook|problem|worked|take", "text": "..."}, "cards": [{"text": "...", "points": ["P1"], "checks": \
 [{"form": "fill", "asks": "recall", "prompt": "... [[1]] ...", "gaps": [{"accepted": ["..."]}], "taughtBy": "..."}]}], \
-"points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}]}}, "checklist": ["..."]}
+"points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}], "targets": [{"kind": "...", \
+"claim": "...", "shows": [1], "taughtBy": "..."}]}}, "checklist": ["..."]}
 Include "checklist" (1 to 5 things the learner does outside the app to practice, each a short sentence) only when the \
 message asks for one.`;
 };
@@ -506,7 +511,8 @@ function readCards(
   // First, because a card's check may name a wrong answer.
   const written = asObject(value["points"]);
   const info: PointInfo[] = [];
-  const criteria: Teaching["criteria"][number][] = [];
+  const criteria: Omit<Teaching["criteria"][number], "targets">[] = [];
+  const writtenTargets: unknown[] = [];
   for (const p of points) {
     const entry = asObject(written?.[p.label]);
     const mustHaves = strings(entry?.["mustHaves"], 300, MAX_MUST_HAVES);
@@ -519,6 +525,7 @@ function readCards(
       throw new ReplyError("The model wrote a key point with no wrong answers, each with why it is wrong.");
     info.push({ ...p, wrongs });
     criteria.push({ keyPoint: p.id, mustHaves, wrongs });
+    writtenTargets.push(entry?.["targets"]);
   }
 
   const cardList = objects(value["cards"]);
@@ -571,6 +578,19 @@ to ${MAX_CARDS}.`,
   if (points.some((p) => !had.has(p.id)))
     throw new ReplyError("The model wrote a lesson with a key point that none of its checks asks about.");
 
+  const targets = readTargets(
+    criteria.map((c, n) => ({
+      id: c.keyPoint,
+      text: points.find((p) => p.id === c.keyPoint)?.text ?? "",
+      mustHaves: c.mustHaves,
+      wrongs: c.wrongs.length,
+      targets: writtenTargets[n],
+    })),
+    { opener: openerText, cards },
+    input.idea.kind,
+    rules,
+  );
+
   let checklist: string[] = [];
   if (checklistWanted(input)) {
     checklist = strings(value["checklist"], 200, MAX_CHECKLIST);
@@ -578,7 +598,14 @@ to ${MAX_CARDS}.`,
       throw new ReplyError("The model wrote no checklist for a procedure that is practiced outside the app.");
   }
   return {
-    lesson: { kind: "lesson", opener: { kind: expected, text: openerText }, cards, criteria, checklist, checks },
+    lesson: {
+      kind: "lesson",
+      opener: { kind: expected, text: openerText },
+      cards,
+      criteria: criteria.map((c, n) => ({ ...c, targets: nth(targets, n) })),
+      checklist,
+      checks,
+    },
     form,
   };
 }

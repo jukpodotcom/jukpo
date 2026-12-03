@@ -15,6 +15,8 @@ export type IdeaId = Id<"i">;
 export type KeyPointId = Id<"k">;
 export type MustHaveId = Id<"m">;
 export type WrongId = Id<"w">;
+/** A target: one thing understanding a key point lets a person do, which a question is written for. */
+export type TargetId = Id<"g">;
 export type CardId = Id<"c">;
 export type QuestionId = Id<"q">;
 export type OptionId = Id<"o">;

@@ -1,4 +1,5 @@
 import { assemble } from "../models/tasks";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { createModels, Refusal } from "../models/models";
@@ -293,5 +294,109 @@ describe("how many checks a card and a key point get", () => {
     cards[0]!.check!["taughtBy"] = sentenceOf(2);
     expect(read(cards)).toMatch(/does not say/);
     expect(read(cards)).not.toMatch(/tap check/);
+  });
+});
+
+describe("a lesson's targets", () => {
+  type Points = Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[]; targets?: unknown }>;
+  const points = (): Points => JSON.parse(lessonReply()).points;
+  const target = (over: Record<string, unknown> = {}) => ({
+    kind: "mechanism",
+    claim: "Why it holds.",
+    shows: [1],
+    taughtBy: sentenceOf(1),
+    ...over,
+  });
+  const targetsOf = (written: Points, kind: LessonInput["idea"]["kind"] = "concept") => {
+    const opener = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" }[kind];
+    const reply = lessonReply({ points: written, opener: { kind: opener, text: "It opens." } });
+    const got = readLesson(reply, { ...input, idea: { ...input.idea, kind } });
+    if (got instanceof Refusal || got.kind !== "lesson") throw new Error("not a lesson");
+    return got.criteria.map((c) => c.targets);
+  };
+
+  it("are read in order, with the must-haves they show, the wrong answer they guard and their card", () => {
+    const written = points();
+    written["P1"]!.targets = [
+      target({ kind: "term", claim: "What it is.", shows: [1, 2] }),
+      target({ claim: "Why it holds.", shows: ["2"], guards: "P1.W2" }),
+    ];
+    expect(targetsOf(written)[0]).toEqual([
+      { kind: "term", claim: "What it is.", shows: [0, 1], taughtBy: { card: 0, sentence: sentenceOf(1) } },
+      {
+        kind: "mechanism",
+        claim: "Why it holds.",
+        shows: [1],
+        guards: 1,
+        taughtBy: { card: 0, sentence: sentenceOf(1) },
+      },
+    ]);
+  });
+
+  it("cuts one the lesson did not teach, one that tests nothing, and one that repeats another", () => {
+    const written = points();
+    written["P1"]!.targets = [
+      target({ claim: "First." }),
+      target({ claim: "Untaught.", taughtBy: "A sentence the lesson never says." }),
+      target({ claim: "Padded.", shows: [], guards: "W9" }),
+      target({ claim: "Same test, other words." }),
+      target({ kind: "distinction", claim: "first", shows: [2] }),
+      target({ kind: "distinction", claim: "Kept: guards a wrong answer.", shows: [], guards: "W1" }),
+    ];
+    expect(targetsOf(written)[0]!.map((t) => t.claim)).toEqual(["First.", "Kept: guards a wrong answer."]);
+  });
+
+  it("keeps at most five a key point and twelve an idea, cutting from the key point with the most", () => {
+    const written = points();
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        target({
+          claim: `T${i}.`,
+          shows: [(i % 2) + 1],
+          guards: `W${(i % 2) + 1}`,
+          kind: ["term", "distinction", "mechanism", "procedure", "tradeoff", "code", "term"][i],
+        }),
+      );
+    written["P1"]!.targets = many(7);
+    written["P2"]!.targets = many(5).map((t) => ({ ...t, taughtBy: sentenceOf(2) }));
+    written["P3"]!.targets = many(5).map((t) => ({ ...t, taughtBy: sentenceOf(3) }));
+    const counts = targetsOf(written).map((t) => t.length);
+    expect(counts).toEqual([4, 4, 4]);
+    expect(targetsOf(written)[0]!.map((t) => t.claim)).toEqual(["T0.", "T1.", "T2.", "T3."]);
+  });
+
+  it("gives a key point with none one target of its idea's usual kind, showing every must-have", () => {
+    const [first] = targetsOf(points(), "fact");
+    expect(first).toEqual([
+      { kind: "term", claim: "Key point 1", shows: [0, 1], taughtBy: { card: 0, sentence: "Card 1 begins." } },
+    ]);
+    expect(targetsOf(points(), "procedure")[1]![0]!.kind).toBe("procedure");
+  });
+
+  it("adds a must-have no target shows to the first, and takes an unknown kind as the idea's usual one", () => {
+    const written = points();
+    written["P1"]!.targets = [target({ kind: "riddle", shows: [2] })];
+    expect(targetsOf(written, "viewpoint")[0]).toMatchObject([{ kind: "tradeoff", shows: [0, 1] }]);
+  });
+
+  it("leave each key point one to five, the idea at most twelve, every must-have shown, whatever is written", () => {
+    const written = fc.record({
+      kind: fc.oneof(fc.constantFrom("term", "mechanism", "code"), fc.string()),
+      claim: fc.oneof(fc.constantFrom("A.", "B.", "C."), fc.string()),
+      shows: fc.array(fc.oneof(fc.integer({ min: -1, max: 4 }), fc.string())),
+      guards: fc.option(fc.constantFrom("W1", "W2", "P1.W2", "W7", "x")),
+      taughtBy: fc.constantFrom(sentenceOf(1), sentenceOf(2), sentenceOf(3), "Not in the lesson."),
+    });
+    fc.assert(
+      fc.property(fc.array(fc.array(written, { maxLength: 9 }), { minLength: 3, maxLength: 3 }), (lists) => {
+        const all = points();
+        lists.forEach((list, n) => (all[`P${n + 1}`]!.targets = list));
+        const got = targetsOf(all);
+        expect(got.every((t) => t.length >= 1 && t.length <= 5)).toBe(true);
+        expect(got.flat().length).toBeLessThanOrEqual(12);
+        for (const t of got) expect(new Set(t.flatMap((x) => x.shows))).toEqual(new Set([0, 1]));
+      }),
+      { numRuns: 200 },
+    );
   });
 });

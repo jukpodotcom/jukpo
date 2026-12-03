@@ -13,7 +13,7 @@ import {
   writeContent,
 } from "../content/content";
 import { nth } from "./nth";
-import type { CardId, ChecklistId, EventId, IdeaId, KeyPointId, QuestionId, WrongId } from "../ids";
+import type { CardId, ChecklistId, EventId, IdeaId, KeyPointId, MustHaveId, QuestionId, WrongId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { spread } from "./positions";
@@ -21,7 +21,7 @@ import { fileOf, lessonId, type LessonId } from "./lesson-id";
 import { ideaIn, keyPointIn, lessonHomes, type LessonRef } from "./replay";
 import { sameKey } from "./names";
 import type { Hash } from "./sha256";
-import type { LessonDraft, LessonRead, ModelRef, FillGap, NewQuestion, Question, TapShape } from "../types";
+import type { LessonDraft, LessonRead, ModelRef, FillGap, NewQuestion, Question, TapShape, TargetKind } from "../types";
 import { after } from "./sibling-places";
 import type { SpaceAccess, Mk, Plan } from "./space-access";
 
@@ -66,6 +66,18 @@ export type TeachingQuestion =
     })
   | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
 
+/**
+ * A target before it has ids: the must-haves it shows and the wrong answer it guards are named by their place among
+ * its key point's (from 0), and `taughtBy.card` by the number of a lesson card.
+ */
+export interface TeachingTarget {
+  readonly kind: TargetKind;
+  readonly claim: string;
+  readonly shows: readonly number[];
+  readonly guards?: number;
+  readonly taughtBy: { readonly card?: number; readonly sentence: string };
+}
+
 /** Questions as one model wrote them: each is recorded with `by` as its author. */
 export interface AuthoredQuestions {
   readonly questions: readonly TeachingQuestion[];
@@ -80,6 +92,8 @@ export interface Teaching {
     readonly keyPoint: KeyPointId;
     readonly mustHaves: readonly string[];
     readonly wrongs: readonly { readonly text: string; readonly why: string }[];
+    /** In order from what must be known first. */
+    readonly targets: readonly TeachingTarget[];
   }[];
   readonly checklist: readonly string[];
   /** The questions, in batches by the model that wrote them. */
@@ -240,9 +254,20 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
         // is deleted or retired: the old lesson's must-haves, wrong answers and questions stay for the answers that
         // name them, and are simply no longer active.
         const wrongIds = new Map<KeyPointId, WrongId[]>();
+        const mustHaveIds = new Map<KeyPointId, MustHaveId[]>();
         const mustHaves = teaching.criteria.flatMap((c) => {
           const slots = spread(c.mustHaves.length);
-          return c.mustHaves.map((text, i) => ({ mustHave: mk("m"), keyPoint: c.keyPoint, pos: nth(slots, i), text }));
+          const made = c.mustHaves.map((text, i) => ({
+            mustHave: mk("m"),
+            keyPoint: c.keyPoint,
+            pos: nth(slots, i),
+            text,
+          }));
+          mustHaveIds.set(
+            c.keyPoint,
+            made.map((m) => m.mustHave),
+          );
+          return made;
         });
         const wrongs = teaching.criteria.flatMap((c) => {
           const slots = spread(c.wrongs.length);
@@ -258,6 +283,24 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
             made.map((w) => w.wrong),
           );
           return made;
+        });
+        const targets = teaching.criteria.flatMap((c) => {
+          const slots = spread(c.targets.length);
+          const shown = mustHaveIds.get(c.keyPoint) ?? [];
+          return c.targets.map((t, i) => {
+            const card = t.taughtBy.card === undefined ? undefined : cards[t.taughtBy.card]?.card;
+            const guards = t.guards === undefined ? undefined : wrongIds.get(c.keyPoint)?.[t.guards];
+            return {
+              target: mk("g"),
+              keyPoint: c.keyPoint,
+              pos: nth(slots, i),
+              content: t.kind,
+              claim: t.claim,
+              taughtBy: { ...(card ? { card } : {}), sentence: t.taughtBy.sentence },
+              shows: t.shows.flatMap((n) => shown[n] ?? []),
+              ...(guards ? { guards } : {}),
+            };
+          });
         });
         const keep = new Set(teaching.checklist.map(sameKey));
         const have = new Set<string>();
@@ -299,6 +342,7 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
               ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}),
               mustHaves,
               wrongs,
+              targets,
               checklist: { removed, added },
               questions,
             },
