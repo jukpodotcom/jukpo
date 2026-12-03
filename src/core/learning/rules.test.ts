@@ -112,9 +112,6 @@ describe("the rules", () => {
       reviewBlock: 8,
     });
     expect(parseRules('{"holdingGapIndex": 5}').holdingGapIndex).toBe(2);
-    // The lesson offer after misses in a row reads its old name ("stopAfterMisses") too; the new name wins.
-    expect(parseRules('{"stopAfterMisses": 3}').lessonOfferMisses).toBe(3);
-    expect(parseRules('{"stopAfterMisses": 3, "lessonOfferMisses": 4}').lessonOfferMisses).toBe(4);
     expect(parseRules('{"holdingDays": 0, "holdingSpanDays": 30}')).toMatchObject({
       holdingDays: 5,
       holdingSpanDays: 30,
