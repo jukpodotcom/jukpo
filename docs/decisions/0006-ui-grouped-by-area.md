@@ -1,6 +1,6 @@
 # 0006. The interface is grouped by area of the app, not by kind of file
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 
 ## Context
