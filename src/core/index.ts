@@ -136,7 +136,6 @@ export { GUIDES, openaiChange } from "./models/providers";
 export type { ProviderRow } from "./models/providers";
 export { shortModel } from "./models/tiers";
 export type { TierRow } from "./models/tiers";
-export { fixedPart } from "./models/tasks";
 export type { TaskId } from "./models/tasks";
 export { TASKS } from "./tasks";
 export { MAX_INSTRUCTIONS } from "./models/task-settings";

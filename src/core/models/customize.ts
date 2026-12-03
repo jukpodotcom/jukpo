@@ -7,7 +7,7 @@ import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
 import { resolveElsewhere, resolveTask } from "./models";
 import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";
-import { TASK_GROUPS, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
+import { TASK_GROUPS, fixedPart, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
 import { NO_TIERS, TIER_INFO, keptName, tierMenu } from "./tiers";
 
 const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)?.label ?? tier;
@@ -18,6 +18,8 @@ const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoi
 
 export interface TaskRow {
   readonly task: TaskInfo;
+  /** The fixed part its prompt is sent with, which the instructions editor shows read-only. */
+  readonly fixed: string;
   /** "Standard · Sonnet 5.5 · Claude", "Moved to Deep · …", "Its own model · …"; "… · no model yet" if none answers. */
   readonly runsOn: string;
   /** What the closed menu says: "Default (Standard)", "Deep", or the model's name. */
@@ -67,6 +69,7 @@ export function taskRows(
               : `Its own model · ${model}`;
         return {
           task,
+          fixed: fixedPart(task.prompt),
           runsOn,
           choice:
             chosen === undefined

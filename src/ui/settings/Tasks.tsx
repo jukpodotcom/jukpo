@@ -68,6 +68,7 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
   }, []);
   const changed = Object.keys(settings).length;
   const groups = core.taskRows(statuses, tiers, settings);
+  const editingRow = editing && groups.flatMap((g) => g.rows).find((r) => r.task.id === editing);
   return (
     <div>
       <Card
@@ -121,12 +122,12 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
           </div>
         )}
       </Card>
-      {editing && (
+      {editingRow && (
         <TaskEditor
-          task={editing}
-          custom={settings[editing]?.instructions ?? null}
+          row={editingRow}
+          custom={settings[editingRow.task.id]?.instructions ?? null}
           onClose={() => setEditing(null)}
-          onSave={(text) => run(() => core.models.settings.setTaskInstructions(editing, text))}
+          onSave={(text) => run(() => core.models.settings.setTaskInstructions(editingRow.task.id, text))}
         />
       )}
       <Dialog
