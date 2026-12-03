@@ -299,7 +299,12 @@ describe("how many checks a card and a key point get", () => {
 
 describe("a lesson's targets", () => {
   type Points = Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[]; targets?: unknown }>;
-  const points = (): Points => JSON.parse(lessonReply()).points;
+  /** This file's lesson's key points, with no targets written. */
+  const points = (): Points => {
+    const all: Points = JSON.parse(lessonReply()).points;
+    for (const p of Object.values(all)) delete p.targets;
+    return all;
+  };
   const target = (over: Record<string, unknown> = {}) => ({
     kind: "mechanism",
     claim: "Why it holds.",

@@ -13,9 +13,9 @@ import type { Rules } from "../learning/rules";
 import { fixedInSettings } from "../models/model-error";
 import { nearSpace, toModelError, type Asking } from "../models/models";
 import type { LearningRecord } from "../record/record";
-import type { SpaceState } from "../record/replay";
+import type { KeyPointView, SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
-import type { ModelRef } from "../types";
+import type { ModelRef, Question } from "../types";
 
 interface GraderState {
   /** A batch is with the model now. */
@@ -76,6 +76,21 @@ function criteriaFor(
   return asked.length > 0 ? asked : point.mustHaves.map((m) => m.text);
 }
 
+/**
+ * What an answer on key point `point` is marked against: a question written for a target asks for that target's
+ * must-haves alone, so it need not draw out the whole key point; any other, every must-have of its lesson.
+ */
+function mustHavesFor(
+  state: SpaceState,
+  point: KeyPointView,
+  question: Question | undefined,
+  lesson: Hash | null,
+): string[] {
+  const aimed = question?.target === undefined ? undefined : point.targets.find((t) => t.id === question.target);
+  const shown = aimed?.shows.flatMap((id) => point.mustHaves.find((m) => m.id === id)?.text ?? []) ?? [];
+  return shown.length > 0 ? shown : criteriaFor(state, point, lesson);
+}
+
 /** The typed answers of `device` in `state` that no model has graded, oldest first, each cut to `maxChars`. */
 export function waitingIn(state: SpaceState, device: string, maxChars = Infinity): Waiting[] {
   const found = new Map<EventId, Waiting>();
@@ -89,13 +104,13 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
           if (e.dev !== device || e.cancelled || words.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entryPoints = pointsOf.get(e.id);
-          const point = { id: k.id, text: k.text, mustHaves: criteriaFor(state, k, e.questionLesson) };
+          // An Explain it asks every key point of the idea, though its question is in the banks of only some.
+          const question = idea.keyPoints.flatMap((p) => p.bank).find((q) => q.id === e.question);
+          const point = { id: k.id, text: k.text, mustHaves: mustHavesFor(state, k, question, e.questionLesson) };
           if (entryPoints) {
             entryPoints.push(point);
             continue;
           }
-          // An Explain it asks every key point of the idea, though its question is in the banks of only some.
-          const question = idea.keyPoints.flatMap((p) => p.bank).find((q) => q.id === e.question);
           const options = "options" in e.answer ? e.answer.options : [];
           const picked =
             question?.form === "tap" ? question.options.find((o) => options.includes(o.id))?.text : undefined;

@@ -3,7 +3,18 @@
  * an event is written never changes what a caller sees; where a shape matches part of an event, the compiler checks
  * it still does. A lesson is named by a `LessonId`, never a file name or a folder.
  */
-import type { CardId, EventId, IdeaId, KeyPointId, MustHaveId, OptionId, QuestionId, SittingId, WrongId } from "./ids";
+import type {
+  CardId,
+  EventId,
+  IdeaId,
+  KeyPointId,
+  MustHaveId,
+  OptionId,
+  QuestionId,
+  SittingId,
+  WrongId,
+  TargetId,
+} from "./ids";
 import type { ProviderId } from "./port";
 import type { LessonId } from "./record/lesson-id";
 export type { LessonId };
@@ -136,6 +147,8 @@ interface QuestionBase {
   readonly id: QuestionId;
   readonly keyPoints: KeyPointId[];
   readonly asks: Asks;
+  /** The target of its one key point it was written for; a transfer case, a whole-idea question or check has none. */
+  readonly target?: TargetId;
   /** The situation it is set in, for a type that needs one the lesson and the idea's other questions do not use. */
   readonly case?: string;
   readonly taughtBy: { readonly card?: CardId; readonly sentence: string };

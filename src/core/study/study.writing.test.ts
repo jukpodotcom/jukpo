@@ -86,7 +86,14 @@ async function world() {
         cards: cards.map((text) => ({ text, keyPoints: [kp] })),
         by: MODEL,
       },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+      criteria: [
+        {
+          keyPoint: kp,
+          mustHaves: ["m"],
+          wrongs: [],
+          targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+        },
+      ],
       checklist: [],
       questions: [{ questions: [...checks.map((i) => tap(i)), tap(7), tap(8), tap(9), typed], by: MODEL }],
     });
@@ -102,7 +109,14 @@ async function world() {
         cards: cards.map((text) => ({ text, keyPoints: [kp] })),
         by: MODEL,
       },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+      criteria: [
+        {
+          keyPoint: kp,
+          mustHaves: ["m"],
+          wrongs: [],
+          targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+        },
+      ],
       checklist: [],
       questions: [{ questions: cards.map((_, i) => tap(i)), by: MODEL }],
     });

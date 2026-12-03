@@ -37,7 +37,14 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   const k = await h.outline.addKeyPoint(idea, "P");
   await h.teaching.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [k] }], by: MODEL },
-    criteria: [{ keyPoint: k, mustHaves: ["m"], wrongs: [], targets: [] }],
+    criteria: [
+      {
+        keyPoint: k,
+        mustHaves: ["m"],
+        wrongs: [],
+        targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+      },
+    ],
     checklist: [],
     questions: [
       {

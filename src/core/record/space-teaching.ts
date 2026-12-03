@@ -13,7 +13,17 @@ import {
   writeContent,
 } from "../content/content";
 import { nth } from "./nth";
-import type { CardId, ChecklistId, EventId, IdeaId, KeyPointId, MustHaveId, QuestionId, WrongId } from "../ids";
+import type {
+  CardId,
+  ChecklistId,
+  EventId,
+  IdeaId,
+  KeyPointId,
+  MustHaveId,
+  QuestionId,
+  TargetId,
+  WrongId,
+} from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { spread } from "./positions";
@@ -33,6 +43,8 @@ export interface WrongRef {
 interface TeachingBase {
   readonly keyPoints: readonly KeyPointId[];
   readonly asks: Question["asks"];
+  /** The target it was written for, by its place among its one key point's targets (from 0). */
+  readonly target?: number;
   readonly case?: string;
   /** `card` is the number of a lesson card (from 0). */
   readonly taughtBy: { readonly card?: number; readonly sentence: string };
@@ -78,6 +90,12 @@ export interface TeachingTarget {
   readonly taughtBy: { readonly card?: number; readonly sentence: string };
 }
 
+/** Finds the ids a question names by place: a key point's wrong answer, or its n-th target. */
+interface Named {
+  wrong(ref: WrongRef): WrongId | undefined;
+  target(keyPoint: KeyPointId, index: number): TargetId | undefined;
+}
+
 /** Questions as one model wrote them: each is recorded with `by` as its author. */
 export interface AuthoredQuestions {
   readonly questions: readonly TeachingQuestion[];
@@ -103,16 +121,12 @@ export interface Teaching {
 }
 
 /**
- * A question with its ids. `cards` are the lesson's cards in order; `wrongOf` finds the id of a named wrong answer (a
- * name that finds none leaves the option with no misconception). A tap question's key is its right options' ids, in the
- * order given.
+ * A question with its ids. `cards` are the lesson's cards in order; `named` finds the id of a named wrong answer or
+ * target (a name that finds none is left out). A tap question's key is its right options' ids, in the order given.
  */
-function makeQuestion(
-  mk: Mk,
-  q: TeachingQuestion,
-  cards: readonly CardId[],
-  wrongOf: (ref: WrongRef) => WrongId | undefined,
-): Question {
+function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], named: Named): Question {
+  const wrongOf = named.wrong;
+  const target = q.target === undefined || !q.keyPoints[0] ? undefined : named.target(q.keyPoints[0], q.target);
   const card = (n: number | undefined): CardId | undefined => (n === undefined ? undefined : cards[n]);
   const taughtCard = card(q.taughtBy.card);
   const own = card(q.card);
@@ -120,6 +134,7 @@ function makeQuestion(
     id: mk("q"),
     keyPoints: [...q.keyPoints],
     asks: q.asks,
+    ...(target ? { target } : {}),
     ...(q.case !== undefined ? { case: q.case } : {}),
     taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
     ...(own ? { card: own } : {}),
@@ -284,14 +299,17 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
           );
           return made;
         });
+        const targetPlaces = new Map<string, number>();
         const targets = teaching.criteria.flatMap((c) => {
           const slots = spread(c.targets.length);
           const shown = mustHaveIds.get(c.keyPoint) ?? [];
           return c.targets.map((t, i) => {
             const card = t.taughtBy.card === undefined ? undefined : cards[t.taughtBy.card]?.card;
             const guards = t.guards === undefined ? undefined : wrongIds.get(c.keyPoint)?.[t.guards];
+            const target = mk("g");
+            targetPlaces.set(target, i);
             return {
-              target: mk("g"),
+              target,
               keyPoint: c.keyPoint,
               pos: nth(slots, i),
               content: t.kind,
@@ -324,7 +342,10 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
                 mk,
                 q,
                 cards.map((c) => c.card),
-                (r) => wrongIds.get(r.keyPoint)?.[r.index],
+                {
+                  wrong: (r) => wrongIds.get(r.keyPoint)?.[r.index],
+                  target: (k, n) => targets.find((t) => t.keyPoint === k && targetPlaces.get(t.target) === n)?.target,
+                },
               ),
               by: batch.by,
             };
@@ -354,8 +375,12 @@ export function openTeaching(s: SpaceAccess): SpaceTeaching {
     addQuestions: (questions, { lesson, cards }, by) =>
       change((state, fold) => {
         need(fold, ...questions.flatMap((q) => q.keyPoints));
-        const wrongOf = (r: WrongRef) => keyPointIn(state, r.keyPoint)?.wrongs[r.index]?.id;
-        const made = questions.map((q) => makeQuestion(mk, q, cards, wrongOf));
+        const made = questions.map((q) =>
+          makeQuestion(mk, q, cards, {
+            wrong: (r) => keyPointIn(state, r.keyPoint)?.wrongs[r.index]?.id,
+            target: (k, n) => keyPointIn(state, k)?.targets[n]?.id,
+          }),
+        );
         return {
           drafts: made.map((question) => ({ kind: "question.add" as const, question, by, lesson: fileOf(lesson) })),
           result: made.map((q) => q.id),

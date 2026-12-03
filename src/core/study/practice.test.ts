@@ -19,6 +19,7 @@ const q = (point: KeyPointId, over: Partial<Question> = {}): Question =>
     id: tid("q", ++n),
     keyPoints: [point],
     asks: "recall",
+    target: tid("g", 1),
     form: "typed",
     prompt: "p",
     reference: "r",
@@ -37,7 +38,17 @@ const attempt = (
     outcome: over.mark ? ({ mark: over.mark, pending: over.pending ?? false } as Outcome) : null,
   }) as unknown as AttemptView;
 const point = (id: KeyPointId, bank: Question[], evidence: AttemptView[] = []): KeyPointView =>
-  ({ id, text: "t", mustHaves: [], wrongs: [], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
+  ({
+    id,
+    text: "t",
+    mustHaves: [],
+    wrongs: [],
+    bank,
+    held: [],
+    evidence,
+    targets: [{ id: tid("g", 1), kind: "term", claim: "c", shows: [], guards: null, taughtBy: { sentence: "s" } }],
+    casesSeen: [],
+  }) as unknown as KeyPointView;
 const standing = (level: Level, points: Partial<PointStanding>[] = []): IdeaStanding =>
   ({
     level,
@@ -134,11 +145,11 @@ describe("what is asked next, and when a round ends", () => {
       // No question at all: the bank is short of one, so more is to be written, asked or not.
       expect(ask(at([point(K1, [])]))).toEqual({ to: "write" });
       expect(ask(at([point(K1, [])], { asked: [a.id] }))).toEqual({ to: "write" });
-      // None that may be asked, and a bank at its cap of every type: nothing, and nothing to write.
-      const checks = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
+      // None that may be asked, and no target to write for: nothing, and nothing to write.
+      const checks = Array.from({ length: DEFAULT_RULES.questionsPerTarget }, (_, i) =>
         q(K1, { card: tid("c", i), asks: (["recall", "predict", "classify"] as const)[i % 3] } as Partial<Question>),
       );
-      expect(ask(at([point(K1, checks)]))).toEqual({ to: "nothing" });
+      expect(ask(at([{ ...point(K1, checks), targets: [] }]))).toEqual({ to: "nothing" });
     },
   );
 

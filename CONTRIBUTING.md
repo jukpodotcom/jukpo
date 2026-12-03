@@ -199,14 +199,14 @@ says when it is asked for):
   `learning/rules.ts`, 1). Only in the Space on screen: one the learner left is
   never prepared ahead.
 - **Top-ups when practice is about to run out.** A first bank is what a first
-  practice needs. The rest of the bank (up to the point's size in `bankRange`, and the transfer
-  cases; a bank that already holds the greatest of `bankRange` is not grown for freshness, and nothing is retired to make room: its seen
-  questions come round again after `seenDays`) is written when a key point of the idea the learner is on is running
-  out (`runningOut` in `learning/bank.ts`: fewer unseen practice questions than
-  `refillBelow`, or, once practised, no unused transfer case), or when the
-  learner asks for more (a practice round that has gone round the bank once, I already know this). One
-  `bank.refill` call covers every short key point of the idea; a withdrawn
-  question's replacement goes in the same call.
+  practice needs: a question on each key point's first `firstBank` targets and a spare on the first. The rest of the
+  bank (more questions on each target the learner has reached and the next, up to `questionsPerTarget`, and the
+  transfer cases; at the cap a target's seen questions come round again after `seenDays`, and nothing is retired to
+  make room) is written when a key point of the idea the learner is on is running out (`runningOut` in
+  `learning/bank.ts`: a target within reach has no unseen question, or, once practised, no unused transfer case), or
+  when the learner asks for more (a practice round that has gone round the bank once, I already know this). One
+  `bank.refill` call covers every short key point of the idea; a withdrawn question's replacement, a slot on its
+  target, goes in the same call.
 - **Only Spaces opened this session.** The app's start does nothing for a
   Space; what an earlier run left owed (a rewrite lost to a restart) is done
   when the learner opens it, and turning Prepare ahead on settles only the
@@ -538,6 +538,11 @@ of the bank.
   `language` (the code editor, `src/ui/content/code/`; the grader reads the code and never runs it).
 - **Types that are a way of asking** get a label of their own: `predict`, `teach`, a typed `recall` (a cue) and a
   `critique` on a spot (a flaw).
+
+A bank request lists **slots**, each a target and the type `askFor` chose for it (decision 0007), and a reply's
+question names its slot; `learning/bank.ts` asks for a slot on a target the learner has reached, and the next, when it
+has no unseen question and fewer than `questionsPerTarget`. A typed answer to a question written for a target is
+graded against that target's must-haves.
 
 With the lesson, the model writes each key point's **targets**: the separate things understanding it lets a person do,
 each with its kind of content, the must-haves an answer to it shows and the wrong answer it guards.

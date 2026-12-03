@@ -63,9 +63,28 @@ export const pointsOf = (idea: IdeaView, written?: LessonWritten["criteria"]): B
         text: k.text,
         mustHaves: k.mustHaves.map((m) => m.text),
         wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })),
+        // The record names a target's must-haves and wrong answer by id; a bank request names them by place.
+        targets: k.targets.map((t) => {
+          const guards = k.wrongs.findIndex((w) => w.id === t.guards);
+          return {
+            kind: t.kind,
+            claim: t.claim,
+            shows: t.shows.flatMap((m) => {
+              const n = k.mustHaves.findIndex((x) => x.id === m);
+              return n >= 0 ? [n] : [];
+            }),
+            ...(guards >= 0 ? { guards } : {}),
+          };
+        }),
       };
     const c = written.find((x) => x.keyPoint === k.id);
-    return { id: k.id, text: k.text, mustHaves: c?.mustHaves ?? [], wrongs: c?.wrongs ?? [] };
+    return {
+      id: k.id,
+      text: k.text,
+      mustHaves: c?.mustHaves ?? [],
+      wrongs: c?.wrongs ?? [],
+      targets: c?.targets ?? [],
+    };
   });
 
 /** Every case an idea's questions have been set in, retired or not. */

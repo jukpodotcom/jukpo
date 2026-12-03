@@ -3,11 +3,10 @@
  * the bank prompts use and the reader's checks sit together, so they cannot drift apart. Callers may rely on: every
  * check is pure, and a check's threshold is the constant beside it.
  */
-import { TARGET_KINDS, type Asks } from "../types";
+import type { Asks } from "../types";
 import type { TeachingQuestion } from "../record/space-teaching";
-import { CARRIERS, CHECK_ASKS, FITS, type Mechanic } from "../learning/catalogue";
+import { CARRIERS, CHECK_ASKS, type Mechanic } from "../learning/catalogue";
 import { appearsIn, sameWords, wordKey } from "./loose-match";
-import { KIND_WORDS } from "./targets";
 
 const DOES: Readonly<Record<Asks, { readonly does: string; readonly hard: string }>> = {
   recall: {
@@ -74,9 +73,6 @@ const typeLine = (a: Asks, carriers: readonly Mechanic[]): string => {
 /** For a bank prompt: one line a type for each of `types` (what it asks, what carries it, what makes it hard). */
 export const asksLines = (types: readonly Asks[]): string => types.map((a) => typeLine(a, CARRIERS[a])).join("\n");
 
-/** For a bank prompt: which types fit each kind of content, best first, so a type is chosen for what is tested. */
-export const FIT_LINES = TARGET_KINDS.map((kind) => `- ${KIND_WORDS[kind]}: ${FITS[kind].join(", ")}`).join("\n");
-
 /** A card's check is marked by the app: never typed, never with a reason. */
 const UNMARKED: readonly Mechanic[] = ["typed", "code", "reason"];
 /** For the lesson prompt: the types a card's check may ask, each with the mechanics a check may use. */
@@ -106,6 +102,9 @@ nowhere in the lesson and in no other question of the idea (the Space's contexts
 ${COPY_FREE.join(", ")} excepted).
 - The answer is not in the lesson: the right option or the reference of ${WORKED_OUT.join(", ")} is not a sentence \
 of the lesson.
+- The prompt does not hold the answer: no must-have that the slot's target shows is in the prompt.
+- A wrong option is a wrong answer: where the slot's target guards a wrong answer, one wrong option of a "choose" or \
+one wrong item of a "spot" names it.
 - The options look alike: the right option of a "choose" is not far the longest, and is not the only option that \
 shares a word with the prompt.`;
 
@@ -178,4 +177,23 @@ export function caseUsed(q: TeachingQuestion, lesson: string, seen: readonly str
   if (!needsCase(q.asks)) return false;
   const given = q.case;
   return given === undefined || appearsIn(given, lesson) || seen.some((s) => sameWords(s, given));
+}
+
+export type TargetFault = "leaks" | "unaimed";
+
+/**
+ * The first rule of its target `q` breaks: its prompt holds a must-have the target shows (`shown`), or the target
+ * guards wrong answer `guards` and none of its options names it. Only a choice and a spot have options that name wrong
+ * answers, so only they can miss one.
+ */
+export function targetFault(
+  q: TeachingQuestion,
+  shown: readonly string[],
+  guards: number | undefined,
+): TargetFault | null {
+  if (shown.some((m) => appearsIn(m, q.prompt))) return "leaks";
+  if (guards === undefined || q.form !== "tap" || (q.shape !== "choose" && q.shape !== "spot")) return null;
+  const point = q.keyPoints[0];
+  const names = (o: (typeof q.options)[number]) => o.wrong?.keyPoint === point && o.wrong?.index === guards;
+  return q.options.some(names) ? null : "unaimed";
 }

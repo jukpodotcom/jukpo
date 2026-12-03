@@ -35,6 +35,7 @@ const into = (win: Page, title: string) => space(win, title).getByRole("button")
 const typed = (kp: string) => ({
   keyPoints: [kp],
   asks: "explain" as const,
+  target: 0,
   form: "typed" as const,
   taughtBy: { sentence: "Taught." },
   prompt: "Explain the ring.",

@@ -15,7 +15,12 @@ import { DAY, open, ring } from "../support/ring";
 import { seed } from "../support/seed";
 import { scratchDir } from "../support/scratch";
 
-const base = (kp: KeyPointId) => ({ keyPoints: [kp], asks: "explain" as const, taughtBy: { sentence: "Taught." } });
+const base = (kp: KeyPointId) => ({
+  keyPoints: [kp],
+  asks: "explain" as const,
+  target: 0,
+  taughtBy: { sentence: "Taught." },
+});
 const READ = { readCardsAt: Date.now() - 10 * DAY };
 const SAID = "Only the keys next to the new node move";
 

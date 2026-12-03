@@ -27,7 +27,14 @@ async function world(script: (marker: string) => readonly string[] | Error = () 
       cards: [{ text: "Card one text", keyPoints: [kp] }],
       by: MODEL,
     },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+    criteria: [
+      {
+        keyPoint: kp,
+        mustHaves: ["m"],
+        wrongs: [],
+        targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+      },
+    ],
     checklist: [],
     questions: [{ questions: [], by: MODEL }],
   });

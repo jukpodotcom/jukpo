@@ -43,7 +43,14 @@ async function world(readDaysAgo?: number) {
       ],
       by: MODEL,
     },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+    criteria: [
+      {
+        keyPoint: kp,
+        mustHaves: ["m"],
+        wrongs: [],
+        targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+      },
+    ],
     checklist: [],
     questions: [{ questions: [tap(1, 0), tap(2, 1), tap(3, 2), tap(4), tap(5), tap(6)], by: MODEL }],
   });

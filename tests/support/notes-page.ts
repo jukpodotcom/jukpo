@@ -32,7 +32,14 @@ async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, s
       cards: cards.map((text) => ({ text, keyPoints: [kp] })),
       by: MODEL,
     },
-    criteria: [{ keyPoint: kp, mustHaves: ["it"], wrongs: [], targets: [] }],
+    criteria: [
+      {
+        keyPoint: kp,
+        mustHaves: ["it"],
+        wrongs: [],
+        targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+      },
+    ],
     checklist: [],
     questions: [
       {
@@ -40,6 +47,7 @@ async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, s
           {
             keyPoints: [kp],
             asks: "explain",
+            target: 0,
             form: "typed",
             taughtBy: { sentence: "Taught." },
             prompt: "Say it.",

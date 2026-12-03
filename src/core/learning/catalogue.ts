@@ -37,6 +37,16 @@ const USUAL: Readonly<Record<IdeaKind, TargetKind>> = {
 export const targetKindOf = (word: unknown, idea: IdeaKind): TargetKind =>
   TARGET_KINDS.find((k) => k === word) ?? USUAL[idea];
 
+/**
+ * The type a target of `kind` is asked next, given the types its questions already ask: the first of its row with the
+ * fewest, so its first question is its best fit and a refill varies the type before it repeats one.
+ */
+export function askFor(kind: TargetKind, asked: readonly Asks[]): Asks {
+  const row = FITS[kind];
+  const uses = (a: Asks) => asked.filter((x) => x === a).length;
+  return row.reduce((best, a) => (uses(a) < uses(best) ? a : best));
+}
+
 /** The types asked of one key point in practice: every type that fits some kind of content. */
 export const PRACTICE_ASKS: readonly Asks[] = ASKS.filter((a) => Object.values(FITS).some((fit) => fit.includes(a)));
 

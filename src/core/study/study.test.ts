@@ -12,7 +12,9 @@ import { settle } from "../../../tests/support/settle";
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
 
-async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rules?: typeof DEFAULT_RULES } = {}) {
+async function world(
+  options: { readDaysAgo?: number; typedFirst?: boolean; rules?: typeof DEFAULT_RULES; targets?: number } = {},
+) {
   const port = fakePort({}, { now: 1_000 * DAY });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -26,20 +28,20 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },
-    ...(card === undefined ? {} : { card }),
+    ...(card === undefined ? { target: 0 } : { card }),
     prompt: `q${n}`,
     options: [{ text: "right" }, { text: "wrong" }],
     key: [0],
   });
-  const typed = {
+  const untargeted = {
     keyPoints: [kp],
-    asks: "predict" as const,
     form: "typed" as const,
     taughtBy: { sentence: "t" },
     prompt: "Explain",
     reference: "r",
   };
-  const transfer = { ...typed, asks: "transfer" as const, prompt: "Transfer" };
+  const typed = { ...untargeted, asks: "predict" as const, target: 0 };
+  const transfer = { ...untargeted, asks: "transfer" as const, prompt: "Transfer" };
   await space.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "problem", text: "o" },
@@ -50,7 +52,18 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
       ],
       by: MODEL,
     },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+    criteria: [
+      {
+        keyPoint: kp,
+        mustHaves: ["m"],
+        wrongs: [],
+        // The bank holds the first target's questions; the second has none yet, so the bank is short of it.
+        targets: [
+          { kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } },
+          { kind: "mechanism" as const, claim: "d", shows: [0], taughtBy: { sentence: "t" } },
+        ].slice(0, options.targets ?? 2),
+      },
+    ],
     checklist: [],
     questions: [
       {
@@ -822,7 +835,8 @@ describe("I already know this, before the rest of the bank is written", () => {
       const w = await world({
         readDaysAgo: 2,
         typedFirst: true,
-        rules: { ...DEFAULT_RULES, bankRange: [1, 1], transferUnseen: 0 },
+        rules: { ...DEFAULT_RULES, questionsPerTarget: 1, transferUnseen: 0 },
+        targets: 1,
       });
       const points = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints;
       for (const k of points)
@@ -834,6 +848,7 @@ describe("I already know this, before the rest of the bank is written", () => {
           {
             keyPoints: [w.kp],
             asks: "classify",
+            target: 0,
             form: "tap",
             shape: "choose",
             taughtBy: { sentence: "t" },
@@ -994,7 +1009,12 @@ describe("what a report does", () => {
           report: {
             what: "error",
             on: "question",
-            question: { keyPoints: [w.kp], asks: expect.any(String), prompt: ask.question.prompt },
+            question: {
+              keyPoints: [w.kp],
+              asks: expect.any(String),
+              target: expect.any(String),
+              prompt: ask.question.prompt,
+            },
             retired: true,
             note: "the key is wrong",
           },
@@ -1235,7 +1255,14 @@ describe("work that finishes after the screen has moved on", () => {
     const base = { keyPoints: [kp], asks: "recall" as const, taughtBy: { sentence: "t" } };
     await w.space.teaching.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+      criteria: [
+        {
+          keyPoint: kp,
+          mustHaves: ["m"],
+          wrongs: [],
+          targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+        },
+      ],
       checklist: [],
       questions: [
         {

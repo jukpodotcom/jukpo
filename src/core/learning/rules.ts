@@ -25,18 +25,10 @@ export interface Rules {
    */
   readonly checkWeight: number;
   readonly checksPerPoint: readonly [number, number];
-  /**
-   * A key point's bank is topped up to its weight plus one, within `bankRange` (least, most), retiring nothing: see
-   * `needOf` in bank.ts.
-   */
-  readonly bankRange: readonly [number, number];
-  /**
-   * Practice questions per key point written before the lesson is ready; the rest of the bank follows. At most the
-   * least of `bankRange`.
-   */
+  /** The first targets of each key point that get a question before the lesson is ready; the rest follow later. */
   readonly firstBank: number;
-  /** A key point with fewer fresh practice questions than this is running out, and its bank is topped up. */
-  readonly refillBelow: number;
+  /** A target holds at most this many questions; at the cap its seen questions come round again (bank.ts). */
+  readonly questionsPerTarget: number;
   /**
    * The most targets a lesson keeps for one key point, and for the whole idea (teaching/targets.ts): more is splitting
    * hairs, and an idea that needs more is too big.
@@ -128,9 +120,8 @@ export const DEFAULT_RULES: Rules = {
   combineDays: 3,
   checkWeight: 3,
   checksPerPoint: [1, 3],
-  bankRange: [3, 8],
   firstBank: 2,
-  refillBelow: 2,
+  questionsPerTarget: 3,
   targetsPerPoint: 5,
   targetsPerIdea: 12,
   firstBackDays: 7,
@@ -200,7 +191,6 @@ export function parseRules(text: string | null): Rules {
     gaps.every((g, i) => i === 0 || g >= (gaps[i - 1] ?? 0))
       ? [...gaps]
       : d.gapsDays;
-  const bankRange = pick(raw["bankRange"], range, d.bankRange);
   return {
     coldWindowHours: pick(raw["coldWindowHours"], positive, d.coldWindowHours),
     gapsDays,
@@ -210,13 +200,8 @@ export function parseRules(text: string | null): Rules {
     combineDays: pick(raw["combineDays"], nonNegative, d.combineDays),
     checkWeight: pick(raw["checkWeight"], atLeastOne, d.checkWeight),
     checksPerPoint: pick(raw["checksPerPoint"], range, d.checksPerPoint),
-    bankRange,
-    firstBank: pick(
-      raw["firstBank"],
-      (v): v is number => atLeastOne(v) && v <= bankRange[0],
-      Math.min(d.firstBank, bankRange[0]),
-    ),
-    refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
+    firstBank: pick(raw["firstBank"], atLeastOne, d.firstBank),
+    questionsPerTarget: pick(raw["questionsPerTarget"], atLeastOne, d.questionsPerTarget),
     targetsPerPoint: pick(raw["targetsPerPoint"], atLeastOne, d.targetsPerPoint),
     targetsPerIdea: pick(raw["targetsPerIdea"], atLeastOne, d.targetsPerIdea),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),

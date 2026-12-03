@@ -5,13 +5,13 @@
  * nothing after.
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { firstNeed, firstSizeOf, haveOf, refillAsk, weightOf } from "../learning/bank";
+import { firstSlots, refillAsk, topUpSlots } from "../learning/bank";
 import type { Rules } from "../learning/rules";
 import { ModelError } from "../models/models";
 import { RecordError } from "../record/context";
 import { ideaIn, type IdeaView } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
-import type { AuthoredQuestions } from "../record/space-teaching";
+import type { AuthoredQuestions, TeachingQuestion } from "../record/space-teaching";
 import {
   MAX_COMPLAINTS,
   type BankPoint,
@@ -69,6 +69,15 @@ interface WritingDeps {
   show(milestone: Milestone): void;
 }
 
+/** For each of the key point's targets, its kind and the types of the questions written for it so far. */
+const writtenOf = (p: BankPoint, questions: readonly TeachingQuestion[]) =>
+  p.targets.map((t, n) => ({
+    kind: t.kind,
+    asked: questions
+      .filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id && q.target === n)
+      .map((q) => q.asks),
+  }));
+
 /**
  * Asks, in the job's turn, for what the key points still need for a first practice and for the whole-idea question
  * Explain it asks; a call that fails is left for upkeep.
@@ -88,7 +97,10 @@ async function topUp(
   const short = refillAsk(
     points,
     (p) => questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id),
-    (p) => firstNeed(p.id, weightOf(p), questions, rules),
+    (p) => {
+      const slots = topUpSlots(writtenOf(p, questions), rules);
+      return slots.length > 0 ? { slots, transfer: false } : null;
+    },
   );
   if (short.points.length > 0) {
     const ask: RefillInput = { ...facts, ...short, cases: used() };
@@ -235,7 +247,7 @@ export async function writeLesson(
       deps.teaching.bank(
         {
           ...facts,
-          points: points.map((p) => ({ ...p, practice: firstSizeOf(weightOf(p), rules) })),
+          points: points.map((p) => ({ ...p, slots: firstSlots(writtenOf(p, []), rules) })),
           used,
           ...(missed.length > 0 ? { missed } : {}),
         },
@@ -276,17 +288,8 @@ export async function writeLesson(
 
   // Topped up as far as could be, once. A rewrite too thin to study from is not written.
   const questions = batches.flatMap((b) => b.questions);
-  for (const p of points) {
-    if (
-      haveOf(
-        p.id,
-        questions,
-        () => true,
-        () => true,
-      ).practice < Math.min(rules.refillBelow, rules.firstBank)
-    )
-      throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
-  }
+  if (points.some((p) => topUpSlots(writtenOf(p, questions), rules).length > 0))
+    throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
   deps.show({ kind: "saving" });
   const written = await teaching(batches);
   job.kept = null;

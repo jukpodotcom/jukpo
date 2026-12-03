@@ -1,13 +1,15 @@
 /**
- * The question bank, choosing: which question comes next for a key point and when its bank needs more. Hides weights,
- * what "seen" means and `eligibility`, so Start, a sitting, practice and top-up never disagree on whether a point can
- * be asked. Callers may rely on: every function is pure; `nextQuestion` gives a question of the bank (never a retired
- * one), or null only if there is none.
+ * The question bank, choosing: which question comes next for a key point and what its bank needs written, target by
+ * target. Hides what "seen" and "reached" mean and `eligibility`, so Start, a sitting, practice and top-up never
+ * disagree on whether a point can be asked. Callers may rely on: every function is pure; `nextQuestion` gives a
+ * question of the bank (never a retired one), or null only if there is none.
  */
 import type { KeyPointId, QuestionId } from "../ids";
 import type { KeyPointView, IdeaView, AttemptView } from "../record/replay";
-import type { Mark, Question } from "../types";
-import { isTransfer, kindOf, varietyOf, type KindFacts } from "./kinds";
+import type { Asks, Mark, Question, TargetKind } from "../types";
+import { askFor } from "./catalogue";
+import { succeeded } from "./evidence";
+import { isTransfer, varietyOf } from "./kinds";
 import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
@@ -24,12 +26,6 @@ export const weightOf = (point: Weighed): number => point.mustHaves.length + poi
 
 export const checksFor = (weight: number, rules: Pick<Rules, "checkWeight" | "checksPerPoint">): number =>
   clamp(Math.ceil(weight / rules.checkWeight), rules.checksPerPoint);
-
-export const bankSizeOf = (weight: number, rules: Pick<Rules, "bankRange">): number =>
-  clamp(weight + 1, rules.bankRange);
-
-export const firstSizeOf = (weight: number, rules: Pick<Rules, "bankRange" | "firstBank">): number =>
-  Math.min(rules.firstBank, bankSizeOf(weight, rules));
 
 /** The one reading of "this question has been answered": a cancelled attempt does not count. */
 export const isAnswerTo = (a: Pick<AttemptView, "question" | "cancelled">, question: QuestionId): boolean =>
@@ -53,7 +49,7 @@ const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: R
 /**
  * The one rule for whether practice may ask `q`: on one key point, not a transfer case, not a lesson card's check, not
  * held by a "not taught" report. Choosing and freshness both read it, so a check or held question never makes a bank
- * look fresh. A check still counts toward the bank's size (`haveOf`); `firstNeed` is the one count that leaves it out.
+ * look fresh.
  */
 const asksAsPractice = (point: KeyPointView, q: Question): boolean =>
   !isTransfer(q) && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
@@ -62,134 +58,133 @@ const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) =>
 const transfersOf = (point: KeyPointView): Question[] =>
   point.bank.filter((q) => isTransfer(q) && !point.held.includes(q.id));
 
-export const MIN_TYPES = 3;
-
-interface Counted {
-  readonly asks: Question["asks"];
-  readonly keyPoints: readonly KeyPointId[];
+/** A question to write: for the n-th target of its key point (from 0), of the type code chose for it. */
+export interface Slot {
+  readonly target: number;
+  readonly asks: Asks;
 }
 
-interface BankHave {
-  readonly practice: number;
-  /** The practice questions that practice may ask and are unseen. */
-  readonly fresh: number;
-  readonly types: number;
-  readonly transfers: number;
+/** What a key point's bank needs written: a question for each slot, and whether a transfer case. */
+export interface Need {
+  readonly slots: readonly Slot[];
+  readonly transfer: boolean;
 }
 
-/**
- * How many practice questions (the largest of: up to `bankSizeOf`, unseen ones up to the same, types up to `MIN_TYPES`)
- * and whether a transfer case a key point of this `weight` needs; null if it is not short.
- *
- * The greatest of `bankRange` caps the freshness top-up (seen questions come round again after `seenDays`) and nothing
- * is retired to make room; only the type minimum may take a bank past the cap.
- */
-export function needOf(have: BankHave, weight: number, rules: Rules): { practice: number; transfer: boolean } | null {
-  const size = bankSizeOf(weight, rules);
-  const room = Math.max(0, rules.bankRange[1] - have.practice);
-  const unseen = have.fresh < rules.refillBelow ? Math.min(size - have.fresh, room) : 0;
-  const practice = Math.max(size - have.practice, unseen, have.types < MIN_TYPES ? MIN_TYPES - have.types : 0, 0);
-  const transfer = have.transfers < rules.transferUnseen;
-  return practice > 0 || transfer ? { practice, transfer } : null;
+/** A target as the bank counts it: its kind, the types its questions ask, and whether one is unseen. */
+interface Held {
+  readonly kind: TargetKind;
+  readonly asked: readonly Asks[];
+  readonly fresh: boolean;
 }
 
 /**
- * Practice questions still to write before the lesson is ready, up to `firstSizeOf`; a card's check is not one of them.
- * Never a transfer case: that, and the rest of the bank, is `needOf`'s, written ahead by upkeep.
+ * A slot for each of the first `reach` targets with no unseen question and fewer than `questionsPerTarget`: at the cap
+ * its seen questions come round again. Its type is the one its kind's row has asked least, best first.
  */
-export function firstNeed<Q extends Counted & { readonly card?: number }>(
-  id: KeyPointId,
-  weight: number,
-  questions: readonly Q[],
-  rules: Rules,
-): { practice: number; transfer: false } | null {
-  const unasked = questions.filter(
-    (q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && !isTransfer(q) && q.card === undefined,
-  ).length;
-  const practice = Math.max(0, firstSizeOf(weight, rules) - unasked);
-  return practice > 0 ? { practice, transfer: false } : null;
+function slotsOf(targets: readonly Held[], reach: number, rules: Pick<Rules, "questionsPerTarget">): Slot[] {
+  return targets
+    .slice(0, reach)
+    .flatMap((t, target) =>
+      t.fresh || t.asked.length >= rules.questionsPerTarget ? [] : [{ target, asks: askFor(t.kind, t.asked) }],
+    );
 }
 
-export function haveOf<Q extends Counted>(
-  id: KeyPointId,
-  questions: readonly Q[],
-  fresh: (q: Q) => boolean,
-  unused: (q: Q) => boolean,
-): BankHave {
-  const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id);
-  const practice = mine.filter((q) => !isTransfer(q));
-  return {
-    practice: practice.length,
-    fresh: practice.filter(fresh).length,
-    types: new Set(practice.map((q) => q.asks)).size,
-    transfers: mine.filter((q) => isTransfer(q) && unused(q)).length,
-  };
+/** For each target in order, its kind and the types of the questions written for it so far. */
+type Written = readonly { readonly kind: TargetKind; readonly asked: readonly Asks[] }[];
+
+/**
+ * What a lesson's first bank asks for on a key point: a question for each of its first `firstBank` targets, and a
+ * spare on the first, of its next type, so that one question dropped there does not keep the learner waiting.
+ */
+export function firstSlots(targets: Written, rules: Pick<Rules, "firstBank" | "questionsPerTarget">): Slot[] {
+  const slots = slotsOf(
+    targets.map((t) => ({ ...t, fresh: t.asked.length > 0 })),
+    rules.firstBank,
+    rules,
+  );
+  const [first] = slots;
+  const kind = targets[0]?.kind;
+  return first?.target === 0 && kind !== undefined
+    ? [...slots, { target: 0, asks: askFor(kind, [...(targets[0]?.asked ?? []), first.asks]) }]
+    : slots;
 }
 
-const bankHave = (point: KeyPointView, now: number, rules: Rules): BankHave =>
-  haveOf(
-    point.id,
-    point.bank,
-    (q) => asksAsPractice(point, q) && unseen(point, q.id, now, rules),
-    (q) => answers(point, q.id).length === 0,
+/**
+ * What the first bank's top-up asks for, once, while the learner waits: a question on the key point's first target if
+ * it has none, which practice asks first. Everything else the first bank lacks is upkeep's, written ahead.
+ */
+export const topUpSlots = (targets: Written, rules: Pick<Rules, "questionsPerTarget">): Slot[] =>
+  slotsOf(
+    targets.map((t) => ({ ...t, fresh: t.asked.length > 0 })),
+    1,
+    rules,
   );
 
-export function refillNeed(
-  point: KeyPointView,
-  now: number,
-  rules: Rules,
-): { practice: number; transfer: boolean } | null {
-  return needOf(bankHave(point, now, rules), weightOf(point), rules);
-}
-
-type Need = { readonly practice: number; readonly transfer: boolean };
+/** The practice questions of each of the key point's targets, in its order. */
+const byTarget = (point: KeyPointView): Question[][] => {
+  const practice = practiceOf(point);
+  return point.targets.map((t) => practice.filter((q) => q.target === t.id));
+};
 
 /**
- * The one place a refill request's key points are built: each short point with what its bank already holds (so none is
- * repeated and the cap on one kind counts them), and the words of the rest (`others`, for telling apart).
+ * How many targets the learner has reached: the first always, and each after one whose question has a confirmed
+ * success. Worked out from the answers, so it is stored nowhere.
  */
-export function refillAsk<
-  P extends { readonly id: KeyPointId; readonly text: string },
-  Q extends KindFacts & { readonly prompt: string },
->(
+function reachedOf(point: KeyPointView): number {
+  const questions = byTarget(point);
+  const passed = (n: number) =>
+    (questions[n] ?? []).some((q) =>
+      answers(point, q.id).some((a) => a.outcome !== null && a.outcome.confirmed && succeeded(a.outcome.mark)),
+    );
+  let reached = Math.min(1, questions.length);
+  while (reached < questions.length && passed(reached - 1)) reached++;
+  return reached;
+}
+
+/**
+ * What the key point's bank needs, or null if it is not short: a slot for each target the learner has reached, and the
+ * next (written ahead), that has no unseen question; and a transfer case while fewer than `transferUnseen` are unused.
+ */
+export function refillNeed(point: KeyPointView, now: number, rules: Rules): Need | null {
+  const questions = byTarget(point);
+  const held = point.targets.map((t, n) => ({
+    kind: t.kind,
+    asked: (questions[n] ?? []).map((q) => q.asks),
+    fresh: (questions[n] ?? []).some((q) => unseen(point, q.id, now, rules)),
+  }));
+  const slots = slotsOf(held, reachedOf(point) + 1, rules);
+  const transfer = transfersOf(point).filter((q) => answers(point, q.id).length === 0).length < rules.transferUnseen;
+  return slots.length > 0 || transfer ? { slots, transfer } : null;
+}
+
+type Point = { readonly id: KeyPointId; readonly text: string };
+
+/**
+ * The one place a refill request's key points are built: each short point with the prompts its bank already holds (so
+ * none is repeated), and the words of the rest (`others`, for telling apart).
+ */
+export function refillAsk<P extends Point, Q extends { readonly prompt: string }>(
   points: readonly P[],
   bankOf: (point: P) => readonly Q[],
   need: (point: P) => Need | null,
-): {
-  points: { point: P; need: Need; have: { types: string[]; prompts: string[]; kinds: string[] } }[];
-  others: string[];
-} {
+): { points: { point: P; need: Need; have: { prompts: string[] } }[]; others: string[] } {
   const short = points.flatMap((point) => {
     const needs = need(point);
-    if (!needs) return [];
-    const mine = bankOf(point);
-    return [
-      {
-        point,
-        need: needs,
-        have: {
-          types: [...new Set(mine.map((q) => q.asks))],
-          prompts: mine.map((q) => q.prompt),
-          kinds: mine.flatMap((q) => kindOf(q) ?? []),
-        },
-      },
-    ];
+    return needs ? [{ point, need: needs, have: { prompts: bankOf(point).map((q) => q.prompt) } }] : [];
   });
   return { points: short, others: points.filter((p) => !short.some((s) => s.point.id === p.id)).map((p) => p.text) };
 }
 
 /**
- * The one place that says when a bank is topped up ahead: fewer unseen practice questions than `refillBelow`, or, once
- * a practice question (not only a card's check) has been answered, fewer unused transfer cases than `transferUnseen`.
+ * The one place that says when a bank is topped up ahead: a target within reach has no unseen question, or, once a
+ * practice question (not only a card's check) has been answered, fewer unused transfer cases than `transferUnseen`.
  */
 export function runningOut(point: KeyPointView, now: number, rules: Rules): boolean {
-  // A bank at the cap whose questions were all seen is short of nothing: they come round again.
-  if (refillNeed(point, now, rules) === null) return false;
-  const have = bankHave(point, now, rules);
-  if (have.fresh < rules.refillBelow) return true;
+  const need = refillNeed(point, now, rules);
+  if (need === null) return false;
+  if (need.slots.length > 0) return true;
   const byId = new Map(point.bank.map((q) => [q.id, q]));
-  const practised = point.evidence.some((a) => !a.cancelled && byId.get(a.question)?.card === undefined);
-  return practised && have.transfers < rules.transferUnseen;
+  return point.evidence.some((a) => !a.cancelled && byId.get(a.question)?.card === undefined);
 }
 
 export function pointsShort(idea: Pick<IdeaView, "keyPoints">, now: number, rules: Rules): boolean {
@@ -249,7 +244,7 @@ export type Eligibility = "askable" | "needs-writing" | "nothing";
 
 export function eligibility(point: KeyPointView, now: number, rules: Rules): Eligibility {
   if (askable(point)) return "askable";
-  return (refillNeed(point, now, rules)?.practice ?? 0) > 0 ? "needs-writing" : "nothing";
+  return (refillNeed(point, now, rules)?.slots.length ?? 0) > 0 ? "needs-writing" : "nothing";
 }
 
 export const askable = (point: KeyPointView): boolean => point.bank.some((q) => asksAsPractice(point, q));

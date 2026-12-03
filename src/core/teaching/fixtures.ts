@@ -45,6 +45,16 @@ export function lessonReply(
           { text: `wrong ${n}a`, why: `because ${n}a` },
           { text: `wrong ${n}b`, why: `because ${n}b` },
         ],
+        // Two targets: the first is asked as a choice (classify), the second typed (explain).
+        targets: [
+          {
+            kind: "distinction",
+            claim: `Tell key point ${n} from its neighbour.`,
+            shows: [1],
+            taughtBy: sentenceOf(n),
+          },
+          { kind: "mechanism", claim: `Say why key point ${n} holds.`, shows: [2], taughtBy: sentenceOf(n) },
+        ],
       },
     ]),
   );
@@ -63,8 +73,11 @@ export function lessonReply(
 export const caseOf = (n: number, i: number, tag = ""): string =>
   `Case ${n}.${i}${tag}, in ${CONTEXTS[i % CONTEXTS.length] ?? "a kitchen"}`;
 
+/**
+ * A question on key point `n`, the `i`-th written for it: a choice on even places and a typed answer on odd ones, of a
+ * type that form carries. With no "slot" it is placed by nothing; tests add one.
+ */
 export function question(n: number, i: number, over: Record<string, unknown> = {}) {
-  // A choice on even places and a typed answer on odd ones, each of a type that form carries.
   const types = ["classify", "explain", "classify", "diagnose", "classify", "decide"];
   const asks = types[i % types.length] ?? "classify";
   const base = { points: [`P${n}`], asks, case: caseOf(n, i), taughtBy: sentenceOf(n) };
@@ -72,6 +85,71 @@ export function question(n: number, i: number, over: Record<string, unknown> = {
     ? { ...base, form: "tap", ...choose(n, `Practice ${n}.${i}: which is true?`), ...over }
     : { ...base, form: "typed", prompt: `Practice ${n}.${i}: explain it.`, reference: `Because of ${n}.`, ...over };
 }
+
+/** The forms each type is written in here: a choice for those a choice carries, else typed (or the form it needs). */
+function formFor(asks: string, n: number, prompt: string): Record<string, unknown> {
+  if (asks === "classify" || asks === "predict") return { form: "tap", ...choose(n, prompt) };
+  if (asks === "perform")
+    return { form: "tap", shape: "order", prompt, items: ["First step", "Second step", "Third step"] };
+  if (asks === "write") return { form: "typed", language: "python", prompt, reference: `print(${n})` };
+  return { form: "typed", prompt, reference: `Because of ${n}.` };
+}
+
+/** A slot as a request lists it: its label, its key point's number and its type. */
+export interface Asked {
+  readonly slot: string;
+  readonly point: number;
+  readonly asks: string;
+}
+
+/** The slots a bank or refill `request` lists. */
+export const slotsIn = (request: string): Asked[] =>
+  [...request.matchAll(/^(S\d+): P(\d+)\.T\d+ \(\w+\) (\w+)/gm)].map((m) => ({
+    slot: m[1] ?? "",
+    point: Number(m[2]),
+    asks: m[3] ?? "",
+  }));
+
+/**
+ * The first bank's slots for this file's lesson, as `firstSlots` names them: each key point's two targets, and a spare
+ * on its first.
+ */
+export const FIRST: readonly Asked[] = [1, 2, 3].flatMap((n) => [
+  { slot: `S${3 * n - 2}`, point: n, asks: "classify" },
+  { slot: `S${3 * n - 1}`, point: n, asks: "explain" },
+  { slot: `S${3 * n}`, point: n, asks: "critique" },
+]);
+
+/** One question for each slot, in the form its type is carried by; `tag` makes them this reply's own. */
+export const forSlots = (slots: readonly Asked[], tag = ""): Record<string, unknown>[] =>
+  slots.map((s, i) => ({
+    slot: s.slot,
+    case: caseOf(s.point, i, ` ${s.slot}${tag}`),
+    taughtBy: sentenceOf(s.point),
+    ...formFor(s.asks, s.point, `Practice ${s.slot}${tag}: which is true?`),
+  }));
+
+/**
+ * Questions for slots S1 to S`count` without knowing which key point or type each is: for each, a choice naming each
+ * key point's wrong answers and a typed answer, of which the reader keeps the first its slot's type and point allow.
+ */
+export const anySlots = (count: number, tag = ""): Record<string, unknown>[] =>
+  Array.from({ length: count }, (_, k) => `S${k + 1}`).flatMap((slot) => [
+    ...[1, 2, 3].map((n) => ({
+      slot,
+      case: `Case ${slot}${tag} for ${n}`,
+      form: "tap",
+      ...choose(n, `Practice ${slot}${tag} on ${n}: which is true?`),
+    })),
+    {
+      slot,
+      case: `Case ${slot}${tag} typed`,
+      taughtBy: sentenceOf(1),
+      form: "typed",
+      prompt: `Practice ${slot}${tag}: explain it.`,
+      reference: "Because of it.",
+    },
+  ]);
 
 export const transfer = (n: number, over: Record<string, unknown> = {}) => ({
   points: [`P${n}`],
@@ -94,26 +172,11 @@ export const whole = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** More than a first bank asks for, as a model may write more. */
-export function bankReply(
-  over: {
-    questions?: Record<string, unknown>[];
-    drop?: (q: Record<string, unknown>) => boolean;
-    request?: string;
-  } = {},
-): string {
-  const { drop } = over;
-  const questions: Record<string, unknown>[] = over.questions ?? [
-    ...[1, 2, 3].flatMap((n) => [
-      ...Array.from({ length: 6 }, (_, i) => asked(n, i, over.request ?? "")),
-      transfer(n, { case: `a space station ${n}${again(over.request ?? "")}` }),
-    ]),
-    whole(),
-  ];
-  return JSON.stringify({
-    questions: [...(drop ? questions.filter((q) => !drop(q)) : questions), ...fairVersions(over.request ?? "")],
-  });
-}
+/** A tag that keeps a bank's cases off those its `request` says the idea used, as a model would. */
+const again = (request: string): string => {
+  const used = [...request.matchAll(/^- "Case /gm)].length;
+  return used > 0 ? ` again ${used}` : "";
+};
 
 /** A fair version of each missed question a bank `request` labels (M1, …). */
 const fairVersions = (request: string) =>
@@ -125,47 +188,60 @@ const fairVersions = (request: string) =>
     }),
   );
 
-/** A tag that keeps a bank's cases off those its `request` says the idea used, as a model would. */
-const again = (request: string): string => {
-  const used = [...request.matchAll(/^- "Case /gm)].length;
-  return used > 0 ? ` again ${used}` : "";
-};
-const asked = (n: number, i: number, request: string) => question(n, i, { case: caseOf(n, i, again(request)) });
+/** The slots `request` lists, or this file's lesson's first slots when there is no request to read. */
+const slotsOf = (request: string): readonly Asked[] => (request === "" ? FIRST : slotsIn(request));
 
-/** A first bank reply, as the prompt asks for one: no transfer case. */
-export function firstBankReply(practice = 2, request = ""): string {
+/** More than a first bank asks for, as a model may write more: a transfer case for each key point too. */
+export function bankReply(
+  over: {
+    questions?: Record<string, unknown>[];
+    drop?: (q: Record<string, unknown>) => boolean;
+    request?: string;
+  } = {},
+): string {
+  const { drop } = over;
+  const request = over.request ?? "";
+  const questions: Record<string, unknown>[] = over.questions ?? [
+    ...forSlots(slotsOf(request), again(request)),
+    ...forSlots([{ slot: "S99", point: 1, asks: "explain" }], again(request)),
+    ...[1, 2, 3].map((n) => transfer(n, { case: `a space station ${n}${again(request)}` })),
+    whole(),
+  ];
   return JSON.stringify({
-    questions: [
-      ...[1, 2, 3].flatMap((n) => Array.from({ length: practice }, (_, i) => asked(n, i, request))),
-      whole(),
-      ...fairVersions(request),
-    ],
+    questions: [...(drop ? questions.filter((q) => !drop(q)) : questions), ...fairVersions(request)],
   });
 }
 
-/** `tag` makes each reply's questions its own, as a model's would be. */
-export const refillReply = (n: number, practice: number, withTransfer: boolean, tag = ""): string =>
+/** A first bank reply, as the prompt asks for one: a question for each slot, no transfer case. */
+export function firstBankReply(request = ""): string {
+  return JSON.stringify({
+    questions: [...forSlots(slotsOf(request), again(request)), whole(), ...fairVersions(request)],
+  });
+}
+
+/** A refill for slots S1 to S`count` whatever they are, and key point `n`'s transfer case; `tag` makes it its own. */
+export const refillReply = (n: number, count: number, withTransfer: boolean, tag = ""): string =>
   JSON.stringify({
     questions: [
-      ...Array.from({ length: practice }, (_, i) =>
-        question(n, i + 14, { prompt: `Refill ${n}.${i}${tag}: which is true?`, case: caseOf(n, i + 14, tag) }),
-      ),
+      ...anySlots(count, tag),
       ...(withTransfer
         ? [transfer(n, { case: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })]
         : []),
     ],
   });
 
-/** A refill reply with what the request's text asks for each key point it labels. */
+/** A refill reply with what the request's text asks: a question for each slot, and each transfer case asked for. */
 export function refillAnswer(request: string, tag = ""): string {
-  const asked = [...request.matchAll(/P(\d+) needs (\d+) practice questions?( and one transfer question)?/g)];
+  const transfers = [...request.matchAll(/^P(\d+): /gm)]
+    .map((m) => Number(m[1]))
+    .filter((n) => request.includes(`P${n} needs one transfer case.`));
   return JSON.stringify({
-    questions: asked.flatMap((m) => {
-      const reply: { questions: unknown[] } = JSON.parse(
-        refillReply(Number(m[1]), Number(m[2]), m[3] !== undefined, tag),
-      );
-      return reply.questions;
-    }),
+    questions: [
+      ...forSlots(slotsIn(request), tag),
+      ...transfers.map((n) =>
+        transfer(n, { case: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` }),
+      ),
+    ],
   });
 }
 

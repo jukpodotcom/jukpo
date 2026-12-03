@@ -193,8 +193,8 @@ export function createTeaching(models: Asking): Teaching {
             points: [
               {
                 point,
-                need: { practice: point.practice, transfer: false },
-                have: { types: [], prompts: questions.map((q) => q.prompt) },
+                need: { slots: point.slots, transfer: false },
+                have: { prompts: questions.map((q) => q.prompt) },
               },
             ],
             others: input.points.filter((p) => p.id !== point.id).map((p) => p.text),
@@ -230,8 +230,8 @@ export function createTeaching(models: Asking): Teaching {
             ...(input.about ? { about: input.about } : {}),
             points: input.points.map((point) => ({
               point,
-              need: { practice: 0, transfer: false },
-              have: { types: [], prompts: questions.filter((q) => q.keyPoints[0] === point.id).map((q) => q.prompt) },
+              need: { slots: [], transfer: false },
+              have: { prompts: questions.filter((q) => q.keyPoints[0] === point.id).map((q) => q.prompt) },
             })),
             others: [],
             cases: [...(input.used ?? []), ...questions.flatMap((q) => (q.case ? [q.case] : []))],
