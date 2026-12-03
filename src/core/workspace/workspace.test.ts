@@ -969,7 +969,6 @@ describe("notes", () => {
       await w.refresh();
       await settle();
       await settle();
-      expect(port.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
       const kept = port.record.paths().filter((p) => p.startsWith("Rescued notes/"));
       expect(kept).toEqual(["Rescued notes/Stoicism – 2026-11-25.md"]);
       expect(port.record.text(kept[0]!)).toContain("words I had not saved");
@@ -1364,9 +1363,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.archive.archive(id);
     await w.archive.commit();
     expect(w.snapshot().pendingArchive).toBeNull();
-    expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([
-      ["Chemistry", true, 0],
-    ]);
+    expect(w.snapshot().archive.map((t) => [t.entry.title, t.daysAgo])).toEqual([["Chemistry", 0]]);
     await w.archive.unarchive(id);
     expect(w.snapshot().archive).toEqual([]);
     expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
@@ -1459,7 +1456,6 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
         JSON.stringify({ lesson: "x", text: "guess", space: id }),
       );
       await keepUnsaved(port, id);
-      await port.device.writeText(`orphans/notes-${id}.json`, "{}");
       await port.device.writeText(
         `drafts/${kept}.json`,
         JSON.stringify({ question: "q_000000000001", text: "mine", space: other }),
@@ -1529,7 +1525,6 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
         JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
       );
       await keepUnsaved(port, id);
-      await port.device.writeText(`orphans/notes-${id}.json`, "{}");
       await w.archive.archive(id);
       await w.archive.commit();
       // Once the folder is gone, the record cannot be listed: the read that follows the erasure fails.
@@ -1559,7 +1554,6 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
         JSON.stringify({ question: "q_000000000001", text: "half", space: id }),
       );
       await keepUnsaved(port, id);
-      await port.device.writeText(`orphans/notes-${id}.json`, "{}");
       await (await openRecord(port)).archiveSpace(id);
       // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the
       // marker.
@@ -1631,16 +1625,10 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
       const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
       port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
       const idea = "i_000000000001";
-      const files = [
-        `drafts/${idea}.json`,
-        `drafts/${idea}.guess.json`,
-        `orphans/notes-${id}.json`,
-        `orphans/${id}/x.jsonl`,
-      ];
+      const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`];
       await keepUnsaved(port, id);
       await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
       await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
-      for (const f of files.slice(2)) await port.device.writeText(f, "{}");
       const { w } = await started(port);
       await w.refresh();
       expect(w.snapshot()).toMatchObject({ status: "ready", readOnly: true });

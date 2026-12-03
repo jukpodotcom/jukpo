@@ -32,11 +32,8 @@ describe("the practice words", () => {
     expect(practiceNote(tag({ why: "reAsk" }), null, NOW)).toBe("This is practice — it strengthens the idea.");
   });
 
-  it("a recall after the lesson is extra practice; an old answer made after a reminder still says so", () => {
+  it("a recall after the lesson is extra practice", () => {
     expect(practiceNote(tag({ why: "inLesson" }), null, NOW)).toBe("This is practice — it strengthens the idea.");
-    expect(practiceNote(tag({ why: "afterRefresher" }), null, NOW)).toBe(
-      "You were just reminded of this, so this is practice — it strengthens the idea.",
-    );
   });
 
   it("after the answer: a warm word, never that it did not count", () => {

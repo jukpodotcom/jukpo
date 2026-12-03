@@ -314,7 +314,7 @@ describe("what a learner says against a question", () => {
       const a2 = await w.answer("two", w.question, 2);
       await w.handle.evidence.dispute(a1, w.k1);
       expect(await bankOf(w)).toEqual([w.question]);
-      await w.handle.evidence.dispute(a2);
+      await w.handle.evidence.dispute(a2, w.k1);
       expect(await bankOf(w)).toEqual([]);
       const evidence = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
       expect(evidence.map((e) => e.disputed)).toEqual([true, true]);
@@ -328,14 +328,14 @@ describe("what a learner says against a question", () => {
     const a2 = await w.answer("two", w.question, 2);
     const other = fakePort({}, { record: w.port.record, machine: "machine-2", seed: 9 });
     const theirs = (await openRecord(other)).space(w.space);
-    await w.handle.evidence.dispute(a1);
-    await theirs.evidence.dispute(a2);
+    await w.handle.evidence.dispute(a1, w.k1);
+    await theirs.evidence.dispute(a2, w.k1);
     expect(await bankOf(w)).toEqual([]);
     expect((await theirs.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank).toEqual([]);
   });
   it("the threshold is the rules' own", async () => {
     const w = await gradingWorld('{"retireDisputes":1}');
-    await w.handle.evidence.dispute(await w.answer("one", w.question, 1));
+    await w.handle.evidence.dispute(await w.answer("one", w.question, 1), w.k1);
     expect(await bankOf(w)).toEqual([]);
   });
   it("two disputes of one answer are one", async () => {
@@ -349,8 +349,8 @@ describe("what a learner says against a question", () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
     const a2 = await w.answer("two", w.question, 2);
-    await w.handle.evidence.dispute(a1);
-    await w.handle.evidence.dispute(a2);
+    await w.handle.evidence.dispute(a1, w.k1);
+    await w.handle.evidence.dispute(a2, w.k1);
     await w.handle.evidence.report({ what: "error", idea: w.idea, attempt: a2 });
     expect(await bankOf(w)).toEqual([w.question]);
   });

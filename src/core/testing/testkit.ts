@@ -1,8 +1,5 @@
 /** Test support, not used by the app: events built by hand, with readable ids and an explicit clock. */
-import type { Id, SpaceId } from "../ids";
-import type { FakeRecordFiles } from "./fake-port";
-import { monthOf } from "../record/calendar";
-import { logPath, spaceHome } from "../record/log";
+import type { Id } from "../ids";
 import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from "../record/events";
 
 export function tid<P extends string>(prefix: P, n: number | string): Id<P> {
@@ -44,24 +41,6 @@ export function ev(draft: Draft, at: At = {}): Event {
   if (parsed.kind !== "event" || parsed.event.kind === "batch")
     throw new Error(`testkit: ${draft.kind} does not parse: ${JSON.stringify(line)}`);
   return parsed.event;
-}
-
-/** A `space.delete` as Jukpo wrote it before the Archive existed, brought in as a sync tool would, for old records. */
-export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {
-  const dev = tid("d", "legacy");
-  const path = logPath(spaceHome(space), dev, monthOf(at));
-  const line = JSON.stringify({
-    id: tid("e", `del${++serial}`),
-    kind: "space.delete",
-    v: 1,
-    h: [at, 0],
-    dev,
-    at,
-    tz: 0,
-    map: true,
-    space,
-  });
-  record.put(path, `${record.text(path) ?? ""}${line}\n`);
 }
 
 export const parsedOf = (events: Event[]): Parsed[] => events.map((event) => ({ kind: "event", event }));

@@ -293,7 +293,6 @@ export const PRACTICE = {
   read: (ago: number | null, at: string | null) =>
     `You read this ${ago ? `${plural(ago, "minute")} ago` : "just now"}, so this is practice.` +
     (at ? ` From ${at} it\u2019s a recall again.` : ""),
-  reminded: "You were just reminded of this, so this is practice \u2014 it strengthens the idea.",
   guess: "Marked as a guess, so this is practice \u2014 it still strengthens the idea.",
   right: (on: string | null) =>
     `Nicely done${on ? `. From ${on} an answer here is a recall again` : " \u2014 it strengthens the idea"}.`,

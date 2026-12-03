@@ -241,12 +241,7 @@ export function parseRules(text: string | null): Rules {
     relearnSpacing: pick(raw["relearnSpacing"], whole, d.relearnSpacing),
     partlyRevisit: pick(raw["partlyRevisit"], atLeastOne, d.partlyRevisit),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
-    // The old name "stopAfterMisses" still counts, so an existing rules.json keeps its say.
-    lessonOfferMisses: pick(
-      raw["lessonOfferMisses"],
-      atLeastOne,
-      pick(raw["stopAfterMisses"], atLeastOne, d.lessonOfferMisses),
-    ),
+    lessonOfferMisses: pick(raw["lessonOfferMisses"], atLeastOne, d.lessonOfferMisses),
     undoSeconds: pick(raw["undoSeconds"], positive, d.undoSeconds),
   };
 }

@@ -374,10 +374,12 @@ describe("moving the record happens at start, before anything opens", () => {
 
   it("removes the copy a crashed move was making, as settings.json recorded it, and forgets it", async () => {
     const docs = join(root, "Documents");
-    const crashed = join(docs, ".Jukpo.copy-0a1b2c3d");
+    const crashed = join(docs, ".Jukpo.copy-0123456789abcdef");
     await mkdir(join(crashed, "spaces"), { recursive: true });
+    await writeFile(join(crashed, ".jukpo-copy-owner"), "0123456789abcdef");
     await writeFile(join(docs, "thesis.txt"), "mine");
-    await settings({ format: 1, record: { path: current(), next: docs, staging: crashed } });
+    const staging = { path: crashed, id: "0123456789abcdef" };
+    await settings({ format: 1, record: { path: current(), next: docs, staging } });
     expect((await at({})).record).toBe(join(docs, "Jukpo"));
     expect((await readdir(docs)).sort()).toEqual(["Jukpo", "thesis.txt"]);
     expect((await saved()).record).toEqual({ path: join(docs, "Jukpo") });
@@ -403,13 +405,12 @@ describe("moving the record happens at start, before anything opens", () => {
       const owned = join(root, ".new.copy-0123456789abcdef");
       await mkdir(owned);
       await writeFile(join(owned, ".jukpo-copy-owner"), "ffffffffffffffff");
-      const elsewhere = join(root, "Documents", ".Jukpo.copy-0a1b2c3d");
-      await mkdir(elsewhere, { recursive: true });
+      const unproven = join(root, "Documents", ".Jukpo.copy-0123456789abcdef");
+      await mkdir(unproven, { recursive: true });
       for (const staging of [
-        precious,
         { path: precious, id: "0123456789abcdef" },
         { path: owned, id: "0123456789abcdef" },
-        elsewhere,
+        { path: unproven, id: "0123456789abcdef" },
       ]) {
         await settings({ format: 1, record: { path: current(), next: join(root, "Elsewhere"), staging } });
         expect((await at({})).problem, JSON.stringify(staging)).toBeNull();
@@ -417,15 +418,19 @@ describe("moving the record happens at start, before anything opens", () => {
       }
       expect(await readFile(join(precious, "cat.jpg"), "utf8")).toBe("keep");
       expect(await readdir(owned)).toEqual([".jukpo-copy-owner"]);
-      expect(await readdir(join(root, "Documents"))).toEqual([".Jukpo.copy-0a1b2c3d"]);
+      expect(await readdir(join(root, "Documents"))).toEqual([".Jukpo.copy-0123456789abcdef"]);
     },
   );
 
-  it("a staging setting that is neither an absolute path nor a path with an id is damaged settings", async () => {
-    for (const staging of ["rel", { path: "rel", id: "0123456789abcdef" }, { path: join(root, "x"), id: "../x" }, 5]) {
+  it("a staging setting that is not an absolute path with an id is damaged settings, and removes nothing", async () => {
+    const bare = join(root, ".Jukpo.copy-0a1b2c3d");
+    await mkdir(bare);
+    const wrong = [bare, "rel", { path: "rel", id: "0123456789abcdef" }, { path: join(root, "x"), id: "../x" }, 5];
+    for (const staging of wrong) {
       await settings({ format: 1, record: { path: current(), staging } });
       expect((await at({})).problem?.code, JSON.stringify(staging)).toBe("SETTINGS_DAMAGED");
     }
+    expect(await readdir(bare)).toEqual([]);
   });
 
   // A folder whose parent may not be written is a POSIX mode: Windows ignores it, and root may remove anything.

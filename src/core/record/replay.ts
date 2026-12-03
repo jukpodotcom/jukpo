@@ -85,8 +85,8 @@ export interface AttemptView {
   /** A reported error: the answer counts for nothing. */
   readonly cancelled: boolean;
   /**
-   * The learner said "I did say that" of this key point's part of the answer (a dispute naming no key point, an older
-   * one, is of every key point it names); a disputed point is never graded again, so it stays noted.
+   * The learner said "I did say that" of this key point's part of the answer; a disputed point is never graded again,
+   * so it stays noted.
    */
   readonly disputed: boolean;
   /**
@@ -267,12 +267,11 @@ export interface SpaceState {
   /**
    * "waiting": its create has not arrived. "retired": split or merged away (read-only). "hidden": made by a split that
    * lost, with nothing in it yet. "archived": in the Archive (read-only, until it is unarchived or deleted forever).
-   * "deleted": deleted before the Archive existed (final).
    */
-  readonly status: "live" | "archived" | "deleted" | "retired" | "waiting" | "hidden";
+  readonly status: "live" | "archived" | "retired" | "waiting" | "hidden";
   /**
-   * When an "archived" Space was archived, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms,
-   * never behind what its writer had seen). Null otherwise.
+   * When an "archived" Space was archived: the event's `h[0]` (the order's time, ms, never behind what its writer had
+   * seen). Null otherwise.
    */
   readonly archivedAt: number | null;
   /** Where a retired Space went. */
@@ -471,18 +470,15 @@ function head(fold: Fold, root: SpaceId): Shell {
   // A retirement wins over archiving: what was merged or split away lives on in its successors.
   const status: SpaceState["status"] = !rootEntity?.created
     ? "waiting"
-    : rootEntity.deleted
-      ? "deleted"
-      : rootEntity.retired
-        ? "retired"
-        : archived !== null
-          ? "archived"
-          : "live";
-  const deletedAt = rootEntity?.deleted?.h[0] ?? null;
+    : rootEntity.retired
+      ? "retired"
+      : archived !== null
+        ? "archived"
+        : "live";
   return {
     id: root,
     status,
-    archivedAt: status === "archived" ? archived : status === "deleted" ? deletedAt : null,
+    archivedAt: status === "archived" ? archived : null,
     successor: status === "retired" ? successorOf(rootEntity?.retired?.into[0]) : null,
     readOnly: fold.unknownStructural,
     title: text("title"),
@@ -863,8 +859,7 @@ function readingsOf(fold: Fold, cancelled: ReadonlySet<EventId>, frozenAt: (idea
     const frozen = frozenAt(a.idea, a);
     const points = new Map<KeyPointId, Reading>();
     for (const kp of new Set(a.keyPoints)) {
-      // A dispute names one key point, or (older ones) none: the whole answer.
-      const disputed = (fold.disputes.get(a.id) ?? []).some((d) => d.keyPoint === undefined || d.keyPoint === kp);
+      const disputed = (fold.disputes.get(a.id) ?? []).some((d) => d.keyPoint === kp);
       const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed }, kp);
       const reading: Reading = { a, ord, seenAt, grades, disputed, frozen, outcome, leftOut };
       points.set(kp, reading);

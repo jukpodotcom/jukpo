@@ -11,7 +11,7 @@ import type { SpaceState } from "./replay";
 import type { Port } from "../port";
 
 type ErrorCode =
-  | "read-only" // the record or the Space was made by a newer Jukpo, or is retired or deleted: nothing may be written
+  | "read-only" // the record or the Space was made by a newer Jukpo, or is retired: nothing may be written
   | "damaged" // the record's own marker does not parse: it is left alone and the record does not open
   // the record has no marker and this is not a first run (this device wrote before, or the folder is not empty):
   // nothing is made
@@ -42,7 +42,7 @@ const WRITES = {
   edit: { may: ["live"], why: "only a live Space can be changed" },
   archive: { may: ["live"], why: "only a live Space can be archived" },
   unarchive: { may: ["archived"], why: "only an archived Space can be taken out of the Archive" },
-  erase: { may: ["archived", "deleted"], why: "only an archived Space can be deleted forever" },
+  erase: { may: ["archived"], why: "only an archived Space can be deleted forever" },
 } as const satisfies Record<string, { may: readonly SpaceState["status"][]; why: string }>;
 
 /**

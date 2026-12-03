@@ -2,7 +2,7 @@
  * The names the core keeps in the device folder, in one place. The desktop adapter lets the renderer reach exactly
  * these and nothing else, so a new device file is added here or the adapter refuses it.
  */
-import type { DeviceId, SpaceId } from "../ids";
+import type { SpaceId } from "../ids";
 
 export const DEVICE_FILES = {
   device: "device.json",
@@ -22,20 +22,10 @@ export const DEVICE_FILES = {
 /** The folder unsent answers and unsaved note text are kept in. */
 export const DRAFTS_FOLDER = "drafts";
 
-const DEVICE_FOLDERS = [DRAFTS_FOLDER, "cache", "orphans", "damaged"] as const;
+const DEVICE_FOLDERS = [DRAFTS_FOLDER, "cache", "damaged"] as const;
 
 /** Every top-level name in the device folder the renderer may reach. */
 export const DEVICE_VISIBLE: readonly string[] = [...Object.values(DEVICE_FILES), ...DEVICE_FOLDERS];
-
-/** What this device keeps aside for a Space it no longer shows. */
-export const ORPHANS = {
-  /** Everything kept aside for `space`: removed with it. */
-  of: (space: string) => `orphans/${space}`,
-  /** The lines `dev` wrote in `month` to a deleted Space after its delete. */
-  lines: (space: SpaceId, dev: DeviceId, month: string) => `orphans/${space}/${dev}-${month}.jsonl`,
-  /** A Space's unsaved notes, as older versions kept them once it went (only removed now). */
-  notes: (space: string) => `orphans/notes-${space}.json`,
-} as const;
 
 /** Copies of files that were not what they should be, kept for a person to look at. */
 export const DAMAGED = {

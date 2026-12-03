@@ -13,7 +13,7 @@ import { advance, expose, knownAt, start, survivedAt, type Track } from "./sched
 
 export type ColdWhy = NonNullable<AttemptInput["why"]>;
 
-const DEVICE_ONLY: ReadonlySet<ColdWhy> = new Set(["notesOpen", "afterRefresher", "reAsk", "inLesson"]);
+const DEVICE_ONLY: ReadonlySet<ColdWhy> = new Set(["notesOpen", "reAsk", "inLesson"]);
 
 interface Verdict {
   readonly counts: AttemptCounts;

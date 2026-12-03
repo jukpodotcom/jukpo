@@ -8,12 +8,6 @@ describe("a Space's colour is a hue", () => {
     expect(HUES[35]).toBe(350);
     for (const h of HUES) expect(hueOf(colourOfHue(h))).toBe(h);
   });
-  it("reads the eight named colours of an earlier version as their nearest hue, without rewriting them", () => {
-    expect(hueOf("sage")).toBe(DEFAULT_HUE);
-    expect(["peach", "sky", "lilac", "rose", "amber", "teal", "stone"].map(hueOf)).toEqual([
-      20, 210, 260, 340, 40, 180, 50,
-    ]);
-  });
   it("rounds a hue between the steps, and never fails: anything else is the default hue", () => {
     expect(hueOf("hue:124")).toBe(120);
     expect(hueOf("hue:125")).toBe(130);
@@ -28,6 +22,7 @@ describe("a Space's colour is a hue", () => {
       "#ff0000",
       "",
       "chartreuse",
+      "teal",
       null,
       undefined,
     ])

@@ -175,20 +175,11 @@ export const icons = (): readonly IconEntry[] => loaded?.all ?? [];
 /** What the record holds when the learner took the icon off (a Space never given one holds nothing). */
 export const NO_ICON = "none";
 
-/** Names an earlier catalogue used that Lucide has since renamed. */
-const RENAMED: Readonly<Record<string, string>> = {
-  music: "eighth-notes",
-  "function-square": "square-function",
-  "building-2": "building",
-  train: "train-front",
-};
-
 /** A catalogue name, or null (nothing, "none", or anything this app does not have). */
 export function iconOf(stored: string | null | undefined): string | null {
   if (!stored) return null;
-  const name = RENAMED[stored] ?? stored;
-  if (!loaded) return name !== NO_ICON && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) ? name : null;
-  return loaded.byId.has(name) ? name : null;
+  if (!loaded) return stored !== NO_ICON && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(stored) ? stored : null;
+  return loaded.byId.has(stored) ? stored : null;
 }
 
 /** A hue among the least used by the learner's live Spaces, ties at random. An unset colour counts for nothing. */

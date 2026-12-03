@@ -1,29 +1,15 @@
 /**
  * A Space's colour as the record holds it: `hue:<degrees>`, 0 to 350 in steps of 10, with a default. How a hue is drawn
- * is the UI's; which hue a new Space gets is look/style.ts's. Nothing here can fail: the eight named colours an earlier
- * version stored read as their nearest hue, and anything unknown is the default.
+ * is the UI's; which hue a new Space gets is look/style.ts's. Nothing here can fail: anything unknown is the default.
  */
 export const HUES: readonly number[] = Array.from({ length: 36 }, (_, i) => i * 10);
 
-/** Sage's nearest hue: a Space nobody has coloured still reads as one. */
+/** The hue of a missing or unreadable colour. */
 export const DEFAULT_HUE = 130;
-
-const LEGACY: Readonly<Record<string, number>> = {
-  sage: 130,
-  peach: 20,
-  sky: 210,
-  lilac: 260,
-  rose: 340,
-  amber: 40,
-  teal: 180,
-  stone: 50,
-};
 
 /** The hue of whatever a record holds as a Space's colour. */
 export function hueOf(colour: string | null | undefined): number {
   if (colour === null || colour === undefined) return DEFAULT_HUE;
-  const legacy = LEGACY[colour];
-  if (legacy !== undefined) return legacy;
   const m = /^hue:(\d{1,3})$/.exec(colour);
   if (!m) return DEFAULT_HUE;
   const degrees = Number(m[1]);

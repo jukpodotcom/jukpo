@@ -233,10 +233,6 @@ describe("levels", () => {
       const s = learn(e, D0 + 2 * DAY + 9 * HOUR);
       expect(s.level).toBe("learning");
       expect(s.points[0]).toMatchObject({ step: 1, readyAt: D0 + DAY + 40 * HOUR });
-      // A device's old claim that an early answer was "not ready" is worked out again: it counts.
-      const claimed = make([...world(), answer(D0 + DAY, { counts: "practice", why: "notReady" })]).areas[0]!.ideas[0]!
-        .keyPoints[0]!.evidence;
-      expect(claimed[0]).toMatchObject({ counts: "cold", why: null });
     },
   );
 
@@ -835,7 +831,9 @@ describe("the review's cases", () => {
   });
 
   it("a practice claim for a reason the record can work out is worked out again", () => {
-    expect(verdicts([...world(), answer(D0 + DAY, { counts: "practice", why: "notReady" })])).toEqual([["cold", null]]);
+    expect(verdicts([...world(), answer(D0 + DAY, { counts: "practice", why: "seenRecently" })])).toEqual([
+      ["cold", null],
+    ]);
     expect(verdicts([...world(), answer(D0 + DAY, { counts: "practice", why: "reAsk" })])).toEqual([
       ["practice", "reAsk"],
     ]);
@@ -937,15 +935,5 @@ describe("a dispute", () => {
     ]);
     expect(one).toMatchObject({ mark: "notYet", confirmed: false, timing: "gotIt" });
     expect(two).toMatchObject({ mark: "notYet", confirmed: true, timing: "notYet" });
-  });
-
-  it("that names none (an older record) reads as the whole answer's", () => {
-    const [one, two] = outcomes([
-      ...world([K1, K2]),
-      modelOnly(),
-      ev({ kind: "dispute", attempt: EID as never }, { h: D0 + DAY + 1 }),
-    ]);
-    expect(one).toMatchObject({ confirmed: false, timing: "gotIt" });
-    expect(two).toMatchObject({ confirmed: false, timing: "gotIt" });
   });
 });

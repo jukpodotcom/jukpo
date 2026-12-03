@@ -198,16 +198,7 @@ export type AttemptAnswer =
 export const ATTEMPT_COUNTS = ["cold", "practice"] as const;
 export type AttemptCounts = (typeof ATTEMPT_COUNTS)[number];
 /** Why an answer is practice: the device's reason, or the cold rule's own (learning/cold.ts). */
-export const ATTEMPT_WHY = [
-  "notFirstToday",
-  "notReady",
-  "seenRecently",
-  "guessing",
-  "notesOpen",
-  "afterRefresher",
-  "reAsk",
-  "inLesson",
-] as const;
+export const ATTEMPT_WHY = ["notFirstToday", "seenRecently", "guessing", "notesOpen", "reAsk", "inLesson"] as const;
 export type AttemptWhy = (typeof ATTEMPT_WHY)[number];
 /** Where an answer was given. */
 export const ATTEMPT_VIA = ["lesson", "sitting", "free", "knowIt"] as const;

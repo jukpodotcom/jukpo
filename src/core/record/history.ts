@@ -21,7 +21,6 @@ export type HistoryKind =
   | "removed"
   | "merged"
   | "split"
-  | "deleted"
   | "archived"
   | "unarchived"
   | "answer";
@@ -246,9 +245,6 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
         );
         break;
       }
-      case "space.delete":
-        push(e, "deleted", "Space deleted");
-        break;
       case "space.archive":
         push(e, "archived", "Archived");
         break;

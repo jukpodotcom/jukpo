@@ -76,7 +76,6 @@ describe("the stored icon", () => {
     expect(iconOf(NO_ICON)).toBeNull();
     expect(iconOf(null)).toBeNull();
     expect(iconOf("from-a-newer-jukpo")).toBeNull();
-    expect(iconOf("music")).toBe("eighth-notes"); // a name an earlier catalogue used (a note, as it was)
   });
   it("is the whole of Lucide's range, with its tags", () => {
     expect(icons().length).toBeGreaterThan(1500);

@@ -124,7 +124,7 @@ describe("the window's notebooks", () => {
       expect(t.rescue.notKept).toEqual([t.spaceId]);
       expect(t.rescue.texts).toEqual([]);
       // The sweep forgets what the device keeps for the erased Space.
-      await t.device.forgetSpaces(new Set([t.spaceId]));
+      t.device.forgetSpaces(new Set([t.spaceId]));
       // Not again this session; at a later start the Space is still gone, and its text is rescued from the device then.
       t.rescue.up = true;
       await t.notebooks.rescueStashes(new Set([t.spaceId]));

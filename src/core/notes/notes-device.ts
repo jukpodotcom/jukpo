@@ -6,8 +6,7 @@
  */
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
-import { DEVICE_FILES, DRAFTS_FOLDER, ORPHANS } from "../device/device-files";
-import { removeAll } from "../device/forget-once";
+import { DEVICE_FILES, DRAFTS_FOLDER } from "../device/device-files";
 import { DEFAULT_RULES } from "../learning/rules";
 import { isObject } from "../record/schema";
 
@@ -153,11 +152,8 @@ export interface NotesDevice {
   update(change: (current: DeviceNotes) => DeviceNotes): void;
   /** Resolves when everything changed so far is written. */
   flush(): Promise<void>;
-  /**
-   * Forgets what is kept for Spaces erased from the record, in the write queue. Their unsaved text is the rescue's.
-   * Rejects if a file could not go, saying nothing itself: when to ask again is the caller's (device/forget-once.ts).
-   */
-  forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
+  /** Forgets what is kept for Spaces erased from the record, in the write queue. Their unsaved text is the rescue's. */
+  forgetSpaces(gone: ReadonlySet<string>): void;
 }
 
 /** `windowMs` is the rules' reading window, so a start forgets no more and no less than the rule keeps. */
@@ -174,24 +170,7 @@ export function createNotesDevice(
     const text = serializeNotes(state);
     writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
   };
-  const forgetKept = (gone: ReadonlySet<string>): void => {
-    if (gone.size === 0) return;
-    // A read's key is its kind and an id ("space:<id>"); a dismissed copy's key starts with its Space.
-    const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
-    const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
-    if (
-      !Object.keys(state.spaces).some((s) => gone.has(s)) &&
-      !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) &&
-      !Object.keys(state.dismissed).some(ofGone)
-    )
-      return;
-    update((n) => ({
-      ...n,
-      spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s))),
-      reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k)))),
-      dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
-    }));
-  };
+
   return {
     async load() {
       state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs());
@@ -200,11 +179,22 @@ export function createNotesDevice(
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      const files = writes.then(() => removeAll([...gone].map((s) => device.remove(ORPHANS.notes(s)))));
-      // The queue goes on whatever happened; only the caller hears of a failure.
-      writes = files.catch(() => undefined);
-      forgetKept(gone);
-      return files;
+      if (gone.size === 0) return;
+      // A read's key is its kind and an id ("space:<id>"); a dismissed copy's key starts with its Space.
+      const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
+      const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
+      if (
+        !Object.keys(state.spaces).some((s) => gone.has(s)) &&
+        !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) &&
+        !Object.keys(state.dismissed).some(ofGone)
+      )
+        return;
+      update((n) => ({
+        ...n,
+        spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s))),
+        reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k)))),
+        dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
+      }));
     },
     async readStash(space) {
       return parseStash(await device.readText(stashPath(space)).catch(() => null));

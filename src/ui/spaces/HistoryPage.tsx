@@ -50,7 +50,6 @@ const ICONS: Record<HistoryKind, typeof Plus> = {
   removed: Trash2,
   merged: GitMerge,
   split: GitFork,
-  deleted: Trash2,
   archived: Archive,
   unarchived: ArchiveRestore,
   answer: CircleHelp,

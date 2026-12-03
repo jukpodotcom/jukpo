@@ -58,7 +58,8 @@ const DAMAGED: Problem = {
 
 /**
  * `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths, and whose
- * `staging`, if there is one, is a `Staging`: anything else is not a quiet fall back to the default place.
+ * `staging`, if there is one, is a `Staging`: anything else is not a quiet fall back to the default place, and removes
+ * nothing.
  */
 function wellFormed(settings: Settings): boolean {
   const record = settings["record"];
@@ -81,11 +82,9 @@ const absolutePath = (x: unknown): string | null => (typeof x === "string" && is
 /** The file in a copy's hidden sibling that names its id: proof that Jukpo made that folder. */
 const OWNER = ".jukpo-copy-owner";
 const COPY_ID = /^[0-9a-f]{16}$/;
-/** The hidden sibling a copy is made in, as saved: its place and id, or (saved by an older version) its place alone. */
-type Staging = { readonly path: string; readonly id: string | null };
+/** The hidden sibling a copy is made in, as saved: its place and id. */
+type Staging = { readonly path: string; readonly id: string };
 function stagingOf(x: unknown): Staging | null {
-  const bare = absolutePath(x);
-  if (bare) return { path: bare, id: null };
   if (!isObject(x)) return null;
   const path = absolutePath(x["path"]);
   const id = x["id"];
@@ -169,7 +168,7 @@ async function locate(where: Environment): Promise<Places> {
   const staging = stagingOf(recordOf(settings)["staging"]);
   const stuck =
     staging &&
-    (await removeStaging(device, staging, next).then(
+    (await removeStaging(device, staging).then(
       () => null,
       (e: unknown) => e,
     ));
@@ -336,32 +335,27 @@ async function copyInto(device: string, from: string, to: string): Promise<void>
     await rename(staging.path, to);
     await rm(join(to, OWNER), { force: true });
   } finally {
-    await removeStaging(device, staging, null);
+    await removeStaging(device, staging);
   }
 }
 
 /**
  * Removes the hidden sibling a copy was made in if it proves to be one Jukpo made, then forgets it; a stale or mistaken
- * setting never removes anything. The proof is its name and the `OWNER` file naming the saved id (or, saved by an
- * older version without an id, a place beside where the move would have made the record).
+ * setting never removes anything. The proof is its name and the `OWNER` file naming the saved id.
  */
-async function removeStaging(device: string, staging: Staging, next: string | null): Promise<void> {
-  if (await ownStaging(staging, next)) await rm(staging.path, { recursive: true, force: true });
+async function removeStaging(device: string, staging: Staging): Promise<void> {
+  if (await ownStaging(staging)) await rm(staging.path, { recursive: true, force: true });
   else
     console.warn("A folder saved as a crashed move's copy is not one Jukpo made, so it is left alone:", staging.path);
   await changeRecord(device, without("staging"));
 }
 
-async function ownStaging({ path, id }: Staging, next: string | null): Promise<boolean> {
+async function ownStaging({ path, id }: Staging): Promise<boolean> {
   const name = basename(path);
-  if (id === null) {
-    const besideTarget = next !== null && [resolve(next), dirname(resolve(next))].includes(dirname(path));
-    if (!besideTarget || !/^\..+\.copy-[0-9a-f]{8}$/.test(name)) return false;
-  } else if (!name.startsWith(".") || !name.endsWith(`.copy-${id}`)) return false;
+  if (!name.startsWith(".") || !name.endsWith(`.copy-${id}`)) return false;
   const folder = await lstat(path).catch((e: unknown) => (codeOf(e) === "ENOENT" ? null : Promise.reject(e)));
   if (folder === null) return true; // nothing there to remove
   if (!folder.isDirectory()) return false;
-  if (id === null) return true;
   const owner = join(path, OWNER);
   const proof = await lstat(owner).catch(() => null);
   return proof !== null && proof.isFile() && (await readFile(owner, "utf8")) === id;

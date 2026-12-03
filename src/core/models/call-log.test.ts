@@ -39,20 +39,6 @@ describe("a call's line", () => {
     }
   });
 
-  it("reads an older line, written before it said the tier and tokens", () => {
-    const old =
-      "model call task=idea.bank provider=antigravity model=gemini prompt=15000 " +
-      "first-activity-ms=4600 first-text-ms=46000 total-ms=88000 output=21000 outcome=ok";
-    expect(parseCall(old)).toMatchObject({
-      task: "idea.bank",
-      tier: null,
-      promptTokens: null,
-      outputTokens: null,
-      totalMs: 88_000,
-      outputChars: 21_000,
-    });
-  });
-
   it("is never more than one line, and a name cannot add a key", () => {
     const line = formatCall(call({ task: "idea.lesson\nmodel call task=x", model: "m outcome=error" }));
     expect(line.split("\n")).toHaveLength(1);

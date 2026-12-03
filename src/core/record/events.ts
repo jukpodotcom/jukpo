@@ -133,7 +133,6 @@ const STRUCTURAL = {
     space: id("s"),
     set: partial({ title: str, kind: spaceKind, icon: str, colour: str, contexts: arr(str) }),
   }),
-  "space.delete": obj({ space: id("s") }),
   // The Archive: a Space put away, and taken out again. One register (the later wins); structural, so an older Jukpo,
   // which would show an archived Space as live, opens it read-only instead.
   "space.archive": obj({ space: id("s") }),

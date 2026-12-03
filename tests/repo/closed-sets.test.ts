@@ -29,7 +29,7 @@ const PAIRING = `["'](?:match|sort|label)["']`;
 const SHAPE = `["'](?:choose|order|match|spot|sort|label)["']`;
 const COUNTS = `["'](?:cold|practice)["']`;
 const VIA = `["'](?:lesson|sitting|free|knowIt)["']`;
-const WHY = `["'](?:notFirstToday|notReady|seenRecently|guessing|notesOpen|afterRefresher|reAsk|inLesson)["']`;
+const WHY = `["'](?:notFirstToday|seenRecently|guessing|notesOpen|reAsk|inLesson)["']`;
 /** A list or union of `n` or more of one set's words. */
 const run = (word: string, n: number) => new RegExp(`(?:${word}\\s*[,|]\\s*){${n - 1}}${word}`);
 
