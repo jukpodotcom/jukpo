@@ -1,0 +1,49 @@
+# Runs the screens suite (`npm run screens`: every main screen in both themes) once a week
+# and by hand. It is not part of verify, which must stay fast, so without this run a change
+# to a screen could leave its test stale until someone next ran it. Read-only, and keeps
+# the screenshots so a run can be looked at. Actions are pinned as in verify.yml.
+name: screens
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: cache Electron downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - run: npm ci
+
+      # Same step and reason as verify.yml.
+      - name: allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: screens
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" npm run screens
+
+      - name: keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: test-results/
+          if-no-files-found: ignore
