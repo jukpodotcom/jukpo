@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASKS, TARGET_KINDS } from "../types";
-import { CARRIERS, CHECK_ASKS, FITS, PRACTICE_ASKS, asksOf, carries, targetKindOf } from "./catalogue";
+import { CARRIERS, CHECK_ASKS, FITS, PRACTICE_ASKS, askFor, asksOf, carries, targetKindOf } from "./catalogue";
 import { BANK_ROWS } from "../teaching/bank";
 
 describe("the catalogue of question types", () => {
@@ -46,5 +46,12 @@ describe("the catalogue of question types", () => {
     expect(targetKindOf("riddle", "fact")).toBe("term");
     expect(targetKindOf(undefined, "concept")).toBe("mechanism");
     expect(targetKindOf(3, "viewpoint")).toBe("tradeoff");
+  });
+
+  it("asks a target first its kind's best type, then the one its questions use least, best first", () => {
+    expect(askFor("mechanism", [])).toBe("explain");
+    expect(askFor("mechanism", ["explain"])).toBe("predict");
+    expect(askFor("mechanism", ["explain", "predict", "diagnose", "critique"])).toBe("explain");
+    expect(askFor("term", ["recall", "recall", "classify"])).toBe("teach");
   });
 });

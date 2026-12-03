@@ -4,8 +4,18 @@
  * about to run out, or asked for more. One upkeep runs per idea at a time and nothing throws: on a failure the record
  * is as it was and the next upkeep tries again after a pause.
  */
-import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import { bankShort, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers } from "../learning/bank";
+import type { IdeaId, KeyPointId, SpaceId, TargetId } from "../ids";
+import {
+  bankShort,
+  needsWhole,
+  refillAsk,
+  refillNeed,
+  runningOut,
+  spentTransfers,
+  type Need,
+  type Slot,
+} from "../learning/bank";
+import { askFor } from "../learning/catalogue";
 import type { Rules } from "../learning/rules";
 import { isTransfer } from "../learning/kinds";
 import type { Demand } from "../models/models";
@@ -19,6 +29,8 @@ import { casesOf, factsOf, pointsOf, textOf, turn, type Work } from "./lesson-ca
 /** A withdrawn question waiting for upkeep to write its replacement, kept in memory only (a restart loses the note). */
 export interface Withdrawn {
   readonly keyPoint: KeyPointId;
+  /** The target it was written for, which its replacement is written for too. */
+  readonly target?: TargetId;
   readonly prompt: string;
   readonly note: string | null;
 }
@@ -77,6 +89,31 @@ interface Entry {
   toppingUp: boolean | null;
   /** Asked for again after it decided not to top up: once more when it is over ("asked" if any such ask was). */
   again: { demand: Demand } | null;
+}
+
+/**
+ * What a key point needs with its withdrawn questions replaced: a slot on each one's target, whatever the bank still
+ * holds, unless the shortfall already has one there.
+ */
+function withReplacements(view: KeyPointView, short: Need | null, mine: readonly Withdrawn[]): Need | null {
+  const slots: Slot[] = [...(short?.slots ?? [])];
+  const claimed = new Set<number>();
+  for (const w of mine) {
+    const at = Math.max(
+      0,
+      view.targets.findIndex((t) => t.id === w.target),
+    );
+    const target = view.targets[at];
+    if (!target) continue;
+    // The shortfall's own slot on this target replaces the first withdrawn question there.
+    if (slots.some((s) => s.target === at) && !claimed.has(at)) {
+      claimed.add(at);
+      continue;
+    }
+    const asked = view.bank.filter((q) => q.target === target.id).map((q) => q.asks);
+    slots.push({ target: at, asks: askFor(target.kind, asked) });
+  }
+  return slots.length > 0 || short?.transfer ? { slots, transfer: short?.transfer ?? false } : null;
 }
 
 export function createUpkeep(deps: UpkeepDeps): Upkeep {
@@ -182,12 +219,8 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
           points,
           (p) => viewOf(p.id).bank,
           (p) => {
-            const mine = mineOf(p.id);
             const short = topUp ? refillNeed(viewOf(p.id), now, rules) : null;
-            // A withdrawn question is replaced by one, whatever the bank still holds.
-            return mine.length > 0
-              ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false }
-              : short;
+            return withReplacements(viewOf(p.id), short, mineOf(p.id));
           },
         );
         const replaced = refill.points.map((a) => ({ a, mine: mineOf(a.point.id) }));

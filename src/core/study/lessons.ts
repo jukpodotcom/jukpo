@@ -120,7 +120,7 @@ export interface LessonReport {
   readonly what: "error" | "notTaught";
   readonly on: "question" | "card" | "lesson";
   /** The question reported, when `on` is "question". */
-  readonly question?: Pick<Question, "keyPoints" | "asks" | "prompt">;
+  readonly question?: Pick<Question, "keyPoints" | "asks" | "target" | "prompt">;
   /** The record withdrew the question (reported as wrong). */
   readonly retired: boolean;
   /** What the learner said, cleaned; null for nothing. */
@@ -480,7 +480,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const q = report.question;
         const keyPoint = q?.keyPoints.length === 1 ? q.keyPoints[0] : undefined;
         if (!report.retired || !q || !keyPoint || isTransfer(q)) return "none";
-        detach(upkeep.replace(space, idea, { keyPoint, prompt: q.prompt, note: report.note }));
+        detach(
+          upkeep.replace(space, idea, {
+            keyPoint,
+            ...(q.target ? { target: q.target } : {}),
+            prompt: q.prompt,
+            note: report.note,
+          }),
+        );
         return "replace";
       }
       // A card, the lesson, or a question it did not teach: the lesson is written again, within the day's rewrites.

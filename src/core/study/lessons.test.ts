@@ -13,14 +13,18 @@ import { createLessonWork } from "./lesson-work";
 import { nextNewIdeas } from "../learning";
 import { DEFAULT_RULES } from "../learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
-import { bankSizeOf, nextQuestion, weightOf } from "../learning/bank";
+import { nextQuestion } from "../learning/bank";
 
-/** The practice questions a key point (a `KeyPointView`) keeps in its bank, by its weight. */
-const sizeOf = (k: Parameters<typeof weightOf>[0]): number => bankSizeOf(weightOf(k), DEFAULT_RULES);
+/** What a key point's first bank holds: a question on each of its first `firstBank` targets, and a spare. */
+const sizeOf = (k: { readonly targets: readonly unknown[] }): number =>
+  Math.min(k.targets.length, DEFAULT_RULES.firstBank) + 1;
 import {
   CONTEXTS,
+  FIRST,
   bankReply,
   firstBankReply,
+  forSlots,
+  slotsIn,
   lessonReply,
   question,
   refillAnswer,
@@ -70,7 +74,7 @@ async function world(options: Options = {}) {
       }[kind];
       return [lessonReply(opener ? { opener } : {})];
     }
-    if (request.task === "idea.bank") return [firstBankReply(2, request.messages[0]!.content)];
+    if (request.task === "idea.bank") return [firstBankReply(request.messages[0]!.content)];
     if (request.task === "bank.refill") return [refillFor(request)];
     if (request.task === "idea.check") return ['{"ok": true}'];
     if (request.task === "bank.whole")
@@ -234,7 +238,7 @@ describe("writing a lesson", () => {
     ]);
     // Per key point: its card's check and the first bank's practice; the whole-idea question is in each key point's
     // bank. No transfer case yet: upkeep writes those.
-    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + DEFAULT_RULES.firstBank + 1);
+    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + DEFAULT_RULES.firstBank + 1 + 1);
     const check = idea.keyPoints[1]!.bank.find((q) => q.card);
     expect(check).toMatchObject({ form: "tap", card: idea.lesson!.cards[1]!.card });
     // A wrong option's misconception is the key point's own wrong answer.
@@ -295,12 +299,8 @@ describe("writing a lesson", () => {
 
   it("refills at once a key point the filters left short, and refuses the idea if one stays unusable", async () => {
     const thin = bankReply({
-      // P2 keeps one practice question of its six.
-      drop: (q) =>
-        q["prompt"] !== "Practice 2.2: which is true?" &&
-        (q["points"] as string[])[0] === "P2" &&
-        q["asks"] !== "transfer" &&
-        (q["points"] as string[]).length === 1,
+      // P2 loses the questions for its first target (S4, and the spare S6): its first target has none.
+      drop: (q) => q["slot"] === "S4" || q["slot"] === "S6",
     });
     const w = await world({ reply: (r) => (r.task === "idea.bank" ? thin : undefined) });
     const id = await w.idea("Light capture");
@@ -309,7 +309,7 @@ describe("writing a lesson", () => {
     const p2 = (await w.view(id)).keyPoints[1]!;
     expect(
       p2.bank.filter((q) => q.asks !== "transfer" && q.keyPoints.length === 1 && !q.card).length,
-    ).toBeGreaterThanOrEqual(DEFAULT_RULES.refillBelow);
+    ).toBeGreaterThanOrEqual(1);
     // The transfer case is upkeep's, when the learner asks for more (or practice runs low), never at once after the
     // first bank.
     await w.lessons.idle();
@@ -319,7 +319,10 @@ describe("writing a lesson", () => {
 
     // A first lesson is kept already when its bank stays short: the short key point is left to upkeep, never the lesson
     // unkept.
-    const none = bankReply({ drop: (q) => (q["points"] as string[]).includes("P2") });
+    const none = bankReply({
+      drop: (q) =>
+        ["S4", "S5", "S6"].includes(String(q["slot"])) || (q["points"] as string[] | undefined)?.[0] === "P2",
+    });
     let refusing = true;
     const failing = await world({
       reply: (r) => (r.task === "idea.bank" ? none : r.task === "bank.refill" && refusing ? "nonsense" : undefined),
@@ -337,7 +340,7 @@ describe("writing a lesson", () => {
     refusing = false;
     failing.port.time.now += DAY;
     await failing.lessons.maintain(failing.sid, other);
-    expect(await practiceOf(1)).toBeGreaterThanOrEqual(DEFAULT_RULES.refillBelow);
+    expect(await practiceOf(1)).toBeGreaterThanOrEqual(1);
   });
 
   it("falls back to one refill call per key point when the whole bank comes back cut", async () => {
@@ -392,17 +395,12 @@ describe("who wrote each question", () => {
     await w.lessons.ensure(w.sid, id);
     const [k1, k2, k3] = (await w.view(id)).keyPoints.map((k) => k.id);
     const practice = added(w.port.record.store).filter((q) => q.card === undefined && q.keyPoints.length === 1);
-    expect(practice.filter((q) => q.keyPoints[0] === k1).map((q) => q.model)).toEqual(["sonnet", "sonnet"]);
+    expect(practice.filter((q) => q.keyPoints[0] === k1).map((q) => q.model)).toEqual(["sonnet", "sonnet", "sonnet"]);
     expect(
       practice
         .filter((q) => q.keyPoints[0] !== k1)
         .map((q) => [q.keyPoints[0] === k2 || q.keyPoints[0] === k3, q.model]),
-    ).toEqual([
-      [true, "gpt"],
-      [true, "gpt"],
-      [true, "gpt"],
-      [true, "gpt"],
-    ]);
+    ).toEqual(Array.from({ length: 6 }, () => [true, "gpt"]));
   });
 
   it("is the lesson's model for a rewritten lesson's quick checks, and the bank's for its bank", async () => {
@@ -522,6 +520,20 @@ describe("a first lesson is kept before its bank is written", () => {
   });
 });
 
+let firstPointCalls = 0;
+/** A refill reply's questions for the request's first key point (P1) alone: its slots and its transfer case. */
+const firstPointOf = (request: string): Record<string, unknown>[] => {
+  const mine = slotsIn(request)
+    .filter((s) => s.point === 1)
+    .map((s) => s.slot);
+  const all = JSON.parse(refillAnswer(request, ` first ${++firstPointCalls}`)) as {
+    questions: Record<string, unknown>[];
+  };
+  return all.questions.filter((q) =>
+    typeof q["slot"] === "string" ? mine.includes(q["slot"]) : (q["points"] as string[])[0] === "P1",
+  );
+};
+
 describe("the first bank is only what a first practice needs", () => {
   const small = (r: CompleteRequest) => (r.task === "idea.bank" ? firstBankReply() : undefined);
   const practiceOf = (k: { bank: readonly { asks: string; keyPoints: readonly string[] }[] }) =>
@@ -536,16 +548,19 @@ describe("the first bank is only what a first practice needs", () => {
       await w.lessons.ensure(w.sid, id);
       expect(w.lessons.lessonState(id)?.phase).toBe("ready");
       const bank = w.port.models.requests.find((r) => r.task === "idea.bank")!;
-      for (const n of [1, 2, 3])
-        expect(bank.messages[0]!.content).toContain(
-          `P${n} needs exactly ${DEFAULT_RULES.firstBank} practice questions.`,
-        );
+      // A slot for each of the first `firstBank` targets of each key point.
+      for (const n of [1, 2, 3]) {
+        expect(bank.messages[0]!.content).toContain(`S${3 * n - 2}: P${n}.T1 (distinction) classify`);
+        expect(bank.messages[0]!.content).toContain(`S${3 * n - 1}: P${n}.T2 (mechanism) explain`);
+        // A spare on the first target, of its next type.
+        expect(bank.messages[0]!.content).toContain(`S${3 * n}: P${n}.T1 (distinction) critique`);
+      }
       expect(bank.system).toContain("Write no transfer question here.");
       expect(tasks(w.calls).slice(0, 2)).toEqual([LESSON_TASK, "idea.bank"]);
       // Written: each key point's card check and the first bank's two, and the whole-idea question; no transfer case
       // yet.
       const idea = await w.view(id);
-      expect(idea.keyPoints.map(practiceOf)).toEqual([3, 3, 3]);
+      expect(idea.keyPoints.map(practiceOf)).toEqual([4, 4, 4]);
       expect(idea.keyPoints.some((k) => k.bank.some((q) => q.asks === "transfer"))).toBe(false);
       expect(idea.keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(true);
       await w.release();
@@ -554,8 +569,8 @@ describe("the first bank is only what a first practice needs", () => {
   );
 
   it(
-    "stays a first bank until practice on it is about to run out; then one refill brings every key point to the " +
-      "bank's size, with a transfer case each",
+    "stays a first bank until practice on it begins; then one refill writes a transfer case for each key point, " +
+      "and no target is short while its spare is unseen",
     async () => {
       const w = await world({ reply: small });
       const id = await w.idea("Light capture");
@@ -563,7 +578,7 @@ describe("the first bank is only what a first practice needs", () => {
       await w.lessons.idle();
       await w.lessons.maintain(w.sid, id);
       expect(tasks(w.calls)).not.toContain("bank.refill");
-      expect((await w.view(id)).keyPoints.map(practiceOf)).toEqual([3, 3, 3]);
+      expect((await w.view(id)).keyPoints.map(practiceOf)).toEqual([4, 4, 4]);
       // The card's check read with the lesson, and one practice question: one unseen question left on the first key
       // point.
       const first = (await w.view(id)).keyPoints[0]!;
@@ -584,11 +599,12 @@ describe("the first bank is only what a first practice needs", () => {
       const idea = await w.view(id);
       expect(idea.keyPoints.every((k) => practiceOf(k) >= sizeOf(k))).toBe(true);
       expect(idea.keyPoints.every((k) => k.bank.some((q) => q.asks === "transfer"))).toBe(true);
-      // One refill for the idea, every key point in it with the rest of its bank and its transfer case; then nothing is
-      // short.
+      // One refill for the idea: every key point's transfer case, and no slot, since the first target's spare is still
+      // unseen; then nothing is short.
       const refills = w.port.models.requests.filter((r) => r.task === "bank.refill").map((r) => r.messages[0]!.content);
       expect(refills).toHaveLength(1);
-      expect(refills[0]!.match(/P\d needs \d+ practice questions and one transfer question/g)).toHaveLength(3);
+      expect(refills[0]!.match(/^S\d+: /gm)).toBeNull();
+      expect(refills[0]!.match(/P\d needs one transfer case\./g)).toHaveLength(3);
       const calls = w.calls.length;
       await w.lessons.maintain(w.sid, id);
       expect(w.calls.length).toBe(calls);
@@ -646,8 +662,9 @@ describe("the first bank is only what a first practice needs", () => {
   it(
     "a first bank the filters left short is topped up " + "before it is ready, for what a first practice needs only",
     async () => {
+      // The second key point's first target has no question: its slot (S4) and the spare (S6) are left out.
       const short = JSON.stringify({
-        questions: [question(1, 0), question(1, 1), question(2, 0), question(3, 0), question(3, 1), whole()],
+        questions: [...forSlots(FIRST.filter((s) => s.slot !== "S4" && s.slot !== "S6")), whole()],
       });
       const w = await world({ reply: (r) => (r.task === "idea.bank" ? short : undefined), hold: ["idea.check"] });
       const id = await w.idea("Light capture");
@@ -661,8 +678,11 @@ describe("the first bank is only what a first practice needs", () => {
       await w.lessons.ensure(w.sid, id);
       // Before ready: one refill, for the one key point short, of one question and no transfer case.
       expect(before).toHaveLength(1);
-      expect(before[0]).toContain("P1 needs 1 practice question.");
+      expect(before[0]!.match(/^S\d+: .*$/gm)).toEqual([
+        'S1: P1.T1 (distinction) classify: "Tell key point 2 from its neighbour."; an answer shows must-have 1',
+      ]);
       expect(before[0]).toContain('P1: "Light capture key point 2"');
+      expect(before[0]).not.toContain("transfer case");
       await w.release();
       await w.lessons.idle();
     },
@@ -679,7 +699,7 @@ describe("the first bank is only what a first practice needs", () => {
       await w.lessons.prepare(w.sid);
       await w.lessons.idle();
       expect((await w.view(id)).opened).toBe(false);
-      expect((await w.view(id)).keyPoints.map(practiceOf)).toEqual([3, 3, 3]);
+      expect((await w.view(id)).keyPoints.map(practiceOf)).toEqual([4, 4, 4]);
       await w.lessons.settle(w.sid);
       w.lessons.focus(id as never);
       await w.lessons.ensure(w.sid, id);
@@ -967,7 +987,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       ).toBe("replace");
       await vi.waitFor(() => expect(refills(w)).toBe(1));
       // The replacement alone is asked for: the bank is not topped up ahead.
-      expect(w.calls.filter((c) => c.task === "bank.refill")[0]!.text).not.toContain("transfer question");
+      expect(w.calls.filter((c) => c.task === "bank.refill")[0]!.text).not.toContain("transfer case");
       const urgent = w.lessons.maintain(w.sid, id, "asked");
       await w.release();
       await urgent;
@@ -975,7 +995,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       await w.lessons.idle();
       const asked = w.calls.filter((c) => c.task === "bank.refill");
       expect(asked).toHaveLength(2);
-      expect(asked[1]!.text).toContain("and one transfer question");
+      expect(asked[1]!.text).toContain("needs one transfer case");
     },
   );
 
@@ -986,8 +1006,7 @@ describe("background work is lean: the next idea only, top-ups only when running
       // A model that writes only for the first key point it is asked about.
       const firstOnly = (r: CompleteRequest) => {
         if (r.task !== "bank.refill") return small(r);
-        const all = JSON.parse(refillAnswer(r.messages[0]!.content)) as { questions: { points: string[] }[] };
-        return JSON.stringify({ questions: all.questions.filter((q) => q.points[0] === "P1") });
+        return JSON.stringify({ questions: firstPointOf(r.messages[0]!.content) });
       };
       const w = await world({ reply: firstOnly });
       const id = await w.idea("Alpha");
@@ -1023,14 +1042,11 @@ describe("background work is lean: the next idea only, top-ups only when running
       // asked for.
       const oneEach = (r: CompleteRequest) => {
         if (r.task !== "bank.refill") return small(r);
-        const all = JSON.parse(refillAnswer(r.messages[0]!.content)) as {
-          questions: { points: string[]; asks: string }[];
-        };
-        const mine = all.questions.filter((q) => q.points[0] === "P1");
+        const mine = firstPointOf(r.messages[0]!.content);
         return JSON.stringify({
           questions: [
-            ...mine.filter((q) => q.asks !== "transfer").slice(0, 1),
-            ...mine.filter((q) => q.asks === "transfer"),
+            ...mine.filter((q) => q["asks"] !== "transfer").slice(0, 1),
+            ...mine.filter((q) => q["asks"] === "transfer"),
           ],
         });
       };
@@ -1511,7 +1527,7 @@ describe("preparing ahead", () => {
     expect(idea.earlierLessons).toHaveLength(0);
     expect(idea.keyPoints[0]!.mustHaves).toHaveLength(2);
     // Its card check, the first bank's practice and the whole-idea question: no upkeep until practice on it runs low.
-    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + DEFAULT_RULES.firstBank + 1);
+    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + DEFAULT_RULES.firstBank + 1 + 1);
   });
 });
 
@@ -1588,7 +1604,7 @@ describe("the independent check", () => {
     expect(idea.earlierLessons).toHaveLength(1);
     // The old questions were retired, the new ones are the bank (a first practice's worth: no upkeep until practice
     // runs low).
-    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + DEFAULT_RULES.firstBank + 1);
+    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + DEFAULT_RULES.firstBank + 1 + 1);
     expect(idea.keyPoints[0]!.mustHaves).toHaveLength(2);
   });
 });
@@ -1615,7 +1631,7 @@ describe("a bank kept up", () => {
     });
   };
 
-  it("refills a key point with fewer than 2 practice questions unseen in 21 days", async () => {
+  it("refills a target whose questions were all seen in the last 21 days", async () => {
     const w = await world();
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
@@ -1623,7 +1639,9 @@ describe("a bank kept up", () => {
     // The learner asked for more: the bank is brought to its size.
     await w.lessons.maintain(w.sid, id, "asked");
     const before = await w.view(id);
-    const practice = before.keyPoints[0]!.bank.filter((q) => q.asks !== "transfer" && q.keyPoints.length === 1);
+    const practice = before.keyPoints[0]!.bank.filter(
+      (q) => q.asks !== "transfer" && q.keyPoints.length === 1 && !q.card,
+    );
     expect(practice).toHaveLength(sizeOf(before.keyPoints[0]!));
     const refills = tasks(w.calls).filter((t) => t === "bank.refill").length;
     await w.lessons.maintain(w.sid, id);
@@ -2152,7 +2170,8 @@ describe("a thin bank is topped up, never kept as complete", () => {
       "size and adds the whole-idea question",
     async () => {
       let refilling = false;
-      const thin = bankReply({ questions: [1, 2, 3].flatMap((n) => [0, 1].map((i) => question(n, i))) });
+      // Every slot written, but no whole-idea question.
+      const thin = bankReply({ questions: forSlots(FIRST) });
       const w = await world({
         reply: (r) =>
           r.task === "idea.bank"
@@ -2170,7 +2189,7 @@ describe("a thin bank is topped up, never kept as complete", () => {
         (await w.view(id)).keyPoints.map(
           (k) => k.bank.filter((q) => q.asks !== "transfer" && q.keyPoints.length === 1).length,
         );
-      expect(await practice()).toEqual([3, 3, 3]);
+      expect(await practice()).toEqual([4, 4, 4]);
       expect((await w.view(id)).keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(false);
       refilling = true;
       await w.lessons.maintain(w.sid, id, "asked");
@@ -2616,11 +2635,11 @@ describe("trying again", () => {
       expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", error: null });
       expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(1);
       expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(1);
-      // The top-up wrote what the bank did not: a first practice's worth for each key point.
+      // The top-up wrote what a first practice needs: a question on each key point's first target.
       for (const k of (await w.view(id)).keyPoints)
         expect(
           k.bank.filter((q) => q.asks !== "transfer" && q.keyPoints.length === 1 && !q.card).length,
-        ).toBeGreaterThanOrEqual(DEFAULT_RULES.firstBank);
+        ).toBeGreaterThanOrEqual(1);
     },
   );
 

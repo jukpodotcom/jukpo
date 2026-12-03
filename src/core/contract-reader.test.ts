@@ -20,6 +20,7 @@ import { readLesson, type LessonInput } from "./teaching/lesson";
 import { Refusal } from "./models/models";
 import { readCheck } from "./teaching/check";
 import { readBank, readRefill, readWhole, type BankInput, type RefillInput, type WholeInput } from "./teaching/bank";
+import type { Slot } from "./learning/bank";
 import { readGrades, type GradeAsk } from "./grading/grade";
 import {
   CONTEXTS,
@@ -148,22 +149,39 @@ const bankPoints = K.map((id, i) => ({
     { text: "w1", why: "y1" },
     { text: "w2", why: "y2" },
   ],
+  targets: [
+    { kind: "distinction" as const, claim: "Tell it apart.", shows: [0], guards: 1 },
+    { kind: "mechanism" as const, claim: "Say why.", shows: [0] },
+  ],
 }));
+/** Each key point's slots: a choice on its first target, then a typed answer on its second, and on. */
+const slotsOf = (n: number): Slot[] =>
+  Array.from({ length: n }, (_, i) => ({ target: i % 2, asks: i % 2 === 0 ? "classify" : "explain" }));
+/** A first bank's slots, as `firstSlots` asks them: both targets, and a spare on the first. */
+const FIRST_SLOTS: Slot[] = [
+  { target: 0, asks: "classify" },
+  { target: 1, asks: "explain" },
+  { target: 0, asks: "critique" },
+];
+/** The `i`-th question of key point `n` (from 1), for its slot in `bankIn`. */
+const slotted = (n: number, i: number, over: Record<string, unknown> = {}) =>
+  question(n, i, { slot: `S${3 * (n - 1) + i + 1}`, ...over });
 const facts = {
   space: { title: "S", contexts: CONTEXTS },
   idea: { title: "Idea", kind: "concept" as const, afterThis: "Do it." },
   lesson,
 };
-const bankIn: BankInput = { ...facts, points: bankPoints.map((p) => ({ ...p, practice: 2 })) };
+const bankIn: BankInput = { ...facts, points: bankPoints.map((p) => ({ ...p, slots: FIRST_SLOTS })) };
 const wholeIn: WholeInput = { ...facts, points: bankPoints, have: { prompts: [], cases: [] } };
 const refillIn = (practice: number, transferToo: boolean): RefillInput => ({
   ...facts,
-  points: [{ point: bankPoints[0]!, need: { practice, transfer: transferToo }, have: { types: [], prompts: [] } }],
+  points: [{ point: bankPoints[0]!, need: { slots: slotsOf(practice), transfer: transferToo }, have: { prompts: [] } }],
   others: ["Key point 2"],
   cases: [],
 });
 const questions = (...q: unknown[]) => json({ questions: q });
-const counts = (got: { questions: { keyPoints: unknown[]; asks: string }[] }) =>
+type Counted = { questions: { keyPoints: unknown[]; asks: string }[] };
+const counts = (got: Counted) =>
   got.questions.map((q) => (q.asks === "transfer" ? "T" : q.keyPoints.length > 1 ? "W" : "p")).join("");
 
 // ---- grading -----------------------------------------------------------------------------------------------------
@@ -709,35 +727,35 @@ const ROWS: readonly Row[] = [
   {
     task: "idea.bank",
     read: (t) => readBank(t, bankIn),
-    ok: firstBankReply(2),
-    okIs: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppppppW"),
+    ok: firstBankReply(),
+    okIs: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("pppppppppW"),
     limits: [
       {
-        says: "exactly the number of practice questions the message asks for",
+        says: "exactly one question for each slot the message lists",
         reply: bankReply(),
-        becomes: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppppppW"),
+        becomes: (got: Counted) => expect(counts(got)).toBe("pppppppppW"),
       },
       {
         says: "Write no transfer question here",
-        reply: questions(question(1, 0), question(1, 1), transfer(1)),
+        reply: questions(slotted(1, 0), slotted(1, 1), transfer(1)),
         becomes: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("pp"),
       },
       {
         says: "copied exactly from the lesson",
-        reply: questions(question(1, 0), question(1, 1, { taughtBy: "A sentence the lesson never says." })),
+        reply: questions(slotted(1, 0), slotted(1, 1, { taughtBy: "A sentence the lesson never says." })),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
         says: 'whose "points" lists EVERY key point',
-        reply: questions(question(1, 0), question(1, 1), whole({ points: ["P1", "P2"] })),
+        reply: questions(slotted(1, 0), slotted(1, 1), whole({ points: ["P1", "P2"] })),
         becomes: (got: { questions: { keyPoints: unknown[] }[] }) =>
           expect(got.questions.every((q) => q.keyPoints.length === 1)).toBe(true),
       },
       {
         says: 'write 1 typed "whole-idea" question',
         reply: questions(
-          question(1, 0),
-          question(1, 1),
+          slotted(1, 0),
+          slotted(1, 1),
           whole(),
           whole({ prompt: "Whole again: use all three together." }),
         ),
@@ -745,89 +763,61 @@ const ROWS: readonly Row[] = [
           expect(got.questions.filter((q) => q.keyPoints.length > 1)).toHaveLength(1),
       },
       {
-        says: "not more than once for a key point",
-        reply: questions(
-          ...[0, 1].map((n) =>
-            question(1, n, {
-              asks: "write",
-              form: "typed",
-              language: "python",
-              prompt: `Write code ${n}.`,
-              reference: `print(${n})`,
-            }),
-          ),
-        ),
-        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
-      },
-      {
-        says: "at most 15 lines",
-        reply: questions(
-          question(1, 0),
-          question(1, 1, {
-            asks: "write",
-            language: "python",
-            reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n"),
-          }),
-        ),
-        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
-      },
-      {
-        says: "Never more than two questions of one way of answering",
-        reply: questions(
-          ...[0, 1, 2].map((n) =>
-            question(1, n, {
-              asks: "classify",
-              form: "tap",
-              shape: "sort",
-              prompt: `Sort ${n}.`,
-              groups: ["x", "y"],
-              items: [
-                { text: `a${n}`, group: "x" },
-                { text: `b${n}`, group: "y" },
-                { text: `c${n}`, group: "x" },
-              ],
-            }),
-          ),
-        ),
-        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(2),
-      },
-      {
         says: '"reference"',
-        reply: questions(question(1, 0), question(1, 1, { reference: "" })),
+        reply: questions(slotted(1, 0), slotted(1, 1, { reference: "" })),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
+      {
+        says: "or for no slot, is thrown away",
+        reply: questions(slotted(1, 0), question(1, 2), slotted(1, 1, { slot: "S99" })),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
+      {
+        says: "its form is one that type is carried by",
+        reply: questions(slotted(1, 1), { ...question(1, 3), slot: "S1" }),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
         says: "A case is new",
-        reply: questions(question(1, 0), question(1, 2, { case: undefined })),
+        reply: questions(slotted(1, 0), slotted(2, 0, { case: undefined })),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
         says: "Nothing is copied",
-        reply: questions(question(1, 0), question(1, 2, { prompt: `${sentenceOf(1)} Which case shows it?` })),
+        reply: questions(slotted(1, 0), slotted(2, 0, { prompt: `${sentenceOf(1)} Which case shows it?` })),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
-        says: "The answer is not in the lesson",
-        reply: questions(question(1, 0), question(1, 3, { reference: sentenceOf(1) })),
+        says: "The prompt does not hold the answer",
+        reply: questions(slotted(1, 0), slotted(2, 0, { prompt: "Which case shows m?" })),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
-        says: "The options look alike",
+        says: "A wrong option is a wrong answer",
         reply: questions(
-          question(1, 0),
-          question(1, 2, {
+          slotted(1, 0),
+          slotted(2, 0, {
             options: [
-              { text: "The right one, written out at far greater length than the others", right: true },
-              { text: "Short a", wrong: "P1.W1" },
-              { text: "Short b", wrong: "P1.W2" },
+              { text: "Right answer 2", right: true },
+              { text: "Wrong one 2a", wrong: "P2.W1" },
+              { text: "Wrong one 2c", wrong: "P2.W1" },
             ],
           }),
         ),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
-        says: "a question in any other form is thrown away",
-        reply: questions(question(1, 0), question(1, 2, { asks: "explain" })),
+        says: "The options look alike",
+        reply: questions(
+          slotted(1, 0),
+          slotted(2, 0, {
+            options: [
+              { text: "The right one, written out at far greater length than the others", right: true },
+              { text: "Short a", wrong: "P2.W1" },
+              { text: "Short b", wrong: "P2.W2" },
+            ],
+          }),
+        ),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
     ],
@@ -839,7 +829,7 @@ const ROWS: readonly Row[] = [
     okIs: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppT"),
     limits: [
       {
-        says: "Write only the questions asked for",
+        says: "Write exactly one question for each slot the message lists, and only those",
         reply: refillReply(1, 5, true),
         becomes: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppT"),
       },
@@ -851,7 +841,7 @@ const ROWS: readonly Row[] = [
       },
       {
         says: "taught",
-        reply: questions(question(1, 14, { taughtBy: "A sentence the lesson never says." })),
+        reply: questions(question(1, 14, { slot: "S1", taughtBy: "A sentence the lesson never says." })),
         becomes: "refused",
       },
     ],
@@ -879,7 +869,7 @@ const ROWS: readonly Row[] = [
         ),
         becomes: "refused",
       },
-      { says: '("asks": "whole")', reply: questions(whole({ asks: "explain" })), becomes: "refused" },
+      { says: '"asks": "whole"', reply: questions(whole({ asks: "explain" })), becomes: "refused" },
     ],
   },
   {

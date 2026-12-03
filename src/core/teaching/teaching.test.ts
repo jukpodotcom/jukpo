@@ -9,15 +9,17 @@ import {
   BANK_TASK,
   NOT_JSON,
   REFILL_TASK,
-  bankRequest,
-  readBank,
-  readRefill,
+  bankRequest as slotBankRequest,
+  readBank as slotReadBank,
+  readRefill as slotReadRefill,
   readWhole,
-  refillRequest,
-  type BankInput,
-  type RefillInput,
-  type RefillPoint,
+  refillRequest as slotRefillRequest,
+  type BankInput as SlotBankInput,
+  type BankPoint,
+  type RefillInput as SlotRefillInput,
 } from "./bank";
+import type { Slot } from "../learning/bank";
+import { ASKS } from "../types";
 import { readCheck } from "./check";
 import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./lesson";
 import { appearsIn } from "./loose-match";
@@ -304,6 +306,114 @@ describe("finding a sentence in a lesson", () => {
   });
 });
 
+/**
+ * These tests write a reply's questions as a model once did, each on its key point with its type, and say how many a
+ * key point is asked for (`practice`). The adapter below turns that into slots: the first `practice` questions of a key
+ * point each get a slot of their own, of the type they say, and the rest name none, so a reply that writes more than
+ * was asked is held to the request as the reader holds a model's.
+ */
+type OldPoint = Omit<BankPoint, "targets"> & { readonly targets?: BankPoint["targets"] };
+type BankInput = Omit<SlotBankInput, "points"> & { points: (OldPoint & { practice: number })[] };
+type RefillPoint = {
+  point: OldPoint;
+  need: { practice: number; transfer: boolean };
+  have: { types?: string[]; prompts: string[]; kinds?: string[] };
+  replaces?: { prompt: string; note: string | null }[];
+};
+type RefillInput = Omit<SlotRefillInput, "points"> & { points: RefillPoint[] };
+
+const TARGETS: BankPoint["targets"] = [
+  { kind: "distinction", claim: "Tell it apart.", shows: [0] },
+  { kind: "mechanism", claim: "Say why.", shows: [0] },
+];
+const aimed = (p: OldPoint): BankPoint => ({ ...p, targets: p.targets ?? TARGETS });
+
+/** Gives the first `practice` questions on each key point a slot of its own, in the request's numbering. */
+function slotted(
+  text: string,
+  points: readonly { id: string; practice: number }[],
+): { text: string; slots: Map<string, Slot[]> } {
+  const slots = new Map<string, Slot[]>(points.map((p) => [p.id, []]));
+  let value: { questions?: Record<string, unknown>[] } | null;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { text, slots };
+  }
+  const questions = value?.questions;
+  if (!Array.isArray(questions)) return { text, slots };
+  const mine: { q: Record<string, unknown>; point: number }[] = [];
+  for (const q of questions) {
+    const on = Array.isArray(q["points"]) ? q["points"] : [];
+    const n = on.length === 1 && typeof on[0] === "string" ? Number(/^P(\d+)$/.exec(on[0])?.[1] ?? NaN) - 1 : NaN;
+    const point = points[n];
+    const own = slots.get(point?.id ?? "");
+    if (!point || !own || q["slot"] !== undefined || q["replaces"] !== undefined || typeof q["asks"] !== "string")
+      continue;
+    if (!ASKS.some((a) => a === q["asks"]) || q["asks"] === "transfer" || q["asks"] === "whole") continue;
+    if (own.length >= point.practice) continue;
+    own.push({ target: 0, asks: q["asks"] as Slot["asks"] });
+    mine.push({ q, point: n });
+  }
+  // The request numbers slots key point by key point.
+  const before = (n: number) => points.slice(0, n).reduce((sum, p) => sum + (slots.get(p.id)?.length ?? 0), 0);
+  const seen = new Map<number, number>();
+  for (const { q, point } of mine) {
+    const k = seen.get(point) ?? 0;
+    seen.set(point, k + 1);
+    q["slot"] = `S${before(point) + k + 1}`;
+  }
+  return { text: JSON.stringify(value), slots };
+}
+
+/** A key point's `practice` slots when the reply names its own, in the first bank's pattern (`FIRST`). */
+const PATTERN: readonly Slot[] = [
+  { target: 0, asks: "classify" },
+  { target: 1, asks: "explain" },
+  { target: 0, asks: "critique" },
+];
+const practiced = (n: number): Slot[] => Array.from({ length: n }, (_, i) => PATTERN[i % PATTERN.length]!);
+const own = (slots: Map<string, Slot[]>, id: string, practice: number): Slot[] => {
+  const mine = slots.get(id) ?? [];
+  return mine.length > 0 ? mine : practiced(practice);
+};
+
+const toBank = (input: BankInput, slots: Map<string, Slot[]> = new Map()): SlotBankInput => ({
+  ...input,
+  points: input.points.map(({ practice, ...p }) => ({
+    ...aimed(p),
+    slots: own(slots, p.id, practice),
+  })),
+});
+const toRefill = (input: RefillInput, slots: Map<string, Slot[]> = new Map()): SlotRefillInput => ({
+  ...input,
+  points: input.points.map((p) => ({
+    point: aimed(p.point),
+    need: {
+      slots: own(slots, p.point.id, p.need.practice),
+      transfer: p.need.transfer,
+    },
+    have: { prompts: p.have.prompts },
+    ...(p.replaces ? { replaces: p.replaces } : {}),
+  })),
+});
+const readBank = (text: string, input: BankInput) => {
+  const s = slotted(
+    text,
+    input.points.map((p) => ({ id: p.id, practice: p.practice })),
+  );
+  return slotReadBank(s.text, toBank(input, s.slots));
+};
+const readRefill = (text: string, input: RefillInput) => {
+  const s = slotted(
+    text,
+    input.points.map((p) => ({ id: p.point.id, practice: p.need.practice })),
+  );
+  return slotReadRefill(s.text, toRefill(input, s.slots));
+};
+const bankRequest = (input: BankInput) => slotBankRequest(toBank(input));
+const refillRequest = (input: RefillInput) => slotRefillRequest(toRefill(input));
+
 const bankInput = (over: Partial<BankInput> = {}): BankInput => ({
   space: { title: "S", contexts: CONTEXTS },
   idea: { title: "Idea", kind: "concept", afterThis: "Do it." },
@@ -342,13 +452,13 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     return bank(text, { ...input, points: input.points.map((p) => ({ ...p, practice })) });
   };
   it("keeps only the practice asked for per key point, in the order written, and the whole-idea question", () => {
-    const r = first(bankReply(), 2);
-    expect(r.questions).toHaveLength(3 * 2 + 1);
+    const r = first(bankReply(), 3);
+    expect(r.questions).toHaveLength(3 * 3 + 1);
     expect(r.questions.filter((q) => q.keyPoints.length === 1 && q.asks !== "transfer").map((q) => q.prompt)).toEqual(
-      [1, 2, 3].flatMap((n) => [`Practice ${n}.0: which is true?`, `Practice ${n}.1: explain it.`]),
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Practice S${n}: which is true?`),
     );
-    // 4 practice questions over the cap for each of 3 key points (3 x 4 = 12), and the 3 transfer cases.
-    expect(r.dropped).toMatchObject({ misplaced: 15, usedCase: 0 });
+    // A question for a slot not asked for, and the three transfer cases.
+    expect(r.dropped).toMatchObject({ misplaced: 4, usedCase: 0 });
   });
   it("keeps no transfer case: that is for the refills after it", () => {
     const r = first(JSON.stringify({ questions: [question(1, 0), question(1, 1), transfer(1), transfer(2)] }), 2, {
@@ -408,8 +518,13 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     expect(r.dropped).toMatchObject({ misplaced: 1, repeated: 0 });
   });
   it("does not count a question it dropped for another reason against the cap", () => {
+    // A slot a dropped question named is still open for the next.
     const text = JSON.stringify({
-      questions: [question(1, 0, { taughtBy: "Nothing like this in the lesson." }), question(1, 1), question(1, 2)],
+      questions: [
+        question(1, 0, { slot: "S1", taughtBy: "Nothing like this in the lesson." }),
+        question(1, 2, { slot: "S1" }),
+        question(1, 1, { slot: "S2" }),
+      ],
     });
     const r = first(text, 2, { points: bankInput().points.slice(0, 1) });
     expect(r.questions).toHaveLength(2);
@@ -419,11 +534,15 @@ describe("a first bank reply is held to what the first bank asks for", () => {
 
 describe("a bank reply", () => {
   it("keeps a first bank's grid: practice over several types, no transfer case, one whole-idea question", () => {
-    const r = bank(firstBankReply(6));
-    expect(r.questions).toHaveLength(3 * 6 + 1);
+    const input = toBank(bankInput());
+    const first = practiced(3);
+    const r = ok(
+      slotReadBank(firstBankReply(), { ...input, points: input.points.map((p) => ({ ...p, slots: first })) }),
+    );
+    expect(r.questions).toHaveLength(3 * 3 + 1);
     expect(Object.values(r.dropped).every((n) => n === 0)).toBe(true);
-    const q = r.questions[0]!;
-    expect(q).toMatchObject({ keyPoints: [K[0]], asks: "classify", case: caseOf(1, 0), taughtBy: { card: 0 } });
+    expect(r.questions[0]).toMatchObject({ keyPoints: [K[0]], asks: "classify", target: 0, taughtBy: { card: 0 } });
+    expect(r.questions[1]).toMatchObject({ keyPoints: [K[0]], asks: "explain", target: 1, form: "typed" });
     expect(r.questions.some((x) => x.asks === "transfer")).toBe(false);
     expect(r.questions.filter((x) => x.keyPoints.length === 3)).toHaveLength(1);
   });
@@ -795,76 +914,6 @@ describe("a bank reply", () => {
     },
   );
 
-  it("keeps at most two questions of one kind for a key point, but does not cap the ordinary or a flaw", () => {
-    const one = bankInput({ points: bankInput().points.slice(0, 1) });
-    const sort = (n: number) => ({
-      ...question(1, 0),
-      case: `Sorting case ${n}`,
-      shape: "sort",
-      options: undefined,
-      prompt: `Sort ${n}.`,
-      groups: ["A", "B"],
-      items: [
-        { text: "a", group: "A" },
-        { text: "b", group: "B" },
-        { text: "c", group: "A" },
-      ],
-    });
-    const r = bank(
-      JSON.stringify({
-        questions: [1, 2, 3, 4]
-          .map(sort)
-          .concat([
-            question(1, 3, { prompt: "Flaw 1", case: "Flaw case 1" }) as never,
-            question(1, 3, { prompt: "Flaw 2", case: "Flaw case 2" }) as never,
-            question(1, 3, { prompt: "Flaw 3", case: "Flaw case 3" }) as never,
-          ]),
-      }),
-      one,
-    );
-    expect(r.questions.filter((q) => q.form === "tap" && q.shape === "sort")).toHaveLength(2);
-    expect(r.dropped.misplaced).toBe(2);
-    expect(r.questions.filter((q) => q.asks === "diagnose")).toHaveLength(3);
-  });
-
-  it("counts the kinds a key point already has toward the cap when it is refilled", () => {
-    const sort = (n: number) => ({
-      ...question(1, 0),
-      shape: "sort",
-      options: undefined,
-      prompt: `Refill sort ${n}.`,
-      groups: ["A", "B"],
-      items: [
-        { text: "a", group: "A" },
-        { text: "b", group: "B" },
-        { text: "c", group: "A" },
-      ],
-    });
-    const input = (kinds: string[]): RefillInput => ({
-      space: { title: "S", contexts: CONTEXTS },
-      idea: { title: "Idea", kind: "concept" as const, afterThis: "" },
-      lesson: bankInput().lesson,
-      points: [
-        {
-          point: bankInput().points[0]!,
-          need: { practice: 3, transfer: false },
-          have: { types: [], prompts: [], kinds },
-        },
-      ],
-      others: [],
-      cases: [],
-    });
-    const none = ok(
-      readRefill(
-        JSON.stringify({ questions: [sort(1), question(1, 3, { prompt: "Plain one." })] }),
-        input(["sort", "sort"]),
-      ),
-    );
-    expect(none.questions.map((q) => q.prompt)).toEqual(["Plain one."]);
-    const some = ok(readRefill(JSON.stringify({ questions: [sort(1), sort(2)] }), input(["sort"])));
-    expect(some.questions).toHaveLength(1);
-  });
-
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));
@@ -944,7 +993,7 @@ describe("a refill reply", () => {
   });
 
   it("does not give back any withdrawn question it replaces", () => {
-    const base = input({ need: { practice: 2, transfer: false } });
+    const base = input({ need: { practice: 3, transfer: false } });
     const replacing: RefillInput = {
       ...base,
       points: [
@@ -978,8 +1027,11 @@ describe("a refill reply", () => {
       cases: [],
     };
     const user = refillRequest(ask).messages[0]!.content;
-    expect(user).toContain("P1 needs 1 practice question.");
-    expect(user).toContain("P2 needs 2 practice questions and one transfer question.");
+    expect(user).toContain('S1: P1.T1 (distinction) classify: "Tell it apart."');
+    expect(user).toContain('S3: P2.T2 (mechanism) explain: "Say why."');
+    expect(user).not.toContain("S4:");
+    expect(user).toContain("P2 needs one transfer case.");
+    expect(user).not.toContain("P1 needs one transfer case.");
     expect(user).toContain('"Key point 3"');
     // A transfer case for P1 was not asked for, nor a third practice question for P2.
     const reply = JSON.stringify({
@@ -1160,7 +1212,7 @@ describe("more of the bank's rules", () => {
   });
 
   it("reads one whole-idea question on every key point, and nothing else", () => {
-    const input = { ...bankInput(), have: { prompts: [], cases: [] } };
+    const input = { ...toBank(bankInput()), have: { prompts: [], cases: [] } };
     const r = ok(
       readWhole(JSON.stringify({ questions: [question(1, 0), whole(), whole({ prompt: "Another whole." })] }), input),
     );
@@ -1184,7 +1236,7 @@ describe("a bank written point by point", () => {
     const models = createModels(port.models, TASKS);
     await models.settings.setTaskInstructions(BANK_TASK, "Favour questions set in a kitchen.");
     const got = await createTeaching(models.asking).bank(
-      bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) }),
+      toBank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })),
     ).result;
     expect(port.models.requests.map((r) => r.task)).toEqual([BANK_TASK, REFILL_TASK, REFILL_TASK, REFILL_TASK]);
     expect(got.batches.map((b) => b.questions.length)).toEqual([2, 2, 2]);
@@ -1207,7 +1259,7 @@ describe("a bank written point by point", () => {
         points: bankInput().points.map((p) => ({ ...p, practice: 2 })),
         missed: ["Why is x odd?"],
       });
-      const got = await teaching.bank(input).result;
+      const got = await teaching.bank(toBank(input)).result;
       const asked = port.models.requests.filter(
         (r) => r.task === REFILL_TASK && r.messages[0]!.content.includes("fair version"),
       );
@@ -1220,7 +1272,7 @@ describe("a bank written point by point", () => {
           : request.messages[0]!.content.includes("fair version")
             ? new Error("TIMEOUT: slow")
             : [refillAnswer(request.messages[0]!.content)];
-      await expect(teaching.bank(input).result).rejects.toMatchObject({ code: "TIMEOUT" });
+      await expect(teaching.bank(toBank(input)).result).rejects.toMatchObject({ code: "TIMEOUT" });
     },
   );
   it(
@@ -1236,7 +1288,7 @@ describe("a bank written point by point", () => {
         return [refillAnswer(request.messages[0]!.content, ` #${n}`)];
       };
       const got = await createTeaching(models.asking).bank(
-        bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) }),
+        toBank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })),
       ).result;
       expect(got.batches.map((b) => [b.questions[0]!.keyPoints[0], b.by.model])).toEqual([
         [K[0], "sonnet"],
@@ -1271,5 +1323,57 @@ ends.`;
       if (q.kind !== "lesson") throw new Error();
       expect(q.cards[0]!.text, JSON.stringify(pad)).not.toContain("jukpo");
     }
+  });
+});
+
+describe("a reply held to its slots", () => {
+  const base = toBank(bankInput({ points: bankInput().points.slice(0, 1) }));
+  /** One key point whose first target shows must-have 1 and guards P1.W2, asked by these slots. */
+  const input = (slots: Slot[]): SlotBankInput => ({
+    ...base,
+    points: base.points.map((p) => ({
+      ...p,
+      mustHaves: ["few rows per query"],
+      targets: [{ kind: "distinction", claim: "Tell it apart.", shows: [0], guards: 1 }],
+      slots,
+    })),
+  });
+  const read = (slots: Slot[], ...questions: Record<string, unknown>[]) =>
+    ok(slotReadBank(JSON.stringify({ questions }), input(slots)));
+  const choice = { target: 0, asks: "classify" } as const;
+
+  it("takes its key point, target and type from the slot, and keeps one question a slot", () => {
+    const r = read(
+      [choice],
+      question(1, 0, { slot: "S1", points: ["P2"], asks: "recall" }),
+      question(1, 2, { slot: "S1" }),
+      question(1, 4, { slot: "S7" }),
+      question(1, 4),
+    );
+    expect(r.questions).toHaveLength(1);
+    expect(r.questions[0]).toMatchObject({ keyPoints: [K[0]], target: 0, asks: "classify" });
+    expect(r.dropped.misplaced).toBe(3);
+  });
+
+  it("drops a question whose prompt holds a must-have its target shows", () => {
+    const r = read(
+      [choice],
+      question(1, 0, { slot: "S1", prompt: "Is few rows per query the mark of it?" }),
+      question(1, 2, { slot: "S1" }),
+    );
+    expect(r.dropped.leaks).toBe(1);
+    expect(r.questions).toHaveLength(1);
+  });
+
+  it("drops a choice naming no option for the wrong answer its target guards; a typed answer has none to name", () => {
+    const aimless = [
+      { text: "Right answer 1", right: true },
+      { text: "Wrong one 1a", wrong: "P1.W1" },
+      { text: "Wrong one 1c", wrong: "P1.W1" },
+    ];
+    expect(
+      read([choice], question(1, 0, { slot: "S1", options: aimless }), question(1, 2, { slot: "S1" })).dropped.unaimed,
+    ).toBe(1);
+    expect(read([{ target: 0, asks: "explain" }], question(1, 1, { slot: "S1" })).dropped.unaimed).toBe(0);
   });
 });

@@ -81,7 +81,12 @@ async function world(specs: Spec[]) {
         ],
         by: MODEL,
       },
-      criteria: points.map((keyPoint) => ({ keyPoint, mustHaves: ["m"], wrongs: [], targets: [] })),
+      criteria: points.map((keyPoint) => ({
+        keyPoint,
+        mustHaves: ["m"],
+        wrongs: [],
+        targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+      })),
       checklist: [],
       questions: [
         {
@@ -847,7 +852,14 @@ describe("a practice step with no question to give", () => {
     });
     await space.teaching.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+      criteria: [
+        {
+          keyPoint: kp,
+          mustHaves: ["m"],
+          wrongs: [],
+          targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+        },
+      ],
       checklist: [],
       questions: [{ questions: questions.map((q, n) => tap(n, q)), by: MODEL }],
     });

@@ -12,9 +12,8 @@ describe("the rules", () => {
       combineDays: 3,
       checkWeight: 3,
       checksPerPoint: [1, 3],
-      bankRange: [3, 8],
       firstBank: 2,
-      refillBelow: 2,
+      questionsPerTarget: 3,
       targetsPerPoint: 5,
       targetsPerIdea: 12,
       firstBackDays: 7,
@@ -59,27 +58,27 @@ describe("the rules", () => {
   });
 
   it("one bad key changes only that key", () => {
-    const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "bankRange": [5, 2], "gapsDays": [1, 2]}');
+    const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "gapsDays": [1, 2]}');
     expect(rules).toEqual({ ...DEFAULT_RULES, seenDays: 30 });
     expect(parseRules('{"seenDays": "30", "notesMinutes": 10}')).toEqual({ ...DEFAULT_RULES, notesMinutes: 10 });
   });
 
-  it("a first bank larger than the bank is refused, and follows a smaller bank", () => {
-    expect(parseRules('{"firstBank": 3}').firstBank).toBe(3);
-    expect(parseRules('{"firstBank": 7}').firstBank).toBe(DEFAULT_RULES.firstBank);
-    expect(parseRules('{"firstBank": 0}').firstBank).toBe(DEFAULT_RULES.firstBank);
-    expect(parseRules('{"bankRange": [1, 4]}').firstBank).toBe(1);
+  it("a first bank and a target's cap are whole numbers of at least one", () => {
+    expect(parseRules('{"firstBank": 3, "questionsPerTarget": 4}')).toMatchObject({
+      firstBank: 3,
+      questionsPerTarget: 4,
+    });
+    expect(parseRules('{"firstBank": 0, "questionsPerTarget": 1.5}')).toEqual(DEFAULT_RULES);
   });
 
-  it("the check and bank sizes apply as whole pairs, or fall back", () => {
-    expect(parseRules('{"checkWeight": 2, "checksPerPoint": [1, 2], "bankRange": [4, 6]}')).toEqual({
+  it("the check sizes apply as whole pairs, or fall back", () => {
+    expect(parseRules('{"checkWeight": 2, "checksPerPoint": [1, 2]}')).toEqual({
       ...DEFAULT_RULES,
       checkWeight: 2,
       checksPerPoint: [1, 2],
-      bankRange: [4, 6],
     });
     for (const bad of ['"x"', "[1]", "[1, 2, 3]", "[0, 2]", "[3, 2]", "[1.5, 2]", '[1, "2"]']) {
-      expect(parseRules(`{"checksPerPoint": ${bad}, "bankRange": ${bad}}`)).toEqual(DEFAULT_RULES);
+      expect(parseRules(`{"checksPerPoint": ${bad}}`)).toEqual(DEFAULT_RULES);
     }
     expect(parseRules('{"checkWeight": 0}').checkWeight).toBe(DEFAULT_RULES.checkWeight);
   });

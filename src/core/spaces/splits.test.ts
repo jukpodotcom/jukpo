@@ -204,7 +204,14 @@ describe("a merge into an idea that shows another lesson", () => {
       const teach = (idea: IdeaId, kp: KeyPointId) =>
         s.space.teaching.setTeaching(idea, {
           lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by },
-          criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [], targets: [] }],
+          criteria: [
+            {
+              keyPoint: kp,
+              mustHaves: ["the must-have"],
+              wrongs: [],
+              targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+            },
+          ],
           checklist: [],
           questions: [{ questions: [], by: by }],
         });

@@ -42,7 +42,14 @@ async function world(
         ],
         by: MODEL,
       },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
+      criteria: [
+        {
+          keyPoint: kp,
+          mustHaves: ["m"],
+          wrongs: [],
+          targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+        },
+      ],
       checklist: [],
       questions: [
         {

@@ -167,10 +167,13 @@ lists **slots**, and the reply's question names its slot (`"slot": "S2"`), the w
 question it replaces today:
 
 ```
-S1: P1.T1 (term) recall, as a fill
-S2: P1.T2 (mechanism) explain, typed
-S3: P1.T3 (distinction, guards P1.W2) classify, as a sort
+S1: P1.T1 (term) recall: "An OLTP query touches a few rows found by key."; an answer shows must-have 1, 2
+S2: P1.T2 (mechanism) explain: "It is limited by seeks ..."; an answer shows must-have 2
+S3: P1.T3 (distinction) classify: "A key lookup that aggregates ..."; an answer shows must-have 1; guards P1.W2
 ```
+
+The slot names the type, not the mechanic: the model writes the question in any form the contract says carries that
+type, and `unfit` drops any other. (Implemented in step 4; the earlier draft's "as a fill" is left to the model.)
 
 A question's key point, target and type are its slot's. The model does not write them, so it cannot write them
 wrongly, and one question is kept per slot. A reply's question that names no slot is `misplaced`.
@@ -200,7 +203,7 @@ New `DropReason`s in `readQuestions`, each the check of a rule above:
 | `leaks`    | its prompt holds a must-have its target shows                                                  |
 | `stated`   | its type forbids it and its key or reference is a lesson sentence                              |
 | `giveaway` | the key is far the longest option, or the only one sharing a distinctive word with the prompt  |
-| `unaimed`  | its target guards a wrong answer and no option or item names that wrong answer                 |
+| `unaimed`  | its target guards a wrong answer and no option of a choice, or item of a spot, names it        |
 
 `usedCase` is today's `transferContext`, which already holds a transfer case to a context found nowhere else; it now
 holds every question that needs a case. It is not called "stale", which the record already uses for a lesson.
@@ -238,7 +241,9 @@ holds fewer than `questionsPerTarget` (3). At that cap its seen questions come r
 full bank's do today. `bankSizeOf`, `bankRange`, `refillBelow` and `MIN_TYPES` go: the size of a bank is its targets.
 
 **The first bank** is the one the learner waits for. It asks for the first `firstBank` (2) targets of each key
-point, which is as many questions as today.
+point, and a spare on the first target, of its next type (the budget's first remedy, below). Its top-up, while the
+learner waits, asks only for a key point with no question on its first target, which practice asks first; anything
+else the first bank lacks is upkeep's, written ahead.
 
 **Refills** follow the learner. A target is reached when the one before it has a confirmed success, and upkeep writes
 ahead for the next one. A deep key point's last targets are not written until the learner is near them, so questions
@@ -326,6 +331,12 @@ card arrives later. The first bank is the other wait, and a dropped question the
 after, the median time from the lesson call's start to the first bank's end grows by no more than a fifth, and no more
 than one first bank in five needs a top-up. Over budget, the first remedy is a spare question per key point in the
 first bank's request; the second is to move `leaks` and `unaimed` from the first bank to refills only.
+
+Measured at step 4 on the owner's Standard tier, ten ideas before and after (one fact failed its lesson every time,
+before and after, for a reason of the lesson's format): without a spare, the wait grew about 7% but four first banks
+in nine needed a top-up; with the spare and the top-up kept to the first target, none did, and the median wait grew
+23% (the median of each idea's own ratio, 17%). The lesson's own time did not change on that tier; the bank's reply,
+a third longer, is what grew. `leaks` and `unaimed` dropped almost nothing, so the second remedy was not needed.
 
 **How it is measured.** Nothing new is stored. `model-calls.log` already gives calls and median seconds per task
 (`summarize`), and with Prepare ahead off every `bank.refill` in it is a first bank's top-up or one the learner asked

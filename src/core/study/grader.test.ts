@@ -303,7 +303,14 @@ describe("the criteria an answer is graded against", () => {
     const w = await gradingWorld();
     const teaching = (must: string, prompt: string) => ({
       lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
-      criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [], targets: [] }],
+      criteria: [
+        {
+          keyPoint: w.k1,
+          mustHaves: [must],
+          wrongs: [],
+          targets: [{ kind: "term" as const, claim: "c", shows: [0], taughtBy: { sentence: "t" } }],
+        },
+      ],
       checklist: [],
       questions: [
         {
@@ -342,6 +349,47 @@ describe("the criteria an answer is graded against", () => {
     const sent = JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers[0].points[0].mustHaves;
     // The two must-haves the fixture wrote by hand name no lesson, so they belong to every lesson.
     expect(sent).toEqual(["keys between the new node and its predecessor", "no other key moves", "OLD criterion"]);
+  });
+
+  it("are its target's must-haves alone for a question written for a target", async () => {
+    const w = await gradingWorld();
+    await w.handle.teaching.setTeaching(w.idea, {
+      lesson: { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
+      criteria: [
+        {
+          keyPoint: w.k1,
+          mustHaves: ["first part", "second part"],
+          wrongs: [],
+          targets: [
+            { kind: "term", claim: "c", shows: [0], taughtBy: { sentence: "t" } },
+            { kind: "mechanism", claim: "d", shows: [1], taughtBy: { sentence: "t" } },
+          ],
+        },
+      ],
+      checklist: [],
+      questions: [
+        {
+          questions: [
+            {
+              form: "typed",
+              keyPoints: [w.k1],
+              asks: "explain",
+              target: 1,
+              prompt: "why?",
+              reference: "ref",
+              taughtBy: { sentence: "t", card: 0 },
+            },
+          ],
+          by: REF,
+        },
+      ],
+    });
+    const asked = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((q) => q.prompt === "why?")!;
+    await w.answer("word word one", asked.id, 1);
+    generous(w);
+    await grader(w).flush(w.space);
+    const sent = JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers[0].points[0].mustHaves;
+    expect(sent).toEqual(["second part"]);
   });
 });
 
