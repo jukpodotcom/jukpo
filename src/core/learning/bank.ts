@@ -127,18 +127,37 @@ const byTarget = (point: KeyPointView): Question[][] => {
 };
 
 /**
- * How many targets the learner has reached: the first always, and each after one whose question has a confirmed
- * success. Worked out from the answers, so it is stored nowhere.
+ * When each of the key point's targets, in its order, was last passed (an answer to one of its questions with a
+ * confirmed success), or null if never. Worked out from the answers, so it is stored nowhere.
  */
+function passedAt(point: KeyPointView): (number | null)[] {
+  return byTarget(point).map((qs) =>
+    qs
+      .flatMap((q) => answers(point, q.id))
+      .filter((a) => a.outcome !== null && a.outcome.confirmed && succeeded(a.outcome.mark))
+      .reduce<number | null>((last, a) => (last === null || a.at > last ? a.at : last), null),
+  );
+}
+
+/** How many targets the learner has reached: the first always, and each after one that was passed. */
 function reachedOf(point: KeyPointView): number {
-  const questions = byTarget(point);
-  const passed = (n: number) =>
-    (questions[n] ?? []).some((q) =>
-      answers(point, q.id).some((a) => a.outcome !== null && a.outcome.confirmed && succeeded(a.outcome.mark)),
-    );
-  let reached = Math.min(1, questions.length);
-  while (reached < questions.length && passed(reached - 1)) reached++;
+  const passed = passedAt(point);
+  let reached = Math.min(1, passed.length);
+  while (reached < passed.length && passed[reached - 1] !== null) reached++;
   return reached;
+}
+
+/**
+ * The order the key point's targets are asked in, as a rank for each target id: the first not yet passed, in the
+ * lesson's order, then, with every target passed, the one passed longest ago. A question on no target comes last.
+ */
+function targetRank(point: KeyPointView): (q: Question) => number {
+  const passed = passedAt(point);
+  const order = point.targets
+    .map((t, n) => ({ id: t.id, n, at: passed[n] ?? null }))
+    .sort((a, b) => (a.at === null ? (b.at === null ? a.n - b.n : -1) : b.at === null ? 1 : a.at - b.at));
+  const rank = new Map(order.map((t, i) => [t.id, i]));
+  return (q) => (q.target === undefined ? order.length : (rank.get(q.target) ?? order.length));
 }
 
 /**
@@ -251,7 +270,8 @@ export const askable = (point: KeyPointView): boolean => point.bank.some((q) => 
 
 /**
  * The next question for these key points: what the first is owed (`Choice`), else an unseen whole-idea question when
- * two or more are asked together, else the unseen practice question whose type, way and case were used longest ago.
+ * two or more are asked together, else an unseen practice question: on the first target not yet passed (or, all
+ * passed, the one passed longest ago), of the type, way and case used longest ago.
  * With none unseen, the typed one answered longest ago (a seen tap can only be practice, a typed answer can still be
  * cold), a tap only when there is no typed one.
  */
@@ -311,15 +331,18 @@ export function nextQuestion(
     wayLast.set(varietyOf(q), Math.max(wayLast.get(varietyOf(q)) ?? -1, a.at));
     if (q.case) caseLast.set(q.case, Math.max(caseLast.get(q.case) ?? -1, a.at));
   }
-  // The way of asking (a sort, a cloze…) comes second, so a point is not asked the same way again while another waits.
-  const score = (q: Question): [number, number, number] => [
+  // The target comes first (the first not passed), then, within it, the type and the way of asking (a sort, a
+  // cloze…) used longest ago, so a point is not asked the same way again while another waits.
+  const rank = targetRank(first);
+  const score = (q: Question): [number, number, number, number] => [
+    rank(q),
     typeLast.get(q.asks) ?? -1,
     wayLast.get(varietyOf(q)) ?? -1,
     q.case ? (caseLast.get(q.case) ?? -1) : -1,
   ];
   const [best] = fresh
     .map((q, i) => ({ q, i, s: score(q) }))
-    .sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.s[2] - b.s[2] || a.i - b.i);
+    .sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.s[2] - b.s[2] || a.s[3] - b.s[3] || a.i - b.i);
   if (!best) throw new Error("no unseen question to prefer");
   return best.q;
 }
