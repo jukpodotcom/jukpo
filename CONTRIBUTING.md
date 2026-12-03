@@ -539,6 +539,11 @@ of the bank.
 - **Types that are a way of asking** get a label of their own: `predict`, `teach`, a typed `recall` (a cue) and a
   `critique` on a spot (a flaw).
 
+With the lesson, the model writes each key point's **targets**: the separate things understanding it lets a person do,
+each with its kind of content, the must-haves an answer to it shows and the wrong answer it guards.
+`teaching/targets.ts` reads and bounds them (`targetsPerPoint`, `targetsPerIdea`), so every key point has at least
+one, and the record keeps them as `target.create` lines inside `teaching.set`, active while the idea shows that lesson.
+
 `learning/kinds.ts` is the one place that says which kind a question is (`kindOf`), for the label on its card and
 the words that explain it (`ACTIVITIES` in `src/ui/app/words.ts`); a screen never reads a shape to find out. What a
 model may write is said once in `teaching/bank.ts` (`KINDS`) and `teaching/question-rules.ts` (each type), the wording of the

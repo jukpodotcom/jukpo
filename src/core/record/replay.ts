@@ -14,6 +14,7 @@ import type {
   MustHaveId,
   QuestionId,
   SpaceId,
+  TargetId,
   WrongId,
   ChecklistId,
 } from "../ids";
@@ -29,6 +30,7 @@ import type {
   ModelRef,
   Opener,
   Question,
+  TargetKind,
 } from "../types";
 import { cleanNote } from "./note";
 import { fallbackColour } from "./colour";
@@ -43,7 +45,7 @@ import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../le
 import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
 import type { Track } from "../learning/schedule";
 import { isTransfer } from "../learning/kinds";
-import { asksOf } from "../learning/catalogue";
+import { asksOf, targetKindOf } from "../learning/catalogue";
 
 const lessonOrNull = (file: Hash | undefined): LessonId | null => (file === undefined ? null : lessonId(file));
 const successorOf = (space: string | undefined): SpaceId | null =>
@@ -158,11 +160,25 @@ interface CardRead {
   readonly at: number;
 }
 
+/** One thing understanding a key point lets a person do, written with the lesson: what a question is written for. */
+export interface TargetView {
+  readonly id: TargetId;
+  readonly kind: TargetKind;
+  readonly claim: string;
+  /** The must-haves an answer to it shows. */
+  readonly shows: readonly MustHaveId[];
+  /** The wrong answer it guards against, if any. */
+  readonly guards: WrongId | null;
+  readonly taughtBy: { readonly card?: CardId; readonly sentence: string };
+}
+
 export interface KeyPointView {
   readonly id: KeyPointId;
   readonly text: string;
   readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
   readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
+  /** The shown lesson's targets, in order from what must be known first. */
+  readonly targets: readonly TargetView[];
   /** The key point's added, unretired questions. */
   readonly bank: Question[];
   /**
@@ -603,7 +619,9 @@ function banksOf(fold: Fold, cancelled: ReadonlySet<EventId>, rules: Rules) {
     const question: Question = { ...e.question, asks };
     for (const kp of points) append(banks, kp, { question, lesson: e.lesson });
   }
-  return { banks, cases };
+  const targets = new Map<string, EventOf<"target.create">[]>();
+  for (const e of fold.targets.values()) append(targets, e.keyPoint, e);
+  return { banks, cases, targets };
 }
 
 // ---- placement
@@ -1123,7 +1141,7 @@ function lessonShelf(fold: Fold, look: Lookups, checks: ReadonlyMap<Hash, CheckV
  * A key point as the idea showing lesson `shown` has it. A must-have, wrong answer or question written with a lesson
  * is active only while the idea shows that lesson; one written with none belongs to every lesson.
  */
-function keyPointView(s: Sources, id: string, shown: LessonId | null): KeyPointView {
+function keyPointView(s: Sources, id: string, shown: LessonId | null, idea: IdeaKind): KeyPointView {
   const { get, text } = s.look;
   const active = (tag: string | undefined) => tag === undefined || tag === shown;
   const bank = (s.banks.get(id) ?? []).filter((b) => active(b.lesson));
@@ -1137,6 +1155,17 @@ function keyPointView(s: Sources, id: string, shown: LessonId | null): KeyPointV
     wrongs: childrenOf(s.contents.wrongsIn, id)
       .filter((w) => active(get(w.id)?.get("lesson", str)))
       .map((w) => ({ id: withPrefix("w", w.id), text: text(w.id, "text"), why: text(w.id, "why") })),
+    targets: (s.targets.get(id) ?? [])
+      .filter((t) => active(t.lesson))
+      .sort((a, b) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : a.target < b.target ? -1 : 1))
+      .map((t) => ({
+        id: t.target,
+        kind: targetKindOf(t.content, idea),
+        claim: t.claim,
+        shows: t.shows,
+        guards: t.guards ?? null,
+        taughtBy: t.taughtBy,
+      })),
     bank: bank.map((b) => b.question),
     held: bank.filter((b) => s.marks.held.has(b.question.id)).map((b) => b.question.id),
     casesSeen: s.cases.get(id) ?? [],
@@ -1161,14 +1190,15 @@ function ideaView(s: Sources, id: string): IdeaView {
   if (!e) throw new Error(`The idea ${id} is not in the fold`);
   const { latest, earlier } = s.lessons.of(id);
   const progressOf = e.get("progress", progress);
+  const kind = e.get("kind", ideaKind) ?? "concept";
   return {
     id: withPrefix("i", id),
     title: text(id, "title"),
-    kind: e.get("kind", ideaKind) ?? "concept",
+    kind,
     afterThis: text(id, "afterThis"),
     sampleQuestion: e.get("sampleQuestion", str) ?? null,
     by: e.by,
-    keyPoints: childrenOf(s.contents.keyPointsIn, id).map((k) => keyPointView(s, k.id, latest?.id ?? null)),
+    keyPoints: childrenOf(s.contents.keyPointsIn, id).map((k) => keyPointView(s, k.id, latest?.id ?? null, kind)),
     checklist: childrenOf(s.contents.itemsIn, id).map((x) => ({
       id: withPrefix("x", x.id),
       text: text(x.id, "text"),

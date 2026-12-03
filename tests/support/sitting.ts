@@ -51,7 +51,12 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
         by: MODEL,
       },
       criteria: [
-        { keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] },
+        {
+          keyPoint: kp,
+          mustHaves: ["only nearby keys"],
+          wrongs: [{ text: "all keys", why: "That is mod N." }],
+          targets: [],
+        },
       ],
       checklist: [],
       questions: [

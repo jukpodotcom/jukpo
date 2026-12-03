@@ -15,6 +15,8 @@ describe("the rules", () => {
       bankRange: [3, 8],
       firstBank: 2,
       refillBelow: 2,
+      targetsPerPoint: 5,
+      targetsPerIdea: 12,
       firstBackDays: 7,
       prepareAhead: 1,
       selfMark: { mostly: 0.5 },

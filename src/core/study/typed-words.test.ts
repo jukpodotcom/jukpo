@@ -46,7 +46,7 @@ async function world() {
       cards: [0, 1, 2].map((n) => ({ text: `c${n + 1}`, keyPoints: [kp] })),
       by: MODEL,
     },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
     checklist: [],
     questions: [
       {

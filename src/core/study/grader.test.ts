@@ -303,7 +303,7 @@ describe("the criteria an answer is graded against", () => {
     const w = await gradingWorld();
     const teaching = (must: string, prompt: string) => ({
       lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
-      criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [] }],
+      criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [], targets: [] }],
       checklist: [],
       questions: [
         {

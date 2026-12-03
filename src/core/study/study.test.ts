@@ -50,7 +50,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
       ],
       by: MODEL,
     },
-    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+    criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
     checklist: [],
     questions: [
       {
@@ -1235,7 +1235,7 @@ describe("work that finishes after the screen has moved on", () => {
     const base = { keyPoints: [kp], asks: "recall" as const, taughtBy: { sentence: "t" } };
     await w.space.teaching.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
-      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [], targets: [] }],
       checklist: [],
       questions: [
         {

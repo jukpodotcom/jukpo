@@ -615,6 +615,20 @@ const ROWS: readonly Row[] = [
           expect(got.checks.filter((c) => c.card === 0)).toHaveLength(1),
       },
       {
+        says: "1 to 5 for a key point",
+        reply: lessonWith((r) => {
+          const kinds = ["term", "distinction", "mechanism", "procedure", "tradeoff", "code", "term"];
+          (r.points["P1"] as Record<string, unknown>)["targets"] = kinds.map((kind, i) => ({
+            kind,
+            claim: `Target ${i}.`,
+            shows: [1],
+            guards: `W${i}`,
+            taughtBy: sentenceOf(1),
+          }));
+        }),
+        becomes: (got: { criteria: { targets: unknown[] }[] }) => expect(got.criteria[0]!.targets).toHaveLength(5),
+      },
+      {
         // Card 0's check is P1's only one, so the lesson is left with a key point no check asks about.
         says: "A check whose form its type is not",
         reply: lessonWith((r) => (r.cards[0]!.check!["asks"] = "recall")),

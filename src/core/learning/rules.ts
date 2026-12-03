@@ -37,6 +37,12 @@ export interface Rules {
   readonly firstBank: number;
   /** A key point with fewer fresh practice questions than this is running out, and its bank is topped up. */
   readonly refillBelow: number;
+  /**
+   * The most targets a lesson keeps for one key point, and for the whole idea (teaching/targets.ts): more is splitting
+   * hairs, and an idea that needs more is too big.
+   */
+  readonly targetsPerPoint: number;
+  readonly targetsPerIdea: number;
   /** A learner with no answer in a Space for this many days is "back after a break", for the close's first line. */
   readonly firstBackDays: number;
   /** How many new ideas are prepared ahead of the learner, from where they are, in the Space they are working in. */
@@ -125,6 +131,8 @@ export const DEFAULT_RULES: Rules = {
   bankRange: [3, 8],
   firstBank: 2,
   refillBelow: 2,
+  targetsPerPoint: 5,
+  targetsPerIdea: 12,
   firstBackDays: 7,
   prepareAhead: 1,
   selfMark: { mostly: 0.5 },
@@ -209,6 +217,8 @@ export function parseRules(text: string | null): Rules {
       Math.min(d.firstBank, bankRange[0]),
     ),
     refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
+    targetsPerPoint: pick(raw["targetsPerPoint"], atLeastOne, d.targetsPerPoint),
+    targetsPerIdea: pick(raw["targetsPerIdea"], atLeastOne, d.targetsPerIdea),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),
     prepareAhead: pick(raw["prepareAhead"], whole, d.prepareAhead),
     selfMark: { mostly: pick(nested("selfMark")["mostly"], share, d.selfMark.mostly) },

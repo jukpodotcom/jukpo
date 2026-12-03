@@ -4,7 +4,16 @@
  * learning/kinds.ts, that reads a question's `asks`. Callers may rely on: every type in `ASKS` has at least one
  * mechanic, every target kind at least two types, and `asksOf` narrows any word read from disk.
  */
-import { ASKS, type Asks, type FillGap, type Question, type TapShape, type TargetKind } from "../types";
+import {
+  ASKS,
+  TARGET_KINDS,
+  type Asks,
+  type FillGap,
+  type IdeaKind,
+  type Question,
+  type TapShape,
+  type TargetKind,
+} from "../types";
 
 /** The types that test each kind of content, best first. */
 export const FITS: Readonly<Record<TargetKind, readonly Asks[]>> = {
@@ -15,6 +24,18 @@ export const FITS: Readonly<Record<TargetKind, readonly Asks[]>> = {
   tradeoff: ["decide", "predict", "critique"],
   code: ["write", "predict", "diagnose"],
 };
+
+/** The kind of content an idea's key points usually are: a target of no known kind is taken as this. */
+const USUAL: Readonly<Record<IdeaKind, TargetKind>> = {
+  fact: "term",
+  concept: "mechanism",
+  procedure: "procedure",
+  viewpoint: "tradeoff",
+};
+
+/** The kind of content a word names, or the idea's usual kind for a word this version does not know. */
+export const targetKindOf = (word: unknown, idea: IdeaKind): TargetKind =>
+  TARGET_KINDS.find((k) => k === word) ?? USUAL[idea];
 
 /** The types asked of one key point in practice: every type that fits some kind of content. */
 export const PRACTICE_ASKS: readonly Asks[] = ASKS.filter((a) => Object.values(FITS).some((fit) => fit.includes(a)));

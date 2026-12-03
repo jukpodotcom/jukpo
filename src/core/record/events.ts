@@ -117,6 +117,17 @@ export type Mark = Infer<typeof mark>;
 // ---- the catalogue ----------------------------------------------------------------
 
 /** A lesson's own fields: what `lesson.set` says, and `teaching.set` with all that is written beside it. */
+/** A target of a key point: what it is, the must-haves an answer to it shows, and the sentence that taught it. */
+const targetFields = {
+  target: id("g"),
+  keyPoint: id("k"),
+  pos,
+  // What kind of content it is (`kind` names the event).
+  content: str,
+  claim: str,
+  taughtBy: obj({ sentence: str }, { card: id("c") }),
+  shows: arr(id("m")),
+};
 const lessonFields = {
   idea: id("i"),
   file: hash,
@@ -182,6 +193,8 @@ const STRUCTURAL = {
   "wrong.create": obj({ wrong: id("w"), keyPoint: id("k"), pos, text: str, why: str }, { lesson: hash }),
   "wrong.set": obj({ wrong: id("w"), set: partial({ text: str, why: str }) }),
   "wrong.delete": obj({ wrong: id("w") }),
+  // A target's kind of content is any word on disk, narrowed when read, as a question's type is.
+  "target.create": obj(targetFields, { guards: id("w"), lesson: hash }),
   "checklist.create": obj({ item: id("x"), idea: id("i"), pos, text: str }),
   "checklist.delete": obj({ item: id("x") }),
   // Lessons and questions.
@@ -195,6 +208,7 @@ const STRUCTURAL = {
       ...lessonFields,
       mustHaves: arr(obj({ mustHave: id("m"), keyPoint: id("k"), pos, text: str })),
       wrongs: arr(obj({ wrong: id("w"), keyPoint: id("k"), pos, text: str, why: str })),
+      targets: arr(obj(targetFields, { guards: id("w") })),
       checklist: obj({ removed: arr(id("x")), added: arr(obj({ item: id("x"), pos, text: str })) }),
       questions: arr(obj({ question, by: modelRef })),
     },
@@ -394,8 +408,8 @@ export type SingleEvent = Exclude<Event, EventOf<"teaching.set">>;
 
 /**
  * The single changes a line makes, in order, each as the event of its own kind. A batch is its parts with the batch's
- * device, time and offset; a `teaching.set` is the lines (`lesson.set`, criteria, checklist, questions) that said the
- * same before it existed, all with its one id and place in the order.
+ * device, time and offset; a `teaching.set` is the lines (`lesson.set`, criteria, targets, checklist, questions) that
+ * said the same before it existed, all with its one id and place in the order.
  */
 export function unpack(e: Line): SingleEvent[] {
   if (e.kind === "batch") return e.events.flatMap((p) => unpack({ ...p, dev: e.dev, at: e.at, tz: e.tz }));
@@ -415,6 +429,7 @@ export function unpack(e: Line): SingleEvent[] {
     },
     ...e.mustHaves.map((m) => ({ ...env, kind: "mustHave.create" as const, ...m, lesson })),
     ...e.wrongs.map((w) => ({ ...env, kind: "wrong.create" as const, ...w, lesson })),
+    ...e.targets.map((t) => ({ ...env, kind: "target.create" as const, ...t, lesson })),
     ...e.checklist.removed.map((item) => ({ ...env, kind: "checklist.delete" as const, item })),
     ...e.checklist.added.map((x) => ({ ...env, kind: "checklist.create" as const, ...x, idea: e.idea })),
     ...e.questions.map((q) => ({ ...env, kind: "question.add" as const, question: q.question, by: q.by, lesson })),
