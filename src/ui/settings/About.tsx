@@ -1,39 +1,34 @@
 /** About: the version, whether the app can update itself, the licence, and what the brand is and is not. */
 import { useCallback, useEffect, useState } from "react";
-import { updateLine } from "../../core";
 import { Button } from "../components/Button";
 import { Card, SettingRow } from "../components/Card";
-import { shell, updates } from "../app/core";
+import { core, shell } from "../app/core";
 import { useAsync } from "../app/useAsync";
 
-/** The updates status, looked at again every couple of seconds while a look or a download is under way. */
+/** How updating stands, looked at again every couple of seconds while a look or a download is under way. */
 function useUpdates() {
   const [looks, setLooks] = useState(0);
-  const [status, setStatus] = useAsync(() => updates.status(), [looks]);
-  const moving = status !== null && updateLine(status).moving;
+  const [line, setLine] = useAsync(() => core.updates.status(), [looks]);
+  const moving = line?.moving ?? false;
   useEffect(() => {
     if (!moving) return;
     const timer = setInterval(() => setLooks((n) => n + 1), 1500);
     return () => clearInterval(timer);
   }, [moving]);
-  const check = useCallback(() => {
-    setStatus({ state: "checking" });
-    void updates.check().then(setStatus, () => setStatus({ state: "failed" }));
-  }, [setStatus]);
-  return { status, check };
+  const check = useCallback(() => core.updates.check(setLine), [setLine]);
+  return { line, check };
 }
 
 function Updates() {
-  const { status, check } = useUpdates();
-  if (!status) return <SettingRow title="Updates" />;
-  const line = updateLine(status);
+  const { line, check } = useUpdates();
+  if (!line) return <SettingRow title="Updates" />;
   return (
-    <SettingRow title="Updates" help={line.checkDisabled && status.state === "off" ? line.checkDisabled : undefined}>
+    <SettingRow title="Updates" help={line.help ?? undefined}>
       <span data-testid="update-status" className="text-body text-soft">
         {line.text}
       </span>
       {line.restartTo !== null && (
-        <Button variant="primary" onClick={() => void updates.restart()}>
+        <Button variant="primary" onClick={() => void core.updates.restart()}>
           Restart to update
         </Button>
       )}

@@ -4,7 +4,7 @@
  * saved; when it cannot be, the text stays and the reason shows here.
  */
 import { useRef, useState } from "react";
-import { MAX_INSTRUCTIONS, TASKS, countLine, fixedPart, type TaskId } from "../../core";
+import { MAX_INSTRUCTIONS, countLine, type TaskRow } from "../../core";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
 import { Dialog } from "../components/Dialog";
@@ -35,19 +35,19 @@ function Fixed({ label, text, testId }: { label: string; text: string; testId: s
 }
 
 export function TaskEditor({
-  task,
+  row,
   custom,
   onClose,
   onSave,
 }: {
-  task: TaskId;
+  row: TaskRow;
   custom: string | null;
   onClose(): void;
   /** Saves; resolves with why it could not be, or null once it was. */ onSave(
     text: string | null,
   ): Promise<string | null>;
 }) {
-  const info = TASKS.info(task);
+  const info = row.task;
   const saved = custom ?? info.prompt.instructions;
   const [text, setTextState] = useState(saved);
   /** The text as it is now, for a Save that finishes after more was typed. */
@@ -115,7 +115,7 @@ export function TaskEditor({
         {showDefault && (
           <Fixed label="Default instructions" text={info.prompt.instructions} testId="default-instructions" />
         )}
-        <Fixed label="Fixed: the app relies on this" text={fixedPart(info.prompt)} testId="fixed-contract" />
+        <Fixed label="Fixed: the app relies on this" text={row.fixed} testId="fixed-contract" />
       </div>
       {failure && (
         <div role="alert" className="mt-4 text-body text-danger">

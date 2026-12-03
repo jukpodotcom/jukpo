@@ -7,8 +7,8 @@ import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
 import { resolveElsewhere, resolveTask } from "./models";
 import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";
-import { TASK_GROUPS, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
-import { TIER_INFO, keptName, tierMenu } from "./tiers";
+import { TASK_GROUPS, fixedPart, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
+import { NO_TIERS, TIER_INFO, keptName, tierMenu } from "./tiers";
 
 const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)?.label ?? tier;
 
@@ -18,6 +18,8 @@ const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoi
 
 export interface TaskRow {
   readonly task: TaskInfo;
+  /** The fixed part its prompt is sent with, which the instructions editor shows read-only. */
+  readonly fixed: string;
   /** "Standard · Sonnet 5.5 · Claude", "Moved to Deep · …", "Its own model · …"; "… · no model yet" if none answers. */
   readonly runsOn: string;
   /** What the closed menu says: "Default (Standard)", "Deep", or the model's name. */
@@ -42,13 +44,14 @@ export interface TaskGroupRows {
   readonly rows: readonly TaskRow[];
 }
 
-/** The task list, by group, in the table's order. */
+/** The task list, by group, in the table's order. `tiers` is null until read, and reads as no model chosen. */
 export function taskRows(
   tasks: TaskTable,
   statuses: readonly ProviderStatus[] | null,
-  tiers: Tiers,
+  tiers: Tiers | null,
   settings: TaskSettings,
 ): TaskGroupRows[] {
+  const known = tiers ?? NO_TIERS;
   return TASK_GROUPS.map((g) => ({
     group: g.id,
     label: g.label,
@@ -56,7 +59,7 @@ export function taskRows(
       .filter((t) => t.group === g.id)
       .map((task): TaskRow => {
         const chosen = settings[task.id]?.model;
-        const answers = resolveTask(tasks, tiers, settings, task.id)?.model;
+        const answers = resolveTask(tasks, known, settings, task.id)?.model;
         const model = answers ? modelName(statuses, answers) : "no model yet";
         const runsOn =
           chosen === undefined
@@ -66,6 +69,7 @@ export function taskRows(
               : `Its own model · ${model}`;
         return {
           task,
+          fixed: fixedPart(task.prompt),
           runsOn,
           choice:
             chosen === undefined
@@ -79,11 +83,11 @@ export function taskRows(
           warning:
             [
               typeof chosen === "object" ? unreachable(statuses, chosen) : null,
-              checkWarning(tasks, statuses, tiers, settings, task.id),
+              checkWarning(tasks, statuses, known, settings, task.id),
             ]
               .filter((w) => w !== null)
               .join(" ") || null,
-          menu: taskModelMenu(tasks, statuses, tiers, task.id),
+          menu: taskModelMenu(tasks, statuses, known, task.id),
           chosen: chosenKey(settings, task.id),
         };
       }),

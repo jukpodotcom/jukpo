@@ -6,31 +6,26 @@
  */
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  learnerMessage,
-  connectSteps,
-  GUIDES,
-  isPlan,
-  openaiChange,
-  planAdvice,
-  statusLine,
-  type PlanId,
-  type ProviderId,
-  type ProviderStatus,
-  type Tone,
-} from "../../core";
+import { learnerMessage, openaiChange, type ProviderId, type ProviderRow, type ProviderStatus } from "../../core";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Switch, TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
 import { PROVIDER_ICONS } from "../work/provider-icons";
-import { shell, usePlatform } from "../app/core";
+import { core, shell, usePlatform } from "../app/core";
 import type { Providers } from "./useProviders";
 
-const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-edge" };
+const DOT: Record<ProviderRow["line"]["tone"], string> = {
+  good: "bg-sage",
+  attention: "bg-peach",
+  error: "bg-danger",
+  muted: "bg-edge",
+};
 
 export function ProvidersCard({ providers }: { providers: Providers }) {
   const [open, setOpen] = useState<ProviderId | null>(null);
+  const platform = usePlatform();
+  const rows = providers.statuses && core.providerRows(providers.statuses, providers.asking, platform);
   return (
     <Card sub title="Providers" help="Where replies come from. Turn on the ones you have.">
       {providers.failed !== null ? (
@@ -40,13 +35,13 @@ export function ProvidersCard({ providers }: { providers: Providers }) {
       ) : (
         providers.statuses === null && <div className="px-4 py-3 text-body text-faint">Looking for providers…</div>
       )}
-      {providers.statuses?.map((status) => (
+      {rows?.map((row) => (
         <Row
-          key={status.id}
-          status={status}
+          key={row.status.id}
+          row={row}
           providers={providers}
-          open={open === status.id}
-          onToggle={() => setOpen(open === status.id ? null : status.id)}
+          open={open === row.status.id}
+          onToggle={() => setOpen(open === row.status.id ? null : row.status.id)}
         />
       ))}
     </Card>
@@ -54,21 +49,18 @@ export function ProvidersCard({ providers }: { providers: Providers }) {
 }
 
 function Row({
-  status,
+  row,
   providers,
   open,
   onToggle,
 }: {
-  status: ProviderStatus;
+  row: ProviderRow;
   providers: Providers;
   open: boolean;
   onToggle(): void;
 }) {
+  const { status, guide, line } = row;
   const Icon = PROVIDER_ICONS[status.id];
-  const checking = providers.asking.has(status.id) && status.enabled;
-  const line: ReturnType<typeof statusLine> = checking
-    ? { text: "Checking…", tone: "muted", detail: null }
-    : statusLine(status);
   const error = providers.errors[status.id];
   return (
     <div data-provider={status.id} data-state={status.enabled ? status.state : "off"}>
@@ -77,17 +69,17 @@ function Row({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          aria-label={`${GUIDES[status.id].name} details`}
+          aria-label={`${guide.name} details`}
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
           {open ? <ChevronDown className="size-3.5 text-faint" /> : <ChevronRight className="size-3.5 text-faint" />}
           <Icon className="size-4 shrink-0 text-soft" />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2.5">
-              <span className="text-body font-medium">{GUIDES[status.id].name}</span>
-              {GUIDES[status.id].maker && (
+              <span className="text-body font-medium">{guide.name}</span>
+              {guide.maker && (
                 <span className="text-tiny text-faint" data-testid={`maker-${status.id}`}>
-                  {GUIDES[status.id].maker}
+                  {guide.maker}
                 </span>
               )}
               <span className="flex items-center gap-1.5 text-tiny text-faint" data-testid={`status-${status.id}`}>
@@ -103,21 +95,21 @@ function Row({
           </span>
         </button>
         <Switch
-          label={`Use ${GUIDES[status.id].name}`}
+          label={`Use ${guide.name}`}
           checked={status.enabled}
           onCheckedChange={(enabled) => void providers.patch(status.id, { enabled })}
         />
       </div>
       {open && (
         <div className="space-y-3 border-t border-line bg-recessed py-3 pl-[3.25rem] pr-4 text-body">
-          <p className="text-soft">{GUIDES[status.id].about}</p>
-          {GUIDES[status.id].caution && (
+          <p className="text-soft">{guide.about}</p>
+          {guide.caution && (
             <p className="text-tiny text-faint" data-testid={`caution-${status.id}`}>
-              {GUIDES[status.id].caution}
+              {guide.caution}
             </p>
           )}
-          {isPlan(status.id) ? (
-            <PlanSteps plan={status.id} status={status} providers={providers} />
+          {row.plan ? (
+            <PlanSteps plan={row.plan} status={status} providers={providers} />
           ) : (
             <ApiFields status={status} providers={providers} />
           )}
@@ -132,11 +124,16 @@ function Row({
   );
 }
 
-/** `plan` is `status.id`, known to be a plan's. */
-function PlanSteps({ plan, status, providers }: { plan: PlanId; status: ProviderStatus; providers: Providers }) {
-  const advice = planAdvice(status);
-  const steps = connectSteps(status, usePlatform());
-  const cli = GUIDES[plan].cli;
+function PlanSteps({
+  plan,
+  status,
+  providers,
+}: {
+  plan: NonNullable<ProviderRow["plan"]>;
+  status: ProviderStatus;
+  providers: Providers;
+}) {
+  const { advice, steps } = plan;
   const [copied, setCopied] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   useEffect(() => {
@@ -177,7 +174,7 @@ function PlanSteps({ plan, status, providers }: { plan: PlanId; status: Provider
                     <Button
                       onClick={() =>
                         void attempt(
-                          () => shell.copyInstallCommand(plan),
+                          () => shell.copyInstallCommand(plan.id),
                           () => setCopied(command),
                         )
                       }
@@ -195,7 +192,7 @@ function PlanSteps({ plan, status, providers }: { plan: PlanId; status: Provider
                 {step.guide && (
                   <button
                     type="button"
-                    onClick={() => void attempt(() => shell.openGuide(plan))}
+                    onClick={() => void attempt(() => shell.openGuide(plan.id))}
                     className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline"
                   >
                     {step.guide}
@@ -218,9 +215,9 @@ function PlanSteps({ plan, status, providers }: { plan: PlanId; status: Provider
             <Button
               variant="primary"
               disabled={providers.signingIn === status.id}
-              onClick={() => void providers.signIn(plan)}
+              onClick={() => void providers.signIn(plan.id)}
             >
-              {providers.signingIn === status.id ? "Waiting for your browser…" : cli.signIn}
+              {providers.signingIn === status.id ? "Waiting for your browser…" : plan.signIn}
             </Button>
           )}
           <Button onClick={() => void providers.check([status.id])}>

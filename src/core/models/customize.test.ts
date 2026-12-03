@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkWarning, countLine, taskRows } from "./customize";
 import { TASKS } from "../tasks";
+import { CONTRACT_HEAD } from "./tasks";
 import type { ProviderStatus, Tiers } from "../port";
 
 const claude = (model: string) => ({ provider: "claude", model }) as const;
@@ -53,6 +54,7 @@ describe("the task list", () => {
       expect(taskRows(TASKS, null, { fast: null, standard: null, deep: null }, {})[0]!.rows[0]!.runsOn).toBe(
         "Standard · no model yet",
       );
+      expect(taskRows(TASKS, null, null, {})[0]!.rows[0]!.runsOn).toBe("Standard · no model yet");
     },
   );
 
@@ -92,6 +94,8 @@ describe("a task's model menu", () => {
     );
   });
 
+  it("shows the fixed part a task is sent with: the line that says it holds, then the contract", () =>
+    expect(row({}, "idea.lesson").fixed).toBe(`${CONTRACT_HEAD}\n\n${TASKS.info("idea.lesson").prompt.contract}`));
   it("counts the instructions against the cap", () => expect(countLine("x".repeat(1204))).toBe("1,204 / 8,000"));
 });
 
