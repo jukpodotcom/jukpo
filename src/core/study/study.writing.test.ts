@@ -53,7 +53,7 @@ async function world() {
   };
   const tap = (n: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },
@@ -64,7 +64,7 @@ async function world() {
   });
   const typed = {
     keyPoints: [kp],
-    type: "apply" as const,
+    asks: "predict" as const,
     form: "typed" as const,
     taughtBy: { sentence: "t" },
     prompt: "Explain",

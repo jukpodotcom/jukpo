@@ -781,7 +781,7 @@ describe("generated content", () => {
               {
                 form: "typed" as const,
                 keyPoints: [kp],
-                type: "recall" as const,
+                asks: "recall" as const,
                 prompt: `${word}?`,
                 reference: word,
                 taughtBy: { card: 0, sentence: word },
@@ -957,7 +957,7 @@ describe("generated content", () => {
         {
           form: "tap",
           shape: "choose",
-          type: "recall",
+          asks: "recall",
           prompt: "Which?",
           keyPoints: [kp],
           taughtBy: { sentence: "s" },
@@ -969,7 +969,7 @@ describe("generated content", () => {
       const q2 = await space.teaching.addQuestion(
         {
           form: "typed",
-          type: "apply",
+          asks: "predict",
           prompt: "Say it",
           reference: "ref",
           keyPoints: [kp],
@@ -1992,7 +1992,7 @@ describe("a question of a shape a reader does not know", () => {
       by: { provider: "openai", model: "m" },
       question,
     });
-  const base = { id: "q_00000000zzzz", keyPoints: ["k_000000000001"], type: "recall", taughtBy: { sentence: "s" } };
+  const base = { id: "q_00000000zzzz", keyPoints: ["k_000000000001"], asks: "recall", taughtBy: { sentence: "s" } };
 
   it(
     "is read when this app knows the shape, and is skipped (not a read-only Space) " +

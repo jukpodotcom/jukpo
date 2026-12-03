@@ -29,7 +29,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
     const kp = await handle.outline.addKeyPoint(idea, `${spec.title} in a sentence`);
     const tap = (n: number, card?: number) => ({
       keyPoints: [kp],
-      type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
+      asks: (["classify", "recall", "critique"] as const)[n % 3]!,
       form: "tap" as const,
       shape: "choose" as const,
       taughtBy: { sentence: "Taught." },
@@ -66,7 +66,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
             tap(7),
             {
               keyPoints: [kp],
-              type: "apply",
+              asks: "explain",
               form: "typed",
               taughtBy: { sentence: "Taught." },
               prompt: `Explain ${spec.title}.`,

@@ -30,7 +30,7 @@ async function world(options: { reasoned?: boolean } = {}) {
   const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const typed = (n: number) => ({
     keyPoints: [kp],
-    type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
+    asks: (["classify", "predict", "explain"] as const)[n % 3]!,
     form: "typed" as const,
     taughtBy: { sentence: "t" },
     prompt: `t${n}`,
@@ -38,7 +38,7 @@ async function world(options: { reasoned?: boolean } = {}) {
   });
   const choice = (n: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },
@@ -55,7 +55,7 @@ async function world(options: { reasoned?: boolean } = {}) {
       {
         questions: [
           ...(options.reasoned ? [choice(1), choice(2), choice(3)] : [typed(1), typed(2), typed(3), typed(4)]),
-          { ...typed(9), type: "transfer" as const },
+          { ...typed(9), asks: "transfer" as const },
         ],
         by: MODEL,
       },
@@ -306,7 +306,7 @@ describe("a round with no question to ask", () => {
     async () => {
       const w = await world();
       const bank = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank;
-      for (const q of bank.filter((b) => b.type !== "transfer"))
+      for (const q of bank.filter((b) => b.asks !== "transfer"))
         await w.space.teaching.retireQuestion(q.id, "reported");
       await w.study.open(w.spaceId, w.idea);
       await w.study.practice.start();

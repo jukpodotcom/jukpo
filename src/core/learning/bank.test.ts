@@ -22,11 +22,11 @@ const DAY = 86_400_000;
 const NOW = 100 * DAY;
 const K = tid("k", 1);
 let n = 0;
-const q = (type: Question["type"], over: Record<string, unknown> = {}): Question =>
+const q = (asks: Question["asks"], over: Record<string, unknown> = {}): Question =>
   ({
     id: tid("q", ++n),
     keyPoints: [K],
-    type,
+    asks,
     form: "typed",
     prompt: "p",
     reference: "r",
@@ -66,20 +66,20 @@ describe("seen", () => {
 
 describe("which question next", () => {
   it("never gives a question the learner said was not taught, until a lesson has answered it", () => {
-    const [held, other] = [q("recall"), q("apply")];
+    const [held, other] = [q("recall"), q("predict")];
     const p = { ...point([held, other]), held: [held.id] } as KeyPointView;
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(other.id);
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [other.id] })).toBeNull();
   });
   it("is the one whose type, then context, was used longest ago, among those unseen in 21 days", () => {
     const a = q("recall", { context: "kitchen" });
-    const b = q("apply", { context: "bus" });
+    const b = q("predict", { context: "bus" });
     const c = q("recall", { context: "bus" });
-    const old = q("tellApart", { context: "garden" });
+    const old = q("classify", { context: "garden" });
     // Recall was used yesterday, apply 30 days ago (so b is unseen again, as is its type's use).
     const p = point([a, b, c, old], [at(a, 1), at(b, 30), at(old, 40)]);
-    // Unseen: b, c, old. Type last used: apply 30 d ago, recall 1 d ago, tellApart 40 d ago. Least recent type:
-    // tellApart.
+    // Unseen: b, c, old. Type last used: predict 30 d ago, recall 1 d ago, classify 40 d ago. Least recent type:
+    // classify.
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(old.id);
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [old.id] })?.id).toBe(b.id);
   });
@@ -87,8 +87,8 @@ describe("which question next", () => {
   it("breaks a tie of type by the context used longest ago, then by bank order", () => {
     const a = q("recall", { context: "kitchen" });
     const b = q("recall", { context: "bus" });
-    const used = q("apply", { context: "kitchen" });
-    const used2 = q("apply", { context: "bus" });
+    const used = q("predict", { context: "kitchen" });
+    const used2 = q("predict", { context: "bus" });
     const p = point([a, b, used, used2], [at(used, 25), at(used2, 40)]);
     // Types: recall never used. Both recall: kitchen was used 25 d ago via `used`, bus 40 d ago: bus first.
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(b.id);
@@ -125,7 +125,7 @@ describe("which question next", () => {
       "a typed one when there is one",
     () => {
       const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
-      const typed = q("apply");
+      const typed = q("predict");
       const transfer = q("transfer");
       const p = point([transfer, tap, typed]);
       expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
@@ -137,7 +137,7 @@ describe("which question next", () => {
 
   it("gives the one answered longest ago when none is unseen; a skipped one is not seen", () => {
     const a = q("recall");
-    const b = q("apply");
+    const b = q("predict");
     expect(nextQuestion(idea(point([a, b], [at(a, 2), at(b, 5)])), [K], NOW, DEFAULT_RULES)?.id).toBe(b.id);
     const cancelled = { ...at(a, 1), cancelled: true } as AttemptView;
     expect(nextQuestion(idea(point([a], [cancelled])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
@@ -148,11 +148,11 @@ describe("which question next", () => {
       "be practice; a tap only with no typed one",
     () => {
       const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
-      const typed = q("apply");
+      const typed = q("predict");
       expect(nextQuestion(idea(point([tap, typed], [at(tap, 9), at(typed, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(
         typed.id,
       );
-      const tap2 = q("apply", { form: "tap", shape: "choose", options: [], key: [] });
+      const tap2 = q("predict", { form: "tap", shape: "choose", options: [], key: [] });
       expect(nextQuestion(idea(point([tap, tap2], [at(tap, 9), at(tap2, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(
         tap.id,
       );
@@ -184,7 +184,7 @@ describe("which question next", () => {
 
   it("gives a whole-idea question when two or more key points are asked together", () => {
     const k2 = tid("k", 2);
-    const whole = q("apply", { keyPoints: [K, k2] });
+    const whole = q("predict", { keyPoints: [K, k2] });
     const one = q("recall");
     const p1 = point([one, whole]);
     const p2 = { ...point([whole]), id: k2 };
@@ -198,7 +198,7 @@ describe("which question next", () => {
 });
 
 describe("when a bank needs more", () => {
-  const six = () => Array.from({ length: 6 }, (_, i) => q((["recall", "apply", "tellApart"] as const)[i % 3]!));
+  const six = () => Array.from({ length: 6 }, (_, i) => q((["recall", "predict", "classify"] as const)[i % 3]!));
   it("is not short with 2 or more practice questions unseen in 21 days and an unused transfer case", () => {
     const bank = [...six(), q("transfer")];
     expect(
@@ -261,7 +261,7 @@ describe("when practice on a key point is about to run out", () => {
   it(
     "is not, with a first bank: short of the bank's size, but two unseen practice questions " + "and nothing practised",
     () => {
-      const bank = [card(), q("recall"), q("apply")];
+      const bank = [card(), q("recall"), q("predict")];
       expect(refillNeed(point(bank), NOW, DEFAULT_RULES)).not.toBeNull();
       expect(runningOut(point(bank), NOW, DEFAULT_RULES)).toBe(false);
       // The card's check answered while the lesson is read: still two unseen, and no practice begun.
@@ -269,7 +269,7 @@ describe("when practice on a key point is about to run out", () => {
     },
   );
   it("is, with fewer unseen practice questions than refillBelow", () => {
-    const bank = [card(), q("recall"), q("apply")];
+    const bank = [card(), q("recall"), q("predict")];
     expect(runningOut(point(bank, [at(bank[0]!, 0), at(bank[1]!, 0)]), NOW, DEFAULT_RULES)).toBe(true);
     // Seen more than 21 days ago is unseen again (with its transfer case there).
     expect(runningOut(point([...bank, q("transfer")], [at(bank[0]!, 30), at(bank[1]!, 30)]), NOW, DEFAULT_RULES)).toBe(
@@ -277,8 +277,7 @@ describe("when practice on a key point is about to run out", () => {
     );
   });
   it("is, once practised, with no unused transfer case; a full bank with one is not", () => {
-    const six = () =>
-      ["recall", "apply", "tellApart", "spotError", "recall", "apply"].map((t) => q(t as Question["type"]));
+    const six = () => (["recall", "predict", "classify", "critique", "recall", "predict"] as const).map((t) => q(t));
     const bank = six();
     expect(runningOut(point(bank), NOW, DEFAULT_RULES)).toBe(false);
     expect(runningOut(point(bank, [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(true);
@@ -289,7 +288,7 @@ describe("when practice on a key point is about to run out", () => {
   it("is, when its unseen questions are only a lesson's card checks, which practice never asks", () => {
     // Weight four: a bank of five, two of them card checks never answered, three practice questions of three types seen
     // yesterday.
-    const practice = [q("recall"), q("apply"), q("tellApart")];
+    const practice = [q("recall"), q("predict"), q("classify")];
     const bank = [card(), card(), ...practice, q("transfer")];
     const p = {
       ...point(
@@ -303,7 +302,7 @@ describe("when practice on a key point is about to run out", () => {
     expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(true);
   });
   it("is, when its unseen practice questions are held back by a report, which practice never asks", () => {
-    const bank = [q("recall"), q("apply"), q("tellApart"), q("recall"), q("transfer")];
+    const bank = [q("recall"), q("predict"), q("classify"), q("recall"), q("transfer")];
     const p = {
       ...point(
         bank,
@@ -320,7 +319,7 @@ describe("a bank at its cap", () => {
     "is not running out when every one of its questions was seen: nothing more can be written, " + "so nothing is owed",
     () => {
       const full = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
-        q((["recall", "apply", "tellApart"] as const)[i % 3]!),
+        q((["recall", "predict", "classify"] as const)[i % 3]!),
       );
       const p = point(
         [...full, q("transfer")],
@@ -333,7 +332,7 @@ describe("a bank at its cap", () => {
 });
 
 describe("how many a key point needs, decided once", () => {
-  const types = ["recall", "apply", "tellApart", "spotError", "recall", "apply"] as const;
+  const types = ["recall", "predict", "classify", "critique", "recall", "predict"] as const;
   const ofTypes = (n: number) => Array.from({ length: n }, (_, i) => q(types[i % 3]!));
   it("tops a key point up to the bank's size when it holds fewer practice questions than that, answered or not", () => {
     expect(refillNeed(point(ofTypes(2)), NOW, DEFAULT_RULES)).toEqual({ practice: 4, transfer: true });
@@ -398,7 +397,7 @@ describe("how many a key point needs, decided once", () => {
   });
   it("wants a whole-idea question when the idea has two or more key points and none", () => {
     const k2 = tid("k", 2);
-    const whole = q("apply", { keyPoints: [K, k2] });
+    const whole = q("predict", { keyPoints: [K, k2] });
     const a = point([q("recall")]);
     const b = { ...point([]), id: k2 };
     expect(needsWhole({ keyPoints: [a, b] })).toBe(true);
@@ -409,7 +408,7 @@ describe("how many a key point needs, decided once", () => {
     const k2 = tid("k", 2);
     const full = (id: typeof K) => {
       const bank = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) =>
-        q(["recall", "apply", "tellApart"][i % 3] as Question["type"], { keyPoints: [id] }),
+        q((["recall", "predict", "classify"] as const)[i % 3]!, { keyPoints: [id] }),
       );
       return {
         ...point(

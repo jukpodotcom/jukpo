@@ -22,7 +22,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const tap = (n: number, card?: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },
@@ -33,13 +33,13 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   });
   const typed = {
     keyPoints: [kp],
-    type: "apply" as const,
+    asks: "predict" as const,
     form: "typed" as const,
     taughtBy: { sentence: "t" },
     prompt: "Explain",
     reference: "r",
   };
-  const transfer = { ...typed, type: "transfer" as const, prompt: "Transfer" };
+  const transfer = { ...typed, asks: "transfer" as const, prompt: "Transfer" };
   await space.teaching.setTeaching(idea, {
     lesson: {
       opener: { kind: "problem", text: "o" },
@@ -390,7 +390,7 @@ describe("studying an idea", () => {
       [
         {
           keyPoints: [w.kp],
-          type: "recall",
+          asks: "recall",
           form: "tap",
           shape: "choose",
           taughtBy: { sentence: "t" },
@@ -806,7 +806,7 @@ describe("I already know this, before the rest of the bank is written", () => {
   it("with no unseen case yet, asks nothing, says so, and asks for the rest of the bank", async () => {
     const w = await world({ readDaysAgo: 2 });
     for (const k of (await w.space.state()).areas[0]!.ideas[0]!.keyPoints)
-      for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.teaching.retireQuestion(q.id, "spent");
+      for (const q of k.bank.filter((x) => x.asks === "transfer")) await w.space.teaching.retireQuestion(q.id, "spent");
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice.knowIt();
     expect(w.study.state()!.step.kind).toBe("head");
@@ -826,14 +826,14 @@ describe("I already know this, before the rest of the bank is written", () => {
       });
       const points = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints;
       for (const k of points)
-        for (const q of k.bank.filter((x) => x.type === "transfer"))
+        for (const q of k.bank.filter((x) => x.asks === "transfer"))
           await w.space.teaching.retireQuestion(q.id, "spent");
       const lesson = (await w.space.teaching.lesson(w.idea))!;
       await w.space.teaching.addQuestions(
         [
           {
             keyPoints: [w.kp],
-            type: "tellApart",
+            asks: "classify",
             form: "tap",
             shape: "choose",
             taughtBy: { sentence: "t" },
@@ -856,7 +856,7 @@ describe("I already know this, before the rest of the bank is written", () => {
   it("says so when the case it waited for is written", async () => {
     const w = await world({ readDaysAgo: 2 });
     const spent = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) =>
-      k.bank.filter((x) => x.type === "transfer"),
+      k.bank.filter((x) => x.asks === "transfer"),
     );
     for (const q of spent) await w.space.teaching.retireQuestion(q.id, "spent");
     await w.study.open(w.spaceId, w.idea);
@@ -994,7 +994,7 @@ describe("what a report does", () => {
           report: {
             what: "error",
             on: "question",
-            question: { keyPoints: [w.kp], type: expect.any(String), prompt: ask.question.prompt },
+            question: { keyPoints: [w.kp], asks: expect.any(String), prompt: ask.question.prompt },
             retired: true,
             note: "the key is wrong",
           },
@@ -1232,7 +1232,7 @@ describe("work that finishes after the screen has moved on", () => {
     const area = (await w.space.state()).areas[0]!.id as never;
     const idea = await w.space.outline.addIdea(area, { title, kind: "concept" });
     const kp = await w.space.outline.addKeyPoint(idea, `${title} point`);
-    const base = { keyPoints: [kp], type: "recall" as const, taughtBy: { sentence: "t" } };
+    const base = { keyPoints: [kp], asks: "recall" as const, taughtBy: { sentence: "t" } };
     await w.space.teaching.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }],
@@ -1288,7 +1288,7 @@ describe("work that finishes after the screen has moved on", () => {
     async () => {
       const w = await world({ typedFirst: true });
       const b = await another(w, "Other");
-      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.asks !== "transfer")!;
       const theirs = (await bankOf(w, b)).find((q) => q.form === "tap")!;
       await w.study.open(w.spaceId, w.idea);
       await w.study.practice.resume(typed.id);
@@ -1307,7 +1307,7 @@ describe("work that finishes after the screen has moved on", () => {
 
   it("a draft write still queued when the answer is sent does not land after the answer cleared it", async () => {
     const w = await world({ typedFirst: true });
-    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.asks !== "transfer")!;
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice.resume(typed.id);
     const writing = w.port.device.hold("writeText", (p) => p.startsWith("drafts/"));
@@ -1379,7 +1379,7 @@ describe("work that finishes after the screen has moved on", () => {
       "grade",
     async () => {
       const w = await world({ typedFirst: true });
-      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.asks !== "transfer")!;
       await w.study.open(w.spaceId, w.idea);
       await w.study.practice.resume(typed.id);
       let writing = w.port.record.hold("appendText");
@@ -1533,7 +1533,7 @@ describe("work that finishes after the screen has moved on", () => {
     "a typed answer sent whose screen could not be read " + "after still shows it answered, and cannot be sent again",
     async () => {
       const w = await world({ typedFirst: true });
-      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+      const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.asks !== "transfer")!;
       await w.study.open(w.spaceId, w.idea);
       await w.study.practice.resume(typed.id);
       failReadAfter(w, "recordAttempt");
@@ -1574,7 +1574,7 @@ describe("work that finishes after the screen has moved on", () => {
 
   it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {
     const w = await world({ typedFirst: true });
-    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.asks !== "transfer")!;
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice.resume(typed.id);
     await w.study.answer.typed("only nearby keys move", false);
@@ -1665,7 +1665,7 @@ describe("work that finishes after the screen has moved on", () => {
 
   it("a late grade whose answer cannot be drawn again fails quietly", async () => {
     const w = await world({ typedFirst: true });
-    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.asks !== "transfer")!;
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice.resume(typed.id);
     await w.study.answer.typed("only nearby keys move", false);

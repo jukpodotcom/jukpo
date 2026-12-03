@@ -267,7 +267,7 @@ describe("how many checks a card and a key point get", () => {
     const { cards } = parts();
     cards[0]!.check = {
       form: "fill",
-      type: "recall",
+      asks: "recall",
       prompt: "Which pigment absorbs red and blue light best? [[1]]",
       gaps: [{ accepted: ["chlorophyll"] }],
       taughtBy: sentenceOf(1),
@@ -275,7 +275,7 @@ describe("how many checks a card and a key point get", () => {
     cards[1]!.check = {
       form: "tap",
       shape: "sort",
-      type: "tellApart",
+      asks: "classify",
       prompt: "Sort these.",
       groups: ["Fast", "Slow"],
       items: [

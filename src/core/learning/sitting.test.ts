@@ -63,7 +63,7 @@ async function world(specs: Spec[]) {
       points.push(await space.outline.addKeyPoint(idea, `${spec.title} point ${i + 1}`));
     const tap = (kp: KeyPointId, n: number) => ({
       keyPoints: [kp],
-      type: (["recall", "apply", "tellApart"] as const)[n % 3]!,
+      asks: (["classify", "predict", "explain"] as const)[n % 3]!,
       form: "tap" as const,
       shape: "choose" as const,
       taughtBy: { sentence: "t" },
@@ -91,7 +91,7 @@ async function world(specs: Spec[]) {
               ? [
                   {
                     keyPoints: points,
-                    type: "apply" as const,
+                    asks: "predict" as const,
                     form: "typed" as const,
                     taughtBy: { sentence: "t" },
                     prompt: `${spec.title} whole`,
@@ -836,7 +836,7 @@ describe("a practice step with no question to give", () => {
     const kp = await space.outline.addKeyPoint(idea, "Point");
     const tap = (n: number, what: "check" | "practice" | "transfer") => ({
       keyPoints: [kp],
-      type: what === "transfer" ? ("transfer" as const) : (["recall", "apply", "tellApart"] as const)[n % 3]!,
+      asks: what === "transfer" ? ("transfer" as const) : (["classify", "predict", "explain"] as const)[n % 3]!,
       form: "tap" as const,
       shape: "choose" as const,
       taughtBy: { sentence: "t" },
@@ -883,7 +883,7 @@ describe("a practice step with no question to give", () => {
 
   it("is not practisable when its ordinary question is held back by a report that it was not taught", async () => {
     const w = await begun(["practice", "transfer"]);
-    const question = w.view.keyPoints[0]!.bank.find((q) => q.type !== "transfer")!;
+    const question = w.view.keyPoints[0]!.bank.find((q) => q.asks !== "transfer")!;
     await w.space.evidence.report({ what: "notTaught", idea: w.view.id, question: question.id });
     const state = await w.space.state();
     expect(state.areas[0]!.ideas[0]!.keyPoints[0]!.held).toEqual([question.id]);

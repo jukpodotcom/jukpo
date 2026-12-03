@@ -34,7 +34,7 @@ export function lessonReply(
   const cards = [1, 2, 3].map((n) => ({
     text: cardText(n),
     points: [`P${n}`],
-    check: { ...choose(n), type: "recall" },
+    check: { ...choose(n), asks: "classify" },
   }));
   const points = Object.fromEntries(
     [1, 2, 3].map((n) => [
@@ -60,9 +60,10 @@ export function lessonReply(
 }
 
 export function question(n: number, i: number, over: Record<string, unknown> = {}) {
-  const types = ["recall", "apply", "tellApart", "spotError", "recall", "apply"];
-  const type = types[i % types.length] ?? "recall";
-  const base = { points: [`P${n}`], type, context: CONTEXTS[i % CONTEXTS.length], taughtBy: sentenceOf(n) };
+  // A choice on even places and a typed answer on odd ones, each of a type that form carries.
+  const types = ["classify", "explain", "classify", "diagnose", "classify", "decide"];
+  const asks = types[i % types.length] ?? "classify";
+  const base = { points: [`P${n}`], asks, context: CONTEXTS[i % CONTEXTS.length], taughtBy: sentenceOf(n) };
   return i % 2 === 0
     ? { ...base, form: "tap", ...choose(n, `Practice ${n}.${i}: which is true?`), ...over }
     : { ...base, form: "typed", prompt: `Practice ${n}.${i}: explain it.`, reference: `Because of ${n}.`, ...over };
@@ -70,7 +71,7 @@ export function question(n: number, i: number, over: Record<string, unknown> = {
 
 export const transfer = (n: number, over: Record<string, unknown> = {}) => ({
   points: [`P${n}`],
-  type: "transfer",
+  asks: "transfer",
   context: `a space station ${n}`,
   form: "typed",
   prompt: `Transfer ${n}: use it somewhere new.`,
@@ -81,7 +82,7 @@ export const transfer = (n: number, over: Record<string, unknown> = {}) => ({
 
 export const whole = (over: Record<string, unknown> = {}) => ({
   points: ["P1", "P2", "P3"],
-  type: "apply",
+  asks: "whole",
   form: "typed",
   prompt: "Whole: use all three together.",
   reference: "All three.",

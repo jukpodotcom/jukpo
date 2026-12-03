@@ -42,6 +42,8 @@ import { DEFAULT_RULES, type Rules } from "../learning/rules";
 import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../learning/cold";
 import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
 import type { Track } from "../learning/schedule";
+import { isTransfer } from "../learning/kinds";
+import { asksOf } from "../learning/catalogue";
 
 const lessonOrNull = (file: Hash | undefined): LessonId | null => (file === undefined ? null : lessonId(file));
 const successorOf = (space: string | undefined): SpaceId | null =>
@@ -77,11 +79,8 @@ export interface AttemptView {
   readonly claimed: AttemptCounts;
   /** Why it is practice, when the rule says: the device's reason, or the rule's own. */
   readonly why: ColdWhy | null;
-  /**
-   * The kind of question it answered (a transfer case counts toward Holding); null if the question is not in the
-   * record.
-   */
-  readonly type: Question["type"] | null;
+  /** It answered a transfer case, which counts toward Holding. */
+  readonly transfer: boolean;
   /** A reported error: the answer counts for nothing. */
   readonly cancelled: boolean;
   /**
@@ -598,8 +597,11 @@ function banksOf(fold: Fold, cancelled: ReadonlySet<EventId>, rules: Rules) {
       fold.retiredQuestions.has(q) ||
       (disputedOn.get(q) ?? 0) >= rules.retireDisputes ||
       (flaggedOn.get(q) ?? 0) >= rules.retireQuoteFails;
-    if (out) continue;
-    for (const kp of points) append(banks, kp, { question: e.question, lesson: e.lesson });
+    // A type this version does not know stays in the log and out of the bank.
+    const asks = asksOf(e.question.asks);
+    if (out || asks === null) continue;
+    const question: Question = { ...e.question, asks };
+    for (const kp of points) append(banks, kp, { question, lesson: e.lesson });
   }
   return { banks, contexts };
 }
@@ -766,16 +768,16 @@ type Readings = ReturnType<typeof readingsOf>;
  * idea's "I already know this" runs passed, whether an idea is frozen now, and when each key point's cards were read.
  */
 function evidenceOf(fold: Fold, look: Lookups, keyPointsIn: Children, cancelled: ReadonlySet<EventId>, rules: Rules) {
-  const types = new Map<QuestionId, Question["type"]>();
-  for (const e of fold.questions.values()) types.set(e.question.id, e.question.type);
+  const transfers = new Set<QuestionId>();
+  for (const e of fold.questions.values()) if (isTransfer(e.question)) transfers.add(e.question.id);
   const { isFrozen, frozenAt } = freezes(fold, look.lineage);
   const readsOf = firstReadsOf(fold, look.lineage);
   const readings = readingsOf(fold, cancelled, frozenAt);
-  const passedRuns = passedRunsOf(readings, look.resolve, keyPointsIn, types, cancelled);
+  const passedRuns = passedRunsOf(readings, look.resolve, keyPointsIn, transfers, cancelled);
   const evidence = new Map<string, AttemptView[]>();
   const tracks = new Map<string, Track>();
   for (const [kp, list] of readings.byPoint) {
-    const { views, track } = judge(fold, list, readsOf(kp), types, cancelled, rules);
+    const { views, track } = judge(fold, list, readsOf(kp), transfers, cancelled, rules);
     evidence.set(kp, views);
     tracks.set(kp, track);
   }
@@ -878,7 +880,7 @@ function passedRunsOf(
   readings: Readings,
   resolve: Lookups["resolve"],
   keyPointsIn: Children,
-  types: ReadonlyMap<QuestionId, Question["type"]>,
+  transfers: ReadonlySet<QuestionId>,
   cancelled: ReadonlySet<EventId>,
 ): Map<string, number[]> {
   const runs = new Map<string, Attempt[]>();
@@ -890,7 +892,7 @@ function passedRunsOf(
     const answersOf: RunAnswer[] = members.map((a) => {
       const answer = readings.byAnswer.get(a.id);
       return {
-        transfer: types.get(a.question) === "transfer",
+        transfer: transfers.has(a.question),
         cancelled: cancelled.has(a.id),
         frozen: answer?.frozen ?? false,
         guessing: a.guessing === true,
@@ -913,7 +915,7 @@ function judge(
   fold: Fold,
   list: Entry[],
   reads: number[],
-  types: ReadonlyMap<QuestionId, Question["type"]>,
+  transfers: ReadonlySet<QuestionId>,
   cancelled: ReadonlySet<EventId>,
   rules: Rules,
 ): { views: AttemptView[]; track: Track } {
@@ -956,7 +958,7 @@ function judge(
       counts: verdict.counts,
       claimed: a.counts,
       why: verdict.why ?? null,
-      type: types.get(a.question) ?? null,
+      transfer: transfers.has(a.question),
       cancelled: cancelled.has(a.id),
       frozen: r.frozen,
       disputed: r.disputed,

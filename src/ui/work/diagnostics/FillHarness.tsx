@@ -13,7 +13,7 @@ const q = (n: string): FillQuestion["id"] => `q_${n.padStart(12, "0")}`;
 const k = (n: string): FillQuestion["keyPoints"][number] => `k_${n.padStart(12, "0")}`;
 const base = {
   keyPoints: [k("1")],
-  type: "recall" as const,
+  asks: "recall" as const,
   taughtBy: { sentence: "Taught in the lesson." },
   form: "fill" as const,
 };
@@ -33,7 +33,7 @@ export const FILL_SAMPLES: FillQuestion[] = [
   {
     ...base,
     id: q("2"),
-    type: "apply",
+    asks: "perform",
     prompt: "A ring has 10 nodes and 1,000 keys. About how many keys move when one node joins?",
     gaps: [{ kind: "number", value: 100, tolerance: 20, unit: "keys" }],
   },

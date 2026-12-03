@@ -32,7 +32,7 @@ export async function gradingWorld(rules?: string) {
       {
         form: "typed",
         keyPoints: [k1, k2],
-        type: "recall",
+        asks: "whole",
         prompt: "Which keys move when a node joins?",
         reference: "Only the keys between the new node and the one before it, to the new node.",
         taughtBy: { sentence: "Taught." },

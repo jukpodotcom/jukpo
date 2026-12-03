@@ -48,7 +48,7 @@ async function world(
         {
           questions: [0, 1, 2, 3, 4, 5].map((q) => ({
             keyPoints: [kp],
-            type: (["recall", "apply", "tellApart"] as const)[q % 3]!,
+            asks: (["classify", "predict", "explain"] as const)[q % 3]!,
             form: "tap" as const,
             shape: "choose" as const,
             taughtBy: { sentence: "t" },

@@ -153,7 +153,7 @@ describe("a lesson with rich text", () => {
   };
   const choose = (n: number) => ({
     shape: "choose",
-    type: "recall",
+    asks: "classify",
     prompt: "Q?",
     options: [
       { text: "R", right: true },

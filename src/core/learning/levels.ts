@@ -95,7 +95,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
           survived: a.survived,
         });
       if (a.form === "typed" && o.pending) awaiting.add(k.id);
-      if (a.type === "transfer") {
+      if (a.transfer) {
         const t = transfers.get(a.id) ?? { at: a.at, ok: true };
         t.ok &&= o.confirmed && succeeded(o.mark);
         transfers.set(a.id, t);

@@ -18,7 +18,8 @@ import { asObject, line, objects, sentence, strings } from "../drafting/text";
 import { checksFor, weightOf } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";
-import { FRAMES, frameFits } from "./framings";
+import { CHECK_LINES } from "./question-rules";
+import { CHECK_ASKS, carries } from "../learning/catalogue";
 import { ReplyError, labelled, labels, type PointInfo } from "./labels";
 import { appearsIn } from "./loose-match";
 import { FILL_FORM, LABEL_FORM, SORT_FORM, TAP_FORMS, readFill, readTap, taughtSentence } from "./tap-reading";
@@ -82,7 +83,6 @@ const cleaned = (value: unknown, max: number): string =>
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
 const KINDS = IDEA_KINDS;
-const CHECK_TYPES = ["recall", "apply", "tellApart", "spotError"] as const;
 
 /** What the learner told an earlier lesson, for writing it again. Their words are only data. */
 export interface Complaint {
@@ -218,13 +218,10 @@ point, up to three for one with many, about one for every three must-haves and w
 any beyond that). A check counts for all the key points of its card; give it "points": ["P1"] to count for fewer. \
 Never check one key point twice in the same way.
 
-Every check is one the app marks by itself, never a typed answer and never with a "reason". Use the form the key point \
-calls for; do not default to a plain choice:
-- a fact: a fill with a cloze (a term, a name, a rule's missing word);
-- a concept: a sort, a "choose" that tells it from a neighbouring idea (type tellApart), or a spot the error;
-- a procedure: an order, a prediction (a choose or fill whose prompt shows a case and asks what happens next, with \
-"frame": "predict"), or a fill with a number;
-- a viewpoint: a "choose".
+Every check is one the app marks by itself, never a typed answer and never with a "reason". Each check has "asks", \
+its type: choose it for what the check tests, never a plain choice by default. A check whose form its type is not \
+carried by is thrown away. The types a check may ask:
+${CHECK_LINES}
 
 ${CAPABILITIES}
 
@@ -232,8 +229,7 @@ ${TAP_FORMS}
 ${SORT_FORM}
 ${FILL_FORM}
 ${LABEL_FORM}
-A check may also carry "type" (one of recall, apply, tellApart, spotError) and, on a choose or a fill that predicts, \
-"frame": "predict". For a card's check, wrong answers of a key point it teaches (the "points" written below) are what \
+For a card's check, wrong answers of a key point it teaches (the "points" written below) are what \
 a "choose" option's "wrong" may name.
 
 For every key point write "mustHaves": 1 to 4 short phrases that a right answer must contain, and "wrongs": 1 to 3 \
@@ -241,7 +237,7 @@ common wrong answers, each {"text": "the wrong answer", "why": "why it is wrong,
 
 ${again ? "" : SEVERAL}${again ? "Reply" : "Otherwise reply"} with one JSON object and nothing else, no code fence:
 {"opener": {"kind": "hook|problem|worked|take", "text": "..."}, "cards": [{"text": "...", "points": ["P1"], "checks": \
-[{"form": "fill", "type": "recall", "prompt": "... [[1]] ...", "gaps": [{"accepted": ["..."]}], "taughtBy": "..."}]}], \
+[{"form": "fill", "asks": "recall", "prompt": "... [[1]] ...", "gaps": [{"accepted": ["..."]}], "taughtBy": "..."}]}], \
 "points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}]}}, "checklist": ["..."]}
 Include "checklist" (1 to 5 things the learner does outside the app to practice, each a short sentence) only when the \
 message asks for one.`;
@@ -437,19 +433,23 @@ function readSplit(raw: unknown, points: readonly PointInfo[]): LessonSplit {
   return { kind: "split", parts: out };
 }
 
-/** One check of card `n`, as the record stores it, or a refusal of the reply. */
-function readCheck(raw: Record<string, unknown>, on: readonly PointInfo[], text: string, n: number): TeachingQuestion {
+/**
+ * One check of card `n`, as the record stores it; null for a check whose type a card may not ask or whose form does not
+ * carry it, which is left out; or a refusal of the reply.
+ */
+function readCheck(
+  raw: Record<string, unknown>,
+  on: readonly PointInfo[],
+  text: string,
+  n: number,
+): TeachingQuestion | null {
   if (raw["form"] === "typed")
     throw new ReplyError("The model wrote a card's check as a typed answer; a check is marked by the app.");
   const taught = taughtSentence(raw);
   const mine = raw["points"] === undefined ? on : labels(raw["points"], on);
-  const base = {
-    keyPoints: mine.map((p) => p.id),
-    type: CHECK_TYPES.find((t) => t === raw["type"]) ?? "recall",
-    taughtBy: { card: n, sentence: taught },
-    card: n,
-  };
-  const frame = FRAMES.find((f) => f === raw["frame"]);
+  const asks = CHECK_ASKS.find((a) => a === raw["asks"]);
+  if (asks === undefined) return null;
+  const base = { keyPoints: mine.map((p) => p.id), asks, taughtBy: { card: n, sentence: taught }, card: n };
   let question: TeachingQuestion;
   if (raw["form"] === "fill") {
     const fill = readFill(raw);
@@ -472,8 +472,7 @@ function readCheck(raw: Record<string, unknown>, on: readonly PointInfo[], text:
   }
   if (!appearsIn(taught, text))
     throw new ReplyError("The model wrote a card's check on something the card does not say.");
-  // Only predicting frames a check; the other frames are for typed answers.
-  return frame === "predict" && frameFits(frame, question) ? { ...question, frame } : question;
+  return carries(asks, question) ? question : null;
 }
 
 /** The lesson, and the first way a card is not set out for reading (null if none). Throws a `ReplyError` to refuse. */
@@ -544,7 +543,10 @@ to ${MAX_CARDS}.`,
     const raws = [...(card["check"] !== undefined ? [asObject(card["check"])] : []), ...objects(card["checks"])]
       .flatMap((c) => (c ? [c] : []))
       .slice(0, MAX_CARD_CHECKS);
-    for (const raw of raws) drafted.push(readCheck(raw, on, text, n));
+    for (const raw of raws) {
+      const check = readCheck(raw, on, text, n);
+      if (check !== null) drafted.push(check);
+    }
   }
   if (covered.size !== points.length)
     throw new ReplyError("The model wrote a lesson that leaves a key point untaught.");

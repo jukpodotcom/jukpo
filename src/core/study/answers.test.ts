@@ -24,7 +24,7 @@ async function world() {
   const question = (n: number): TapQuestion => ({
     id: tid("q", n),
     keyPoints: [kp],
-    type: "recall",
+    asks: "recall",
     taughtBy: { sentence: "s" },
     form: "tap",
     shape: "choose",

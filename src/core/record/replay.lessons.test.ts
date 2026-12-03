@@ -55,7 +55,7 @@ const q = (n: number, file: string | undefined, at: At): Event =>
       question: {
         id: tid("q", n),
         keyPoints: [K],
-        type: "recall",
+        asks: "recall",
         taughtBy: { sentence: "s" },
         form: "typed",
         prompt: `q${n}`,
@@ -205,7 +205,7 @@ describe("a teaching written as one line", () => {
   const question = {
     id: tid("q", 1),
     keyPoints: [K],
-    type: "recall" as const,
+    asks: "recall" as const,
     taughtBy: { card: C, sentence: "s" },
     form: "typed" as const,
     prompt: "q1",

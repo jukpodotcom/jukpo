@@ -8,8 +8,9 @@ import { dayOf } from "./calendar";
 import { plural } from "../counts";
 import type { Event, EventOf } from "./events";
 import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
-import type { By, Grade, Question } from "../types";
+import type { By, Grade } from "../types";
 import { readAnswer, succeeded, wordsOf } from "../learning/evidence";
+import { isProblem, isTransfer } from "../learning/kinds";
 
 export type HistoryKind =
   | "created"
@@ -262,7 +263,7 @@ export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEn
 interface Later {
   readonly grades: Map<EventId, Grade[]>;
   readonly disputed: Set<EventId>;
-  readonly questions: Map<QuestionId, Pick<Question, "type">>;
+  readonly questions: Map<QuestionId, { readonly asks: string }>;
 }
 function afterAttempts(events: readonly Event[]): Later {
   const later: Later = { grades: new Map(), disputed: new Set(), questions: new Map() };
@@ -278,11 +279,11 @@ function afterAttempts(events: readonly Event[]): Later {
  * The kind of question, in the learner's words: where it was asked first (a lesson's check, an "I already know this"
  * run), then what it asked for, then whether it was a recall.
  */
-function askedOf(a: EventOf<"attempt">, question: Pick<Question, "type"> | undefined): AskedWord {
+function askedOf(a: EventOf<"attempt">, question: { readonly asks: string } | undefined): AskedWord {
   if (a.via === "lesson" || a.why === "inLesson") return ASKED_WORDS.check;
   if (a.via === "knowIt") return ASKED_WORDS.prove;
-  if (question?.type === "transfer") return ASKED_WORDS.transfer;
-  if (question?.type === "apply") return ASKED_WORDS.problem;
+  if (question && isTransfer(question)) return ASKED_WORDS.transfer;
+  if (question && isProblem(question)) return ASKED_WORDS.problem;
   return a.counts === "cold" ? ASKED_WORDS.recall : ASKED_WORDS.practice;
 }
 

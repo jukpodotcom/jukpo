@@ -123,7 +123,7 @@ async function model(scratch: string) {
       points: [`P${n}`],
       check: {
         shape: "choose",
-        type: "recall",
+        asks: "classify",
         prompt: `Which is true of key point ${n}?`,
         options: [
           { text: `Right answer ${n}`, right: true },

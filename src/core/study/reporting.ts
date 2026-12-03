@@ -123,7 +123,7 @@ export function createReporting(
           const answered = deps.lessons.answerReport(c.s.space, idea, {
             what,
             on: objection.on,
-            ...(q ? { question: { keyPoints: q.keyPoints, type: q.type, prompt: q.prompt } } : {}),
+            ...(q ? { question: { keyPoints: q.keyPoints, asks: q.asks, prompt: q.prompt } } : {}),
             retired,
             note: cleanNote(note),
           });

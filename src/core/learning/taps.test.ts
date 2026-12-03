@@ -20,7 +20,7 @@ type Opt = TapQuestion["options"][number];
 const q = (shape: TapQuestion["shape"], options: Opt[], key: OptionId[]): TapQuestion => ({
   id: tid("q", 1),
   keyPoints: [tid("k", 1), tid("k", 2)],
-  type: "recall",
+  asks: "recall",
   taughtBy: { sentence: "s" },
   form: "tap",
   shape,

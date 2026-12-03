@@ -33,7 +33,6 @@ import {
   IDEA_KINDS,
   MARKS,
   OPENERS,
-  QUESTION_TYPES,
   RECORD_PROVIDER,
   TAP_SHAPES,
 } from "../types";
@@ -64,10 +63,11 @@ const questionBase = obj(
   {
     id: id("q"),
     keyPoints: arr(id("k")),
-    type: oneOf(...QUESTION_TYPES),
+    // Any word on disk, narrowed when read, so a later version's new type does not cost an older one the whole line.
+    asks: str,
     taughtBy: obj({ sentence: str }, { card: id("c") }),
   },
-  { context: str, card: id("c"), frame: oneOf("predict", "teach", "cue") },
+  { context: str, card: id("c") },
 );
 const tapQuestion = obj(
   {

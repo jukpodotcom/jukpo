@@ -134,7 +134,7 @@ test(
 test("a fill question answered and shown back keeps what the learner typed in its graded boxes", async () => {
   const fill = (kp: KeyPointId, n: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "fill" as const,
     taughtBy: { sentence: "Taught." },
     prompt: `Fill ${n}: the [[1]] key moves.`,

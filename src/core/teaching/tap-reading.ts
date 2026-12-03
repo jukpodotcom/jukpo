@@ -77,7 +77,7 @@ export function readTap(
     ...tap,
     id: "q_000000000000",
     keyPoints: [],
-    type: "recall",
+    asks: "recall",
     taughtBy: { sentence: "" },
     form: "tap",
     options: tap.options.map((o, i) => ({ ...o, id: standIn(i) })),

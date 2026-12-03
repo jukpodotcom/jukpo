@@ -1,10 +1,10 @@
 /**
  * Proves each closed set of words the app decides once is spelled out only by the module that owns it: the Unsorted
  * area's id, the Space notebook's key and title, the lesson opener kinds, the idea kinds, the question types, the
- * marks, the tap shapes and those that pair options, what an answer counts as, where it was given and why it is
- * practice, the device drafts folder and the event envelope's version. Anywhere else in src a copy is a second place
- * one change would have to edit, so it imports the owner's constant instead. Test files may spell a value out to pin
- * it, and are not read.
+ * target kinds, the marks, the tap shapes and those that pair options, what an answer counts as, where it was given
+ * and why it is practice, the device drafts folder and the event envelope's version. Anywhere else in src a copy is a
+ * second place one change would have to edit, so it imports the owner's constant instead. Test files may spell a value
+ * out to pin it, and are not read.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +23,8 @@ function sources(dir: string): string[] {
 
 const OPENER = `["'](?:hook|problem|worked|take)["']`;
 const KIND = `["'](?:fact|concept|procedure|viewpoint)["']`;
-const TYPE = `["'](?:recall|apply|tellApart|spotError|transfer)["']`;
+const ASK = `["'](?:recall|classify|explain|predict|diagnose|perform|decide|critique|teach|write|transfer|whole)["']`;
+const TARGET = `["'](?:term|distinction|mechanism|procedure|tradeoff|code)["']`;
 const MARK = `["'](?:gotIt|mostly|partly|notYet)["']`;
 const PAIRING = `["'](?:match|sort|label)["']`;
 const SHAPE = `["'](?:choose|order|match|spot|sort|label)["']`;
@@ -69,16 +70,9 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
       /\bfact\|concept\|procedure\|viewpoint\b/,
     ],
   },
-  // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own. A prompt's
-  // pipe-separated list of them, inside one string, is a copy too.
-  {
-    what: "the question types",
-    owner: "src/core/types.ts",
-    patterns: [
-      new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`),
-      /\brecall\|apply\|tellApart\|spotError\|transfer\b/,
-    ],
-  },
+  // All twelve, in their order: a narrower list (the types a card's check may ask) is a set of its own.
+  { what: "the question types", owner: "src/core/types.ts", patterns: [run(ASK, 12)] },
+  { what: "the target kinds", owner: "src/core/types.ts", patterns: [run(TARGET, 6)] },
   { what: "the marks", owner: "src/core/types.ts", patterns: [run(MARK, 4)] },
   // A list or union of all six: the types, the event check and the readers share one.
   { what: "the tap shapes", owner: "src/core/types.ts", patterns: [run(SHAPE, 6)] },

@@ -6,6 +6,7 @@
  */
 import type { CardId, QuestionId } from "../ids";
 import { ASKED_WORDS, type AskedWord } from "../record/history";
+import { isProblem, isTransfer } from "../learning/kinds";
 import type { LessonId } from "../types";
 import type { Opener } from "../types";
 import { openerAsks } from "./reading";
@@ -88,8 +89,8 @@ export function headingOf(text: string): string {
 /** What kind of question it is, in the learner's words: History's. */
 function askedOf(ask: Ask, walk: WalkKind): AskedWord {
   if (walk === "know") return ASKED_WORDS.prove;
-  if (ask.question.type === "transfer") return ASKED_WORDS.transfer;
-  if (ask.question.type === "apply") return ASKED_WORDS.problem;
+  if (isTransfer(ask.question)) return ASKED_WORDS.transfer;
+  if (isProblem(ask.question)) return ASKED_WORDS.problem;
   return (ask.counted ?? ask.tag).counts ? ASKED_WORDS.recall : ASKED_WORDS.practice;
 }
 

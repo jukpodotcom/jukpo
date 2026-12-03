@@ -24,7 +24,7 @@ async function world(readDaysAgo?: number) {
   const kp = await space.outline.addKeyPoint(idea, "Only nearby keys move");
   const tap = (n: number, card?: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },

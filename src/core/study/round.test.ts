@@ -11,7 +11,7 @@ const q = (n: number): Question => ({
   form: "typed",
   prompt: "p",
   reference: "r",
-  type: "recall",
+  asks: "recall",
   taughtBy: { sentence: "s" },
 });
 const attempt = (n: number) => `a${n}` as EventId;

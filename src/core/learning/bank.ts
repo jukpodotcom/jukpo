@@ -7,7 +7,7 @@
 import type { KeyPointId, QuestionId } from "../ids";
 import type { KeyPointView, IdeaView, AttemptView } from "../record/replay";
 import type { Mark, Question } from "../types";
-import { kindOf, varietyOf, type KindFacts } from "./kinds";
+import { isTransfer, kindOf, varietyOf, type KindFacts } from "./kinds";
 import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
@@ -56,16 +56,16 @@ const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: R
  * look fresh. A check still counts toward the bank's size (`haveOf`); `firstNeed` is the one count that leaves it out.
  */
 const asksAsPractice = (point: KeyPointView, q: Question): boolean =>
-  q.type !== "transfer" && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
+  !isTransfer(q) && q.card === undefined && q.keyPoints.length === 1 && !point.held.includes(q.id);
 
 const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => asksAsPractice(point, q));
 const transfersOf = (point: KeyPointView): Question[] =>
-  point.bank.filter((q) => q.type === "transfer" && !point.held.includes(q.id));
+  point.bank.filter((q) => isTransfer(q) && !point.held.includes(q.id));
 
 export const MIN_TYPES = 3;
 
 interface Counted {
-  readonly type: Question["type"];
+  readonly asks: Question["asks"];
   readonly keyPoints: readonly KeyPointId[];
 }
 
@@ -104,7 +104,7 @@ export function firstNeed<Q extends Counted & { readonly card?: number }>(
   rules: Rules,
 ): { practice: number; transfer: false } | null {
   const unasked = questions.filter(
-    (q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && q.type !== "transfer" && q.card === undefined,
+    (q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && !isTransfer(q) && q.card === undefined,
   ).length;
   const practice = Math.max(0, firstSizeOf(weight, rules) - unasked);
   return practice > 0 ? { practice, transfer: false } : null;
@@ -117,12 +117,12 @@ export function haveOf<Q extends Counted>(
   unused: (q: Q) => boolean,
 ): BankHave {
   const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id);
-  const practice = mine.filter((q) => q.type !== "transfer");
+  const practice = mine.filter((q) => !isTransfer(q));
   return {
     practice: practice.length,
     fresh: practice.filter(fresh).length,
-    types: new Set(practice.map((q) => q.type)).size,
-    transfers: mine.filter((q) => q.type === "transfer" && unused(q)).length,
+    types: new Set(practice.map((q) => q.asks)).size,
+    transfers: mine.filter((q) => isTransfer(q) && unused(q)).length,
   };
 }
 
@@ -168,7 +168,7 @@ export function refillAsk<
         point,
         need: needs,
         have: {
-          types: [...new Set(mine.map((q) => q.type))],
+          types: [...new Set(mine.map((q) => q.asks))],
           prompts: mine.map((q) => q.prompt),
           kinds: mine.flatMap((q) => kindOf(q) ?? []),
         },
@@ -312,13 +312,13 @@ export function nextQuestion(
   for (const a of first.evidence) {
     const q = byId.get(a.question);
     if (!q || a.cancelled) continue;
-    typeLast.set(q.type, Math.max(typeLast.get(q.type) ?? -1, a.at));
+    typeLast.set(q.asks, Math.max(typeLast.get(q.asks) ?? -1, a.at));
     wayLast.set(varietyOf(q), Math.max(wayLast.get(varietyOf(q)) ?? -1, a.at));
     if (q.context) contextLast.set(q.context, Math.max(contextLast.get(q.context) ?? -1, a.at));
   }
   // The way of asking (a sort, a cloze…) comes second, so a point is not asked the same way again while another waits.
   const score = (q: Question): [number, number, number] => [
-    typeLast.get(q.type) ?? -1,
+    typeLast.get(q.asks) ?? -1,
     wayLast.get(varietyOf(q)) ?? -1,
     q.context ? (contextLast.get(q.context) ?? -1) : -1,
   ];

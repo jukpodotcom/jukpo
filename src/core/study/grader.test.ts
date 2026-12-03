@@ -311,7 +311,7 @@ describe("the criteria an answer is graded against", () => {
             {
               form: "typed" as const,
               keyPoints: [w.k1],
-              type: "recall" as const,
+              asks: "recall" as const,
               prompt,
               reference: "ref",
               taughtBy: { sentence: "t", card: 0 },
@@ -538,7 +538,7 @@ describe("an answer the model cannot grade", () => {
     const k = await h.outline.addKeyPoint(idea, "P");
     await h.outline.addMustHave(k, "m");
     const q = await h.teaching.addQuestion(
-      { form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } },
+      { form: "typed", keyPoints: [k], asks: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } },
       REF,
     );
     await w.answer("poison one", w.question, 1);
@@ -733,7 +733,7 @@ describe("a reason given with a pick", () => {
         form: "tap",
         shape: "choose",
         keyPoints: [w.k1],
-        type: "apply",
+        asks: "predict",
         prompt: "Which keys move?",
         reason: "Only the keys next to the new node move.",
         options: [{ text: "Only nearby keys" }, { text: "Every key" }],

@@ -7,6 +7,7 @@
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { bankShort, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers } from "../learning/bank";
 import type { Rules } from "../learning/rules";
+import { isTransfer } from "../learning/kinds";
 import type { Demand } from "../models/models";
 import type { ModelWork } from "../models/model-work";
 import { ideaIn, type IdeaView, type KeyPointView } from "../record/replay";
@@ -204,7 +205,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
             // kept for the next upkeep.
             replaced.forEach(({ a, mine }) => {
               const wrote = got.value.questions.filter(
-                (q) => q.keyPoints.length === 1 && q.keyPoints[0] === a.point.id && q.type !== "transfer",
+                (q) => q.keyPoints.length === 1 && q.keyPoints[0] === a.point.id && !isTransfer(q),
               ).length;
               for (const w of mine.slice(0, wrote)) replaceRetry.clear(w);
               handBack(mine.slice(wrote));

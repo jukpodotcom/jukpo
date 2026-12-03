@@ -519,7 +519,12 @@ questions, whose number is known. Back at the head the walk is over. A dot is do
 
 A question is one of three **forms**, by how its answer is checked: a **tap** (options, checked by
 `checkTap`), a **fill** (one or two gaps typed into, checked by `checkFill`) or a **typed** answer (read by a
-grader). Every other kind is a mechanic or a framing of one of these, and the union stays small:
+grader). Its **type**, `asks`, is what it asks the learner to do (`ASKS` in `types.ts`: recall, classify, explain,
+predict, diagnose, perform, decide, critique, teach, write, and the transfer case and whole-idea question).
+`learning/catalogue.ts` says which mechanics may carry each type (a why is never a bare choice, a recall never has
+options) and which types fit each kind of content; the bank's reader drops a question its mechanic may not carry
+(`unfit`). On disk `asks` is any word, narrowed when read: a type this version does not know stays in the log and out
+of the bank.
 
 - **Mechanics** change how the answer is given or checked: `sort` (a pairing shape of the tap: items into 2 to 4
   groups) and `label` (a pairing shape: the numbered blanks of a Mermaid diagram, `@1`, `@2`, filled from a word
@@ -528,14 +533,14 @@ grader). Every other kind is a mechanic or a framing of one of these, and the un
   reason the outcome is pending: the pick times the key point but is not confirmed, so it moves no level; with no
   grader ever, the pick stands for timing and is never confirmed); a typed question with a
   `language` (the code editor, `src/ui/content/code/`; the grader reads the code and never runs it).
-- **Framings** change only how it is put: `frame` is `predict`, `teach` or `cue`, and a `spotError` type is a flaw.
-  They cost a label and a line in the bank prompt, nothing else.
+- **Types that are a way of asking** get a label of their own: `predict`, `teach`, a typed `recall` (a cue) and a
+  `critique` on a spot (a flaw).
 
 `learning/kinds.ts` is the one place that says which kind a question is (`kindOf`), for the label on its card and
 the words that explain it (`ACTIVITIES` in `src/ui/app/words.ts`); a screen never reads a shape to find out. What a
-model may write, and when each kind fits an idea, is said once in `teaching/bank.ts` (`KINDS`), the wording of the
+model may write is said once in `teaching/bank.ts` (`KINDS`) and `teaching/question-rules.ts` (each type), the wording of the
 shapes that a lesson's check shares in `teaching/tap-reading.ts` (`SORT_FORM`, `FILL_FORM`, `LABEL_FORM`). A lesson's checks
-(0 to 2 a card) are a tap in any of the six shapes or a fill, never typed; the bank's reader (`readQuestions`) keeps at
+(0 to 2 a card) are a tap or a fill, never typed, and ask only recall, classify, perform or predict; the bank's reader (`readQuestions`) keeps at
 most two of one kind for a key point, and nothing caps a kind across a lesson's checks. A code-checked answer is recorded as a tap (`evidenceForm`), so the seen-recently rule
 applies; a typed one, code included, can be the typed answer that Learned asks for.
 

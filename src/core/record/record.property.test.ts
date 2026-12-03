@@ -333,7 +333,7 @@ async function run(sim: Simulation, op: Op, step: number) {
           await space.teaching.addQuestion(
             {
               form: "typed",
-              type: "recall",
+              asks: "recall",
               prompt: text,
               reference: "r",
               keyPoints: [keyPoint.id],

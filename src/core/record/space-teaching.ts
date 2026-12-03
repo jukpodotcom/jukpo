@@ -32,9 +32,8 @@ export interface WrongRef {
 }
 interface TeachingBase {
   readonly keyPoints: readonly KeyPointId[];
-  readonly type: Question["type"];
+  readonly asks: Question["asks"];
   readonly context?: string;
-  readonly frame?: Question["frame"];
   /** `card` is the number of a lesson card (from 0). */
   readonly taughtBy: { readonly card?: number; readonly sentence: string };
   /** Set when it is that card's one-tap check. */
@@ -106,9 +105,8 @@ function makeQuestion(
   const base = {
     id: mk("q"),
     keyPoints: [...q.keyPoints],
-    type: q.type,
+    asks: q.asks,
     ...(q.context !== undefined ? { context: q.context } : {}),
-    ...(q.frame !== undefined ? { frame: q.frame } : {}),
     taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
     ...(own ? { card: own } : {}),
   };

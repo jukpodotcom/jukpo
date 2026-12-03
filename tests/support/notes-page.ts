@@ -39,7 +39,7 @@ async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, s
         questions: [
           {
             keyPoints: [kp],
-            type: "apply",
+            asks: "explain",
             form: "typed",
             taughtBy: { sentence: "Taught." },
             prompt: "Say it.",

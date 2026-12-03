@@ -163,8 +163,8 @@ const refillIn = (practice: number, transferToo: boolean): RefillInput => ({
   contexts: [],
 });
 const questions = (...q: unknown[]) => json({ questions: q });
-const counts = (got: { questions: { keyPoints: unknown[]; type: string }[] }) =>
-  got.questions.map((q) => (q.type === "transfer" ? "T" : q.keyPoints.length > 1 ? "W" : "p")).join("");
+const counts = (got: { questions: { keyPoints: unknown[]; asks: string }[] }) =>
+  got.questions.map((q) => (q.asks === "transfer" ? "T" : q.keyPoints.length > 1 ? "W" : "p")).join("");
 
 // ---- grading -----------------------------------------------------------------------------------------------------
 
@@ -592,7 +592,7 @@ const ROWS: readonly Row[] = [
           r.cards[0]!.checks = [
             {
               form: "fill",
-              type: "recall",
+              asks: "recall",
               prompt: "Which pigment absorbs red and blue light best? [[1]]",
               gaps: [{ accepted: ["chlorophyll"] }],
               taughtBy: sentenceOf(1),
@@ -600,7 +600,7 @@ const ROWS: readonly Row[] = [
             {
               ...{
                 form: "fill",
-                type: "recall",
+                asks: "recall",
                 prompt: "Which pigment absorbs red and blue light best? [[1]]",
                 gaps: [{ accepted: ["chlorophyll"] }],
                 taughtBy: sentenceOf(1),
@@ -613,6 +613,12 @@ const ROWS: readonly Row[] = [
         }),
         becomes: (got: { checks: { card: number }[] }) =>
           expect(got.checks.filter((c) => c.card === 0)).toHaveLength(1),
+      },
+      {
+        // Card 0's check is P1's only one, so the lesson is left with a key point no check asks about.
+        says: "A check whose form its type is not",
+        reply: lessonWith((r) => (r.cards[0]!.check!["asks"] = "recall")),
+        becomes: "refused",
       },
       {
         says: "copied exactly from that card's text",
@@ -690,17 +696,17 @@ const ROWS: readonly Row[] = [
     task: "idea.bank",
     read: (t) => readBank(t, bankIn),
     ok: firstBankReply(2),
-    okIs: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW"),
+    okIs: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppppppW"),
     limits: [
       {
         says: "exactly the number of practice questions the message asks for",
         reply: bankReply(),
-        becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW"),
+        becomes: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppppppW"),
       },
       {
         says: "Write no transfer question here",
         reply: questions(question(1, 0), question(1, 1), transfer(1)),
-        becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("pp"),
+        becomes: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("pp"),
       },
       {
         says: "copied exactly from the lesson",
@@ -728,7 +734,13 @@ const ROWS: readonly Row[] = [
         says: "not more than once for a key point",
         reply: questions(
           ...[0, 1].map((n) =>
-            question(1, n, { form: "typed", language: "python", prompt: `Write code ${n}.`, reference: `print(${n})` }),
+            question(1, n, {
+              asks: "write",
+              form: "typed",
+              language: "python",
+              prompt: `Write code ${n}.`,
+              reference: `print(${n})`,
+            }),
           ),
         ),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
@@ -738,6 +750,7 @@ const ROWS: readonly Row[] = [
         reply: questions(
           question(1, 0),
           question(1, 1, {
+            asks: "write",
             language: "python",
             reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n"),
           }),
@@ -745,10 +758,11 @@ const ROWS: readonly Row[] = [
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
-        says: "Never more than two of one kind",
+        says: "Never more than two questions of one way of answering",
         reply: questions(
           ...[0, 1, 2].map((n) =>
             question(1, n, {
+              asks: "classify",
               form: "tap",
               shape: "sort",
               prompt: `Sort ${n}.`,
@@ -768,18 +782,23 @@ const ROWS: readonly Row[] = [
         reply: questions(question(1, 0), question(1, 1, { reference: "" })),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
+      {
+        says: "a question in any other form is thrown away",
+        reply: questions(question(1, 0), question(1, 2, { asks: "explain" })),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
     ],
   },
   {
     task: "bank.refill",
     read: (t) => readRefill(t, refillIn(2, true)),
     ok: refillReply(1, 2, true),
-    okIs: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppT"),
+    okIs: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppT"),
     limits: [
       {
         says: "Write only the questions asked for",
         reply: refillReply(1, 5, true),
-        becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppT"),
+        becomes: (got: { questions: { keyPoints: unknown[]; asks: string }[] }) => expect(counts(got)).toBe("ppT"),
       },
       { says: "never a question on two key points", reply: questions(whole()), becomes: "refused" },
       {
@@ -817,8 +836,7 @@ const ROWS: readonly Row[] = [
         ),
         becomes: "refused",
       },
-      { says: "never transfer", reply: questions(whole({ type: "transfer" })), becomes: "refused" },
-      { says: "type apply or tellApart", reply: questions(whole({ type: "recall" })), becomes: "refused" },
+      { says: '("asks": "whole")', reply: questions(whole({ asks: "explain" })), becomes: "refused" },
     ],
   },
   {

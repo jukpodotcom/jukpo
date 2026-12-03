@@ -3,20 +3,20 @@ import { kindOf, varietyOf, type KindFacts } from "./kinds";
 
 const tap = (shape: NonNullable<KindFacts["shape"]>, over: Partial<KindFacts> = {}): KindFacts => ({
   form: "tap",
-  type: "recall",
+  asks: "classify",
   shape,
   ...over,
 });
-const typed = (over: Partial<KindFacts> = {}): KindFacts => ({ form: "typed", type: "recall", ...over });
+const typed = (over: Partial<KindFacts> = {}): KindFacts => ({ form: "typed", asks: "explain", ...over });
 const fill = (gaps: KindFacts["gaps"], over: Partial<KindFacts> = {}): KindFacts => ({
   form: "fill",
-  type: "recall",
+  asks: "recall",
   gaps,
   ...over,
 });
 
 describe("the kind of a question", () => {
-  it("is none for a plain question: a choice, an order, a match, a spot, a typed answer", () => {
+  it("is none for a plain question: a choice, an order, a match, a spot, a typed answer that is not a recall", () => {
     for (const q of [tap("choose"), tap("order"), tap("match"), tap("spot"), typed()]) expect(kindOf(q)).toBeNull();
   });
 
@@ -37,24 +37,24 @@ describe("the kind of a question", () => {
     expect(kindOf(fill([{ kind: "number", value: 1, tolerance: 0 }]))).toBe("number");
   });
 
-  it("is the framing where one is set, which wins over the mechanic's", () => {
-    expect(kindOf(typed({ frame: "teach" }))).toBe("teach");
-    expect(kindOf(typed({ frame: "cue" }))).toBe("cue");
-    expect(kindOf(tap("choose", { frame: "predict" }))).toBe("predict");
-    expect(kindOf(fill([{ kind: "number", value: 1, tolerance: 0 }], { frame: "predict" }))).toBe("predict");
+  it("is the type's own where the type is a way of asking, which wins over the mechanic's", () => {
+    expect(kindOf(typed({ asks: "teach" }))).toBe("teach");
+    expect(kindOf(typed({ asks: "recall" }))).toBe("cue");
+    expect(kindOf(tap("choose", { asks: "predict" }))).toBe("predict");
+    expect(kindOf(fill([{ kind: "number", value: 1, tolerance: 0 }], { asks: "predict" }))).toBe("predict");
   });
 
-  it("is a flaw for a spot-the-error question, and a mechanic's kind comes before it", () => {
-    expect(kindOf(tap("spot", { type: "spotError" }))).toBe("flaw");
-    expect(kindOf(typed({ type: "spotError" }))).toBeNull();
-    expect(kindOf(tap("sort", { type: "spotError" }))).toBe("sort");
-    expect(kindOf(tap("spot", { type: "recall" }))).toBeNull();
+  it("is a flaw for a critique on a spot, and a mechanic's kind comes before it", () => {
+    expect(kindOf(tap("spot", { asks: "critique" }))).toBe("flaw");
+    expect(kindOf(typed({ asks: "critique" }))).toBeNull();
+    expect(kindOf(tap("sort", { asks: "critique" }))).toBe("sort");
+    expect(kindOf(tap("spot", { asks: "diagnose" }))).toBeNull();
   });
 
   it("has a way of asking for every question: its kind, or plain", () => {
     expect(varietyOf(tap("sort"))).toBe("sort");
     expect(varietyOf(tap("order"))).toBe("plain");
     expect(varietyOf(typed())).toBe("plain");
-    expect(varietyOf(typed({ frame: "cue" }))).toBe("cue");
+    expect(varietyOf(typed({ asks: "recall" }))).toBe("cue");
   });
 });

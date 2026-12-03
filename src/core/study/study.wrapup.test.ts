@@ -30,7 +30,7 @@ async function world(grading: () => Grading) {
   const k2 = await space.outline.addKeyPoint(idea, "Virtual nodes even the load");
   const tap = (kp: KeyPointId, n: number, card?: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "t" },
@@ -41,7 +41,7 @@ async function world(grading: () => Grading) {
   });
   const typed = (kp: KeyPointId, n: number) => ({
     keyPoints: [kp],
-    type: "apply" as const,
+    asks: "predict" as const,
     form: "typed" as const,
     taughtBy: { sentence: "t" },
     prompt: `t${n}`,
@@ -49,7 +49,7 @@ async function world(grading: () => Grading) {
   });
   const whole = {
     keyPoints: [k1, k2],
-    type: "apply" as const,
+    asks: "predict" as const,
     form: "typed" as const,
     taughtBy: { sentence: "t" },
     prompt: "Bank's own prompt",

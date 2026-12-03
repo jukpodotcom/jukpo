@@ -34,7 +34,7 @@ const ringFromItsPage = async (win: Page) => {
 const into = (win: Page, title: string) => space(win, title).getByRole("button").first().click();
 const typed = (kp: string) => ({
   keyPoints: [kp],
-  type: "apply" as const,
+  asks: "explain" as const,
   form: "typed" as const,
   taughtBy: { sentence: "Taught." },
   prompt: "Explain the ring.",

@@ -40,7 +40,7 @@ export async function ring(
   const kp = idea.keyPoints[0]!.id;
   const tap = (n: number, card?: number) => ({
     keyPoints: [kp],
-    type: "recall" as const,
+    asks: "recall" as const,
     form: "tap" as const,
     shape: "choose" as const,
     taughtBy: { sentence: "Taught." },
@@ -75,7 +75,7 @@ export async function ring(
               tap(5),
               {
                 keyPoints: [kp],
-                type: "apply",
+                asks: "explain",
                 form: "typed",
                 taughtBy: { sentence: "Taught." },
                 prompt: "Explain the ring.",
@@ -83,7 +83,7 @@ export async function ring(
               },
               {
                 keyPoints: [kp],
-                type: "transfer",
+                asks: "transfer",
                 form: "typed",
                 taughtBy: { sentence: "Taught." },
                 prompt: "A new case: what moves?",
