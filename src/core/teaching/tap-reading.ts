@@ -88,7 +88,7 @@ export function readTap(
 
 function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): TapParts | string {
   const shape = raw["shape"];
-  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+  const prompt = questionPrompt(raw);
   if (prompt === "") return "no prompt";
   if (shape === "choose") {
     const items = objects(raw["options"]);
@@ -229,13 +229,22 @@ function textsOf(value: unknown): string[] | null {
   return out.some((t) => t === "") || new Set(out.map((t) => t.toLowerCase())).size !== out.length ? null : out;
 }
 
+/** A question's prompt as a model wrote it, whole; "" when there is none or the reply ran away. */
+export function questionPrompt(raw: Record<string, unknown>): string {
+  const text = typeof raw["prompt"] === "string" ? raw["prompt"].trim() : "";
+  // Never cut: a case comes first, so a cut prompt loses its question. The limit only stops a runaway reply.
+  return text.length > MAX_PROMPT ? "" : repairMarkdown(text);
+}
+
+const MAX_PROMPT = 4000;
+
 export const taughtSentence = (raw: Record<string, unknown>): string => sentence(raw["taughtBy"], 400);
 
 // ---- fill questions ------------------------------------------------------------------------------------------
 
 /** A fill question's prompt and gaps from `raw`, or why it is not one. What can be asked is the fill module's rule. */
 export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: FillGap[] } | string {
-  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+  const prompt = questionPrompt(raw);
   if (prompt === "") return "no prompt";
   const gaps: FillGap[] = [];
   for (const g of objects(raw["gaps"])) {
