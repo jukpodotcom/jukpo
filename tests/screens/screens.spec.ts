@@ -214,7 +214,7 @@ async function seeded(home: string) {
       );
       await typed(10, "Followers can take writes too when the leader is slow.", "partly", "partly", "practice");
       const disputed = await typed(11, "It keeps one order of writes for everyone.", "gotIt", "notYet", "practice");
-      await handle.evidence.dispute(disputed);
+      await handle.evidence.dispute(disputed, kp);
     }
     // Two bridges between ideas of different Spaces.
     const ideaOf = async (id: SpaceId, title: string) =>

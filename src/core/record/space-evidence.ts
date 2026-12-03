@@ -14,7 +14,7 @@ import type { SpaceAccess } from "./space-access";
 export interface SpaceEvidence {
   recordAttempt(attempt: AttemptInput): Promise<EventId>;
   addGrade(attempt: EventId, grade: Grade): Promise<void>;
-  dispute(attempt: EventId, keyPoint?: KeyPointId): Promise<void>;
+  dispute(attempt: EventId, keyPoint: KeyPointId): Promise<void>;
   report(report: ReportInput): Promise<void>;
   /**
    * Says the independent check of the idea's lesson came out so; a failed one (`ok: false`) freezes the idea until a
@@ -59,7 +59,7 @@ export function openEvidence(s: SpaceAccess): SpaceEvidence {
     dispute: (attempt, keyPoint) =>
       change((_state, fold) => {
         needEvent(fold, attempt, "attempt");
-        return { drafts: [{ kind: "dispute", attempt, ...(keyPoint ? { keyPoint } : {}) }], result: undefined };
+        return { drafts: [{ kind: "dispute", attempt, keyPoint }], result: undefined };
       }),
     report: (report) =>
       change((_state, fold) => {

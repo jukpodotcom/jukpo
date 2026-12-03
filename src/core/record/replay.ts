@@ -85,8 +85,8 @@ export interface AttemptView {
   /** A reported error: the answer counts for nothing. */
   readonly cancelled: boolean;
   /**
-   * The learner said "I did say that" of this key point's part of the answer (a dispute naming no key point, an older
-   * one, is of every key point it names); a disputed point is never graded again, so it stays noted.
+   * The learner said "I did say that" of this key point's part of the answer; a disputed point is never graded again,
+   * so it stays noted.
    */
   readonly disputed: boolean;
   /**
@@ -859,8 +859,7 @@ function readingsOf(fold: Fold, cancelled: ReadonlySet<EventId>, frozenAt: (idea
     const frozen = frozenAt(a.idea, a);
     const points = new Map<KeyPointId, Reading>();
     for (const kp of new Set(a.keyPoints)) {
-      // A dispute names one key point, or (older ones) none: the whole answer.
-      const disputed = (fold.disputes.get(a.id) ?? []).some((d) => d.keyPoint === undefined || d.keyPoint === kp);
+      const disputed = (fold.disputes.get(a.id) ?? []).some((d) => d.keyPoint === kp);
       const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed }, kp);
       const reading: Reading = { a, ord, seenAt, grades, disputed, frozen, outcome, leftOut };
       points.set(kp, reading);

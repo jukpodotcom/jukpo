@@ -938,14 +938,4 @@ describe("a dispute", () => {
     expect(one).toMatchObject({ mark: "notYet", confirmed: false, timing: "gotIt" });
     expect(two).toMatchObject({ mark: "notYet", confirmed: true, timing: "notYet" });
   });
-
-  it("that names none (an older record) reads as the whole answer's", () => {
-    const [one, two] = outcomes([
-      ...world([K1, K2]),
-      modelOnly(),
-      ev({ kind: "dispute", attempt: EID as never }, { h: D0 + DAY + 1 }),
-    ]);
-    expect(one).toMatchObject({ confirmed: false, timing: "gotIt" });
-    expect(two).toMatchObject({ confirmed: false, timing: "gotIt" });
-  });
 });
