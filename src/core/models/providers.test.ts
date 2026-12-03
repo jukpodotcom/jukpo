@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProviderStatus } from "../port";
-import { connectSteps, GUIDES, openaiChange, planAdvice, statusLine } from "./providers";
+import type { Platform, ProviderId, ProviderStatus } from "../port";
+import { GUIDES, openaiChange, providerRows } from "./providers";
 
 const status = (over: Partial<ProviderStatus> = {}): ProviderStatus => ({
   id: "claude",
@@ -14,34 +14,38 @@ const status = (over: Partial<ProviderStatus> = {}): ProviderStatus => ({
   hasKey: null,
   ...over,
 });
+/** The row of one provider's `status`, on `platform`, with `asking` being asked again. */
+const row = (over: Partial<ProviderStatus> = {}, platform: Platform = "linux", asking: ProviderId[] = []) =>
+  providerRows([status(over)], new Set(asking), platform)[0]!;
+const steps = (over: Partial<ProviderStatus>, platform: Platform = "linux") => row(over, platform).plan?.steps ?? [];
 const models = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}` }));
 
 describe("a provider's status line", () => {
   it("Available · N models · email · plan", () => {
-    expect(statusLine(status({ models: models(3), account: "a@b.c · Max" }))).toEqual({
+    expect(row({ models: models(3), account: "a@b.c · Max" }).line).toEqual({
       text: "Available · 3 models · a@b.c · Max",
       tone: "good",
       detail: null,
     });
-    expect(statusLine(status({ models: models(1) })).text).toBe("Available · 1 model");
-    expect(statusLine(status()).text).toBe("Available · no models");
+    expect(row({ models: models(1) }).line.text).toBe("Available · 1 model");
+    expect(row().line.text).toBe("Available · no models");
   });
   it("reads Not installed, Not signed in, Needs setup and Error, with the detail for the last two", () => {
-    expect(statusLine(status({ state: "not-installed" }))).toMatchObject({ text: "Not installed", tone: "attention" });
-    expect(statusLine(status({ state: "signed-out" })).text).toBe("Not signed in");
-    expect(statusLine(status({ state: "needs-setup", detail: "no address" }))).toEqual({
+    expect(row({ state: "not-installed" }).line).toMatchObject({ text: "Not installed", tone: "attention" });
+    expect(row({ state: "signed-out" }).line.text).toBe("Not signed in");
+    expect(row({ state: "needs-setup", detail: "no address" }).line).toEqual({
       text: "Needs setup",
       tone: "attention",
       detail: "no address",
     });
-    expect(statusLine(status({ state: "error", detail: "boom" }))).toEqual({
+    expect(row({ state: "error", detail: "boom" }).line).toEqual({
       text: "Error",
       tone: "error",
       detail: "boom",
     });
   });
   it("a provider turned off reads Off whatever was last learned of it", () => {
-    expect(statusLine(status({ enabled: false, state: "available", models: models(2) }))).toEqual({
+    expect(row({ enabled: false, state: "available", models: models(2) }).line).toEqual({
       text: "Off",
       tone: "muted",
       detail: null,
@@ -49,11 +53,26 @@ describe("a provider's status line", () => {
   });
 });
 
+describe("a provider being asked again", () => {
+  it("reads Checking… while it is on, and Off while it is off", () => {
+    expect(row({ state: "error", detail: "boom" }, "linux", ["claude"]).line).toEqual({
+      text: "Checking…",
+      tone: "muted",
+      detail: null,
+    });
+    expect(row({ enabled: false }, "linux", ["claude"]).line.text).toBe("Off");
+  });
+  it("keeps the advice its state calls for", () =>
+    expect(row({ state: "signed-out" }, "linux", ["claude"]).plan?.advice).toBe(
+      "Claude Code is installed but not signed in. To sign in:",
+    ));
+});
+
 describe("what to do next", () => {
   it(
     "not installed: open a terminal for this system, the vendor's command as text to copy, Check " + "again, the guide",
     () => {
-      const mac = connectSteps(status({ state: "not-installed" }), "macos");
+      const mac = steps({ state: "not-installed" }, "macos");
       expect(mac.map((s) => s.text.split(":")[0])).toEqual([
         "Open Terminal",
         expect.stringContaining("Copy the line below"),
@@ -65,28 +84,28 @@ describe("what to do next", () => {
     },
   );
   it("Windows gets PowerShell and the PowerShell command; Linux a terminal", () => {
-    const win = connectSteps(status({ id: "codex", state: "not-installed" }), "windows");
+    const win = steps({ id: "codex", state: "not-installed" }, "windows");
     expect(win[0]!.text).toContain("PowerShell");
     expect(win[1]!.command).toBe(GUIDES.codex.cli!.install.windows);
-    expect(connectSteps(status({ state: "not-installed" }), "linux")[0]!.text).toContain("Ctrl+Alt+T");
-    expect(connectSteps(status({ state: "not-installed" }), "linux")[1]!.command).toBe(GUIDES.claude.cli!.install.unix);
+    expect(steps({ state: "not-installed" }, "linux")[0]!.text).toContain("Ctrl+Alt+T");
+    expect(steps({ state: "not-installed" }, "linux")[1]!.command).toBe(GUIDES.claude.cli!.install.unix);
   });
   it("signed out: press the sign-in button, then sign in in the browser", () => {
-    expect(connectSteps(status({ id: "antigravity", state: "signed-out" }), "linux").map((s) => s.text)).toEqual([
+    expect(row({ id: "antigravity", state: "signed-out" }).plan?.signIn).toBe("Sign in with Google");
+    expect(steps({ id: "antigravity", state: "signed-out" }, "linux").map((s) => s.text)).toEqual([
       "Press Sign in with Google below. Your browser opens.",
       "Sign in there with the account that has your plan, then come back here.",
     ]);
   });
-  it("no steps when there is nothing to do, when it is off, or for the OpenAI-compatible server", () => {
-    expect(connectSteps(status(), "linux")).toEqual([]);
-    expect(connectSteps(status({ enabled: false, state: "not-installed" }), "linux")).toEqual([]);
-    expect(connectSteps(status({ id: "openai", state: "not-installed" }), "linux")).toEqual([]);
+  it("no steps when there is nothing to do or it is off; the OpenAI-compatible server is no plan", () => {
+    expect(steps({}, "linux")).toEqual([]);
+    expect(steps({ enabled: false, state: "not-installed" }, "linux")).toEqual([]);
+    expect(row({ id: "openai", state: "not-installed" }).plan).toBeNull();
   });
   it("the advice line follows the state", () => {
-    expect(planAdvice(status({ state: "not-installed" }))).toBe("Claude Code is not on this computer yet. To add it:");
-    expect(planAdvice(status({ state: "signed-out" }))).toBe("Claude Code is installed but not signed in. To sign in:");
-    expect(planAdvice(status({ enabled: false }))).toBe("Turn it on to use it.");
-    expect(planAdvice(status({ id: "openai" }))).toBeNull();
+    expect(row({ state: "not-installed" }).plan?.advice).toBe("Claude Code is not on this computer yet. To add it:");
+    expect(row({ state: "signed-out" }).plan?.advice).toBe("Claude Code is installed but not signed in. To sign in:");
+    expect(row({ enabled: false }).plan?.advice).toBe("Turn it on to use it.");
   });
 });
 

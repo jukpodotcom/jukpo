@@ -1,10 +1,10 @@
 /**
  * What Settings says about each model provider beyond its state: its name, how to install and sign in to it on this
- * computer, and how its state reads. Pure. Hides the vendor's install command per operating system and that the
- * install guide is opened by provider, never by an address the renderer names. The list and order of providers are
- * `PROVIDER_IDS`.
+ * computer, and how its state reads, as one row per provider (`providerRows`). Pure. Hides the vendor's install command
+ * per operating system and that the install guide is opened by provider, never by an address the renderer names. The
+ * list and order of providers are `PROVIDER_IDS`.
  */
-import type { PlanId, Platform, ProviderId, ProviderStatus } from "../port";
+import { isPlan, type PlanId, type Platform, type ProviderId, type ProviderStatus } from "../port";
 
 interface ProviderGuide {
   readonly name: string;
@@ -89,10 +89,18 @@ export const providerMaker = (id: ProviderId): string | null => GUIDES[id]?.make
 /** A provider's name: "Claude". */
 export const providerName = (id: ProviderId): string => GUIDES[id]?.name ?? String(id);
 
-export type Tone = "good" | "attention" | "error" | "muted";
+type Tone = "good" | "attention" | "error" | "muted";
 
 /** How a state reads beside a provider's name: `text`, the `tone` of its dot, and `detail`, a second line, or null. */
-export function statusLine(status: ProviderStatus): { text: string; tone: Tone; detail: string | null } {
+interface StatusLine {
+  readonly text: string;
+  readonly tone: Tone;
+  readonly detail: string | null;
+}
+
+const CHECKING: StatusLine = { text: "Checking…", tone: "muted", detail: null };
+
+function statusLine(status: ProviderStatus): StatusLine {
   const detail = status.detail || null;
   switch (status.enabled ? status.state : "off") {
     case "available": {
@@ -113,14 +121,14 @@ export function statusLine(status: ProviderStatus): { text: string; tone: Tone; 
     case "error":
       return { text: "Error", tone: "error", detail };
     case "checking":
-      return { text: "Checking…", tone: "muted", detail: null };
+      return CHECKING;
     default:
       return { text: "Off", tone: "muted", detail: null };
   }
 }
 
 /** The line an open plan's row says on what to do next, or null when its status line already says it all. */
-export function planAdvice(status: ProviderStatus): string | null {
+function planAdvice(status: ProviderStatus): string | null {
   const cli = GUIDES[status.id]?.cli;
   if (!cli) return null;
   if (!status.enabled) return "Turn it on to use it.";
@@ -151,7 +159,7 @@ export const installCommand = (install: { unix: string; windows: string }, platf
   platform === "windows" ? install.windows : install.unix;
 
 /** The numbered steps under an open plan's advice, for someone who has never used a terminal. */
-export function connectSteps(status: ProviderStatus, platform: Platform): Step[] {
+function connectSteps(status: ProviderStatus, platform: Platform): Step[] {
   const cli = GUIDES[status.id]?.cli;
   if (!cli || !status.enabled) return [];
   if (status.state === "not-installed") {
@@ -176,6 +184,47 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
     ];
   }
   return [];
+}
+
+/** One provider's row in Settings › Model, as it reads now. */
+export interface ProviderRow {
+  readonly status: ProviderStatus;
+  readonly guide: ProviderGuide;
+  /** Beside its name: Checking… while it is being asked again, else how its state reads. */
+  readonly line: StatusLine;
+  /** What to do next for a plan, on this computer; null for the OpenAI-compatible server, whose row has its fields. */
+  readonly plan: {
+    readonly id: PlanId;
+    /** The line on what to do next, or null when the status line says it all. */
+    readonly advice: string | null;
+    readonly steps: readonly Step[];
+    /** The sign-in button's words: "Sign in with Claude". */
+    readonly signIn: string;
+  } | null;
+}
+
+/** A row for each of `statuses`, in their order; `asking` are those being asked again, which read Checking…. */
+export function providerRows(
+  statuses: readonly ProviderStatus[],
+  asking: ReadonlySet<ProviderId>,
+  platform: Platform,
+): ProviderRow[] {
+  return statuses.map((status) => {
+    const { id } = status;
+    return {
+      status,
+      guide: GUIDES[id],
+      line: asking.has(id) && status.enabled ? CHECKING : statusLine(status),
+      plan: isPlan(id)
+        ? {
+            id,
+            advice: planAdvice(status),
+            steps: connectSteps(status, platform),
+            signIn: GUIDES[id].cli.signIn,
+          }
+        : null,
+    };
+  });
 }
 
 /**

@@ -7,9 +7,10 @@ import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
 import { TASKS } from "./tasks";
 import { taskRows, type TaskGroupRows } from "./models/customize";
-import type { ProviderStatus, Tiers } from "./port";
+import type { Platform, ProviderId, ProviderStatus, Tiers } from "./port";
 import type { TaskSettings } from "./models/task-settings";
 import type { Port } from "./port";
+import { providerRows, type ProviderRow } from "./models/providers";
 import { createUpdates, type Updates } from "./device/updates";
 import { openRecord, type LearningRecord } from "./record/record";
 
@@ -21,6 +22,8 @@ interface Core {
   readonly models: Models;
   /** Settings' task list over the app's task table, each row with its model menu (models/customize.ts). Pure. */
   taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): TaskGroupRows[];
+  /** Settings' providers, each row with what it says and, for a plan, what to do next (models/providers.ts). */
+  providerRows(statuses: readonly ProviderStatus[], asking: ReadonlySet<ProviderId>, platform: Platform): ProviderRow[];
   /** Updating the app, each status as About's line (device/updates.ts). */
   readonly updates: Updates;
 }
@@ -31,6 +34,7 @@ export function createCore(port: Port): Core {
     openRecord: () => openRecord(port),
     models: createModels(port.models, TASKS, port.device, port.clock),
     taskRows: (statuses, tiers, settings) => taskRows(TASKS, statuses, tiers, settings),
+    providerRows,
     updates: createUpdates(port.updates),
   };
 }
@@ -113,7 +117,7 @@ export type {
   Platform,
   RandomPort,
 } from "./port";
-export { PROVIDER_IDS, TIERS, isPlan } from "./port";
+export { PROVIDER_IDS, TIERS } from "./port";
 
 // Models: providers, tiers, tasks, settings, usage, and the activity of calls.
 export { fixedInSettings } from "./models/model-error";
@@ -121,8 +125,8 @@ export type { ModelDiagnostics } from "./models/models";
 export type { TaskCalls } from "./models/call-log";
 export { learnerMessage } from "./learner-message";
 export type { WorkError } from "./learner-message";
-export { GUIDES, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
-export type { Tone } from "./models/providers";
+export { GUIDES, openaiChange } from "./models/providers";
+export type { ProviderRow } from "./models/providers";
 export { NO_TIERS, TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
 export { fixedPart } from "./models/tasks";
 export type { TaskId } from "./models/tasks";
