@@ -5,7 +5,7 @@
  * or the reason the reply is not one; a bad name in them is a `ReplyError`.
  */
 import type { OptionId } from "../ids";
-import { validateFillQuestion } from "../learning/fill";
+import { normalise, validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
 import { TAP_SHAPES, type FillGap, type TapQuestion } from "../types";
 import type { WrongRef } from "../record/space-teaching";
@@ -241,7 +241,9 @@ export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: 
   for (const g of objects(raw["gaps"])) {
     const accepted = Array.isArray(g["accepted"]) ? g["accepted"].map((a) => shown(a, 80)) : null;
     if (accepted !== null) {
-      gaps.push({ kind: "text", accepted });
+      // A model often lists one answer twice in two spellings that grade the same: keep the first, not refuse it.
+      const kept = accepted.filter((a, i) => accepted.findIndex((b) => normalise(b) === normalise(a)) === i);
+      gaps.push({ kind: "text", accepted: kept });
       continue;
     }
     const unit = typeof g["unit"] === "string" && g["unit"].trim() !== "" ? shown(g["unit"], 12) : undefined;
