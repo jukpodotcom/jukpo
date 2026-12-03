@@ -155,12 +155,12 @@ const facts = {
   lesson,
 };
 const bankIn: BankInput = { ...facts, points: bankPoints.map((p) => ({ ...p, practice: 2 })) };
-const wholeIn: WholeInput = { ...facts, points: bankPoints, have: { prompts: [], contexts: [] } };
+const wholeIn: WholeInput = { ...facts, points: bankPoints, have: { prompts: [], cases: [] } };
 const refillIn = (practice: number, transferToo: boolean): RefillInput => ({
   ...facts,
   points: [{ point: bankPoints[0]!, need: { practice, transfer: transferToo }, have: { types: [], prompts: [] } }],
   others: ["Key point 2"],
-  contexts: [],
+  cases: [],
 });
 const questions = (...q: unknown[]) => json({ questions: q });
 const counts = (got: { questions: { keyPoints: unknown[]; asks: string }[] }) =>
@@ -783,6 +783,35 @@ const ROWS: readonly Row[] = [
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
       },
       {
+        says: "A case is new",
+        reply: questions(question(1, 0), question(1, 2, { case: undefined })),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
+      {
+        says: "Nothing is copied",
+        reply: questions(question(1, 0), question(1, 2, { prompt: `${sentenceOf(1)} Which case shows it?` })),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
+      {
+        says: "The answer is not in the lesson",
+        reply: questions(question(1, 0), question(1, 3, { reference: sentenceOf(1) })),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
+      {
+        says: "The options look alike",
+        reply: questions(
+          question(1, 0),
+          question(1, 2, {
+            options: [
+              { text: "The right one, written out at far greater length than the others", right: true },
+              { text: "Short a", wrong: "P1.W1" },
+              { text: "Short b", wrong: "P1.W2" },
+            ],
+          }),
+        ),
+        becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
+      },
+      {
         says: "a question in any other form is thrown away",
         reply: questions(question(1, 0), question(1, 2, { asks: "explain" })),
         becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1),
@@ -803,7 +832,7 @@ const ROWS: readonly Row[] = [
       { says: "never a question on two key points", reply: questions(whole()), becomes: "refused" },
       {
         says: "found nowhere in the lesson",
-        reply: questions(transfer(1, { context: "Card 1 begins" })),
+        reply: questions(transfer(1, { case: "Card 1 begins" })),
         becomes: "refused",
       },
       {

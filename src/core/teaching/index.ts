@@ -18,7 +18,9 @@ import {
   NOT_JSON,
   REFILL_TASK,
   WHOLE_TASK,
+  DROP_REASONS,
   bankRequest,
+  noDrops,
   readBank,
   readRefill,
   readWhole,
@@ -103,14 +105,11 @@ const refillAbout = (ask: RefillInput): About => {
     : { ...aboutOf(ask), name: `${ask.idea.title} · ${only.length > 32 ? `${only.slice(0, 31).trimEnd()}…` : only}` };
 };
 
-const addDropped = (a: Dropped, b: Dropped): Dropped => ({
-  untaught: a.untaught + b.untaught,
-  shape: a.shape + b.shape,
-  unfit: a.unfit + b.unfit,
-  transferContext: a.transferContext + b.transferContext,
-  repeated: a.repeated + b.repeated,
-  misplaced: a.misplaced + b.misplaced,
-});
+const addDropped = (a: Dropped, b: Dropped): Dropped => {
+  const sum = noDrops();
+  for (const reason of DROP_REASONS) sum[reason] = a[reason] + b[reason];
+  return sum;
+};
 
 export function createTeaching(models: Asking): Teaching {
   return {
@@ -180,7 +179,7 @@ export function createTeaching(models: Asking): Teaching {
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
         }
         const batches: AuthoredQuestions[] = [];
-        let dropped: Dropped = { untaught: 0, shape: 0, unfit: 0, transferContext: 0, repeated: 0, misplaced: 0 };
+        let dropped: Dropped = noDrops();
         let failure: unknown = null;
         for (const point of input.points) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
@@ -199,7 +198,7 @@ export function createTeaching(models: Asking): Teaching {
               },
             ],
             others: input.points.filter((p) => p.id !== point.id).map((p) => p.text),
-            contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))],
+            cases: [...(input.used ?? []), ...questions.flatMap((q) => (q.case ? [q.case] : []))],
           };
           const one = streamed(models, REFILL_TASK, refillRequest(ask), {
             about: refillAbout(ask),
@@ -235,7 +234,7 @@ export function createTeaching(models: Asking): Teaching {
               have: { types: [], prompts: questions.filter((q) => q.keyPoints[0] === point.id).map((q) => q.prompt) },
             })),
             others: [],
-            contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))],
+            cases: [...(input.used ?? []), ...questions.flatMap((q) => (q.case ? [q.case] : []))],
             missed: input.missed,
           };
           const fair = streamed(models, REFILL_TASK, refillRequest(ask), {

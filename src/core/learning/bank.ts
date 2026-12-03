@@ -256,7 +256,7 @@ export const askable = (point: KeyPointView): boolean => point.bank.some((q) => 
 
 /**
  * The next question for these key points: what the first is owed (`Choice`), else an unseen whole-idea question when
- * two or more are asked together, else the unseen practice question whose type, way and context were used longest ago.
+ * two or more are asked together, else the unseen practice question whose type, way and case were used longest ago.
  * With none unseen, the typed one answered longest ago (a seen tap can only be practice, a typed answer can still be
  * cold), a tap only when there is no typed one.
  */
@@ -308,19 +308,19 @@ export function nextQuestion(
   const byId = new Map(first.bank.map((q) => [q.id, q]));
   const typeLast = new Map<string, number>();
   const wayLast = new Map<string, number>();
-  const contextLast = new Map<string, number>();
+  const caseLast = new Map<string, number>();
   for (const a of first.evidence) {
     const q = byId.get(a.question);
     if (!q || a.cancelled) continue;
     typeLast.set(q.asks, Math.max(typeLast.get(q.asks) ?? -1, a.at));
     wayLast.set(varietyOf(q), Math.max(wayLast.get(varietyOf(q)) ?? -1, a.at));
-    if (q.context) contextLast.set(q.context, Math.max(contextLast.get(q.context) ?? -1, a.at));
+    if (q.case) caseLast.set(q.case, Math.max(caseLast.get(q.case) ?? -1, a.at));
   }
   // The way of asking (a sort, a cloze…) comes second, so a point is not asked the same way again while another waits.
   const score = (q: Question): [number, number, number] => [
     typeLast.get(q.asks) ?? -1,
     wayLast.get(varietyOf(q)) ?? -1,
-    q.context ? (contextLast.get(q.context) ?? -1) : -1,
+    q.case ? (caseLast.get(q.case) ?? -1) : -1,
   ];
   const [best] = fresh
     .map((q, i) => ({ q, i, s: score(q) }))

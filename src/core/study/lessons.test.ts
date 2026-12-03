@@ -2555,9 +2555,9 @@ describe("a replacement transfer case", () => {
     });
     await w.lessons.maintain(w.sid, id);
     const ask = w.port.models.requests.filter((r) => r.task === "bank.refill").pop()!;
-    expect(ask.messages[0]!.content).toContain(transfer1.context!);
+    expect(ask.messages[0]!.content).toContain(transfer1.case!);
     // After the old one is retired the key point still remembers its context.
-    expect((await w.view(id)).keyPoints[0]!.contextsSeen).toContain(transfer1.context);
+    expect((await w.view(id)).keyPoints[0]!.casesSeen).toContain(transfer1.case);
   });
 });
 

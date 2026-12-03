@@ -72,10 +72,10 @@ describe("which question next", () => {
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [other.id] })).toBeNull();
   });
   it("is the one whose type, then context, was used longest ago, among those unseen in 21 days", () => {
-    const a = q("recall", { context: "kitchen" });
-    const b = q("predict", { context: "bus" });
-    const c = q("recall", { context: "bus" });
-    const old = q("classify", { context: "garden" });
+    const a = q("recall", { case: "kitchen" });
+    const b = q("predict", { case: "bus" });
+    const c = q("recall", { case: "bus" });
+    const old = q("classify", { case: "garden" });
     // Recall was used yesterday, apply 30 days ago (so b is unseen again, as is its type's use).
     const p = point([a, b, c, old], [at(a, 1), at(b, 30), at(old, 40)]);
     // Unseen: b, c, old. Type last used: predict 30 d ago, recall 1 d ago, classify 40 d ago. Least recent type:
@@ -84,15 +84,15 @@ describe("which question next", () => {
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [old.id] })?.id).toBe(b.id);
   });
 
-  it("breaks a tie of type by the context used longest ago, then by bank order", () => {
-    const a = q("recall", { context: "kitchen" });
-    const b = q("recall", { context: "bus" });
-    const used = q("predict", { context: "kitchen" });
-    const used2 = q("predict", { context: "bus" });
+  it("breaks a tie of type by the case used longest ago, then by bank order", () => {
+    const a = q("recall", { case: "kitchen" });
+    const b = q("recall", { case: "bus" });
+    const used = q("predict", { case: "kitchen" });
+    const used2 = q("predict", { case: "bus" });
     const p = point([a, b, used, used2], [at(used, 25), at(used2, 40)]);
     // Types: recall never used. Both recall: kitchen was used 25 d ago via `used`, bus 40 d ago: bus first.
     expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(b.id);
-    expect(nextQuestion(idea(point([a, q("recall", { context: "kitchen" })])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
+    expect(nextQuestion(idea(point([a, q("recall", { case: "kitchen" })])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
   });
 
   it(

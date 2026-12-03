@@ -171,10 +171,10 @@ export interface KeyPointView {
    */
   readonly held: readonly QuestionId[];
   /**
-   * Every context any question of the key point has had, active or not (retired, or of an older lesson): a new transfer
-   * case avoids them all.
+   * Every case any question of the key point has been set in, active or not (retired, or of an older lesson): a new
+   * question's case avoids them all.
    */
-  readonly contextsSeen: string[];
+  readonly casesSeen: string[];
   readonly evidence: AttemptView[];
   /**
    * When a card that teaches this key point was first read, on any device; null if none was. The clock of its first
@@ -572,8 +572,9 @@ const gradesOf = (fold: Fold, a: EventOf<"attempt">): Grade[] => [
 
 /**
  * Each key point's bank, each question with the lesson it was written with (which are active is decided per idea), and
- * every context its questions have had. A question is out once retired, or once enough of its answers were disputed or
- * credited by a model without the words they hold (the quote check): derived here, so devices agree after sync.
+ * every case its questions have been set in. A question is out once retired, or once enough of its answers were
+ * disputed or credited by a model without the words they hold (the quote check): derived here, so devices agree after
+ * sync.
  */
 function banksOf(fold: Fold, cancelled: ReadonlySet<EventId>, rules: Rules) {
   const disputedOn = new Map<QuestionId, number>();
@@ -586,13 +587,12 @@ function banksOf(fold: Fold, cancelled: ReadonlySet<EventId>, rules: Rules) {
       bump(flaggedOn, a.question);
   }
   const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
-  const contexts = new Map<string, string[]>();
+  const cases = new Map<string, string[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
     const q = e.question.id;
     const points = new Set(e.question.keyPoints);
-    const context = e.question.context;
-    if (context)
-      for (const kp of points) if (!(contexts.get(kp) ?? []).includes(context)) append(contexts, kp, context);
+    const seen = e.question.case;
+    if (seen) for (const kp of points) if (!(cases.get(kp) ?? []).includes(seen)) append(cases, kp, seen);
     const out =
       fold.retiredQuestions.has(q) ||
       (disputedOn.get(q) ?? 0) >= rules.retireDisputes ||
@@ -603,7 +603,7 @@ function banksOf(fold: Fold, cancelled: ReadonlySet<EventId>, rules: Rules) {
     const question: Question = { ...e.question, asks };
     for (const kp of points) append(banks, kp, { question, lesson: e.lesson });
   }
-  return { banks, contexts };
+  return { banks, cases };
 }
 
 // ---- placement
@@ -1139,7 +1139,7 @@ function keyPointView(s: Sources, id: string, shown: LessonId | null): KeyPointV
       .map((w) => ({ id: withPrefix("w", w.id), text: text(w.id, "text"), why: text(w.id, "why") })),
     bank: bank.map((b) => b.question),
     held: bank.filter((b) => s.marks.held.has(b.question.id)).map((b) => b.question.id),
-    contextsSeen: s.contexts.get(id) ?? [],
+    casesSeen: s.cases.get(id) ?? [],
     evidence: s.evidence.evidence.get(id) ?? [],
     readAt: readAt[0] ?? null,
     track: s.evidence.tracks.get(id) ?? foldPoint([], readAt, s.rules).track,

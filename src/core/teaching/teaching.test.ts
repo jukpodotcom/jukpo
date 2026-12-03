@@ -23,6 +23,7 @@ import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./le
 import { appearsIn } from "./loose-match";
 import {
   CONTEXTS,
+  caseOf,
   bankReply,
   firstBankReply,
   lessonReply,
@@ -329,7 +330,7 @@ const refillInput = (over: Partial<RefillInput> = {}): RefillInput => {
       { point: input.points[0]!, need: { practice: 1, transfer: false }, have: { types: ["recall"], prompts: ["Q?"] } },
     ],
     others: ["Key point 2"],
-    contexts: [],
+    cases: [],
     ...over,
   };
 };
@@ -347,7 +348,7 @@ describe("a first bank reply is held to what the first bank asks for", () => {
       [1, 2, 3].flatMap((n) => [`Practice ${n}.0: which is true?`, `Practice ${n}.1: explain it.`]),
     );
     // 4 practice questions over the cap for each of 3 key points (3 x 4 = 12), and the 3 transfer cases.
-    expect(r.dropped).toMatchObject({ misplaced: 15, transferContext: 0 });
+    expect(r.dropped).toMatchObject({ misplaced: 15, usedCase: 0 });
   });
   it("keeps no transfer case: that is for the refills after it", () => {
     const r = first(JSON.stringify({ questions: [question(1, 0), question(1, 1), transfer(1), transfer(2)] }), 2, {
@@ -420,9 +421,9 @@ describe("a bank reply", () => {
   it("keeps a first bank's grid: practice over several types, no transfer case, one whole-idea question", () => {
     const r = bank(firstBankReply(6));
     expect(r.questions).toHaveLength(3 * 6 + 1);
-    expect(r.dropped).toEqual({ untaught: 0, shape: 0, unfit: 0, transferContext: 0, repeated: 0, misplaced: 0 });
+    expect(Object.values(r.dropped).every((n) => n === 0)).toBe(true);
     const q = r.questions[0]!;
-    expect(q).toMatchObject({ keyPoints: [K[0]], asks: "classify", context: CONTEXTS[0], taughtBy: { card: 0 } });
+    expect(q).toMatchObject({ keyPoints: [K[0]], asks: "classify", case: caseOf(1, 0), taughtBy: { card: 0 } });
     expect(r.questions.some((x) => x.asks === "transfer")).toBe(false);
     expect(r.questions.filter((x) => x.keyPoints.length === 3)).toHaveLength(1);
   });
@@ -445,7 +446,7 @@ describe("a bank reply", () => {
       JSON.stringify({
         questions: [
           ...base,
-          { ...question(1, 0), asks: "transfer", context: "the moon" },
+          { ...question(1, 0), asks: "transfer", case: "the moon" },
           { ...question(1, 2), points: ["P1", "P2"] },
           whole({ form: "tap" }),
           whole(),
@@ -697,7 +698,7 @@ describe("a bank reply", () => {
       const t = bank(
         JSON.stringify({
           questions: [
-            fill({ asks: "transfer", context: "the moon" }),
+            fill({ asks: "transfer", case: "the moon" }),
             whole({ form: "fill", gaps: [{ accepted: ["x"] }] }),
             question(1, 3),
           ],
@@ -755,7 +756,7 @@ describe("a bank reply", () => {
       // No longer than the prompt asks: at most 15 lines.
       expect(dropped({ reference: Array.from({ length: 15 }, (_, i) => `x = ${i}`).join("\n") })).toBe(0);
       expect(dropped({ reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
-      expect(drops({ asks: "transfer", context: "the moon" }).unfit).toBe(1);
+      expect(drops({ asks: "transfer", case: "the moon" }).unfit).toBe(1);
       // Code is only ever a write question.
       expect(drops({ asks: "explain" }).unfit).toBe(1);
       const t = bank(
@@ -798,6 +799,7 @@ describe("a bank reply", () => {
     const one = bankInput({ points: bankInput().points.slice(0, 1) });
     const sort = (n: number) => ({
       ...question(1, 0),
+      case: `Sorting case ${n}`,
       shape: "sort",
       options: undefined,
       prompt: `Sort ${n}.`,
@@ -813,9 +815,9 @@ describe("a bank reply", () => {
         questions: [1, 2, 3, 4]
           .map(sort)
           .concat([
-            question(1, 3, { prompt: "Flaw 1" }) as never,
-            question(1, 3, { prompt: "Flaw 2" }) as never,
-            question(1, 3, { prompt: "Flaw 3" }) as never,
+            question(1, 3, { prompt: "Flaw 1", case: "Flaw case 1" }) as never,
+            question(1, 3, { prompt: "Flaw 2", case: "Flaw case 2" }) as never,
+            question(1, 3, { prompt: "Flaw 3", case: "Flaw case 3" }) as never,
           ]),
       }),
       one,
@@ -850,7 +852,7 @@ describe("a bank reply", () => {
         },
       ],
       others: [],
-      contexts: [],
+      cases: [],
     });
     const none = ok(
       readRefill(
@@ -905,7 +907,7 @@ describe("a refill reply", () => {
     ],
   };
   const input = (
-    over: { need?: RefillPoint["need"]; have?: RefillPoint["have"]; contexts?: string[] } = {},
+    over: { need?: RefillPoint["need"]; have?: RefillPoint["have"]; cases?: string[] } = {},
   ): RefillInput => {
     const { space, idea, lesson } = bankInput();
     return {
@@ -920,7 +922,7 @@ describe("a refill reply", () => {
         },
       ],
       others: [],
-      contexts: over.contexts ?? ["a bus ride"],
+      cases: over.cases ?? ["a bus ride"],
     };
   };
   it("keeps the same rules for one key point, no more than asked for, and none that repeat a prompt it has", () => {
@@ -936,9 +938,9 @@ describe("a refill reply", () => {
     refused(readRefill(JSON.stringify({ questions: [whole()] }), input()));
     // A transfer case may not use a context the idea's questions already use.
     const used = ok(
-      readRefill(JSON.stringify({ questions: [question(1, 3), transfer(1, { context: "a bus ride" })] }), input()),
+      readRefill(JSON.stringify({ questions: [question(1, 3), transfer(1, { case: "a bus ride" })] }), input()),
     );
-    expect(used.dropped.transferContext).toBe(1);
+    expect(used.dropped.usedCase).toBe(1);
   });
 
   it("does not give back any withdrawn question it replaces", () => {
@@ -973,7 +975,7 @@ describe("a refill reply", () => {
         { point: all[1]!, need: { practice: 2, transfer: true }, have: { types: [], prompts: [] } },
       ],
       others: ["Key point 3"],
-      contexts: [],
+      cases: [],
     };
     const user = refillRequest(ask).messages[0]!.content;
     expect(user).toContain("P1 needs 1 practice question.");
@@ -1001,7 +1003,7 @@ describe("a refill reply", () => {
   });
 
   it(
-    "drops a transfer case whose context is in the lesson, in another question, or in one the idea had before " +
+    "drops a transfer case whose case is in the lesson, in another question, or in one the idea had before " +
       "(retired or not), and keeps one",
     () => {
       const base = [0, 1, 2, 3].map((i) => question(1, i));
@@ -1010,22 +1012,22 @@ describe("a refill reply", () => {
           JSON.stringify({
             questions: [
               ...base,
-              transfer(1, { context: "a bus ride", prompt: "T1." }),
-              transfer(1, { context: "Card 2 begins", prompt: "T2." }),
-              transfer(1, { context: "A Space Station 1", prompt: "T3." }),
-              transfer(1, { context: "the moon", prompt: "T4." }),
-              transfer(1, { context: "somewhere else entirely", prompt: "T5." }),
+              transfer(1, { case: caseOf(1, 0), prompt: "T1." }),
+              transfer(1, { case: "Card 2 begins", prompt: "T2." }),
+              transfer(1, { case: "A Space Station 1", prompt: "T3." }),
+              transfer(1, { case: "somewhere else entirely", prompt: "T4." }),
+              transfer(1, { case: "the moon", prompt: "T5." }),
             ],
           }),
           input({
             need: { practice: 4, transfer: true },
             have: { types: [], prompts: [] },
-            contexts: ["a space station 1"],
+            cases: ["a space station 1"],
           }),
         ),
       );
-      expect(r.dropped.transferContext).toBe(4);
-      expect(r.questions.filter((q) => q.asks === "transfer")).toHaveLength(1);
+      expect(r.dropped).toMatchObject({ usedCase: 3, misplaced: 1 });
+      expect(r.questions.filter((q) => q.asks === "transfer").map((q) => q.case)).toEqual(["somewhere else entirely"]);
     },
   );
 
@@ -1040,23 +1042,23 @@ describe("a refill reply", () => {
         { point: all[1]!, need: { practice: 1, transfer: true }, have: { types: [], prompts: [] } },
       ],
       others: [],
-      contexts: [],
+      cases: [],
     };
     const r = ok(
       readRefill(
         JSON.stringify({
           questions: [
             question(1, 0),
-            transfer(1, { context: "the moon" }),
+            transfer(1, { case: "the moon" }),
             question(2, 0),
-            transfer(2, { context: "the moon" }),
+            transfer(2, { case: "the moon" }),
           ],
         }),
         ask,
       ),
     );
     expect(r.questions.filter((q) => q.asks === "transfer").map((q) => q.keyPoints)).toEqual([[all[1]!.id]]);
-    expect(r.dropped).toMatchObject({ misplaced: 1, transferContext: 0 });
+    expect(r.dropped).toMatchObject({ misplaced: 1, usedCase: 0 });
   });
 
   it("is refused when nothing it wrote was asked for", () => {
@@ -1087,6 +1089,54 @@ describe("the independent check", () => {
   });
 });
 
+describe("the wording rules that keep a question from being easy", () => {
+  const one = () => bankInput({ points: bankInput().points.slice(0, 1) });
+  // Each reply is the question under test and a plain one, so a reply never has nothing left.
+  const dropped = (q: Record<string, unknown>) =>
+    bank(JSON.stringify({ questions: [q, question(1, 3)] }), one()).dropped;
+  const options = (right: string, ...wrong: string[]) => [
+    { text: right, right: true },
+    ...wrong.map((text, i) => ({ text, wrong: `P1.W${(i % 2) + 1}` })),
+  ];
+
+  it("drops a question whose prompt, option or item repeats a lesson sentence, but not a recall", () => {
+    const copied = sentenceOf(1);
+    expect(dropped(question(1, 0, { prompt: `${copied} Which case shows it?` })).copied).toBe(1);
+    expect(dropped(question(1, 0, { options: options(copied, "Wrong one a", "Wrong one b") })).copied).toBe(1);
+    expect(dropped(question(1, 1, { prompt: `In your own words: ${copied}` })).copied).toBe(1);
+    const recall = { ...question(1, 1), asks: "recall", prompt: `Say all you know: ${copied}` };
+    expect(dropped(recall).copied).toBe(0);
+    // A term of a few words is not a sentence.
+    expect(dropped(question(1, 0, { options: options("Chlorophyll", "Water", "Protons") })).copied).toBe(0);
+  });
+
+  it("drops a predict, perform or diagnose question whose answer is a lesson sentence", () => {
+    const stated = { ...question(1, 3), reference: sentenceOf(1) };
+    expect(dropped(stated).stated).toBe(1);
+    expect(dropped({ ...stated, asks: "decide" }).stated).toBe(0);
+  });
+
+  it("drops a choice whose right option is far the longest, or the only one sharing a word with the prompt", () => {
+    const long = options("The right option, which is very much longer than any other", "Short a", "Short b");
+    expect(dropped(question(1, 0, { options: long })).giveaway).toBe(1);
+    const echoed = { prompt: "Which pigment captures light?", options: options("A pigment", "Water", "Protons") };
+    expect(dropped(question(1, 0, echoed)).giveaway).toBe(1);
+    const fair = { prompt: "Which pigment captures light?", options: options("A pigment", "A protein", "A pigment?") };
+    expect(dropped(question(1, 0, fair)).giveaway).toBe(0);
+  });
+
+  it("drops a question that needs a case and has none, or one the lesson or another question used", () => {
+    expect(dropped(question(1, 0, { case: undefined })).usedCase).toBe(1);
+    expect(dropped(question(1, 0, { case: "Card 1 begins" })).usedCase).toBe(1);
+    expect(dropped(question(1, 0, { case: "A case of its own" })).usedCase).toBe(0);
+    const twice = [question(1, 0), question(1, 2, { case: caseOf(1, 0) })];
+    expect(bank(JSON.stringify({ questions: twice }), one()).dropped.usedCase).toBe(1);
+    // An explain question is about the lesson itself: it needs no case, and keeps none.
+    const explain = bank(JSON.stringify({ questions: [question(1, 1, { case: undefined })] }), one());
+    expect(explain.questions[0]).not.toHaveProperty("case");
+  });
+});
+
 describe("more of the bank's rules", () => {
   it("counts a prompt that differs only in case, spacing or punctuation as a repeat", () => {
     const r = bank(
@@ -1110,7 +1160,7 @@ describe("more of the bank's rules", () => {
   });
 
   it("reads one whole-idea question on every key point, and nothing else", () => {
-    const input = { ...bankInput(), have: { prompts: [], contexts: [] } };
+    const input = { ...bankInput(), have: { prompts: [], cases: [] } };
     const r = ok(
       readWhole(JSON.stringify({ questions: [question(1, 0), whole(), whole({ prompt: "Another whole." })] }), input),
     );

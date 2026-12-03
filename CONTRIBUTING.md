@@ -523,7 +523,10 @@ grader). Its **type**, `asks`, is what it asks the learner to do (`ASKS` in `typ
 predict, diagnose, perform, decide, critique, teach, write, and the transfer case and whole-idea question).
 `learning/catalogue.ts` says which mechanics may carry each type (a why is never a bare choice, a recall never has
 options) and which types fit each kind of content; the bank's reader drops a question its mechanic may not carry
-(`unfit`). On disk `asks` is any word, narrowed when read: a type this version does not know stays in the log and out
+(`unfit`), and `teaching/question-rules.ts` holds it to the wording rules the prompt states, each with its check:
+a question that needs a case has one found nowhere in the lesson or the idea's other questions (`usedCase`), copies
+no lesson sentence (`copied`), does not state its worked-out answer (`stated`) and does not give a choice away
+(`giveaway`). On disk `asks` is any word, narrowed when read: a type this version does not know stays in the log and out
 of the bank.
 
 - **Mechanics** change how the answer is given or checked: `sort` (a pairing shape of the tap: items into 2 to 4
