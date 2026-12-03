@@ -18,7 +18,16 @@ import type { Refusal } from "../models/model-error";
 import { WORDING_RULES, asksLines, caseUsed, needsCase, targetFault, wordingFault } from "./question-rules";
 import { ReplyError, labelled, labels, type PointInfo } from "./labels";
 import { appearsIn, wordKey } from "./loose-match";
-import { FILL_FORM, LABEL_FORM, SORT_FORM, TAP_FORMS, readFill, readTap, taughtSentence } from "./tap-reading";
+import {
+  FILL_FORM,
+  LABEL_FORM,
+  SORT_FORM,
+  TAP_FORMS,
+  readFill,
+  questionPrompt,
+  readTap,
+  taughtSentence,
+} from "./tap-reading";
 
 export const BANK_TASK = "idea.bank";
 export const REFILL_TASK = "bank.refill";
@@ -561,7 +570,7 @@ function readQuestions(
     const replaces = slot ? null : replacesOf(raw["replaces"], ctx.quota.missed);
     const on = slot ? [slot.point] : labels(raw["points"], ctx.points);
     const asks = slot ? slot.asks : asksOf(raw["asks"]);
-    const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+    const prompt = questionPrompt(raw);
     if (!asks || prompt === "") {
       dropped.shape++;
       continue;

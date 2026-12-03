@@ -808,7 +808,7 @@ describe("a bank reply", () => {
         bank(JSON.stringify({ questions: [fill(over), question(1, 3)] }), one).dropped.shape;
       expect(dropped({ gaps: [] })).toBe(1);
       expect(dropped({ gaps: [{ accepted: ["a"] }, { accepted: ["b"] }, { accepted: ["c"] }] })).toBe(1);
-      expect(dropped({ gaps: [{ accepted: ["The Ring", "ring"] }] })).toBe(1);
+      expect(dropped({ gaps: [{ accepted: ["The Ring", "ring"] }] })).toBe(0);
       expect(dropped({ gaps: [{ nothing: 1 }] })).toBe(1);
       expect(
         dropped({ prompt: "No marker and two gaps [[1]]", gaps: [{ accepted: ["a"] }, { accepted: ["b"] }] }),

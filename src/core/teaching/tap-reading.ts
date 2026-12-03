@@ -5,7 +5,7 @@
  * or the reason the reply is not one; a bad name in them is a `ReplyError`.
  */
 import type { OptionId } from "../ids";
-import { validateFillQuestion } from "../learning/fill";
+import { normalise, validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
 import { TAP_SHAPES, type FillGap, type TapQuestion } from "../types";
 import type { WrongRef } from "../record/space-teaching";
@@ -88,7 +88,7 @@ export function readTap(
 
 function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): TapParts | string {
   const shape = raw["shape"];
-  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+  const prompt = questionPrompt(raw);
   if (prompt === "") return "no prompt";
   if (shape === "choose") {
     const items = objects(raw["options"]);
@@ -229,19 +229,30 @@ function textsOf(value: unknown): string[] | null {
   return out.some((t) => t === "") || new Set(out.map((t) => t.toLowerCase())).size !== out.length ? null : out;
 }
 
+/** A question's prompt as a model wrote it, whole; "" when there is none or the reply ran away. */
+export function questionPrompt(raw: Record<string, unknown>): string {
+  const text = typeof raw["prompt"] === "string" ? raw["prompt"].trim() : "";
+  // Never cut: a case comes first, so a cut prompt loses its question. The limit only stops a runaway reply.
+  return text.length > MAX_PROMPT ? "" : repairMarkdown(text);
+}
+
+const MAX_PROMPT = 4000;
+
 export const taughtSentence = (raw: Record<string, unknown>): string => sentence(raw["taughtBy"], 400);
 
 // ---- fill questions ------------------------------------------------------------------------------------------
 
 /** A fill question's prompt and gaps from `raw`, or why it is not one. What can be asked is the fill module's rule. */
 export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: FillGap[] } | string {
-  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+  const prompt = questionPrompt(raw);
   if (prompt === "") return "no prompt";
   const gaps: FillGap[] = [];
   for (const g of objects(raw["gaps"])) {
     const accepted = Array.isArray(g["accepted"]) ? g["accepted"].map((a) => shown(a, 80)) : null;
     if (accepted !== null) {
-      gaps.push({ kind: "text", accepted });
+      // A model often lists one answer twice in two spellings that grade the same: keep the first, not refuse it.
+      const kept = accepted.filter((a, i) => accepted.findIndex((b) => normalise(b) === normalise(a)) === i);
+      gaps.push({ kind: "text", accepted: kept });
       continue;
     }
     const unit = typeof g["unit"] === "string" && g["unit"].trim() !== "" ? shown(g["unit"], 12) : undefined;
