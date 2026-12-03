@@ -23,7 +23,7 @@ import {
 } from "../teaching";
 import type { LessonId, ModelRef } from "../types";
 import type { ModelStatus } from "../port";
-import { contextsOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, type Work } from "./lesson-calls";
+import { casesOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, type Work } from "./lesson-calls";
 
 /** A lesson that passed and waits for its bank, kept so a retry does not pay for it again. */
 export interface Kept {
@@ -79,11 +79,11 @@ async function topUp(
   facts: Facts,
   points: readonly BankPoint[],
   batches: AuthoredQuestions[],
-  contexts: readonly string[],
+  cases: readonly string[],
 ): Promise<void> {
   const rules = deps.rules();
   const all = () => batches.flatMap((b) => b.questions);
-  const used = () => [...contexts, ...all().flatMap((q) => (q.context ? [q.context] : []))];
+  const used = () => [...cases, ...all().flatMap((q) => (q.case ? [q.case] : []))];
   const questions = all();
   const short = refillAsk(
     points,
@@ -91,7 +91,7 @@ async function topUp(
     (p) => firstNeed(p.id, weightOf(p), questions, rules),
   );
   if (short.points.length > 0) {
-    const ask: RefillInput = { ...facts, ...short, contexts: used() };
+    const ask: RefillInput = { ...facts, ...short, cases: used() };
     try {
       const got = await turn(job.work, () => deps.teaching.refill(ask, job.work));
       batches.push({ questions: got.value.questions, by: got.by });
@@ -102,7 +102,7 @@ async function topUp(
   if (points.length > 1 && !all().some((q) => q.keyPoints.length > 1)) {
     try {
       const got = await turn(job.work, () =>
-        deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } }, job.work),
+        deps.teaching.whole({ ...facts, points, have: { prompts: [], cases: used() } }, job.work),
       );
       batches.push({ questions: got.value.questions, by: got.by });
     } catch (e) {
@@ -226,7 +226,7 @@ export async function writeLesson(
 
   const facts = factsOf(state, idea, lessonText(lesson), job.space);
   const points = pointsOf(idea, lesson.criteria);
-  const used = contextsOf(idea);
+  const used = casesOf(idea);
   const batches: AuthoredQuestions[] = [checks];
   try {
     const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));

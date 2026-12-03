@@ -136,7 +136,8 @@ interface QuestionBase {
   readonly id: QuestionId;
   readonly keyPoints: KeyPointId[];
   readonly asks: Asks;
-  readonly context?: string;
+  /** The situation it is set in, for a type that needs one the lesson and the idea's other questions do not use. */
+  readonly case?: string;
   readonly taughtBy: { readonly card?: CardId; readonly sentence: string };
   /** Set when it is a card's one-tap check. */
   readonly card?: CardId;

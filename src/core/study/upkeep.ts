@@ -14,7 +14,7 @@ import { ideaIn, type IdeaView, type KeyPointView } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { RefillInput, RefillPoint, Teaching } from "../teaching";
 import { createBackoff } from "./backoff";
-import { contextsOf, factsOf, pointsOf, textOf, turn, type Work } from "./lesson-calls";
+import { casesOf, factsOf, pointsOf, textOf, turn, type Work } from "./lesson-calls";
 
 /** A withdrawn question waiting for upkeep to write its replacement, kept in memory only (a restart loses the note). */
 export interface Withdrawn {
@@ -154,7 +154,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         const now = deps.now();
         const cards = read.lesson.cards.map((c) => c.card);
         const facts = factsOf(state, idea, read.text, space);
-        const contexts = contextsOf(idea);
+        const cases = casesOf(idea);
         const points = pointsOf(idea);
         // Taken now, handed back below if the replacement is not saved.
         const withdrawn = dueReplacements(ideaId);
@@ -196,7 +196,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         );
         if (asks.length > 0) {
           // Every key point that needs questions, in one call: a call costs about the same however few it asks for.
-          const ask: RefillInput = { ...facts, points: asks, others: refill.others, contexts };
+          const ask: RefillInput = { ...facts, points: asks, others: refill.others, cases };
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0)
@@ -218,7 +218,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
         if (topUp && needsWhole(idea)) {
           try {
             const got = await turn(calls, () =>
-              deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }, calls),
+              deps.teaching.whole({ ...facts, points, have: { prompts: [], cases } }, calls),
             );
             if (got.value.questions.length > 0)
               await handle.teaching.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);

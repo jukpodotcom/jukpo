@@ -1,10 +1,12 @@
 /**
- * How each type of question is asked for: what it asks the learner to do, what makes it hard and which mechanics
- * carry it (from learning/catalogue.ts), in the words the bank prompts use. Hides the wording, so a type is described
- * once and the mechanics a prompt offers are the ones the reader accepts.
+ * How each type of question is asked for, and the rules that make a question hard with the check of each: the words
+ * the bank prompts use and the reader's checks sit together, so they cannot drift apart. Callers may rely on: every
+ * check is pure, and a check's threshold is the constant beside it.
  */
 import { TARGET_KINDS, type Asks, type TargetKind } from "../types";
+import type { TeachingQuestion } from "../record/space-teaching";
 import { CARRIERS, CHECK_ASKS, FITS, type Mechanic } from "../learning/catalogue";
+import { appearsIn, sameWords, wordKey } from "./loose-match";
 
 const KIND_WORDS: Readonly<Record<TargetKind, string>> = {
   term: "a definition, a name or a fact",
@@ -90,3 +92,98 @@ export const CHECK_LINES = CHECK_ASKS.map((a) => {
   const marked = CARRIERS[a].filter((m) => !UNMARKED.includes(m));
   return typeLine(a, marked);
 }).join("\n");
+
+// ---- the wording rules, and their checks -----------------------------------------------------------------------
+
+/** The types asked without a case of their own: a cue, a why and a beginner's explanation are about the lesson. */
+const CASE_FREE: readonly Asks[] = ["recall", "explain", "teach", "whole"];
+/** The types whose answer is worked out, so the lesson never states it. */
+const WORKED_OUT: readonly Asks[] = ["predict", "perform", "diagnose"];
+
+/** A recall brings the lesson's own words back, so it may hold them. */
+const COPY_FREE: readonly Asks[] = ["recall"];
+
+/** A type set in a case the lesson does not contain. */
+export const needsCase = (asks: Asks): boolean => !CASE_FREE.includes(asks);
+
+/** What a bank prompt says of the rules below, each of which the reader checks. */
+export const WORDING_RULES = `Each question is held to these rules, and one that breaks a rule is thrown away:
+- A case is new: every type but ${CASE_FREE.join(", ")} has "case", one line saying the situation it is set in, found \
+nowhere in the lesson and in no other question of the idea (the Space's contexts are settings to draw it from).
+- Nothing is copied: no prompt, option or item repeats a sentence of the lesson (a \
+${COPY_FREE.join(", ")} excepted).
+- The answer is not in the lesson: the right option or the reference of ${WORKED_OUT.join(", ")} is not a sentence \
+of the lesson.
+- The options look alike: the right option of a "choose" is not far the longest, and is not the only option that \
+shares a word with the prompt.`;
+
+/** Shorter than this many words, a phrase is a term, not a copied sentence. */
+const COPY_WORDS = 5;
+/** The right option is far the longest at this many times the longest wrong one. */
+const LONGER = 1.5;
+/** A word this long or longer is distinctive enough to give a choice away when only the right option shares it. */
+const DISTINCT_LETTERS = 5;
+
+const wordsIn = (text: string): string[] => {
+  const key = wordKey(text.replace(/\[\[\d\]\]/g, " "));
+  return key === "" ? [] : key.split(" ");
+};
+
+const sentencesOf = (lesson: string): string[] =>
+  lesson.split(/(?<=[.!?])\s+|\n+/).filter((s) => wordsIn(s).length >= COPY_WORDS);
+
+/** `text` is in the lesson, or a lesson sentence is in it. */
+function repeatsLesson(text: string, lesson: string, sentences: readonly string[]): boolean {
+  if (wordsIn(text).length < COPY_WORDS) return false;
+  return appearsIn(text, lesson) || sentences.some((s) => appearsIn(s, text));
+}
+
+/** The texts a question shows: its prompt and every option or item. */
+const shownTexts = (q: TeachingQuestion): string[] =>
+  q.form === "tap" ? [q.prompt, ...q.options.map((o) => o.text)] : [q.prompt];
+
+/** The texts that hold its answer: a choice's right options, or a typed reference. */
+function answerTexts(q: TeachingQuestion): string[] {
+  if (q.form === "typed") return [q.reference];
+  if (q.form === "tap" && q.shape === "choose") return q.key.flatMap((i) => q.options[i]?.text ?? []);
+  return [];
+}
+
+function givesAway(q: TeachingQuestion): boolean {
+  if (q.form !== "tap" || q.shape !== "choose") return false;
+  const right = q.key.flatMap((i) => q.options[i] ?? []);
+  const wrong = q.options.filter((_, i) => !q.key.includes(i));
+  if (right.length !== 1 || wrong.length === 0) return false;
+  const [key] = right;
+  if (!key) return false;
+  const longest = Math.max(...wrong.map((o) => o.text.length));
+  if (key.text.length >= LONGER * longest) return true;
+  const distinct = new Set(wordsIn(q.prompt).filter((w) => w.length >= DISTINCT_LETTERS));
+  const shares = (text: string) => wordsIn(text).some((w) => distinct.has(w));
+  return shares(key.text) && !wrong.some((o) => shares(o.text));
+}
+
+export type WordingFault = "copied" | "stated" | "giveaway";
+
+/** The first wording rule `q` breaks against the lesson's text, or null. */
+export function wordingFault(q: TeachingQuestion, lesson: string): WordingFault | null {
+  const sentences = sentencesOf(lesson);
+  if (!COPY_FREE.includes(q.asks) && shownTexts(q).some((t) => repeatsLesson(t, lesson, sentences))) return "copied";
+  if (
+    WORKED_OUT.includes(q.asks) &&
+    answerTexts(q).some((t) => wordsIn(t).length >= COPY_WORDS && appearsIn(t, lesson))
+  )
+    return "stated";
+  if (givesAway(q)) return "giveaway";
+  return null;
+}
+
+/**
+ * A question that needs a case and has none, or one the lesson holds or `seen` (the cases of the idea's other
+ * questions) already has.
+ */
+export function caseUsed(q: TeachingQuestion, lesson: string, seen: readonly string[]): boolean {
+  if (!needsCase(q.asks)) return false;
+  const given = q.case;
+  return given === undefined || appearsIn(given, lesson) || seen.some((s) => sameWords(s, given));
+}

@@ -68,9 +68,7 @@ export const pointsOf = (idea: IdeaView, written?: LessonWritten["criteria"]): B
     return { id: k.id, text: k.text, mustHaves: c?.mustHaves ?? [], wrongs: c?.wrongs ?? [] };
   });
 
-/** Every context an idea's questions have had, retired or not. */
-export const contextsOf = (idea: IdeaView): string[] => [
-  ...new Set(
-    idea.keyPoints.flatMap((k) => [...k.contextsSeen, ...k.bank.flatMap((q) => (q.context ? [q.context] : []))]),
-  ),
+/** Every case an idea's questions have been set in, retired or not. */
+export const casesOf = (idea: IdeaView): string[] => [
+  ...new Set(idea.keyPoints.flatMap((k) => [...k.casesSeen, ...k.bank.flatMap((q) => (q.case ? [q.case] : []))])),
 ];

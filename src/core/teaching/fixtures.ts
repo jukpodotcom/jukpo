@@ -59,11 +59,15 @@ export function lessonReply(
   });
 }
 
+/** A case of its own for each question, set in one of the Space's contexts. */
+export const caseOf = (n: number, i: number, tag = ""): string =>
+  `Case ${n}.${i}${tag}, in ${CONTEXTS[i % CONTEXTS.length] ?? "a kitchen"}`;
+
 export function question(n: number, i: number, over: Record<string, unknown> = {}) {
   // A choice on even places and a typed answer on odd ones, each of a type that form carries.
   const types = ["classify", "explain", "classify", "diagnose", "classify", "decide"];
   const asks = types[i % types.length] ?? "classify";
-  const base = { points: [`P${n}`], asks, context: CONTEXTS[i % CONTEXTS.length], taughtBy: sentenceOf(n) };
+  const base = { points: [`P${n}`], asks, case: caseOf(n, i), taughtBy: sentenceOf(n) };
   return i % 2 === 0
     ? { ...base, form: "tap", ...choose(n, `Practice ${n}.${i}: which is true?`), ...over }
     : { ...base, form: "typed", prompt: `Practice ${n}.${i}: explain it.`, reference: `Because of ${n}.`, ...over };
@@ -72,7 +76,7 @@ export function question(n: number, i: number, over: Record<string, unknown> = {
 export const transfer = (n: number, over: Record<string, unknown> = {}) => ({
   points: [`P${n}`],
   asks: "transfer",
-  context: `a space station ${n}`,
+  case: `a space station ${n}`,
   form: "typed",
   prompt: `Transfer ${n}: use it somewhere new.`,
   reference: `Use ${n}.`,
@@ -100,7 +104,10 @@ export function bankReply(
 ): string {
   const { drop } = over;
   const questions: Record<string, unknown>[] = over.questions ?? [
-    ...[1, 2, 3].flatMap((n) => [...Array.from({ length: 6 }, (_, i) => question(n, i)), transfer(n)]),
+    ...[1, 2, 3].flatMap((n) => [
+      ...Array.from({ length: 6 }, (_, i) => asked(n, i, over.request ?? "")),
+      transfer(n, { case: `a space station ${n}${again(over.request ?? "")}` }),
+    ]),
     whole(),
   ];
   return JSON.stringify({
@@ -111,14 +118,25 @@ export function bankReply(
 /** A fair version of each missed question a bank `request` labels (M1, …). */
 const fairVersions = (request: string) =>
   [...request.matchAll(/^- (M\d+): /gm)].map((m, i) =>
-    question(1, 8 + i, { prompt: `Fair ${m[1]}: which is true?`, replaces: m[1] }),
+    question(1, 8 + i, {
+      prompt: `Fair ${m[1]}: which is true?`,
+      replaces: m[1],
+      case: caseOf(1, 8 + i, again(request)),
+    }),
   );
+
+/** A tag that keeps a bank's cases off those its `request` says the idea used, as a model would. */
+const again = (request: string): string => {
+  const used = [...request.matchAll(/^- "Case /gm)].length;
+  return used > 0 ? ` again ${used}` : "";
+};
+const asked = (n: number, i: number, request: string) => question(n, i, { case: caseOf(n, i, again(request)) });
 
 /** A first bank reply, as the prompt asks for one: no transfer case. */
 export function firstBankReply(practice = 2, request = ""): string {
   return JSON.stringify({
     questions: [
-      ...[1, 2, 3].flatMap((n) => Array.from({ length: practice }, (_, i) => question(n, i))),
+      ...[1, 2, 3].flatMap((n) => Array.from({ length: practice }, (_, i) => asked(n, i, request))),
       whole(),
       ...fairVersions(request),
     ],
@@ -130,10 +148,10 @@ export const refillReply = (n: number, practice: number, withTransfer: boolean, 
   JSON.stringify({
     questions: [
       ...Array.from({ length: practice }, (_, i) =>
-        question(n, i + 14, { prompt: `Refill ${n}.${i}${tag}: which is true?` }),
+        question(n, i + 14, { prompt: `Refill ${n}.${i}${tag}: which is true?`, case: caseOf(n, i + 14, tag) }),
       ),
       ...(withTransfer
-        ? [transfer(n, { context: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })]
+        ? [transfer(n, { case: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })]
         : []),
     ],
   });

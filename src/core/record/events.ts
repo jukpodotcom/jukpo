@@ -67,7 +67,7 @@ const questionBase = obj(
     asks: str,
     taughtBy: obj({ sentence: str }, { card: id("c") }),
   },
-  { context: str, card: id("c") },
+  { case: str, card: id("c") },
 );
 const tapQuestion = obj(
   {
