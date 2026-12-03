@@ -542,7 +542,9 @@ of the bank.
 A bank request lists **slots**, each a target and the type `askFor` chose for it (decision 0007), and a reply's
 question names its slot; `learning/bank.ts` asks for a slot on a target the learner has reached, and the next, when it
 has no unseen question and fewer than `questionsPerTarget`. Practice (`nextQuestion`) asks a key point's first
-target not yet passed, then, all passed, the one passed longest ago. A typed answer to a question written for a target is
+target not yet passed, then, all passed, the one passed longest ago. Holding (`learning/levels.ts`) also needs every target of
+one of each key point's lessons passed with a confirmed cold success; a passed "I already know this" run counts for
+all, and a lesson written afresh never takes Holding away. A typed answer to a question written for a target is
 graded against that target's must-haves.
 
 With the lesson, the model writes each key point's **targets**: the separate things understanding it lets a person do,

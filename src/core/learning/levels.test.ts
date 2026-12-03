@@ -329,6 +329,76 @@ describe("levels", () => {
     ).toBe("learned");
   });
 
+  it("Holding needs every target of a key point passed cold, and a lesson written afresh never takes it away", () => {
+    const target = (g: number, file = FILE) =>
+      ev(
+        {
+          kind: "target.create",
+          target: tid("g", g),
+          keyPoint: K1,
+          pos: String.fromCharCode(96 + g),
+          content: "term",
+          claim: `T${g}`,
+          taughtBy: { sentence: "s" },
+          shows: [],
+          lesson: file,
+        },
+        { h: 12 },
+      );
+    const asked = (g: number) =>
+      ev(
+        {
+          kind: "question.add",
+          question: {
+            id: tid("q", g),
+            keyPoints: [K1],
+            asks: "recall",
+            target: tid("g", g),
+            taughtBy: { sentence: "s" },
+            form: "typed",
+            prompt: `p${g}`,
+            reference: "r",
+          },
+          by: MODEL,
+          lesson: FILE,
+        },
+        { h: 12 },
+      );
+    const deep = [...toHolding(), ...[1, 2, 3].flatMap((g) => [target(g), asked(g)])];
+    // Every other condition is met, but no target has been passed.
+    expect(learn(deep, D0 + 19 * DAY).level).toBe("learned");
+    const first = [
+      ...deep,
+      answer(D0 + 20 * DAY, { form: "typed", q: 1 }),
+      answer(D0 + 21 * DAY, { form: "typed", q: 2 }),
+    ];
+    expect(learn(first, D0 + 21 * DAY).level).toBe("learned");
+    // A practice answer on the last target does not count; a cold one does.
+    expect(
+      learn([...first, answer(D0 + 22 * DAY, { form: "typed", q: 3, counts: "practice" })], D0 + 22 * DAY).level,
+    ).toBe("learned");
+    const all = [...first, answer(D0 + 22 * DAY, { form: "typed", q: 3 })];
+    expect(learn(all, D0 + 22 * DAY).level).toBe("holding");
+    // A new lesson with a target never passed: the first lesson's are, so Holding stays.
+    const FILE2 = hashText("lesson two");
+    const again = [
+      ...all,
+      ev(
+        {
+          kind: "lesson.set",
+          idea: I1,
+          file: FILE2,
+          opener: "hook",
+          cards: [{ card: C1, keyPoints: [K1] }],
+          by: MODEL,
+        },
+        at(D0 + 23 * DAY),
+      ),
+      { ...target(4, FILE2), h: [D0 + 23 * DAY, 1] as [number, number] },
+    ];
+    expect(learn(again, D0 + 24 * DAY).level).toBe("holding");
+  });
+
   it("quiet checks at 60 and 120 days gate nothing, and a missed one marks it worth revisiting only", () => {
     const events = toHolding();
     expect(learn(events, D0 + 200 * DAY).level).toBe("holding");

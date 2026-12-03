@@ -5,7 +5,7 @@
  * shows the level it stood at.
  */
 import type { IdeaView } from "../record/replay";
-import type { KeyPointId } from "../ids";
+import type { KeyPointId, TargetId } from "../ids";
 import type { Mark } from "../types";
 import { wouldCount } from "./cold";
 import { succeeded, type Outcome } from "./evidence";
@@ -57,10 +57,23 @@ interface P {
   recover: boolean;
   partlyRun: number;
   longest: number;
+  /** The targets with a confirmed cold success, which Holding needs all of one lesson's of. */
+  passed: Set<TargetId>;
+  /** One lesson's targets are all passed (or a run passed, or the key point has none). */
+  covered: boolean;
 }
 
 type Item =
-  | { at: number; id: string; kind: "cold"; kp: KeyPointId; outcome: Outcome; typed: boolean; survived: number | null }
+  | {
+      at: number;
+      id: string;
+      kind: "cold";
+      kp: KeyPointId;
+      outcome: Outcome;
+      typed: boolean;
+      survived: number | null;
+      target: TargetId | null;
+    }
   | { at: number; id: string; kind: "transfer" }
   | { at: number; id: string; kind: "run" };
 
@@ -93,6 +106,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
           outcome: o,
           typed: a.form === "typed",
           survived: a.survived,
+          target: a.target,
         });
       if (a.form === "typed" && o.pending) awaiting.add(k.id);
       if (a.transfer) {
@@ -122,9 +136,12 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
         recover: false,
         partlyRun: 0,
         longest: 0,
+        passed: new Set<TargetId>(),
+        covered: k.lessonTargets.every((targets) => targets.length === 0),
       },
     ]),
   );
+  const lessonTargets = new Map(points.map((k) => [k.id, k.lessonTargets]));
   const begun = idea.opened || answered || idea.cardReads.length > 0;
   let level: "new" | "learning" | "learned" | "holding" = begun ? "learning" : "new";
   let transfer = false;
@@ -145,7 +162,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
         )
       )
         level = "learned";
-      else if (level === "learned" && transfer && everyPoint((p) => (p.long || p.steady) && !p.recover))
+      else if (level === "learned" && transfer && everyPoint((p) => (p.long || p.steady) && p.covered && !p.recover))
         level = "holding";
       else return;
       // A miss counts toward a drop only from the level it was made at.
@@ -164,15 +181,18 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
           p.long = true;
           p.recover = false;
           p.misses = 0;
+          p.covered = true;
         }
         transfer = true;
         level = "holding";
         everHolding = true;
       }
     } else {
-      const { kp, outcome, typed, survived } = item;
+      const { kp, outcome, typed, survived, target } = item;
       const p = stateOf(kp);
       if (succeeded(outcome.mark)) {
+        if (target !== null) p.passed.add(target);
+        p.covered ||= (lessonTargets.get(kp) ?? []).some((all) => all.every((t) => p.passed.has(t)));
         const gap = survived ?? 0;
         p.longest = Math.max(p.longest, gap);
         if (gap >= spacedGap) p.spaced = true;
