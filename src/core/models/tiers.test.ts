@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ModelInfo, ProviderStatus, Tiers } from "../port";
-import { levelsOf, shortModel, CHOOSE_A_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
+import type { ModelInfo, ProviderStatus, Tier, Tiers } from "../port";
+import { shortModel, CHOOSE_A_MODEL, SAME_AS_STANDARD, tierRows } from "./tiers";
 
 /**
  * A model by its name, or one level of a model as `[model, level]`, as a provider lists it ("Gemini 4 Neon (High)").
@@ -34,71 +34,95 @@ const statuses = [
   st("openai", ["llama3:8b"], { state: "error" }),
 ];
 
+/** The row of `tier` with `tiers` saved. */
+const rowOf = (s: readonly ProviderStatus[] | null, tiers: Tiers | null, tier: Tier) =>
+  tierRows(s, tiers).rows.find((r) => r.tier === tier)!;
+/** The menu entries of the first provider `s` lists, for a Standard with nothing saved. */
+const entriesOf = (s: readonly ProviderStatus[]) => rowOf(s, none, "standard").menu.providers[0]!.choices;
+
+describe("the rows", () => {
+  it("are Fast, Standard and Deep, in that order, with their words", () =>
+    expect(tierRows(statuses, none).rows.map((r) => [r.tier, r.label])).toEqual([
+      ["fast", "Fast"],
+      ["standard", "Standard"],
+      ["deep", "Deep"],
+    ]));
+  it("say nothing answers while Standard has no model, once the providers are known, read or not", () => {
+    expect(tierRows(statuses, none).nothingAnswers).toBe(true);
+    expect(tierRows(statuses, null).nothingAnswers).toBe(true);
+    expect(tierRows(null, none).nothingAnswers).toBe(false);
+    expect(tierRows(statuses, { ...none, standard: { provider: "claude", model: "opus" } }).nothingAnswers).toBe(false);
+  });
+});
+
 describe("the menu: provider, then model", () => {
-  const menu = tierMenu(statuses, none, "fast");
+  const menu = rowOf(statuses, none, "fast").menu;
   it("lists only providers that are on and available, in the order given", () =>
     expect(menu.providers.map((p) => p.name)).toEqual(["Antigravity", "Claude"]));
   it(
     "a model offered at several levels is one entry, choosing it picks High, and its levels are listed " +
       "as the provider lists them",
     () => {
-      expect(menu.providers[0]!.entries[0]).toMatchObject({
+      expect(menu.providers[0]!.choices[0]).toMatchObject({
         label: "Gemini 4 Neon",
-        usual: { provider: "antigravity", model: "gemini-4-neon-high" },
+        value: { provider: "antigravity", model: "gemini-4-neon-high" },
       });
-      expect(menu.providers[0]!.entries[0]!.levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
+      const deep = { provider: "antigravity", model: "gemini-4-neon-low" } as const;
+      expect(rowOf(statuses, { ...none, deep }, "deep").levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
     },
   );
   it("a model with no level is one entry with no levels; with no High the usual level is the middle one", () => {
-    expect(menu.providers[0]!.entries[1]).toMatchObject({ label: "Gemini Flash", levels: [] });
-    const m = tierMenu(
-      [
-        st("codex", [
-          ["X", "Low"],
-          ["X", "Medium"],
-          ["X", "XHigh"],
-          ["X", "Max"],
-        ]),
-      ],
-      none,
-      "standard",
-    ).providers[0]!.entries[0]!;
-    expect(m.usual.model).toBe("x-medium");
+    expect(menu.providers[0]!.choices[1]).toMatchObject({ label: "Gemini Flash" });
+    const flash = { provider: "antigravity", model: "gemini-flash" } as const;
+    expect(rowOf(statuses, { ...none, deep: flash }, "deep").levels).toEqual([]);
+    const [x] = entriesOf([
+      st("codex", [
+        ["X", "Low"],
+        ["X", "Medium"],
+        ["X", "XHigh"],
+        ["X", "Max"],
+      ]),
+    ]);
+    expect(x!.value?.model).toBe("x-medium");
   });
   it("a name that only looks like a level is a model of its own", () => {
-    expect(tierMenu([st("openai", ["Mixtral (High)"])], none, "standard").providers[0]!.entries[0]).toMatchObject({
-      label: "Mixtral (High)",
-      levels: [],
-    });
+    const mixtral = [st("openai", ["Mixtral (High)"])];
+    const [entry] = entriesOf(mixtral);
+    expect(entry!.label).toBe("Mixtral (High)");
+    expect(rowOf(mixtral, { ...none, standard: entry!.value }, "standard").levels).toEqual([]);
+  });
+  it("marks the choice now: Same as Standard, the model at any of its levels, or the kept choice", () => {
+    expect(rowOf(statuses, none, "fast").chosen).toBe("same");
+    const medium = { provider: "antigravity", model: "gemini-4-neon-medium" } as const;
+    expect(rowOf(statuses, { ...none, fast: medium }, "fast").chosen).toBe(menu.providers[0]!.choices[0]!.key);
+    expect(rowOf(statuses, { ...none, fast: { provider: "codex", model: "gone" } }, "fast").chosen).toBe("kept");
   });
 });
 
 describe("the thinking level select", () => {
   const choice = { provider: "antigravity", model: "gemini-4-neon-medium" } as const;
-  it("offers the levels of the chosen model, whichever level is chosen", () => {
-    expect(levelsOf(tierMenu(statuses, { ...none, deep: choice }, "deep"), choice).map((l) => l.label)).toEqual([
-      "Low",
-      "Medium",
-      "High",
-    ]);
+  it("offers the levels of the chosen model, whichever level is chosen, and marks the one chosen", () => {
+    const row = rowOf(statuses, { ...none, deep: choice }, "deep");
+    expect(row.levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
+    expect(row.levels[1]!.value).toEqual(choice);
+    expect(row.level).toBe("Medium");
   });
   it("offers nothing for a model with no levels, no choice, or a choice no provider offers", () => {
-    expect(levelsOf(tierMenu(statuses, none, "deep"), { provider: "antigravity", model: "gemini-flash" })).toEqual([]);
-    expect(levelsOf(tierMenu(statuses, none, "deep"), null)).toEqual([]);
-    expect(levelsOf(tierMenu(statuses, none, "deep"), { provider: "codex", model: "gone" })).toEqual([]);
+    const flash = { provider: "antigravity", model: "gemini-flash" } as const;
+    expect(rowOf(statuses, { ...none, deep: flash }, "deep")).toMatchObject({ levels: [], level: null });
+    expect(rowOf(statuses, none, "deep")).toMatchObject({ levels: [], level: null });
+    const gone = { provider: "codex", model: "gone" } as const;
+    expect(rowOf(statuses, { ...none, deep: gone }, "deep")).toMatchObject({ levels: [], level: null });
   });
 });
 
 describe("Same as Standard", () => {
-  it("is offered for Fast and Deep, not for Standard", () => {
-    expect([
-      tierMenu(statuses, none, "fast").same,
-      tierMenu(statuses, none, "deep").same,
-      tierMenu(statuses, none, "standard").same,
-    ]).toEqual([true, true, false]);
+  it("is offered for Fast and Deep, not for Standard, and saves no model of the tier's own", () => {
+    const same = { key: "same", label: SAME_AS_STANDARD, value: null };
+    expect(tierRows(statuses, none).rows.map((r) => r.menu.same)).toEqual([same, null, same]);
   });
   it("a tier with no model of its own reads Same as Standard; Standard with none reads Choose a model", () => {
-    expect([tierSummary(statuses, none, "fast"), tierSummary(statuses, none, "standard")]).toEqual([
+    expect([rowOf(statuses, none, "fast").summary, rowOf(statuses, null, "standard").summary]).toEqual([
       SAME_AS_STANDARD,
       CHOOSE_A_MODEL,
     ]);
@@ -106,28 +130,26 @@ describe("Same as Standard", () => {
 });
 
 describe("a saved choice", () => {
+  const opus: Tiers = { ...none, standard: { provider: "claude", model: "opus" } };
   it("reads as the model's name and its provider", () =>
-    expect(tierSummary(statuses, { ...none, standard: { provider: "claude", model: "opus" } }, "standard")).toBe(
-      "Opus · Claude",
-    ));
+    expect(rowOf(statuses, opus, "standard").summary).toBe("Opus · Claude"));
   it("leaves the thinking level to the level select", () =>
     expect(
-      tierSummary(statuses, { ...none, fast: { provider: "antigravity", model: "gemini-4-neon-high" } }, "fast"),
+      rowOf(statuses, { ...none, fast: { provider: "antigravity", model: "gemini-4-neon-high" } }, "fast").summary,
     ).toBe("Gemini 4 Neon · Antigravity"));
   it("is not repeated in the menu while a provider offers it", () =>
-    expect(
-      tierMenu(statuses, { ...none, standard: { provider: "claude", model: "opus" } }, "standard").kept,
-    ).toBeNull());
+    expect(rowOf(statuses, opus, "standard").menu.kept).toBeNull());
   it(
     "stays, first, when none offers it, and is marked unavailable once the providers have answered, " + "not before",
     () => {
       const gone: Tiers = { ...none, deep: { provider: "codex", model: "gpt-low" } };
-      expect(tierMenu(statuses, gone, "deep").kept).toEqual({
-        choice: gone.deep,
+      expect(rowOf(statuses, gone, "deep").menu.kept).toEqual({
+        key: "kept",
         label: "GPT (Low) · Codex",
+        value: gone.deep,
         unavailable: true,
       });
-      expect(tierMenu(null, gone, "deep").kept?.unavailable).toBe(false);
+      expect(rowOf(null, gone, "deep").menu.kept?.unavailable).toBe(false);
     },
   );
 });

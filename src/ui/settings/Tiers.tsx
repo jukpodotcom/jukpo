@@ -1,23 +1,10 @@
 /**
  * The tiers: Fast, Standard and Deep, each a model of any provider that is on and available, chosen in a cascading
- * menu. What each menu offers, and what its closed button says, is the core's (tiers.ts).
+ * menu. What each menu offers, says when closed and has chosen, and the thinking levels beside it, are the core's
+ * (tiers.ts).
  */
 import { useCallback, useEffect, useState } from "react";
-import {
-  NO_TIERS,
-  isModel,
-  levelsOf,
-  sameChoice,
-  tierMenu,
-  tierSummary,
-  TIER_INFO,
-  learnerMessage,
-  type ModelChoice,
-  type ProviderId,
-  type ProviderStatus,
-  type Tier,
-  type Tiers,
-} from "../../core";
+import { learnerMessage, type ModelChoice, type ProviderStatus, type Tier, type TierRow, type Tiers } from "../../core";
 import { Card, SettingRow } from "../components/Card";
 import { SelectButton } from "../components/Controls";
 import { DropdownMenu } from "../components/Menu";
@@ -32,7 +19,7 @@ export function TiersCard({
   /** After a tier's model is saved. */
   onChanged?(): void;
 }) {
-  const [tiers, setTiers] = useState<Tiers>(NO_TIERS);
+  const [tiers, setTiers] = useState<Tiers | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void core.models.settings.tiers().then(setTiers, () => undefined);
@@ -50,6 +37,7 @@ export function TiersCard({
     },
     [onChanged],
   );
+  const { rows, nothingAnswers } = core.tierRows(statuses, tiers);
   return (
     <div>
       <Card
@@ -57,7 +45,7 @@ export function TiersCard({
         title="By workload"
         help="Which model answers what. Fast and Deep use Standard’s unless you choose one."
       >
-        {tiers.standard === null && statuses !== null && (
+        {nothingAnswers && (
           <div role="status" data-testid="nothing-answers" className="px-4 py-3.5">
             <p className="text-body font-medium">Nothing answers yet</p>
             <p className="mt-1 text-small text-faint">
@@ -66,15 +54,9 @@ export function TiersCard({
             </p>
           </div>
         )}
-        {TIER_INFO.map((info) => (
-          <SettingRow key={info.id} title={info.label} help={info.hint} id={`tier-${info.id}`}>
-            <TierSelect
-              tier={info.id}
-              label={info.label}
-              statuses={statuses}
-              tiers={tiers}
-              onChoose={(choice) => void choose(info.id, choice)}
-            />
+        {rows.map((row) => (
+          <SettingRow key={row.tier} title={row.label} help={row.hint} id={`tier-${row.tier}`}>
+            <TierSelect row={row} onChoose={(choice) => void choose(row.tier, choice)} />
           </SettingRow>
         ))}
         {error && (
@@ -87,50 +69,24 @@ export function TiersCard({
   );
 }
 
-/** The key a radio item in the menu has: "same", "kept", or "<provider>/<model>". */
-const keyOf = (provider: ProviderId, label: string) => `${provider}/${label}`;
-
-function TierSelect({
-  tier,
-  label,
-  statuses,
-  tiers,
-  onChoose,
-}: {
-  tier: Tier;
-  label: string;
-  statuses: readonly ProviderStatus[] | null;
-  tiers: Tiers;
-  onChoose(choice: ModelChoice | null): void;
-}) {
-  const menu = tierMenu(statuses, tiers, tier);
-  const current = tiers[tier];
-  const levels = levelsOf(menu, current);
-  const currentKey = (() => {
-    if (current === null) return "same";
-    for (const p of menu.providers) for (const e of p.entries) if (isModel(e, current)) return keyOf(p.id, e.label);
-    return "kept";
-  })();
-  const byKey = (key: string): ModelChoice | null => {
-    if (key === "kept") return menu.kept?.choice ?? null;
-    for (const p of menu.providers) for (const e of p.entries) if (keyOf(p.id, e.label) === key) return e.usual;
-    return null;
-  };
+function TierSelect({ row, onChoose }: { row: TierRow; onChoose(choice: ModelChoice | null): void }) {
+  const { label, menu, levels } = row;
+  const choices = [menu.same, menu.kept, ...menu.providers.flatMap((p) => p.choices)];
   return (
     <div className="flex items-center gap-2">
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <SelectButton aria-label={`${label} model`}>{tierSummary(statuses, tiers, tier)}</SelectButton>
+          <SelectButton aria-label={`${label} model`}>{row.summary}</SelectButton>
         </DropdownMenu.Trigger>
         {/* The menu hangs from the button's left edge and its submenu opens to the right of it. */}
         <DropdownMenu.Content align="start">
           <DropdownMenu.RadioGroup
-            value={currentKey}
-            onValueChange={(key) => onChoose(key === "same" ? null : byKey(key))}
+            value={row.chosen}
+            onValueChange={(key) => onChoose(choices.find((c) => c?.key === key)?.value ?? null)}
           >
-            {menu.same && <DropdownMenu.RadioItem value="same">Same as Standard</DropdownMenu.RadioItem>}
+            {menu.same && <DropdownMenu.RadioItem value={menu.same.key}>{menu.same.label}</DropdownMenu.RadioItem>}
             {menu.kept && (
-              <DropdownMenu.RadioItem value="kept">
+              <DropdownMenu.RadioItem value={menu.kept.key}>
                 {menu.kept.label}
                 {menu.kept.unavailable && <span className="ml-2 text-tiny text-faint">(unavailable)</span>}
               </DropdownMenu.RadioItem>
@@ -147,9 +103,9 @@ function TierSelect({
                     {p.name}
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.SubContent>
-                    {p.entries.map((entry) => (
-                      <DropdownMenu.RadioItem key={entry.label} value={keyOf(p.id, entry.label)}>
-                        {entry.label}
+                    {p.choices.map((c) => (
+                      <DropdownMenu.RadioItem key={c.key} value={c.key}>
+                        {c.label}
                       </DropdownMenu.RadioItem>
                     ))}
                   </DropdownMenu.SubContent>
@@ -159,20 +115,23 @@ function TierSelect({
           </DropdownMenu.RadioGroup>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
-      {levels.length > 0 && current && (
+      {levels.length > 0 && (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <SelectButton short aria-label={`${label} thinking level`}>
-              {levels.find((l) => sameChoice(l.choice, current))?.label ?? "Level"}
+              {row.level ?? "Level"}
             </SelectButton>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end">
             <DropdownMenu.RadioGroup
-              value={levels.find((l) => sameChoice(l.choice, current))?.label ?? ""}
-              onValueChange={(name) => onChoose(levels.find((l) => l.label === name)?.choice ?? current)}
+              value={row.level ?? ""}
+              onValueChange={(key) => {
+                const level = levels.find((l) => l.key === key);
+                if (level) onChoose(level.value);
+              }}
             >
               {levels.map((l) => (
-                <DropdownMenu.RadioItem key={l.label} value={l.label}>
+                <DropdownMenu.RadioItem key={l.key} value={l.key}>
                   {l.label}
                 </DropdownMenu.RadioItem>
               ))}

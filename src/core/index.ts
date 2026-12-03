@@ -11,6 +11,7 @@ import type { Platform, ProviderId, ProviderStatus, Tiers } from "./port";
 import type { TaskSettings } from "./models/task-settings";
 import type { Port } from "./port";
 import { providerRows, type ProviderRow } from "./models/providers";
+import { tierRows, type TierRow } from "./models/tiers";
 import { createUpdates, type Updates } from "./device/updates";
 import { openRecord, type LearningRecord } from "./record/record";
 
@@ -21,7 +22,12 @@ interface Core {
   /** Language models: replies, the learner's settings for them, and the work they do (models/models.ts). */
   readonly models: Models;
   /** Settings' task list over the app's task table, each row with its model menu (models/customize.ts). Pure. */
-  taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): TaskGroupRows[];
+  taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tiers | null, settings: TaskSettings): TaskGroupRows[];
+  /** Settings' tiers, each row with its menu and level select, and whether nothing answers yet (models/tiers.ts). */
+  tierRows(
+    statuses: readonly ProviderStatus[] | null,
+    tiers: Tiers | null,
+  ): { rows: TierRow[]; nothingAnswers: boolean };
   /** Settings' providers, each row with what it says and, for a plan, what to do next (models/providers.ts). */
   providerRows(statuses: readonly ProviderStatus[], asking: ReadonlySet<ProviderId>, platform: Platform): ProviderRow[];
   /** Updating the app, each status as About's line (device/updates.ts). */
@@ -34,6 +40,7 @@ export function createCore(port: Port): Core {
     openRecord: () => openRecord(port),
     models: createModels(port.models, TASKS, port.device, port.clock),
     taskRows: (statuses, tiers, settings) => taskRows(TASKS, statuses, tiers, settings),
+    tierRows,
     providerRows,
     updates: createUpdates(port.updates),
   };
@@ -127,7 +134,8 @@ export { learnerMessage } from "./learner-message";
 export type { WorkError } from "./learner-message";
 export { GUIDES, openaiChange } from "./models/providers";
 export type { ProviderRow } from "./models/providers";
-export { NO_TIERS, TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
+export { shortModel } from "./models/tiers";
+export type { TierRow } from "./models/tiers";
 export { fixedPart } from "./models/tasks";
 export type { TaskId } from "./models/tasks";
 export { TASKS } from "./tasks";

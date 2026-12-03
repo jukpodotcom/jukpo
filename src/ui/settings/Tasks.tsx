@@ -6,7 +6,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  NO_TIERS,
   learnerMessage,
   type ProviderStatus,
   type TaskId,
@@ -33,7 +32,7 @@ const readTasks = () => Promise.all([core.models.settings.tiers(), core.models.s
  */
 function useTasks(version: number) {
   const [read, setRead] = useAsync(readTasks, [version]);
-  const [tiers, settings]: readonly [Tiers, TaskSettings] = read ?? [NO_TIERS, {}];
+  const [tiers, settings]: readonly [Tiers | null, TaskSettings] = read ?? [null, {}];
   const [error, setError] = useState<string | null>(null);
   const run = useCallback(
     async (change: () => Promise<void>): Promise<string | null> => {

@@ -53,6 +53,7 @@ describe("the task list", () => {
       expect(taskRows(TASKS, null, { fast: null, standard: null, deep: null }, {})[0]!.rows[0]!.runsOn).toBe(
         "Standard · no model yet",
       );
+      expect(taskRows(TASKS, null, null, {})[0]!.rows[0]!.runsOn).toBe("Standard · no model yet");
     },
   );
 
