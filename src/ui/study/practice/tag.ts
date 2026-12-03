@@ -21,9 +21,6 @@ export function practiceNote(tag: Tag, answered: boolean | null, now: number): s
   switch (tag.why) {
     case "notesOpen":
       return PRACTICE.read(tag.minutes, at);
-    // Refreshers are gone; an old answer's reason is still said as it was.
-    case "afterRefresher":
-      return PRACTICE.reminded;
     case "guessing":
       return PRACTICE.guess;
     default:
