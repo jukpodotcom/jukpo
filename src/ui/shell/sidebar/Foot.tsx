@@ -10,7 +10,7 @@ import { Button } from "../../components/Button";
 import { cx } from "../../components/cx";
 import { Tooltip } from "../../components/Tooltip";
 import { WORDS } from "../../app/words";
-import { UsagePopover } from "../status/UsagePanel";
+import { UsagePopover } from "../../work/UsagePanel";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 
 /** One foot button. Props and a ref given to it go to its button, so it can be a popover's trigger (Usage). */

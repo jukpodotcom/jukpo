@@ -2,10 +2,10 @@
 
 Parts of Jukpo's interface are adapted from Beautiful UI (https://www.beautifului.dev), MIT License, Copyright (c) 2026 Shane Levine:
 
-- `src/ui/components/WorkMark.tsx`: LoadingState, Shimmer
-- `src/ui/shell/status/ActivityPill.tsx`: TaskRows (the determinate ring)
-- `src/ui/components/ThinkingNotes.tsx`: ThinkingState (the settled line and the expand)
-- `src/ui/screens/idea/Tutor.tsx`: StreamingText and StreamText (the caret while the reply is written, Copy once it is done), PromptBar (the ask box as a growing composer), ContextCards (the chip that names where quoted words came from)
+- `src/ui/work/WorkMark.tsx`: LoadingState, Shimmer
+- `src/ui/work/ActivityPill.tsx`: TaskRows (the determinate ring)
+- `src/ui/work/ThinkingNotes.tsx`: ThinkingState (the settled line and the expand)
+- `src/ui/study/idea/Tutor.tsx`: StreamingText and StreamText (the caret while the reply is written, Copy once it is done), PromptBar (the ask box as a growing composer), ContextCards (the chip that names where quoted words came from)
 
 ```
 MIT License

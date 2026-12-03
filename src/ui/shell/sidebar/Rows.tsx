@@ -11,7 +11,7 @@ import type { Folder, SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { ContextMenu, DropdownMenu } from "../../components/Menu";
 import { cx } from "../../components/cx";
-import { colourVar, SpaceTile } from "../../style/SpaceTile";
+import { colourVar, SpaceTile } from "../../spaces/look/SpaceTile";
 import { useWorkspace } from "../../app/workspace";
 import { Marker } from "./Marker";
 import { InlineRename } from "../../components/InlineRename";

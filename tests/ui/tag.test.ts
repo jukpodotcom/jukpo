@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { practiceNote } from "../../src/ui/learn/tag";
+import { practiceNote } from "../../src/ui/study/practice/tag";
 
 const NOW = new Date(2026, 10, 23, 15, 14).getTime();
 const tag = (t: Partial<Parameters<typeof practiceNote>[0]>) => ({

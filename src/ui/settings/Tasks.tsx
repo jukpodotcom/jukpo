@@ -1,0 +1,243 @@
+/**
+ * Customize by task: every task the app asks a model to do, grouped, each with where it runs and an editor
+ * (`TaskEditor.tsx`) for its instructions. What the rows say, the menus offer and is saved are the core's
+ * (customize.ts, models.ts); this file lays them out and keeps what is being typed. A model change is saved at once;
+ * instructions with Save, and closing with unsaved text asks first.
+ */
+import { useCallback, useEffect, useState } from "react";
+import {
+  NO_TIERS,
+  learnerMessage,
+  type ProviderStatus,
+  type TaskId,
+  type TaskModel,
+  type TaskRow,
+  type TaskSettings,
+  type Tiers,
+} from "../../core";
+import { Button } from "../components/Button";
+import { Card, SettingRow } from "../components/Card";
+import { SelectButton } from "../components/Controls";
+import { Dialog } from "../components/Dialog";
+import { DropdownMenu } from "../components/Menu";
+import { isAsked, onAsked, takeAsked } from "../shell/CustomFailingNotice";
+import { core } from "../app/core";
+import { useAsync } from "../app/useAsync";
+import { Changed, TaskEditor } from "./TaskEditor";
+
+const readTasks = () => Promise.all([core.models.settings.tiers(), core.models.settings.taskSettings()]);
+
+/**
+ * The tiers and the task settings, read again after every change here and whenever `version` moves. `run` makes a
+ * change and resolves with why it could not be made, or null once it was.
+ */
+function useTasks(version: number) {
+  const [read, setRead] = useAsync(readTasks, [version]);
+  const [tiers, settings]: readonly [Tiers, TaskSettings] = read ?? [NO_TIERS, {}];
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(
+    async (change: () => Promise<void>): Promise<string | null> => {
+      setError(null);
+      let failure: string | null = null;
+      try {
+        await change();
+      } catch (e) {
+        failure = learnerMessage(e);
+        setError(failure);
+      }
+      await readTasks().then(setRead, () => undefined);
+      return failure;
+    },
+    [setRead],
+  );
+  return { tiers, settings, error, run };
+}
+
+export function TasksCard({ statuses, version }: { statuses: readonly ProviderStatus[] | null; version: number }) {
+  const { tiers, settings, error, run } = useTasks(version);
+  const [open, setOpen] = useState(isAsked);
+  const [editing, setEditing] = useState<TaskId | null>(takeAsked);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    const take = () => {
+      const task = takeAsked();
+      if (!task) return;
+      setOpen(true);
+      setEditing(task);
+    };
+    return onAsked(take);
+  }, []);
+  const changed = Object.keys(settings).length;
+  const groups = core.taskRows(statuses, tiers, settings);
+  return (
+    <div>
+      <Card
+        sub
+        title="By task"
+        help="Each task runs on its workload’s model with its own instructions, unless you change it here."
+      >
+        <SettingRow
+          title="Customize by task"
+          id="customize-by-task"
+          help={
+            changed === 0
+              ? "Move a single task to another tier or model, or change what it is told."
+              : `${changed} ${changed === 1 ? "task is" : "tasks are"} changed on this device.`
+          }
+        >
+          {changed > 0 && (
+            <Button variant="quiet" onClick={() => setConfirming(true)}>
+              Reset all
+            </Button>
+          )}
+          <Button aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            {open ? "Done" : "Customize"}
+          </Button>
+        </SettingRow>
+        {open && (
+          <div data-testid="task-list" className="pb-2">
+            <p className="px-4 pb-1 pt-3.5 text-small text-faint">
+              Each task runs on the tier shown unless you choose another tier or a model for it. Its instructions say
+              how it teaches; what the app needs back stays fixed.
+            </p>
+            {groups.map((g) => (
+              <section key={g.group} aria-label={g.label} className="pt-3">
+                <h4 className="px-4 pb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">{g.label}</h4>
+                {g.rows.map((row) => (
+                  <TaskLine
+                    key={row.task.id}
+                    row={row}
+                    onModel={(m) => void run(() => core.models.settings.setTaskModel(row.task.id, m))}
+                    onEdit={() => setEditing(row.task.id)}
+                    onReset={() => void run(() => core.models.settings.resetTask(row.task.id))}
+                  />
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+        {error && !editing && (
+          <div role="alert" className="px-4 py-3 text-body text-danger">
+            {error}
+          </div>
+        )}
+      </Card>
+      {editing && (
+        <TaskEditor
+          task={editing}
+          custom={settings[editing]?.instructions ?? null}
+          onClose={() => setEditing(null)}
+          onSave={(text) => run(() => core.models.settings.setTaskInstructions(editing, text))}
+        />
+      )}
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Reset every task?"
+        subtitle="Each task goes back to its tier and its defaults."
+        done="Close"
+        className="w-[440px] max-w-[calc(100vw-2rem)]"
+      >
+        <p className="text-body text-soft">
+          The models you chose for single tasks and every instruction you wrote are forgotten on this device. The tiers
+          above stay as they are.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button autoFocus onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void run(() => core.models.settings.resetTasks()).then(() => setConfirming(false))}
+          >
+            Reset all
+          </Button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
+function TaskLine({
+  row,
+  onModel,
+  onEdit,
+  onReset,
+}: {
+  row: TaskRow;
+  onModel(model: TaskModel | null): void;
+  onEdit(): void;
+  onReset(): void;
+}) {
+  const { task, menu } = row;
+  // A task that follows another's instructions is changed only by its own model; its instructions are changed on the
+  // other's row.
+  const changed = row.modelChanged || (row.instructionsChanged && !row.follows);
+  const all = [...menu.tiers, ...menu.providers.flatMap((p) => p.choices)];
+  return (
+    <div data-task={task.id} className="flex items-center gap-4 px-4 py-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="text-body font-medium">{task.name}</span>
+          {changed && <Changed />}
+        </div>
+        <div className="text-tiny text-faint">{task.line}</div>
+        <div data-testid="runs-on" className="text-tiny text-soft">
+          {row.runsOn}
+          {row.instructionsChanged &&
+            (row.follows ? ` · your instructions for “${row.follows.name}”` : " · your instructions")}
+        </div>
+        {row.follows && <div className="text-tiny text-faint">Follows the instructions of “{row.follows.name}”.</div>}
+        {row.warning && (
+          <div role="note" className="mt-0.5 text-tiny text-amber">
+            {row.warning}
+          </div>
+        )}
+      </div>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <SelectButton short className="w-[200px]" aria-label={`${task.name}: model`}>
+            {row.choice}
+          </SelectButton>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          <DropdownMenu.RadioGroup
+            value={row.chosen}
+            onValueChange={(key) => onModel(all.find((c) => c.key === key)?.value ?? null)}
+          >
+            {menu.tiers.map((c) => (
+              <DropdownMenu.RadioItem key={c.key} value={c.key}>
+                {c.label}
+              </DropdownMenu.RadioItem>
+            ))}
+            {menu.providers.length > 0 && <DropdownMenu.Separator />}
+            {menu.providers.map((p) => (
+              <DropdownMenu.Sub key={p.id}>
+                <DropdownMenu.SubTrigger hint={p.maker}>{p.name}</DropdownMenu.SubTrigger>
+                <DropdownMenu.SubContent>
+                  {p.choices.map((c) => (
+                    <DropdownMenu.RadioItem key={c.key} value={c.key}>
+                      {c.label}
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Sub>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+      <div className="flex w-[148px] shrink-0 justify-end gap-1">
+        {changed && (
+          <Button variant="quiet" aria-label={`${task.name}: reset`} onClick={onReset}>
+            Reset
+          </Button>
+        )}
+        {!row.follows && (
+          <Button variant="quiet" aria-label={`${task.name}: instructions`} onClick={onEdit}>
+            Instructions
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

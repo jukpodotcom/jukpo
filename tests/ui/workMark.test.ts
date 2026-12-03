@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Shimmer, WorkMark } from "../../src/ui/components/WorkMark";
+import { Shimmer, WorkMark } from "../../src/ui/work/WorkMark";
 
 describe("the work mark", () => {
   it("is nine cells, hidden from assistive tech: the caller's words carry the meaning", () => {

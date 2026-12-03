@@ -8,7 +8,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Workspace } from "../../../src/core";
 import { WorkspaceProvider } from "../../../src/ui/app/workspace";
-import { ThinkingNotes } from "../../../src/ui/components/ThinkingNotes";
+import { ThinkingNotes } from "../../../src/ui/work/ThinkingNotes";
 import { Prose } from "../../../src/ui/content/prose/Prose";
 import "./fixture.css";
 

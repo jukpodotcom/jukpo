@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Chosen, IdeaId } from "../../src/core";
-import { startOffer } from "../../src/ui/screens/sitting/startOffer";
+import { startOffer } from "../../src/ui/study/sitting/startOffer";
 
 const idea = (continued: boolean) => ({ idea: "i1" as IdeaId, title: "Complement lookup with a hash map", continued });
 const offer = (c: Partial<Pick<Chosen, "learn" | "review" | "practice" | "both">>) =>

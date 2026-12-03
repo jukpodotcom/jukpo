@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 const root = resolve(__dirname, "../..");
 const eslint = new ESLint({ cwd: root, overrideConfigFile: join(root, "eslint.config.mjs"), ignore: false });
 
-async function errors(code: string, file = "src/ui/screens/settings/__probe.ts"): Promise<number> {
+async function errors(code: string, file = "src/ui/settings/__probe.ts"): Promise<number> {
   const [result] = await eslint.lintText(code, { filePath: join(root, file) });
   return result?.messages.filter((m) => m.ruleId === "no-restricted-imports").length ?? 0;
 }
