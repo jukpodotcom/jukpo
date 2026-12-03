@@ -22,16 +22,10 @@ export const DEVICE_FILES = {
 /** The folder unsent answers and unsaved note text are kept in. */
 export const DRAFTS_FOLDER = "drafts";
 
-const DEVICE_FOLDERS = [DRAFTS_FOLDER, "cache", "orphans", "damaged"] as const;
+const DEVICE_FOLDERS = [DRAFTS_FOLDER, "cache", "damaged"] as const;
 
 /** Every top-level name in the device folder the renderer may reach. */
 export const DEVICE_VISIBLE: readonly string[] = [...Object.values(DEVICE_FILES), ...DEVICE_FOLDERS];
-
-/** What this device keeps aside for a Space it no longer shows. */
-export const ORPHANS = {
-  /** A Space's unsaved notes, as older versions kept them once it went (only removed now). */
-  notes: (space: string) => `orphans/notes-${space}.json`,
-} as const;
 
 /** Copies of files that were not what they should be, kept for a person to look at. */
 export const DAMAGED = {

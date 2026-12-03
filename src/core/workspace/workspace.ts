@@ -11,7 +11,7 @@ import { cardsKey, setShown, showCards } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { forgetSpaceDrafts } from "../grading";
-import { forgetOnce, removeAll } from "../device/forget-once";
+import { forgetOnce } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
@@ -135,7 +135,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   const lessonWork = createLessonWork(lessons);
   const forgetLeftovers = forgetOnce(
-    (gone) => removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone)]),
+    (gone) => {
+      notesDevice.forgetSpaces(gone);
+      return forgetSpaceDrafts(port.device, gone);
+    },
     (e) => win.fail(e),
   );
   const grader = createGrader({
