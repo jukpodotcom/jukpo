@@ -71,7 +71,8 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
             tap(7),
             {
               keyPoints: [kp],
-              asks: "explain",
+              // A type the taps ask too, so practice does not prefer it as the one type not yet asked.
+              asks: "critique",
               target: 0,
               form: "typed",
               taughtBy: { sentence: "Taught." },
