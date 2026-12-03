@@ -16,8 +16,9 @@
     "tests/screens/fixtures",
     "src/ui/content/prose",
     "src/ui/components",
+    "src/ui/work/ThinkingNotes.test.ts",
     "tests/ui/workMark.test.ts",
-    "src/ui/screens/spaces/graph/GraphToolbar.test.ts",
-    "src/ui/screens/spaces/graph/graphModel.test.ts"
+    "src/ui/spaces/graph/GraphToolbar.test.ts",
+    "src/ui/spaces/graph/graphModel.test.ts"
   ]
 }

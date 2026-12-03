@@ -41,7 +41,7 @@ export function useHome(): HomeView | null {
   return useRead("home", () => ws.pages.home());
 }
 
-/** All notes' Spaces (their notes are each Space's notebook's: see screens/notes/); null until the record is read. */
+/** All notes' Spaces (their notes are each Space's notebook's: see notes/page/); null until the record is read. */
 export function useNotesPage(): NotesPageRead | null {
   const ws = useWorkspace();
   return useRead("notes", () => ws.pages.notes());

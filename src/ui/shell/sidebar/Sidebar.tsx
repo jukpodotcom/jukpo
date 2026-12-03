@@ -39,9 +39,9 @@ import { usePlatform } from "../../app/core";
 import { WORDS } from "../../app/words";
 import wordmark from "../../brand/jukpo-wordmark.svg";
 import wordmarkInverse from "../../brand/jukpo-wordmark-inverse.svg";
-import { SpaceTile } from "../../style/SpaceTile";
+import { SpaceTile } from "../../spaces/look/SpaceTile";
 import { Marker } from "./Marker";
-import { StyleDialog } from "../../style/StyleDialog";
+import { StyleDialog } from "../../spaces/look/StyleDialog";
 import { MoveDialog } from "./MoveDialog";
 import { FolderRow, MoveOutRow, SpaceRow } from "./Rows";
 

@@ -1,6 +1,6 @@
 /**
  * The window's wording, in the learning design's words. Wording that one screen's own logic chooses between sits
- * beside that screen (Start's offer: screens/sitting/startOffer.ts).
+ * beside that screen (Start's offer: study/sitting/startOffer.ts).
  */
 import { plural, type Opener } from "../../core";
 
@@ -463,7 +463,7 @@ export const workHeading = (running: number, waiting: number): string =>
         .filter((x) => x !== null)
         .join(" · ");
 
-/** The sitting's own words: its steps, and "that's a full visit" (Start's are in screens/sitting/startOffer.ts). */
+/** The sitting's own words: its steps, and "that's a full visit" (Start's are in study/sitting/startOffer.ts). */
 export const SITTING = {
   everything: "A full visit",
   everythingDone: "That\u2019s a full visit.",

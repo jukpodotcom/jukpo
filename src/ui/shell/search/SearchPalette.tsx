@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { GROUPS, runs, search, type SearchGroup } from "../../../core";
 import { PaletteDialog } from "../../components/Dialog";
 import { Tab } from "../../components/Marks";
-import { colourVar } from "../../style/SpaceTile";
+import { colourVar } from "../../spaces/look/SpaceTile";
 import { cx } from "../../components/cx";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 import { useAsync } from "../../app/useAsync";
