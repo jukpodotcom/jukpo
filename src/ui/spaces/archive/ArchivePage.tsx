@@ -52,16 +52,13 @@ export function ArchivePage() {
                 <div className="truncate text-body font-medium">{t.entry.title}</div>
                 <div className="mt-0.5 text-tiny text-faint">
                   {when(t.daysAgo)}
-                  {!t.unarchivable && " · deleted before the Archive existed, so it cannot be unarchived"}
                   {t.entry.readOnly && " · changed by a newer Jukpo: update to unarchive or delete it"}
                 </div>
               </div>
-              {t.unarchivable && (
-                <Button disabled={readOnly || t.entry.readOnly} onClick={() => void ws.archive.unarchive(t.entry.id)}>
-                  <ArchiveRestore className="size-3.5" />
-                  {WORDS.unarchive}
-                </Button>
-              )}
+              <Button disabled={readOnly || t.entry.readOnly} onClick={() => void ws.archive.unarchive(t.entry.id)}>
+                <ArchiveRestore className="size-3.5" />
+                {WORDS.unarchive}
+              </Button>
               <Button disabled={readOnly || t.entry.readOnly} onClick={() => setErasing(t)}>
                 <Trash2 className="size-3.5" />
                 {WORDS.deleteForever}

@@ -18,13 +18,12 @@ import {
   isId,
 } from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
-import { linesAfter, readEvents, SPACES_FOLDER, type Scope } from "./log";
+import { readEvents, SPACES_FOLDER, type Scope } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { SPACE_NOTEBOOK, type NoteCard } from "../notes/notes";
 import { parseRules, type Rules } from "../learning/rules";
-import { DAMAGED, DEVICE_FILES, ORPHANS } from "../device/device-files";
-import { removeAll } from "../device/forget-once";
+import { DAMAGED, DEVICE_FILES } from "../device/device-files";
 import { erasePlan, isMarker, markerFiles } from "./erase";
 import { UNSORTED, view, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
@@ -63,10 +62,7 @@ export interface SpaceEntry {
   readonly lastActivity: number | null;
   /** Devices whose clock is more than 24 hours ahead: "<device>'s clock is ahead". */
   readonly clockAhead: DeviceId[];
-  /**
-   * For a Space in the Archive ("archived", or "deleted" before it existed): when (its event's `h[0]`, ms). Null
-   * otherwise.
-   */
+  /** For a Space in the Archive: when it was archived (its event's `h[0]`, ms). Null otherwise. */
   readonly archivedAt: number | null;
   /**
    * Another Space that is not erased still reads this one's logs (it was split or merged into it): it cannot be erased
@@ -78,11 +74,6 @@ export interface SpaceEntry {
    * while any Space of its lineage is left.
    */
   readonly sharesHistory: boolean;
-  /**
-   * A deleted Space that a device wrote to without having seen the delete: those events are kept aside, on this device,
-   * not applied.
-   */
-  readonly keptAside: { devices: DeviceId[]; events: number; firstTime: boolean } | null;
 }
 
 export interface BridgeView {
@@ -181,11 +172,11 @@ export interface LearningRecord {
   /** Takes a Space out of the Archive, as it was. */
   unarchiveSpace(id: SpaceId): Promise<void>;
   /**
-   * Delete forever, the only way anything is erased: an archived Space (or one deleted before the Archive existed), its
-   * folder and every log, lesson, note and highlight in it, and the folders of Spaces split or merged into it that no
-   * Space left still reads. A record-wide marker goes first for each, so every other device erases its copy when it
-   * syncs. Returns the Spaces erased, whose leftovers on this device may be forgotten. Refuses ("read-only"), touching
-   * nothing, a Space that is not archived or one whose logs a Space that stays still reads.
+   * Delete forever, the only way anything is erased: an archived Space, its folder and every log, lesson, note and
+   * highlight in it, and the folders of Spaces split or merged into it that no Space left still reads. A record-wide
+   * marker goes first for each, so every other device erases its copy when it syncs. Returns the Spaces erased, whose
+   * leftovers on this device may be forgotten. Refuses ("read-only"), touching nothing, a Space that is not archived or
+   * one whose logs a Space that stays still reads.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
   /**
@@ -196,11 +187,6 @@ export interface LearningRecord {
    * (device/forget-once.ts).
    */
   sweep(): Promise<{ readonly erased: ReadonlySet<SpaceId>; readonly forgettable: ReadonlySet<SpaceId> }>;
-  /**
-   * Removes the lines this device kept aside for these erased Spaces (`SpaceEntry.keptAside`); tries every one, and
-   * rejects if any failed.
-   */
-  forgetKeptAside(spaces: ReadonlySet<string>): Promise<void>;
 
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
@@ -277,7 +263,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
   const handles = new Map<SpaceId, OpenSpace>();
   const activityKept = new Map<SpaceId, { version: number; days: ActivityDay[] }>();
-  const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
 
   const opened = (sid: SpaceId): OpenSpace => {
     let h = handles.get(sid);
@@ -301,37 +286,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     return state;
   };
   const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
-
-  /**
-   * Copies events written to a deleted Space after its delete to this device's `orphans/`, once, and says what was
-   * found.
-   */
-  async function setAside(sid: SpaceId): Promise<SpaceEntry["keptAside"]> {
-    const fold = ctx.scope(sid).fold;
-    const had = asideChecked.get(sid);
-    if (had && had.version === fold.version) return had.aside;
-    const deleted = fold.entities.get(sid)?.deleted;
-    let aside: SpaceEntry["keptAside"] = null;
-    if (deleted) {
-      const late = await linesAfter(port, sid, deleted);
-      if (late.length > 0) {
-        let firstTime = false;
-        for (const { dev, month, lines } of late) {
-          const path = ORPHANS.lines(sid, dev, month);
-          if ((await port.device.stat(path)) === null) firstTime = true;
-          await port.device.writeText(path, `${lines.join("\n")}\n`);
-        }
-        aside = {
-          devices: [...new Set(late.map((l) => l.dev))],
-          events: late.reduce((n, l) => n + l.lines.length, 0),
-          firstTime,
-        };
-      }
-    }
-    // Said once: asked again with nothing new, the same finding is not "first time" any more.
-    asideChecked.set(sid, { version: fold.version, aside: aside ? { ...aside, firstTime: false } : null });
-    return aside;
-  }
 
   /**
    * Every Space: those with a folder, and the successors of a split, which have none until their first write and are
@@ -374,18 +328,18 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         ...[...scopesRead].map(([sid, scope]) => `${sid}:${scope.fold.version}`),
         `bridges:${ctx.bridgeScope.fold.version}`,
       ].join(",");
-      const entries: SpaceEntry[] = [];
-      for (const sid of ids) entries.push(await entry(sid, gone));
-      return reading(token, entries, scopesRead);
+      return reading(
+        token,
+        ids.map((sid) => entry(sid, gone)),
+        scopesRead,
+      );
     });
   }
 
   /** A Space's entry, from its scope as just read; in the queue. */
-  async function entry(sid: SpaceId, gone: ReadonlySet<SpaceId>): Promise<SpaceEntry> {
+  function entry(sid: SpaceId, gone: ReadonlySet<SpaceId>): SpaceEntry {
     const state = opened(sid).held();
     const scope = ctx.scope(sid);
-    const clockAhead = scope.devicesAhead(port.clock.now());
-    const keptAside = await setAside(sid);
     return {
       id: sid,
       status: state.status,
@@ -400,8 +354,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       archivedAt: state.archivedAt,
       stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)),
       sharesHistory: scope.fold.lineageOf(sid).length > 0,
-      clockAhead,
-      keptAside,
+      clockAhead: scope.devicesAhead(port.clock.now()),
     };
   }
 
@@ -435,10 +388,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     } finally {
       scopes.forgetAll();
       handles.clear();
-      for (const sid of ids) {
-        asideChecked.delete(sid);
-        activityKept.delete(sid);
-      }
+      for (const sid of ids) activityKept.delete(sid);
     }
   }
 
@@ -481,9 +431,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         // reads no log.
         const lists: ActivityDay[][] = [];
         for (const e of spaces.filter(
-          (s) =>
-            (only === undefined || s.id === only) &&
-            (s.status === "live" || s.status === "archived" || s.status === "deleted"),
+          (s) => (only === undefined || s.id === only) && (s.status === "live" || s.status === "archived"),
         )) {
           const mine = await ctx.serial(async () => {
             const scope = await scopeOf(e.id);
@@ -719,9 +667,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         return { erased: gone, forgettable: gone };
       });
     },
-
-    // Not in the record's queue: a removal that hangs holds up nothing else.
-    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(ORPHANS.of(sid)))),
 
     addBridge: (ends, sentence, by = "learner") => {
       const bridge = mk("b");

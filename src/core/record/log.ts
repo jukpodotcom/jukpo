@@ -18,7 +18,6 @@ import {
   parseLine,
   type Parsed,
   type SingleEvent,
-  type Stamp,
   unpack,
 } from "./events";
 import type { Identity } from "../device/device";
@@ -330,24 +329,4 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
   }
   // Unpacked first: a batch's parts each keep their own place in the order (the sort is stable).
   return [...out.values()].flatMap(unpack).sort(compareEvents);
-}
-
-/** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */
-export async function linesAfter(
-  port: Port,
-  space: SpaceId,
-  stamp: Stamp,
-): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
-  const out: { dev: DeviceId; month: string; lines: string[] }[] = [];
-  const seen = new Set<string>(); // a repeated event (a file copied under another name) is one event
-  for await (const { path, dev, month } of logFiles(port.record, spaceHome(space))) {
-    const lines = ((await port.record.readText(path)) ?? "").split("\n").filter((line) => {
-      const parsed = parseLine(line);
-      if (parsed.kind !== "event" || compareEvents(parsed.event, stamp) <= 0 || seen.has(parsed.event.id)) return false;
-      seen.add(parsed.event.id);
-      return true;
-    });
-    if (lines.length > 0) out.push({ dev, month, lines });
-  }
-  return out;
 }

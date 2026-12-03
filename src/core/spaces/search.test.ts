@@ -30,13 +30,13 @@ const bio = space(2, "Biology", [
   { id: "unsorted", title: "Unsorted", ideas: ["Loose idea"] },
 ]);
 const folders = moveTo(addFolder(noFolders(), f(1), "Chemistry"), s(1), f(1));
-const items = searchItems([chem, bio, space(3, "Gone", [], "deleted")], folders);
+const items = searchItems([chem, bio, space(3, "Gone", [], "archived")], folders);
 const lines = (q: string) => search(items, q).map((x) => `${x.group}: ${x.hits.map((h) => h.label.text).join(" | ")}`);
 
 describe("what is findable", () => {
   it(
     "every live Space, area and idea, grouped Spaces, Areas, Ideas, each with its path; never " +
-      "a folder or a deleted Space",
+      "a folder or an archived Space",
     () => {
       expect(lines("")).toEqual([
         "Spaces: Chemistry › Organic chemistry | Biology",

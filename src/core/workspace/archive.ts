@@ -14,15 +14,11 @@ import { recovered, type Route } from "./route";
 import type { Snapshot, WindowState } from "./state";
 import { stillReadWords } from "./still-read";
 
-/**
- * A Space in the Archive. `unarchivable` is false for one deleted before the Archive existed: it can only be deleted
- * forever. A Space another Space still reads (after a split or merge) is not listed.
- */
+/** A Space in the Archive. A Space another Space still reads (after a split or merge) is not listed. */
 export interface ArchivedSpace {
   readonly entry: SpaceEntry;
   /** Whole days since it was archived; 0 is today. */
   readonly daysAgo: number;
-  readonly unarchivable: boolean;
 }
 
 export interface Archive {
@@ -65,14 +61,10 @@ export function archivedOf(entries: readonly SpaceEntry[], now: number): Archive
   return entries
     .flatMap((entry) => {
       const { archivedAt } = entry;
-      const inArchive = entry.status === "archived" || entry.status === "deleted";
-      return inArchive && archivedAt !== null && !entry.stillRead ? [{ entry, archivedAt }] : [];
+      return entry.status === "archived" && archivedAt !== null && !entry.stillRead ? [{ entry, archivedAt }] : [];
     })
     .sort((a, b) => b.archivedAt - a.archivedAt || (a.entry.id < b.entry.id ? -1 : 1))
-    .map(({ entry, archivedAt }) => {
-      const daysAgo = Math.max(0, Math.floor((now - archivedAt) / DAY));
-      return { entry, daysAgo, unarchivable: entry.status === "archived" };
-    });
+    .map(({ entry, archivedAt }) => ({ entry, daysAgo: Math.max(0, Math.floor((now - archivedAt) / DAY)) }));
 }
 
 export function createArchive({ state, listing, rules, go, forgetDrafts, erased }: ArchiveDeps): Archiving {

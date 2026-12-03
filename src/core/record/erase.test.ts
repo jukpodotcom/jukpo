@@ -4,7 +4,7 @@ import { openRecord, RecordError, type LearningRecord } from "./record";
 import { learnerMessage } from "../learner-message";
 import { replay } from "./replay";
 import { Simulation } from "../testing/simulator";
-import { ev, parsedOf, putLegacyDelete, tid } from "../testing/testkit";
+import { ev, parsedOf, tid } from "../testing/testkit";
 import { eraseCheck, eraseSpaceWith, markerPath, markerText, writeGuard } from "./erase";
 import { checkArgs } from "../../desktop/bridge";
 import type { AreaId, SpaceId } from "../ids";
@@ -54,12 +54,7 @@ describe("archive and unarchive in replay", () => {
     expect(back.areas.map((a) => a.id)).toEqual([area]);
   });
 
-  it("a delete written before the Archive wins over both; a retirement wins over archiving", () => {
-    const del = ev({ kind: "space.delete", space: S }, { h: 3, at: 3_000 });
-    expect(replay(parsedOf([create, del, ev({ kind: "space.unarchive", space: S }, { h: 9 })]), S)).toMatchObject({
-      status: "deleted",
-      archivedAt: 3,
-    });
+  it("a retirement wins over archiving", () => {
     const into = tid("s", 2);
     const merged = [
       create,
@@ -71,7 +66,7 @@ describe("archive and unarchive in replay", () => {
   });
 
   it(
-    "only a Space whose own logs say archived, deleted or retired may be marked; a " +
+    "only a Space whose own logs say archived or retired may be marked; a " +
       "newer Jukpo's line, and what it was split or merged into, are said",
     () => {
       const lines = (...events: ReturnType<typeof ev>[]) => [events.map((e) => JSON.stringify(e)).join("\n")];
@@ -85,7 +80,6 @@ describe("archive and unarchive in replay", () => {
           ev({ kind: "space.unarchive", space: S }, { h: 3 }),
         ),
       ).toBe(false);
-      expect(gone(create, ev({ kind: "space.delete", space: S }, { h: 2 }))).toBe(true);
       expect(eraseCheck(S, ["not json", ""]).gone).toBe(false);
       const newer = JSON.stringify({
         id: tid("e", "nw"),
@@ -163,51 +157,32 @@ describe("the record's Archive", () => {
     expect(port.record.paths()).toEqual(before);
   });
 
-  it(
-    "Delete forever writes the marker, then removes the Space's whole folder, and the " +
-      "lines this device kept aside for it when asked, and nothing else",
-    async () => {
-      const port = fakePort();
-      const record = await openRecord(port);
-      const { id, space, idea } = await oneSpace(record);
-      const other = await oneSpace(record, "Other");
-      await space.notes.start({ idea });
-      await space.teaching.setOverview("# The big picture", { provider: "openai", model: "m" });
-      await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
-      await port.device.writeText(
-        `drafts/${other.idea}.json`,
-        JSON.stringify({ question: "q_000000000001", text: "mine", space: other.id }),
-      );
-      expect(folderOf(port.record, id).some((p) => p.includes("/notes/"))).toBe(true);
-      await record.archiveSpace(id);
-      const recordBefore = port.record.paths().filter((p) => !p.startsWith(`spaces/${id}/`));
-
-      expect(await record.eraseSpace(id)).toEqual([id]);
-      expect(folderOf(port.record, id)).toEqual([]);
-      expect(port.record.text(markerPath(id))).toBe(`{"format":1,"space":"${id}"}\n`);
-      expect(port.record.paths().filter((p) => p !== markerPath(id))).toEqual(recordBefore);
-      expect(port.device.text(`orphans/${id}/x.jsonl`)).toBe("{}");
-      await record.forgetKeptAside(new Set([id]));
-      expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
-      expect(port.device.text(`drafts/${other.idea}.json`)).toContain("mine");
-      expect((await record.read()).spaces.map((e) => e.id)).toEqual([other.id]);
-      expect((await record.sweep()).erased).toEqual(new Set([id]));
-      // Gone means gone: no write can make the folder again, and nothing can be erased a second time to any effect.
-      await expect(space.outline.addArea({ title: "x" })).rejects.toThrow();
-      await expect(port.record.appendText(`spaces/${id}/log/x.jsonl`, "{}\n")).rejects.toThrow(/^ERASED/);
-      expect(folderOf(port.record, id)).toEqual([]);
-    },
-  );
-
-  it("a Space deleted before the Archive existed is listed with it, and can be deleted forever", async () => {
-    const port = fakePort({}, { now: 50_000 });
+  it("Delete forever writes the marker, then removes the Space's whole folder, and nothing else", async () => {
+    const port = fakePort();
     const record = await openRecord(port);
-    const { id } = await oneSpace(record);
-    putLegacyDelete(port.record, id, 60_000);
-    expect((await record.read()).spaces[0]).toMatchObject({ status: "deleted", archivedAt: 60_000 });
-    await expect(record.unarchiveSpace(id)).rejects.toBeInstanceOf(RecordError);
+    const { id, space, idea } = await oneSpace(record);
+    const other = await oneSpace(record, "Other");
+    await space.notes.start({ idea });
+    await space.teaching.setOverview("# The big picture", { provider: "openai", model: "m" });
+    await port.device.writeText(
+      `drafts/${other.idea}.json`,
+      JSON.stringify({ question: "q_000000000001", text: "mine", space: other.id }),
+    );
+    expect(folderOf(port.record, id).some((p) => p.includes("/notes/"))).toBe(true);
+    await record.archiveSpace(id);
+    const recordBefore = port.record.paths().filter((p) => !p.startsWith(`spaces/${id}/`));
+
     expect(await record.eraseSpace(id)).toEqual([id]);
-    expect((await record.read()).spaces).toEqual([]);
+    expect(folderOf(port.record, id)).toEqual([]);
+    expect(port.record.text(markerPath(id))).toBe(`{"format":1,"space":"${id}"}\n`);
+    expect(port.record.paths().filter((p) => p !== markerPath(id))).toEqual(recordBefore);
+    expect(port.device.text(`drafts/${other.idea}.json`)).toContain("mine");
+    expect((await record.read()).spaces.map((e) => e.id)).toEqual([other.id]);
+    expect((await record.sweep()).erased).toEqual(new Set([id]));
+    // Gone means gone: no write can make the folder again, and nothing can be erased a second time to any effect.
+    await expect(space.outline.addArea({ title: "x" })).rejects.toThrow();
+    await expect(port.record.appendText(`spaces/${id}/log/x.jsonl`, "{}\n")).rejects.toThrow(/^ERASED/);
+    expect(folderOf(port.record, id)).toEqual([]);
   });
 });
 
@@ -244,7 +219,6 @@ describe("erasure across devices", () => {
       expect((await ra.sweep()).forgettable).toEqual(new Set([id]));
       for (const d of [a, b]) {
         expect(folderOf(d.record, id)).toEqual([]);
-        expect(d.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
       }
       sim.syncAll();
       expect(folderOf(a.record, id)).toEqual([]);
@@ -850,28 +824,6 @@ describe("when in doubt, nothing is erased", () => {
   );
 
   it(
-    "a Space deleted on one device while another merged it into a live Space is still " +
-      "read: not offered, not erased",
-    async () => {
-      const sim = new Simulation(2);
-      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-      const ra = await a.open();
-      const { id } = await oneSpace(ra);
-      const t = await ra.createSpace({ title: "T" });
-      sim.syncAll();
-      const rb = await b.open();
-      await rb.read();
-      await ra.mergeSpaces([id], t);
-      putLegacyDelete(b.record, id, sim.time + 1);
-      sim.syncAll();
-      const entry = (await ra.read()).spaces.find((e) => e.id === id)!;
-      expect(entry).toMatchObject({ stillRead: true });
-      await expect(ra.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
-      await expect(a.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);
-    },
-  );
-
-  it(
     "a marker file that is not exactly a marker erases nothing, is set aside, and " +
       "still stops writes into the folder",
     async () => {
@@ -925,24 +877,16 @@ describe("when in doubt, nothing is erased", () => {
     },
   );
 
-  it(
-    "lines kept aside for a Space erased elsewhere may be cleared here, even when " +
-      "sync took the folder away before this device looked",
-    async () => {
-      const port = fakePort();
-      const record = await openRecord(port);
-      const { id } = await oneSpace(record);
-      await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
-      await record.archiveSpace(id);
-      await port.record.eraseSpace(id);
-      // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the
-      // marker.
-      const { forgettable } = await record.sweep();
-      expect(forgettable).toEqual(new Set([id]));
-      await record.forgetKeptAside(forgettable);
-      expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
-    },
-  );
+  it("a Space erased elsewhere may be forgotten here, even when sync took its folder before it looked", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    await record.archiveSpace(id);
+    await port.record.eraseSpace(id);
+    // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the
+    // marker.
+    expect((await record.sweep()).forgettable).toEqual(new Set([id]));
+  });
 
   it("the port erases nothing in a record made by a newer Jukpo, marked or not", async () => {
     const port = fakePort();
@@ -968,7 +912,6 @@ describe("when in doubt, nothing is erased", () => {
       const record = await openRecord(port);
       const { id } = await oneSpace(record);
       const other = await oneSpace(record, "Other");
-      await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
       await record.archiveSpace(id);
       await record.archiveSpace(other.id);
       await port.record.eraseSpace(id);
@@ -988,7 +931,6 @@ describe("when in doubt, nothing is erased", () => {
       expect(frozen.readOnly).toBe(true);
       expect(await frozen.sweep()).toEqual({ erased: new Set([id, other.id]), forgettable: new Set() });
       expect(folderOf(port.record, other.id).length).toBeGreaterThan(0);
-      expect(port.device.text(`orphans/${id}/x.jsonl`)).toBe("{}");
     },
   );
 });

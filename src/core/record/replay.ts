@@ -267,12 +267,11 @@ export interface SpaceState {
   /**
    * "waiting": its create has not arrived. "retired": split or merged away (read-only). "hidden": made by a split that
    * lost, with nothing in it yet. "archived": in the Archive (read-only, until it is unarchived or deleted forever).
-   * "deleted": deleted before the Archive existed (final).
    */
-  readonly status: "live" | "archived" | "deleted" | "retired" | "waiting" | "hidden";
+  readonly status: "live" | "archived" | "retired" | "waiting" | "hidden";
   /**
-   * When an "archived" Space was archived, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms,
-   * never behind what its writer had seen). Null otherwise.
+   * When an "archived" Space was archived: the event's `h[0]` (the order's time, ms, never behind what its writer had
+   * seen). Null otherwise.
    */
   readonly archivedAt: number | null;
   /** Where a retired Space went. */
@@ -471,18 +470,15 @@ function head(fold: Fold, root: SpaceId): Shell {
   // A retirement wins over archiving: what was merged or split away lives on in its successors.
   const status: SpaceState["status"] = !rootEntity?.created
     ? "waiting"
-    : rootEntity.deleted
-      ? "deleted"
-      : rootEntity.retired
-        ? "retired"
-        : archived !== null
-          ? "archived"
-          : "live";
-  const deletedAt = rootEntity?.deleted?.h[0] ?? null;
+    : rootEntity.retired
+      ? "retired"
+      : archived !== null
+        ? "archived"
+        : "live";
   return {
     id: root,
     status,
-    archivedAt: status === "archived" ? archived : status === "deleted" ? deletedAt : null,
+    archivedAt: status === "archived" ? archived : null,
     successor: status === "retired" ? successorOf(rootEntity?.retired?.into[0]) : null,
     readOnly: fold.unknownStructural,
     title: text("title"),

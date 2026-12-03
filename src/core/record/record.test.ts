@@ -3,7 +3,7 @@ import { fakePort, FakeRecordFiles } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord, type SpaceHandle } from "./record";
 import { Simulation, type SimDevice } from "../testing/simulator";
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
-import { ev, putLegacyDelete, tid } from "../testing/testkit";
+import { ev, tid } from "../testing/testkit";
 import { replay, type SpaceState } from "./replay";
 import { hashText } from "./sha256";
 import { lessonId } from "./lesson-id";
@@ -1236,35 +1236,6 @@ describe("Spaces: splits, merges, deletion", () => {
       expect(area).toBeTruthy();
     },
   );
-
-  it(
-    "a delete hides the Space on every device as it arrives, keeps its folder, and " +
-      "sets aside what a device wrote after it, without deleting anything",
-    async () => {
-      const sim = new Simulation(2);
-      const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
-      const ra = await a.open();
-      const { id } = await oneSpace(ra);
-      sim.syncAll();
-      const rb = await b.open();
-      await rb.space(id).state();
-      sim.advance(1000);
-      putLegacyDelete(a.record, id, sim.time);
-      sim.advance(1000);
-      // b has not seen the delete and keeps working
-      await rb.space(id).outline.addArea({ title: "written after the delete" });
-      sim.syncAll();
-      const entry = (await ra.read()).spaces.find((e) => e.id === id)!;
-      expect(entry.status).toBe("deleted");
-      expect(entry.keptAside).toMatchObject({ events: 1, firstTime: true, devices: [rb.device] });
-      expect((await ra.read()).spaces.find((e) => e.id === id)!.keptAside?.firstTime).toBe(false);
-      const aside = a.device.paths().filter((p) => p.startsWith(`orphans/${id}/`));
-      expect(aside).toHaveLength(1);
-      expect(a.device.text(aside[0]!)).toContain("written after the delete");
-      expect(a.record.paths().some((p) => p.startsWith(`spaces/${id}/log/`))).toBe(true);
-      await expect(ra.space(id).outline.addArea({ title: "x" })).rejects.toBeInstanceOf(RecordError);
-    },
-  );
 });
 
 describe("a Space's lineage", () => {
@@ -1384,7 +1355,7 @@ function orphanIdea(d: SimDevice, r: LearningRecord, log: SpaceId, space: SpaceI
 }
 
 async function world(r: LearningRecord) {
-  const list = (await r.read()).spaces.map((e) => ({ ...e, clockAhead: undefined, keptAside: undefined }));
+  const list = (await r.read()).spaces.map((e) => ({ ...e, clockAhead: undefined }));
   return { list, states: await Promise.all(list.map((e) => r.space(e.id).state())) };
 }
 
@@ -1444,32 +1415,6 @@ describe("deleting what others were split or merged into", () => {
     expect((await record.space(y).state()).areas.map((a) => a.id)).toContain(area);
     expect(space).toBeTruthy();
   });
-
-  it(
-    "(a record from before the Archive) a deleted merge target and the sources " +
-      "deleted with it stay deleted, a month later too",
-    async () => {
-      const sim = new Simulation(1);
-      const record = await sim.devices[0]!.open();
-      const { id, space, area, idea } = await oneSpace(record);
-      const y = await record.createSpace({ title: "Y" });
-      const area2 = await space.outline.addArea({ title: "Second" });
-      const idea2 = await space.outline.addIdea(area2, { title: "two", kind: "fact" });
-      await space.outline.reshape.mergeIdeas([idea], idea2);
-      await space.outline.reshape.mergeAreas([area], area2);
-      await record.mergeSpaces([id], y);
-      sim.advance(30 * 86_400_000);
-      // What the app wrote then: a delete for the target and one for each source it saw merged into it.
-      putLegacyDelete(sim.devices[0]!.record, y, sim.time);
-      putLegacyDelete(sim.devices[0]!.record, id, sim.time);
-      expect((await record.read()).spaces.map((e) => [e.title, e.status]).sort()).toEqual([
-        ["Stoicism", "deleted"],
-        ["Y", "deleted"],
-      ]);
-      const again = await sim.devices[0]!.restart();
-      expect((await again.read()).spaces.every((e) => e.status === "deleted")).toBe(true);
-    },
-  );
 
   it("deleting an idea or area others were merged into deletes them too", async () => {
     const record = await openRecord(fakePort());

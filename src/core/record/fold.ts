@@ -277,8 +277,6 @@ export class Fold {
         return this.create(e.space, e, { title: e.title, kind: e.spaceKind });
       case "space.set":
         return this.changes(e.space, e.set, e);
-      case "space.delete":
-        return this.del(e.space, e);
       case "space.archive":
         return this.set(e.space, "archived", true, e);
       case "space.unarchive":

@@ -135,16 +135,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   const lessonWork = createLessonWork(lessons);
   const forgetLeftovers = forgetOnce(
-    (gone) => {
-      const record = listing.record();
-      return record
-        ? removeAll([
-            notesDevice.forgetSpaces(gone),
-            forgetSpaceDrafts(port.device, gone),
-            record.forgetKeptAside(gone),
-          ])
-        : Promise.resolve();
-    },
+    (gone) => removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone)]),
     (e) => win.fail(e),
   );
   const grader = createGrader({

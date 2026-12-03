@@ -467,17 +467,10 @@ function erasedRegardless(
   return out;
 }
 
-/**
- * The Spaces' states and list, as one value to compare between devices (what each device says about its own clock, and
- * "first time", is its own).
- */
+/** The Spaces' states and list, as one value to compare between devices (each device's own clock aside). */
 async function world(d: SimDevice) {
   const record = await d.open();
-  const list = (await record.read()).spaces.map((e) => ({
-    ...e,
-    clockAhead: undefined,
-    keptAside: e.keptAside ? { ...e.keptAside, firstTime: undefined } : null,
-  }));
+  const list = (await record.read()).spaces.map((e) => ({ ...e, clockAhead: undefined }));
   const states = new Map<SpaceId, SpaceState>();
   for (const e of list) states.set(e.id, await record.space(e.id).state());
   return { list, states };
@@ -773,7 +766,7 @@ describe("properties of the record under random edits and delivery", () => {
         // stays.
         expect(refusal.code).toBe("read-only");
         const entry = before.list.find((e) => e.id === target.id)!;
-        if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
+        if (entry.status !== "archived" || entry.readOnly || entry.stillRead) return;
         const would = await held(erasedRegardless(files, target.id, before.list), now);
         const changed = [...would.states].some(([id, state]) => !same(state, was.states.get(id)));
         // A Space that could not be read whole cannot clear a refusal: only one with nothing unread must have changed.

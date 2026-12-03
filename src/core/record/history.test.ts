@@ -79,7 +79,7 @@ describe("History of a Space", () => {
         { h: 6 },
       ),
       ev({ kind: "area.delete", area: a3 }, { h: 7 }),
-      ev({ kind: "space.delete", space: s }, { h: 8 }),
+      ev({ kind: "space.archive", space: s }, { h: 8 }),
     ];
     expect(historyOf(events, { space: s }).map((h) => h.text)).toEqual([
       "Space created: “T”",
@@ -89,7 +89,7 @@ describe("History of a Space", () => {
       "Merged “Two” into “Uno”",
       "Split “Uno” into “Tres”",
       "Removed the area “Tres”",
-      "Space deleted",
+      "Archived",
     ]);
   });
 

@@ -65,7 +65,7 @@ export function writeGuard(
 
 /** What a Space's own logs say about erasing it. */
 interface EraseCheck {
-  /** Archived, deleted, or split or merged away. */
+  /** Archived, or split or merged away. */
   readonly gone: boolean;
   /** A line from a newer Jukpo that may have changed it: it is not this app's to judge. */
   readonly newer: boolean;
@@ -79,7 +79,7 @@ export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseChe
   fold.settle();
   // Its create need not be here: a split's part is made by an event in its source's log.
   const e = fold.entities.get(space);
-  const gone = !!e && (e.deleted !== null || e.retired !== null || e.get("archived", bool) === true);
+  const gone = !!e && (e.retired !== null || e.get("archived", bool) === true);
   return { gone, newer: fold.unknownStructural, successors: fold.successorsOf(space) };
 }
 
@@ -137,7 +137,7 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
       const theirs = view(members, m, DEFAULT_RULES);
       const into = members.successorsOf(m);
       if (
-        (theirs.status === "retired" || theirs.status === "deleted") &&
+        theirs.status === "retired" &&
         !theirs.readOnly &&
         into.length > 0 &&
         into.every((x) => gone.has(x) || ids.includes(x)) &&

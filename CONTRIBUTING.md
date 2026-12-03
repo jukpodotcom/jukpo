@@ -572,7 +572,7 @@ by `space.unarchive`): kept whole, out of the sidebar, Home and sittings, listed
 in the Archive. Nothing is ever erased but by **Delete forever** there, which the
 learner asks for and confirms: the port's one removal, `eraseSpace(id)`, takes a
 Space's id, never a path, writes the record-wide marker `erased/<id>.json` (only
-for a Space its own logs show archived, deleted or retired, with nothing from a
+for a Space its own logs show archived or retired, with nothing from a
 newer Jukpo, and only once every Space it was split or merged into is marked),
 then removes `spaces/<id>/` whole. When in doubt, nothing is erased. Every device
 that sees a marker carries out that choice: it erases its own copy and never

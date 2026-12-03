@@ -1364,9 +1364,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.archive.archive(id);
     await w.archive.commit();
     expect(w.snapshot().pendingArchive).toBeNull();
-    expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([
-      ["Chemistry", true, 0],
-    ]);
+    expect(w.snapshot().archive.map((t) => [t.entry.title, t.daysAgo])).toEqual([["Chemistry", 0]]);
     await w.archive.unarchive(id);
     expect(w.snapshot().archive).toEqual([]);
     expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
@@ -1631,12 +1629,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
       const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
       port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
       const idea = "i_000000000001";
-      const files = [
-        `drafts/${idea}.json`,
-        `drafts/${idea}.guess.json`,
-        `orphans/notes-${id}.json`,
-        `orphans/${id}/x.jsonl`,
-      ];
+      const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`, `orphans/notes-${id}.json`];
       await keepUnsaved(port, id);
       await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
       await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));

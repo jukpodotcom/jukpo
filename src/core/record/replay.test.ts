@@ -89,12 +89,8 @@ describe("existence", () => {
     ).toEqual(["Idea", "set first"]);
   });
 
-  it("a Space whose create has not arrived is waiting; a deleted one shows nothing", () => {
+  it("a Space whose create has not arrived is waiting", () => {
     expect(make([area(), idea()])).toMatchObject({ status: "waiting", areas: [] });
-    expect(make([...base(), ev({ kind: "space.delete", space: S }, { h: 9 })])).toMatchObject({
-      status: "deleted",
-      areas: [],
-    });
   });
 });
 
@@ -583,34 +579,23 @@ describe("retirements that cannot stand", () => {
     expect([replay(parsedOf(all), S).status, replay(parsedOf(all), S2).status].sort()).toEqual(["live", "retired"]);
   });
 
-  it(
-    "a merge into something deleted concurrently does not retire its sources: ideas, " + "areas and Spaces stay live",
-    () => {
-      const ia = [...base(), idea(I2, A1, "n", { h: 5 }), kp(K2, I2, "m", { h: 5 })];
-      const m = make([
-        ...ia,
-        ev({ kind: "idea.merge", from: [I1], into: I2, keyPoints: [{ keyPoint: K1, pos: "a" }] }, { h: 10 }),
-        ev({ kind: "idea.delete", idea: I2 }, { h: 9, dev: "b" }),
-      ]);
-      expect(ideas(m).map((i) => i.id)).toEqual([I1]);
-      expect(ideas(m)[0]?.keyPoints.map((k) => k.id)).toContain(K1);
-      const a = make([
-        space(),
-        area(A1),
-        area(A2, "n", { h: 2 }),
-        idea(I1, A1),
-        areaMerge([A1], A2, 10),
-        ev({ kind: "area.delete", area: A2 }, { h: 9, dev: "b" }),
-      ]);
-      expect(a.areas.map((x) => x.id)).toEqual([A1]);
-      const S2 = tid("s", 2);
-      const spaces = [
-        ...base(),
-        ev({ kind: "space.create", space: S2, title: "Y" }, { h: 1 }),
-        ev({ kind: "space.merge", from: [S], into: S2 }, { h: 10 }),
-        ev({ kind: "space.delete", space: S2 }, { h: 9, dev: "b" }),
-      ];
-      expect(replay(parsedOf(spaces), S).status).toBe("live");
-    },
-  );
+  it("a merge into something deleted concurrently does not retire its sources: ideas and areas stay live", () => {
+    const ia = [...base(), idea(I2, A1, "n", { h: 5 }), kp(K2, I2, "m", { h: 5 })];
+    const m = make([
+      ...ia,
+      ev({ kind: "idea.merge", from: [I1], into: I2, keyPoints: [{ keyPoint: K1, pos: "a" }] }, { h: 10 }),
+      ev({ kind: "idea.delete", idea: I2 }, { h: 9, dev: "b" }),
+    ]);
+    expect(ideas(m).map((i) => i.id)).toEqual([I1]);
+    expect(ideas(m)[0]?.keyPoints.map((k) => k.id)).toContain(K1);
+    const a = make([
+      space(),
+      area(A1),
+      area(A2, "n", { h: 2 }),
+      idea(I1, A1),
+      areaMerge([A1], A2, 10),
+      ev({ kind: "area.delete", area: A2 }, { h: 9, dev: "b" }),
+    ]);
+    expect(a.areas.map((x) => x.id)).toEqual([A1]);
+  });
 });
