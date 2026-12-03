@@ -5,7 +5,8 @@
  * added in the order they happened (the record's order: by time, and at one
  * moment by device), nothing lowers a level but a confirmed miss (an earlier
  * answer arriving late may: it shortens the gap a later recall survived, or is
- * the day's cold answer in place of a later one); and deriving writes nothing.
+ * the day's cold answer in place of a later one); an idea is never Holding while a target of a key point has not been
+ * passed, and a lesson written afresh never lowers a level; and deriving writes nothing.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -305,5 +306,136 @@ describe("derived learning, as properties", () => {
     for (let i = 0; i < 3; i++) learningOf(state, DEFAULT_RULES, D0 + i * DAY);
     expect(port.record.calls.length).toBe(calls);
     expect(port.device.paths?.() ?? []).toEqual(device);
+  });
+
+  describe("with targets", () => {
+    const rank = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 } as const;
+    /** Questions 1 to 6 each written for a target of their own, two a key point; question 7 is a transfer case. */
+    const pointOf = (q: number) => (q - 1) % 3;
+    const targeted = (file = FILE, first = 1): Event[] =>
+      [1, 2, 3, 4, 5, 6].flatMap((q) => {
+        const target = tid("g", first + q - 1);
+        return [
+          ev(
+            {
+              kind: "target.create",
+              target,
+              keyPoint: KS[pointOf(q)]!,
+              pos: String.fromCharCode(96 + q),
+              content: "term",
+              claim: `T${q}`,
+              taughtBy: { sentence: "s" },
+              shows: [],
+              lesson: file,
+            },
+            { h: 12 },
+          ),
+          ...(file === FILE
+            ? [
+                ev(
+                  {
+                    kind: "question.add",
+                    question: {
+                      id: tid("q", q),
+                      keyPoints: [KS[pointOf(q)]!],
+                      asks: "recall",
+                      target,
+                      taughtBy: { sentence: "s" },
+                      form: "typed",
+                      prompt: `p${q}`,
+                      reference: "r",
+                    },
+                    by: model,
+                    lesson: FILE,
+                  } as Draft,
+                  { h: 12 },
+                ),
+              ]
+            : []),
+        ];
+      });
+    const transferCase = ev(
+      {
+        kind: "question.add",
+        question: {
+          id: tid("q", 7),
+          keyPoints: [KS[0]!],
+          asks: "transfer",
+          taughtBy: { sentence: "s" },
+          form: "typed",
+          prompt: "t",
+          reference: "r",
+        },
+        by: model,
+        lesson: FILE,
+      } as Draft,
+      { h: 12 },
+    );
+    const levelOf = (events: Event[], now: number) =>
+      learningOf(replay(parsedOf(events), S), DEFAULT_RULES, now).ideas.get(I1)!.level;
+
+    it("an idea is never Holding while a target of a key point has had no success on its question", () => {
+      run(
+        fc.property(
+          fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 40 }),
+          (steps) => {
+            const events = [...base(), ...targeted(), transferCase, ...attempts(steps)];
+            const level = levelOf(events, D0 + 200 * DAY);
+            const passed = (q: number) =>
+              steps.some((s, i) => 1 + (i % 7) === q && succeeded(s.mark) && s.points.includes(pointOf(q)));
+            if (![1, 2, 3, 4, 5, 6].every(passed)) expect(rank[level]).toBeLessThan(rank.holding);
+          },
+        ),
+        [[thorough], [missing]],
+      );
+    });
+
+    /** Every question answered right, typed, on all three key points, a day apart, then again three weeks on. */
+    const thorough: Step[] = [0, 21].flatMap((from) =>
+      [0, 1, 2, 3, 4, 5, 6].map((d) => ({
+        day: from + d,
+        hour: 10,
+        points: [0, 1, 2],
+        typed: true,
+        mark: "gotIt" as const,
+        dev: "a",
+        guess: false,
+      })),
+    );
+    const missing = thorough.map((s, i) => (1 + (i % 7) === 6 ? { ...s, mark: "partly" as const } : s));
+
+    it("reaches Holding once every target is passed, which the properties below rely on", () => {
+      const events = [...base(), ...targeted(), transferCase, ...attempts(thorough)];
+      expect(levelOf(events, D0 + 200 * DAY)).toBe("holding");
+      // Without the last target's question ever answered right, it stays Learned.
+      expect(levelOf([...base(), ...targeted(), transferCase, ...attempts(missing)], D0 + 200 * DAY)).toBe("learned");
+    });
+
+    it("a lesson written afresh, with targets never passed, never lowers a level", () => {
+      run(
+        fc.property(fc.array(stepArb(["gotIt", "mostly"]), { minLength: 1, maxLength: 40 }), (steps) => {
+          const events = [...base(), ...targeted(), transferCase, ...attempts(steps)];
+          const now = D0 + 200 * DAY;
+          const FILE2 = hashText("lesson again");
+          const afresh = [
+            ...events,
+            ev(
+              {
+                kind: "lesson.set",
+                idea: I1,
+                file: FILE2,
+                opener: "hook",
+                cards: [{ card: tid("c", 2), keyPoints: KS }],
+                by: model,
+              },
+              { h: D0 + 150 * DAY, at: D0 + 150 * DAY },
+            ),
+            ...targeted(FILE2, 7),
+          ];
+          expect(rank[levelOf(afresh, now)]).toBeGreaterThanOrEqual(rank[levelOf(events, now)]);
+        }),
+        [[thorough]],
+      );
+    });
   });
 });

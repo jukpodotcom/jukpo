@@ -83,6 +83,8 @@ export interface AttemptView {
   readonly why: ColdWhy | null;
   /** It answered a transfer case, which counts toward Holding. */
   readonly transfer: boolean;
+  /** The target of its key point the question it answered was written for, if any. */
+  readonly target: TargetId | null;
   /** A reported error: the answer counts for nothing. */
   readonly cancelled: boolean;
   /**
@@ -179,6 +181,11 @@ export interface KeyPointView {
   readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
   /** The shown lesson's targets, in order from what must be known first. */
   readonly targets: readonly TargetView[];
+  /**
+   * Every lesson's targets of the key point, by id, the shown lesson's and older ones alike: Holding needs one lesson's
+   * all passed, so a lesson written afresh never takes it away.
+   */
+  readonly lessonTargets: readonly (readonly TargetId[])[];
   /** The key point's added, unretired questions. */
   readonly bank: Question[];
   /**
@@ -977,6 +984,7 @@ function judge(
       claimed: a.counts,
       why: verdict.why ?? null,
       transfer: transfers.has(a.question),
+      target: fold.questions.get(a.question)?.question.target ?? null,
       cancelled: cancelled.has(a.id),
       frozen: r.frozen,
       disputed: r.disputed,
@@ -1155,6 +1163,7 @@ function keyPointView(s: Sources, id: string, shown: LessonId | null, idea: Idea
     wrongs: childrenOf(s.contents.wrongsIn, id)
       .filter((w) => active(get(w.id)?.get("lesson", str)))
       .map((w) => ({ id: withPrefix("w", w.id), text: text(w.id, "text"), why: text(w.id, "why") })),
+    lessonTargets: lessonTargetsOf(s.targets.get(id) ?? []),
     targets: (s.targets.get(id) ?? [])
       .filter((t) => active(t.lesson))
       .sort((a, b) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : a.target < b.target ? -1 : 1))
@@ -1173,6 +1182,16 @@ function keyPointView(s: Sources, id: string, shown: LessonId | null, idea: Idea
     readAt: readAt[0] ?? null,
     track: s.evidence.tracks.get(id) ?? foldPoint([], readAt, s.rules).track,
   };
+}
+
+/** A key point's targets grouped by the lesson they were written with. */
+function lessonTargetsOf(targets: readonly EventOf<"target.create">[]): TargetId[][] {
+  const byLesson = new Map<string, TargetId[]>();
+  // In one order on every device, whatever order the lines arrived in.
+  const key = (t: EventOf<"target.create">) => `${t.lesson ?? ""} ${t.pos} ${t.target}`;
+  for (const t of [...targets].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)))
+    append(byLesson, t.lesson ?? "", t.target);
+  return [...byLesson.values()];
 }
 
 /** Opened by the learner, or made by a split of an idea that was: a part of something begun has begun. */
