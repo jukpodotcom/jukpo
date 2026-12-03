@@ -198,6 +198,41 @@ describe("which question next", () => {
   });
 });
 
+describe("which target is asked next", () => {
+  const G = [tid("g", 1), tid("g", 2), tid("g", 3)];
+  const aimed = (bank: Question[], evidence: AttemptView[] = []): KeyPointView =>
+    ({
+      ...point(bank, evidence),
+      targets: G.map((id) => ({ id, kind: "term", claim: "c", shows: [], guards: null, taughtBy: { sentence: "s" } })),
+    }) as KeyPointView;
+  const on = (t: number, asks: Question["asks"] = "recall") => q(asks, { target: G[t] });
+  const right = (question: Question, daysAgo: number): AttemptView =>
+    ({ ...at(question, daysAgo), outcome: { mark: "gotIt", confirmed: true } }) as unknown as AttemptView;
+  const wrong = (question: Question, daysAgo: number): AttemptView =>
+    ({ ...at(question, daysAgo), outcome: { mark: "notYet", confirmed: true } }) as unknown as AttemptView;
+
+  it("is the first target not yet passed: answered right on the first, the key point is next asked its second", () => {
+    const [a1, a2, b1, c1] = [on(0), on(0, "classify"), on(1), on(2)];
+    const bank = [c1, b1, a1, a2];
+    expect(nextQuestion(idea(aimed(bank)), [K], NOW, DEFAULT_RULES)?.id).toBe(a1.id);
+    // Answered wrong: still the first target, its other question.
+    expect(nextQuestion(idea(aimed(bank, [wrong(a1, 30)])), [K], NOW, DEFAULT_RULES)?.id).toBe(a2.id);
+    expect(nextQuestion(idea(aimed(bank, [right(a1, 30)])), [K], NOW, DEFAULT_RULES)?.id).toBe(b1.id);
+  });
+
+  it("with every target passed, is the one passed longest ago", () => {
+    const [a1, b1, c1] = [on(0), on(1), on(2)];
+    const later = [on(0, "classify"), on(1, "classify"), on(2, "classify")];
+    const p = aimed([a1, b1, c1, ...later], [right(a1, 30), right(b1, 40), right(c1, 35)]);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(later[1]!.id);
+  });
+
+  it("sorts and never filters: a later target's question is asked when the first has none unseen", () => {
+    const [a1, b1] = [on(0), on(1)];
+    expect(nextQuestion(idea(aimed([a1, b1], [at(a1, 1)])), [K], NOW, DEFAULT_RULES)?.id).toBe(b1.id);
+  });
+});
+
 describe("what a key point's bank needs, target by target", () => {
   const G = [tid("g", 1), tid("g", 2), tid("g", 3)];
   const targets = (...kinds: TargetKind[]) =>
