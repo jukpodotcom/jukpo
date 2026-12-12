@@ -34,10 +34,35 @@ _Avoid_: backend, host, instance
 
 ## Auth and keys
 
+**Admin**:
+A **User** who can invite, disable, and delete other **Users** and manage the **Server**, without reading other **Users**' **Notes**.
+_Avoid_: superuser, root, owner
+
+**Display name**:
+The optional name a **User** goes by on their **Server**, shown in place of their username when set.
+_Avoid_: nickname, full name
+
+**Invite**:
+A single-use, expiring link that lets one person create a **User** on a **Server**.
+_Avoid_: signup link, referral
+
+**Log in**:
+Sign a **Device** in as a **User** on a **Server**.
+
+**Log out**:
+Sign a **Device** out of a **User** while keeping their local **Spaces** hidden on the **Device**.
+
 **Password**:
-The secret a **User** chooses to log in and lock their keys.
+The secret a **User** chooses to **Log in** and lock their keys.
 _Avoid_: passphrase, PIN
 
 **Recovery key**:
 A 12-word secret shown once on a **Device** that unlocks a **User**'s **Notes** if they forget their **Password**.
 _Avoid_: backup code, reset code
+
+**Server name**:
+The name an **Admin** gives a **Server**, shown in **Invites** and in the **App**.
+
+**Setup code**:
+A one-time code a fresh **Server** prints to create its first **Admin**.
+_Avoid_: default password
