@@ -10,4 +10,5 @@ We keep `core/`, `server/`, and `app/` in one npm workspaces repository, and res
 ## Consequences
 
 - `core/tsconfig.json` sets `"lib": ["ES2024"]` and `"types": []`, and `eslint.config.js` forbids Node builtins, platform packages, and dynamic `import()` inside `core/`.
-- Pure wire codecs in `core/` stay synchronous using `TextEncoder` and standard base64, separate from async `libsodium-wrappers-sumo` calls.
+- Pure wire codecs in `core/` stay synchronous using `@scure/base` (`utf8` and `base64`), separate from async `libsodium-wrappers-sumo` calls.
+- **Trade-offs:** `core/` cannot use native Node `crypto` on the Server, paying WASM startup and async `sodium.ready` overhead on every runtime. Every workspace also shares one lockfile and CI run, so dependency upgrades affect all three packages together.

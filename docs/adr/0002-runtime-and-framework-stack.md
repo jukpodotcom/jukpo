@@ -8,3 +8,8 @@ We build Jukpo on Node 26, TypeScript `~6.0`, Hono, Postgres 18 (matched with `e
 - **Postgres 19 and `embedded-postgres` 19.** Deferred to keep tests and Docker Compose aligned on stable Postgres 18.
 - **An ORM (Drizzle or Prisma) on the Server.** Rejected because Jukpo relies on explicit row locks (`FOR UPDATE`), advisory migration locks, `REPEATABLE READ READ ONLY` transactions, and `LISTEN`/`NOTIFY` inside transactions; raw SQL via `postgres.js` keeps locking semantics visible.
 - **`better-sqlite3` in Electron.** Rejected because `node:sqlite` ships with Node 26 and eliminates native ABI rebuilds across Electron upgrades and platforms.
+
+## Consequences
+
+- Desktop, Server, and tests run on one modern runtime baseline without native SQLite compilation steps.
+- **Trade-offs:** Pinning to Node 26 and TypeScript `~6.0` increases ecosystem churn when plugins lag behind new major releases; `node:sqlite` ties local storage to Node's built-in API evolution; raw SQL via `postgres.js` gives up compile-time query checking in favor of explicit locking and real-Postgres tests; Electron carries Chromium's bundle size and memory footprint compared to native desktop toolkits.
