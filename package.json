@@ -11,7 +11,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "check": "prettier --check . && eslint . && npm run typecheck && vitest run --passWithNoTests",
+    "check": "prettier --check . && eslint . && npm run typecheck && vitest run",
     "typecheck": "tsc && tsc -p core && tsc -p server && tsc -p app",
     "format": "prettier --write ."
   },
