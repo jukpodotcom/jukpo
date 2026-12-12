@@ -24,12 +24,8 @@ export const test = pgTest.extend("server", async ({ sql, connect }) => {
   return createTestServer(sql, connect);
 });
 
-export function createTestServer(
-  sql: Sql,
-  connect: () => Sql,
-  trustedProxies: ReadonlySet<string> = new Set(),
-): TestServer {
-  const api = createApi({ sql, trustedProxies });
+export function createTestServer(sql: Sql, connect: () => Sql): TestServer {
+  const api = createApi({ sql });
 
   const request = (path: string, options: TestRequestOptions = {}) => {
     const headers = new Headers(options.headers);
@@ -57,34 +53,51 @@ export function createTestServer(
     const hold = new Promise<void>((resolve) => {
       releaseLock = resolve;
     });
-    let locked: () => void = () => {};
-    const lockAcquired = new Promise<void>((resolve) => {
-      locked = resolve;
+    let resolveLocked: () => void = () => {};
+    let rejectLocked: (error: unknown) => void = () => {};
+    const lockAcquired = new Promise<void>((resolve, reject) => {
+      resolveLocked = resolve;
+      rejectLocked = reject;
     });
 
-    const txDone = blocker.begin(async (tx) => {
-      await tx`lock table ${tx(table)} in access exclusive mode`;
-      locked();
-      await hold;
-    });
+    const txDone = blocker
+      .begin(async (tx) => {
+        await tx`lock table ${tx(table)} in access exclusive mode`;
+        resolveLocked();
+        await hold;
+      })
+      .catch((error: unknown) => {
+        rejectLocked(error);
+        throw error;
+      });
 
     await lockAcquired;
     const pending = work.map((run) => run());
 
-    const deadline = Date.now() + 5_000;
-    while (Date.now() < deadline) {
-      const waiting = await inspector`
-        select count(*)::int as n
-        from pg_stat_activity
-        where datname = current_database()
-          and wait_event_type = 'Lock'
-      `;
-      if ((waiting[0]?.n ?? 0) >= work.length) break;
-      await new Promise((resolve) => setTimeout(resolve, 10));
+    try {
+      const deadline = Date.now() + 5_000;
+      let allWaiting = false;
+      while (Date.now() < deadline) {
+        const waiting = await inspector`
+          select count(*)::int as n
+          from pg_stat_activity
+          where datname = current_database()
+            and wait_event_type = 'Lock'
+        `;
+        if ((waiting[0]?.n ?? 0) >= work.length) {
+          allWaiting = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if (!allWaiting) {
+        throw new Error(`atOnce timed out waiting for ${work.length} queries to block on ${table}`);
+      }
+    } finally {
+      releaseLock();
+      await txDone;
     }
 
-    releaseLock();
-    await txDone;
     return Promise.all(pending);
   };
 

@@ -40,49 +40,45 @@ export function bytesOf(text: string): Uint8Array | undefined {
   return bytes;
 }
 
+/** Parses comma-separated trusted proxy IPs; throws RangeError if any non-empty entry is not a valid IP. */
 export function parseTrustedProxies(raw: string | undefined): ReadonlySet<string> {
   const set = new Set<string>();
   if (!raw) return set;
   for (const part of raw.split(",")) {
-    const normalized = normalizeAddress(part.trim());
-    if (normalized) set.add(normalized);
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const canonical = canonicalAddress(trimmed);
+    if (canonical === undefined) throw new RangeError(`Invalid TRUSTED_PROXIES entry: ${trimmed}`);
+    set.add(canonical);
   }
   return set;
 }
 
-export function normalizeAddress(raw: string): string {
-  const trimmed = raw.trim().toLowerCase();
-  if (trimmed.startsWith("::ffff:")) {
-    const mapped = trimmed.slice("::ffff:".length);
-    if (isIPv4(mapped)) return mapped;
-  }
-  return trimmed;
-}
-
-/** Extracts the client IP, honoring X-Forwarded-For right-to-left only when the socket peer is a trusted proxy. */
+/** Extracts the client IP, walking X-Forwarded-For right-to-left only when the peer is a trusted proxy. */
 export function clientAddress(c: Context, trustedProxies: ReadonlySet<string>): string {
   const socketRaw = getConnInfo(c).remote.address ?? "";
-  const socket = normalizeAddress(socketRaw);
+  const socket = canonicalAddress(socketRaw) ?? "";
   if (!socket || !trustedProxies.has(socket)) return socket;
   const forwarded = c.req.header("x-forwarded-for");
   if (!forwarded) return socket;
-  const hops = forwarded
-    .split(",")
-    .map((part) => normalizeAddress(part))
-    .filter((part) => isIPv4(part) || isIPv6(part));
-  for (let i = hops.length - 1; i >= 0; i--) {
-    const hop = hops[i];
-    if (hop !== undefined && !trustedProxies.has(hop)) return hop;
+
+  const entries = forwarded.split(",");
+  let lastValid = socket;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const hop = canonicalAddress(entries[i] ?? "");
+    if (hop === undefined) return lastValid;
+    if (!trustedProxies.has(hop)) return hop;
+    lastValid = hop;
   }
-  return hops[0] ?? socket;
+  return lastValid;
 }
 
 /** Normalizes an IP address to its rate-limit bucket (exact IPv4 or IPv6 /64 prefix). */
 export function networkBucket(address: string): string {
-  const normalized = normalizeAddress(address);
-  if (!isIPv6(normalized)) return normalized;
-  const expanded = expandIPv6(normalized);
-  return expanded ? `${expanded.slice(0, 4).join(":")}::/64` : normalized;
+  const canonical = canonicalAddress(address);
+  if (canonical === undefined) return address.trim().toLowerCase();
+  if (isIPv4(canonical)) return canonical;
+  return `${canonical.split(":").slice(0, 4).join(":")}::/64`;
 }
 
 export class Refused extends Error {
@@ -100,17 +96,64 @@ export function refuse(c: Context, error: RefusalCode, retryAfter?: number): Res
   return c.json(answer, status);
 }
 
-function expandIPv6(address: string): string[] | undefined {
-  const zoneIndex = address.indexOf("%");
-  const clean = zoneIndex === -1 ? address : address.slice(0, zoneIndex);
-  const parts = clean.split("::");
-  if (parts.length > 2) return undefined;
-  const left = parts[0] ? parts[0].split(":") : [];
-  const right = parts[1] ? parts[1].split(":") : [];
+/** Returns canonical dotted-quad IPv4 (including unwrapped IPv4-mapped IPv6) or 8-group zero-padded IPv6. */
+function canonicalAddress(raw: string): string | undefined {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return undefined;
+  if (isIPv4(trimmed)) return trimmed;
+  const zoneIndex = trimmed.indexOf("%");
+  const clean = zoneIndex === -1 ? trimmed : trimmed.slice(0, zoneIndex);
+  if (!isIPv6(clean)) return undefined;
+
+  const groups = parseIPv6Groups(clean);
+  if (groups === undefined) return undefined;
+
+  // Unwrap IPv4-mapped IPv6 (0:0:0:0:0:ffff:xxxx:xxxx) to dotted-quad IPv4.
+  if (
+    groups[0] === 0 &&
+    groups[1] === 0 &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0xffff
+  ) {
+    const high = groups[6] ?? 0;
+    const low = groups[7] ?? 0;
+    return `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
+  }
+
+  return groups.map((group) => group.toString(16).padStart(4, "0")).join(":");
+}
+
+function parseIPv6Groups(address: string): number[] | undefined {
+  const halves = address.split("::");
+  if (halves.length > 2) return undefined;
+  const left = parseHalf(halves[0] ?? "");
+  const right = halves.length === 2 ? parseHalf(halves[1] ?? "") : [];
+  if (left === undefined || right === undefined) return undefined;
   const missing = 8 - left.length - right.length;
-  if (parts.length === 1 && missing !== 0) return undefined;
-  if (parts.length === 2 && missing < 1) return undefined;
-  const groups = [...left, ...Array<string>(Math.max(0, missing)).fill("0"), ...right];
-  if (groups.length !== 8) return undefined;
-  return groups.map((group) => group.padStart(4, "0"));
+  if (halves.length === 1 && missing !== 0) return undefined;
+  if (halves.length === 2 && missing < 1) return undefined;
+  return [...left, ...Array<number>(Math.max(0, missing)).fill(0), ...right];
+}
+
+function parseHalf(half: string): number[] | undefined {
+  if (half === "") return [];
+  const parts = half.split(":");
+  const groups: number[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i] ?? "";
+    if (i === parts.length - 1 && part.includes(".") && isIPv4(part)) {
+      const octets = part.split(".").map(Number);
+      const a = octets[0] ?? 0;
+      const b = octets[1] ?? 0;
+      const c = octets[2] ?? 0;
+      const d = octets[3] ?? 0;
+      groups.push((a << 8) | b, (c << 8) | d);
+      continue;
+    }
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return undefined;
+    groups.push(Number.parseInt(part, 16));
+  }
+  return groups;
 }

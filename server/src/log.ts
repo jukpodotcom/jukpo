@@ -17,7 +17,7 @@ export type Logger = {
 
 export function createLogger(write: (line: string) => void = (line) => process.stdout.write(`${line}\n`)): Logger {
   const emit = (level: LogLevel, event: string, fields?: Record<string, unknown>) => {
-    const entry: LogEntry = { at: new Date().toISOString(), level, event, ...fields };
+    const entry: LogEntry = { ...fields, at: new Date().toISOString(), level, event };
     write(JSON.stringify(entry));
   };
   return {

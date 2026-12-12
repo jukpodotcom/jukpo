@@ -3,6 +3,7 @@ import { describe, expect } from "vitest";
 import { createApi } from "./api";
 import { createLogger } from "./log";
 import { test } from "./test-app";
+import { Refused } from "./wire";
 
 describe("server HTTP shell", () => {
   test("GET /health checks Postgres without requiring the protocol header (S2)", async ({ server }) => {
@@ -21,10 +22,19 @@ describe("server HTTP shell", () => {
     expect(await res.json()).toEqual({ ok: false });
   });
 
+  test("GET /health returns 503 when the database check times out (S2)", async ({ sql }) => {
+    const timedApi = createApi({ sql, healthTimeoutMs: 0 });
+    const res = await timedApi.request("/health");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false });
+  });
+
   test("enforces Jukpo-Protocol version on non-health routes (S1)", async ({ server }) => {
-    const missing = await server.request("/missing", { protocol: null });
-    expect(missing.status).toBe(400);
-    expect(parseRefusal(await missing.json())?.error).toBe("protocol-missing");
+    for (const protocol of [null, "", "abc", "-1"]) {
+      const missing = await server.request("/missing", { protocol });
+      expect(missing.status).toBe(400);
+      expect(parseRefusal(await missing.json())?.error).toBe("protocol-missing");
+    }
 
     const oldApp = await server.request("/missing", { protocol: "0" });
     expect(oldApp.status).toBe(426);
@@ -36,6 +46,22 @@ describe("server HTTP shell", () => {
 
     const current = await server.request("/missing");
     expect(current.status).toBe(404);
+  });
+
+  test("converts thrown Refused errors into typed refusal responses", async ({ sql }) => {
+    const api = createApi({ sql });
+    api.get("/rate-limited", () => {
+      throw new Refused("too-many-tries", 30);
+    });
+    const res = await api.request("/rate-limited", {
+      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+    });
+    expect(res.status).toBe(429);
+    expect(parseRefusal(await res.json())).toEqual({
+      error: "too-many-tries",
+      message: "Too many wrong tries. Wait, then try again.",
+      retryAfter: 30,
+    });
   });
 
   test("logs structured JSON requests and returns structured 500 JSON on unexpected errors", async ({ sql }) => {

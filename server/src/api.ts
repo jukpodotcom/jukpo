@@ -8,7 +8,6 @@ import { Refused, refuse } from "./wire";
 
 export type ApiOptions = {
   sql: Sql;
-  trustedProxies?: ReadonlySet<string>;
   log?: Logger;
   healthTimeoutMs?: number;
 };
@@ -73,7 +72,7 @@ async function checkDatabase(sql: Sql, timeoutMs: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      query.cancel();
+      void query.cancel().catch(() => {});
       reject(new Error("Database health check timed out"));
     }, timeoutMs);
   });

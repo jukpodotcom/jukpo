@@ -1,5 +1,5 @@
 // Ephemeral Postgres 18 cluster in a temporary directory for Server integration tests.
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,8 +18,9 @@ const password = "password";
 
 export async function startPostgres(): Promise<ThrowawayPostgres> {
   const port = await freePort();
+  const databaseDir = await mkdtemp(path.join(tmpdir(), "jukpo-postgres-"));
   const cluster = new EmbeddedPostgres({
-    databaseDir: await mkdtemp(path.join(tmpdir(), "jukpo-postgres-")),
+    databaseDir,
     port,
     user,
     password,
@@ -27,8 +28,13 @@ export async function startPostgres(): Promise<ThrowawayPostgres> {
     autoRehydrateSymlinks: true,
     onLog: () => {},
   });
-  await cluster.initialise();
-  await cluster.start();
+  try {
+    await cluster.initialise();
+    await cluster.start();
+  } catch (error) {
+    await rm(databaseDir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
   let databases = 0;
   return {
     port,
@@ -43,7 +49,7 @@ export async function startPostgres(): Promise<ThrowawayPostgres> {
   };
 }
 
-export function freePort(): Promise<number> {
+function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
