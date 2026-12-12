@@ -24,7 +24,7 @@ async function main(): Promise<void> {
     const sql = postgres();
     try {
       await migrate(sql, migrations);
-      const result = await makeAdminInvite(sql, command.address, new Date());
+      const result = await makeAdminInvite(sql, command.origin, new Date());
       if ("refusal" in result) {
         process.stderr.write(`${result.refusal}\n`);
         process.exitCode = 1;

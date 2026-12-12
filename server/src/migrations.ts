@@ -60,13 +60,15 @@ export const migrations: readonly Migration[] = [
     sql: `
       create table invites (
         token text primary key,
-        made_by uuid references users (id) on delete cascade,
+        role text not null check (role in ('admin', 'user')),
+        made_by uuid references users (id) on delete set null,
         closed text check (closed in ('used', 'revoked')),
         created_at timestamptz not null,
         expires_at timestamptz not null
       );
 
       create index invites_made_by_idx on invites (made_by);
+      create index failed_tries_at_idx on failed_tries (at);
     `,
   },
 ];

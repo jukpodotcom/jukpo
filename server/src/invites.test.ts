@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import {
+  encodeBase64,
   parseAvailabilityAnswer,
   parseCreatedInviteAnswer,
   parseInviteAnswer,
@@ -80,13 +82,24 @@ describe("invites and joining", () => {
     expect(nonAdminRevoke.status).toBe(403);
     expect(parseRefusal(await nonAdminRevoke.json())?.error).toBe("not-admin");
 
-    // Used invite reports used with inviter and refuses reuse (I5, I6).
+    // Used invite reports used with inviter, refuses reuse and username checks, and stays used if revoked (I5, I6).
     const afterUse = await server.request(`/invites/${created.token}`);
     expect(parseInviteAnswer(await afterUse.json())).toEqual({
       state: "used",
       serverName: "The House",
       invitedBy: { username: "alex", displayName: "Alex" },
     });
+    const closedAvail = await server.request(`/invites/${created.token}/usernames/pat`);
+    expect(closedAvail.status).toBe(410);
+    expect(parseRefusal(await closedAvail.json())?.error).toBe("closed-invite");
+
+    const revokeUsed = await server.request(`/invites/${created.token}/revoke`, {
+      method: "POST",
+      token: admin.token,
+    });
+    expect(revokeUsed.status).toBe(204);
+    expect(parseInviteAnswer(await (await server.request(`/invites/${created.token}`)).json())?.state).toBe("used");
+
     const reuse = await server.request("/join", {
       method: "POST",
       body: { token: created.token, ...makeNewUserBody("pat") },
@@ -120,7 +133,10 @@ describe("invites and joining", () => {
     expect([first?.status, second?.status].sort()).toEqual([200, 410]);
   });
 
-  test("handles revocation, 7-day expiry, and creator-revocation (I2, I5, I9)", async ({ sql, server }) => {
+  test("handles revocation, 7-day expiry, creator-revocation, and erased creators (I2, I5, I6, I9)", async ({
+    sql,
+    server,
+  }) => {
     const { session: admin } = await setupAdmin(server);
 
     const revokable = parseCreatedInviteAnswer(
@@ -132,9 +148,17 @@ describe("invites and joining", () => {
     const creatorBound = parseCreatedInviteAnswer(
       await (await server.request("/invites", { method: "POST", token: admin.token })).json(),
     );
-    if (!revokable || !expiring || !creatorBound) throw new Error("Expected invites");
+    const usedBeforeErase = parseCreatedInviteAnswer(
+      await (await server.request("/invites", { method: "POST", token: admin.token })).json(),
+    );
+    if (!revokable || !expiring || !creatorBound || !usedBeforeErase) throw new Error("Expected invites");
 
-    // Revoking unknown invite returns 404; revoking valid invite returns 204 and marks revoked.
+    await server.request("/join", {
+      method: "POST",
+      body: { token: usedBeforeErase.token, ...makeNewUserBody("pat") },
+    });
+
+    // Revoking unknown invite returns 404; revoking valid invite returns 204 and keeps inviter on lookup (I5, I6).
     const unknownRevoke = await server.request("/invites/missing-token/revoke", {
       method: "POST",
       token: admin.token,
@@ -146,23 +170,72 @@ describe("invites and joining", () => {
       token: admin.token,
     });
     expect(revoked.status).toBe(204);
-    expect(parseInviteAnswer(await (await server.request(`/invites/${revokable.token}`)).json())?.state).toBe(
-      "revoked",
-    );
+    expect(parseInviteAnswer(await (await server.request(`/invites/${revokable.token}`)).json())).toEqual({
+      state: "revoked",
+      serverName: "The House",
+      invitedBy: { username: "alex", displayName: "Alex" },
+    });
 
-    // Creator losing admin or active status immediately revokes their open invites (I9).
-    await sql`update users set disabled = true where id = ${admin.userId}`;
-    expect(parseInviteAnswer(await (await server.request(`/invites/${creatorBound.token}`)).json())?.state).toBe(
-      "revoked",
-    );
-    await sql`update users set disabled = false where id = ${admin.userId}`;
-    expect(parseInviteAnswer(await (await server.request(`/invites/${creatorBound.token}`)).json())?.state).toBe(
-      "open",
-    );
+    // Creator losing disabled, role, or deleted standing immediately revokes open invites and blocks join (I9).
+    for (const [disable, revert] of [
+      [
+        () => sql`update users set disabled = true where id = ${admin.userId}`,
+        () => sql`update users set disabled = false where id = ${admin.userId}`,
+      ],
+      [
+        () => sql`update users set role = 'user' where id = ${admin.userId}`,
+        () => sql`update users set role = 'admin' where id = ${admin.userId}`,
+      ],
+      [
+        () => sql`update users set deleted_at = ${server.now()} where id = ${admin.userId}`,
+        () => sql`update users set deleted_at = null where id = ${admin.userId}`,
+      ],
+    ] as const) {
+      await disable();
+      expect(parseInviteAnswer(await (await server.request(`/invites/${creatorBound.token}`)).json())?.state).toBe(
+        "revoked",
+      );
+      const joinBlocked = await server.request("/join", {
+        method: "POST",
+        body: { token: creatorBound.token, ...makeNewUserBody("sam") },
+      });
+      expect(joinBlocked.status).toBe(410);
+      expect(parseRefusal(await joinBlocked.json())?.error).toBe("closed-invite");
+      await revert();
+    }
 
-    // After 7 days, open invites expire (I2).
+    // After 7 days, open invites expire, still return invitedBy, and refuse /join (I2, I6).
     server.wait(7 * 24 * 60 * 60 * 1000);
-    expect(parseInviteAnswer(await (await server.request(`/invites/${expiring.token}`)).json())?.state).toBe("expired");
+    expect(parseInviteAnswer(await (await server.request(`/invites/${expiring.token}`)).json())).toEqual({
+      state: "expired",
+      serverName: "The House",
+      invitedBy: { username: "alex", displayName: "Alex" },
+    });
+    const expiredJoin = await server.request("/join", {
+      method: "POST",
+      body: { token: expiring.token, ...makeNewUserBody("lateuser") },
+    });
+    expect(expiredJoin.status).toBe(410);
+    expect(parseRefusal(await expiredJoin.json())?.error).toBe("closed-invite");
+
+    // Sweeping a deleted Admin preserves used/revoked invites (I5) and never escalates a user invite to admin.
+    await sql`update users set deleted_at = ${server.now()} where id = ${admin.userId}`;
+    server.wait(7 * 24 * 60 * 60 * 1000);
+    await sweepExpired(sql, server.now());
+
+    expect(parseInviteAnswer(await (await server.request(`/invites/${usedBeforeErase.token}`)).json())).toEqual({
+      state: "used",
+      serverName: "The House",
+      invitedBy: null,
+    });
+    expect(parseInviteAnswer(await (await server.request(`/invites/${revokable.token}`)).json())).toEqual({
+      state: "revoked",
+      serverName: "The House",
+      invitedBy: null,
+    });
+    expect(parseInviteAnswer(await (await server.request(`/invites/${creatorBound.token}`)).json())?.state).toBe(
+      "revoked",
+    );
   });
 
   test("admin-invite CLI creates a maker-less admin invite and refuses invalid address or unconfigured server (S10)", async ({
@@ -201,20 +274,39 @@ describe("invites and joining", () => {
     sql,
     server,
   }) => {
-    const { session: admin } = await setupAdmin(server);
+    const { user: adminUser, session: admin } = await setupAdmin(server);
     const invite = parseCreatedInviteAnswer(
       await (await server.request("/invites", { method: "POST", token: admin.token })).json(),
     );
     if (!invite) throw new Error("Expected invite");
 
-    // Rate-limit unknown invite lookups per network (I10).
-    for (let i = 0; i < 20; i++) {
+    // Rate-limit unknown invite lookups and /join probes per network (I10).
+    for (let i = 0; i < 10; i++) {
       const miss = await server.request("/invites/no-such-token", { remoteAddress: "203.0.113.50" });
       expect(miss.status).toBe(404);
       expect(parseRefusal(await miss.json())?.error).toBe("unknown-invite");
     }
-    const throttled = await server.request("/invites/no-such-token", { remoteAddress: "203.0.113.50" });
+    for (let i = 0; i < 10; i++) {
+      const missJoin = await server.request("/join", {
+        method: "POST",
+        remoteAddress: "203.0.113.50",
+        body: { token: "no-such-token", ...makeNewUserBody("nobody") },
+      });
+      expect(missJoin.status).toBe(404);
+      expect(parseRefusal(await missJoin.json())?.error).toBe("unknown-invite");
+    }
+    const throttled = await server.request("/join", {
+      method: "POST",
+      remoteAddress: "203.0.113.50",
+      body: { token: invite.token, ...makeNewUserBody("nobody") },
+    });
     expect(throttled.status).toBe(429);
+
+    // Record a failed_tries row for admin so we verify sweepExpired prunes failed_tries too.
+    await server.request("/login", {
+      method: "POST",
+      body: { username: adminUser.username, proof: encodeBase64(randomBytes(32)) },
+    });
 
     // Join sam, then mark sam deleted.
     const samRes = await server.request("/join", {
@@ -222,16 +314,35 @@ describe("invites and joining", () => {
       body: { token: invite.token, ...makeNewUserBody("sam") },
     });
     const sam = parseSessionAnswer(await samRes.json());
-    await sql`update users set deleted_at = ${server.now()} where id = ${sam?.userId ?? ""}`;
+    const deletedAt = server.now();
+    await sql`update users set deleted_at = ${deletedAt} where id = ${sam?.userId ?? ""}`;
 
     const secondInvite = parseCreatedInviteAnswer(
       await (await server.request("/invites", { method: "POST", token: admin.token })).json(),
     );
     if (!secondInvite) throw new Error("Expected second invite");
 
-    // During the 7-day lease, username is held (U4).
+    // During the 7-day lease, username is held with exact release date, /join refuses without consuming the invite,
+    // and sweepExpired leaves unexpired users, network_tries, and failed_tries intact (U4, A14).
     const held = await server.request(`/invites/${secondInvite.token}/usernames/sam`);
-    expect(parseAvailabilityAnswer(await held.json())?.state).toBe("held");
+    expect(parseAvailabilityAnswer(await held.json())).toEqual({
+      state: "held",
+      until: new Date(deletedAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    const heldJoin = await server.request("/join", {
+      method: "POST",
+      body: { token: secondInvite.token, ...makeNewUserBody("sam") },
+    });
+    expect(heldJoin.status).toBe(409);
+    expect(parseRefusal(await heldJoin.json())?.error).toBe("username-unavailable");
+    expect(parseInviteAnswer(await (await server.request(`/invites/${secondInvite.token}`)).json())?.state).toBe(
+      "open",
+    );
+
+    const activeSweep = await sweepExpired(sql, server.now());
+    expect(activeSweep.users).toBe(0);
+    expect((await sql`select 1 from network_tries`).length).toBeGreaterThan(0);
+    expect((await sql`select 1 from failed_tries`).length).toBeGreaterThan(0);
 
     // After the 7-day lease, availability reports free and join reclaims the username even before sweeper runs.
     server.wait(7 * 24 * 60 * 60 * 1000);
@@ -251,12 +362,12 @@ describe("invites and joining", () => {
     const newSam = parseSessionAnswer(await reclaimed.json());
     expect(newSam?.userId).not.toBe(sam?.userId);
 
-    // Background sweeper erases lapsed deleted users and prunes expired network_tries (A14).
+    // Background sweeper erases lapsed deleted users and prunes expired network_tries and failed_tries (A14).
     await sql`update users set deleted_at = ${server.now()} where id = ${newSam?.userId ?? ""}`;
     server.wait(7 * 24 * 60 * 60 * 1000);
     const swept = await sweepExpired(sql, server.now());
     expect(swept.users).toBe(1);
-    const remainingTries = await sql`select 1 from network_tries`;
-    expect(remainingTries).toHaveLength(0);
+    expect(await sql`select 1 from network_tries`).toHaveLength(0);
+    expect(await sql`select 1 from failed_tries`).toHaveLength(0);
   });
 });
