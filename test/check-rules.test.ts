@@ -1,0 +1,140 @@
+import path from "node:path";
+import { ESLint } from "eslint";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const root = path.resolve(import.meta.dirname, "..");
+const eslint = new ESLint({ cwd: root });
+
+async function lintRules(
+  code: string,
+  workspace: "core" | "server" | "app",
+  file = "src/probe.ts",
+): Promise<(string | null)[]> {
+  const results = await eslint.lintText(code, { filePath: path.join(root, workspace, file) });
+  return results.flatMap((result) => result.messages.map((message) => message.ruleId));
+}
+
+function coreTypeErrors(code: string): string[] {
+  const configPath = path.join(root, "core/tsconfig.json");
+  const { config } = ts.readConfigFile(configPath, ts.sys.readFile);
+  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(configPath));
+  const probe = path.join(root, "core/src/probe.ts");
+  const host = ts.createCompilerHost(options);
+  const readSourceFile = host.getSourceFile;
+  host.getSourceFile = (fileName, languageVersion, ...rest) =>
+    fileName === probe
+      ? ts.createSourceFile(fileName, code, languageVersion)
+      : readSourceFile(fileName, languageVersion, ...rest);
+  const program = ts.createProgram([probe], options, host);
+  return ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+}
+
+const nonNull = "export const a = [1][0]!;";
+const typeAssertion = "declare const y: unknown;\nexport const b = y as string;";
+
+describe("lint rules", () => {
+  it.each(["core", "server", "app"] as const)("rejects non-null and type assertions in %s", async (workspace) => {
+    expect(await lintRules(nonNull, workspace)).toEqual(["@typescript-eslint/no-non-null-assertion"]);
+    expect(await lintRules(typeAssertion, workspace)).toEqual(["@typescript-eslint/consistent-type-assertions"]);
+  });
+
+  it("rejects non-null and type assertions in Svelte components", async () => {
+    const component = (code: string) => `<script lang="ts">\n${code}\n</script>\n`;
+    const lintComponent = (code: string) => lintRules(component(code), "app", "src/renderer/Probe.svelte");
+
+    expect(await lintComponent(nonNull)).toEqual(["@typescript-eslint/no-non-null-assertion"]);
+    expect(await lintComponent(typeAssertion)).toEqual(["@typescript-eslint/consistent-type-assertions"]);
+  });
+
+  it.each(["export const n = 1;", "export const c = [1, 2] as const;"])("accepts `%s` in core", async (code) => {
+    expect(await lintRules(code, "core")).toEqual([]);
+  });
+
+  it.each([
+    "node:fs",
+    "fs",
+    "electron",
+    "@capacitor/core",
+    "@capacitor-community/sqlite",
+    "svelte",
+    "@jukpo/app",
+    "@jukpo/server",
+  ])("rejects importing %s in core", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "core")).toEqual(["@typescript-eslint/no-restricted-imports"]);
+  });
+
+  it("rejects dynamic import in core", async () => {
+    expect(await lintRules('export const m = import("./m");', "core")).toEqual(["no-restricted-syntax"]);
+  });
+
+  it.each([
+    "node:fs",
+    "fs",
+    "electron",
+    "@capacitor/core",
+    "@capacitor-community/sqlite",
+    "svelte",
+    "@jukpo/server",
+    "../renderer/App.svelte",
+    "../desktop/main",
+    "../mobile/index",
+  ])("rejects importing %s in app/src/client", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "app", "src/client/probe.ts")).toEqual([
+      "@typescript-eslint/no-restricted-imports",
+    ]);
+  });
+
+  it.each(["@jukpo/core", "./store"])("allows importing %s in app/src/client", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "app", "src/client/probe.ts")).toEqual([]);
+  });
+
+  it.each(["../renderer/App.svelte", "../mobile/index"])(
+    "rejects importing %s in app/src/desktop",
+    async (specifier) => {
+      expect(await lintRules(`import "${specifier}";`, "app", "src/desktop/probe.ts")).toEqual([
+        "@typescript-eslint/no-restricted-imports",
+      ]);
+    },
+  );
+
+  it.each(["node:fs", "electron", "../client/store"])("allows importing %s in app/src/desktop", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "app", "src/desktop/probe.ts")).toEqual([]);
+  });
+
+  it.each(["../renderer/App.svelte", "../desktop/main"])(
+    "rejects importing %s in app/src/mobile",
+    async (specifier) => {
+      expect(await lintRules(`import "${specifier}";`, "app", "src/mobile/probe.ts")).toEqual([
+        "@typescript-eslint/no-restricted-imports",
+      ]);
+    },
+  );
+
+  it.each(["@capacitor/core", "../client/store"])("allows importing %s in app/src/mobile", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "app", "src/mobile/probe.ts")).toEqual([]);
+  });
+
+  it.each(["./renderer/App.svelte", "./desktop/main", "./mobile/index"])(
+    "rejects importing %s in app/src/bridge.ts",
+    async (specifier) => {
+      expect(await lintRules(`import "${specifier}";`, "app", "src/bridge.ts")).toEqual([
+        "@typescript-eslint/no-restricted-imports",
+      ]);
+    },
+  );
+
+  it.each(["@jukpo/core", "./client/types"])("allows importing %s in app/src/bridge.ts", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "app", "src/bridge.ts")).toEqual([]);
+  });
+});
+
+describe("core typecheck", () => {
+  it("accepts plain TypeScript", () => {
+    expect(coreTypeErrors("export const n = Math.max(1, 2);")).toEqual([]);
+  });
+
+  it.each(["document", "process"])("rejects the %s global", (name) => {
+    expect(coreTypeErrors(`export const g = ${name};`).join("\n")).toContain(`'${name}'`);
+  });
+});
