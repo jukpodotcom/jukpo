@@ -1,31 +1,8 @@
 import { rm } from "node:fs/promises";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { launchApp } from "./launch";
 import { test } from "./real-server";
-
-/** Reads the 12 displayed recovery words and completes the 3-word confirmation step. */
-async function confirmRecoveryKey(page: Page): Promise<string[]> {
-  const items = await page.getByRole("list", { name: "Recovery key" }).locator("li").allTextContents();
-  expect(items).toHaveLength(12);
-  const words = items.map((text) => text.replace(/^\d+\.\s*/, "").trim());
-
-  await page.getByRole("button", { name: "I saved my recovery key" }).click();
-  await expect(page.getByRole("heading", { name: "Confirm your recovery key" })).toBeVisible();
-
-  const inputs = page.locator("input[id^='word-']");
-  expect(await inputs.count()).toBe(3);
-  for (let i = 0; i < 3; i++) {
-    const input = inputs.nth(i);
-    const id = (await input.getAttribute("id")) ?? "";
-    const position = Number(id.replace("word-", ""));
-    const word = words[position - 1];
-    if (word === undefined) throw new Error(`Missing word at position ${position}`);
-    await input.fill(word);
-  }
-
-  await page.getByRole("button", { name: "Finish" }).click();
-  return words;
-}
+import { confirmRecoveryKey } from "./recovery";
 
 test.describe("Desktop onboarding and auth flows", () => {
   test("sets up a fresh server, persists across restart, invites a member, logs out, re-logs in, and resets password", async ({

@@ -102,4 +102,25 @@ describe("server HTTP shell", () => {
 
     expect(results.sort()).toEqual([1, 2]);
   });
+
+  test("answers CORS preflight and exposes Jukpo-Protocol for mobile WebView clients", async ({ server }) => {
+    const preflight = await server.request("/server", {
+      method: "OPTIONS",
+      protocol: null,
+      headers: {
+        origin: "https://localhost",
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "Jukpo-Protocol, Authorization",
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    expect(preflight.headers.get("access-control-allow-headers")?.toLowerCase()).toContain("jukpo-protocol");
+
+    const actual = await server.request("/server", {
+      headers: { origin: "https://localhost" },
+    });
+    expect(actual.headers.get("access-control-allow-origin")).toBe("*");
+    expect(actual.headers.get("access-control-expose-headers")?.toLowerCase()).toContain("jukpo-protocol");
+  });
 });

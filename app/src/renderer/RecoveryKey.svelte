@@ -192,4 +192,21 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
+
+  @media (max-width: 520px) {
+    .words {
+      background: var(--bg-2);
+    }
+  }
+
+  @media (max-width: 440px) {
+    .words {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .confirm-grid {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+  }
 </style>

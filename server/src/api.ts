@@ -1,7 +1,8 @@
-// Hono HTTP app: protocol negotiation, body limits, health check, structured logging, and Slice 1 routes.
+// Hono HTTP app: CORS, protocol negotiation, body limits, health check, structured logging, and Slice 1 routes.
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
 import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
 import { inviteRoutes } from "./invites";
@@ -51,6 +52,17 @@ export function createApi({
     });
     return c.json({ error: "internal", message: "Internal server error." }, 500);
   });
+
+  app.use(
+    "*",
+    cors({
+      origin: "*",
+      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowHeaders: [PROTOCOL_HEADER, "Content-Type", "Authorization"],
+      exposeHeaders: [PROTOCOL_HEADER],
+      maxAge: 86_400,
+    }),
+  );
 
   app.get("/health", async (c) => {
     const ok = await checkDatabase(sql, healthTimeoutMs);
