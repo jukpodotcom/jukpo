@@ -201,7 +201,7 @@ function isPlainObject(json: unknown): json is object {
   return proto === Object.prototype || proto === null;
 }
 
-function hasExactKeys(json: unknown, expected: readonly string[]): json is object {
+export function hasExactKeys(json: unknown, expected: readonly string[]): json is object {
   if (!isPlainObject(json)) return false;
   const unique = new Set(expected);
   if (unique.size !== expected.length || Object.keys(json).length !== unique.size) return false;

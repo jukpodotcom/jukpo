@@ -12,7 +12,7 @@
   },
   "scripts": {
     "check": "prettier --check . && eslint . && npm run typecheck && vitest run",
-    "typecheck": "tsc && tsc -p core && tsc -p server && tsc -p app",
+    "typecheck": "tsc && tsc -p core && tsc -p server && npm run typecheck -w app",
     "format": "prettier --write .",
     "perf": "vitest bench --run --reporter=verbose"
   },

@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import type { SecretStore } from "./ports";
+import { createSessionVault, type StoredSession } from "./sessions";
+
+function delayedSecrets(initial?: string): SecretStore {
+  let value = initial;
+  return {
+    async read() {
+      await Promise.resolve();
+      return value;
+    },
+    async write(next) {
+      await Promise.resolve();
+      value = next;
+    },
+  };
+}
+
+function makeEntry(username: string, origin = "https://notes.example.com", token = `tok-${username}`): StoredSession {
+  return {
+    origin,
+    serverName: "Studio",
+    username,
+    displayName: username,
+    role: "user",
+    token,
+    userId: `id-${username}`,
+    keys: "AAAA",
+    salt: "BBBB",
+    wrappedKeys: "CCCC",
+  };
+}
+
+describe("createSessionVault", () => {
+  it("serializes concurrent keep and take calls without losing writes", async () => {
+    const vault = createSessionVault(delayedSecrets());
+    await Promise.all([vault.keep(makeEntry("ada")), vault.keep(makeEntry("sam")), vault.keep(makeEntry("lin"))]);
+
+    const accounts = await vault.list();
+    expect(accounts.map((a) => a.username).sort()).toEqual(["ada", "lin", "sam"]);
+
+    const [taken] = await Promise.all([
+      vault.take("https://notes.example.com", "sam"),
+      vault.rewrap("https://notes.example.com", "ada", { salt: "NEW", wrappedKeys: "WRAP" }),
+    ]);
+    expect(taken).toBe("tok-sam");
+    expect((await vault.list()).map((a) => a.username).sort()).toEqual(["ada", "lin"]);
+  });
+
+  it("ignores prototype keys, re-keys entries canonically, and rejects insecure origins", async () => {
+    const malicious =
+      `{"version":1,"sessions":{` +
+      `"__proto__":${JSON.stringify(makeEntry("ada"))},` +
+      `"wrong-key":${JSON.stringify(makeEntry("sam"))},` +
+      `"bad-user":${JSON.stringify(makeEntry("Bad User"))},` +
+      `"evil https://ignored":${JSON.stringify(makeEntry("bad", "http://notes.example.com"))}` +
+      `}}`;
+    const vault = createSessionVault(delayedSecrets(malicious));
+    const accounts = await vault.list();
+    expect(accounts.map((a) => a.username).sort()).toEqual(["ada", "sam"]);
+    expect(await vault.tokenOf("https://notes.example.com", "ada")).toBe("tok-ada");
+    expect(await vault.tokenOf("https://notes.example.com", "sam")).toBe("tok-sam");
+    expect(await vault.tokenOf("http://notes.example.com", "bad")).toBeUndefined();
+  });
+
+  it("throws instead of silently wiping when vault payload is corrupt or has an unsupported version", async () => {
+    const corrupt = createSessionVault(delayedSecrets("not-json"));
+    await expect(corrupt.list()).rejects.toThrow(/corrupted/i);
+
+    const future = createSessionVault(delayedSecrets(JSON.stringify({ version: 2, sessions: {} })));
+    await expect(future.list()).rejects.toThrow(/unsupported format/i);
+  });
+});

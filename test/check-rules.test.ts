@@ -57,6 +57,7 @@ describe("lint rules", () => {
     "electron",
     "@capacitor/core",
     "@capacitor-community/sqlite",
+    "@aparajita/capacitor-secure-storage",
     "svelte",
     "@jukpo/app",
     "@jukpo/server",
@@ -74,6 +75,7 @@ describe("lint rules", () => {
     "electron",
     "@capacitor/core",
     "@capacitor-community/sqlite",
+    "@aparajita/capacitor-secure-storage",
     "svelte",
     "@jukpo/server",
     "../renderer/App.svelte",
@@ -97,6 +99,21 @@ describe("lint rules", () => {
       ]);
     },
   );
+
+  it.each([
+    "node:fs",
+    "electron",
+    "@capacitor/core",
+    "@aparajita/capacitor-secure-storage",
+    "../desktop/main",
+    "../mobile/bridge",
+    "../client/auth-client",
+    "../client/sessions",
+  ])("rejects importing %s in app/src/renderer", async (specifier) => {
+    expect(await lintRules(`import "${specifier}";`, "app", "src/renderer/probe.ts")).toEqual([
+      "@typescript-eslint/no-restricted-imports",
+    ]);
+  });
 
   it.each(["node:fs", "electron", "../client/store"])("allows importing %s in app/src/desktop", async (specifier) => {
     expect(await lintRules(`import "${specifier}";`, "app", "src/desktop/probe.ts")).toEqual([]);

@@ -1,0 +1,212 @@
+// Platform-free session vault persisted through an async SecretStore port.
+import {
+  decodeBase64,
+  deriveLoginKeys,
+  hasExactStrings,
+  importUserKeys,
+  isUsername,
+  parseSalt,
+  unwrapUserKeys,
+  type UserKeys,
+} from "@jukpo/core";
+import type { Account, Role } from "../bridge";
+import type { SecretStore } from "./ports";
+import { isServerOrigin } from "./server-address";
+
+export type WrappedKeys = {
+  salt: string;
+  wrappedKeys: string;
+};
+
+export type StoredSession = {
+  origin: string;
+  serverName: string;
+  username: string;
+  displayName: string;
+  role: Role;
+  token: string;
+  userId: string;
+  keys: string;
+  salt: string;
+  wrappedKeys: string;
+};
+
+export type Session = {
+  token: string;
+  userId: string;
+  keys: UserKeys;
+};
+
+export type SessionVault = {
+  list(): Promise<Account[]>;
+  tokenOf(origin: string, username: string): Promise<string | undefined>;
+  session(origin: string, username: string): Promise<Session | undefined>;
+  isPassword(origin: string, username: string, password: string): Promise<boolean>;
+  keep(entry: StoredSession): Promise<string | undefined>;
+  rewrap(origin: string, username: string, wrapped: WrappedKeys): Promise<void>;
+  take(origin: string, username: string): Promise<string | undefined>;
+};
+
+const storedFields = [
+  "origin",
+  "serverName",
+  "username",
+  "displayName",
+  "role",
+  "token",
+  "userId",
+  "keys",
+  "salt",
+  "wrappedKeys",
+] as const;
+
+const sessionKey = (origin: string, username: string): string => `${username} ${origin}`;
+
+export function createSessionVault(secrets: SecretStore): SessionVault {
+  // Serialize read-modify-write mutations so concurrent logins or logouts never clobber each other.
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function serialized<T>(task: () => Promise<T>): Promise<T> {
+    const next = queue.then(task, task);
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  async function readAll(): Promise<Map<string, StoredSession>> {
+    const raw = await secrets.read();
+    if (raw === undefined || raw.trim() === "") return new Map();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error: unknown) {
+      throw new Error("Saved session vault is corrupted and could not be read.", { cause: error });
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Saved session vault is corrupted and could not be read.");
+    }
+    const version = Reflect.get(parsed, "version");
+    const entries = Reflect.get(parsed, "sessions");
+    if (version !== 1 || typeof entries !== "object" || entries === null || Array.isArray(entries)) {
+      throw new Error("Saved session vault has an unsupported format.");
+    }
+    const valid = new Map<string, StoredSession>();
+    for (const value of Object.values(entries)) {
+      const entry = parseStoredSession(value);
+      if (entry !== undefined) valid.set(sessionKey(entry.origin, entry.username), entry);
+    }
+    return valid;
+  }
+
+  async function writeAll(sessions: Map<string, StoredSession>): Promise<void> {
+    await secrets.write(JSON.stringify({ version: 1, sessions: Object.fromEntries(sessions) }));
+  }
+
+  return {
+    async list(): Promise<Account[]> {
+      const all = await serialized(readAll);
+      return [...all.values()].map((entry) => ({
+        serverAddress: entry.origin,
+        serverName: entry.serverName,
+        username: entry.username,
+        displayName: entry.displayName,
+        role: entry.role,
+      }));
+    },
+
+    async tokenOf(origin: string, username: string): Promise<string | undefined> {
+      const all = await serialized(readAll);
+      return all.get(sessionKey(origin, username))?.token;
+    },
+
+    async session(origin: string, username: string): Promise<Session | undefined> {
+      const all = await serialized(readAll);
+      const entry = all.get(sessionKey(origin, username));
+      if (entry === undefined) return undefined;
+      const keyBytes = decodeBase64(entry.keys);
+      if (keyBytes === undefined) return undefined;
+      try {
+        const keys = await importUserKeys(keyBytes);
+        return keys === undefined ? undefined : { token: entry.token, userId: entry.userId, keys };
+      } finally {
+        keyBytes.fill(0);
+      }
+    },
+
+    async isPassword(origin: string, username: string, password: string): Promise<boolean> {
+      const all = await serialized(readAll);
+      const entry = all.get(sessionKey(origin, username));
+      if (entry === undefined) return false;
+      const saltBytes = decodeBase64(entry.salt);
+      const wrappedBytes = decodeBase64(entry.wrappedKeys);
+      if (saltBytes === undefined || wrappedBytes === undefined) return false;
+      const salt = parseSalt(saltBytes);
+      if (salt === undefined) return false;
+      const derived = await deriveLoginKeys(password, salt);
+      let unwrapped: UserKeys | undefined;
+      try {
+        unwrapped = await unwrapUserKeys(wrappedBytes, derived.keyEncryptionKey);
+        return unwrapped !== undefined;
+      } finally {
+        derived.authKey.fill(0);
+        derived.keyEncryptionKey.fill(0);
+        unwrapped?.encryption.privateKey.fill(0);
+        unwrapped?.signing.privateKey.fill(0);
+      }
+    },
+
+    keep(entry: StoredSession): Promise<string | undefined> {
+      return serialized(async () => {
+        const all = await readAll();
+        const key = sessionKey(entry.origin, entry.username);
+        const replaced = all.get(key)?.token;
+        all.set(key, entry);
+        await writeAll(all);
+        return replaced;
+      });
+    },
+
+    rewrap(origin: string, username: string, wrapped: WrappedKeys): Promise<void> {
+      return serialized(async () => {
+        const all = await readAll();
+        const key = sessionKey(origin, username);
+        const current = all.get(key);
+        if (current === undefined) return;
+        all.set(key, { ...current, ...wrapped });
+        await writeAll(all);
+      });
+    },
+
+    take(origin: string, username: string): Promise<string | undefined> {
+      return serialized(async () => {
+        const all = await readAll();
+        const key = sessionKey(origin, username);
+        const current = all.get(key);
+        if (current === undefined) return undefined;
+        all.delete(key);
+        await writeAll(all);
+        return current.token;
+      });
+    },
+  };
+}
+
+function parseStoredSession(value: unknown): StoredSession | undefined {
+  if (!hasExactStrings(value, storedFields)) return undefined;
+  if (!isServerOrigin(value.origin) || !isUsername(value.username)) return undefined;
+  if (value.role !== "admin" && value.role !== "user") return undefined;
+  return {
+    origin: value.origin,
+    serverName: value.serverName,
+    username: value.username,
+    displayName: value.displayName,
+    role: value.role,
+    token: value.token,
+    userId: value.userId,
+    keys: value.keys,
+    salt: value.salt,
+    wrappedKeys: value.wrappedKeys,
+  };
+}
