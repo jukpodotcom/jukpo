@@ -1,4 +1,4 @@
-<!-- Animated brand lockup: the Jukpo fountain pen nib draws a gold ink line across the header, then settles into its tile. -->
+<!-- Animated brand lockup: the Jukpo fountain pen nib draws a gold ink line, then settles into its tile. -->
 <script lang="ts">
   import Nib from "./Nib.svelte";
 
@@ -32,7 +32,6 @@
           </linearGradient>
         </defs>
 
-        <!-- Ink line drawn directly by the nib tip along y = 50 from x = 20 to x = 398 -->
         <path
           class="ink-line"
           d="M 20 50 L 398 50"
@@ -128,7 +127,6 @@
       settle-ink 420ms ease 1000ms forwards;
   }
 
-  /* Tip moves from (20, 50) -> (398, 50) while drawing, then lifts smoothly back to tile center (15, 29). */
   .nib-mover {
     transform: translate(15px, 29px);
     animation: nib-path 1360ms cubic-bezier(0.32, 0, 0.24, 1) 140ms both;

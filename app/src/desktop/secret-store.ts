@@ -42,7 +42,12 @@ export function createDesktopSecretStore(
       if (envelope === undefined) {
         throw new Error("Saved session vault is corrupted and could not be read.");
       }
-      if (envelope.format === "plain") return envelope.data;
+      if (envelope.format === "plain") {
+        if (!allowPlaintextFallback) {
+          throw new Error("Refusing to read unencrypted session vault.");
+        }
+        return envelope.data;
+      }
       if (!storage.isEncryptionAvailable()) {
         throw new Error("System keychain is unavailable; cannot unlock saved sessions.");
       }

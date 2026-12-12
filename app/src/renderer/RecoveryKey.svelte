@@ -72,6 +72,7 @@
       await onfinish();
     } catch (error: unknown) {
       submitError = error instanceof Error ? error.message : String(error);
+    } finally {
       busy = false;
     }
   }

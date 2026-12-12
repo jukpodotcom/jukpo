@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createAuthClient } from "./auth-client";
 import type { HttpClient, SecretStore } from "./ports";
 import { newRecoveryWords } from "./recovery-words";
+import { createSessionVault } from "./sessions";
 
 function memorySecrets(): SecretStore {
   let value: string | undefined;
@@ -225,18 +226,19 @@ describe("createAuthClient", () => {
 
     // Reload a fresh client instance using the same SecretStore.
     const reloaded = createAuthClient({ secrets, fetch });
+    const vault = createSessionVault(secrets);
     expect(await reloaded.accounts.list()).toEqual([
       { serverAddress: origin, serverName: "Home", username: "ada", displayName: "Ada", role: "admin" },
     ]);
-    expect(await reloaded.isPassword(origin, "ada", "my-secret-password")).toBe(true);
-    expect(await reloaded.isPassword(origin, "ada", "wrong-password")).toBe(false);
-    const session = await reloaded.session(origin, "ada");
+    expect(await vault.isPassword(origin, "ada", "my-secret-password")).toBe(true);
+    expect(await vault.isPassword(origin, "ada", "wrong-password")).toBe(false);
+    const session = await vault.session(origin, "ada");
     expect(session?.token).toBe("tok-2");
     expect(session?.userId).toBe("user-1");
 
     // Offline logout still removes the local session without throwing.
     online = false;
     expect(await reloaded.accounts.logOut(origin, "ada")).toEqual([]);
-    expect(await reloaded.session(origin, "ada")).toBeUndefined();
+    expect(await vault.session(origin, "ada")).toBeUndefined();
   });
 });
