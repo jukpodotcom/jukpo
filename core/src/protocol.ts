@@ -9,6 +9,10 @@ export const isUsername = (text: string): boolean => /^[a-z][a-z0-9_-]{1,31}$/.t
 /** I3: Invite token path segment made of URL-safe base64 characters. */
 export const isInviteToken = (text: string): boolean => /^[A-Za-z0-9_-]{1,128}$/.test(text);
 
+/** Lowercase UUID v4 identifier used for Spaces, Notes, Records, Users, and Attachments. */
+export const isUuid = (value: unknown): value is string =>
+  typeof value === "string" && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(value);
+
 const fields = <const Field extends string>(...names: Field[]) => names;
 type Body<Fields extends readonly string[]> = Record<Fields[number], string>;
 
