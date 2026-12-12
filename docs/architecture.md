@@ -8,35 +8,40 @@ For exact Server rules, see [Server contract](server-contract.md). For domain te
 
 ```mermaid
 flowchart LR
-  subgraph App["Desktop App (Electron)"]
-    R["Renderer (Svelte and Tiptap)"]
-    P["Preload bridge"]
-    M["Main process"]
-    DB[("SQLite and FTS5")]
-    F[("Local attachments")]
-    R <--> P <--> M
-    M <--> DB
-    M <--> F
+  subgraph App["App (Desktop Electron and Mobile Capacitor)"]
+    R["Responsive UI (Svelte 5 and Tiptap 3)"]
+    B["Typed Bridge contract"]
+    C["Shared client engine (store, sync, auth)"]
+    D["Desktop shell (Electron, node:sqlite, safeStorage)"]
+    M["Mobile shell (Capacitor iOS/Android, native SQLite, Keychain/Keystore)"]
+    R <--> B
+    B <--> C
+    C <--> D
+    C <--> M
   end
 
   subgraph Server["Server (Node and Hono)"]
     API["HTTP API and /events"]
-    PG[("Postgres")]
+    PG[("Postgres 18")]
     API <--> PG
   end
 
   Core["core/"]
 
-  M -- "HTTPS JSON, binary, and NDJSON" --> API
+  C -- "HTTPS JSON, binary, and NDJSON" --> API
   App -. "imports" .-> Core
   Server -. "imports" .-> Core
 ```
 
 The App, the Server, and the shared `core/` package live in one repository as npm workspaces. Keeping all three packages together guarantees one encryption envelope and wire contract, and lets CI test the real App against the real Server before any change lands.
 
-- `core/` holds pure TypeScript with no Node, DOM, Electron, or Svelte dependencies. Synchronous wire codecs stay separate from async cryptography (`libsodium-wrappers-sumo`), alongside Ed25519 signing, membership log replay, Yjs document models, and version thinning.
+- `core/` holds pure TypeScript with no Node, DOM, Electron, Capacitor, or Svelte dependencies. Synchronous wire codecs stay separate from async cryptography (`libsodium-wrappers-sumo`), alongside Ed25519 signing, membership log replay, Yjs document models, and version thinning.
 - `server/` runs the Hono HTTP API, Postgres 18 migrations, scoped `LISTEN`/`NOTIFY` event streaming, a periodic lease sweeper, and nightly logical backups.
-- `app/` splits Electron's main process (`app/src/main/`, which owns `node:sqlite`, `safeStorage` sessions, and the decomposed sync engine), a typed preload boundary (`app/src/preload/` and `app/src/bridge.ts`), and the Svelte 5 renderer (`app/src/renderer/`). Main, preload, and bridge never import from `renderer/`.
+- `app/` builds both the Desktop app (Electron 45) and the Mobile app (Capacitor for iOS and Android) from one codebase split into four strict layers:
+  - `app/src/client/` holds the platform-free client engine (domain SQLite store, FTS5 search, outbox, sync engine, session manager, and 7-day lease logic) programmed against small async port interfaces (`SqlDriver`, `SecretStore`, `AttachmentStore`, `HttpClient`).
+  - `app/src/desktop/` wraps `app/src/client/` inside Electron's main process (`node:sqlite`, `safeStorage`, local disk attachments, `net.fetch`) and exposes `Bridge` across a sandboxed preload boundary.
+  - `app/src/mobile/` wires `app/src/client/` to Capacitor native plugins (`@capacitor-community/sqlite`, iOS Keychain and Android Keystore, Capacitor Filesystem) behind the identical `Bridge` interface.
+  - `app/src/renderer/` holds the responsive Svelte 5 and Tiptap 3 UI, talking only to `Bridge` and adapting layout between desktop (rail, sidebar, tabs, split view) and mobile (single-pane stack navigation, touch toolbar, safe-area insets).
 
 ## Accounts, keys, and what the Server sees
 
