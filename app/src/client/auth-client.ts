@@ -42,8 +42,8 @@ import {
 import {
   isRecoveryWords,
   type Account,
+  type AccountsBridge,
   type Availability,
-  type Bridge,
   type CreatedInvite,
   type FoundServer,
   type InviteLookup,
@@ -52,6 +52,7 @@ import {
   type Newcomer,
   type ResetResult,
   type ServerSetup,
+  type ServersBridge,
   type SetupCheck,
   type SetupResult,
   type SignedIn,
@@ -62,7 +63,9 @@ import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "./server-address";
 import { createSessionVault, type Session, type WrappedKeys } from "./sessions";
 
-export type AuthClient = Bridge & {
+export type AuthClient = {
+  servers: ServersBridge;
+  accounts: AccountsBridge;
   session(origin: string, username: string): Promise<Session | undefined>;
   isPassword(origin: string, username: string, password: string): Promise<boolean>;
 };

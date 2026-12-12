@@ -88,12 +88,31 @@ export type AccountsBridge = {
   revokeInvite(origin: string, username: string, token: string): Promise<void>;
 };
 
+export type ClipboardBridge = {
+  readText(): Promise<string>;
+};
+
+export type WebBridge = {
+  open(url: string): Promise<void>;
+};
+
 export type Bridge = {
   servers: ServersBridge;
   accounts: AccountsBridge;
+  clipboard: ClipboardBridge;
+  web: WebBridge;
 };
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
+
+export function isWebAddress(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 export const isRecoveryWords = (value: unknown): value is string[] =>
   Array.isArray(value) &&

@@ -2,8 +2,8 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isInviteToken, isUsername } from "@jukpo/core";
-import { app, BrowserWindow, ipcMain, net, safeStorage, session, type WebContents } from "electron";
-import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup, type Bridge } from "../bridge";
+import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, session, shell, type WebContents } from "electron";
+import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup, isWebAddress, type Bridge } from "../bridge";
 import { createAuthClient } from "../client/auth-client";
 import { createDesktopSecretStore } from "./secret-store";
 
@@ -69,6 +69,12 @@ function registerBridge(bridge: Bridge, window: BrowserWindow): void {
           parse(username, isValidUsername),
           parse(token, isValidInviteToken),
         ),
+    },
+    clipboard: {
+      readText: () => bridge.clipboard.readText(),
+    },
+    web: {
+      open: (url) => bridge.web.open(parse(url, isWebAddress)),
     },
   };
 
@@ -143,8 +149,18 @@ if (!app.requestSingleInstanceLock()) {
         allowPlaintextFallback: !app.isPackaged && process.env.JUKPO_ALLOW_PLAINTEXT_VAULT === "1",
       });
       const client = createAuthClient({ secrets, fetch: (url, init) => net.fetch(url, init) });
+      const bridge: Bridge = {
+        servers: client.servers,
+        accounts: client.accounts,
+        clipboard: {
+          readText: async () => clipboard.readText(),
+        },
+        web: {
+          open: (url) => shell.openExternal(url),
+        },
+      };
       const window = createWindow();
-      registerBridge(client, window);
+      registerBridge(bridge, window);
       void window.loadURL(pageUrl);
     })
     .catch((error: unknown) => {

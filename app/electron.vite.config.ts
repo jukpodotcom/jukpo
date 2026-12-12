@@ -8,6 +8,7 @@ const desktopCsp =
 export default defineConfig({
   main: {
     build: {
+      externalizeDeps: { exclude: ["@jukpo/core"] },
       lib: { entry: "src/desktop/main.ts" },
       rollupOptions: { output: { entryFileNames: "index.js" } },
     },

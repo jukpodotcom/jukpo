@@ -1,12 +1,12 @@
 # Post-prototype rebuild roadmap
 
-This roadmap sequences the from-scratch rebuild of `jukpo` to feature parity with `jukpo-prototype`. Work proceeds in six vertical phases totaling 31 single-PR issues. Each issue names its scope, dependencies, and verification gate. Architectural decisions live in the phase that requires them so commitments stay small and reversible until needed.
+This roadmap sequences the from-scratch rebuild of `jukpo` to feature parity with `jukpo-prototype`. Work proceeds in six vertical phases of single-PR issues. Each issue names its scope, dependencies, and verification gate. Architectural decisions live in the phase that requires them so commitments stay small and reversible until needed.
 
 ## Guiding constraints
 
 - Reference `jukpo-prototype` for product behavior and edge cases, never as code to copy.
 - Keep `core/` and `app/src/client/` free of Node, DOM, Electron, Capacitor, and Svelte dependencies, and enforce all layer boundaries with automated tests.
-- Build Desktop (Electron) and Mobile (Capacitor for iOS and Android) simultaneously on one shared `app/src/client/` engine and one responsive `app/src/renderer/` UI behind a single typed `Bridge` contract.
+- Build Desktop (Electron) and Mobile (Capacitor for iOS and Android) on one shared `app/src/client/` engine and typed `Bridge` contract, landing each UI slice back-to-back as Desktop UI (`a`) followed immediately by Mobile UI (`b`).
 - Land PRs inside each slice bottom-up (`core`, then `server`, then `app/src/client` and platform shells, then `app/src/renderer` and end-to-end tests) so every PR sits on fixed types and contracts.
 - Treat each issue as done only when format, lint, typecheck, architectural tests, and its named verification gate pass.
 
@@ -68,10 +68,14 @@ Prove the full stack from Svelte through preload, Electron main, Hono, Postgres,
   - Scope. Build the platform-free session and server-auth engine in `app/src/client/` behind `SecretStore` and `HttpClient` ports plus the typed `Bridge` contract (`app/src/bridge.ts`). Wire `app/src/desktop/` (Electron 45 sandboxed `BrowserWindow`, strict CSP, `senderFrame.url` IPC guards, `safeStorage`, `net.fetch`) and `app/src/mobile/` (Capacitor config, iOS and Android projects, native secure storage adapter, in-process `Bridge`).
   - Depends on. S1.2.
   - Done when. Client unit tests pass for bridge parsing, session encryption and reload, and HTTP error mapping, and both Electron and Capacitor web bundles build cleanly.
-- **S1.7. `app/` responsive onboarding and auth UI plus real-server E2E.**
-  - Scope. Build responsive **Connect**, **SetUpServer**, **JoinServer**, **LogIn**, **RecoverPassword**, **RecoveryKey** screens (with mobile safe-area insets and touch targets), and a minimal signed-in shell. Configure Playwright `_electron` and mobile viewport E2E against a real spawned `@jukpo/server`.
+- **S1.7a. `app/` Desktop onboarding and auth UI plus real-server Electron E2E.**
+  - Scope. Build **Connect**, **SetUpServer**, **JoinServer**, **LogIn**, **RecoverPassword**, **RecoveryKey** screens, and a minimal signed-in shell for Desktop. Configure Playwright `_electron` E2E against a real spawned `@jukpo/server`.
   - Depends on. S1.5, S1.6.
-  - Done when. Playwright end-to-end tests pass on both desktop and mobile viewports for fresh server setup, invite join, login, logout, re-login, and recovery-key password reset.
+  - Done when. Playwright `_electron` end-to-end tests pass for fresh server setup, invite join, login, logout, re-login, and recovery-key password reset.
+- **S1.7b. `app/` Mobile onboarding and auth UI plus mobile viewport E2E.**
+  - Scope. Adapt the onboarding and auth screens for Mobile (safe-area insets, touch targets, keyboard handling, Capacitor mobile web bundle) and add mobile viewport Playwright E2E against a real spawned `@jukpo/server`.
+  - Depends on. S1.7a.
+  - Done when. Mobile viewport end-to-end tests pass for fresh server setup, invite join, login, logout, re-login, and recovery-key password reset.
 
 ## Slice 2. Single-user notes and live sync
 
@@ -103,14 +107,22 @@ Deliver a usable local-first notes app with live multi-device sync for a single 
   - Scope. Build platform-free sync modules in `app/src/client/` for the `/events` stream follower, debounced outbox pusher (250 ms), paginated record puller, checkpoint sender, and personal-space bootstrap.
   - Depends on. S2.4, S2.5.
   - Done when. Real-server integration tests (`store` and `sync` against `TestApp`) and the typing-session overhead benchmark pass.
-- **S2.7. `app/` responsive workspace shell, navigation, `NoteTree`, and `TabBar`.**
-  - Scope. Build the decomposed Svelte 5 workspace controller and catalog store (returning folder and note counts directly from SQLite instead of opening every space), desktop chrome (**SpaceRail**, **SpacesPage**, **Sidebar**, **TabBar**), mobile single-pane stack navigation (Spaces to Note list to Editor with safe-area insets), drag-and-drop **NoteTree**, Tabler and emoji icon picker, and space look customization.
-  - Depends on. S1.7, S2.6.
-  - Done when. Renderer unit tests (`tabs`, `tree`, `catalog-order`) and end-to-end tests pass on both desktop and mobile viewports.
-- **S2.8. `app/` responsive Tiptap and Yjs editor plus two-device live sync E2E.**
-  - Scope. Wire the ref-counted `open-notes` cache and Tiptap 3 collaboration with `NoteDoc` (title, paragraphs, headings, lists, checklists, blockquote, code block, inline marks, undo, redo, and a touch formatting toolbar above the mobile keyboard).
-  - Depends on. S2.7.
-  - Done when. Playwright end-to-end tests prove offline editing, restart persistence, and live two-device co-editing through the real server across desktop and mobile viewports.
+- **S2.7a. `app/` Desktop workspace shell, navigation, `NoteTree`, and `TabBar`.**
+  - Scope. Build the decomposed Svelte 5 workspace controller and catalog store (returning folder and note counts directly from SQLite instead of opening every space), Desktop chrome (**SpaceRail**, **SpacesPage**, **Sidebar**, **TabBar**), drag-and-drop **NoteTree**, Tabler and emoji icon picker, and space look customization.
+  - Depends on. S1.7a, S2.6.
+  - Done when. Renderer unit tests (`tabs`, `tree`, `catalog-order`) and Desktop end-to-end tests pass.
+- **S2.7b. `app/` Mobile workspace navigation shell.**
+  - Scope. Build Mobile single-pane stack navigation (Spaces to Note list to Editor with safe-area insets and touch targets) on top of the shared workspace controller and catalog store.
+  - Depends on. S1.7b, S2.7a.
+  - Done when. Mobile viewport end-to-end tests pass for space, folder, and note navigation.
+- **S2.8a. `app/` Desktop Tiptap and Yjs editor plus two-device live sync E2E.**
+  - Scope. Wire the ref-counted `open-notes` cache and Tiptap 3 collaboration with `NoteDoc` (title, paragraphs, headings, lists, checklists, blockquote, code block, inline marks, undo, redo) on Desktop.
+  - Depends on. S2.7a.
+  - Done when. Desktop Playwright end-to-end tests prove offline editing, restart persistence, and live two-device co-editing through the real server.
+- **S2.8b. `app/` Mobile Tiptap and Yjs editor plus live sync E2E.**
+  - Scope. Wire the Mobile editor view with a touch formatting toolbar above the mobile keyboard and mobile viewport live-sync E2E against the real server.
+  - Depends on. S2.7b, S2.8a.
+  - Done when. Mobile viewport end-to-end tests prove offline editing, restart persistence, and live co-editing through the real server.
 
 ## Slice 3. Rich editor, binary attachments, search, trash, and split view
 
@@ -131,21 +143,33 @@ Complete the single-user editing, media, navigation, and workspace feature set.
   - Scope. Define the `AttachmentStore` port in `app/src/client/` with adapters for `userData/attachments/` (Desktop) and Capacitor Filesystem (Mobile) plus a materialized `note_attachments` join table, add the separate attachment sync queue, register `jukpo-file://` and isolated PDF preview on Desktop, and wire native media/file viewing on Mobile.
   - Depends on. S2.6, S3.1.
   - Done when. Attachment upload and download, refcount tracking, safe-extension opening, and PDF thumbnail tests pass.
-- **S3.3. `app/` rich editor blocks, menus, backlinks, and find-in-note.**
-  - Scope. Add the `/` slash menu, `@` mentions (people, notes, dates), selection bubble menu, block drag handle, callouts, resizable tables, images, file cards, video embeds (YouTube nocookie and Vimeo with `Referer` header), page blocks, **LinkedFrom** backlinks, and **FindBar** (`Cmd/Ctrl+F`).
-  - Depends on. S2.8, S3.2.
-  - Done when. Editor end-to-end suites pass for every block type, menus, media, mentions, backlinks, and find-in-note.
-- **S3.4. `app/` FTS5 search index and `SearchPanel`.**
-  - Scope. Add a SQLite FTS5 virtual table synced in transactions with `notes`, expand PUA `@mention` markers against current display names, and build **SearchPanel** (`Cmd/Ctrl+K`) with recent notes on a blank query and highlighted snippets.
-  - Depends on. S2.7.
-  - Done when. Search unit tests (ranking, NFC normalization, mention expansion) and end-to-end tests pass.
-- **S3.5. `server/` and `app/` Trash and permanent erasure.**
-  - Scope. Add `POST /spaces/:id/erase`, `erased_notes` tombstones, O(1) unreferenced attachment cleanup using `note_attachments`, and **TrashPanel** (restore, erase, empty trash, undo toast).
-  - Depends on. S3.2, S2.8.
-  - Done when. Server contract tests (`N8`, `N10`, `outdated`, `erased`) and end-to-end tests for edit-beats-delete and permanent erase pass.
-- **S3.6. `app/` two-side split view and persisted layout.**
+- **S3.3a. `app/` Desktop rich editor blocks, menus, backlinks, and find-in-note.**
+  - Scope. Add the `/` slash menu, `@` mentions (people, notes, dates), selection bubble menu, block drag handle, callouts, resizable tables, images, file cards, video embeds (YouTube nocookie and Vimeo with `Referer` header), page blocks, **LinkedFrom** backlinks, and **FindBar** (`Cmd/Ctrl+F`) on Desktop.
+  - Depends on. S2.8a, S3.2.
+  - Done when. Desktop editor end-to-end suites pass for every block type, menus, media, mentions, backlinks, and find-in-note.
+- **S3.3b. `app/` Mobile rich editor blocks, touch menus, backlinks, and find-in-note.**
+  - Scope. Adapt rich editor blocks, insert/mention sheets, media viewing, **LinkedFrom**, and **FindBar** for Mobile touch interaction.
+  - Depends on. S2.8b, S3.3a.
+  - Done when. Mobile viewport editor end-to-end suites pass for rich blocks, media, mentions, backlinks, and find-in-note.
+- **S3.4a. `app/` FTS5 search index and Desktop `SearchPanel`.**
+  - Scope. Add a SQLite FTS5 virtual table synced in transactions with `notes`, expand PUA `@mention` markers against current display names, and build Desktop **SearchPanel** (`Cmd/Ctrl+K`) with recent notes on a blank query and highlighted snippets.
+  - Depends on. S2.7a.
+  - Done when. Search unit tests (ranking, NFC normalization, mention expansion) and Desktop end-to-end tests pass.
+- **S3.4b. `app/` Mobile `SearchPanel`.**
+  - Scope. Adapt **SearchPanel** for Mobile full-screen search and touch navigation.
+  - Depends on. S2.7b, S3.4a.
+  - Done when. Mobile viewport search end-to-end tests pass.
+- **S3.5a. `server/` and Desktop Trash and permanent erasure.**
+  - Scope. Add `POST /spaces/:id/erase`, `erased_notes` tombstones, O(1) unreferenced attachment cleanup using `note_attachments`, and Desktop **TrashPanel** (restore, erase, empty trash, undo toast).
+  - Depends on. S3.2, S2.8a.
+  - Done when. Server contract tests (`N8`, `N10`, `outdated`, `erased`) and Desktop end-to-end tests for edit-beats-delete and permanent erase pass.
+- **S3.5b. `app/` Mobile `TrashPanel`.**
+  - Scope. Adapt **TrashPanel** restore, erase, empty trash, and undo toast flows for Mobile.
+  - Depends on. S2.8b, S3.5a.
+  - Done when. Mobile viewport trash and permanent-erase end-to-end tests pass.
+- **S3.6. `app/` Desktop two-side split view and persisted layout.**
   - Scope. Add `Cmd/Ctrl+\` split view, tab drag-to-split, resizable divider, live shared `NoteDoc` across both sides, and persistence of open tabs, split layout, and expanded folders across app restarts.
-  - Depends on. S2.8.
+  - Depends on. S2.8a.
   - Done when. Split-view end-to-end tests pass, including typing on one side updating the same note on the other side and surviving app restart.
 
 ## Slice 4. Collaboration, roles, rekeying, admin, and lease
@@ -166,14 +190,22 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, an
   - Scope. Add TOFU public-key verification, automatic owner rekeys and successor takeover, removed-member local cleanup, 7-day offline lease locking and password unlock, and refused-edit capture (`read-only`, `not-a-member`, `erased`).
   - Depends on. S2.6, S4.2.
   - Done when. Real-server sync integration tests cover every membership transition, rekeying under offline edits (`N12`), lease lock (`D7`), and refused edits (`N13`).
-- **S4.4. `app/` sharing, roles, and edge-state UI plus multi-user E2E.**
-  - Scope. Build **ShareSpace**, **SpaceMembers**, **LeaveSpace**, **DeleteSpace**, **UnlockSpaces**, strict Reader mode, owner-gone and deleted-with-user banners, and the refused-edits export and discard flow.
-  - Depends on. S4.3, S2.8.
-  - Done when. Multi-user Playwright end-to-end suites pass for sharing, role changes, member removal, ownership handover, lease unlock, and refused-edit export.
-- **S4.5. `app/` server admin UI plus E2E.**
-  - Scope. Build **ManageServer** inside unified settings (rename server, create and revoke invites, disable, enable, promote, demote, delete, and restore users with undo deadlines).
-  - Depends on. S4.2, S4.4.
-  - Done when. Admin Playwright end-to-end tests pass for every admin action plus self-target and last-admin guards.
+- **S4.4a. `app/` Desktop sharing, roles, and edge-state UI plus multi-user E2E.**
+  - Scope. Build Desktop **ShareSpace**, **SpaceMembers**, **LeaveSpace**, **DeleteSpace**, **UnlockSpaces**, strict Reader mode, owner-gone and deleted-with-user banners, and the refused-edits export and discard flow.
+  - Depends on. S4.3, S2.8a.
+  - Done when. Multi-user Desktop Playwright end-to-end suites pass for sharing, role changes, member removal, ownership handover, lease unlock, and refused-edit export.
+- **S4.4b. `app/` Mobile sharing, roles, and edge-state UI plus E2E.**
+  - Scope. Adapt **ShareSpace**, **SpaceMembers**, **LeaveSpace**, **DeleteSpace**, **UnlockSpaces**, Reader mode, and edge-state banners for Mobile.
+  - Depends on. S2.8b, S4.4a.
+  - Done when. Mobile viewport end-to-end suites pass for sharing, role changes, and lease unlock.
+- **S4.5a. `app/` Desktop server admin UI plus E2E.**
+  - Scope. Build Desktop **ManageServer** inside unified settings (rename server, create and revoke invites, disable, enable, promote, demote, delete, and restore users with undo deadlines).
+  - Depends on. S4.2, S4.4a.
+  - Done when. Desktop admin Playwright end-to-end tests pass for every admin action plus self-target and last-admin guards.
+- **S4.5b. `app/` Mobile server admin UI plus E2E.**
+  - Scope. Adapt **ManageServer** for Mobile settings navigation and touch actions.
+  - Depends on. S4.4b, S4.5a.
+  - Done when. Mobile viewport admin end-to-end tests pass.
 
 ## Slice 5. Version history, Markdown I/O, backups, polish, and packaging
 
@@ -193,11 +225,15 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Scope. Implement the nightly backup scheduler with overlap lock and manifest checksums, `back-up` and `restore` CLI commands (with a live-connection guard and `server.history` rotation), cached backup timestamp outside `GET /people` transactions, client post-restore recovery replay, Docker Compose (localhost-bound by default), and Proxmox deploy scripts.
   - Depends on. S4.3, S5.1.
   - Done when. Backup and restore tests, post-restore client replay end-to-end tests, and the CI Docker Compose smoke check pass.
-- **S5.4. `app/` unified settings, sync status indicator, and desktop polish.**
-  - Scope. Build **Settings** and **AccountSettings** (appearance, accent colors, note width, editor-scoped text size, display name, password change, recovery key rotation, drag-reorderable servers and accounts) and a visible sync and connection status indicator.
-  - Depends on. S4.5.
-  - Done when. Settings and account-settings end-to-end suites pass and offline, syncing, and error states display clearly.
+- **S5.4a. `app/` Desktop unified settings, sync status indicator, and polish.**
+  - Scope. Build Desktop **Settings** and **AccountSettings** (appearance, accent colors, note width, editor-scoped text size, display name, password change, recovery key rotation, drag-reorderable servers and accounts) and a visible sync and connection status indicator.
+  - Depends on. S4.5a.
+  - Done when. Desktop settings and account-settings end-to-end suites pass and offline, syncing, and error states display clearly.
+- **S5.4b. `app/` Mobile unified settings, sync status indicator, and polish.**
+  - Scope. Adapt **Settings**, **AccountSettings**, and the sync and connection status indicator for Mobile.
+  - Depends on. S4.5b, S5.4a.
+  - Done when. Mobile viewport settings and account-settings end-to-end suites pass.
 - **S5.5. Performance budgets and Desktop plus Mobile packaging.**
   - Scope. Port cold-start benchmarks (0 and 5,000 notes) and keystroke save latency benchmarks with explicit pass thresholds, and configure Desktop packaging alongside Capacitor iOS and Android release build pipelines.
-  - Depends on. S5.4.
+  - Depends on. S5.4b.
   - Done when. Benchmarks produce repeatable numbers within budget, and Desktop plus Capacitor iOS and Android artifacts build cleanly.
