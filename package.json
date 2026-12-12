@@ -12,6 +12,7 @@
   },
   "scripts": {
     "check": "prettier --check . && eslint . && npm run typecheck && vitest run",
+    "verify": "npm run check && npm run build -w @jukpo/server && npm run build -w @jukpo/app && npm run build:mobile -w @jukpo/app && npm run e2e:run -w @jukpo/app",
     "typecheck": "tsc && tsc -p core && tsc -p server && npm run typecheck -w app",
     "format": "prettier --write .",
     "e2e": "npm run e2e -w @jukpo/app",

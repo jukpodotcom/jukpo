@@ -15,8 +15,4 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npm run build -w @jukpo/server
-      - run: npm run build -w @jukpo/app
-      - run: npm run build:mobile -w @jukpo/app
-      - run: xvfb-run -a npm run e2e
+      - run: xvfb-run -a npm run verify

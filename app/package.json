@@ -10,7 +10,9 @@
     "build:mobile": "vite build --config vite.mobile.config.ts",
     "typecheck": "tsc && svelte-check --tsconfig src/renderer/tsconfig.json",
     "install-electron": "node ../node_modules/electron/install.js",
-    "e2e": "npm run install-electron && npm run build && npm run build -w @jukpo/server && playwright test"
+    "e2e:run": "npm run install-electron && playwright test --project e2e",
+    "e2e": "npm run build && npm run build -w @jukpo/server && npm run e2e:run",
+    "screenshots": "npm run install-electron && npm run build && playwright test --project screenshots"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^8.0.1",
