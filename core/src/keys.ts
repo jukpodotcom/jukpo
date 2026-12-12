@@ -25,6 +25,7 @@ const opsLimit = 3;
 const memLimit = 64 * 1024 * 1024;
 const saltLength = 16;
 const keyLength = 32;
+const recoveryWordCount = 12;
 const wrapFormat = 1;
 
 const wrapAssociatedData = concat(encodeUtf8("jukpo user keys\0"), Uint8Array.of(wrapFormat));
@@ -43,8 +44,8 @@ export function parseEncryptionKey(bytes: Uint8Array): EncryptionPublicKey | und
   return hasLength<"EncryptionPublicKey">(bytes, keyLength) ? bytes : undefined;
 }
 
-export function isSpaceKey(bytes: Uint8Array): bytes is SpaceKey {
-  return bytes.length === keyLength;
+export function parseSpaceKey(bytes: Uint8Array): SpaceKey | undefined {
+  return hasLength<"SpaceKey">(bytes, keyLength) ? bytes : undefined;
 }
 
 export function isKeyNumber(number: number): boolean {
@@ -82,12 +83,16 @@ export async function deriveLoginKeys(
   }
 }
 
-/** Derives login and key-encryption keys from a 12-word Recovery key, ignoring punctuation and casing. */
-export function deriveRecoveryKeys(
+/** Derives keys from a 12-word Recovery key, ignoring punctuation and casing; rejects other word counts. */
+export async function deriveRecoveryKeys(
   recoveryKey: string,
   salt: Salt,
 ): Promise<{ authKey: AuthKey; keyEncryptionKey: KeyEncryptionKey }> {
-  return deriveLoginKeys((recoveryKey.toLowerCase().match(/[a-z]+/g) ?? []).join(" "), salt);
+  const words = recoveryKey.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (words.length !== recoveryWordCount) {
+    throw new RangeError(`A recovery key must contain ${recoveryWordCount} words, got ${words.length}`);
+  }
+  return deriveLoginKeys(words.join(" "), salt);
 }
 
 export async function newUserKeys(): Promise<UserKeys> {
@@ -154,8 +159,10 @@ export async function wrapSpaceKey(
 ): Promise<Uint8Array> {
   await sodium.ready;
   if (!isKeyNumber(name.number)) throw new RangeError(`A Space has no key ${name.number}`);
+  const spaceBytes = encodeSpaceName(name.space);
+  if (spaceBytes === undefined) throw new RangeError("Invalid Space identifier");
   const sealed = sodium.crypto_box_seal(key, to);
-  const signature = sodium.crypto_sign_detached(spaceKeySigned(name, to, sealed), by.privateKey);
+  const signature = sodium.crypto_sign_detached(spaceKeySigned(spaceBytes, name.number, to, sealed), by.privateKey);
   return concat(Uint8Array.of(wrapFormat), signature, sealed);
 }
 
@@ -169,15 +176,22 @@ export async function unwrapSpaceKey(
   await sodium.ready;
   const signature = wrapped.subarray(1, 1 + sodium.crypto_sign_BYTES);
   const sealed = wrapped.subarray(1 + sodium.crypto_sign_BYTES);
-  if (wrapped[0] !== wrapFormat || signature.length !== sodium.crypto_sign_BYTES || !isKeyNumber(name.number)) {
+  const spaceBytes = encodeSpaceName(name.space);
+  if (
+    wrapped[0] !== wrapFormat ||
+    signature.length !== sodium.crypto_sign_BYTES ||
+    !isKeyNumber(name.number) ||
+    spaceBytes === undefined
+  ) {
     return undefined;
   }
-  if (!sodium.crypto_sign_verify_detached(signature, spaceKeySigned(name, keys.encryption.publicKey, sealed), by)) {
-    return undefined;
-  }
+  const signed = spaceKeySigned(spaceBytes, name.number, keys.encryption.publicKey, sealed);
+  if (!sodium.crypto_sign_verify_detached(signature, signed, by)) return undefined;
   try {
     const key = sodium.crypto_box_seal_open(sealed, keys.encryption.publicKey, keys.encryption.privateKey);
-    return hasLength<"SpaceKey">(key, keyLength) ? key : undefined;
+    const parsed = parseSpaceKey(key);
+    if (parsed === undefined) sodium.memzero(key);
+    return parsed;
   } catch {
     return undefined;
   }
@@ -185,9 +199,10 @@ export async function unwrapSpaceKey(
 
 /** Seals an older Space key under its successor so current Members can decrypt Space history. */
 export async function sealPreviousKey(previous: SpaceKey, name: KeyName, under: SpaceKey): Promise<Uint8Array> {
-  await sodium.ready;
   if (!isKeyNumber(name.number)) throw new RangeError(`A Space has no key ${name.number}`);
-  return encrypt(previous, previousKeyContext(name), under);
+  const spaceBytes = encodeSpaceName(name.space);
+  if (spaceBytes === undefined) throw new RangeError("Invalid Space identifier");
+  return concat(Uint8Array.of(wrapFormat), await encrypt(previous, previousKeyContext(spaceBytes, name.number), under));
 }
 
 export async function openPreviousKey(
@@ -195,19 +210,34 @@ export async function openPreviousKey(
   name: KeyName,
   under: SpaceKey,
 ): Promise<SpaceKey | undefined> {
-  await sodium.ready;
-  if (!isKeyNumber(name.number)) return undefined;
-  const key = await decrypt(sealed, previousKeyContext(name), under);
-  return key && hasLength<"SpaceKey">(key, keyLength) ? key : undefined;
+  const spaceBytes = encodeSpaceName(name.space);
+  if (sealed[0] !== wrapFormat || !isKeyNumber(name.number) || spaceBytes === undefined) return undefined;
+  const key = await decrypt(sealed.subarray(1), previousKeyContext(spaceBytes, name.number), under);
+  if (key === undefined) return undefined;
+  const parsed = parseSpaceKey(key);
+  if (parsed === undefined) {
+    await sodium.ready;
+    sodium.memzero(key);
+  }
+  return parsed;
 }
 
-function spaceKeySigned({ space, number }: KeyName, to: EncryptionPublicKey, sealed: Uint8Array): Uint8Array {
-  const spaceBytes = encodeUtf8(space);
+function encodeSpaceName(space: string): Uint8Array | undefined {
+  if (!space.isWellFormed()) return undefined;
+  const bytes = encodeUtf8(space);
+  return bytes.length <= 0xffff ? bytes : undefined;
+}
+
+function spaceKeySigned(
+  spaceBytes: Uint8Array,
+  number: number,
+  to: EncryptionPublicKey,
+  sealed: Uint8Array,
+): Uint8Array {
   return concat(spaceKeyPrefix, uint32BE(number), uint16BE(spaceBytes.length), spaceBytes, to, sealed);
 }
 
-function previousKeyContext({ space, number }: KeyName): Uint8Array {
-  const spaceBytes = encodeUtf8(space);
+function previousKeyContext(spaceBytes: Uint8Array, number: number): Uint8Array {
   return concat(previousKeyPrefix, uint32BE(number), uint16BE(spaceBytes.length), spaceBytes);
 }
 

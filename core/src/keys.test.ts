@@ -1,12 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { concat, encodeUtf8 } from "./bytes";
+import { concat, encodeUtf8, uint16BE, uint32BE } from "./bytes";
 import { encrypt } from "./cipher";
 import {
   deriveLoginKeys,
   deriveRecoveryKeys,
   exportUserKeys,
   importUserKeys,
+  isKeyNumber,
   newSalt,
   newSpaceKey,
   newUserKeys,
@@ -14,6 +15,7 @@ import {
   parseEncryptionKey,
   parseSalt,
   parseSigningKey,
+  parseSpaceKey,
   sealPreviousKey,
   unwrapSpaceKey,
   unwrapUserKeys,
@@ -73,20 +75,34 @@ describe("deriveRecoveryKeys", () => {
     const other = await deriveRecoveryKeys(words.replace("cabin", "canyon"), salt);
     expect(other).not.toEqual(await deriveRecoveryKeys(words, salt));
   });
+
+  it.each(["", "12345", "amber anchor", `${words} extra`])("rejects non-12-word recovery key %j", async (bad) => {
+    await expect(deriveRecoveryKeys(bad, salt)).rejects.toThrow(RangeError);
+  });
 });
 
-describe("synchronous key parsers", () => {
+describe("synchronous key parsers and isKeyNumber", () => {
   it.each([0, 15, 17, 32])("parseSalt rejects %i bytes", (length) => {
     expect(parseSalt(new Uint8Array(length))).toBeUndefined();
   });
 
-  it("parseSigningKey and parseEncryptionKey accept 32 bytes and reject other lengths", () => {
+  it("parseSigningKey, parseEncryptionKey, and parseSpaceKey accept 32 bytes and reject other lengths", () => {
     const valid = new Uint8Array(32);
     expect(parseSigningKey(valid)).toEqual(valid);
     expect(parseEncryptionKey(valid)).toEqual(valid);
+    expect(parseSpaceKey(valid)).toEqual(valid);
     for (const length of [0, 16, 31, 33, 64]) {
       expect(parseSigningKey(new Uint8Array(length))).toBeUndefined();
       expect(parseEncryptionKey(new Uint8Array(length))).toBeUndefined();
+      expect(parseSpaceKey(new Uint8Array(length))).toBeUndefined();
+    }
+  });
+
+  it("isKeyNumber accepts 1..2^32-1 and rejects invalid numbers", () => {
+    expect(isKeyNumber(1)).toBe(true);
+    expect(isKeyNumber(0xffff_ffff)).toBe(true);
+    for (const bad of [-1, 0, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 32]) {
+      expect(isKeyNumber(bad)).toBe(false);
     }
   });
 });
@@ -157,13 +173,30 @@ describe("wrapSpaceKey and unwrapSpaceKey", () => {
     }
   });
 
-  it.each([0, 1.5, 2 ** 32])("rejects invalid key number %d", async (number) => {
+  it.each([0, 1, 64, 65])("rejects wrapped Space keys truncated to %i bytes", async (length) => {
+    const [alex, key] = await Promise.all([newUserKeys(), newSpaceKey()]);
+    const wrapped = await wrapSpaceKey(key, { space, number: 1 }, alex.encryption.publicKey, alex.signing);
+    expect(
+      await unwrapSpaceKey(wrapped.subarray(0, length), { space, number: 1 }, alex, alex.signing.publicKey),
+    ).toBeUndefined();
+  });
+
+  it.each([0, -1, 1.5, 2 ** 32])("rejects invalid key number %d", async (number) => {
     const [alex, key] = await Promise.all([newUserKeys(), newSpaceKey()]);
     await expect(wrapSpaceKey(key, { space, number }, alex.encryption.publicKey, alex.signing)).rejects.toThrow(
       RangeError,
     );
     const wrapped = await wrapSpaceKey(key, { space, number: 1 }, alex.encryption.publicKey, alex.signing);
     expect(await unwrapSpaceKey(wrapped, { space, number }, alex, alex.signing.publicKey)).toBeUndefined();
+  });
+
+  it.each(["bad\uD800space", "x".repeat(0x1_0000)])("rejects invalid space name in wrap and unwrap", async (bad) => {
+    const [alex, key] = await Promise.all([newUserKeys(), newSpaceKey()]);
+    await expect(wrapSpaceKey(key, { space: bad, number: 1 }, alex.encryption.publicKey, alex.signing)).rejects.toThrow(
+      RangeError,
+    );
+    const wrapped = await wrapSpaceKey(key, { space, number: 1 }, alex.encryption.publicKey, alex.signing);
+    expect(await unwrapSpaceKey(wrapped, { space: bad, number: 1 }, alex, alex.signing.publicKey)).toBeUndefined();
   });
 });
 
@@ -175,7 +208,45 @@ describe("sealPreviousKey and openPreviousKey", () => {
     const sealed = await sealPreviousKey(k1, { space, number: 1 }, k2);
     expect(await openPreviousKey(sealed, { space, number: 1 }, k2)).toEqual(k1);
     expect(await openPreviousKey(sealed, { space, number: 2 }, k2)).toBeUndefined();
+    expect(await openPreviousKey(sealed, { space: space.replace("0b", "0c"), number: 1 }, k2)).toBeUndefined();
     expect(await openPreviousKey(sealed, { space, number: 1 }, k1)).toBeUndefined();
+  });
+
+  it("rejects tampered, truncated, or wrong-length sealed previous keys", async () => {
+    const [k1, k2] = await Promise.all([newSpaceKey(), newSpaceKey()]);
+    const sealed = await sealPreviousKey(k1, { space, number: 1 }, k2);
+    for (const at of [0, 1, sealed.length - 1]) {
+      const changed = sealed.slice();
+      changed[at] = (changed[at] ?? 0) ^ 1;
+      expect(await openPreviousKey(changed, { space, number: 1 }, k2)).toBeUndefined();
+    }
+    for (const length of [0, 1, 40]) {
+      expect(await openPreviousKey(sealed.subarray(0, length), { space, number: 1 }, k2)).toBeUndefined();
+    }
+    const spaceBytes = encodeUtf8(space);
+    const aad = concat(
+      encodeUtf8("jukpo previous key\0"),
+      Uint8Array.of(1),
+      uint32BE(1),
+      uint16BE(spaceBytes.length),
+      spaceBytes,
+    );
+    const wrongSize = concat(Uint8Array.of(1), await encrypt(new Uint8Array(16), aad, k2));
+    expect(await openPreviousKey(wrongSize, { space, number: 1 }, k2)).toBeUndefined();
+  });
+
+  it.each([0, -1, 1.5, 2 ** 32])("rejects invalid key number %d", async (number) => {
+    const [k1, k2] = await Promise.all([newSpaceKey(), newSpaceKey()]);
+    await expect(sealPreviousKey(k1, { space, number }, k2)).rejects.toThrow(RangeError);
+    const sealed = await sealPreviousKey(k1, { space, number: 1 }, k2);
+    expect(await openPreviousKey(sealed, { space, number }, k2)).toBeUndefined();
+  });
+
+  it.each(["bad\uD800space", "x".repeat(0x1_0000)])("rejects invalid space name", async (bad) => {
+    const [k1, k2] = await Promise.all([newSpaceKey(), newSpaceKey()]);
+    await expect(sealPreviousKey(k1, { space: bad, number: 1 }, k2)).rejects.toThrow(RangeError);
+    const sealed = await sealPreviousKey(k1, { space, number: 1 }, k2);
+    expect(await openPreviousKey(sealed, { space: bad, number: 1 }, k2)).toBeUndefined();
   });
 });
 
