@@ -23,7 +23,7 @@
 
     <!-- Shared coordinate space so the ink line spawns from the exact pixel of the nib tip. -->
     {#key runId}
-      <svg class="nib-canvas" viewBox="0 0 400 54" preserveAspectRatio="xMinYMid meet" fill="none" aria-hidden="true">
+      <svg class="nib-canvas" viewBox="0 0 400 54" preserveAspectRatio="xMinYMid slice" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id={`ink-grad-${runId}`} x1="0" y1="0" x2="400" y2="0" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="var(--nib-gold)" stop-opacity="0.95" />
@@ -93,6 +93,12 @@
     border-color: var(--nib-gold);
   }
 
+  @media (max-width: 520px) {
+    .brand-tile-frame {
+      background: var(--bg-2);
+    }
+  }
+
   .brand-text {
     position: relative;
     z-index: 1;
@@ -109,7 +115,7 @@
     inset: 0;
     width: 100%;
     height: 54px;
-    overflow: visible;
+    overflow: hidden;
     pointer-events: none;
     z-index: 3;
   }

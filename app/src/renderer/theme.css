@@ -75,10 +75,11 @@ h3 {
 }
 
 .stage {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .card {
@@ -416,4 +417,70 @@ button.danger:disabled {
   flex: 1;
   height: 1px;
   background: var(--bg-4);
+}
+
+@media (max-width: 520px) {
+  .stage {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+
+  .card {
+    flex: 1;
+    width: 100%;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: max(28px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+    background: var(--bg);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .card-footer {
+    margin: auto calc(max(22px, env(safe-area-inset-right)) * -1) 0 calc(max(22px, env(safe-area-inset-left)) * -1);
+    padding: 18px max(22px, env(safe-area-inset-right)) 4px max(22px, env(safe-area-inset-left));
+  }
+
+  input[type="text"],
+  input[type="password"],
+  input[type="url"],
+  textarea {
+    background: var(--bg-2);
+  }
+
+  .brand-tile {
+    background: var(--bg-2);
+  }
+}
+
+@media (max-width: 520px), (pointer: coarse) {
+  input[type="text"],
+  input[type="password"],
+  input[type="url"],
+  textarea {
+    font-size: 16px;
+    min-height: 48px;
+  }
+
+  button.primary,
+  button.secondary,
+  button.danger,
+  button.quiet {
+    min-height: 48px;
+  }
+
+  button.inline-action {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  .footer-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }

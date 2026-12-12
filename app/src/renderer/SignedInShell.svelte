@@ -162,4 +162,24 @@
     align-items: center;
     gap: 8px;
   }
+
+  @media (max-width: 520px) {
+    .shell {
+      width: 100%;
+    }
+
+    .invite-box,
+    .account-row {
+      background: var(--bg-2);
+    }
+
+    .account-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .account-actions {
+      justify-content: flex-end;
+    }
+  }
 </style>
