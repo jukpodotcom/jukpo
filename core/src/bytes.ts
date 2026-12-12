@@ -1,5 +1,17 @@
-// Pure ES2024 binary framing, UTF-8 encoding, and strict RFC 4648 base64.
+// Pure ES2024 binary framing, branded byte lengths, UTF-8 encoding, and strict RFC 4648 base64.
 import { base64, utf8 } from "@scure/base";
+
+declare const brand: unique symbol;
+export type Bytes<Name extends string> = Uint8Array & { readonly [brand]: Name };
+
+export function hasLength<Name extends string>(bytes: Uint8Array, length: number): bytes is Bytes<Name> {
+  return bytes.length === length;
+}
+
+export function sized<Name extends string>(bytes: Uint8Array, length: number): Bytes<Name> {
+  if (!hasLength<Name>(bytes, length)) throw new RangeError(`Expected ${length} bytes, got ${bytes.length}`);
+  return bytes;
+}
 
 export function concat(...parts: Uint8Array[]): Uint8Array {
   const joined = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));

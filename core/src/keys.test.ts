@@ -3,26 +3,28 @@ import { describe, expect, it } from "vitest";
 import { concat, encodeUtf8, uint16BE, uint32BE } from "./bytes";
 import { encrypt } from "./cipher";
 import {
+  isKeyNumber,
+  newSpaceKey,
+  openPreviousKey,
+  parseSpaceKey,
+  sealPreviousKey,
+  unwrapSpaceKey,
+  wrapSpaceKey,
+} from "./space-keys";
+import {
   deriveLoginKeys,
   deriveRecoveryKeys,
   exportUserKeys,
   importUserKeys,
-  isKeyNumber,
   newSalt,
-  newSpaceKey,
   newUserKeys,
-  openPreviousKey,
   parseEncryptionKey,
   parseSalt,
   parseSigningKey,
-  parseSpaceKey,
-  sealPreviousKey,
-  unwrapSpaceKey,
   unwrapUserKeys,
-  wrapSpaceKey,
   wrapUserKeys,
   type Salt,
-} from "./keys";
+} from "./user-keys";
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 

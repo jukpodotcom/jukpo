@@ -1,4 +1,4 @@
-// Wire protocol version, strict boundary parsers, and Slice 1 auth, setup, and invite contracts.
+// Wire protocol version, strict boundary parsers, and auth, setup, and invite contracts.
 
 export const PROTOCOL_VERSION = 1;
 export const PROTOCOL_HEADER = "Jukpo-Protocol";
@@ -24,15 +24,15 @@ const newUserFields = fields(
   "signingKey",
 );
 
-export const setupFields = fields("setupCode", "serverName", ...newUserFields);
-export const setupCodeFields = fields("setupCode");
-export const loginFields = fields("username", "proof");
-export const recoveryFields = fields("username", "recoveryProof");
-export const resetFields = fields("username", "recoveryProof", "proof", "wrappedKeys");
-export const joinFields = fields("token", ...newUserFields);
-export const unlockFields = fields("proof");
-export const passwordFields = fields("proof", "newProof", "wrappedKeys");
-export const recoveryKeyFields = fields("proof", "recoveryProof", "recoveryWrappedKeys");
+const setupFields = fields("setupCode", "serverName", ...newUserFields);
+const setupCodeFields = fields("setupCode");
+const loginFields = fields("username", "proof");
+const recoveryFields = fields("username", "recoveryProof");
+const resetFields = fields("username", "recoveryProof", "proof", "wrappedKeys");
+const joinFields = fields("token", ...newUserFields);
+const unlockFields = fields("proof");
+const passwordFields = fields("proof", "newProof", "wrappedKeys");
+const recoveryKeyFields = fields("proof", "recoveryProof", "recoveryWrappedKeys");
 
 export type NewUserBody = Body<typeof newUserFields>;
 export type SetupBody = Body<typeof setupFields>;
@@ -45,18 +45,31 @@ export type UnlockBody = Body<typeof unlockFields>;
 export type PasswordBody = Body<typeof passwordFields>;
 export type RecoveryKeyBody = Body<typeof recoveryKeyFields>;
 
+export const parseSetupBody = (json: unknown): SetupBody | undefined =>
+  hasExactStrings(json, setupFields) ? json : undefined;
+export const parseSetupCodeBody = (json: unknown): SetupCodeBody | undefined =>
+  hasExactStrings(json, setupCodeFields) ? json : undefined;
+export const parseLoginBody = (json: unknown): LoginBody | undefined =>
+  hasExactStrings(json, loginFields) ? json : undefined;
+export const parseRecoveryBody = (json: unknown): RecoveryBody | undefined =>
+  hasExactStrings(json, recoveryFields) ? json : undefined;
+export const parseResetBody = (json: unknown): ResetBody | undefined =>
+  hasExactStrings(json, resetFields) ? json : undefined;
+export const parseJoinBody = (json: unknown): JoinBody | undefined =>
+  hasExactStrings(json, joinFields) ? json : undefined;
+export const parseUnlockBody = (json: unknown): UnlockBody | undefined =>
+  hasExactStrings(json, unlockFields) ? json : undefined;
+export const parsePasswordBody = (json: unknown): PasswordBody | undefined =>
+  hasExactStrings(json, passwordFields) ? json : undefined;
+export const parseRecoveryKeyBody = (json: unknown): RecoveryKeyBody | undefined =>
+  hasExactStrings(json, recoveryKeyFields) ? json : undefined;
+
 /** Validates that `json` is a plain object containing enumerable own string properties for exactly `expected` keys. */
 export function hasExactStrings<Field extends string>(
   json: unknown,
   expected: readonly Field[],
 ): json is Record<Field, string> {
-  if (!isPlainObject(json)) return false;
-  const unique = new Set<string>(expected);
-  if (unique.size !== expected.length) return false;
-  if (Object.keys(json).length !== unique.size) return false;
-  return expected.every(
-    (field) => Object.prototype.propertyIsEnumerable.call(json, field) && typeof Reflect.get(json, field) === "string",
-  );
+  return hasExactKeys(json, expected) && expected.every((field) => typeof Reflect.get(json, field) === "string");
 }
 
 export type ServerAnswer = { state: "new" } | { state: "ready"; name: string };
@@ -117,8 +130,9 @@ export function parseSaltAnswer(json: unknown): SaltAnswer | undefined {
   return hasExactStrings(json, ["salt"]) ? { salt: json.salt } : undefined;
 }
 
-export function parseSessionAnswer(json: unknown): SessionAnswer | undefined {
-  if (!hasExactStrings(json, ["token", "userId", "serverName", "displayName", "role"])) return undefined;
+const sessionFields = fields("token", "userId", "serverName", "displayName", "role");
+
+function parseSessionFields(json: Body<typeof sessionFields>): SessionAnswer | undefined {
   if (json.role !== "admin" && json.role !== "user") return undefined;
   return {
     token: json.token,
@@ -129,19 +143,16 @@ export function parseSessionAnswer(json: unknown): SessionAnswer | undefined {
   };
 }
 
+export function parseSessionAnswer(json: unknown): SessionAnswer | undefined {
+  return hasExactStrings(json, sessionFields) ? parseSessionFields(json) : undefined;
+}
+
 export function parseLoginAnswer(json: unknown): LoginAnswer | undefined {
-  if (!hasExactStrings(json, ["token", "userId", "serverName", "displayName", "role", "wrappedKeys"])) {
+  if (!hasExactStrings(json, [...sessionFields, "wrappedKeys"])) {
     return undefined;
   }
-  if (json.role !== "admin" && json.role !== "user") return undefined;
-  return {
-    token: json.token,
-    userId: json.userId,
-    serverName: json.serverName,
-    displayName: json.displayName,
-    role: json.role,
-    wrappedKeys: json.wrappedKeys,
-  };
+  const session = parseSessionFields(json);
+  return session === undefined ? undefined : { ...session, wrappedKeys: json.wrappedKeys };
 }
 
 export function parseRecoveryAnswer(json: unknown): RecoveryAnswer | undefined {

@@ -1,5 +1,5 @@
 import { test } from "vitest";
-import { deriveLoginKeys, newSalt } from "./keys";
+import { deriveLoginKeys, newSalt } from "./user-keys";
 
 test("deriveLoginKeys", async ({ annotate, bench }) => {
   const salt = await newSalt();

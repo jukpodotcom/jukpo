@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   isInviteToken,
   isUsername,
-  joinFields,
+  parseJoinBody,
   type CreatedInviteAnswer,
   type InviteAnswer,
   type PersonAnswer,
@@ -114,7 +114,7 @@ export function inviteRoutes(sql: Sql, now: () => Date, trustedProxies: Readonly
   });
 
   routes.post("/join", async (c) => {
-    const body = await bodyOf(c, joinFields);
+    const body = await bodyOf(c, parseJoinBody);
     const user = body && parseNewUser(body);
     if (!body || !user) return refuse(c, "bad-request");
     return sql.begin(async (tx) => {

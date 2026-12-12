@@ -3,15 +3,15 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   encodeBase64,
   isUsername,
-  loginFields,
   parseEncryptionKey,
+  parseLoginBody,
+  parsePasswordBody,
+  parseRecoveryBody,
+  parseRecoveryKeyBody,
+  parseResetBody,
   parseSalt,
   parseSigningKey,
-  passwordFields,
-  recoveryFields,
-  recoveryKeyFields,
-  resetFields,
-  unlockFields,
+  parseUnlockBody,
   type AvailabilityAnswer,
   type LoginAnswer,
   type NewUserBody,
@@ -210,7 +210,7 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   });
 
   routes.post("/login", async (c) => {
-    const body = await bodyOf(c, loginFields);
+    const body = await bodyOf(c, parseLoginBody);
     const proof = body && proofOf(body.proof);
     if (!body || !proof) return refuse(c, "bad-request");
     const address = clientAddress(c, trustedProxies);
@@ -233,7 +233,7 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   });
 
   routes.post("/recovery", async (c) => {
-    const body = await bodyOf(c, recoveryFields);
+    const body = await bodyOf(c, parseRecoveryBody);
     const recoveryProof = body && proofOf(body.recoveryProof);
     if (!body || !recoveryProof) return refuse(c, "bad-request");
     const address = clientAddress(c, trustedProxies);
@@ -246,7 +246,7 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   });
 
   routes.post("/reset", async (c) => {
-    const body = await bodyOf(c, resetFields);
+    const body = await bodyOf(c, parseResetBody);
     const recoveryProof = body && proofOf(body.recoveryProof);
     const proof = body && proofOf(body.proof);
     const wrappedKeys = body && bytesOf(body.wrappedKeys);
@@ -263,7 +263,7 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   });
 
   routes.post("/me/unlock", async (c) => {
-    const body = await bodyOf(c, unlockFields);
+    const body = await bodyOf(c, parseUnlockBody);
     const proof = body && proofOf(body.proof);
     if (!proof) return refuse(c, "bad-request");
     return withPassword(c, proof, async (_, user) => {
@@ -273,7 +273,7 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   });
 
   routes.post("/me/password", async (c) => {
-    const body = await bodyOf(c, passwordFields);
+    const body = await bodyOf(c, parsePasswordBody);
     const proof = body && proofOf(body.proof);
     const newProof = body && proofOf(body.newProof);
     const wrappedKeys = body && bytesOf(body.wrappedKeys);
@@ -285,7 +285,7 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   });
 
   routes.post("/me/recovery-key", async (c) => {
-    const body = await bodyOf(c, recoveryKeyFields);
+    const body = await bodyOf(c, parseRecoveryKeyBody);
     const proof = body && proofOf(body.proof);
     const recoveryProof = body && proofOf(body.recoveryProof);
     const recoveryWrappedKeys = body && bytesOf(body.recoveryWrappedKeys);

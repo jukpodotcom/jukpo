@@ -2,28 +2,28 @@ import { describe, expect, it } from "vitest";
 import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
-  hasExactStrings,
+  hasExactKeys,
   isInviteToken,
   isUsername,
-  joinFields,
-  loginFields,
   parseAvailabilityAnswer,
   parseCreatedInviteAnswer,
   parseInviteAnswer,
+  parseJoinBody,
   parseLoginAnswer,
+  parseLoginBody,
+  parsePasswordBody,
   parseRecoveryAnswer,
+  parseRecoveryBody,
+  parseRecoveryKeyBody,
   parseRefusal,
+  parseResetBody,
   parseSaltAnswer,
   parseServerAnswer,
   parseSessionAnswer,
+  parseSetupBody,
+  parseSetupCodeBody,
   parseUnlockAnswer,
-  passwordFields,
-  recoveryFields,
-  recoveryKeyFields,
-  resetFields,
-  setupCodeFields,
-  setupFields,
-  unlockFields,
+  parseUnlockBody,
 } from "./protocol";
 
 describe("protocol constants", () => {
@@ -56,34 +56,45 @@ describe("isInviteToken", () => {
   });
 });
 
-describe("hasExactStrings and request field lists", () => {
-  const schemas = [
-    ["setupFields", setupFields],
-    ["setupCodeFields", setupCodeFields],
-    ["loginFields", loginFields],
-    ["recoveryFields", recoveryFields],
-    ["resetFields", resetFields],
-    ["joinFields", joinFields],
-    ["unlockFields", unlockFields],
-    ["passwordFields", passwordFields],
-    ["recoveryKeyFields", recoveryKeyFields],
-  ] as const;
+describe("request body parsers", () => {
+  const newUserFields = [
+    "username",
+    "displayName",
+    "salt",
+    "proof",
+    "wrappedKeys",
+    "recoveryProof",
+    "recoveryWrappedKeys",
+    "encryptionKey",
+    "signingKey",
+  ];
+  const schemas: readonly (readonly [string, (json: unknown) => unknown, readonly string[]])[] = [
+    ["parseSetupBody", parseSetupBody, ["setupCode", "serverName", ...newUserFields]],
+    ["parseSetupCodeBody", parseSetupCodeBody, ["setupCode"]],
+    ["parseLoginBody", parseLoginBody, ["username", "proof"]],
+    ["parseRecoveryBody", parseRecoveryBody, ["username", "recoveryProof"]],
+    ["parseResetBody", parseResetBody, ["username", "recoveryProof", "proof", "wrappedKeys"]],
+    ["parseJoinBody", parseJoinBody, ["token", ...newUserFields]],
+    ["parseUnlockBody", parseUnlockBody, ["proof"]],
+    ["parsePasswordBody", parsePasswordBody, ["proof", "newProof", "wrappedKeys"]],
+    ["parseRecoveryKeyBody", parseRecoveryKeyBody, ["proof", "recoveryProof", "recoveryWrappedKeys"]],
+  ];
 
-  it.each(schemas)("validates exact string payloads for %s", (_, fieldList) => {
+  it.each(schemas)("validates exact string payloads for %s", (_, parse, fieldList) => {
     const valid = Object.fromEntries(fieldList.map((field) => [field, `val-${field}`]));
-    expect(hasExactStrings(valid, fieldList)).toBe(true);
+    expect(parse(valid)).toEqual(valid);
 
     const extra = { ...valid, unexpected: "x" };
-    expect(hasExactStrings(extra, fieldList)).toBe(false);
+    expect(parse(extra)).toBeUndefined();
 
     const first = fieldList[0];
     if (first !== undefined) {
       const missing = { ...valid };
       delete missing[first];
-      expect(hasExactStrings(missing, fieldList)).toBe(false);
+      expect(parse(missing)).toBeUndefined();
 
       const nonString: Record<string, unknown> = { ...valid, [first]: 42 };
-      expect(hasExactStrings(nonString, fieldList)).toBe(false);
+      expect(parse(nonString)).toBeUndefined();
     }
   });
 
@@ -91,22 +102,21 @@ describe("hasExactStrings and request field lists", () => {
     const nullProto: Record<string, unknown> = Object.create(null);
     nullProto.username = "alex";
     nullProto.proof = "abc";
-    expect(hasExactStrings(nullProto, loginFields)).toBe(true);
+    expect(parseLoginBody(nullProto)).toEqual({ username: "alex", proof: "abc" });
 
-    expect(hasExactStrings(null, loginFields)).toBe(false);
-    expect(hasExactStrings("text", loginFields)).toBe(false);
-    expect(hasExactStrings([], loginFields)).toBe(false);
-    expect(hasExactStrings(new Date(), [])).toBe(false);
-    expect(hasExactStrings({}, ["toString"])).toBe(false);
-
-    expect(hasExactStrings({ a: "1", extra: "2" }, ["a", "a"])).toBe(false);
+    expect(parseLoginBody(null)).toBeUndefined();
+    expect(parseLoginBody("text")).toBeUndefined();
+    expect(parseLoginBody([])).toBeUndefined();
+    expect(hasExactKeys(new Date(), [])).toBe(false);
+    expect(hasExactKeys({}, ["toString"])).toBe(false);
+    expect(hasExactKeys({ a: "1", extra: "2" }, ["a", "a"])).toBe(false);
 
     const nonEnum: Record<string, unknown> = { extra: "2" };
     Object.defineProperty(nonEnum, "a", { value: "1", enumerable: false });
-    expect(hasExactStrings(nonEnum, ["a"])).toBe(false);
+    expect(hasExactKeys(nonEnum, ["a"])).toBe(false);
 
-    expect(hasExactStrings(JSON.parse('{"__proto__":"x","proof":"y"}'), loginFields)).toBe(false);
-    expect(hasExactStrings(JSON.parse('{"username":"a","proof":"b","__proto__":"x"}'), loginFields)).toBe(false);
+    expect(parseLoginBody(JSON.parse('{"__proto__":"x","proof":"y"}'))).toBeUndefined();
+    expect(parseLoginBody(JSON.parse('{"username":"a","proof":"b","__proto__":"x"}'))).toBeUndefined();
   });
 });
 
