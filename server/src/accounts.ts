@@ -70,7 +70,7 @@ type Verified =
 type PublicTried = Verified | { kind: "unknown-user" };
 type SignedInTried = Verified | { kind: "logged-out" | "deleted" };
 
-const leaseMs = 7 * 24 * 60 * 60 * 1000;
+export const leaseMs = 7 * 24 * 60 * 60 * 1000;
 const proofLength = 32;
 
 export function parseNewUser(body: NewUserBody): NewUser | undefined {
@@ -106,6 +106,9 @@ export async function addUser(
   role: Role,
   at: Date,
 ): Promise<{ token: string; userId: string } | undefined> {
+  // Reclaim a lapsed deleted username immediately if the periodic sweeper has not run yet (A14).
+  const leaseCutoff = new Date(at.getTime() - leaseMs);
+  await tx`delete from users where username = ${user.username} and deleted_at <= ${leaseCutoff}`;
   const [added] = await tx<{ id: string }[]>`
     insert into users (
       username, display_name, role, salt, proof_hash, wrapped_keys, recovery_proof_hash, recovery_wrapped_keys,

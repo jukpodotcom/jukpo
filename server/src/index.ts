@@ -4,10 +4,12 @@ import { getRequestListener } from "@hono/node-server";
 import postgres from "postgres";
 import { createApi } from "./api";
 import { parseCli } from "./cli";
+import { makeAdminInvite } from "./invites";
 import { createLogger } from "./log";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
 import { setupCode } from "./setup";
+import { startSweeper } from "./sweeper";
 import { parseTrustedProxies } from "./wire";
 
 async function main(): Promise<void> {
@@ -15,6 +17,23 @@ async function main(): Promise<void> {
   if (command.kind === "invalid") {
     process.stderr.write(`${command.message}\n`);
     process.exitCode = 1;
+    return;
+  }
+
+  if (command.kind === "admin-invite") {
+    const sql = postgres();
+    try {
+      await migrate(sql, migrations);
+      const result = await makeAdminInvite(sql, command.address, new Date());
+      if ("refusal" in result) {
+        process.stderr.write(`${result.refusal}\n`);
+        process.exitCode = 1;
+      } else {
+        process.stdout.write(`${result.link}\n`);
+      }
+    } finally {
+      await sql.end({ timeout: 5 }).catch(() => {});
+    }
     return;
   }
 
@@ -33,6 +52,7 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  const stopSweeper = startSweeper(sql, log);
   const api = createApi({ sql, trustedProxies, log });
   const server = createServer(getRequestListener(api.fetch));
 
@@ -40,6 +60,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     if (stopping) return;
     stopping = true;
+    stopSweeper();
     log.info("server_stopping", { signal });
     server.closeIdleConnections();
     const forceClose = setTimeout(() => server.closeAllConnections(), 5_000);
@@ -64,6 +85,7 @@ async function main(): Promise<void> {
 
   server.once("error", (error) => {
     stopping = true;
+    stopSweeper();
     log.error("server_listen_error", { error: error.message });
     void sql
       .end({ timeout: 5 })

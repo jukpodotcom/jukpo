@@ -55,4 +55,18 @@ export const migrations: readonly Migration[] = [
       create index network_tries_at_idx on network_tries (at);
     `,
   },
+  {
+    name: "0002_invites",
+    sql: `
+      create table invites (
+        token text primary key,
+        made_by uuid references users (id) on delete cascade,
+        closed text check (closed in ('used', 'revoked')),
+        created_at timestamptz not null,
+        expires_at timestamptz not null
+      );
+
+      create index invites_made_by_idx on invites (made_by);
+    `,
+  },
 ];

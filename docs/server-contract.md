@@ -21,7 +21,8 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **S6** Setup (`POST /setup`) takes the Setup code, Server name, and first User in one step, makes that User an Admin, and consumes the Setup code atomically.
 - **S7** Until setup completes, the Server has no Users and refuses logins, recovery, and salt lookups.
 - **S8** The Server name is never blank after trimming.
-- **S9** The Server returns its current name on setup, login, and reset.
+- **S9** The Server returns its current name on setup, join, login, and reset.
+- **S10** If no Admin can log in, `admin-invite <http(s)-url>` prints a single-use Invite link that creates an Admin. It expires after 7 days and has no creator, so `I9` does not apply.
 - **S11** The Server parses and validates CLI subcommands before opening Postgres, runs database migrations under an advisory lock on startup, and refuses to start against a schema from a newer Server.
 - **S12** Setup or `POST /setup/check` with an invalid Setup code fails with `wrong-setup-code`.
 
@@ -36,6 +37,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 - **U1** A username is 2 to 32 lowercase ASCII letters, digits, `-`, or `_`, starting with a letter.
 - **U2** A username is unique on its Server and never changes.
+- **U4** Username availability (`GET /invites/{token}/usernames/{username}`) is `free`, `taken`, or `held` (with the release date).
 - **U5** A Display name is optional and trimmed.
 - **U8** Logging in with an unknown or deleted username fails with `unknown-user`.
 - **U9** Logging in with the wrong Password fails with `wrong-password`.
@@ -50,11 +52,26 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U19** The Server records when each Recovery key was created.
 - **U20** Logging out (`POST /logout`) ends that Device's session idempotently.
 - **U22** After 5 failed logins and Recovery key resets combined for one username within 15 minutes, the Server enforces an exponential wait doubling from 2 seconds up to 60 seconds, returning `too-many-tries` with `retryAfter`.
-- **U23** Salt lookups (`GET /users/{username}/salt`), Setup code attempts, and unknown-user probes on `/login`, `/recovery`, and `/reset` are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
+- **U23** Salt lookups (`GET /users/{username}/salt`), Setup code attempts, Invite lookups, and unknown-user probes on `/login`, `/recovery`, and `/reset` are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
+
+## Admins and deletion leases
+
+- **A14** When a deleted User's 7-day Lease expires, a periodic background sweeper erases the User record and prunes expired rate-limit entries. If a new User claims the username before the sweeper ticks, `POST /join` reclaims it atomically and assigns a new User ID.
+
+## Invites
+
+- **I1** An Invite lets one person create one non-Admin User, unless created by `admin-invite` (`S10`).
+- **I2** An Invite expires 7 days after creation.
+- **I3** An Invite token contains only URL-safe characters (`A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`).
+- **I4** Without logging in, `GET /invites/{token}` returns the Server name and the inviter's current Display name.
+- **I5** An Invite state is `open`, `expired`, `used`, or `revoked`. Used and revoked Invites remain stored so lookups explain why they failed.
+- **I6** Invite lookup returns the inviter's Display name alongside `expired`, `used`, or `revoked`.
+- **I7** `POST /join` with an open Invite and a free username creates the User and marks the Invite `used` in one transaction (`FOR UPDATE OF invites`).
+- **I9** An Invite works only while its creator remains an enabled, non-deleted Admin. Otherwise lookups return `revoked` and joins fail with `closed-invite`.
+- **I10** Invite lookups and joins are rate-limited per client network address under `U23`.
 
 ## Planned sections by slice
 
-- **Slice 1 (S1.5).** Invites (`I1` to `I10`), `admin-invite` CLI (`S10`), and periodic background lease sweeper (`A14`).
 - **Slice 2.** Spaces (`M1` to `M4`, `M20`, `M21`) and single-user notes and sync (`N1` to `N7`, `N14` to `N18`).
 - **Slice 3.** Attachments (`F`) and trash and permanent erasure (`N8`, `N10`).
 - **Slice 4.** Full membership and roles (`M`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N12`, `N13`).

@@ -2,7 +2,7 @@
 import type { ISql } from "postgres";
 import { networkBucket } from "./wire";
 
-const windowMs = 15 * 60 * 1000;
+export const tryWindowMs = 15 * 60 * 1000;
 const firstWaitSeconds = 2;
 const longestWaitSeconds = 60;
 const perUsernameFreeTries = 5;
@@ -20,7 +20,7 @@ export async function guessFrom<Found>(
 ): Promise<Guess<Found>> {
   const network = networkBucket(address);
   await tx`select pg_advisory_xact_lock(hashtextextended(${network}, 0))`;
-  const cutoff = new Date(now.getTime() - windowMs);
+  const cutoff = new Date(now.getTime() - tryWindowMs);
   await tx`delete from network_tries where network = ${network} and at <= ${cutoff}`;
   const tries = await tx<{ at: Date }[]>`select at from network_tries where network = ${network} order by at`;
   const seconds = secondsToWait(
@@ -37,7 +37,7 @@ export async function guessFrom<Found>(
 
 /** Checks a credential for a locked user row, tracking per-username failed tries and clearing on success (U22). */
 export async function guessForUser(tx: ISql, userId: string, now: Date, check: () => boolean): Promise<Guess<true>> {
-  const windowStart = new Date(now.getTime() - windowMs);
+  const windowStart = new Date(now.getTime() - tryWindowMs);
   await tx`delete from failed_tries where user_id = ${userId} and at <= ${windowStart}`;
   const tries = await tx<{ at: Date }[]>`select at from failed_tries where user_id = ${userId} order by at`;
   const seconds = secondsToWait(

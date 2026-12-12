@@ -14,6 +14,18 @@ describe("parseCli", () => {
     expect(parseCli([])).toEqual({ kind: "serve" });
   });
 
+  it("parses admin-invite with one address argument and rejects missing or extra arguments (S10)", () => {
+    expect(parseCli(["admin-invite", "https://jukpo.example"])).toEqual({
+      kind: "admin-invite",
+      address: "https://jukpo.example",
+    });
+    expect(parseCli(["admin-invite"])).toEqual({ kind: "invalid", message: "Usage: admin-invite <http(s)-url>" });
+    expect(parseCli(["admin-invite", "https://a", "extra"])).toEqual({
+      kind: "invalid",
+      message: "Usage: admin-invite <http(s)-url>",
+    });
+  });
+
   it("rejects unknown subcommands instead of starting the server", () => {
     expect(parseCli(["unknown"])).toEqual({ kind: "invalid", message: "Unknown command: unknown" });
     expect(parseCli(["--bad-flag", "1"])).toEqual({ kind: "invalid", message: "Unknown command: --bad-flag 1" });
