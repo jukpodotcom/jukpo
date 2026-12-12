@@ -1,9 +1,26 @@
 import path from "node:path";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "electron-vite";
+import { cspPlugin } from "./csp-plugin";
 
-const desktopCsp =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const desktopCsp = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
+const desktopDevCsp = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "connect-src 'self' ws://localhost:* ws://127.0.0.1:*",
+  "img-src 'self' data:",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
 
 export default defineConfig({
   main: {
@@ -27,20 +44,8 @@ export default defineConfig({
     },
     plugins: [
       svelte(),
-      {
-        name: "desktop-csp",
-        apply: "build",
-        transformIndexHtml(html) {
-          const next = html.replace(
-            /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")[^"]*(")/,
-            `$1${desktopCsp}$2`,
-          );
-          if (next === html) {
-            throw new Error("desktop-csp plugin could not locate Content-Security-Policy meta tag.");
-          }
-          return next;
-        },
-      },
+      cspPlugin("desktop-csp", "build", desktopCsp),
+      cspPlugin("desktop-dev-csp", "serve", desktopDevCsp),
     ],
   },
 });
