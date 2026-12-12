@@ -12,7 +12,7 @@
     "install-electron": "node ../node_modules/electron/install.js",
     "e2e:run": "npm run install-electron && playwright test --project e2e",
     "e2e": "npm run build && npm run build:mobile && npm run build -w @jukpo/server && npm run e2e:run",
-    "screenshots": "npm run install-electron && npm run build && npm run build:mobile && playwright test --project screenshots"
+    "screenshots": "npm run install-electron && npm run build && npm run build:mobile && npm run build -w @jukpo/server && playwright test --project screenshots"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^8.0.1",
