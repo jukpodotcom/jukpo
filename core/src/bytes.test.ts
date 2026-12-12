@@ -41,10 +41,22 @@ describe("bytes", () => {
     );
   });
 
-  it.each(["A", "AA", "AAA", "AA=A", "====", "A===", "AB==", "AAB=", "AA\nA", "AA A", "AA-_", "é==="])(
-    "rejects invalid or non-canonical base64 %j",
-    (bad) => {
-      expect(decodeBase64(bad)).toBeUndefined();
-    },
-  );
+  it.each([
+    "A",
+    "AA",
+    "AAA",
+    "AA=A",
+    "AA==AAAA",
+    "AA==AA==",
+    "====",
+    "A===",
+    "AB==",
+    "AAB=",
+    "AA\nA",
+    "AA A",
+    "AA-_",
+    "é===",
+  ])("rejects invalid or non-canonical base64 %j", (bad) => {
+    expect(decodeBase64(bad)).toBeUndefined();
+  });
 });
