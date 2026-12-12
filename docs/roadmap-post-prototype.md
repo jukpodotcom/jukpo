@@ -5,8 +5,9 @@ This roadmap sequences the from-scratch rebuild of `jukpo` to feature parity wit
 ## Guiding constraints
 
 - Reference `jukpo-prototype` for product behavior and edge cases, never as code to copy.
-- Keep `core/` free of Node, DOM, Electron, and Svelte dependencies, and enforce package boundaries with automated tests.
-- Land PRs inside each slice bottom-up (`core`, then `server`, then `app` main, then `app` renderer and end-to-end tests) so every PR sits on fixed types and contracts.
+- Keep `core/` and `app/src/client/` free of Node, DOM, Electron, Capacitor, and Svelte dependencies, and enforce all layer boundaries with automated tests.
+- Build Desktop (Electron) and Mobile (Capacitor for iOS and Android) simultaneously on one shared `app/src/client/` engine and one responsive `app/src/renderer/` UI behind a single typed `Bridge` contract.
+- Land PRs inside each slice bottom-up (`core`, then `server`, then `app/src/client` and platform shells, then `app/src/renderer` and end-to-end tests) so every PR sits on fixed types and contracts.
 - Treat each issue as done only when format, lint, typecheck, architectural tests, and its named verification gate pass.
 
 ## Milestone 0. Repo foundation and guardrails
@@ -15,7 +16,7 @@ Build the repository structure, domain specifications, and automated checks befo
 
 ### Decisions locked in
 
-- **Runtime and framework stack.** Locked in. Keep Node 26, TypeScript `~6.0` (held until `typescript-eslint` and `svelte-check` support TypeScript 7), Hono, Postgres 18 (matching `embedded-postgres` 18), Electron 45, Svelte 5, Tiptap 3, Yjs, and `node:sqlite`, using latest minor and patch versions across packages.
+- **Runtime and framework stack.** Locked in. Keep Node 26, TypeScript `~6.0` (held until `typescript-eslint` and `svelte-check` support TypeScript 7), Hono, Postgres 18 (matching `embedded-postgres` 18), Electron 45, Capacitor (iOS and Android), Svelte 5, Tiptap 3, Yjs, and `node:sqlite` plus `@capacitor-community/sqlite` behind an async `SqlDriver` port, using latest minor and patch versions across packages.
 
 ### Issues
 
@@ -24,11 +25,11 @@ Build the repository structure, domain specifications, and automated checks befo
   - Depends on. None.
   - Done when. `npm run check` passes locally and in CI.
 - **M0.2. Domain docs and initial ADRs.**
-  - Scope. Write `AGENTS.md`, `docs/glossary.md`, `docs/architecture.md`, `docs/server-contract.md` (updated for `PROTOCOL_VERSION = 1`, binary attachments, and trusted-proxy rate limiting), and `docs/adr/` for structural decisions.
+  - Scope. Write `AGENTS.md`, `docs/glossary.md`, `docs/architecture.md`, `docs/server-contract.md` (conventions and slice map; contract rules land in each slice alongside their tests), and `docs/adr/` for upfront structural decisions.
   - Depends on. M0.1.
-  - Done when. Docs pass formatting and every rule in `docs/server-contract.md` has a stable ID.
+  - Done when. Docs pass formatting and every upfront structural decision is recorded.
 - **M0.3. Automated architectural fitness tests.**
-  - Scope. Add `test/check-rules.test.ts` covering `core`, `server`, and `app` to enforce `core/` runtime isolation, no `main` importing from `renderer`, no `!` non-null assertions, and no `as` type assertions.
+  - Scope. Add `test/check-rules.test.ts` covering `core`, `server`, and `app` to enforce `core/` runtime isolation, `app/src/client/` platform isolation, `desktop`/`mobile`/`bridge` import boundaries, no `!` non-null assertions, and no `as` type assertions.
   - Depends on. M0.1.
   - Done when. Synthetic violation probes fail the test suite and clean packages pass.
 
@@ -39,7 +40,7 @@ Prove the full stack from Svelte through preload, Electron main, Hono, Postgres,
 ### Decisions to lock in
 
 - **Protocol version (S1.2).** Start `jukpo` at `PROTOCOL_VERSION = 1` with no wire compatibility with `jukpo-prototype`. Recommendation is a clean `PROTOCOL_VERSION = 1`.
-- **Desktop session key protection (S1.6).** Wrap `sessions.json` private keys and bearer tokens with Electron `safeStorage` (OS keychain) when available, and define the explicit fallback policy for headless Linux and automated tests. Recommendation is `safeStorage` by default in production.
+- **Session key protection (S1.6).** Wrap stored private keys and bearer tokens behind a `SecretStore` port using Electron `safeStorage` on Desktop and iOS Keychain plus Android Keystore on Mobile, with an explicit fallback policy for headless Linux and automated tests. Recommendation is native secure storage by default in production.
 
 ### Issues
 
@@ -63,14 +64,14 @@ Prove the full stack from Svelte through preload, Electron main, Hono, Postgres,
   - Scope. Add the `invites` table, routes (`GET /invites/:token`, `GET /invites/:token/usernames/:username`, `POST /join`, `POST /invites`, `POST /invites/:token/revoke`), the `admin-invite` CLI command, and a periodic background sweeper for lapsed deleted users instead of write-on-read cleanup.
   - Depends on. S1.4.
   - Done when. Invite lifecycle, creator-revocation (`I9`), `atOnce` double-join race, and CLI `admin-invite` tests pass.
-- **S1.6. `app/` Electron security shell, preload bridge, and session store.**
-  - Scope. Configure `electron-vite` and Svelte 5, sandboxed `BrowserWindow`, strict CSP, `senderFrame.url` IPC guards, typed `Bridge` for `servers` and `accounts` (with zero imports from `renderer/`), `net.fetch` client, and `safeStorage`-encrypted multi-account session persistence.
+- **S1.6. `app/` shared auth engine, Electron shell, and Capacitor iOS and Android shell.**
+  - Scope. Build the platform-free session and server-auth engine in `app/src/client/` behind `SecretStore` and `HttpClient` ports plus the typed `Bridge` contract (`app/src/bridge.ts`). Wire `app/src/desktop/` (Electron 45 sandboxed `BrowserWindow`, strict CSP, `senderFrame.url` IPC guards, `safeStorage`, `net.fetch`) and `app/src/mobile/` (Capacitor config, iOS and Android projects, native secure storage adapter, in-process `Bridge`).
   - Depends on. S1.2.
-  - Done when. Main-process unit tests pass for bridge parsing, session encryption and reload, and server HTTP error mapping.
-- **S1.7. `app/` onboarding and auth UI plus real-server E2E.**
-  - Scope. Build **Connect**, **SetUpServer**, **JoinServer**, **LogIn**, **RecoverPassword**, **RecoveryKey**, and a minimal signed-in shell. Configure Playwright `_electron` against a real spawned `@jukpo/server`.
+  - Done when. Client unit tests pass for bridge parsing, session encryption and reload, and HTTP error mapping, and both Electron and Capacitor web bundles build cleanly.
+- **S1.7. `app/` responsive onboarding and auth UI plus real-server E2E.**
+  - Scope. Build responsive **Connect**, **SetUpServer**, **JoinServer**, **LogIn**, **RecoverPassword**, **RecoveryKey** screens (with mobile safe-area insets and touch targets), and a minimal signed-in shell. Configure Playwright `_electron` and mobile viewport E2E against a real spawned `@jukpo/server`.
   - Depends on. S1.5, S1.6.
-  - Done when. Playwright end-to-end tests pass for fresh server setup, invite join, login, logout, re-login, and recovery-key password reset.
+  - Done when. Playwright end-to-end tests pass on both desktop and mobile viewports for fresh server setup, invite join, login, logout, re-login, and recovery-key password reset.
 
 ## Slice 2. Single-user notes and live sync
 
@@ -94,22 +95,22 @@ Deliver a usable local-first notes app with live multi-device sync for a single 
   - Scope. Implement transactional `LISTEN` and `NOTIFY` fan-out with per-space interest filtering, isolated per-stream error recovery (no global disconnect on transient database errors), 25-second heartbeats, logout disconnect, and graceful `SIGTERM` drain.
   - Depends on. S2.3.
   - Done when. Event delivery, disconnect on logout, and real-process `SIGTERM` drain tests pass.
-- **S2.5. `app/` domain-split `node:sqlite` store.**
-  - Scope. Build the clean v1 SQLite schema split into focused domain modules (`accounts`, `spaces`, `notes`, `folders`, `outbox`, `membership`, `known-users`) with CRDT-primary blobs, SQL projections, and 4 MB outbox coalescing.
+- **S2.5. `app/` async `SqlDriver` and shared domain SQLite store.**
+  - Scope. Define the async `SqlDriver` port in `app/src/client/` with adapters for `node:sqlite` (Desktop) and `@capacitor-community/sqlite` (Mobile). Build the clean v1 SQLite schema split into focused domain modules (`accounts`, `spaces`, `notes`, `folders`, `outbox`, `membership`, `known-users`) with CRDT-primary blobs, SQL projections, and 4 MB outbox coalescing.
   - Depends on. S1.6, S2.2.
-  - Done when. Store unit tests pass for CRUD, outbox coalescing, transaction atomicity, and multi-account shared local copies.
-- **S2.6. `app/` decomposed sync engine.**
-  - Scope. Split sync into separate modules for the `/events` stream follower, debounced outbox pusher (250 ms), paginated record puller, checkpoint sender, and personal-space bootstrap.
+  - Done when. Store unit tests pass against `SqlDriver` for CRUD, outbox coalescing, transaction atomicity, and multi-account shared local copies.
+- **S2.6. `app/` shared decomposed sync engine.**
+  - Scope. Build platform-free sync modules in `app/src/client/` for the `/events` stream follower, debounced outbox pusher (250 ms), paginated record puller, checkpoint sender, and personal-space bootstrap.
   - Depends on. S2.4, S2.5.
   - Done when. Real-server integration tests (`store` and `sync` against `TestApp`) and the typing-session overhead benchmark pass.
-- **S2.7. `app/` workspace shell, `SpaceRail`, `Sidebar`, `NoteTree`, and `TabBar`.**
-  - Scope. Build the decomposed Svelte 5 workspace controller and catalog store (returning folder and note counts directly from SQLite instead of opening every space), **SpaceRail**, **SpacesPage**, **Sidebar**, drag-and-drop **NoteTree**, Tabler and emoji icon picker, space look customization, and **TabBar**.
+- **S2.7. `app/` responsive workspace shell, navigation, `NoteTree`, and `TabBar`.**
+  - Scope. Build the decomposed Svelte 5 workspace controller and catalog store (returning folder and note counts directly from SQLite instead of opening every space), desktop chrome (**SpaceRail**, **SpacesPage**, **Sidebar**, **TabBar**), mobile single-pane stack navigation (Spaces to Note list to Editor with safe-area insets), drag-and-drop **NoteTree**, Tabler and emoji icon picker, and space look customization.
   - Depends on. S1.7, S2.6.
-  - Done when. Renderer unit tests (`tabs`, `tree`, `catalog-order`) and end-to-end tests for spaces, folders, icons, and tabs pass.
-- **S2.8. `app/` core Tiptap and Yjs editor plus two-device live sync E2E.**
-  - Scope. Wire the ref-counted `open-notes` cache and Tiptap 3 collaboration with `NoteDoc` (title, paragraphs, headings, lists, checklists, blockquote, code block, inline marks, undo, and redo).
+  - Done when. Renderer unit tests (`tabs`, `tree`, `catalog-order`) and end-to-end tests pass on both desktop and mobile viewports.
+- **S2.8. `app/` responsive Tiptap and Yjs editor plus two-device live sync E2E.**
+  - Scope. Wire the ref-counted `open-notes` cache and Tiptap 3 collaboration with `NoteDoc` (title, paragraphs, headings, lists, checklists, blockquote, code block, inline marks, undo, redo, and a touch formatting toolbar above the mobile keyboard).
   - Depends on. S2.7.
-  - Done when. Playwright end-to-end tests prove offline editing, restart persistence, and live two-device co-editing through the real server.
+  - Done when. Playwright end-to-end tests prove offline editing, restart persistence, and live two-device co-editing through the real server across desktop and mobile viewports.
 
 ## Slice 3. Rich editor, binary attachments, search, trash, and split view
 
@@ -126,8 +127,8 @@ Complete the single-user editing, media, navigation, and workspace feature set.
   - Scope. Implement strict attachment metadata framing in `core/` (rejecting names or MIME types over 65,535 bytes instead of silently truncating) and raw `application/octet-stream` upload and download routes (`PUT /spaces/:id/attachments/:attachment` and `GET /spaces/:id/attachments/:attachment`) with signed metadata headers and 50 MB limit enforcement.
   - Depends on. S2.3.
   - Done when. Streaming upload and download, 50 MB limit, and signature-tamper tests pass without JSON base64 encoding.
-- **S3.2. `app/` on-disk attachments, `fileLane` sync, `jukpo-file://`, and PDF preview.**
-  - Scope. Store attachments under `userData/attachments/` with a materialized `note_attachments` join table, add the separate attachment sync queue, register the `jukpo-file://` protocol, and add the isolated hidden PDF preview window.
+- **S3.2. `app/` `AttachmentStore` (Desktop disk and Mobile Filesystem), `fileLane` sync, and PDF preview.**
+  - Scope. Define the `AttachmentStore` port in `app/src/client/` with adapters for `userData/attachments/` (Desktop) and Capacitor Filesystem (Mobile) plus a materialized `note_attachments` join table, add the separate attachment sync queue, register `jukpo-file://` and isolated PDF preview on Desktop, and wire native media/file viewing on Mobile.
   - Depends on. S2.6, S3.1.
   - Done when. Attachment upload and download, refcount tracking, safe-extension opening, and PDF thumbnail tests pass.
 - **S3.3. `app/` rich editor blocks, menus, backlinks, and find-in-note.**
@@ -196,7 +197,7 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Scope. Build **Settings** and **AccountSettings** (appearance, accent colors, note width, editor-scoped text size, display name, password change, recovery key rotation, drag-reorderable servers and accounts) and a visible sync and connection status indicator.
   - Depends on. S4.5.
   - Done when. Settings and account-settings end-to-end suites pass and offline, syncing, and error states display clearly.
-- **S5.5. Performance budgets and desktop packaging.**
-  - Scope. Port cold-start benchmarks (0 and 5,000 notes) and keystroke save latency benchmarks with explicit pass thresholds, and add desktop packaging config for distribution builds.
+- **S5.5. Performance budgets and Desktop plus Mobile packaging.**
+  - Scope. Port cold-start benchmarks (0 and 5,000 notes) and keystroke save latency benchmarks with explicit pass thresholds, and configure Desktop packaging alongside Capacitor iOS and Android release build pipelines.
   - Depends on. S5.4.
-  - Done when. Benchmarks produce repeatable numbers within budget and a production desktop artifact builds cleanly.
+  - Done when. Benchmarks produce repeatable numbers within budget, and Desktop plus Capacitor iOS and Android artifacts build cleanly.

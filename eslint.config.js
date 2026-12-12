@@ -5,12 +5,16 @@ import svelte from "eslint-plugin-svelte";
 import tseslint from "typescript-eslint";
 
 const coreMessage = "core must run on every platform; put platform code in app or server.";
-const rendererImportMessage =
-  "main, preload, and bridge may not import from renderer; move shared code to core or shared.";
+const clientMessage = "app/src/client must stay platform-free; pass platform capabilities through port interfaces.";
+const desktopImportMessage = "desktop shell may not import from renderer or mobile.";
+const mobileImportMessage = "mobile shell may not import from renderer or desktop.";
+const bridgeImportMessage = "bridge contract may not import from renderer, desktop, or mobile.";
 const nodeBuiltins = builtinModules.flatMap((name) => (name.startsWith("node:") ? [name] : [name, `node:${name}`]));
 const platformPackages = [
   "electron",
   "electron/*",
+  "@capacitor/*",
+  "@capacitor-community/*",
   "svelte",
   "svelte/*",
   "@jukpo/app",
@@ -20,7 +24,15 @@ const platformPackages = [
 ];
 
 export default defineConfig(
-  globalIgnores(["app/out/", "app/test-results/", "app/playwright-report/", "server/dist/"]),
+  globalIgnores([
+    "app/out/",
+    "app/dist/",
+    "app/ios/",
+    "app/android/",
+    "app/test-results/",
+    "app/playwright-report/",
+    "server/dist/",
+  ]),
   js.configs.recommended,
   tseslint.configs.recommended,
   svelte.configs.recommended,
@@ -52,12 +64,68 @@ export default defineConfig(
     },
   },
   {
-    files: ["app/src/main/**", "app/src/preload/**", "app/src/bridge.ts"],
+    files: ["app/src/client/**"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
         {
-          patterns: [{ group: ["**/renderer", "**/renderer/**"], message: rendererImportMessage }],
+          paths: nodeBuiltins.map((name) => ({ name, message: clientMessage })),
+          patterns: [
+            {
+              group: [
+                ...platformPackages,
+                "**/renderer",
+                "**/renderer/**",
+                "**/desktop",
+                "**/desktop/**",
+                "**/mobile",
+                "**/mobile/**",
+              ],
+              message: clientMessage,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["app/src/desktop/**", "app/src/main/**", "app/src/preload/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: ["**/renderer", "**/renderer/**", "**/mobile", "**/mobile/**"], message: desktopImportMessage },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["app/src/mobile/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: ["**/renderer", "**/renderer/**", "**/desktop", "**/desktop/**"], message: mobileImportMessage },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["app/src/bridge.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/renderer", "**/renderer/**", "**/desktop", "**/desktop/**", "**/mobile", "**/mobile/**"],
+              message: bridgeImportMessage,
+            },
+          ],
         },
       ],
     },
