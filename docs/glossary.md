@@ -66,3 +66,22 @@ The name an **Admin** gives a **Server**, shown in **Invites** and in the **App*
 **Setup code**:
 A one-time code a fresh **Server** prints to create its first **Admin**.
 _Avoid_: default password
+
+## Notes and Spaces
+
+**Block**:
+A single structured content unit inside a **Note** (such as a paragraph, heading, list, or link).
+
+**Folder**:
+A named container inside a **Space** that organizes **Notes** and nested **Folders** into a tree.
+_Avoid_: directory, collection
+
+**Icon**:
+An optional visual symbol attached to a **Note**, **Folder**, or **Space**.
+
+**Look**:
+A **Space**'s optional color hue and **Icon**.
+
+**Trash**:
+The reversible holding area for deleted **Notes** and **Folders** inside a **Space** before permanent erasure.
+_Avoid_: recycle bin, archive
