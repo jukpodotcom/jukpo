@@ -4,7 +4,6 @@ import {
   isInviteToken,
   isUsername,
   joinFields,
-  type AvailabilityAnswer,
   type CreatedInviteAnswer,
   type InviteAnswer,
   type PersonAnswer,
@@ -12,10 +11,10 @@ import {
 } from "@jukpo/core";
 import { Hono, type Context } from "hono";
 import type { ISql, Sql } from "postgres";
-import { addUser, heldUntil, parseNewUser, sessionOf, type Role } from "./accounts";
-import { parseServerOrigin } from "./cli";
+import { addUser, parseNewUser, sessionOf, usernameAvailability, type Role, type SignedIn } from "./accounts";
+import { requireServerName, serverName } from "./server-state";
 import { guessFrom } from "./tries";
-import { bodyOf, clientAddress, refuse } from "./wire";
+import { bodyOf, clientAddress, parseServerOrigin, refuse } from "./wire";
 
 const lifetimeMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -35,8 +34,7 @@ export async function makeAdminInvite(
 ): Promise<{ link: string } | { refusal: string }> {
   const parsed = parseServerOrigin(address);
   if ("refusal" in parsed) return parsed;
-  const [ready] = await sql`select 1 from server where name is not null`;
-  if (!ready) {
+  if ((await serverName(sql)) === undefined) {
     return { refusal: "This Server is not set up yet. Set it up in the App with the setup code it prints." };
   }
   const created = await insertInvite(sql, "admin", null, now);
@@ -69,10 +67,9 @@ export function inviteRoutes(sql: Sql, now: () => Date, trustedProxies: Readonly
   routes.post("/invites", (c) =>
     sql.begin(async (tx) => {
       const at = now();
-      const session = await sessionOf(tx, c, at);
-      if (session.state !== "signed-in") return refuse(c, session.state);
-      if (session.user.role !== "admin") return refuse(c, "not-admin");
-      const created = await insertInvite(tx, "user", session.user.id, at);
+      const admin = await requireAdmin(tx, c, at);
+      if (admin instanceof Response) return admin;
+      const created = await insertInvite(tx, "user", admin.id, at);
       const answer: CreatedInviteAnswer = { token: created.token, expiresAt: created.expiresAt.toISOString() };
       return c.json(answer);
     }),
@@ -81,10 +78,8 @@ export function inviteRoutes(sql: Sql, now: () => Date, trustedProxies: Readonly
   routes.post("/invites/:token/revoke", (c) => {
     const token = c.req.param("token");
     return sql.begin(async (tx) => {
-      const at = now();
-      const session = await sessionOf(tx, c, at);
-      if (session.state !== "signed-in") return refuse(c, session.state);
-      if (session.user.role !== "admin") return refuse(c, "not-admin");
+      const admin = await requireAdmin(tx, c, now());
+      if (admin instanceof Response) return admin;
       if (!isInviteToken(token)) return refuse(c, "unknown-invite");
       const updated = await tx`
         update invites set closed = coalesce(closed, 'revoked') where token = ${token} returning 1`;
@@ -97,11 +92,9 @@ export function inviteRoutes(sql: Sql, now: () => Date, trustedProxies: Readonly
       const at = now();
       const invite = await findInvite(tx, c, c.req.param("token"), at);
       if (invite instanceof Response) return invite;
-      const [server] = await tx<{ name: string | null }[]>`select name from server`;
-      if (!server?.name) throw new Error("Server has an invite without a server name");
       const answer: InviteAnswer = {
         state: stateOf(invite, at),
-        serverName: server.name,
+        serverName: await requireServerName(tx),
         invitedBy: invite.maker ? { username: invite.maker.username, displayName: invite.maker.displayName } : null,
       };
       return c.json(answer);
@@ -116,8 +109,7 @@ export function inviteRoutes(sql: Sql, now: () => Date, trustedProxies: Readonly
       const invite = await findInvite(tx, c, c.req.param("token"), at);
       if (invite instanceof Response) return invite;
       if (stateOf(invite, at) !== "open") return refuse(c, "closed-invite");
-      const [user] = await tx<{ deleted_at: Date | null }[]>`select deleted_at from users where username = ${username}`;
-      return c.json(availability(user, at));
+      return c.json(await usernameAvailability(tx, username, at));
     });
   });
 
@@ -133,11 +125,9 @@ export function inviteRoutes(sql: Sql, now: () => Date, trustedProxies: Readonly
       const session = await addUser(tx, user, invite.role, at);
       if (session === undefined) return refuse(c, "username-unavailable");
       await tx`update invites set closed = 'used' where token = ${invite.token}`;
-      const [server] = await tx<{ name: string | null }[]>`select name from server`;
-      if (!server?.name) throw new Error("Server has an invite without a server name");
       const answer: SessionAnswer = {
         ...session,
-        serverName: server.name,
+        serverName: await requireServerName(tx),
         displayName: user.displayName,
         role: invite.role,
       };
@@ -168,9 +158,9 @@ function stateOf(invite: InviteRow, at: Date): InviteAnswer["state"] {
   return invite.expires_at.getTime() <= at.getTime() ? "expired" : "open";
 }
 
-function availability(user: { deleted_at: Date | null } | undefined, at: Date): AvailabilityAnswer {
-  if (!user) return { state: "free" };
-  if (user.deleted_at === null) return { state: "taken" };
-  const until = heldUntil(user.deleted_at);
-  return until.getTime() <= at.getTime() ? { state: "free" } : { state: "held", until: until.toISOString() };
+async function requireAdmin(tx: ISql, c: Context, at: Date): Promise<SignedIn | Response> {
+  const session = await sessionOf(tx, c, at);
+  if (session.state !== "signed-in") return refuse(c, session.state);
+  if (session.user.role !== "admin") return refuse(c, "not-admin");
+  return session.user;
 }

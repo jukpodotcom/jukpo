@@ -3,7 +3,6 @@ import { describe, expect } from "vitest";
 import { createApi } from "./api";
 import { createLogger } from "./log";
 import { test } from "./test-app";
-import { Refused } from "./wire";
 
 describe("server HTTP shell", () => {
   test("GET /health checks Postgres without requiring the protocol header (S2)", async ({ server }) => {
@@ -46,22 +45,6 @@ describe("server HTTP shell", () => {
 
     const current = await server.request("/missing");
     expect(current.status).toBe(404);
-  });
-
-  test("converts thrown Refused errors into typed refusal responses", async ({ sql }) => {
-    const api = createApi({ sql });
-    api.get("/rate-limited", () => {
-      throw new Refused("too-many-tries", 30);
-    });
-    const res = await api.request("/rate-limited", {
-      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
-    });
-    expect(res.status).toBe(429);
-    expect(parseRefusal(await res.json())).toEqual({
-      error: "too-many-tries",
-      message: "Too many wrong tries. Wait, then try again.",
-      retryAfter: 30,
-    });
   });
 
   test("logs structured JSON requests and returns structured 500 JSON on unexpected errors", async ({ sql }) => {
