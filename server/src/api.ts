@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
+import { inviteRoutes } from "./invites";
 import { silentLogger, type Logger } from "./log";
 import { setupRoutes } from "./setup";
 import { Refused, refuse } from "./wire";
@@ -75,6 +76,7 @@ export function createApi({
 
   app.route("/", setupRoutes(sql, now, trustedProxies));
   app.route("/", accountRoutes(sql, now, trustedProxies));
+  app.route("/", inviteRoutes(sql, now, trustedProxies));
 
   app.notFound((c) => c.json({ error: "not-found", message: "Not found." }, 404));
 
