@@ -1,0 +1,203 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "./note-doc";
+
+const [trip, packing, journal] = [
+  "0b9a3c1e-5f4d-4e2a-9c7b-1d2e3f4a5b6c",
+  "7e6d5c4b-3a29-4180-8f7e-6d5c4b3a2918",
+  "c0ffee00-1234-4abc-8def-0123456789ab",
+];
+
+function linkElement(type: string, id: unknown): Y.XmlElement {
+  const element = new Y.XmlElement(type);
+  Reflect.apply(element.setAttribute, element, ["note", id]);
+  return element;
+}
+
+function editApart(start: string, left: string, right: string): [string, string] {
+  const original = new NoteDoc(emptyNoteState);
+  original.title = start;
+  const a = new NoteDoc(original.state);
+  const b = new NoteDoc(original.state);
+  const fromA: Uint8Array[] = [];
+  const fromB: Uint8Array[] = [];
+  a.onEdit((update) => fromA.push(update));
+  b.onEdit((update) => fromB.push(update));
+  a.title = left;
+  b.title = right;
+  for (const update of fromB) a.apply(update);
+  for (const update of fromA) b.apply(update);
+  const result: [string, string] = [a.title, b.title];
+  original.destroy();
+  a.destroy();
+  b.destroy();
+  return result;
+}
+
+describe("NoteDoc", () => {
+  it("starts with an empty title, body, and link set", () => {
+    const note = new NoteDoc(emptyNoteState);
+    expect(note.title).toBe("");
+    expect(note.body.length).toBe(0);
+    expect(note.blocks).toEqual([]);
+    expect(note.linkedNotes).toEqual(new Set());
+    note.destroy();
+  });
+
+  it("round-trips arbitrary grapheme titles including surrogate pairs through state", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme" }), fc.string({ unit: "grapheme" }), (first, second) => {
+        const note = new NoteDoc(emptyNoteState);
+        note.title = first;
+        note.title = second;
+        const reloaded = new NoteDoc(note.state);
+        expect(reloaded.title).toBe(second);
+        note.destroy();
+        reloaded.destroy();
+      }),
+    );
+  });
+
+  it("merges concurrent non-overlapping title edits without losing either side", () => {
+    expect(editApart("Groceries", "Groceries list", "Big Groceries")).toEqual([
+      "Big Groceries list",
+      "Big Groceries list",
+    ]);
+  });
+
+  it("converges to the same title on both devices for arbitrary concurrent edits", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ unit: "grapheme" }),
+        fc.string({ unit: "grapheme" }),
+        fc.string({ unit: "grapheme" }),
+        (start, left, right) => {
+          const [a, b] = editApart(start, left, right);
+          expect(a).toBe(b);
+        },
+      ),
+    );
+  });
+
+  it("does not emit an update when setting the title to its current value", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.title = "Same";
+    const updates: Uint8Array[] = [];
+    note.onUpdate((update) => updates.push(update));
+    note.title = "Same";
+    expect(updates).toEqual([]);
+    note.destroy();
+  });
+
+  it("collects distinct linked note IDs across nested blocks and ignores non-link or non-string attributes", () => {
+    const note = new NoteDoc(emptyNoteState);
+    const item = new Y.XmlElement("listItem");
+    const sentence = new Y.XmlElement("paragraph");
+    sentence.insert(0, [new Y.XmlText("ask "), linkElement(noteLinkTypes.mention, packing), new Y.XmlText(" later")]);
+    item.insert(0, [sentence]);
+    const list = new Y.XmlElement("bulletList");
+    list.insert(0, [item]);
+    note.body.insert(0, [
+      linkElement(noteLinkTypes.block, trip),
+      list,
+      linkElement(noteLinkTypes.block, packing),
+      linkElement("image", journal),
+      linkElement(noteLinkTypes.block, Number.NaN),
+      linkElement(noteLinkTypes.mention, 42),
+    ]);
+
+    const reloaded = new NoteDoc(note.state);
+    expect(reloaded.linkedNotes).toEqual(new Set([trip, packing]));
+    note.destroy();
+    reloaded.destroy();
+  });
+
+  it("notifies onEdit only for local changes and onUpdate for both local and applied updates", () => {
+    const here = new NoteDoc(emptyNoteState);
+    const there = new NoteDoc(emptyNoteState);
+    const edits: Uint8Array[] = [];
+    const updates: Uint8Array[] = [];
+    const stopEdit = here.onEdit((update) => edits.push(update));
+    const stopUpdate = here.onUpdate((update) => updates.push(update));
+    there.onUpdate((update) => here.apply(update));
+
+    there.title = "Shopping";
+    here.title = "Shopping list";
+    expect(here.title).toBe("Shopping list");
+    expect([edits.length, updates.length]).toEqual([1, 2]);
+
+    const copy = new NoteDoc(there.state);
+    for (const edit of edits) copy.apply(edit);
+    expect(copy.title).toBe("Shopping list");
+
+    stopEdit();
+    stopUpdate();
+    here.title = "Final";
+    expect([edits.length, updates.length]).toEqual([1, 2]);
+
+    here.destroy();
+    there.destroy();
+    copy.destroy();
+  });
+
+  it("rejects bytes that are not a valid Yjs update", () => {
+    expect(() => new NoteDoc(new Uint8Array([255, 255, 255]))).toThrow();
+    const note = new NoteDoc(emptyNoteState);
+    expect(() => note.apply(new Uint8Array([1, 2, 3]))).toThrow();
+    note.destroy();
+  });
+});
+
+describe("NoteDoc blocks", () => {
+  const sampleBlocks: BlockJson[] = [
+    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Plan" }] },
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Buy " },
+        { type: "text", text: "bread", marks: [{ type: "bold" }, { type: "italic" }] },
+        { type: "hardBreak" },
+        { type: noteLinkTypes.mention, attrs: { note: trip } },
+        { type: "text", text: " today" },
+      ],
+    },
+    { type: "codeBlock", content: [{ type: "text", text: "x = 1" }] },
+    { type: "horizontalRule" },
+  ];
+
+  it("round-trips ProseMirror blocks through Yjs state", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = sampleBlocks;
+    const reloaded = new NoteDoc(note.state);
+    expect(reloaded.blocks).toEqual(sampleBlocks);
+    expect(reloaded.linkedNotes).toEqual(new Set([trip]));
+    note.destroy();
+    reloaded.destroy();
+  });
+
+  it("replaces previous blocks and omits null attributes", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = sampleBlocks;
+    note.blocks = [{ type: "codeBlock", attrs: { language: null } }];
+    expect(note.blocks).toEqual([{ type: "codeBlock" }]);
+    note.destroy();
+  });
+
+  it("strips y-prosemirror overlapping mark hash suffixes when reading blocks", () => {
+    const note = new NoteDoc(emptyNoteState);
+    const paragraph = new Y.XmlElement("paragraph");
+    const text = new Y.XmlText();
+    text.insert(0, "link", { "link--Ab12+/Cd": { href: "https://example.com" } });
+    paragraph.insert(0, [text]);
+    note.body.insert(0, [paragraph]);
+
+    expect(note.blocks).toEqual([
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "link", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }],
+      },
+    ]);
+    note.destroy();
+  });
+});

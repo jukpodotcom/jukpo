@@ -6,10 +6,14 @@
     ".": "./src/index.ts",
     "./user-keys": "./src/user-keys.ts",
     "./space-keys": "./src/space-keys.ts",
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./note-doc": "./src/note-doc.ts",
+    "./space-tree": "./src/space-tree.ts",
+    "./space-name": "./src/space-name.ts"
   },
   "dependencies": {
     "@scure/base": "^2.5.1",
-    "libsodium-wrappers-sumo": "^0.8.4"
+    "libsodium-wrappers-sumo": "^0.8.4",
+    "yjs": "^13.6.33"
   }
 }
