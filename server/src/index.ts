@@ -1,1 +1,85 @@
-export {};
+// Server entrypoint: parses CLI arguments before touching Postgres, runs migrations, and serves HTTP with clean drain.
+import { createServer } from "node:http";
+import { getRequestListener } from "@hono/node-server";
+import postgres from "postgres";
+import { createApi } from "./api";
+import { parseCli } from "./cli";
+import { createLogger } from "./log";
+import { migrate } from "./migrate";
+import { migrations } from "./migrations";
+import { parseTrustedProxies } from "./wire";
+
+async function main(): Promise<void> {
+  const command = parseCli(process.argv.slice(2));
+  if (command.kind === "invalid") {
+    process.stderr.write(`${command.message}\n`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const port = parsePort(process.env.PORT);
+  const host = process.env.HOST?.trim() || "127.0.0.1";
+  parseTrustedProxies(process.env.TRUSTED_PROXIES);
+  const log = createLogger();
+
+  const sql = postgres();
+  try {
+    await migrate(sql, migrations);
+  } catch (error) {
+    await sql.end({ timeout: 5 }).catch(() => {});
+    throw error;
+  }
+
+  const api = createApi({ sql, log });
+  const server = createServer(getRequestListener(api.fetch));
+
+  let stopping = false;
+  const shutdown = (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    log.info("server_stopping", { signal });
+    server.closeIdleConnections();
+    const forceClose = setTimeout(() => server.closeAllConnections(), 5_000);
+    forceClose.unref();
+    server.close((closeError) => {
+      clearTimeout(forceClose);
+      if (closeError) {
+        log.error("server_close_error", { error: closeError.message });
+      }
+      sql
+        .end({ timeout: 5 })
+        .then(() => log.info("server_stopped"))
+        .catch((endError: unknown) => {
+          log.error("database_close_error", { error: endError instanceof Error ? endError.message : String(endError) });
+          process.exitCode = 1;
+        });
+    });
+  };
+
+  server.once("error", (error) => {
+    log.error("server_listen_error", { error: error.message });
+    void sql
+      .end({ timeout: 5 })
+      .catch(() => {})
+      .finally(() => {
+        process.exitCode = 1;
+      });
+  });
+
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+
+  server.listen(port, host, () => {
+    log.info("server_listening", { host, port });
+  });
+}
+
+function parsePort(raw: string | undefined): number {
+  if (raw === undefined || raw === "") return 3000;
+  if (!/^\d+$/.test(raw)) throw new RangeError(`Invalid PORT: ${raw}`);
+  const port = Number(raw);
+  if (port < 1 || port > 65535) throw new RangeError(`Invalid PORT: ${raw}`);
+  return port;
+}
+
+await main();
