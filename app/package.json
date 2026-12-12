@@ -6,6 +6,8 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:mobile": "vite --config vite.mobile.config.ts",
+    "preview:mobile": "vite preview --config vite.mobile.config.ts",
     "build": "electron-vite build",
     "build:mobile": "vite build --config vite.mobile.config.ts",
     "typecheck": "tsc && svelte-check --tsconfig src/renderer/tsconfig.json",
