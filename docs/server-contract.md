@@ -12,6 +12,12 @@ Rules are added to this contract in the slice that implements and tests them, so
 - "Refuses" means the Server makes no state change and returns an error.
 - The Lease is 7 days, counted from the named event.
 
+## Servers and setup
+
+- **S1** Every request except the health check names the App's protocol version in `Jukpo-Protocol` (starting at `PROTOCOL_VERSION = 1`). The Server refuses a mismatch with `protocol-missing`, `app-too-old`, or `server-too-old`.
+- **S2** `GET /health` needs no login and no protocol header, and reports whether the Server and Postgres are reachable (`200` or `503`).
+- **S11** The Server parses and validates CLI subcommands before opening Postgres, runs database migrations under an advisory lock on startup, and refuses to start against a schema from a newer Server.
+
 ## Planned sections by slice
 
 - **Slice 1.** Servers and setup (`S`), encryption and auth boundary (`E`), users and sessions (`U`), and invites (`I`).
