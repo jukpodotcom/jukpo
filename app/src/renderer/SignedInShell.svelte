@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Account, Bridge } from "../bridge";
+  import { formatInviteLink } from "../server-address";
   import Mark from "./Mark.svelte";
 
   let {
@@ -41,7 +42,7 @@
     actionError = undefined;
     try {
       const created = await bridge.accounts.createInvite(account.serverAddress, account.username);
-      inviteLink = `${account.serverAddress}/invite/${created.token}`;
+      inviteLink = formatInviteLink(account.serverAddress, created.token);
     } catch (error: unknown) {
       actionError = error instanceof Error ? error.message : String(error);
     } finally {

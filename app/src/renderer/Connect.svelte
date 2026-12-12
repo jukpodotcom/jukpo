@@ -1,19 +1,17 @@
 <script lang="ts">
   import type { Bridge } from "../bridge";
-  import { parseInviteLink, parseServerAddress } from "../client/server-address";
+  import { parseInviteLink, parseServerOrInvite } from "../server-address";
   import BrandHeader from "./BrandHeader.svelte";
   import Field from "./Field.svelte";
 
   let {
     bridge,
-    canCancel = false,
     oncancel,
     onsetup,
     onjoin,
     onlogin,
   }: {
     bridge: Bridge;
-    canCancel?: boolean;
     oncancel?: () => void;
     onsetup: (origin: string) => void;
     onjoin: (origin: string, serverName: string, token: string) => void;
@@ -27,16 +25,6 @@
   let inviteInput = $state("");
   let inviteProblem = $state<string | undefined>(undefined);
   let addressInput = $state<HTMLInputElement | undefined>(undefined);
-
-  function looksLikeInviteUrl(raw: string): boolean {
-    const trimmed = raw.trim();
-    try {
-      const url = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
-      return url.pathname === "/invite" || url.pathname.startsWith("/invite/");
-    } catch {
-      return false;
-    }
-  }
 
   async function pasteAddress(): Promise<void> {
     addressProblem = undefined;
@@ -53,13 +41,8 @@
     if (busy) return;
     addressProblem = undefined;
 
-    const invite = parseInviteLink(address);
-    if (!invite.ok && looksLikeInviteUrl(address)) {
-      addressProblem = invite.problem;
-      return;
-    }
-    const parsed = invite.ok ? { ok: true as const, origin: invite.origin } : parseServerAddress(address);
-    if (!parsed.ok) {
+    const parsed = parseServerOrInvite(address);
+    if (parsed.kind === "invalid") {
       addressProblem = parsed.problem;
       return;
     }
@@ -68,15 +51,15 @@
     try {
       const found = await bridge.servers.lookUp(parsed.origin);
       if (found.kind === "new") {
-        if (invite.ok) {
+        if (parsed.kind === "invite") {
           addressProblem = "That server isn't set up yet, so its invite links don't work.";
           return;
         }
         onsetup(parsed.origin);
         return;
       }
-      if (invite.ok) {
-        onjoin(parsed.origin, found.name, invite.token);
+      if (parsed.kind === "invite") {
+        onjoin(parsed.origin, found.name, parsed.token);
         return;
       }
       readyServer = { origin: parsed.origin, name: found.name };
@@ -160,7 +143,7 @@
         {/if}
       </button>
 
-      {#if canCancel && oncancel !== undefined}
+      {#if oncancel !== undefined}
         <div class="actions">
           <button type="button" class="quiet" disabled={busy} onclick={oncancel}>Back to your accounts</button>
           <span></span>

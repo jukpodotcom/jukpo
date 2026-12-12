@@ -2,7 +2,7 @@ import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { describe, expect, it } from "vitest";
 import { createAuthClient } from "./auth-client";
 import type { HttpClient, SecretStore } from "./ports";
-import { newRecoveryWords } from "./recovery-words";
+import { newRecoveryWords } from "../recovery-words";
 import { createSessionVault } from "./sessions";
 
 function memorySecrets(): SecretStore {

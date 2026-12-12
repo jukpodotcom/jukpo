@@ -11,7 +11,7 @@ import {
 } from "@jukpo/core";
 import type { Account, Role } from "../bridge";
 import type { SecretStore } from "./ports";
-import { isServerOrigin } from "./server-address";
+import { isServerOrigin } from "../server-address";
 
 export type WrappedKeys = {
   salt: string;

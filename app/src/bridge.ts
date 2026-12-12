@@ -1,6 +1,6 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
 import { hasExactKeys } from "@jukpo/core";
-import { isServerOrigin } from "./client/server-address";
+import { isServerOrigin } from "./server-address";
 
 export type Role = "admin" | "user";
 

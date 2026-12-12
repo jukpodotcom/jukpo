@@ -2,7 +2,13 @@ import { validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { describe, expect, it } from "vitest";
 import { newRecoveryWords } from "./recovery-words";
-import { isServerOrigin, parseInviteLink, parseServerAddress } from "./server-address";
+import {
+  formatInviteLink,
+  isServerOrigin,
+  parseInviteLink,
+  parseServerAddress,
+  parseServerOrInvite,
+} from "./server-address";
 
 describe("server-address", () => {
   it("parses bare hosts as https origins and strips paths", () => {
@@ -46,6 +52,17 @@ describe("server-address", () => {
     expect(isServerOrigin("http://[::1]:4000")).toBe(true);
     expect(isServerOrigin("http://notes.example.com")).toBe(false);
     expect(isServerOrigin("https://notes.example.com/")).toBe(false);
+  });
+
+  it("disambiguates server addresses from invite links and formats invite URLs", () => {
+    expect(parseServerOrInvite("notes.example.com")).toEqual({ kind: "server", origin: "https://notes.example.com" });
+    expect(parseServerOrInvite("https://notes.example.com/invite/abc_123")).toEqual({
+      kind: "invite",
+      origin: "https://notes.example.com",
+      token: "abc_123",
+    });
+    expect(parseServerOrInvite("https://notes.example.com/invite/")).toMatchObject({ kind: "invalid" });
+    expect(formatInviteLink("https://notes.example.com", "abc_123")).toBe("https://notes.example.com/invite/abc_123");
   });
 });
 

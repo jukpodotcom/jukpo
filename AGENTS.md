@@ -18,8 +18,8 @@ For each roadmap issue:
 Checked automatically by `eslint.config.js` and `test/check-rules.test.ts`:
 
 - `core/` has no Node, DOM, Electron, Capacitor, `@aparajita/*`, or Svelte dependencies.
-- `app/src/client/` has no Node, Electron, Capacitor, `@aparajita/*`, Svelte, `renderer/`, `desktop/`, or `mobile/` imports.
+- `app/src/client/` has no Node, Electron, Capacitor, `@aparajita/*`, Svelte, DOM global, `renderer/`, `desktop/`, or `mobile/` dependencies.
 - `app/src/desktop/` never imports from `renderer/` or `mobile/`.
 - `app/src/mobile/` never imports from `renderer/` or `desktop/`.
-- `app/src/renderer/` talks only to `Bridge` (no Node, Electron, Capacitor, `@aparajita/*`, `desktop/`, `mobile/`, or client internals, except `mobile-bridge.ts`).
-- `app/src/bridge.ts` never imports from `renderer/`, `desktop/`, or `mobile/`.
+- `app/src/renderer/` talks only to `Bridge` and shared `app/src/*.ts` contracts (no Node, Electron, Capacitor, `@aparajita/*`, `desktop/`, `mobile/`, or `client/`, except `mobile-bridge.ts`).
+- `app/src/*.ts` shared contracts (`bridge.ts`, `server-address.ts`, `recovery-words.ts`) have no Node, platform package, DOM global, `renderer/`, `desktop/`, or `mobile/` dependencies.

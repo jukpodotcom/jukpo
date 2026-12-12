@@ -69,8 +69,7 @@
     {:else if screen.kind === "connect"}
       <Connect
         {bridge}
-        canCancel={accounts.length > 0}
-        oncancel={() => (screen = { kind: "signed-in" })}
+        oncancel={accounts.length > 0 ? () => (screen = { kind: "signed-in" }) : undefined}
         onsetup={(origin) => (screen = { kind: "setup", origin })}
         onjoin={(origin, serverName, token) => (screen = { kind: "join", origin, serverName, token })}
         onlogin={(origin, serverName) => (screen = { kind: "login", origin, serverName, username: "" })}

@@ -61,7 +61,7 @@ import {
   type UnlockResult,
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
-import { isServerOrigin } from "./server-address";
+import { isServerOrigin } from "../server-address";
 import { createSessionVault, type WrappedKeys } from "./sessions";
 
 export type AuthClient = {
