@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import sodium from "libsodium-wrappers-sumo";
 import { describe, expect, it } from "vitest";
-import { concat, encodeUtf8, uint16BE, uint32BE } from "./bytes";
+import { concat, decodeBase64, encodeBase64, encodeUtf8, uint16BE, uint32BE } from "./bytes";
 
 await sodium.ready;
 
@@ -29,5 +29,34 @@ describe("bytes", () => {
 
   it.each(["a\uD800", "\uDC00b"])("rejects lone surrogate %j", (malformed) => {
     expect(() => encodeUtf8(malformed)).toThrow(RangeError);
+  });
+
+  it("round-trips and matches libsodium RFC 4648 base64 for arbitrary byte arrays", () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ maxLength: 256 }), (bytes) => {
+        const encoded = encodeBase64(bytes);
+        expect(encoded).toBe(sodium.to_base64(bytes, sodium.base64_variants.ORIGINAL));
+        expect(decodeBase64(encoded)).toEqual(bytes);
+      }),
+    );
+  });
+
+  it.each([
+    "A",
+    "AA",
+    "AAA",
+    "AA=A",
+    "AA==AAAA",
+    "AA==AA==",
+    "====",
+    "A===",
+    "AB==",
+    "AAB=",
+    "AA\nA",
+    "AA A",
+    "AA-_",
+    "é===",
+  ])("rejects invalid or non-canonical base64 %j", (bad) => {
+    expect(decodeBase64(bad)).toBeUndefined();
   });
 });
