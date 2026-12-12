@@ -25,9 +25,9 @@ Build the repository structure, domain specifications, and automated checks befo
   - Depends on. None.
   - Done when. `npm run check` passes locally and in CI.
 - **M0.2. Domain docs and initial ADRs.**
-  - Scope. Write `AGENTS.md`, `docs/glossary.md`, `docs/architecture.md`, `docs/server-contract.md` (updated for `PROTOCOL_VERSION = 1`, binary attachments, and trusted-proxy rate limiting), and `docs/adr/` for structural decisions.
+  - Scope. Write `AGENTS.md`, `docs/glossary.md`, `docs/architecture.md`, `docs/server-contract.md` (conventions and slice map; contract rules land in each slice alongside their tests), and `docs/adr/` for upfront structural decisions.
   - Depends on. M0.1.
-  - Done when. Docs pass formatting and every rule in `docs/server-contract.md` has a stable ID.
+  - Done when. Docs pass formatting and every upfront structural decision is recorded.
 - **M0.3. Automated architectural fitness tests.**
   - Scope. Add `test/check-rules.test.ts` covering `core`, `server`, and `app` to enforce `core/` runtime isolation, `app/src/client/` platform isolation, `desktop`/`mobile`/`bridge` import boundaries, no `!` non-null assertions, and no `as` type assertions.
   - Depends on. M0.1.
