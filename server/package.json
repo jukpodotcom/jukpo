@@ -1,0 +1,8 @@
+{
+  "name": "@jukpo/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@jukpo/core": "*"
+  }
+}
