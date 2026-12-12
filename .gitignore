@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+out/
+test-results/
+playwright-report/
+app/.dev-profile/

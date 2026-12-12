@@ -1,0 +1,9 @@
+{
+  "name": "@jukpo/app",
+  "productName": "jukpo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@jukpo/core": "*"
+  }
+}
