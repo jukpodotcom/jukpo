@@ -1,36 +1,52 @@
-// In-process Server test fixture with fake socket remote addresses and deterministic lock-based concurrency testing.
-import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
+// In-process Server test fixture with controllable clock, fake socket addresses, and deterministic concurrency races.
+import { randomBytes } from "node:crypto";
+import { encodeBase64, PROTOCOL_HEADER, PROTOCOL_VERSION, type NewUserBody } from "@jukpo/core";
 import type { Sql } from "postgres";
 import { createApi } from "./api";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
+import { setupCode } from "./setup";
 import { test as pgTest } from "./test-postgres";
 
 export type TestRequestOptions = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  token?: string;
   remoteAddress?: string;
   protocol?: string | null;
 };
 
 export type TestServer = {
   request: (path: string, options?: TestRequestOptions) => Promise<Response>;
+  wait: (ms: number) => void;
+  now: () => Date;
+  setupCode: () => Promise<string | undefined>;
   atOnce: <T>(table: string, work: readonly (() => Promise<T>)[]) => Promise<T[]>;
 };
 
-export const test = pgTest.extend("server", async ({ sql, connect }) => {
-  await migrate(sql, migrations);
-  return createTestServer(sql, connect);
-});
+export const test = pgTest.extend("server", async ({ sql, connect }) => createTestServer(sql, connect));
 
-export function createTestServer(sql: Sql, connect: () => Sql): TestServer {
-  const api = createApi({ sql });
+export async function createTestServer(
+  sql: Sql,
+  connect: () => Sql,
+  trustedProxies: ReadonlySet<string> = new Set(),
+): Promise<TestServer> {
+  await migrate(sql, migrations);
+  let time = new Date("2026-12-12T12:00:00Z").getTime();
+  const now = () => new Date(time);
+  const wait = (ms: number) => {
+    time += ms;
+  };
+  const api = createApi({ sql, now, trustedProxies });
 
   const request = (path: string, options: TestRequestOptions = {}) => {
     const headers = new Headers(options.headers);
     if (options.protocol !== null) {
       headers.set(PROTOCOL_HEADER, options.protocol ?? String(PROTOCOL_VERSION));
+    }
+    if (options.token !== undefined) {
+      headers.set("authorization", `Bearer ${options.token}`);
     }
     let body: string | undefined;
     if (options.body !== undefined) {
@@ -70,6 +86,7 @@ export function createTestServer(sql: Sql, connect: () => Sql): TestServer {
         rejectLocked(error);
         throw error;
       });
+    txDone.catch(() => {});
 
     await lockAcquired;
     const pending = work.map((run) => run());
@@ -93,13 +110,31 @@ export function createTestServer(sql: Sql, connect: () => Sql): TestServer {
       if (!allWaiting) {
         throw new Error(`atOnce timed out waiting for ${work.length} queries to block on ${table}`);
       }
-    } finally {
+    } catch (error) {
       releaseLock();
-      await txDone;
+      await txDone.catch(() => {});
+      await Promise.allSettled(pending);
+      throw error;
     }
 
+    releaseLock();
+    await txDone;
     return Promise.all(pending);
   };
 
-  return { request, atOnce };
+  return { request, wait, now, setupCode: () => setupCode(sql), atOnce };
+}
+
+export function makeNewUserBody(username: string, displayName = ""): NewUserBody {
+  return {
+    username,
+    displayName,
+    salt: encodeBase64(randomBytes(16)),
+    proof: encodeBase64(randomBytes(32)),
+    wrappedKeys: encodeBase64(randomBytes(105)),
+    recoveryProof: encodeBase64(randomBytes(32)),
+    recoveryWrappedKeys: encodeBase64(randomBytes(105)),
+    encryptionKey: encodeBase64(randomBytes(32)),
+    signingKey: encodeBase64(randomBytes(32)),
+  };
 }
