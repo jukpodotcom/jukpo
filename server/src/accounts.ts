@@ -12,6 +12,7 @@ import {
   recoveryKeyFields,
   resetFields,
   unlockFields,
+  type AvailabilityAnswer,
   type LoginAnswer,
   type NewUserBody,
   type RecoveryAnswer,
@@ -23,6 +24,7 @@ import {
 } from "@jukpo/core";
 import { Hono, type Context } from "hono";
 import type { ISql, Sql } from "postgres";
+import { requireServerName } from "./server-state";
 import { guessForUser, guessFrom } from "./tries";
 import { bodyOf, bytesOf, clientAddress, refuse } from "./wire";
 
@@ -70,7 +72,7 @@ type Verified =
 type PublicTried = Verified | { kind: "unknown-user" };
 type SignedInTried = Verified | { kind: "logged-out" | "deleted" };
 
-export const leaseMs = 7 * 24 * 60 * 60 * 1000;
+const leaseMs = 7 * 24 * 60 * 60 * 1000;
 const proofLength = 32;
 
 export function parseNewUser(body: NewUserBody): NewUser | undefined {
@@ -121,8 +123,25 @@ export async function addUser(
   return { token: await openSession(tx, added.id, at), userId: added.id };
 }
 
-export function heldUntil(deletedAt: Date): Date {
-  return new Date(deletedAt.getTime() + leaseMs);
+/** Reports whether `username` is free, taken, or held for a deleted User whose 7-day lease is still active (U4). */
+export async function usernameAvailability(tx: ISql, username: string, at: Date): Promise<AvailabilityAnswer> {
+  const [user] = await tx<{ deleted_at: Date | null }[]>`select deleted_at from users where username = ${username}`;
+  if (!user) return { state: "free" };
+  if (user.deleted_at === null) return { state: "taken" };
+  const until = heldUntil(user.deleted_at, at);
+  return until === undefined ? { state: "free" } : { state: "held", until: until.toISOString() };
+}
+
+function heldUntil(deletedAt: Date, at: Date): Date | undefined {
+  const until = new Date(deletedAt.getTime() + leaseMs);
+  return until.getTime() <= at.getTime() ? undefined : until;
+}
+
+/** Permanently erases deleted Users whose 7-day session lease has elapsed (A14). */
+export async function eraseLapsedUsers(sql: ISql, now: Date): Promise<number> {
+  const leaseCutoff = new Date(now.getTime() - leaseMs);
+  const deleted = await sql`delete from users where deleted_at <= ${leaseCutoff} returning id`;
+  return deleted.length;
 }
 
 export async function sessionOf(tx: ISql, c: Context, now: Date): Promise<Session> {
@@ -144,8 +163,8 @@ export async function sessionOf(tx: ISql, c: Context, now: Date): Promise<Sessio
     where s.token_hash = ${tokenHash}`;
   if (!row) return { state: "logged-out" };
   if (row.deleted_at !== null) {
-    const until = heldUntil(row.deleted_at);
-    return until.getTime() <= now.getTime() ? { state: "logged-out" } : { state: "deleted", id: row.id, until };
+    const until = heldUntil(row.deleted_at, now);
+    return until === undefined ? { state: "logged-out" } : { state: "deleted", id: row.id, until };
   }
   if (row.disabled) return { state: "disabled" };
   const signingKey = parseSigningKey(row.signing_key);
@@ -311,7 +330,7 @@ async function trySignedInProof(tx: ISql, userId: string, proof: Uint8Array, now
     from users where id = ${userId} for update`;
   if (!user) return { kind: "logged-out" };
   if (user.deleted_at !== null) {
-    return heldUntil(user.deleted_at).getTime() <= now.getTime() ? { kind: "logged-out" } : { kind: "deleted" };
+    return heldUntil(user.deleted_at, now) === undefined ? { kind: "logged-out" } : { kind: "deleted" };
   }
   return verifyUserProof(tx, user, "password", proof, now);
 }
@@ -337,9 +356,8 @@ function refused(c: Context, tried: Exclude<PublicTried, { kind: "right" }>, wro
 
 async function sessionFor(tx: ISql, user: UserRow, at: Date): Promise<SessionAnswer> {
   const token = await openSession(tx, user.id, at);
-  const [server] = await tx<{ name: string | null }[]>`select name from server`;
-  if (!server?.name) throw new Error("Server has a signed-in user without a server name");
-  return { token, userId: user.id, serverName: server.name, displayName: user.display_name, role: user.role };
+  const serverName = await requireServerName(tx);
+  return { token, userId: user.id, serverName, displayName: user.display_name, role: user.role };
 }
 
 function proofOf(text: string): Uint8Array | undefined {

@@ -8,7 +8,7 @@ import { makeAdminInvite } from "./invites";
 import { createLogger } from "./log";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
-import { setupCode } from "./setup";
+import { setupCode } from "./server-state";
 import { startSweeper } from "./sweeper";
 import { parseTrustedProxies } from "./wire";
 

@@ -1,4 +1,4 @@
-// Shared HTTP boundary: strict JSON body parsing, canonical base64 decoding, trusted-proxy IP extraction, and refusals.
+// Shared HTTP boundary: body parsing, base64 decoding, origin validation, trusted-proxy IP extraction, and refusals.
 import { isIP, isIPv4 } from "node:net";
 import { decodeBase64, hasExactStrings, type Refusal, type RefusalCode } from "@jukpo/core";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -82,19 +82,26 @@ export function networkBucket(address: string): string {
   return `${canonical.split(":").slice(0, 4).join(":")}::/64`;
 }
 
-export class Refused extends Error {
-  constructor(
-    readonly code: RefusalCode,
-    readonly retryAfter?: number,
-  ) {
-    super(code);
+export function parseServerOrigin(address: string): { origin: string } | { refusal: string } {
+  const url = URL.parse(address);
+  if (url?.protocol !== "https:" && url?.protocol !== "http:") {
+    return { refusal: `"${address}" is not an http or https address. Give the address Apps use to reach this Server.` };
   }
+  return { origin: url.origin };
 }
 
 export function refuse(c: Context, error: RefusalCode, retryAfter?: number): Response {
   const { status, message } = refusals[error];
   const answer: Refusal = { error, message, ...(retryAfter === undefined ? {} : { retryAfter }) };
   return c.json(answer, status);
+}
+
+export function refuseInternal(c: Context): Response {
+  return c.json({ error: "internal", message: "Internal server error." }, 500);
+}
+
+export function refuseNotFound(c: Context): Response {
+  return c.json({ error: "not-found", message: "Not found." }, 404);
 }
 
 /** Returns canonical dotted-quad IPv4 (including unwrapped IPv4-mapped IPv6) or 8-group zero-padded IPv6. */

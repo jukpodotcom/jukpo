@@ -2,7 +2,7 @@
 import type { ISql } from "postgres";
 import { networkBucket } from "./wire";
 
-export const tryWindowMs = 15 * 60 * 1000;
+const tryWindowMs = 15 * 60 * 1000;
 const firstWaitSeconds = 2;
 const longestWaitSeconds = 60;
 const perUsernameFreeTries = 5;
@@ -52,6 +52,13 @@ export async function guessForUser(tx: ISql, userId: string, now: Date, check: (
   }
   await tx`delete from failed_tries where user_id = ${userId}`;
   return { kind: "right", found: true };
+}
+
+/** Removes rate-limit rows older than the rolling try window across both tables. */
+export async function pruneExpiredTries(sql: ISql, now: Date): Promise<void> {
+  const cutoff = new Date(now.getTime() - tryWindowMs);
+  await sql`delete from network_tries where at <= ${cutoff}`;
+  await sql`delete from failed_tries where at <= ${cutoff}`;
 }
 
 function secondsToWait(wrong: readonly Date[], now: Date, freeTries: number): number {

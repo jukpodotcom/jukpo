@@ -1,18 +1,15 @@
 // Periodic background sweeper that erases lapsed deleted Users (A14) and prunes expired rate-limit rows.
 import type { Sql } from "postgres";
-import { leaseMs } from "./accounts";
+import { eraseLapsedUsers } from "./accounts";
 import type { Logger } from "./log";
-import { tryWindowMs } from "./tries";
+import { pruneExpiredTries } from "./tries";
 
 const defaultIntervalMs = 5 * 60 * 1000;
 
 export async function sweepExpired(sql: Sql, now: Date): Promise<{ users: number }> {
-  const leaseCutoff = new Date(now.getTime() - leaseMs);
-  const tryCutoff = new Date(now.getTime() - tryWindowMs);
-  const deleted = await sql`delete from users where deleted_at <= ${leaseCutoff} returning id`;
-  await sql`delete from network_tries where at <= ${tryCutoff}`;
-  await sql`delete from failed_tries where at <= ${tryCutoff}`;
-  return { users: deleted.length };
+  const users = await eraseLapsedUsers(sql, now);
+  await pruneExpiredTries(sql, now);
+  return { users };
 }
 
 export function startSweeper(

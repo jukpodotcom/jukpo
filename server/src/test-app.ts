@@ -5,7 +5,7 @@ import type { Sql } from "postgres";
 import { createApi } from "./api";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
-import { setupCode } from "./setup";
+import { setupCode } from "./server-state";
 import { test as pgTest } from "./test-postgres";
 
 export type TestRequestOptions = {
