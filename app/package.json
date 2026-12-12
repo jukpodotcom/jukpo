@@ -3,7 +3,25 @@
   "productName": "jukpo",
   "private": true,
   "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "build:mobile": "vite build --config vite.mobile.config.ts",
+    "typecheck": "tsc && svelte-check --tsconfig src/renderer/tsconfig.json"
+  },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/preferences": "^9.0.2",
     "@jukpo/core": "*"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "electron": "^45.7.0",
+    "electron-vite": "^6.0.0",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.8.0",
+    "vite": "^8.4.2"
   }
 }

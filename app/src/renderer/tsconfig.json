@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"]
+  },
+  "include": [".", "../bridge.ts", "../client/server-address.ts", "../client/recovery-words.ts", "../mobile/bridge.ts"]
+}
