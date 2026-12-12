@@ -31,10 +31,35 @@ export function parseInviteLink(text: string): Parsed<{ origin: string; token: s
   return { ok: true, origin: url.origin, token };
 }
 
+export type ServerOrInvite =
+  | { kind: "server"; origin: string }
+  | { kind: "invite"; origin: string; token: string }
+  | { kind: "invalid"; problem: string };
+
+/** Parses a user-entered Server address or Invite link into a discriminated union. */
+export function parseServerOrInvite(text: string): ServerOrInvite {
+  const invite = parseInviteLink(text);
+  if (invite.ok) return { kind: "invite", origin: invite.origin, token: invite.token };
+  if (looksLikeInviteUrl(text)) return { kind: "invalid", problem: invite.problem };
+  const server = parseServerAddress(text);
+  return server.ok ? { kind: "server", origin: server.origin } : { kind: "invalid", problem: server.problem };
+}
+
+/** Formats a shareable Invite link for a normalized Server origin and Invite token. */
+export function formatInviteLink(origin: string, token: string): string {
+  return `${origin}/invite/${token}`;
+}
+
 /** Returns whether `text` is a normalized Server origin allowed by S3. */
 export function isServerOrigin(text: string): boolean {
   const url = toUrl(text);
   return url !== undefined && url.origin === text && isAllowedServerUrl(url);
+}
+
+function looksLikeInviteUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  const url = toUrl(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
+  return url !== undefined && (url.pathname === "/invite" || url.pathname.startsWith("/invite/"));
 }
 
 function toUrl(text: string): URL | undefined {

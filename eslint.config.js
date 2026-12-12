@@ -9,7 +9,9 @@ const clientMessage = "app/src/client must stay platform-free; pass platform cap
 const desktopImportMessage = "desktop shell may not import from renderer or mobile.";
 const mobileImportMessage = "mobile shell may not import from renderer or desktop.";
 const rendererImportMessage = "renderer UI must talk only to Bridge, not platform shells or client internals.";
-const bridgeImportMessage = "bridge contract may not import from renderer, desktop, or mobile.";
+const bridgeImportMessage =
+  "app/src shared contracts must stay platform-free and never import from renderer, desktop, or mobile.";
+const domGlobals = ["window", "document", "localStorage", "sessionStorage", "navigator"];
 const nodeBuiltins = builtinModules.flatMap((name) => (name.startsWith("node:") ? [name] : [name, `node:${name}`]));
 const platformPackages = [
   "electron",
@@ -88,6 +90,20 @@ export default defineConfig(
           ],
         },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression",
+          message: "Use a static import in app/src/client so the platform rule can check it.",
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        ...domGlobals.map((name) => ({
+          name,
+          message: clientMessage,
+        })),
+      ],
     },
   },
   {
@@ -125,12 +141,19 @@ export default defineConfig(
                 "**/desktop/**",
                 "**/mobile",
                 "**/mobile/**",
-                "**/client/auth-client",
-                "**/client/sessions",
+                "**/client",
+                "**/client/**",
               ],
               message: rendererImportMessage,
             },
           ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression",
+          message: "Use a static import in app/src/renderer so the boundary rule can check it.",
         },
       ],
     },
@@ -153,18 +176,42 @@ export default defineConfig(
     rules: { "no-empty-pattern": "off" },
   },
   {
-    files: ["app/src/bridge.ts"],
+    files: ["app/src/*.ts"],
+    ignores: ["app/src/*.test.ts"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
         {
+          paths: nodeBuiltins.map((name) => ({ name, message: bridgeImportMessage })),
           patterns: [
             {
-              group: ["**/renderer", "**/renderer/**", "**/desktop", "**/desktop/**", "**/mobile", "**/mobile/**"],
+              group: [
+                ...platformPackages,
+                "**/renderer",
+                "**/renderer/**",
+                "**/desktop",
+                "**/desktop/**",
+                "**/mobile",
+                "**/mobile/**",
+              ],
               message: bridgeImportMessage,
             },
           ],
         },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression",
+          message: "Use a static import in app/src shared modules so the boundary rule can check it.",
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        ...domGlobals.map((name) => ({
+          name,
+          message: bridgeImportMessage,
+        })),
       ],
     },
   },

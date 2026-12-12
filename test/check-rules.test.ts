@@ -107,6 +107,8 @@ describe("lint rules", () => {
     "@aparajita/capacitor-secure-storage",
     "../desktop/main",
     "../mobile/bridge",
+    "../client",
+    "../client/store",
     "../client/auth-client",
     "../client/sessions",
   ])("rejects importing %s in app/src/renderer", async (specifier) => {
@@ -132,14 +134,41 @@ describe("lint rules", () => {
     expect(await lintRules(`import "${specifier}";`, "app", "src/mobile/probe.ts")).toEqual([]);
   });
 
-  it.each(["./renderer/App.svelte", "./desktop/main", "./mobile/index"])(
-    "rejects importing %s in app/src/bridge.ts",
+  it.each(["node:fs", "electron", "./renderer/App.svelte", "./desktop/main", "./mobile/index"])(
+    "rejects importing %s in app/src shared modules",
     async (specifier) => {
       expect(await lintRules(`import "${specifier}";`, "app", "src/bridge.ts")).toEqual([
         "@typescript-eslint/no-restricted-imports",
       ]);
+      expect(await lintRules(`import "${specifier}";`, "app", "src/server-address.ts")).toEqual([
+        "@typescript-eslint/no-restricted-imports",
+      ]);
     },
   );
+
+  it.each(["window", "document", "localStorage"])(
+    "rejects DOM global %s in app/src/client and app/src shared modules",
+    async (globalName) => {
+      expect(await lintRules(`export const g = ${globalName};`, "app", "src/client/probe.ts")).toContain(
+        "no-restricted-globals",
+      );
+      expect(await lintRules(`export const g = ${globalName};`, "app", "src/server-address.ts")).toContain(
+        "no-restricted-globals",
+      );
+    },
+  );
+
+  it("rejects dynamic import() in app/src/client, app/src/renderer, and app/src shared modules", async () => {
+    expect(await lintRules('export const p = import("./x");', "app", "src/client/probe.ts")).toEqual([
+      "no-restricted-syntax",
+    ]);
+    expect(await lintRules('export const p = import("./x");', "app", "src/renderer/probe.ts")).toEqual([
+      "no-restricted-syntax",
+    ]);
+    expect(await lintRules('export const p = import("./x");', "app", "src/bridge.ts")).toEqual([
+      "no-restricted-syntax",
+    ]);
+  });
 
   it.each(["@jukpo/core", "./client/types"])("allows importing %s in app/src/bridge.ts", async (specifier) => {
     expect(await lintRules(`import "${specifier}";`, "app", "src/bridge.ts")).toEqual([]);

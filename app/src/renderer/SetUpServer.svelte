@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Account, Bridge } from "../bridge";
-  import { newRecoveryWords } from "../client/recovery-words";
+  import { newRecoveryWords } from "../recovery-words";
   import AccountStep, { type AccountDraft } from "./AccountStep.svelte";
   import { waitWords } from "./credentials";
   import Field from "./Field.svelte";

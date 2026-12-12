@@ -2,7 +2,7 @@ import { encodeBase64 } from "@jukpo/core";
 import { describe, expect } from "vitest";
 import { createAuthClient } from "../app/src/client/auth-client";
 import type { HttpClient, SecretStore } from "../app/src/client/ports";
-import { newRecoveryWords } from "../app/src/client/recovery-words";
+import { newRecoveryWords } from "../app/src/recovery-words";
 import { createSessionVault } from "../app/src/client/sessions";
 import { test, type TestServer } from "../server/src/test-app";
 
