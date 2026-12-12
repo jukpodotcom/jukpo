@@ -1,4 +1,4 @@
-// Platform-free auth and server client implementing the Slice 1 Bridge contract.
+// Platform-free auth and server client implementing the Bridge contract.
 import {
   decodeBase64,
   deriveLoginKeys,
@@ -25,6 +25,7 @@ import {
   unwrapUserKeys,
   wrapUserKeys,
   type JoinBody,
+  type KeyEncryptionKey,
   type LoginBody,
   type NewUserBody,
   type PasswordBody,
@@ -61,13 +62,11 @@ import {
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "./server-address";
-import { createSessionVault, type Session, type WrappedKeys } from "./sessions";
+import { createSessionVault, type WrappedKeys } from "./sessions";
 
 export type AuthClient = {
   servers: ServersBridge;
   accounts: AccountsBridge;
-  session(origin: string, username: string): Promise<Session | undefined>;
-  isPassword(origin: string, username: string, password: string): Promise<boolean>;
 };
 
 export type AuthClientDeps = {
@@ -204,8 +203,8 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       const answer = await call(origin, "POST", "/me/unlock", body, token);
       if (answer.status !== 200) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
       const parsed = parseUnlockAnswer(answer.json);
-      const wrappedBytes = parsed === undefined ? undefined : decodeBase64(parsed.wrappedKeys);
-      const keys = wrappedBytes === undefined ? undefined : await unwrapUserKeys(wrappedBytes, login.keyEncryptionKey);
+      const keys =
+        parsed === undefined ? undefined : await unwrapBase64Keys(parsed.wrappedKeys, login.keyEncryptionKey);
       if (parsed === undefined || keys === undefined) return misunderstood(origin);
       try {
         await vault.rewrap(origin, username, { salt: encodeBase64(salt), wrappedKeys: parsed.wrappedKeys });
@@ -271,8 +270,7 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
             return parseExpectedRefusal(origin, answer, ["unknown-user", "wrong-password", "disabled"]);
           }
           const parsed = parseLoginAnswer(answer.json);
-          const wrappedBytes = parsed === undefined ? undefined : decodeBase64(parsed.wrappedKeys);
-          keys = wrappedBytes === undefined ? undefined : await unwrapUserKeys(wrappedBytes, login.keyEncryptionKey);
+          keys = parsed === undefined ? undefined : await unwrapBase64Keys(parsed.wrappedKeys, login.keyEncryptionKey);
           if (parsed === undefined || keys === undefined) return misunderstood(origin);
           return await finishSignIn(origin, username, parsed, keys, {
             salt: encodeBase64(salt),
@@ -300,12 +298,10 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
             return parseExpectedRefusal(origin, found, ["unknown-user", "wrong-key", "disabled"]);
           }
           const recovered = parseRecoveryAnswer(found.json);
-          const recoveryWrappedBytes =
-            recovered === undefined ? undefined : decodeBase64(recovered.recoveryWrappedKeys);
           keys =
-            recoveryWrappedBytes === undefined
+            recovered === undefined
               ? undefined
-              : await unwrapUserKeys(recoveryWrappedBytes, recovery.keyEncryptionKey);
+              : await unwrapBase64Keys(recovered.recoveryWrappedKeys, recovery.keyEncryptionKey);
           if (keys === undefined) return misunderstood(origin);
           const login = await deriveLoginKeys(password, salt);
           try {
@@ -349,31 +345,20 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       async availability(origin: string, token: string, username: string): Promise<Availability> {
         assertOrigin(origin);
         if (!isInviteToken(token)) return { kind: "unknown-invite" };
-        if (!isUsername(username)) {
+        const unavailable = (): never => {
           throw new Error(`${hostOf(origin)} didn't say whether @${username} is free.`);
-        }
+        };
+        if (!isUsername(username)) return unavailable();
         const route = `/invites/${encodeURIComponent(token)}/usernames/${encodeURIComponent(username)}`;
         const answer = await call(origin, "GET", route);
         if (answer.status !== 200) {
-          const refused = parseRefusal(answer.json);
-          if (refused?.error === "too-many-tries" && refused.retryAfter !== undefined) {
-            return { kind: "too-many-tries", seconds: refused.retryAfter };
-          }
-          if (refused?.error === "unknown-invite" || refused?.error === "closed-invite") {
-            return { kind: refused.error };
-          }
-          throw new Error(`${hostOf(origin)} didn't say whether @${username} is free.`);
+          return parseExpectedRefusal(origin, answer, ["unknown-invite", "closed-invite"], unavailable);
         }
         const parsed = parseAvailabilityAnswer(answer.json);
-        if (parsed === undefined) {
-          throw new Error(`${hostOf(origin)} didn't say whether @${username} is free.`);
-        }
+        if (parsed === undefined) return unavailable();
         if (parsed.state === "free" || parsed.state === "taken") return { kind: parsed.state };
         const until = Date.parse(parsed.until);
-        if (Number.isNaN(until)) {
-          throw new Error(`${hostOf(origin)} didn't say whether @${username} is free.`);
-        }
-        return { kind: "held", until };
+        return Number.isNaN(until) ? unavailable() : { kind: "held", until };
       },
 
       async join(origin: string, token: string, newcomer: Newcomer): Promise<JoinResult> {
@@ -509,9 +494,6 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
         throwSignedInRefusal(origin, refused?.error);
       },
     },
-
-    session: (origin: string, username: string) => vault.session(origin, username),
-    isPassword: (origin: string, username: string, password: string) => vault.isPassword(origin, username, password),
   };
 }
 
@@ -546,9 +528,13 @@ async function buildNewUser(person: Newcomer): Promise<{ user: NewUserBody; keys
   }
 }
 
+async function unwrapBase64Keys(encoded: string, keyEncryptionKey: KeyEncryptionKey): Promise<UserKeys | undefined> {
+  const bytes = decodeBase64(encoded);
+  return bytes === undefined ? undefined : unwrapUserKeys(bytes, keyEncryptionKey);
+}
+
 function hasTwelveRecoveryWords(text: string): boolean {
-  const words = text.toLowerCase().match(/[a-z]+/g);
-  return words !== null && words.length === 12;
+  return isRecoveryWords(text.match(/[a-z]+/gi) ?? []);
 }
 
 function zeroUserKeys(keys: UserKeys): void {
@@ -560,6 +546,7 @@ function parseExpectedRefusal<Code extends RefusalCode>(
   origin: string,
   answer: Answer,
   expected: readonly Code[],
+  onUnexpected?: () => never,
 ): { kind: Code } | TooManyTries {
   const refused = parseRefusal(answer.json);
   if (refused?.error === "too-many-tries" && refused.retryAfter !== undefined) {
@@ -567,6 +554,7 @@ function parseExpectedRefusal<Code extends RefusalCode>(
   }
   const matched = expected.find((candidate) => candidate === refused?.error);
   if (matched !== undefined) return { kind: matched };
+  if (onUnexpected !== undefined) return onUnexpected();
   throwSignedInRefusal(origin, refused?.error);
 }
 

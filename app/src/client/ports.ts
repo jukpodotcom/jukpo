@@ -6,5 +6,5 @@ export interface SecretStore {
   write(value: string): Promise<void>;
 }
 
-/** Platform HTTP transport (`net.fetch` on Desktop, `globalThis.fetch` on Mobile). */
+/** Platform HTTP transport used by the client engine. */
 export type HttpClient = (url: string, init: RequestInit) => Promise<Response>;

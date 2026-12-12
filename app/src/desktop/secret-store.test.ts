@@ -59,12 +59,18 @@ describe("createDesktopSecretStore", () => {
     expect(await store.read()).toBe('{"secret":"top-secret-token"}');
   });
 
-  it("refuses to write plaintext when encryption is unavailable without explicit opt-in", async () => {
+  it("refuses to write or read plaintext when encryption is unavailable without explicit opt-in", async () => {
     const file = await tempFile();
     const { storage } = createFakeSafeStorage(false);
     const store = createDesktopSecretStore(file, storage);
 
     await expect(store.write("secret-payload")).rejects.toThrow(/refusing to save sessions unencrypted/i);
+
+    await writeFile(file, JSON.stringify({ format: "plain", data: "injected-payload" }), "utf8");
+    await expect(store.read()).rejects.toThrow(/refusing to read unencrypted/i);
+
+    const enabledStore = createDesktopSecretStore(file, createFakeSafeStorage(true).storage);
+    await expect(enabledStore.read()).rejects.toThrow(/refusing to read unencrypted/i);
   });
 
   it("refuses to silently drop encrypted sessions when the keychain becomes unavailable", async () => {

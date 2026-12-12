@@ -92,6 +92,7 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
     if (version !== 1 || typeof entries !== "object" || entries === null || Array.isArray(entries)) {
       throw new Error("Saved session vault has an unsupported format.");
     }
+    // Skip malformed or insecure individual entries so other saved accounts remain recoverable.
     const valid = new Map<string, StoredSession>();
     for (const value of Object.values(entries)) {
       const entry = parseStoredSession(value);
