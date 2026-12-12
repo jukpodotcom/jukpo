@@ -39,7 +39,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U5** A Display name is optional and trimmed.
 - **U8** Logging in with an unknown or deleted username fails with `unknown-user`.
 - **U9** Logging in with the wrong Password fails with `wrong-password`.
-- **U10** Logging in as a disabled User fails with `disabled`. The Server checks the Password first so only someone who knows it learns the account is disabled.
+- **U10** Logging in as a disabled User fails with `disabled`. The Server checks the Password first so only someone who knows it learns the User is disabled.
 - **U11** A successful login returns the User's Display name, Server name, role, and wrapped keys.
 - **U12** Changing a Password (`POST /me/password`) requires proof of the current Password and keeps all of the User's Devices logged in.
 - **U14** Resetting a Password with the Recovery key (`POST /reset`) sets the new Password and logs the Device in. The Recovery key continues to work afterward.
@@ -50,7 +50,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U19** The Server records when each Recovery key was created.
 - **U20** Logging out (`POST /logout`) ends that Device's session idempotently.
 - **U22** After 5 failed logins and Recovery key resets combined for one username within 15 minutes, the Server enforces an exponential wait doubling from 2 seconds up to 60 seconds, returning `too-many-tries` with `retryAfter`.
-- **U23** Salt lookups (`GET /users/{username}/salt`) and Setup code attempts are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
+- **U23** Salt lookups (`GET /users/{username}/salt`), Setup code attempts, and unknown-user probes on `/login`, `/recovery`, and `/reset` are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
 
 ## Planned sections by slice
 

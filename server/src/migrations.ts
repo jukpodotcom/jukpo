@@ -7,7 +7,7 @@ export const migrations: readonly Migration[] = [
     sql: `
       create table server (
         id boolean primary key default true check (id),
-        name text,
+        name text check (name is null or btrim(name) <> ''),
         setup_code text,
         history uuid not null default gen_random_uuid(),
         check ((setup_code is not null) <> (name is not null))
@@ -20,19 +20,19 @@ export const migrations: readonly Migration[] = [
         role text not null check (role in ('admin', 'user')),
         disabled boolean not null default false,
         deleted_at timestamptz,
-        salt bytea not null,
-        proof_hash bytea not null,
-        wrapped_keys bytea not null,
-        recovery_proof_hash bytea not null,
-        recovery_wrapped_keys bytea not null,
+        salt bytea not null check (octet_length(salt) = 16),
+        proof_hash bytea not null check (octet_length(proof_hash) = 32),
+        wrapped_keys bytea not null check (octet_length(wrapped_keys) > 0),
+        recovery_proof_hash bytea not null check (octet_length(recovery_proof_hash) = 32),
+        recovery_wrapped_keys bytea not null check (octet_length(recovery_wrapped_keys) > 0),
         recovery_key_made_at timestamptz not null,
-        encryption_key bytea not null,
-        signing_key bytea not null,
+        encryption_key bytea not null check (octet_length(encryption_key) = 32),
+        signing_key bytea not null check (octet_length(signing_key) = 32),
         created_at timestamptz not null
       );
 
       create table sessions (
-        token_hash bytea primary key,
+        token_hash bytea primary key check (octet_length(token_hash) = 32),
         user_id uuid not null references users (id) on delete cascade,
         created_at timestamptz not null
       );
@@ -52,6 +52,7 @@ export const migrations: readonly Migration[] = [
       );
 
       create index network_tries_network_at_idx on network_tries (network, at);
+      create index network_tries_at_idx on network_tries (at);
     `,
   },
 ];

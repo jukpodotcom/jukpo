@@ -49,7 +49,8 @@ export function setupRoutes(sql: Sql, now: () => Date, trustedProxies: ReadonlyS
     if (!body || !admin || !name) return refuse(c, "bad-request");
     const address = clientAddress(c, trustedProxies);
     return sql.begin(async (tx) => {
-      const guessed = await guessFrom(tx, address, now(), async () => {
+      const at = now();
+      const guessed = await guessFrom(tx, address, at, async () => {
         const [used] = await tx`
           update server set name = ${name}, setup_code = null
           where setup_code = ${canonical(body.setupCode)} returning name`;
@@ -57,7 +58,7 @@ export function setupRoutes(sql: Sql, now: () => Date, trustedProxies: ReadonlyS
       });
       if (guessed.kind === "too-many-tries") return refuse(c, "too-many-tries", guessed.seconds);
       if (guessed.kind === "wrong") return refuse(c, "wrong-setup-code");
-      const session = await addUser(tx, admin, "admin", now());
+      const session = await addUser(tx, admin, "admin", at);
       if (session === undefined) throw new Error(`@${admin.username} already exists before setup`);
       const answer: SessionAnswer = { ...session, serverName: name, displayName: admin.displayName, role: "admin" };
       return c.json(answer);

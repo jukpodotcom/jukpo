@@ -1,4 +1,4 @@
-// Hono HTTP app factory: protocol version negotiation, body limits, health check, structured logging, and Slice 1 routes.
+// Hono HTTP app: protocol negotiation, body limits, health check, structured logging, and Slice 1 routes.
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

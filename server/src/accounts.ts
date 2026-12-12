@@ -1,4 +1,4 @@
-// User accounts, session resolution, and zero-knowledge password and recovery endpoints (E3 to E5, U1 to U23).
+// User accounts, session resolution, and zero-knowledge password and recovery endpoints (E3 to E5, E7, U1 to U23).
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   encodeBase64,
@@ -23,7 +23,7 @@ import {
 } from "@jukpo/core";
 import { Hono, type Context } from "hono";
 import type { ISql, Sql } from "postgres";
-import { guessFrom, perUsername, secondsToWait } from "./tries";
+import { guessForUser, guessFrom } from "./tries";
 import { bodyOf, bytesOf, clientAddress, refuse } from "./wire";
 
 export type Role = SessionAnswer["role"];
@@ -64,12 +64,11 @@ type UserRow = {
   recovery_wrapped_keys: Uint8Array;
 };
 
-type Tried =
-  | { kind: "unknown-user" }
-  | { kind: "too-many-tries"; seconds: number }
-  | { kind: "wrong" }
-  | { kind: "disabled" }
-  | { kind: "right"; user: UserRow };
+type Verified =
+  { kind: "wrong" | "disabled" } | { kind: "too-many-tries"; seconds: number } | { kind: "right"; user: UserRow };
+
+type PublicTried = Verified | { kind: "unknown-user" };
+type SignedInTried = Verified | { kind: "logged-out" | "deleted" };
 
 const leaseMs = 7 * 24 * 60 * 60 * 1000;
 const proofLength = 32;
@@ -78,16 +77,15 @@ export function parseNewUser(body: NewUserBody): NewUser | undefined {
   if (!isUsername(body.username)) return undefined;
   const saltBytes = bytesOf(body.salt);
   const salt = saltBytes && parseSalt(saltBytes);
-  const proof = bytesOf(body.proof);
+  const proof = proofOf(body.proof);
   const wrappedKeys = bytesOf(body.wrappedKeys);
-  const recoveryProof = bytesOf(body.recoveryProof);
+  const recoveryProof = proofOf(body.recoveryProof);
   const recoveryWrappedKeys = bytesOf(body.recoveryWrappedKeys);
   const encBytes = bytesOf(body.encryptionKey);
   const encryptionKey = encBytes && parseEncryptionKey(encBytes);
   const signBytes = bytesOf(body.signingKey);
   const signingKey = signBytes && parseSigningKey(signBytes);
-  if (!salt || !proof || proof.length !== proofLength || !wrappedKeys) return undefined;
-  if (!recoveryProof || recoveryProof.length !== proofLength || !recoveryWrappedKeys) return undefined;
+  if (!salt || !proof || !wrappedKeys || !recoveryProof || !recoveryWrappedKeys) return undefined;
   if (!encryptionKey || !signingKey) return undefined;
   return {
     username: body.username,
@@ -148,7 +146,7 @@ export async function sessionOf(tx: ISql, c: Context, now: Date): Promise<Sessio
   }
   if (row.disabled) return { state: "disabled" };
   const signingKey = parseSigningKey(row.signing_key);
-  if (signingKey === undefined) return { state: "logged-out" };
+  if (signingKey === undefined) throw new Error(`Corrupt signing_key stored for user ${row.id}`);
   return {
     state: "signed-in",
     user: { id: row.id, username: row.username, role: row.role, signingKey, session: encodeBase64(tokenHash) },
@@ -158,12 +156,19 @@ export async function sessionOf(tx: ISql, c: Context, now: Date): Promise<Sessio
 export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: ReadonlySet<string>): Hono {
   const routes = new Hono();
 
-  const withPassword = (c: Context, proof: Uint8Array, answer: (tx: ISql, user: UserRow) => Promise<Response>) =>
+  const withPassword = (
+    c: Context,
+    proof: Uint8Array,
+    answer: (tx: ISql, user: UserRow, at: Date) => Promise<Response>,
+  ) =>
     sql.begin(async (tx) => {
-      const session = await sessionOf(tx, c, now());
+      const at = now();
+      const session = await sessionOf(tx, c, at);
       if (session.state !== "signed-in") return refuse(c, session.state);
-      const tried = await tryProof(tx, session.user.username, "password", proof, now());
-      return tried.kind === "right" ? answer(tx, tried.user) : refused(c, tried, "wrong-password");
+      const tried = await trySignedInProof(tx, session.user.id, proof, at);
+      if (tried.kind === "right") return answer(tx, tried.user, at);
+      if (tried.kind === "too-many-tries") return refuse(c, "too-many-tries", tried.seconds);
+      return refuse(c, tried.kind === "wrong" ? "wrong-password" : tried.kind);
     });
 
   routes.get("/users/:username/salt", async (c) => {
@@ -184,12 +189,14 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
 
   routes.post("/login", async (c) => {
     const body = await bodyOf(c, loginFields);
-    const proof = body && bytesOf(body.proof);
+    const proof = body && proofOf(body.proof);
     if (!body || !proof) return refuse(c, "bad-request");
+    const address = clientAddress(c, trustedProxies);
     return sql.begin(async (tx) => {
-      const tried = await tryProof(tx, body.username, "password", proof, now());
+      const at = now();
+      const tried = await tryPublicProof(tx, body.username, "password", proof, address, at);
       if (tried.kind !== "right") return refused(c, tried, "wrong-password");
-      const session = await sessionFor(tx, tried.user, now());
+      const session = await sessionFor(tx, tried.user, at);
       const answer: LoginAnswer = { ...session, wrappedKeys: encodeBase64(tried.user.wrapped_keys) };
       return c.json(answer);
     });
@@ -205,10 +212,11 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
 
   routes.post("/recovery", async (c) => {
     const body = await bodyOf(c, recoveryFields);
-    const recoveryProof = body && bytesOf(body.recoveryProof);
+    const recoveryProof = body && proofOf(body.recoveryProof);
     if (!body || !recoveryProof) return refuse(c, "bad-request");
+    const address = clientAddress(c, trustedProxies);
     return sql.begin(async (tx) => {
-      const tried = await tryProof(tx, body.username, "recovery key", recoveryProof, now());
+      const tried = await tryPublicProof(tx, body.username, "recovery key", recoveryProof, address, now());
       if (tried.kind !== "right") return refused(c, tried, "wrong-key");
       const answer: RecoveryAnswer = { recoveryWrappedKeys: encodeBase64(tried.user.recovery_wrapped_keys) };
       return c.json(answer);
@@ -217,24 +225,24 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
 
   routes.post("/reset", async (c) => {
     const body = await bodyOf(c, resetFields);
-    const recoveryProof = body && bytesOf(body.recoveryProof);
-    const proof = body && bytesOf(body.proof);
+    const recoveryProof = body && proofOf(body.recoveryProof);
+    const proof = body && proofOf(body.proof);
     const wrappedKeys = body && bytesOf(body.wrappedKeys);
-    if (!body || !recoveryProof || !proof || proof.length !== proofLength || !wrappedKeys) {
-      return refuse(c, "bad-request");
-    }
+    if (!body || !recoveryProof || !proof || !wrappedKeys) return refuse(c, "bad-request");
+    const address = clientAddress(c, trustedProxies);
     return sql.begin(async (tx) => {
-      const tried = await tryProof(tx, body.username, "recovery key", recoveryProof, now());
+      const at = now();
+      const tried = await tryPublicProof(tx, body.username, "recovery key", recoveryProof, address, at);
       if (tried.kind !== "right") return refused(c, tried, "wrong-key");
       await tx`update users set proof_hash = ${hash(proof)}, wrapped_keys = ${wrappedKeys} where id = ${tried.user.id}`;
-      const answer: SessionAnswer = await sessionFor(tx, tried.user, now());
+      const answer: SessionAnswer = await sessionFor(tx, tried.user, at);
       return c.json(answer);
     });
   });
 
   routes.post("/me/unlock", async (c) => {
     const body = await bodyOf(c, unlockFields);
-    const proof = body && bytesOf(body.proof);
+    const proof = body && proofOf(body.proof);
     if (!proof) return refuse(c, "bad-request");
     return withPassword(c, proof, async (_, user) => {
       const answer: UnlockAnswer = { wrappedKeys: encodeBase64(user.wrapped_keys) };
@@ -244,10 +252,10 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
 
   routes.post("/me/password", async (c) => {
     const body = await bodyOf(c, passwordFields);
-    const proof = body && bytesOf(body.proof);
-    const newProof = body && bytesOf(body.newProof);
+    const proof = body && proofOf(body.proof);
+    const newProof = body && proofOf(body.newProof);
     const wrappedKeys = body && bytesOf(body.wrappedKeys);
-    if (!proof || !newProof || newProof.length !== proofLength || !wrappedKeys) return refuse(c, "bad-request");
+    if (!proof || !newProof || !wrappedKeys) return refuse(c, "bad-request");
     return withPassword(c, proof, async (tx, user) => {
       await tx`update users set proof_hash = ${hash(newProof)}, wrapped_keys = ${wrappedKeys} where id = ${user.id}`;
       return c.body(null, 204);
@@ -256,18 +264,16 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
 
   routes.post("/me/recovery-key", async (c) => {
     const body = await bodyOf(c, recoveryKeyFields);
-    const proof = body && bytesOf(body.proof);
-    const recoveryProof = body && bytesOf(body.recoveryProof);
+    const proof = body && proofOf(body.proof);
+    const recoveryProof = body && proofOf(body.recoveryProof);
     const recoveryWrappedKeys = body && bytesOf(body.recoveryWrappedKeys);
-    if (!proof || !recoveryProof || recoveryProof.length !== proofLength || !recoveryWrappedKeys) {
-      return refuse(c, "bad-request");
-    }
-    return withPassword(c, proof, async (tx, user) => {
+    if (!proof || !recoveryProof || !recoveryWrappedKeys) return refuse(c, "bad-request");
+    return withPassword(c, proof, async (tx, user, at) => {
       await tx`
         update users
         set recovery_proof_hash = ${hash(recoveryProof)},
             recovery_wrapped_keys = ${recoveryWrappedKeys},
-            recovery_key_made_at = ${now()}
+            recovery_key_made_at = ${at}
         where id = ${user.id}`;
       return c.body(null, 204);
     });
@@ -276,36 +282,52 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   return routes;
 }
 
-async function tryProof(
+async function tryPublicProof(
   tx: ISql,
   username: string,
   secret: "password" | "recovery key",
   proof: Uint8Array,
+  address: string,
   now: Date,
-): Promise<Tried> {
-  const [user] = await tx<UserRow[]>`
-    select id, display_name, role, disabled, proof_hash, wrapped_keys, recovery_proof_hash, recovery_wrapped_keys
-    from users where username = ${username} and deleted_at is null for update`;
-  if (!user) return { kind: "unknown-user" };
-  const windowStart = new Date(now.getTime() - perUsername.windowMs);
-  await tx`delete from failed_tries where user_id = ${user.id} and at <= ${windowStart}`;
-  const tries = await tx<{ at: Date }[]>`select at from failed_tries where user_id = ${user.id} order by at`;
-  const seconds = secondsToWait(
-    tries.map((wrong) => wrong.at),
-    now,
-    perUsername,
-  );
-  if (seconds > 0) return { kind: "too-many-tries", seconds };
-  const expected = secret === "password" ? user.proof_hash : user.recovery_proof_hash;
-  if (!timingSafeEqual(hash(proof), expected)) {
-    await tx`insert into failed_tries (user_id, at) values (${user.id}, ${now})`;
-    return { kind: "wrong" };
+): Promise<PublicTried> {
+  const lookedUp = await guessFrom(tx, address, now, async () => {
+    const [user] = await tx<UserRow[]>`
+      select id, display_name, role, disabled, proof_hash, wrapped_keys, recovery_proof_hash, recovery_wrapped_keys
+      from users where username = ${username} and deleted_at is null for update`;
+    return user;
+  });
+  if (lookedUp.kind === "too-many-tries") return { kind: "too-many-tries", seconds: lookedUp.seconds };
+  if (lookedUp.kind === "wrong") return { kind: "unknown-user" };
+  return verifyUserProof(tx, lookedUp.found, secret, proof, now);
+}
+
+async function trySignedInProof(tx: ISql, userId: string, proof: Uint8Array, now: Date): Promise<SignedInTried> {
+  const [user] = await tx<(UserRow & { deleted_at: Date | null })[]>`
+    select id, display_name, role, disabled, deleted_at, proof_hash, wrapped_keys,
+      recovery_proof_hash, recovery_wrapped_keys
+    from users where id = ${userId} for update`;
+  if (!user) return { kind: "logged-out" };
+  if (user.deleted_at !== null) {
+    return heldUntil(user.deleted_at).getTime() <= now.getTime() ? { kind: "logged-out" } : { kind: "deleted" };
   }
-  await tx`delete from failed_tries where user_id = ${user.id}`;
+  return verifyUserProof(tx, user, "password", proof, now);
+}
+
+async function verifyUserProof(
+  tx: ISql,
+  user: UserRow,
+  secret: "password" | "recovery key",
+  proof: Uint8Array,
+  now: Date,
+): Promise<Verified> {
+  const expected = secret === "password" ? user.proof_hash : user.recovery_proof_hash;
+  const guessed = await guessForUser(tx, user.id, now, () => timingSafeEqual(hash(proof), expected));
+  if (guessed.kind === "too-many-tries") return { kind: "too-many-tries", seconds: guessed.seconds };
+  if (guessed.kind === "wrong") return { kind: "wrong" };
   return user.disabled ? { kind: "disabled" } : { kind: "right", user };
 }
 
-function refused(c: Context, tried: Exclude<Tried, { kind: "right" }>, wrong: RefusalCode): Response {
+function refused(c: Context, tried: Exclude<PublicTried, { kind: "right" }>, wrong: RefusalCode): Response {
   if (tried.kind === "too-many-tries") return refuse(c, "too-many-tries", tried.seconds);
   return refuse(c, tried.kind === "wrong" ? wrong : tried.kind);
 }
@@ -313,7 +335,13 @@ function refused(c: Context, tried: Exclude<Tried, { kind: "right" }>, wrong: Re
 async function sessionFor(tx: ISql, user: UserRow, at: Date): Promise<SessionAnswer> {
   const token = await openSession(tx, user.id, at);
   const [server] = await tx<{ name: string | null }[]>`select name from server`;
-  return { token, userId: user.id, serverName: server?.name ?? "", displayName: user.display_name, role: user.role };
+  if (!server?.name) throw new Error("Server has a signed-in user without a server name");
+  return { token, userId: user.id, serverName: server.name, displayName: user.display_name, role: user.role };
+}
+
+function proofOf(text: string): Uint8Array | undefined {
+  const bytes = bytesOf(text);
+  return bytes !== undefined && bytes.length === proofLength ? bytes : undefined;
 }
 
 function bearerOf(c: Context): string | undefined {
