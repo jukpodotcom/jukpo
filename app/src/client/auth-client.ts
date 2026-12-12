@@ -5,6 +5,8 @@ import {
   deriveRecoveryKeys,
   encodeBase64,
   exportUserKeys,
+  isInviteToken,
+  isUsername,
   newSalt,
   newUserKeys,
   parseAvailabilityAnswer,
@@ -37,23 +39,24 @@ import {
   type UnlockBody,
   type UserKeys,
 } from "@jukpo/core";
-import type {
-  Account,
-  Availability,
-  Bridge,
-  CreatedInvite,
-  FoundServer,
-  InviteLookup,
-  JoinResult,
-  LoginResult,
-  Newcomer,
-  ResetResult,
-  ServerSetup,
-  SetupCheck,
-  SetupResult,
-  SignedIn,
-  TooManyTries,
-  UnlockResult,
+import {
+  isRecoveryWords,
+  type Account,
+  type Availability,
+  type Bridge,
+  type CreatedInvite,
+  type FoundServer,
+  type InviteLookup,
+  type JoinResult,
+  type LoginResult,
+  type Newcomer,
+  type ResetResult,
+  type ServerSetup,
+  type SetupCheck,
+  type SetupResult,
+  type SignedIn,
+  type TooManyTries,
+  type UnlockResult,
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "./server-address";
@@ -85,10 +88,8 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
     body?: object,
     token?: string,
   ): Promise<Answer> {
-    if (!isServerOrigin(origin)) {
-      throw new Error("Use an https:// address, so nobody between you and your server can read it.");
-    }
-    const host = new URL(origin).host;
+    assertOrigin(origin);
+    const host = hostOf(origin);
     const headers: Record<string, string> = {
       [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
@@ -123,11 +124,14 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
   }
 
   async function asUser(origin: string, username: string, method: "GET" | "POST", route: string, body?: object) {
+    assertOrigin(origin);
     const token = await vault.tokenOf(origin, username);
+    if (token === undefined) throw new Error(`${hostOf(origin)} has logged this device out. Log in again.`);
     return call(origin, method, route, body, token);
   }
 
   async function saltOf(origin: string, username: string): Promise<Salt | "unknown-user" | TooManyTries> {
+    if (!isUsername(username)) return "unknown-user";
     const answer = await call(origin, "GET", `/users/${encodeURIComponent(username)}/salt`);
     if (answer.status !== 200) {
       const refused = parseExpectedRefusal(origin, answer, ["unknown-user"]);
@@ -135,7 +139,7 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
     }
     const parsed = parseSaltAnswer(answer.json);
     const bytes = parsed === undefined ? undefined : decodeBase64(parsed.salt);
-    const salt = bytes === undefined ? undefined : await parseSalt(bytes);
+    const salt = bytes === undefined ? undefined : parseSalt(bytes);
     return salt ?? misunderstood(origin);
   }
 
@@ -146,7 +150,13 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
     keys: UserKeys,
     wrapped: WrappedKeys,
   ): Promise<SignedIn> {
-    const exported = encodeBase64(await exportUserKeys(keys));
+    const exportedBytes = await exportUserKeys(keys);
+    let exported: string;
+    try {
+      exported = encodeBase64(exportedBytes);
+    } finally {
+      exportedBytes.fill(0);
+    }
     const replaced = await vault.keep({
       origin,
       serverName: sessionAnswer.serverName,
@@ -177,20 +187,34 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
     username: string,
     password: string,
   ): Promise<Unlocked | Exclude<UnlockResult, { kind: "ok" }>> {
+    assertOrigin(origin);
+    if (!isUsername(username)) throw new Error(`${hostOf(origin)} no longer has @${username}.`);
+    const token = await vault.tokenOf(origin, username);
+    if (token === undefined) throw new Error(`${hostOf(origin)} has logged this device out. Log in again.`);
     const salt = await saltOf(origin, username);
     if (salt === "unknown-user") throw new Error(`${hostOf(origin)} no longer has @${username}.`);
     if (!(salt instanceof Uint8Array)) return salt;
     const login = await deriveLoginKeys(password, salt);
-    const proof = encodeBase64(login.authKey);
-    const body: UnlockBody = { proof };
-    const answer = await asUser(origin, username, "POST", "/me/unlock", body);
-    if (answer.status !== 200) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
-    const parsed = parseUnlockAnswer(answer.json);
-    const wrappedBytes = parsed === undefined ? undefined : decodeBase64(parsed.wrappedKeys);
-    const keys = wrappedBytes === undefined ? undefined : await unwrapUserKeys(wrappedBytes, login.keyEncryptionKey);
-    if (parsed === undefined || keys === undefined) return misunderstood(origin);
-    await vault.rewrap(origin, username, { salt: encodeBase64(salt), wrappedKeys: parsed.wrappedKeys });
-    return { kind: "ok", keys, salt, proof };
+    try {
+      const proof = encodeBase64(login.authKey);
+      const body: UnlockBody = { proof };
+      const answer = await call(origin, "POST", "/me/unlock", body, token);
+      if (answer.status !== 200) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
+      const parsed = parseUnlockAnswer(answer.json);
+      const wrappedBytes = parsed === undefined ? undefined : decodeBase64(parsed.wrappedKeys);
+      const keys = wrappedBytes === undefined ? undefined : await unwrapUserKeys(wrappedBytes, login.keyEncryptionKey);
+      if (parsed === undefined || keys === undefined) return misunderstood(origin);
+      try {
+        await vault.rewrap(origin, username, { salt: encodeBase64(salt), wrappedKeys: parsed.wrappedKeys });
+      } catch (error: unknown) {
+        zeroUserKeys(keys);
+        throw error;
+      }
+      return { kind: "ok", keys, salt, proof };
+    } finally {
+      login.authKey.fill(0);
+      login.keyEncryptionKey.fill(0);
+    }
   }
 
   return {
@@ -210,76 +234,108 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       },
 
       async setUp(origin: string, setup: ServerSetup): Promise<SetupResult> {
+        assertOrigin(origin);
+        if (!isRecoveryWords(setup.admin.recoveryKey)) {
+          throw new RangeError("Recovery key must contain exactly 12 words.");
+        }
         const { user, keys } = await buildNewUser(setup.admin);
-        const body: SetupBody = { setupCode: setup.setupCode, serverName: setup.serverName, ...user };
-        const answer = await call(origin, "POST", "/setup", body);
-        if (answer.status !== 200) return parseExpectedRefusal(origin, answer, ["wrong-setup-code"]);
-        const parsed = parseSessionAnswer(answer.json);
-        if (parsed === undefined) return misunderstood(origin);
-        return finishSignIn(origin, setup.admin.username, parsed, keys, {
-          salt: user.salt,
-          wrappedKeys: user.wrappedKeys,
-        });
+        try {
+          const body: SetupBody = { setupCode: setup.setupCode, serverName: setup.serverName, ...user };
+          const answer = await call(origin, "POST", "/setup", body);
+          if (answer.status !== 200) return parseExpectedRefusal(origin, answer, ["wrong-setup-code"]);
+          const parsed = parseSessionAnswer(answer.json);
+          if (parsed === undefined) return misunderstood(origin);
+          return await finishSignIn(origin, setup.admin.username, parsed, keys, {
+            salt: user.salt,
+            wrappedKeys: user.wrappedKeys,
+          });
+        } finally {
+          zeroUserKeys(keys);
+        }
       },
 
       async logIn(origin: string, username: string, password: string): Promise<LoginResult> {
+        assertOrigin(origin);
         const salt = await saltOf(origin, username);
         if (salt === "unknown-user") return { kind: "unknown-user" };
         if (!(salt instanceof Uint8Array)) return salt;
         const login = await deriveLoginKeys(password, salt);
-        const body: LoginBody = { username, proof: encodeBase64(login.authKey) };
-        const answer = await call(origin, "POST", "/login", body);
-        if (answer.status !== 200) {
-          return parseExpectedRefusal(origin, answer, ["unknown-user", "wrong-password", "disabled"]);
+        let keys: UserKeys | undefined;
+        try {
+          const body: LoginBody = { username, proof: encodeBase64(login.authKey) };
+          const answer = await call(origin, "POST", "/login", body);
+          if (answer.status !== 200) {
+            return parseExpectedRefusal(origin, answer, ["unknown-user", "wrong-password", "disabled"]);
+          }
+          const parsed = parseLoginAnswer(answer.json);
+          const wrappedBytes = parsed === undefined ? undefined : decodeBase64(parsed.wrappedKeys);
+          keys = wrappedBytes === undefined ? undefined : await unwrapUserKeys(wrappedBytes, login.keyEncryptionKey);
+          if (parsed === undefined || keys === undefined) return misunderstood(origin);
+          return await finishSignIn(origin, username, parsed, keys, {
+            salt: encodeBase64(salt),
+            wrappedKeys: parsed.wrappedKeys,
+          });
+        } finally {
+          login.authKey.fill(0);
+          login.keyEncryptionKey.fill(0);
+          if (keys !== undefined) zeroUserKeys(keys);
         }
-        const parsed = parseLoginAnswer(answer.json);
-        const wrappedBytes = parsed === undefined ? undefined : decodeBase64(parsed.wrappedKeys);
-        const keys =
-          wrappedBytes === undefined ? undefined : await unwrapUserKeys(wrappedBytes, login.keyEncryptionKey);
-        if (parsed === undefined || keys === undefined) return misunderstood(origin);
-        return finishSignIn(origin, username, parsed, keys, {
-          salt: encodeBase64(salt),
-          wrappedKeys: parsed.wrappedKeys,
-        });
       },
 
       async reset(origin: string, username: string, recoveryKey: string, password: string): Promise<ResetResult> {
+        assertOrigin(origin);
+        if (!hasTwelveRecoveryWords(recoveryKey)) return { kind: "wrong-key" };
         const salt = await saltOf(origin, username);
         if (salt === "unknown-user") return { kind: "unknown-user" };
         if (!(salt instanceof Uint8Array)) return salt;
         const recovery = await deriveRecoveryKeys(recoveryKey, salt);
-        const recoveryBody: RecoveryBody = { username, recoveryProof: encodeBase64(recovery.authKey) };
-        const found = await call(origin, "POST", "/recovery", recoveryBody);
-        if (found.status !== 200) {
-          return parseExpectedRefusal(origin, found, ["unknown-user", "wrong-key", "disabled"]);
+        let keys: UserKeys | undefined;
+        try {
+          const recoveryBody: RecoveryBody = { username, recoveryProof: encodeBase64(recovery.authKey) };
+          const found = await call(origin, "POST", "/recovery", recoveryBody);
+          if (found.status !== 200) {
+            return parseExpectedRefusal(origin, found, ["unknown-user", "wrong-key", "disabled"]);
+          }
+          const recovered = parseRecoveryAnswer(found.json);
+          const recoveryWrappedBytes =
+            recovered === undefined ? undefined : decodeBase64(recovered.recoveryWrappedKeys);
+          keys =
+            recoveryWrappedBytes === undefined
+              ? undefined
+              : await unwrapUserKeys(recoveryWrappedBytes, recovery.keyEncryptionKey);
+          if (keys === undefined) return misunderstood(origin);
+          const login = await deriveLoginKeys(password, salt);
+          try {
+            const wrappedKeys = encodeBase64(await wrapUserKeys(keys, login.keyEncryptionKey));
+            const resetBody: ResetBody = {
+              ...recoveryBody,
+              proof: encodeBase64(login.authKey),
+              wrappedKeys,
+            };
+            const answer = await call(origin, "POST", "/reset", resetBody);
+            if (answer.status !== 200) {
+              return parseExpectedRefusal(origin, answer, ["unknown-user", "wrong-key", "disabled"]);
+            }
+            const parsed = parseSessionAnswer(answer.json);
+            if (parsed === undefined) return misunderstood(origin);
+            return await finishSignIn(origin, username, parsed, keys, {
+              salt: encodeBase64(salt),
+              wrappedKeys,
+            });
+          } finally {
+            login.authKey.fill(0);
+            login.keyEncryptionKey.fill(0);
+          }
+        } finally {
+          recovery.authKey.fill(0);
+          recovery.keyEncryptionKey.fill(0);
+          if (keys !== undefined) zeroUserKeys(keys);
         }
-        const recovered = parseRecoveryAnswer(found.json);
-        const recoveryWrappedBytes = recovered === undefined ? undefined : decodeBase64(recovered.recoveryWrappedKeys);
-        const keys =
-          recoveryWrappedBytes === undefined
-            ? undefined
-            : await unwrapUserKeys(recoveryWrappedBytes, recovery.keyEncryptionKey);
-        if (keys === undefined) return misunderstood(origin);
-        const login = await deriveLoginKeys(password, salt);
-        const wrappedKeys = encodeBase64(await wrapUserKeys(keys, login.keyEncryptionKey));
-        const resetBody: ResetBody = {
-          ...recoveryBody,
-          proof: encodeBase64(login.authKey),
-          wrappedKeys,
-        };
-        const answer = await call(origin, "POST", "/reset", resetBody);
-        if (answer.status !== 200) {
-          return parseExpectedRefusal(origin, answer, ["unknown-user", "wrong-key", "disabled"]);
-        }
-        const parsed = parseSessionAnswer(answer.json);
-        if (parsed === undefined) return misunderstood(origin);
-        return finishSignIn(origin, username, parsed, keys, {
-          salt: encodeBase64(salt),
-          wrappedKeys,
-        });
       },
 
       async lookUpInvite(origin: string, token: string): Promise<InviteLookup> {
+        assertOrigin(origin);
+        if (!isInviteToken(token)) return { kind: "unknown-invite" };
         const answer = await call(origin, "GET", `/invites/${encodeURIComponent(token)}`);
         if (answer.status !== 200) return parseExpectedRefusal(origin, answer, ["unknown-invite"]);
         const parsed = parseInviteAnswer(answer.json);
@@ -288,9 +344,21 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       },
 
       async availability(origin: string, token: string, username: string): Promise<Availability> {
+        assertOrigin(origin);
+        if (!isInviteToken(token)) return { kind: "unknown-invite" };
+        if (!isUsername(username)) {
+          throw new Error(`${hostOf(origin)} didn't say whether @${username} is free.`);
+        }
         const route = `/invites/${encodeURIComponent(token)}/usernames/${encodeURIComponent(username)}`;
         const answer = await call(origin, "GET", route);
         if (answer.status !== 200) {
+          const refused = parseRefusal(answer.json);
+          if (refused?.error === "too-many-tries" && refused.retryAfter !== undefined) {
+            return { kind: "too-many-tries", seconds: refused.retryAfter };
+          }
+          if (refused?.error === "unknown-invite" || refused?.error === "closed-invite") {
+            return { kind: refused.error };
+          }
           throw new Error(`${hostOf(origin)} didn't say whether @${username} is free.`);
         }
         const parsed = parseAvailabilityAnswer(answer.json);
@@ -306,18 +374,27 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       },
 
       async join(origin: string, token: string, newcomer: Newcomer): Promise<JoinResult> {
-        const { user, keys } = await buildNewUser(newcomer);
-        const body: JoinBody = { token, ...user };
-        const answer = await call(origin, "POST", "/join", body);
-        if (answer.status !== 200) {
-          return parseExpectedRefusal(origin, answer, ["unknown-invite", "closed-invite", "username-unavailable"]);
+        assertOrigin(origin);
+        if (!isInviteToken(token)) return { kind: "unknown-invite" };
+        if (!isRecoveryWords(newcomer.recoveryKey)) {
+          throw new RangeError("Recovery key must contain exactly 12 words.");
         }
-        const parsed = parseSessionAnswer(answer.json);
-        if (parsed === undefined) return misunderstood(origin);
-        return finishSignIn(origin, newcomer.username, parsed, keys, {
-          salt: user.salt,
-          wrappedKeys: user.wrappedKeys,
-        });
+        const { user, keys } = await buildNewUser(newcomer);
+        try {
+          const body: JoinBody = { token, ...user };
+          const answer = await call(origin, "POST", "/join", body);
+          if (answer.status !== 200) {
+            return parseExpectedRefusal(origin, answer, ["unknown-invite", "closed-invite", "username-unavailable"]);
+          }
+          const parsed = parseSessionAnswer(answer.json);
+          if (parsed === undefined) return misunderstood(origin);
+          return await finishSignIn(origin, newcomer.username, parsed, keys, {
+            salt: user.salt,
+            wrappedKeys: user.wrappedKeys,
+          });
+        } finally {
+          zeroUserKeys(keys);
+        }
       },
     },
 
@@ -325,6 +402,7 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       list: () => vault.list(),
 
       async logOut(origin: string, username: string): Promise<Account[]> {
+        assertOrigin(origin);
         const token = await vault.take(origin, username);
         if (token !== undefined) {
           await call(origin, "POST", "/logout", undefined, token).catch(() => undefined);
@@ -334,7 +412,9 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
 
       async unlock(origin: string, username: string, password: string): Promise<UnlockResult> {
         const result = await unlockKeys(origin, username, password);
-        return result.kind === "ok" ? { kind: "ok" } : result;
+        if (result.kind !== "ok") return result;
+        zeroUserKeys(result.keys);
+        return { kind: "ok" };
       },
 
       async changePassword(
@@ -345,17 +425,24 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       ): Promise<UnlockResult> {
         const unlocked = await unlockKeys(origin, username, currentPassword);
         if (unlocked.kind !== "ok") return unlocked;
-        const login = await deriveLoginKeys(newPassword, unlocked.salt);
-        const wrappedKeys = encodeBase64(await wrapUserKeys(unlocked.keys, login.keyEncryptionKey));
-        const body: PasswordBody = {
-          proof: unlocked.proof,
-          newProof: encodeBase64(login.authKey),
-          wrappedKeys,
-        };
-        const answer = await asUser(origin, username, "POST", "/me/password", body);
-        if (answer.status !== 204) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
-        await vault.rewrap(origin, username, { salt: encodeBase64(unlocked.salt), wrappedKeys });
-        return { kind: "ok" };
+        let login: Awaited<ReturnType<typeof deriveLoginKeys>> | undefined;
+        try {
+          login = await deriveLoginKeys(newPassword, unlocked.salt);
+          const wrappedKeys = encodeBase64(await wrapUserKeys(unlocked.keys, login.keyEncryptionKey));
+          const body: PasswordBody = {
+            proof: unlocked.proof,
+            newProof: encodeBase64(login.authKey),
+            wrappedKeys,
+          };
+          const answer = await asUser(origin, username, "POST", "/me/password", body);
+          if (answer.status !== 204) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
+          await vault.rewrap(origin, username, { salt: encodeBase64(unlocked.salt), wrappedKeys });
+          return { kind: "ok" };
+        } finally {
+          login?.authKey.fill(0);
+          login?.keyEncryptionKey.fill(0);
+          zeroUserKeys(unlocked.keys);
+        }
       },
 
       async replaceRecoveryKey(
@@ -364,16 +451,27 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
         password: string,
         words: readonly string[],
       ): Promise<UnlockResult> {
+        assertOrigin(origin);
+        if (!isRecoveryWords(words)) {
+          throw new RangeError("Recovery key must contain exactly 12 words.");
+        }
         const unlocked = await unlockKeys(origin, username, password);
         if (unlocked.kind !== "ok") return unlocked;
-        const recovery = await deriveRecoveryKeys(words.join(" "), unlocked.salt);
-        const body: RecoveryKeyBody = {
-          proof: unlocked.proof,
-          recoveryProof: encodeBase64(recovery.authKey),
-          recoveryWrappedKeys: encodeBase64(await wrapUserKeys(unlocked.keys, recovery.keyEncryptionKey)),
-        };
-        const answer = await asUser(origin, username, "POST", "/me/recovery-key", body);
-        return answer.status === 204 ? { kind: "ok" } : parseExpectedRefusal(origin, answer, ["wrong-password"]);
+        let recovery: Awaited<ReturnType<typeof deriveRecoveryKeys>> | undefined;
+        try {
+          recovery = await deriveRecoveryKeys(words.join(" "), unlocked.salt);
+          const body: RecoveryKeyBody = {
+            proof: unlocked.proof,
+            recoveryProof: encodeBase64(recovery.authKey),
+            recoveryWrappedKeys: encodeBase64(await wrapUserKeys(unlocked.keys, recovery.keyEncryptionKey)),
+          };
+          const answer = await asUser(origin, username, "POST", "/me/recovery-key", body);
+          return answer.status === 204 ? { kind: "ok" } : parseExpectedRefusal(origin, answer, ["wrong-password"]);
+        } finally {
+          recovery?.authKey.fill(0);
+          recovery?.keyEncryptionKey.fill(0);
+          zeroUserKeys(unlocked.keys);
+        }
       },
 
       async createInvite(origin: string, username: string): Promise<CreatedInvite> {
@@ -392,6 +490,10 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
       },
 
       async revokeInvite(origin: string, username: string, token: string): Promise<void> {
+        assertOrigin(origin);
+        if (!isInviteToken(token)) {
+          throw new Error(`That invite no longer exists on ${hostOf(origin)}.`);
+        }
         const answer = await asUser(origin, username, "POST", `/invites/${encodeURIComponent(token)}/revoke`);
         if (answer.status === 204) return;
         const refused = parseRefusal(answer.json);
@@ -413,20 +515,42 @@ export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs 
 async function buildNewUser(person: Newcomer): Promise<{ user: NewUserBody; keys: UserKeys }> {
   const salt = await newSalt();
   const keys = await newUserKeys();
-  const password = await deriveLoginKeys(person.password, salt);
-  const recovery = await deriveRecoveryKeys(person.recoveryKey.join(" "), salt);
-  const user: NewUserBody = {
-    username: person.username,
-    displayName: person.displayName,
-    salt: encodeBase64(salt),
-    proof: encodeBase64(password.authKey),
-    wrappedKeys: encodeBase64(await wrapUserKeys(keys, password.keyEncryptionKey)),
-    recoveryProof: encodeBase64(recovery.authKey),
-    recoveryWrappedKeys: encodeBase64(await wrapUserKeys(keys, recovery.keyEncryptionKey)),
-    encryptionKey: encodeBase64(keys.encryption.publicKey),
-    signingKey: encodeBase64(keys.signing.publicKey),
-  };
-  return { user, keys };
+  let password: Awaited<ReturnType<typeof deriveLoginKeys>> | undefined;
+  let recovery: Awaited<ReturnType<typeof deriveRecoveryKeys>> | undefined;
+  try {
+    password = await deriveLoginKeys(person.password, salt);
+    recovery = await deriveRecoveryKeys(person.recoveryKey.join(" "), salt);
+    const user: NewUserBody = {
+      username: person.username,
+      displayName: person.displayName,
+      salt: encodeBase64(salt),
+      proof: encodeBase64(password.authKey),
+      wrappedKeys: encodeBase64(await wrapUserKeys(keys, password.keyEncryptionKey)),
+      recoveryProof: encodeBase64(recovery.authKey),
+      recoveryWrappedKeys: encodeBase64(await wrapUserKeys(keys, recovery.keyEncryptionKey)),
+      encryptionKey: encodeBase64(keys.encryption.publicKey),
+      signingKey: encodeBase64(keys.signing.publicKey),
+    };
+    return { user, keys };
+  } catch (error: unknown) {
+    zeroUserKeys(keys);
+    throw error;
+  } finally {
+    password?.authKey.fill(0);
+    password?.keyEncryptionKey.fill(0);
+    recovery?.authKey.fill(0);
+    recovery?.keyEncryptionKey.fill(0);
+  }
+}
+
+function hasTwelveRecoveryWords(text: string): boolean {
+  const words = text.toLowerCase().match(/[a-z]+/g);
+  return words !== null && words.length === 12;
+}
+
+function zeroUserKeys(keys: UserKeys): void {
+  keys.encryption.privateKey.fill(0);
+  keys.signing.privateKey.fill(0);
 }
 
 function parseExpectedRefusal<Code extends RefusalCode>(
@@ -448,6 +572,12 @@ function throwSignedInRefusal(origin: string, code: RefusalCode | undefined): ne
   if (code === "disabled") throw new Error(`An admin disabled this account on ${hostOf(origin)}.`);
   if (code === "deleted") throw new Error(`An admin removed this account from ${hostOf(origin)}.`);
   return misunderstood(origin);
+}
+
+function assertOrigin(origin: string): void {
+  if (!isServerOrigin(origin)) {
+    throw new Error("Use an https:// address, so nobody between you and your server can read it.");
+  }
 }
 
 function hostOf(origin: string): string {

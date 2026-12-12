@@ -1,6 +1,8 @@
 // Electron SecretStore backed by OS keychain encryption (safeStorage) with 0o600 atomic writes.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { decodeBase64 } from "@jukpo/core";
 import type { SecretStore } from "../client/ports";
 
 export interface SafeStorageLike {
@@ -9,12 +11,23 @@ export interface SafeStorageLike {
   decryptString(encrypted: Buffer): string;
 }
 
+export type DesktopSecretStoreOptions = {
+  /** Only opt in on headless CI/test environments where no OS keychain daemon is available. */
+  allowPlaintextFallback?: boolean;
+};
+
 type Envelope = {
   format: "safe-storage" | "plain";
   data: string;
 };
 
-export function createDesktopSecretStore(filePath: string, storage: SafeStorageLike): SecretStore {
+export function createDesktopSecretStore(
+  filePath: string,
+  storage: SafeStorageLike,
+  options: DesktopSecretStoreOptions = {},
+): SecretStore {
+  const allowPlaintextFallback = options.allowPlaintextFallback ?? false;
+
   return {
     async read(): Promise<string | undefined> {
       let raw: string;
@@ -24,23 +37,41 @@ export function createDesktopSecretStore(filePath: string, storage: SafeStorageL
         if (isNodeError(error, "ENOENT")) return undefined;
         throw error;
       }
+      if (raw.trim() === "") return undefined;
       const envelope = parseEnvelope(raw);
-      if (envelope === undefined) return undefined;
+      if (envelope === undefined) {
+        throw new Error("Saved session vault is corrupted and could not be read.");
+      }
       if (envelope.format === "plain") return envelope.data;
       if (!storage.isEncryptionAvailable()) {
         throw new Error("System keychain is unavailable; cannot unlock saved sessions.");
       }
-      return storage.decryptString(Buffer.from(envelope.data, "base64"));
+      const encrypted = decodeBase64(envelope.data);
+      if (encrypted === undefined) {
+        throw new Error("Saved session vault is corrupted and could not be read.");
+      }
+      return storage.decryptString(Buffer.from(encrypted));
     },
 
     async write(value: string): Promise<void> {
-      const envelope: Envelope = storage.isEncryptionAvailable()
-        ? { format: "safe-storage", data: storage.encryptString(value).toString("base64") }
-        : { format: "plain", data: value };
+      let envelope: Envelope;
+      if (storage.isEncryptionAvailable()) {
+        envelope = { format: "safe-storage", data: storage.encryptString(value).toString("base64") };
+      } else if (allowPlaintextFallback) {
+        envelope = { format: "plain", data: value };
+      } else {
+        throw new Error("System keychain is unavailable; refusing to save sessions unencrypted.");
+      }
       await mkdir(path.dirname(filePath), { recursive: true });
-      const tempPath = `${filePath}.tmp`;
-      await writeFile(tempPath, JSON.stringify(envelope), { encoding: "utf8", mode: 0o600 });
-      await rename(tempPath, filePath);
+      const tempPath = `${filePath}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+      try {
+        await writeFile(tempPath, JSON.stringify(envelope), { encoding: "utf8", mode: 0o600, flag: "wx" });
+        await chmod(tempPath, 0o600);
+        await rename(tempPath, filePath);
+      } catch (error: unknown) {
+        await unlink(tempPath).catch(() => undefined);
+        throw error;
+      }
     },
   };
 }

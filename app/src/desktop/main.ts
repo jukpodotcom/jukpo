@@ -1,6 +1,7 @@
 // Electron main process: single sandboxed window, strict IPC origin and argument guards, safeStorage, net.fetch.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { isInviteToken, isUsername } from "@jukpo/core";
 import { app, BrowserWindow, ipcMain, net, safeStorage, session, type WebContents } from "electron";
 import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup, type Bridge } from "../bridge";
 import { createAuthClient } from "../client/auth-client";
@@ -43,27 +44,31 @@ function registerBridge(bridge: Bridge, window: BrowserWindow): void {
     },
     accounts: {
       list: () => bridge.accounts.list(),
-      logOut: (origin, username) => bridge.accounts.logOut(parse(origin, isOrigin), parse(username, isString)),
+      logOut: (origin, username) => bridge.accounts.logOut(parse(origin, isOrigin), parse(username, isValidUsername)),
       unlock: (origin, username, password) =>
-        bridge.accounts.unlock(parse(origin, isOrigin), parse(username, isString), parse(password, isString)),
+        bridge.accounts.unlock(parse(origin, isOrigin), parse(username, isValidUsername), parse(password, isString)),
       changePassword: (origin, username, currentPassword, newPassword) =>
         bridge.accounts.changePassword(
           parse(origin, isOrigin),
-          parse(username, isString),
+          parse(username, isValidUsername),
           parse(currentPassword, isString),
           parse(newPassword, isString),
         ),
       replaceRecoveryKey: (origin, username, password, words) =>
         bridge.accounts.replaceRecoveryKey(
           parse(origin, isOrigin),
-          parse(username, isString),
+          parse(username, isValidUsername),
           parse(password, isString),
           parse(words, isRecoveryWords),
         ),
       createInvite: (origin, username) =>
-        bridge.accounts.createInvite(parse(origin, isOrigin), parse(username, isString)),
+        bridge.accounts.createInvite(parse(origin, isOrigin), parse(username, isValidUsername)),
       revokeInvite: (origin, username, token) =>
-        bridge.accounts.revokeInvite(parse(origin, isOrigin), parse(username, isString), parse(token, isString)),
+        bridge.accounts.revokeInvite(
+          parse(origin, isOrigin),
+          parse(username, isValidUsername),
+          parse(token, isValidInviteToken),
+        ),
     },
   };
 
@@ -71,7 +76,12 @@ function registerBridge(bridge: Bridge, window: BrowserWindow): void {
     for (const [verb, handler] of Object.entries<(...args: unknown[]) => unknown>(verbs)) {
       const channel = `${group}.${verb}`;
       ipcMain.handle(channel, (event, ...args: unknown[]) => {
-        if (event.sender !== window.webContents || event.senderFrame?.url !== pageUrl) {
+        if (
+          event.sender !== window.webContents ||
+          event.senderFrame === null ||
+          event.senderFrame !== window.webContents.mainFrame ||
+          event.senderFrame.url !== pageUrl
+        ) {
           throw new Error(`Refused ${channel} from another page.`);
         }
         return handler(...args);
@@ -86,14 +96,17 @@ function parse<T>(value: unknown, guard: (candidate: unknown) => candidate is T)
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
+const isValidUsername = (value: unknown): value is string => typeof value === "string" && isUsername(value);
+const isValidInviteToken = (value: unknown): value is string => typeof value === "string" && isInviteToken(value);
 
 function lockDown(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", (event) => event.preventDefault());
+  contents.on("will-redirect", (event) => event.preventDefault());
 }
 
 function createWindow(): BrowserWindow {
-  const window = new BrowserWindow({
+  return new BrowserWindow({
     width: 1148,
     height: 720,
     autoHideMenuBar: true,
@@ -104,8 +117,6 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
-  void window.loadURL(pageUrl);
-  return window;
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -119,16 +130,25 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => app.quit());
   app.on("web-contents-created", (_event, contents) => lockDown(contents));
 
-  void app.whenReady().then(() => {
-    const allowed = (permission: string) => permission === "clipboard-sanitized-write" || permission === "fullscreen";
-    session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
-      callback(allowed(permission)),
-    );
-    session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
+  app
+    .whenReady()
+    .then(() => {
+      const allowed = (permission: string) => permission === "clipboard-sanitized-write" || permission === "fullscreen";
+      session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
+        callback(allowed(permission)),
+      );
+      session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
 
-    const secrets = createDesktopSecretStore(path.join(app.getPath("userData"), "sessions.vault"), safeStorage);
-    const client = createAuthClient({ secrets, fetch: (url, init) => net.fetch(url, init) });
-    const window = createWindow();
-    registerBridge(client, window);
-  });
+      const secrets = createDesktopSecretStore(path.join(app.getPath("userData"), "sessions.vault"), safeStorage, {
+        allowPlaintextFallback: !app.isPackaged && process.env.JUKPO_ALLOW_PLAINTEXT_VAULT === "1",
+      });
+      const client = createAuthClient({ secrets, fetch: (url, init) => net.fetch(url, init) });
+      const window = createWindow();
+      registerBridge(client, window);
+      void window.loadURL(pageUrl);
+    })
+    .catch((error: unknown) => {
+      console.error("Failed to start jukpo desktop shell:", error);
+      app.exit(1);
+    });
 }

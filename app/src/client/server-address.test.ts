@@ -1,3 +1,5 @@
+import { validateMnemonic } from "@scure/bip39";
+import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { describe, expect, it } from "vitest";
 import { newRecoveryWords } from "./recovery-words";
 import { isServerOrigin, parseInviteLink, parseServerAddress } from "./server-address";
@@ -48,12 +50,13 @@ describe("server-address", () => {
 });
 
 describe("recovery-words", () => {
-  it("generates 12 distinct lowercase words", () => {
+  it("generates 12 valid lowercase BIP-39 words", () => {
     const first = newRecoveryWords();
     const second = newRecoveryWords();
     expect(first).toHaveLength(12);
-    expect(new Set(first).size).toBe(12);
     expect(first.every((word) => /^[a-z]+$/.test(word))).toBe(true);
+    expect(validateMnemonic(first.join(" "), wordlist)).toBe(true);
+    expect(validateMnemonic(second.join(" "), wordlist)).toBe(true);
     expect(first.join(" ")).not.toBe(second.join(" "));
   });
 });

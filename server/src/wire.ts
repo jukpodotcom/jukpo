@@ -1,9 +1,10 @@
 // Shared HTTP boundary: strict JSON body parsing, canonical base64 decoding, trusted-proxy IP extraction, and refusals.
-import { isIPv4, isIPv6 } from "node:net";
+import { isIP, isIPv4 } from "node:net";
 import { decodeBase64, hasExactStrings, type Refusal, type RefusalCode } from "@jukpo/core";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import ipaddr from "ipaddr.js";
 
 const refusals: Record<RefusalCode, { status: ContentfulStatusCode; message: string }> = {
   "protocol-missing": { status: 400, message: "Include the Jukpo-Protocol header." },
@@ -99,61 +100,11 @@ export function refuse(c: Context, error: RefusalCode, retryAfter?: number): Res
 /** Returns canonical dotted-quad IPv4 (including unwrapped IPv4-mapped IPv6) or 8-group zero-padded IPv6. */
 function canonicalAddress(raw: string): string | undefined {
   const trimmed = raw.trim().toLowerCase();
-  if (!trimmed) return undefined;
-  if (isIPv4(trimmed)) return trimmed;
+  if (isIP(trimmed) === 0) return undefined;
   const zoneIndex = trimmed.indexOf("%");
   const clean = zoneIndex === -1 ? trimmed : trimmed.slice(0, zoneIndex);
-  if (!isIPv6(clean)) return undefined;
-
-  const groups = parseIPv6Groups(clean);
-  if (groups === undefined) return undefined;
-
-  // Unwrap IPv4-mapped IPv6 (0:0:0:0:0:ffff:xxxx:xxxx) to dotted-quad IPv4.
-  if (
-    groups[0] === 0 &&
-    groups[1] === 0 &&
-    groups[2] === 0 &&
-    groups[3] === 0 &&
-    groups[4] === 0 &&
-    groups[5] === 0xffff
-  ) {
-    const high = groups[6] ?? 0;
-    const low = groups[7] ?? 0;
-    return `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
-  }
-
-  return groups.map((group) => group.toString(16).padStart(4, "0")).join(":");
-}
-
-function parseIPv6Groups(address: string): number[] | undefined {
-  const halves = address.split("::");
-  if (halves.length > 2) return undefined;
-  const left = parseHalf(halves[0] ?? "");
-  const right = halves.length === 2 ? parseHalf(halves[1] ?? "") : [];
-  if (left === undefined || right === undefined) return undefined;
-  const missing = 8 - left.length - right.length;
-  if (halves.length === 1 && missing !== 0) return undefined;
-  if (halves.length === 2 && missing < 1) return undefined;
-  return [...left, ...Array<number>(Math.max(0, missing)).fill(0), ...right];
-}
-
-function parseHalf(half: string): number[] | undefined {
-  if (half === "") return [];
-  const parts = half.split(":");
-  const groups: number[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i] ?? "";
-    if (i === parts.length - 1 && part.includes(".") && isIPv4(part)) {
-      const octets = part.split(".").map(Number);
-      const a = octets[0] ?? 0;
-      const b = octets[1] ?? 0;
-      const c = octets[2] ?? 0;
-      const d = octets[3] ?? 0;
-      groups.push((a << 8) | b, (c << 8) | d);
-      continue;
-    }
-    if (!/^[0-9a-f]{1,4}$/.test(part)) return undefined;
-    groups.push(Number.parseInt(part, 16));
-  }
-  return groups;
+  const parsed = ipaddr.parse(clean);
+  if (parsed instanceof ipaddr.IPv4) return parsed.toString();
+  if (parsed.isIPv4MappedAddress()) return parsed.toIPv4Address().toString();
+  return parsed.parts.map((group) => group.toString(16).padStart(4, "0")).join(":");
 }

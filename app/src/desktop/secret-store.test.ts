@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -59,6 +59,14 @@ describe("createDesktopSecretStore", () => {
     expect(await store.read()).toBe('{"secret":"top-secret-token"}');
   });
 
+  it("refuses to write plaintext when encryption is unavailable without explicit opt-in", async () => {
+    const file = await tempFile();
+    const { storage } = createFakeSafeStorage(false);
+    const store = createDesktopSecretStore(file, storage);
+
+    await expect(store.write("secret-payload")).rejects.toThrow(/refusing to save sessions unencrypted/i);
+  });
+
   it("refuses to silently drop encrypted sessions when the keychain becomes unavailable", async () => {
     const file = await tempFile();
     const { storage, setAvailable } = createFakeSafeStorage(true);
@@ -69,10 +77,25 @@ describe("createDesktopSecretStore", () => {
     await expect(store.read()).rejects.toThrow(/keychain is unavailable/i);
   });
 
-  it("falls back to 0o600 plain storage when encryption is unavailable and upgrades later", async () => {
+  it("throws on corrupt vault files and propagates decryption errors", async () => {
+    const file = await tempFile();
+    const { storage } = createFakeSafeStorage(true);
+    const store = createDesktopSecretStore(file, storage);
+
+    await writeFile(file, "{not-valid-json", "utf8");
+    await expect(store.read()).rejects.toThrow(/corrupted/i);
+
+    await writeFile(file, JSON.stringify({ format: "safe-storage", data: "not!base64" }));
+    await expect(store.read()).rejects.toThrow(/corrupted/i);
+
+    await writeFile(file, JSON.stringify({ format: "safe-storage", data: Buffer.from("tampered").toString("base64") }));
+    await expect(store.read()).rejects.toThrow(/bad ciphertext/i);
+  });
+
+  it("supports explicit plaintext fallback and upgrades to safe-storage when available", async () => {
     const file = await tempFile();
     const { storage, setAvailable } = createFakeSafeStorage(false);
-    const store = createDesktopSecretStore(file, storage);
+    const store = createDesktopSecretStore(file, storage, { allowPlaintextFallback: true });
 
     await store.write("plain-payload");
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ format: "plain", data: "plain-payload" });

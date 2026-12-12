@@ -37,6 +37,8 @@ describe("bridge validators", () => {
     expect(isRecoveryWords([...twelveWords, "cedar"])).toBe(false);
     expect(isRecoveryWords(["", ...twelveWords.slice(1)])).toBe(false);
     expect(isRecoveryWords(["two words", ...twelveWords.slice(1)])).toBe(false);
+    expect(isRecoveryWords(["123", ...twelveWords.slice(1)])).toBe(false);
+    expect(isRecoveryWords(["foo-bar", ...twelveWords.slice(1)])).toBe(false);
     expect(isRecoveryWords(twelveWords.join(" "))).toBe(false);
   });
 

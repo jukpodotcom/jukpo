@@ -8,6 +8,7 @@ const coreMessage = "core must run on every platform; put platform code in app o
 const clientMessage = "app/src/client must stay platform-free; pass platform capabilities through port interfaces.";
 const desktopImportMessage = "desktop shell may not import from renderer or mobile.";
 const mobileImportMessage = "mobile shell may not import from renderer or desktop.";
+const rendererImportMessage = "renderer UI must talk only to Bridge, not platform shells or client internals.";
 const bridgeImportMessage = "bridge contract may not import from renderer, desktop, or mobile.";
 const nodeBuiltins = builtinModules.flatMap((name) => (name.startsWith("node:") ? [name] : [name, `node:${name}`]));
 const platformPackages = [
@@ -15,6 +16,7 @@ const platformPackages = [
   "electron/*",
   "@capacitor/*",
   "@capacitor-community/*",
+  "@aparajita/*",
   "svelte",
   "svelte/*",
   "@jukpo/app",
@@ -89,13 +91,45 @@ export default defineConfig(
     },
   },
   {
-    files: ["app/src/desktop/**", "app/src/main/**", "app/src/preload/**"],
+    files: ["app/src/desktop/**"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
         {
           patterns: [
             { group: ["**/renderer", "**/renderer/**", "**/mobile", "**/mobile/**"], message: desktopImportMessage },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["app/src/renderer/**"],
+    ignores: ["app/src/renderer/mobile-bridge.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: nodeBuiltins.map((name) => ({ name, message: rendererImportMessage })),
+          patterns: [
+            {
+              group: [
+                "electron",
+                "electron/*",
+                "@capacitor/*",
+                "@capacitor-community/*",
+                "@aparajita/*",
+                "@jukpo/server",
+                "@jukpo/server/*",
+                "**/desktop",
+                "**/desktop/**",
+                "**/mobile",
+                "**/mobile/**",
+                "**/client/auth-client",
+                "**/client/sessions",
+              ],
+              message: rendererImportMessage,
+            },
           ],
         },
       ],

@@ -30,6 +30,7 @@ export {
 export {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
+  hasExactKeys,
   hasExactStrings,
   isInviteToken,
   isUsername,

@@ -9,6 +9,7 @@
     "@hono/node-server": "^2.1.11",
     "@jukpo/core": "*",
     "hono": "^5.0.2",
+    "ipaddr.js": "^2.5.0",
     "postgres": "^4.3.0"
   },
   "devDependencies": {

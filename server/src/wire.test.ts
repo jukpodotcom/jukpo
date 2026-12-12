@@ -63,11 +63,14 @@ describe("bytesOf", () => {
 
 describe("parseTrustedProxies", () => {
   it("canonicalizes IPv4 and IPv6 entries and rejects invalid entries", () => {
-    const trusted = parseTrustedProxies(" 127.0.0.1 , 2001:0db8::1 , ::ffff:10.0.0.1 ");
+    const trusted = parseTrustedProxies(" 127.0.0.1 , 2001:0db8::1 , ::ffff:10.0.0.1 , fe80::1%eth-0 ");
     expect(trusted.has("127.0.0.1")).toBe(true);
     expect(trusted.has("10.0.0.1")).toBe(true);
     expect(trusted.has("2001:0db8:0000:0000:0000:0000:0000:0001")).toBe(true);
+    expect(trusted.has("fe80:0000:0000:0000:0000:0000:0000:0001")).toBe(true);
     expect(() => parseTrustedProxies("10.0.0.0/8")).toThrow(RangeError);
+    expect(() => parseTrustedProxies("127.0.0.1%eth0")).toThrow(RangeError);
+    expect(() => parseTrustedProxies("fe80::1%")).toThrow(RangeError);
     expect(() => parseTrustedProxies("not-an-ip")).toThrow(RangeError);
   });
 });

@@ -1,23 +1,42 @@
-// Capacitor SecretStore adapter for iOS and Android.
-import { Preferences } from "@capacitor/preferences";
+// Capacitor SecretStore backed by iOS Keychain (device-only, no iCloud sync) and Android Keystore.
+import { KeychainAccess, SecureStorage } from "@aparajita/capacitor-secure-storage";
 import type { SecretStore } from "../client/ports";
 
-export interface PreferencesLike {
-  get(options: { key: string }): Promise<{ value: string | null }>;
-  set(options: { key: string; value: string }): Promise<void>;
+export interface SecureStorageLike {
+  setSynchronize(sync: boolean): Promise<void>;
+  setDefaultKeychainAccess(access: KeychainAccess): Promise<void>;
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
 }
 
 const STORAGE_KEY = "jukpo.sessions";
 
-export function createMobileSecretStore(storage: PreferencesLike = Preferences): SecretStore {
+export function createMobileSecretStore(storage: SecureStorageLike = SecureStorage): SecretStore {
+  let configured: Promise<void> | undefined;
+
+  function ensureConfigured(): Promise<void> {
+    configured ??= Promise.all([
+      storage.setSynchronize(false),
+      storage.setDefaultKeychainAccess(KeychainAccess.whenUnlockedThisDeviceOnly),
+    ])
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        configured = undefined;
+        throw error;
+      });
+    return configured;
+  }
+
   return {
     async read(): Promise<string | undefined> {
-      const { value } = await storage.get({ key: STORAGE_KEY });
+      await ensureConfigured();
+      const value = await storage.getItem(STORAGE_KEY);
       return value ?? undefined;
     },
 
     async write(value: string): Promise<void> {
-      await storage.set({ key: STORAGE_KEY, value });
+      await ensureConfigured();
+      await storage.setItem(STORAGE_KEY, value);
     },
   };
 }

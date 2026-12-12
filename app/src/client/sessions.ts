@@ -4,12 +4,14 @@ import {
   deriveLoginKeys,
   hasExactStrings,
   importUserKeys,
+  isUsername,
   parseSalt,
   unwrapUserKeys,
   type UserKeys,
 } from "@jukpo/core";
 import type { Account, Role } from "../bridge";
 import type { SecretStore } from "./ports";
+import { isServerOrigin } from "./server-address";
 
 export type WrappedKeys = {
   salt: string;
@@ -73,34 +75,39 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
     return next;
   }
 
-  async function readAll(): Promise<Record<string, StoredSession>> {
+  async function readAll(): Promise<Map<string, StoredSession>> {
     const raw = await secrets.read();
-    if (raw === undefined || raw.trim() === "") return {};
+    if (raw === undefined || raw.trim() === "") return new Map();
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
-    } catch {
-      return {};
+    } catch (error: unknown) {
+      throw new Error("Saved session vault is corrupted and could not be read.", { cause: error });
     }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Saved session vault is corrupted and could not be read.");
+    }
+    const version = Reflect.get(parsed, "version");
     const entries = Reflect.get(parsed, "sessions");
-    if (typeof entries !== "object" || entries === null || Array.isArray(entries)) return {};
-    const valid: Record<string, StoredSession> = {};
-    for (const [key, value] of Object.entries(entries)) {
+    if (version !== 1 || typeof entries !== "object" || entries === null || Array.isArray(entries)) {
+      throw new Error("Saved session vault has an unsupported format.");
+    }
+    const valid = new Map<string, StoredSession>();
+    for (const value of Object.values(entries)) {
       const entry = parseStoredSession(value);
-      if (entry !== undefined) valid[key] = entry;
+      if (entry !== undefined) valid.set(sessionKey(entry.origin, entry.username), entry);
     }
     return valid;
   }
 
-  async function writeAll(sessions: Record<string, StoredSession>): Promise<void> {
-    await secrets.write(JSON.stringify({ version: 1, sessions }));
+  async function writeAll(sessions: Map<string, StoredSession>): Promise<void> {
+    await secrets.write(JSON.stringify({ version: 1, sessions: Object.fromEntries(sessions) }));
   }
 
   return {
     async list(): Promise<Account[]> {
       const all = await serialized(readAll);
-      return Object.values(all).map((entry) => ({
+      return [...all.values()].map((entry) => ({
         serverAddress: entry.origin,
         serverName: entry.serverName,
         username: entry.username,
@@ -111,38 +118,52 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
 
     async tokenOf(origin: string, username: string): Promise<string | undefined> {
       const all = await serialized(readAll);
-      return all[sessionKey(origin, username)]?.token;
+      return all.get(sessionKey(origin, username))?.token;
     },
 
     async session(origin: string, username: string): Promise<Session | undefined> {
       const all = await serialized(readAll);
-      const entry = all[sessionKey(origin, username)];
+      const entry = all.get(sessionKey(origin, username));
       if (entry === undefined) return undefined;
       const keyBytes = decodeBase64(entry.keys);
       if (keyBytes === undefined) return undefined;
-      const keys = await importUserKeys(keyBytes);
-      return keys === undefined ? undefined : { token: entry.token, userId: entry.userId, keys };
+      try {
+        const keys = await importUserKeys(keyBytes);
+        return keys === undefined ? undefined : { token: entry.token, userId: entry.userId, keys };
+      } finally {
+        keyBytes.fill(0);
+      }
     },
 
     async isPassword(origin: string, username: string, password: string): Promise<boolean> {
       const all = await serialized(readAll);
-      const entry = all[sessionKey(origin, username)];
+      const entry = all.get(sessionKey(origin, username));
       if (entry === undefined) return false;
       const saltBytes = decodeBase64(entry.salt);
       const wrappedBytes = decodeBase64(entry.wrappedKeys);
       if (saltBytes === undefined || wrappedBytes === undefined) return false;
-      const salt = await parseSalt(saltBytes);
+      const salt = parseSalt(saltBytes);
       if (salt === undefined) return false;
-      const { keyEncryptionKey } = await deriveLoginKeys(password, salt);
-      return (await unwrapUserKeys(wrappedBytes, keyEncryptionKey)) !== undefined;
+      const derived = await deriveLoginKeys(password, salt);
+      let unwrapped: UserKeys | undefined;
+      try {
+        unwrapped = await unwrapUserKeys(wrappedBytes, derived.keyEncryptionKey);
+        return unwrapped !== undefined;
+      } finally {
+        derived.authKey.fill(0);
+        derived.keyEncryptionKey.fill(0);
+        unwrapped?.encryption.privateKey.fill(0);
+        unwrapped?.signing.privateKey.fill(0);
+      }
     },
 
     keep(entry: StoredSession): Promise<string | undefined> {
       return serialized(async () => {
         const all = await readAll();
         const key = sessionKey(entry.origin, entry.username);
-        const replaced = all[key]?.token;
-        await writeAll({ ...all, [key]: entry });
+        const replaced = all.get(key)?.token;
+        all.set(key, entry);
+        await writeAll(all);
         return replaced;
       });
     },
@@ -151,9 +172,10 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
       return serialized(async () => {
         const all = await readAll();
         const key = sessionKey(origin, username);
-        const current = all[key];
+        const current = all.get(key);
         if (current === undefined) return;
-        await writeAll({ ...all, [key]: { ...current, ...wrapped } });
+        all.set(key, { ...current, ...wrapped });
+        await writeAll(all);
       });
     },
 
@@ -161,11 +183,10 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
       return serialized(async () => {
         const all = await readAll();
         const key = sessionKey(origin, username);
-        const current = all[key];
+        const current = all.get(key);
         if (current === undefined) return undefined;
-        const { [key]: removed, ...rest } = all;
-        void removed;
-        await writeAll(rest);
+        all.delete(key);
+        await writeAll(all);
         return current.token;
       });
     },
@@ -174,6 +195,7 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
 
 function parseStoredSession(value: unknown): StoredSession | undefined {
   if (!hasExactStrings(value, storedFields)) return undefined;
+  if (!isServerOrigin(value.origin) || !isUsername(value.username)) return undefined;
   if (value.role !== "admin" && value.role !== "user") return undefined;
   return {
     origin: value.origin,

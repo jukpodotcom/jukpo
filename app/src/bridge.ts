@@ -1,4 +1,5 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
+import { hasExactKeys } from "@jukpo/core";
 import { isServerOrigin } from "./client/server-address";
 
 export type Role = "admin" | "user";
@@ -48,7 +49,11 @@ export type InviteLookup =
   | { kind: "unknown-invite" }
   | TooManyTries;
 
-export type Availability = { kind: "free" | "taken" } | { kind: "held"; until: number };
+export type Availability =
+  | { kind: "free" | "taken" }
+  | { kind: "held"; until: number }
+  | { kind: "unknown-invite" | "closed-invite" }
+  | TooManyTries;
 
 export type JoinResult =
   SignedIn | { kind: "unknown-invite" | "closed-invite" | "username-unavailable" } | TooManyTries;
@@ -93,7 +98,7 @@ export const isOrigin = (value: unknown): value is string => typeof value === "s
 export const isRecoveryWords = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length === 12 &&
-  value.every((word) => typeof word === "string" && word.length > 0 && !/\s/.test(word));
+  value.every((word) => typeof word === "string" && /^[a-z]+$/i.test(word));
 
 export function isNewcomer(value: unknown): value is Newcomer {
   if (!hasExactKeys(value, ["username", "displayName", "password", "recoveryKey"])) return false;
@@ -112,12 +117,4 @@ export function isServerSetup(value: unknown): value is ServerSetup {
     typeof Reflect.get(value, "serverName") === "string" &&
     isNewcomer(Reflect.get(value, "admin"))
   );
-}
-
-function hasExactKeys(value: unknown, expected: readonly string[]): value is object {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  if (Object.keys(value).length !== expected.length) return false;
-  return expected.every((key) => Object.prototype.propertyIsEnumerable.call(value, key));
 }
