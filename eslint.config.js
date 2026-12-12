@@ -149,6 +149,10 @@ export default defineConfig(
     },
   },
   {
+    files: ["app/e2e/**"],
+    rules: { "no-empty-pattern": "off" },
+  },
+  {
     files: ["app/src/bridge.ts"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
