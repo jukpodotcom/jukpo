@@ -14,27 +14,30 @@
     onaccountschange: (next: Account[]) => void;
   } = $props();
 
-  let busyKey = $state<string | undefined>(undefined);
+  let busy = $state(false);
   let inviteLink = $state<string | undefined>(undefined);
   let actionError = $state<string | undefined>(undefined);
 
   const keyOf = (account: Account) => `${account.username}@${account.serverAddress}`;
 
   async function logOut(account: Account): Promise<void> {
-    busyKey = keyOf(account);
+    if (busy) return;
+    busy = true;
     actionError = undefined;
+    inviteLink = undefined;
     try {
       const remaining = await bridge.accounts.logOut(account.serverAddress, account.username);
       onaccountschange(remaining);
     } catch (error: unknown) {
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
-      busyKey = undefined;
+      busy = false;
     }
   }
 
   async function createInvite(account: Account): Promise<void> {
-    busyKey = keyOf(account);
+    if (busy) return;
+    busy = true;
     actionError = undefined;
     try {
       const created = await bridge.accounts.createInvite(account.serverAddress, account.username);
@@ -42,21 +45,27 @@
     } catch (error: unknown) {
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
-      busyKey = undefined;
+      busy = false;
     }
   }
 </script>
 
 <section class="card shell">
   <header class="shell-header">
-    <div class="brand">
-      <Mark />
-      <h2>Signed in</h2>
+    <div class="brand-lockup">
+      <div class="brand-tile">
+        <Mark />
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">JUKPO</span>
+        <span class="brand-sub">Accounts</span>
+      </div>
     </div>
-    <button type="button" class="secondary" onclick={onadd}>Add a server</button>
+    <button type="button" class="secondary" disabled={busy} onclick={onadd}>Add a server</button>
   </header>
 
-  <p class="lead">Your connected jukpo accounts on this device.</p>
+  <h1>Signed in</h1>
+  <p class="lead">Your connected Jukpo accounts on this device.</p>
 
   {#if actionError !== undefined}
     <div class="alert" role="alert">{actionError}</div>
@@ -71,7 +80,6 @@
 
   <ul class="account-list">
     {#each accounts as account (keyOf(account))}
-      {@const busy = busyKey === keyOf(account)}
       <li class="account-row">
         <div class="account-meta">
           <strong>{account.displayName}</strong>
@@ -102,16 +110,6 @@
     gap: 12px;
   }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .brand h2 {
-    margin: 0;
-  }
-
   .invite-box {
     display: flex;
     flex-direction: column;
@@ -120,7 +118,7 @@
     margin-bottom: 16px;
     background: var(--bg);
     border: 1px solid var(--bg-4);
-    border-radius: 6px;
+    border-radius: 8px;
   }
 
   .invite-box code {
@@ -146,7 +144,7 @@
     padding: 12px 14px;
     background: var(--bg);
     border: 1px solid var(--bg-4);
-    border-radius: 8px;
+    border-radius: 10px;
   }
 
   .account-meta {

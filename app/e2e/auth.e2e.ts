@@ -33,80 +33,83 @@ test.describe("Desktop onboarding and auth flows", () => {
   }) => {
     const server = await startServer();
 
-    // 1. Fresh server setup on Device 1.
+    // 1. Fresh server setup on Device 1, then relaunch with the same userData to verify persistence.
     const device1 = await launchApp();
     let adminRecoveryWords: string[];
-    try {
-      const { page } = device1;
-      await expect(page.getByRole("heading", { name: "Welcome to jukpo" })).toBeVisible();
-
-      // Rejects insecure remote http:// address (S3).
-      await page.getByLabel("Your server").fill("http://notes.example.com");
-      await page.getByRole("button", { name: "Continue" }).click();
-      await expect(page.getByRole("alert")).toContainText("https://");
-
-      // Connects to local test server -> Step 1 setup code.
-      await page.getByLabel("Your server").fill(server.origin);
-      await page.getByRole("button", { name: "Continue" }).click();
-      await expect(page.getByRole("heading", { name: "Set up your server" })).toBeVisible();
-
-      // Rejects short and wrong setup codes.
-      await page.getByLabel("Setup code").fill("SHORT");
-      await page.getByRole("button", { name: "Continue" }).click();
-      await expect(page.getByRole("alert")).toContainText("8 letters and numbers");
-
-      await page.getByLabel("Setup code").fill("ZZZZ-ZZZZ");
-      await page.getByRole("button", { name: "Continue" }).click();
-      await expect(page.getByRole("alert")).toContainText("isn't right");
-
-      // Accepts valid setup code (with lowercase + spaces).
-      await page
-        .getByLabel("Setup code")
-        .fill(`${server.setupCode.slice(0, 4).toLowerCase()} ${server.setupCode.slice(4)}`);
-      await page.getByRole("button", { name: "Continue" }).click();
-
-      // Step 2: Name server.
-      await expect(page.getByRole("heading", { name: "Name your server" })).toBeVisible();
-      await page.getByLabel("Server name").fill("Workshop");
-      await page.getByRole("button", { name: "Continue" }).click();
-
-      // Step 3: Create admin account.
-      await expect(page.getByRole("heading", { name: "Create your admin account" })).toBeVisible();
-      await page.getByLabel("Username").fill("Ada");
-      await expect(page.getByLabel("Username")).toHaveValue("ada");
-      await page.getByLabel("Display name (optional)").fill("Ada Lovelace");
-      await page.getByLabel("Password", { exact: true }).fill("first-password-123");
-      await page.getByLabel("Confirm password").fill("mismatch-123");
-      await page.getByRole("button", { name: "Continue" }).click();
-      await expect(page.getByRole("alert")).toContainText("don't match");
-
-      await page.getByLabel("Confirm password").fill("first-password-123");
-      await page.getByRole("button", { name: "Continue" }).click();
-
-      // Step 4: Recovery key save + confirmation.
-      adminRecoveryWords = await confirmRecoveryKey(page);
-      await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-      await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
-      expect(device1.errors).toEqual([]);
-    } finally {
-      await device1.close({ keepUserData: true });
-    }
-
-    // 2. Relaunch Device 1 with same userData -> session persists; create a one-time invite.
-    const relaunched = await launchApp(device1.userData);
     let inviteUrl: string;
     try {
-      const { page } = relaunched;
-      await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-      await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+      try {
+        const { page } = device1;
+        await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
 
-      await page.getByRole("button", { name: "Create invite" }).click();
-      const inviteCode = page.locator("code");
-      await expect(inviteCode).toContainText(`${server.origin}/invite/`);
-      inviteUrl = (await inviteCode.textContent()) ?? "";
-      expect(relaunched.errors).toEqual([]);
+        // Rejects insecure remote http:// address (S3).
+        await page.getByLabel("Server address or invite link").fill("http://notes.example.com");
+        await page.getByRole("button", { name: "Connect to Server" }).click();
+        await expect(page.getByRole("alert")).toContainText("https://");
+
+        // Connects to local test server -> Step 1 setup code.
+        await page.getByLabel("Server address or invite link").fill(server.origin);
+        await page.getByRole("button", { name: "Connect to Server" }).click();
+        await expect(page.getByRole("heading", { name: "Set up your server" })).toBeVisible();
+
+        // Rejects short and wrong setup codes.
+        await page.getByLabel("Setup code").fill("SHORT");
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByRole("alert")).toContainText("8 letters and numbers");
+
+        await page.getByLabel("Setup code").fill("ZZZZ-ZZZZ");
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByRole("alert")).toContainText("isn't right");
+
+        // Accepts valid setup code (with lowercase + spaces).
+        await page
+          .getByLabel("Setup code")
+          .fill(`${server.setupCode.slice(0, 4).toLowerCase()} ${server.setupCode.slice(4)}`);
+        await page.getByRole("button", { name: "Continue" }).click();
+
+        // Step 2: Name server.
+        await expect(page.getByRole("heading", { name: "Name your server" })).toBeVisible();
+        await page.getByLabel("Server name").fill("Workshop");
+        await page.getByRole("button", { name: "Continue" }).click();
+
+        // Step 3: Create admin account.
+        await expect(page.getByRole("heading", { name: "Create your admin account" })).toBeVisible();
+        await page.getByLabel("Username").fill("Ada");
+        await expect(page.getByLabel("Username")).toHaveValue("ada");
+        await page.getByLabel("Display name (optional)").fill("Ada Lovelace");
+        await page.getByLabel("Password", { exact: true }).fill("first-password-123");
+        await page.getByLabel("Confirm password").fill("mismatch-123");
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByRole("alert")).toContainText("don't match");
+
+        await page.getByLabel("Confirm password").fill("first-password-123");
+        await page.getByRole("button", { name: "Continue" }).click();
+
+        // Step 4: Recovery key save + confirmation.
+        adminRecoveryWords = await confirmRecoveryKey(page);
+        await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+        await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+        expect(device1.errors).toEqual([]);
+      } finally {
+        await device1.close({ keepUserData: true });
+      }
+
+      let relaunched: Awaited<ReturnType<typeof launchApp>> | undefined;
+      try {
+        relaunched = await launchApp(device1.userData);
+        const { page } = relaunched;
+        await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+        await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+
+        await page.getByRole("button", { name: "Create invite" }).click();
+        const inviteCode = page.locator("code");
+        await expect(inviteCode).toContainText(`${server.origin}/invite/`);
+        inviteUrl = (await inviteCode.textContent()) ?? "";
+        expect(relaunched.errors).toEqual([]);
+      } finally {
+        await relaunched?.close();
+      }
     } finally {
-      await relaunched.close();
       await rm(device1.userData, { recursive: true, force: true });
     }
 
@@ -114,8 +117,8 @@ test.describe("Desktop onboarding and auth flows", () => {
     const device2 = await launchApp();
     try {
       const { page } = device2;
-      await page.getByLabel("Your server").fill(inviteUrl);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Server address or invite link").fill(inviteUrl);
+      await page.getByRole("button", { name: "Connect to Server" }).click();
       await expect(page.getByRole("heading", { name: "Join Workshop" })).toBeVisible();
       await expect(page.getByText("Invited by Ada Lovelace")).toBeVisible();
 
@@ -136,18 +139,18 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       // Reusing the same invite link reports already used.
       await page.getByRole("button", { name: "Add a server" }).click();
-      await page.getByLabel("Your server").fill(inviteUrl);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Server address or invite link").fill(inviteUrl);
+      await page.getByRole("button", { name: "Connect to Server" }).click();
       await expect(page.getByRole("alert")).toContainText("already been used");
       await page.getByRole("button", { name: "Paste another link" }).click();
       await page.getByRole("button", { name: "Back to your accounts" }).click();
 
       // Log out Sam, then test LogIn + RecoverPassword as Ada.
       await page.getByRole("button", { name: "Log out" }).click();
-      await expect(page.getByRole("heading", { name: "Welcome to jukpo" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
 
-      await page.getByLabel("Your server").fill(server.origin);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Server address or invite link").fill(server.origin);
+      await page.getByRole("button", { name: "Connect to Server" }).click();
       await page.getByRole("button", { name: "Log in to Workshop" }).click();
 
       // Wrong password error, then successful login with @Ada normalization.
@@ -162,8 +165,8 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       // Log out and reset Ada's password via recovery key.
       await page.getByRole("button", { name: "Log out" }).click();
-      await page.getByLabel("Your server").fill(server.origin);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Server address or invite link").fill(server.origin);
+      await page.getByRole("button", { name: "Connect to Server" }).click();
       await page.getByRole("button", { name: "Log in to Workshop" }).click();
       await page.getByLabel("Username").fill("ada");
       await page.getByRole("button", { name: "Forgot password?" }).click();
@@ -181,8 +184,8 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       // Log out, verify old password fails and recovered password succeeds.
       await page.getByRole("button", { name: "Log out" }).click();
-      await page.getByLabel("Your server").fill(server.origin);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Server address or invite link").fill(server.origin);
+      await page.getByRole("button", { name: "Connect to Server" }).click();
       await page.getByRole("button", { name: "Log in to Workshop" }).click();
       await page.getByLabel("Username").fill("ada");
       await page.getByLabel("Password").fill("first-password-123");

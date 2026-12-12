@@ -38,6 +38,12 @@ const bridge: Bridge = {
     createInvite: (origin, username) => invoke("accounts", "createInvite", origin, username),
     revokeInvite: (origin, username, token) => invoke("accounts", "revokeInvite", origin, username, token),
   },
+  clipboard: {
+    readText: () => invoke("clipboard", "readText"),
+  },
+  web: {
+    open: (url) => invoke("web", "open", url),
+  },
 };
 
 contextBridge.exposeInMainWorld("jukpo", bridge);

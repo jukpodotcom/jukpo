@@ -12,6 +12,7 @@ export type RunningServer = {
 };
 
 const serverEntry = path.resolve(import.meta.dirname, "../../server/dist/index.js");
+const startupTimeoutMs = 15_000;
 
 export const test = base.extend<{ startServer: () => Promise<RunningServer> }, { pg: ThrowawayPostgres }>({
   pg: [
@@ -28,12 +29,15 @@ export const test = base.extend<{ startServer: () => Promise<RunningServer> }, {
 
   startServer: async ({ pg }, use) => {
     const started: RunningServer[] = [];
-    await use(async () => {
-      const server = await spawnServer(pg);
-      started.push(server);
-      return server;
-    });
-    await Promise.all(started.map((server) => server.stop()));
+    try {
+      await use(async () => {
+        const server = await spawnServer(pg);
+        started.push(server);
+        return server;
+      });
+    } finally {
+      await Promise.all(started.map((server) => server.stop()));
+    }
   },
 });
 
@@ -54,12 +58,17 @@ async function spawnServer(pg: ThrowawayPostgres): Promise<RunningServer> {
     stdio: ["ignore", "pipe", "pipe"],
   });
 
-  const setupCode = await waitForReady(child);
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    setupCode,
-    stop: () => stopChild(child),
-  };
+  try {
+    const setupCode = await waitForReady(child);
+    return {
+      origin: `http://127.0.0.1:${port}`,
+      setupCode,
+      stop: () => stopChild(child),
+    };
+  } catch (error: unknown) {
+    await stopChild(child);
+    throw error;
+  }
 }
 
 function waitForReady(child: ChildProcess): Promise<string> {
@@ -68,16 +77,21 @@ function waitForReady(child: ChildProcess): Promise<string> {
     let stderr = "";
     let code: string | undefined;
 
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error(`Server did not become ready within ${startupTimeoutMs}ms: ${stderr}`));
+    }, startupTimeoutMs);
+
     const onExit = (exitCode: number | null) => {
+      cleanup();
       reject(new Error(`Server exited early (${exitCode}): ${stderr}`));
     };
-    child.once("exit", onExit);
 
-    child.stderr?.on("data", (chunk: Buffer) => {
+    const onStderr = (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
-    });
+    };
 
-    child.stdout?.on("data", (chunk: Buffer) => {
+    const onStdout = (chunk: Buffer) => {
       buffer += chunk.toString("utf8");
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
@@ -96,7 +110,7 @@ function waitForReady(child: ChildProcess): Promise<string> {
           if (typeof found === "string") code = found;
         }
         if (event === "server_listening") {
-          child.off("exit", onExit);
+          cleanup();
           if (code === undefined) {
             reject(new Error("Server started listening without logging a setup code."));
           } else {
@@ -105,14 +119,32 @@ function waitForReady(child: ChildProcess): Promise<string> {
           return;
         }
       }
-    });
+    };
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      child.off("exit", onExit);
+      child.stderr?.off("data", onStderr);
+      child.stdout?.off("data", onStdout);
+    };
+
+    child.once("exit", onExit);
+    child.stderr?.on("data", onStderr);
+    child.stdout?.on("data", onStdout);
   });
 }
 
 function stopChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return Promise.resolve();
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => {
-    child.once("exit", () => resolve());
+    const forceKill = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve();
+    }, 5_000);
+    child.once("exit", () => {
+      clearTimeout(forceKill);
+      resolve();
+    });
     child.kill("SIGTERM");
   });
 }

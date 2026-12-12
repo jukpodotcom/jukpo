@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Account, Bridge } from "../bridge";
-  import { normalizeUsernameInput, waitWords } from "./auth-helpers";
+  import { normalizeUsernameInput, waitWords } from "./credentials";
   import Field from "./Field.svelte";
   import Mark from "./Mark.svelte";
 
@@ -19,17 +20,10 @@
     initialUsername?: string;
     onback: () => void;
     onforgot: (username: string) => void;
-    ondone: (account: Account) => void;
+    ondone: (account: Account) => Promise<void>;
   } = $props();
 
-  let username = $state("");
-  let seeded = false;
-  $effect(() => {
-    if (!seeded) {
-      username = initialUsername;
-      seeded = true;
-    }
-  });
+  let username = $state(untrack(() => initialUsername));
   let password = $state("");
   let usernameProblem = $state<string | undefined>(undefined);
   let passwordProblem = $state<string | undefined>(undefined);
@@ -37,6 +31,7 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (busy) return;
     usernameProblem = undefined;
     passwordProblem = undefined;
 
@@ -49,7 +44,7 @@
     try {
       const result = await bridge.servers.logIn(origin, normalized, password);
       if (result.kind === "ok") {
-        ondone(result.account);
+        await ondone(result.account);
         return;
       }
       if (result.kind === "unknown-user") {
@@ -70,11 +65,17 @@
 </script>
 
 <section class="card">
-  <header>
-    <Mark />
+  <header class="brand-lockup">
+    <div class="brand-tile">
+      <Mark />
+    </div>
+    <div class="brand-text">
+      <span class="brand-name">JUKPO</span>
+      <span class="brand-sub">{serverName}</span>
+    </div>
   </header>
 
-  <h2>Log in to {serverName}</h2>
+  <h1>Log in to {serverName}</h1>
   <p class="lead">Enter your username and password.</p>
 
   <form onsubmit={submit} novalidate>

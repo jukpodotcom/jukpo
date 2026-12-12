@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isUsername } from "@jukpo/core";
   import type { Availability } from "../bridge";
-  import { formatHeldDate, newPasswordProblems, PASSWORD_HINT, waitWords } from "./auth-helpers";
+  import { newPasswordProblems, PASSWORD_HINT, waitWords } from "./credentials";
   import Field from "./Field.svelte";
 
   export type AccountDraft = {
@@ -22,7 +22,7 @@
     title: string;
     lead: string;
     draft: AccountDraft;
-    availability: (username: string) => Promise<Availability>;
+    availability?: (username: string) => Promise<Availability>;
     onback: () => void;
     oncontinue: () => void;
   } = $props();
@@ -42,18 +42,33 @@
       status = undefined;
       return;
     }
+    if (availability === undefined) {
+      status = { kind: "free" };
+      return;
+    }
     status = "checking";
-    void availability(candidate)
-      .then((result) => {
-        if (seq !== checkSeq) return;
-        status = result;
-      })
-      .catch((error: unknown) => {
-        if (seq !== checkSeq) return;
-        status = undefined;
-        statusProblem = error instanceof Error ? error.message : String(error);
-      });
+    const check = availability;
+    const timer = setTimeout(() => {
+      void check(candidate)
+        .then((result) => {
+          if (seq !== checkSeq) return;
+          status = result;
+        })
+        .catch((error: unknown) => {
+          if (seq !== checkSeq) return;
+          status = undefined;
+          statusProblem = error instanceof Error ? error.message : String(error);
+        });
+    }, 250);
+    return () => {
+      checkSeq += 1;
+      clearTimeout(timer);
+    };
   });
+
+  function formatHeldDate(epochMs: number): string {
+    return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric" }).format(new Date(epochMs));
+  }
 
   const liveUsernameProblem = $derived.by(() => {
     if (usernameProblem !== undefined) return usernameProblem;
@@ -71,7 +86,8 @@
   });
 
   const usernameHint = $derived.by(() => {
-    if (isUsername(draft.username) && status !== undefined && status !== "checking" && status.kind === "free") {
+    if (status === "checking") return "Checking availability…";
+    if (isUsername(draft.username) && status !== undefined && status.kind === "free") {
       return `@${draft.username} is available. It can't be changed later.`;
     }
     return "It can't be changed later.";
@@ -109,7 +125,7 @@
   }
 </script>
 
-<h2>{title}</h2>
+<h1>{title}</h1>
 <p class="lead">{lead}</p>
 
 <form onsubmit={submit} novalidate>
@@ -164,6 +180,8 @@
 
   <div class="actions">
     <button type="button" class="quiet" onclick={onback}>Back</button>
-    <button type="submit" class="primary" disabled={status === "checking"}>Continue</button>
+    <button type="submit" class="primary" disabled={status === "checking"}>
+      {status === "checking" ? "Checking…" : "Continue"}
+    </button>
   </div>
 </form>

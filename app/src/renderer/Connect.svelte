@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Bridge } from "../bridge";
   import { parseInviteLink, parseServerAddress } from "../client/server-address";
+  import BrandHeader from "./BrandHeader.svelte";
   import Field from "./Field.svelte";
-  import Mark from "./Mark.svelte";
 
   let {
     bridge,
@@ -26,12 +26,38 @@
   let readyServer = $state<{ origin: string; name: string } | undefined>(undefined);
   let inviteInput = $state("");
   let inviteProblem = $state<string | undefined>(undefined);
+  let addressInput = $state<HTMLInputElement | undefined>(undefined);
+
+  function looksLikeInviteUrl(raw: string): boolean {
+    const trimmed = raw.trim();
+    try {
+      const url = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
+      return url.pathname === "/invite" || url.pathname.startsWith("/invite/");
+    } catch {
+      return false;
+    }
+  }
+
+  async function pasteAddress(): Promise<void> {
+    addressProblem = undefined;
+    try {
+      const text = await bridge.clipboard.readText();
+      if (text.trim() !== "") address = text.trim();
+    } catch {
+      addressInput?.focus();
+    }
+  }
 
   async function submitAddress(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (busy) return;
     addressProblem = undefined;
 
     const invite = parseInviteLink(address);
+    if (!invite.ok && looksLikeInviteUrl(address)) {
+      addressProblem = invite.problem;
+      return;
+    }
     const parsed = invite.ok ? { ok: true as const, origin: invite.origin } : parseServerAddress(address);
     if (!parsed.ok) {
       addressProblem = parsed.problem;
@@ -78,52 +104,76 @@
     }
     onjoin(readyServer.origin, readyServer.name, invite.token);
   }
+
+  function openGuide(): void {
+    void bridge.web.open("https://github.com/jukpodotcom/jukpo").catch(() => undefined);
+  }
 </script>
 
 <section class="card">
-  <header>
-    <Mark />
-  </header>
+  <BrandHeader />
 
   {#if readyServer === undefined}
-    <h2>Welcome to jukpo</h2>
-    <p class="lead">Connect to your jukpo server to start writing.</p>
+    <h1>Welcome to Jukpo</h1>
+    <p class="lead">Connect to your Jukpo server to start writing.</p>
 
     <form onsubmit={submitAddress} novalidate>
       <Field
         name="server-address"
-        label="Your server"
-        hint="Its address, or the invite link you were sent."
+        label="Server address or invite link"
+        hint="Enter a domain, IP address, or workspace invite URL."
         problem={addressProblem}
       >
+        {#snippet action()}
+          <button type="button" class="inline-action" disabled={busy} onclick={pasteAddress}>Paste</button>
+        {/snippet}
         {#snippet children(attrs)}
-          <input
-            {...attrs}
-            type="text"
-            autocomplete="url"
-            autocapitalize="off"
-            spellcheck="false"
-            placeholder="https://notes.example.com"
-            disabled={busy}
-            bind:value={address}
-            oninput={() => (addressProblem = undefined)}
-          />
+          <div class="input-icon-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+                <path d="M3.6 9h16.8M3.6 15h16.8" stroke="currentColor" stroke-width="1.6" />
+                <path d="M12 3a13 13 0 0 0 0 18M12 3a13 13 0 0 1 0 18" stroke="currentColor" stroke-width="1.6" />
+              </svg>
+            </span>
+            <input
+              {...attrs}
+              bind:this={addressInput}
+              class="mono"
+              type="text"
+              autocomplete="url"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="https://notes.example.com"
+              disabled={busy}
+              bind:value={address}
+              oninput={() => (addressProblem = undefined)}
+            />
+          </div>
         {/snippet}
       </Field>
 
-      <div class="actions">
-        {#if canCancel && oncancel !== undefined}
-          <button type="button" class="quiet" disabled={busy} onclick={oncancel}>Back to your accounts</button>
-        {:else}
-          <span></span>
+      <button type="submit" class="primary full" disabled={busy || address.trim() === ""}>
+        <span>{busy ? "Connecting…" : "Connect to Server"}</span>
+        {#if !busy}
+          <span aria-hidden="true">→</span>
         {/if}
-        <button type="submit" class="primary" disabled={busy || address.trim() === ""}>
-          {busy ? "Checking…" : "Continue"}
-        </button>
-      </div>
+      </button>
+
+      {#if canCancel && oncancel !== undefined}
+        <div class="actions">
+          <button type="button" class="quiet" disabled={busy} onclick={oncancel}>Back to your accounts</button>
+          <span></span>
+        </div>
+      {/if}
     </form>
+
+    <footer class="card-footer">
+      <span>New to Jukpo?</span>
+      <button type="button" class="footer-link" onclick={openGuide}>Self-hosting guide ↗</button>
+    </footer>
   {:else}
-    <h2>{readyServer.name}</h2>
+    <h1>{readyServer.name}</h1>
     <p class="lead">
       This server is already set up. Paste the invite link you were sent, or log in if you have an account.
     </p>
@@ -133,6 +183,7 @@
         {#snippet children(attrs)}
           <input
             {...attrs}
+            class="mono"
             type="text"
             autocomplete="off"
             autocapitalize="off"

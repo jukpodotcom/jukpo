@@ -36,8 +36,12 @@
 
   async function refreshAccounts(): Promise<void> {
     if (bridge === undefined) return;
-    accounts = await bridge.accounts.list();
-    screen = accounts.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
+    try {
+      accounts = await bridge.accounts.list();
+      screen = accounts.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
+    } catch (error: unknown) {
+      screen = { kind: "error", message: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   function handleAccountsChange(next: Account[]): void {
@@ -48,10 +52,10 @@
 
 <main class="stage">
   {#if screen.kind === "loading"}
-    <p class="lead">Loading…</p>
+    <p class="lead" role="status" aria-live="polite">Loading…</p>
   {:else if screen.kind === "error"}
     <section class="card">
-      <h2>Couldn't start jukpo</h2>
+      <h1>Couldn't start Jukpo</h1>
       <div class="alert" role="alert">{screen.message}</div>
     </section>
   {:else if bridge !== undefined}
@@ -76,7 +80,7 @@
         {bridge}
         origin={screen.origin}
         onback={() => (screen = { kind: "connect" })}
-        ondone={() => void refreshAccounts()}
+        ondone={refreshAccounts}
       />
     {:else if screen.kind === "join"}
       <JoinServer
@@ -85,7 +89,7 @@
         serverName={screen.serverName}
         token={screen.token}
         onback={() => (screen = { kind: "connect" })}
-        ondone={() => void refreshAccounts()}
+        ondone={refreshAccounts}
       />
     {:else if screen.kind === "login"}
       <LogIn
@@ -97,7 +101,7 @@
         onforgot={(username) =>
           screen.kind === "login" &&
           (screen = { kind: "recover", origin: screen.origin, serverName: screen.serverName, username })}
-        ondone={() => void refreshAccounts()}
+        ondone={refreshAccounts}
       />
     {:else if screen.kind === "recover"}
       <RecoverPassword
@@ -108,7 +112,7 @@
         onback={(username) =>
           screen.kind === "recover" &&
           (screen = { kind: "login", origin: screen.origin, serverName: screen.serverName, username })}
-        ondone={() => void refreshAccounts()}
+        ondone={refreshAccounts}
       />
     {/if}
   {/if}

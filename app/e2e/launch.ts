@@ -25,31 +25,42 @@ export async function launchApp(existingUserData?: string): Promise<LaunchedApp>
   }
   env.JUKPO_ALLOW_PLAINTEXT_VAULT = "1";
 
-  const electron = await _electron.launch({
-    args: [appDir, `--user-data-dir=${userData}`, "--ozone-platform=x11"],
-    env,
-  });
+  const args = [
+    appDir,
+    `--user-data-dir=${userData}`,
+    ...(process.platform === "linux" ? ["--ozone-platform=x11"] : []),
+  ];
+  let electron: ElectronApplication | undefined;
+  try {
+    electron = await _electron.launch({ args, env });
+    const page = await electron.firstWindow();
+    page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+    });
+    await page.waitForLoadState("domcontentloaded");
 
-  const page = await electron.firstWindow();
-  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
-  });
-  await page.waitForLoadState("domcontentloaded");
-
-  let closed = false;
-  return {
-    electron,
-    page,
-    userData,
-    errors,
-    async close(options = {}) {
-      if (closed) return;
-      closed = true;
-      await electron.close();
-      if (owned && !options.keepUserData) {
-        await rm(userData, { recursive: true, force: true });
-      }
-    },
-  };
+    let closed = false;
+    return {
+      electron,
+      page,
+      userData,
+      errors,
+      async close(options = {}) {
+        if (closed) return;
+        closed = true;
+        try {
+          await electron?.close();
+        } finally {
+          if (owned && !options.keepUserData) {
+            await rm(userData, { recursive: true, force: true });
+          }
+        }
+      },
+    };
+  } catch (error: unknown) {
+    await electron?.close().catch(() => undefined);
+    if (owned) await rm(userData, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
 }

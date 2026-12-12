@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup } from "./bridge";
+import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup, isWebAddress } from "./bridge";
 
 const twelveWords = [
   "amber",
@@ -29,6 +29,14 @@ describe("bridge validators", () => {
     expect(isOrigin("https://notes.example.com/path")).toBe(false);
     expect(isOrigin("ftp://notes.example.com")).toBe(false);
     expect(isOrigin(123)).toBe(false);
+  });
+
+  it("allows only https:// URLs in isWebAddress", () => {
+    expect(isWebAddress("https://github.com/jukpodotcom/jukpo")).toBe(true);
+    expect(isWebAddress("http://github.com/jukpodotcom/jukpo")).toBe(false);
+    expect(isWebAddress("javascript:alert(1)")).toBe(false);
+    expect(isWebAddress("file:///etc/passwd")).toBe(false);
+    expect(isWebAddress(42)).toBe(false);
   });
 
   it("validates 12-word recovery keys", () => {

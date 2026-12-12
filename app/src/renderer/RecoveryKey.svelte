@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pickConfirmationPositions } from "./auth-helpers";
+  import { tick } from "svelte";
 
   let {
     words,
@@ -18,6 +18,7 @@
   let answers = $state<string[]>(["", "", ""]);
   let busy = $state(false);
   let submitError = $state<string | undefined>(undefined);
+  let firstInput = $state<HTMLInputElement | undefined>(undefined);
 
   const allMatched = $derived(
     positions.length === 3 &&
@@ -27,6 +28,21 @@
         return expected !== undefined && typed === expected.toLowerCase();
       }),
   );
+
+  const allFilled = $derived(answers.every((value) => value.trim() !== ""));
+
+  function pickPositions(count: number, total: number): number[] {
+    const pool = Array.from({ length: total }, (_, index) => index + 1);
+    const picked: number[] = [];
+    const random = new Uint32Array(count);
+    crypto.getRandomValues(random);
+    for (let i = 0; i < count && pool.length > 0; i++) {
+      const pick = random[i] ?? 0;
+      const [position] = pool.splice(pick % pool.length, 1);
+      if (position !== undefined) picked.push(position);
+    }
+    return picked.sort((a, b) => a - b);
+  }
 
   async function copyWords(): Promise<void> {
     copyError = undefined;
@@ -38,11 +54,13 @@
     }
   }
 
-  function startConfirm(): void {
-    positions = pickConfirmationPositions(3, words.length);
+  async function startConfirm(): Promise<void> {
+    positions = pickPositions(3, words.length);
     answers = ["", "", ""];
     submitError = undefined;
     confirming = true;
+    await tick();
+    firstInput?.focus();
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -60,7 +78,7 @@
 </script>
 
 {#if !confirming}
-  <h2>Save your recovery key</h2>
+  <h1>Save your recovery key</h1>
   <p class="lead">
     These 12 words are shown only once. Save them somewhere safe in case you ever forget your password.
   </p>
@@ -89,7 +107,7 @@
     <button type="button" class="primary" onclick={startConfirm}>I saved my recovery key</button>
   </div>
 {:else}
-  <h2>Confirm your recovery key</h2>
+  <h1>Confirm your recovery key</h1>
   <p class="lead">
     Type words {positions[0]}, {positions[1]} and {positions[2]} to make sure you saved them.
   </p>
@@ -99,22 +117,38 @@
       {#each positions as position, index (position)}
         <div class="field">
           <label for={`word-${position}`}>Word {position}</label>
-          <input
-            id={`word-${position}`}
-            class="mono"
-            type="text"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            disabled={busy}
-            bind:value={answers[index]}
-          />
+          {#if index === 0}
+            <input
+              id={`word-${position}`}
+              bind:this={firstInput}
+              class="mono"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              disabled={busy}
+              bind:value={answers[index]}
+            />
+          {:else}
+            <input
+              id={`word-${position}`}
+              class="mono"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              disabled={busy}
+              bind:value={answers[index]}
+            />
+          {/if}
         </div>
       {/each}
     </div>
 
     {#if submitError !== undefined}
       <p class="problem" role="alert">{submitError}</p>
+    {:else if allFilled && !allMatched}
+      <p class="problem" role="alert">One or more words don't match your recovery key.</p>
     {/if}
 
     <div class="actions">

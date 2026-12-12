@@ -12,12 +12,14 @@
     label,
     hint,
     problem,
+    action,
     children,
   }: {
     name: string;
     label: string;
     hint?: string;
     problem?: string;
+    action?: Snippet;
     children: Snippet<[FieldInputAttrs]>;
   } = $props();
 
@@ -31,7 +33,12 @@
 </script>
 
 <div class="field">
-  <label for={name}>{label}</label>
+  <div class="field-head">
+    <label for={name}>{label}</label>
+    {#if action !== undefined}
+      {@render action()}
+    {/if}
+  </div>
   {@render children(attrs)}
   {#if problem !== undefined}
     <span id={noteId} class="problem" role="alert">{problem}</span>

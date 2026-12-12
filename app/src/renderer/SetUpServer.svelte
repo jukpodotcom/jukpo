@@ -2,7 +2,7 @@
   import type { Account, Bridge } from "../bridge";
   import { newRecoveryWords } from "../client/recovery-words";
   import AccountStep, { type AccountDraft } from "./AccountStep.svelte";
-  import { isSetupCodeShape, normalizeSetupCode, waitWords } from "./auth-helpers";
+  import { waitWords } from "./credentials";
   import Field from "./Field.svelte";
   import RecoveryKey from "./RecoveryKey.svelte";
   import Steps from "./Steps.svelte";
@@ -16,7 +16,7 @@
     bridge: Bridge;
     origin: string;
     onback: () => void;
-    ondone: (account: Account) => void;
+    ondone: (account: Account) => Promise<void>;
   } = $props();
 
   const host = $derived(new URL(origin).host);
@@ -30,16 +30,19 @@
   let draft = $state<AccountDraft>({ username: "", displayName: "", password: "", confirmation: "" });
   const recoveryWords = newRecoveryWords();
 
+  const normalizeSetupCode = (text: string) => text.replace(/[\s-]+/g, "").toUpperCase();
+
   async function submitSetupCode(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (checkingCode) return;
     setupCodeProblem = undefined;
-    if (!isSetupCodeShape(setupCode)) {
+    const normalized = normalizeSetupCode(setupCode);
+    if (!/^[A-Z0-9]{8}$/.test(normalized)) {
       setupCodeProblem = "The code is 8 letters and numbers, like 7Q4K-M2XD.";
       return;
     }
     checkingCode = true;
     try {
-      const normalized = normalizeSetupCode(setupCode);
       const check = await bridge.servers.checkSetupCode(origin, normalized);
       if (check.kind === "ok") {
         step = 2;
@@ -79,7 +82,7 @@
       },
     });
     if (result.kind === "ok") {
-      ondone(result.account);
+      await ondone(result.account);
       return;
     }
     if (result.kind === "wrong-setup-code") {
@@ -95,7 +98,7 @@
   <Steps {step} count={4} />
 
   {#if step === 1}
-    <h2>Set up your server</h2>
+    <h1>Set up your server</h1>
     <p class="lead">
       {host} isn't set up yet. Enter the one-time setup code printed by your server when it started.
     </p>
@@ -131,7 +134,7 @@
       </div>
     </form>
   {:else if step === 2}
-    <h2>Name your server</h2>
+    <h1>Name your server</h1>
     <p class="lead">Pick a name for {host}.</p>
 
     <form onsubmit={submitServerName} novalidate>
@@ -162,7 +165,6 @@
       title="Create your admin account"
       lead={`You'll be the first admin on ${serverName.trim()}.`}
       bind:draft
-      availability={async () => ({ kind: "free" })}
       onback={() => (step = 2)}
       oncontinue={() => (step = 4)}
     />

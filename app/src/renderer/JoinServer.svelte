@@ -2,7 +2,7 @@
   import type { Account, Bridge, InviteLookup } from "../bridge";
   import { newRecoveryWords } from "../client/recovery-words";
   import AccountStep, { type AccountDraft } from "./AccountStep.svelte";
-  import { waitWords } from "./auth-helpers";
+  import { waitWords } from "./credentials";
   import Mark from "./Mark.svelte";
   import RecoveryKey from "./RecoveryKey.svelte";
   import Steps from "./Steps.svelte";
@@ -20,7 +20,7 @@
     serverName: string;
     token: string;
     onback: () => void;
-    ondone: (account: Account) => void;
+    ondone: (account: Account) => Promise<void>;
   } = $props();
 
   let phase = $state<"invite" | "account" | "recovery">("invite");
@@ -31,14 +31,18 @@
   const displayServerName = $derived(resolvedServerName || serverName);
   let draft = $state<AccountDraft>({ username: "", displayName: "", password: "", confirmation: "" });
   const recoveryWords = newRecoveryWords();
+  let lookupSeq = 0;
 
   async function checkInvite(): Promise<void> {
+    const seq = ++lookupSeq;
     lookup = { kind: "checking" };
     try {
       const result = await bridge.servers.lookUpInvite(origin, token);
+      if (seq !== lookupSeq) return;
       if ("serverName" in result) resolvedServerName = result.serverName;
       lookup = result;
     } catch (error: unknown) {
+      if (seq !== lookupSeq) return;
       lookup = { kind: "unreachable", message: error instanceof Error ? error.message : String(error) };
     }
   }
@@ -71,7 +75,7 @@
       recoveryKey: recoveryWords,
     });
     if (result.kind === "ok") {
-      ondone(result.account);
+      await ondone(result.account);
       return;
     }
     if (result.kind === "too-many-tries") {
@@ -88,13 +92,19 @@
 
 <section class="card">
   {#if phase === "invite"}
-    <header>
-      <Mark />
+    <header class="brand-lockup">
+      <div class="brand-tile">
+        <Mark />
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">JUKPO</span>
+        <span class="brand-sub">Invitation</span>
+      </div>
     </header>
-    <h2>Join {displayServerName}</h2>
+    <h1>Join {displayServerName}</h1>
 
     {#if lookup.kind === "checking"}
-      <p class="lead">Checking the invite…</p>
+      <p class="lead" role="status" aria-live="polite">Checking the invite…</p>
     {:else if lookup.kind === "open"}
       <span class="badge">
         {lookup.invitedBy === null ? "Invited as an admin" : `Invited by ${lookup.invitedBy.displayName}`}

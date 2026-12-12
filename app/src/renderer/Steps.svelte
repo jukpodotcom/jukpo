@@ -5,10 +5,17 @@
 </script>
 
 <div class="steps-header">
-  <Mark />
-  <span class="step-label">Step {step} of {count}</span>
+  <div class="brand-lockup">
+    <div class="brand-tile">
+      <Mark />
+    </div>
+    <div class="brand-text">
+      <span class="brand-name">JUKPO</span>
+      <span class="brand-sub">Step {step} of {count}</span>
+    </div>
+  </div>
 </div>
-<div class="progress" style={`grid-template-columns: repeat(${count}, 1fr)`} aria-hidden="true">
+<div class="progress" aria-hidden="true">
   {#each Array.from({ length: count }, (_, i) => i) as index (index)}
     <span class="segment" class:done={index < step}></span>
   {/each}
@@ -21,18 +28,14 @@
     justify-content: space-between;
   }
 
-  .step-label {
-    font-size: 12px;
-    color: var(--tx-3);
-  }
-
   .progress {
-    display: grid;
+    display: flex;
     gap: 6px;
-    margin: 10px 0 20px;
+    margin: 12px 0 20px;
   }
 
   .segment {
+    flex: 1;
     height: 4px;
     border-radius: 2px;
     background: var(--bg-4);
