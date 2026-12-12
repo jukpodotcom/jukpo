@@ -1,6 +1,6 @@
 // Shared HTTP boundary: body parsing, base64 decoding, origin validation, trusted-proxy IP extraction, and refusals.
 import { isIP, isIPv4 } from "node:net";
-import { decodeBase64, hasExactStrings, type Refusal, type RefusalCode } from "@jukpo/core";
+import { decodeBase64, type Refusal, type RefusalCode } from "@jukpo/core";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -27,12 +27,9 @@ const refusals: Record<RefusalCode, { status: ContentfulStatusCode; message: str
 
 const maxBytes = 1024;
 
-export async function bodyOf<Field extends string>(
-  c: Context,
-  fields: readonly Field[],
-): Promise<Record<Field, string> | undefined> {
+export async function bodyOf<T>(c: Context, parse: (json: unknown) => T | undefined): Promise<T | undefined> {
   const json: unknown = await c.req.json().catch(() => undefined);
-  return hasExactStrings(json, fields) ? json : undefined;
+  return parse(json);
 }
 
 export function bytesOf(text: string): Uint8Array | undefined {

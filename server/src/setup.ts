@@ -1,5 +1,5 @@
 // First-run Server setup routes using a one-time Setup code that names the Server and creates its first Admin (S4 to S8, S12).
-import { setupCodeFields, setupFields, type ServerAnswer, type SessionAnswer } from "@jukpo/core";
+import { parseSetupBody, parseSetupCodeBody, type ServerAnswer, type SessionAnswer } from "@jukpo/core";
 import { Hono } from "hono";
 import type { Sql } from "postgres";
 import { addUser, parseNewUser } from "./accounts";
@@ -17,7 +17,7 @@ export function setupRoutes(sql: Sql, now: () => Date, trustedProxies: ReadonlyS
   });
 
   routes.post("/setup/check", async (c) => {
-    const body = await bodyOf(c, setupCodeFields);
+    const body = await bodyOf(c, parseSetupCodeBody);
     if (!body) return refuse(c, "bad-request");
     const address = clientAddress(c, trustedProxies);
     return sql.begin(async (tx) => {
@@ -30,7 +30,7 @@ export function setupRoutes(sql: Sql, now: () => Date, trustedProxies: ReadonlyS
   });
 
   routes.post("/setup", async (c) => {
-    const body = await bodyOf(c, setupFields);
+    const body = await bodyOf(c, parseSetupBody);
     const admin = body && parseNewUser(body);
     const name = body?.serverName.trim();
     if (!body || !admin || !name) return refuse(c, "bad-request");

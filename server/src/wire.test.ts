@@ -1,4 +1,4 @@
-import { encodeBase64, loginFields, parseRefusal } from "@jukpo/core";
+import { encodeBase64, parseLoginBody, parseRefusal } from "@jukpo/core";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { bodyOf, bytesOf, clientAddress, networkBucket, parseTrustedProxies, refuse } from "./wire";
@@ -7,7 +7,7 @@ describe("bodyOf and refuse", () => {
   it("accepts exact string JSON bodies and rejects malformed, extra, or non-JSON bodies", async () => {
     const app = new Hono();
     app.post("/login", async (c) => {
-      const body = await bodyOf(c, loginFields);
+      const body = await bodyOf(c, parseLoginBody);
       if (body === undefined) return refuse(c, "bad-request");
       return c.json(body);
     });

@@ -2,7 +2,12 @@
   "name": "@jukpo/core",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./user-keys": "./src/user-keys.ts",
+    "./space-keys": "./src/space-keys.ts",
+    "./protocol": "./src/protocol.ts"
+  },
   "dependencies": {
     "@scure/base": "^2.5.1",
     "libsodium-wrappers-sumo": "^0.8.4"
