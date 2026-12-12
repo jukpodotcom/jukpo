@@ -31,3 +31,13 @@ _Avoid_: client
 **Server**:
 A self-hosted Jukpo server that orders changes, keeps history, and holds **User** identities without reading **Notes**.
 _Avoid_: backend, host, instance
+
+## Auth and keys
+
+**Password**:
+The secret a **User** chooses to log in and lock their keys.
+_Avoid_: passphrase, PIN
+
+**Recovery key**:
+A 12-word secret shown once on a **Device** that unlocks a **User**'s **Notes** if they forget their **Password**.
+_Avoid_: backup code, reset code

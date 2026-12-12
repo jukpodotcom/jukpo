@@ -2,5 +2,8 @@
   "name": "@jukpo/core",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts"
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "libsodium-wrappers-sumo": "^0.8.4"
+  }
 }
