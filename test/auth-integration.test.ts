@@ -3,6 +3,7 @@ import { describe, expect } from "vitest";
 import { createAuthClient } from "../app/src/client/auth-client";
 import type { HttpClient, SecretStore } from "../app/src/client/ports";
 import { newRecoveryWords } from "../app/src/client/recovery-words";
+import { createSessionVault } from "../app/src/client/sessions";
 import { test, type TestServer } from "../server/src/test-app";
 
 function memorySecrets(): SecretStore {
@@ -42,14 +43,13 @@ describe("auth-client against real server", () => {
       const origin = "https://notes.example.com";
       const secrets = memorySecrets();
       const client = createAuthClient({ secrets, fetch: fetchToServer(server) });
+      const vault = createSessionVault(secrets);
 
-      // 1. New server lookup and setup code check.
       expect(await client.servers.lookUp(origin)).toEqual({ kind: "new" });
       const setupCode = (await server.setupCode()) ?? "";
       expect(await client.servers.checkSetupCode(origin, "wrong-code")).toEqual({ kind: "wrong-setup-code" });
       expect(await client.servers.checkSetupCode(origin, setupCode)).toEqual({ kind: "ok" });
 
-      // 2. Complete server setup as admin.
       const adminRecovery = newRecoveryWords();
       const setup = await client.servers.setUp(origin, {
         setupCode,
@@ -73,10 +73,9 @@ describe("auth-client against real server", () => {
       });
       expect(await client.servers.lookUp(origin)).toEqual({ kind: "ready", name: "Workshop" });
 
-      const initialKeys = (await client.session(origin, "ada"))?.keys;
+      const initialKeys = (await vault.session(origin, "ada"))?.keys;
       expect(initialKeys).toBeDefined();
 
-      // 3. Create invite, look it up, check username availability, and join as a second user.
       const invite = await client.accounts.createInvite(origin, "ada");
       expect(invite.token.length).toBeGreaterThan(10);
       expect(invite.expiresAt).toBeGreaterThan(Date.now());
@@ -108,26 +107,23 @@ describe("auth-client against real server", () => {
       });
       expect(await client.accounts.list()).toHaveLength(2);
 
-      // 4. Create and revoke a second invite.
       const secondInvite = await client.accounts.createInvite(origin, "ada");
       await client.accounts.revokeInvite(origin, "ada", secondInvite.token);
       expect(await client.servers.lookUpInvite(origin, secondInvite.token)).toMatchObject({ kind: "revoked" });
 
-      // 5. Unlock, change password, and rotate recovery key while preserving UserKeys.
       expect(await client.accounts.unlock(origin, "ada", "wrong")).toEqual({ kind: "wrong-password" });
       expect(await client.accounts.unlock(origin, "ada", "initial-password-123")).toEqual({ kind: "ok" });
       expect(
         await client.accounts.changePassword(origin, "ada", "initial-password-123", "updated-password-456"),
       ).toEqual({ kind: "ok" });
-      expect(await client.isPassword(origin, "ada", "updated-password-456")).toBe(true);
-      expect(await client.isPassword(origin, "ada", "initial-password-123")).toBe(false);
+      expect(await vault.isPassword(origin, "ada", "updated-password-456")).toBe(true);
+      expect(await vault.isPassword(origin, "ada", "initial-password-123")).toBe(false);
 
       const rotatedRecovery = newRecoveryWords();
       expect(await client.accounts.replaceRecoveryKey(origin, "ada", "updated-password-456", rotatedRecovery)).toEqual({
         kind: "ok",
       });
 
-      // 6. Log out and log back in with the new password, then reset via the rotated recovery key.
       await client.accounts.logOut(origin, "ada");
       expect(await client.accounts.list()).toHaveLength(1);
       expect(await client.servers.logIn(origin, "ada", "initial-password-123")).toEqual({ kind: "wrong-password" });
@@ -137,7 +133,7 @@ describe("auth-client against real server", () => {
       expect(reset).toMatchObject({ kind: "ok" });
 
       // Signing and encryption public keys remain identical after password change and recovery reset (U15).
-      const recoveredKeys = (await client.session(origin, "ada"))?.keys;
+      const recoveredKeys = (await vault.session(origin, "ada"))?.keys;
       expect(recoveredKeys).toBeDefined();
       if (initialKeys && recoveredKeys) {
         expect(encodeBase64(recoveredKeys.signing.publicKey)).toBe(encodeBase64(initialKeys.signing.publicKey));
