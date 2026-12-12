@@ -1,21 +1,32 @@
-// Hono HTTP app factory: protocol version negotiation, body limits, health check, structured logging, and error JSON.
+// Hono HTTP app factory: protocol version negotiation, body limits, health check, structured logging, and Slice 1 routes.
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Sql } from "postgres";
+import { accountRoutes } from "./accounts";
 import { silentLogger, type Logger } from "./log";
+import { setupRoutes } from "./setup";
 import { Refused, refuse } from "./wire";
 
 export type ApiOptions = {
   sql: Sql;
+  now?: () => Date;
+  trustedProxies?: ReadonlySet<string>;
   log?: Logger;
   healthTimeoutMs?: number;
 };
 
 const defaultBodyLimit = 64 * 1024;
 const defaultHealthTimeoutMs = 2_000;
+const emptyProxies: ReadonlySet<string> = new Set();
 
-export function createApi({ sql, log = silentLogger, healthTimeoutMs = defaultHealthTimeoutMs }: ApiOptions): Hono {
+export function createApi({
+  sql,
+  now = () => new Date(),
+  trustedProxies = emptyProxies,
+  log = silentLogger,
+  healthTimeoutMs = defaultHealthTimeoutMs,
+}: ApiOptions): Hono {
   const app = new Hono();
 
   app.use("*", async (c, next) => {
@@ -61,6 +72,9 @@ export function createApi({ sql, log = silentLogger, healthTimeoutMs = defaultHe
       onError: (c) => refuse(c, "bad-request"),
     }),
   );
+
+  app.route("/", setupRoutes(sql, now, trustedProxies));
+  app.route("/", accountRoutes(sql, now, trustedProxies));
 
   app.notFound((c) => c.json({ error: "not-found", message: "Not found." }, 404));
 

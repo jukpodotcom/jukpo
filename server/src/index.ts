@@ -7,6 +7,7 @@ import { parseCli } from "./cli";
 import { createLogger } from "./log";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
+import { setupCode } from "./setup";
 import { parseTrustedProxies } from "./wire";
 
 async function main(): Promise<void> {
@@ -19,18 +20,20 @@ async function main(): Promise<void> {
 
   const port = parsePort(process.env.PORT);
   const host = process.env.HOST?.trim() || "127.0.0.1";
-  parseTrustedProxies(process.env.TRUSTED_PROXIES);
+  const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
   const log = createLogger();
 
   const sql = postgres();
   try {
     await migrate(sql, migrations);
+    const code = await setupCode(sql);
+    if (code !== undefined) log.info("setup_code", { setupCode: code });
   } catch (error) {
     await sql.end({ timeout: 5 }).catch(() => {});
     throw error;
   }
 
-  const api = createApi({ sql, log });
+  const api = createApi({ sql, trustedProxies, log });
   const server = createServer(getRequestListener(api.fetch));
 
   let stopping = false;
@@ -45,18 +48,22 @@ async function main(): Promise<void> {
       clearTimeout(forceClose);
       if (closeError) {
         log.error("server_close_error", { error: closeError.message });
+        process.exitCode = 1;
       }
       sql
         .end({ timeout: 5 })
         .then(() => log.info("server_stopped"))
         .catch((endError: unknown) => {
-          log.error("database_close_error", { error: endError instanceof Error ? endError.message : String(endError) });
+          log.error("database_close_error", {
+            error: endError instanceof Error ? endError.message : String(endError),
+          });
           process.exitCode = 1;
         });
     });
   };
 
   server.once("error", (error) => {
+    stopping = true;
     log.error("server_listen_error", { error: error.message });
     void sql
       .end({ timeout: 5 })
