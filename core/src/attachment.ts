@@ -43,8 +43,8 @@ export type OpenedAttachment =
 const version = 1;
 const prefixLength = 5;
 
-/** Frames `payload` for sealing; throws RangeError when the name or MIME type exceeds 65,535 UTF-8 bytes. */
-export function packAttachment(payload: AttachmentPayload): Uint8Array {
+/** Frames `payload`; throws RangeError for a name or MIME type over 65,535 UTF-8 bytes or with a lone surrogate. */
+function packAttachment(payload: AttachmentPayload): Uint8Array {
   const name = encodeUtf8(payload.name);
   const mime = encodeUtf8(payload.mime);
   if (name.length > ATTACHMENT_MAX_HEADER_FIELD_BYTES || mime.length > ATTACHMENT_MAX_HEADER_FIELD_BYTES) {
@@ -54,7 +54,7 @@ export function packAttachment(payload: AttachmentPayload): Uint8Array {
 }
 
 /** Reads a framed Attachment; returns undefined for a truncated frame, unknown version, or malformed UTF-8. */
-export function unpackAttachment(bytes: Uint8Array): AttachmentPayload | undefined {
+function unpackAttachment(bytes: Uint8Array): AttachmentPayload | undefined {
   if (bytes.length < prefixLength || bytes[0] !== version) return undefined;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const nameEnd = prefixLength + view.getUint16(1);
@@ -66,7 +66,7 @@ export function unpackAttachment(bytes: Uint8Array): AttachmentPayload | undefin
   return { name, mime, data: bytes.slice(mimeEnd) };
 }
 
-/** Frames, encrypts, and signs an Attachment; throws RangeError on an invalid header or oversized name or MIME type. */
+/** Frames, encrypts, and signs an Attachment; throws RangeError on an invalid header or an unframeable name or MIME. */
 export async function sealAttachment(
   header: AttachmentHeader,
   payload: AttachmentPayload,

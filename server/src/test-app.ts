@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { encodeBase64, PROTOCOL_HEADER, PROTOCOL_VERSION, type NewUserBody } from "@jukpo/core";
 import type { Sql } from "postgres";
 import { createApi } from "./api";
-import { createDiskAttachmentStore, type AttachmentBlobStore } from "./attachment-store";
+import { createDiskAttachmentVolume, type AttachmentVolume } from "./attachment-volume";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
 import { setupCode } from "./server-state";
@@ -30,26 +30,31 @@ export type TestServer = {
   now: () => Date;
   setupCode: () => Promise<string | undefined>;
   atOnce: <T>(table: string, work: readonly (() => Promise<T>)[]) => Promise<T[]>;
-  attachments: AttachmentBlobStore;
-  /** This Server's private attachment volume, deleted when the test ends. */
+  attachments: AttachmentVolume;
+  /** This Server's private attachment volume directory, deleted when the test ends. */
   attachmentsDir: string;
 };
 
-export const test = pgTest.extend("server", async ({ sql, connect }, { onCleanup }) => {
-  const server = await createTestServer(sql, connect);
-  onCleanup(() => rm(server.attachmentsDir, { recursive: true, force: true }));
-  return server;
-});
+export const test = pgTest
+  .extend("makeServer", async ({ sql, connect }, { onCleanup }) => {
+    const dirs: string[] = [];
+    onCleanup(async () => void (await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })))));
+    return async (trustedProxies: ReadonlySet<string> = new Set()) => {
+      const server = await createTestServer(sql, connect, trustedProxies);
+      dirs.push(server.attachmentsDir);
+      return server;
+    };
+  })
+  .extend("server", ({ makeServer }) => makeServer());
 
-/** Creates a Server over `sql` with a fresh temporary attachment volume that the caller must delete. */
-export async function createTestServer(
+async function createTestServer(
   sql: Sql,
   connect: () => Sql,
-  trustedProxies: ReadonlySet<string> = new Set(),
+  trustedProxies: ReadonlySet<string>,
 ): Promise<TestServer> {
   await migrate(sql, migrations);
   const attachmentsDir = await mkdtemp(join(tmpdir(), "jukpo-attachments-"));
-  const attachments = createDiskAttachmentStore(attachmentsDir);
+  const attachments = createDiskAttachmentVolume(attachmentsDir);
   let time = new Date("2026-12-12T12:00:00Z").getTime();
   const now = () => new Date(time);
   const wait = (ms: number) => {

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readdir, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   decodeBase64,
@@ -26,6 +26,7 @@ import {
 import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
 import { parsePageItem, recordToWire, sealRecord, type SealedRecord } from "@jukpo/core/record";
 import { describe, expect } from "vitest";
+import { createDiskAttachmentVolume } from "./attachment-volume";
 import { sweepAttachments } from "./attachments";
 import { test, type TestServer } from "./test-app";
 
@@ -199,7 +200,7 @@ describe("attachment upload and download (F1 to F5)", () => {
     expect(got.status).toBe(200);
     expect(got.headers.get("content-type")).toBe("application/octet-stream");
     expect(got.headers.get("content-length")).toBe(String(upload.record.sealed.length));
-    expect(got.headers.get("cache-control")).toBe("private, immutable");
+    expect(got.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
     const record: NumberedAttachment = {
       space,
       kind: "attachment",
@@ -456,10 +457,81 @@ describe("attachment upload and download (F1 to F5)", () => {
     expect(numbers.toSorted()).toEqual([2, 3, 4]);
     expect(await filesUnder(join(server.attachmentsDir, space))).toHaveLength(3);
   });
+
+  test("removes bytes it placed when a database write fails after placing them", async ({ server, sql }) => {
+    const alex = await setupUser(server);
+    const { space, key } = await createSpace(server, alex);
+    const upload = await sealUpload(alex, space, key, { name: "a", mime: "b", data: Uint8Array.of(1) });
+    await sql`alter table attachments add constraint refuse_everything check (size < 0) not valid`;
+
+    expect((await put(server, alex, upload)).status).toBe(500);
+    expect(await filesUnder(server.attachmentsDir)).toEqual([]);
+    const [log] = await sql<{ latest: string }[]>`select latest from spaces where id = ${space}`;
+    expect(log?.latest).toBe("1");
+  });
+
+  test("refuses one of two concurrent records reusing an ID across Spaces (N14, atOnce)", async ({ server }) => {
+    const alex = await setupUser(server);
+    const first = await createSpace(server, alex);
+    const second = await createSpace(server, alex);
+    const upload = await sealUpload(alex, first.space, first.key, { name: "a", mime: "b", data: Uint8Array.of(1) });
+    const change = await sealRecord(
+      {
+        space: second.space,
+        kind: "change",
+        document: randomUUID(),
+        id: upload.record.id,
+        key: 1,
+        author: alex.id,
+        read: 1,
+      },
+      Uint8Array.of(1),
+      second.key,
+      alex.keys.signing,
+    );
+    const [uploaded, posted] = await server.atOnce("spaces", [
+      () => put(server, alex, upload),
+      () =>
+        server.request(`/spaces/${second.space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [recordToWire(change)] },
+        }),
+    ]);
+    if (!uploaded || !posted) throw new Error("Expected both responses");
+    expect([uploaded.status, posted.status].toSorted()).toEqual([200, 400]);
+    const loser = uploaded.status === 400 ? uploaded : posted;
+    expect(await refusalOf(loser)).toBe("bad-request");
+    const placed = uploaded.status === 200 ? [join(server.attachmentsDir, first.space, upload.attachment)] : [];
+    expect(await filesUnder(server.attachmentsDir)).toEqual(placed);
+  });
+
+  test("answers 404 for a committed Attachment whose bytes are missing from the volume (F5)", async ({ server }) => {
+    const alex = await setupUser(server);
+    const { space, key } = await createSpace(server, alex);
+    const upload = await sealUpload(alex, space, key, { name: "a", mime: "b", data: Uint8Array.of(1) });
+    expect((await put(server, alex, upload)).status).toBe(200);
+    await rm(join(server.attachmentsDir, space, upload.attachment));
+
+    expect((await download(server, alex, upload)).status).toBe(404);
+  });
+
+  test("abandons an upload that stops sending bytes, leaving no temporary file", async ({ server }) => {
+    const dir = join(server.attachmentsDir, "idle");
+    const volume = createDiskAttachmentVolume(dir, 50);
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1, 2, 3));
+      },
+    });
+
+    expect(await volume.stageUpload(stalled, 1024)).toEqual({ kind: "timed-out" });
+    expect(await filesUnder(dir)).toEqual([]);
+  });
 });
 
 describe("orphan sweeping (F6)", () => {
-  test("removes stale temporary files and uncommitted blobs while keeping committed and fresh ones", async ({
+  test("removes stale temporary files and uncommitted files while keeping committed and fresh ones", async ({
     server,
     sql,
   }) => {
@@ -474,19 +546,55 @@ describe("orphan sweeping (F6)", () => {
     const staleOrphan = join(dir, space, randomUUID());
     const freshOrphan = join(dir, space, randomUUID());
     const goneSpace = join(dir, randomUUID());
-    const goneSpaceBlob = join(goneSpace, randomUUID());
+    const goneSpaceFile = join(goneSpace, randomUUID());
     await mkdir(join(dir, ".tmp"), { recursive: true });
     await mkdir(goneSpace);
-    for (const path of [staleTmp, freshTmp, staleOrphan, freshOrphan, goneSpaceBlob]) {
+    for (const path of [staleTmp, freshTmp, staleOrphan, freshOrphan, goneSpaceFile]) {
       await writeFile(path, Uint8Array.of(1));
     }
     const old = new Date(Date.now() - 10 * 60 * 1000);
     const committedPath = join(dir, space, committed.attachment);
-    for (const path of [staleTmp, staleOrphan, goneSpaceBlob, committedPath]) await utimes(path, old, old);
+    for (const path of [staleTmp, staleOrphan, goneSpaceFile, committedPath]) await utimes(path, old, old);
 
-    expect(await sweepAttachments(sql, server.attachments, new Date())).toEqual({ tmpRemoved: 1, blobsRemoved: 2 });
+    expect(await sweepAttachments(sql, server.attachments, new Date())).toEqual({ tmpRemoved: 1, filesRemoved: 2 });
     expect((await filesUnder(dir)).toSorted()).toEqual([committedPath, freshOrphan, freshTmp].toSorted());
     expect((await stat(committedPath)).size).toBe(committed.record.sealed.length);
     expect((await download(server, alex, committed)).status).toBe(200);
+  });
+
+  test("keeps an in-flight upload's temporary file past the grace period until it is discarded", async ({
+    server,
+    sql,
+  }) => {
+    const tmpDir = join(server.attachmentsDir, ".tmp");
+    let send: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        send = controller;
+        controller.enqueue(Uint8Array.of(1));
+      },
+    });
+    const staging = server.attachments.stageUpload(body, 1024);
+    const deadline = Date.now() + 5_000;
+    while ((await filesUnder(tmpDir).catch(() => [])).length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const [tempPath] = await filesUnder(tmpDir);
+    if (tempPath === undefined) throw new Error("Expected a temporary file");
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    const sweepAged = async () => {
+      await utimes(tempPath, old, old);
+      return sweepAttachments(sql, server.attachments, new Date());
+    };
+
+    expect(await sweepAged()).toEqual({ tmpRemoved: 0, filesRemoved: 0 });
+    send?.close();
+    const staged = await staging;
+    if (staged.kind !== "staged") throw new Error("Expected a staged upload");
+    expect(await sweepAged()).toEqual({ tmpRemoved: 0, filesRemoved: 0 });
+    expect(await filesUnder(tmpDir)).toEqual([tempPath]);
+
+    await staged.discard();
+    expect(await filesUnder(tmpDir)).toEqual([]);
   });
 });

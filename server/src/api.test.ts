@@ -1,8 +1,14 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, parseRefusal } from "@jukpo/core";
 import { describe, expect } from "vitest";
 import { createApi } from "./api";
+import { createDiskAttachmentVolume } from "./attachment-volume";
 import { createLogger } from "./log";
 import { test } from "./test-app";
+
+// These tests never reach an Attachment route, so the volume never creates its directory.
+const attachments = createDiskAttachmentVolume(join(tmpdir(), "jukpo-unused-attachments"));
 
 describe("server HTTP shell", () => {
   test("GET /health checks Postgres without requiring the protocol header (S2)", async ({ server }) => {
@@ -15,14 +21,14 @@ describe("server HTTP shell", () => {
   test("GET /health returns 503 when Postgres is unreachable (S2)", async ({ connect }) => {
     const closed = connect();
     await closed.end();
-    const api = createApi({ sql: closed });
+    const api = createApi({ sql: closed, attachments });
     const res = await api.request("/health");
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false });
   });
 
   test("GET /health returns 503 when the database check times out (S2)", async ({ sql }) => {
-    const timedApi = createApi({ sql, healthTimeoutMs: 0 });
+    const timedApi = createApi({ sql, healthTimeoutMs: 0, attachments });
     const res = await timedApi.request("/health");
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false });
@@ -49,7 +55,7 @@ describe("server HTTP shell", () => {
 
   test("logs structured JSON requests and returns structured 500 JSON on unexpected errors", async ({ sql }) => {
     const lines: string[] = [];
-    const api = createApi({ sql, log: createLogger((line) => lines.push(line)) });
+    const api = createApi({ sql, log: createLogger((line) => lines.push(line)), attachments });
     api.get("/boom", () => {
       throw new Error("secret stack details");
     });

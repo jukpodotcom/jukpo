@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { encodeBase64, parseRefusal, parseServerAnswer, parseSessionAnswer } from "@jukpo/core";
 import { describe, expect } from "vitest";
-import { createTestServer, makeNewUserBody, test } from "./test-app";
+import { makeNewUserBody, test } from "./test-app";
 import { parseTrustedProxies } from "./wire";
 
 describe("server setup", () => {
@@ -126,8 +126,8 @@ describe("server setup", () => {
     expect(statuses).toEqual([200, 403]);
   });
 
-  test("rate-limits setup guesses per client network honoring trusted proxies (U23)", async ({ sql, connect }) => {
-    const proxied = await createTestServer(sql, connect, parseTrustedProxies("127.0.0.1"));
+  test("rate-limits setup guesses per client network honoring trusted proxies (U23)", async ({ makeServer }) => {
+    const proxied = await makeServer(parseTrustedProxies("127.0.0.1"));
     await proxied.setupCode();
 
     for (let i = 0; i < 20; i++) {

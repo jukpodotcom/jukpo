@@ -1,16 +1,19 @@
-// Owns Space creation, gapless per-Space record numbering, checkpoint pruning, and paginated log reads (M1–M4, M20–M21, N1–N17).
-// Hides row-locking discipline, wire-weight checkpoint thresholds, and idempotent retry handling behind the HTTP routes.
+// Owns Space creation, gapless per-Space record numbering, checkpoint pruning, and paginated log reads (M1–M4, M20–M21,
+// N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint thresholds, and idempotent retry handling.
+import { timingSafeEqual } from "node:crypto";
 import {
   hasExactKeys,
   isUuid,
   parseEncryptionKey,
   parseSigningKey,
+  type AttachmentUploadAnswer,
   type PageAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
   type RefusalCode,
   type SpacesAnswer,
 } from "@jukpo/core";
+import type { AttachmentHeader } from "@jukpo/core/attachment";
 import {
   applyEntry,
   numberedEntryToWire,
@@ -46,6 +49,9 @@ const headerBytes = 370;
 type SpaceRole = "owner" | "editor" | "reader";
 type StoredKind = "change" | "checkpoint";
 type StoredRecord = SealedRecord & { kind: StoredKind };
+
+/** An Attachment record as filed in the Space log; its sealed bytes live on the attachment volume. */
+export type AttachmentFiling = AttachmentHeader & { signature: Uint8Array };
 
 type RecordRow = {
   number: string;
@@ -305,14 +311,8 @@ async function numberRecords(
   records: readonly StoredRecord[],
   at: Date,
 ): Promise<RecordsAnswer | "bad-request" | "not-a-member" | "read-only" | "old-key"> {
-  const [log] = await tx<{ latest: string; key: number; role: SpaceRole | null }[]>`
-    select s.latest, s.key, m.role
-    from spaces s
-    left join members m on m.space_id = s.id and m.user_id = ${sender}
-    where s.id = ${space}
-    for update of s`;
-  if (!log?.role) return "not-a-member";
-  if (log.role === "reader") return "read-only";
+  const log = await lockWritableLog(tx, space, sender);
+  if (typeof log === "string") return log;
   if (records.length === 0) return { numbers: [], checkpoints: [] };
 
   const kinds = new Map<string, StoredKind>();
@@ -328,7 +328,7 @@ async function numberRecords(
   if (held.some((row) => row.space_id !== space || row.kind !== kinds.get(row.id))) return "bad-request";
 
   const given = new Map(held.map((row) => [row.id, Number(row.number)]));
-  let latest = Number(log.latest);
+  let latest = log.latest;
   const fresh: {
     space_id: string;
     number: number;
@@ -403,6 +403,73 @@ async function numberRecords(
   return { numbers, checkpoints: await wantedCheckpoints(tx, space, records, numbers) };
 }
 
+/** Locks the Space row (N15) and checks that `sender` may write to its log (N5). */
+async function lockWritableLog(
+  tx: ISql,
+  space: string,
+  sender: string,
+): Promise<{ latest: number; key: number } | "not-a-member" | "read-only"> {
+  const [log] = await tx<{ latest: string; key: number; role: SpaceRole | null }[]>`
+    select s.latest, s.key, m.role
+    from spaces s
+    left join members m on m.space_id = s.id and m.user_id = ${sender}
+    where s.id = ${space}
+    for update of s`;
+  if (!log?.role) return "not-a-member";
+  if (log.role === "reader") return "read-only";
+  return { latest: Number(log.latest), key: log.key };
+}
+
+/**
+ * Numbers an Attachment record in its Space log (F3, N12, N14 to N16), then calls `place` with the Space row still locked
+ * so the bytes and `attachments` row land in the record's transaction; `place` answers false for a taken Attachment ID.
+ */
+export async function fileAttachment(
+  sql: Sql,
+  record: AttachmentFiling,
+  at: Date,
+  place: (tx: ISql, number: number) => Promise<boolean>,
+): Promise<AttachmentUploadAnswer | "bad-request" | "not-a-member" | "read-only" | "old-key"> {
+  const { space, document: attachment } = record;
+  return sql
+    .begin(async (tx) => {
+      const log = await lockWritableLog(tx, space, record.author);
+      if (typeof log === "string") return log;
+
+      const [held] = await tx<
+        { space_id: string; kind: string; document: string; signature: Uint8Array; number: string; at: Date }[]
+      >`
+        select space_id, kind, document, signature, number, at from records where id = ${record.id}`;
+      if (held) {
+        const isRetry =
+          held.space_id === space &&
+          held.kind === "attachment" &&
+          held.document === attachment &&
+          sameBytes(held.signature, record.signature);
+        return isRetry ? { number: Number(held.number), at: held.at.getTime() } : "bad-request";
+      }
+
+      const number = log.latest + 1;
+      if (record.key !== log.key) return "old-key";
+      if (record.read >= number) return "bad-request";
+      await tx`
+        insert into records (space_id, number, id, kind, document, key, author, read, sealed, signature, at)
+        values (
+          ${space}, ${number}, ${record.id}, 'attachment', ${attachment}, ${record.key}, ${record.author},
+          ${record.read}, ${new Uint8Array()}, ${record.signature}, ${at}
+        )`;
+      await tx`update spaces set latest = ${number} where id = ${space}`;
+      await announceSpace(tx, space);
+      // Placed last so a failure here leaves nothing after the bytes for `place` to undo.
+      if (!(await place(tx, number))) throw new Refused("bad-request");
+      return { number, at: at.getTime() };
+    })
+    .catch((error: unknown) => {
+      if (error instanceof Refused || isDuplicateRecordId(error)) return "bad-request" as const;
+      throw error;
+    });
+}
+
 async function wantedCheckpoints(
   tx: ISql,
   space: string,
@@ -451,13 +518,13 @@ async function entriesAfter(tx: ISql, space: string, after: number): Promise<Num
 }
 
 /** Whether `error` is Postgres refusing a record ID already used anywhere on this Server (N14). */
-export function isDuplicateRecordId(error: unknown): boolean {
+function isDuplicateRecordId(error: unknown): boolean {
   return (
     error instanceof postgres.PostgresError && error.code === "23505" && error.constraint_name === "records_id_key"
   );
 }
 
-/** Attachment rows become stubs; their sealed bytes live in the attachment store and download separately (F4). */
+/** Attachment rows become stubs; their sealed bytes live on the attachment volume and download separately (F4). */
 function pageItemFrom(row: RecordRow, space: string): PageItem {
   const header = {
     space,
@@ -471,4 +538,8 @@ function pageItemFrom(row: RecordRow, space: string): PageItem {
   };
   if (row.kind === "attachment") return { type: "attachment-stub", stub: { ...header, signature: row.signature } };
   return { type: "record", record: { ...header, kind: row.kind, sealed: row.sealed, signature: row.signature } };
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && timingSafeEqual(a, b);
 }

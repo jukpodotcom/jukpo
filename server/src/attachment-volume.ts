@@ -1,74 +1,101 @@
 // Disk volume holding sealed Attachment bytes at `<root>/<space>/<attachment>`, staging uploads under `<root>/.tmp`.
-// Postgres decides which blobs exist: a blob without an `attachments` row is an orphan to sweep.
+// Postgres decides which files exist; one Server process owns a volume because in-flight uploads are tracked in memory.
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { isUuid } from "@jukpo/core";
 
-/** An upload fully written to a private temporary file and not yet visible to downloads. */
+/** An upload fully written and fsynced to a private temporary file, not yet visible to downloads. */
 export type StagedAttachment = {
   kind: "staged";
   size: number;
   contentHash: Uint8Array;
   readAll: () => Promise<Uint8Array>;
-  /** Moves the bytes to their final path, replacing any orphan there; call only while holding the Space row lock. */
+  /** Durably moves the bytes to their final path, replacing any orphan there; call only under the Space row lock. */
   commit: (space: string, attachment: string) => Promise<void>;
   /** Deletes the temporary file; a no-op after `commit`. */
   discard: () => Promise<void>;
 };
 
-export type StagedUpload = StagedAttachment | { kind: "too-large" } | { kind: "empty" };
+/** `timed-out` means the body sent no bytes for the volume's idle timeout. */
+export type StagedUpload = StagedAttachment | { kind: "too-large" } | { kind: "empty" } | { kind: "timed-out" };
 
-export type AttachmentBlobStore = {
-  /** Writes `body` to a temporary file, stopping and deleting it as soon as it exceeds `maxBytes`. */
+export type AttachmentVolume = {
+  /** Writes `body` to a temporary file, deleting it as soon as it exceeds `maxBytes` or stalls. */
   stageUpload: (body: ReadableStream<Uint8Array>, maxBytes: number) => Promise<StagedUpload>;
   openStream: (
     space: string,
     attachment: string,
   ) => Promise<{ stream: ReadableStream<Uint8Array>; size: number } | undefined>;
   remove: (space: string, attachment: string) => Promise<void>;
-  /** Deletes temporary files last written more than `olderThanMs` before `now`, so in-flight uploads survive. */
+  /** Deletes temporary files of finished uploads last written more than `olderThanMs` before `now`. */
   sweepTemp: (olderThanMs: number, now: Date) => Promise<number>;
-  /** Lists blobs last written more than `olderThanMs` before `now`, for the caller to check against Postgres. */
-  staleBlobs: (olderThanMs: number, now: Date) => Promise<{ space: string; attachment: string }[]>;
+  /** Lists files last written more than `olderThanMs` before `now`, for the caller to check against Postgres. */
+  staleFiles: (olderThanMs: number, now: Date) => Promise<{ space: string; attachment: string }[]>;
 };
 
 const tmpName = ".tmp";
+const defaultIdleTimeoutMs = 60_000;
 
 class TooLarge extends Error {}
+class Stalled extends Error {}
 
-export function createDiskAttachmentStore(root: string): AttachmentBlobStore {
+export function createDiskAttachmentVolume(root: string, idleTimeoutMs = defaultIdleTimeoutMs): AttachmentVolume {
   const tmpDir = join(root, tmpName);
-  const blobPath = (space: string, attachment: string) => join(root, space, attachment);
+  const filePath = (space: string, attachment: string) => join(root, space, attachment);
+  // Temporary files of uploads still staging or awaiting commit, which `sweepTemp` must never delete.
+  const inFlight = new Set<string>();
 
   return {
     async stageUpload(body, maxBytes) {
-      await mkdir(tmpDir, { recursive: true });
-      const tempPath = join(tmpDir, randomUUID());
+      const createdDir = await mkdir(tmpDir, { recursive: true });
+      if (createdDir !== undefined) await syncDirectory(dirname(createdDir));
+      const name = randomUUID();
+      const tempPath = join(tmpDir, name);
+      inFlight.add(name);
+      const release = async () => {
+        await rm(tempPath, { force: true });
+        inFlight.delete(name);
+      };
+
       const hash = createHash("sha256");
       let size = 0;
+      const reader = body.getReader();
+      let stalled = false;
+      // Cancelling the reader is the only way to wake a read the client never answers.
+      const timer = setTimeout(() => {
+        stalled = true;
+        reader.cancel().catch(() => {});
+      }, idleTimeoutMs);
       try {
         await pipeline(
-          body,
-          async function* (source: AsyncIterable<Uint8Array>) {
-            for await (const chunk of source) {
-              size += chunk.length;
+          async function* () {
+            for (;;) {
+              const next = await reader.read();
+              if (stalled) throw new Stalled();
+              if (next.done) return;
+              timer.refresh();
+              size += next.value.length;
               if (size > maxBytes) throw new TooLarge();
-              hash.update(chunk);
-              yield chunk;
+              hash.update(next.value);
+              yield next.value;
             }
           },
-          createWriteStream(tempPath, { flags: "wx" }),
+          createWriteStream(tempPath, { flags: "wx", flush: true }),
         );
       } catch (error) {
-        await rm(tempPath, { force: true });
+        await reader.cancel().catch(() => {});
+        await release();
         if (error instanceof TooLarge) return { kind: "too-large" };
+        if (error instanceof Stalled) return { kind: "timed-out" };
         throw error;
+      } finally {
+        clearTimeout(timer);
       }
       if (size === 0) {
-        await rm(tempPath, { force: true });
+        await release();
         return { kind: "empty" };
       }
       return {
@@ -77,15 +104,19 @@ export function createDiskAttachmentStore(root: string): AttachmentBlobStore {
         contentHash: hash.digest(),
         readAll: () => readFile(tempPath),
         async commit(space, attachment) {
-          await mkdir(join(root, space), { recursive: true });
-          await rename(tempPath, blobPath(space, attachment));
+          const spaceDir = join(root, space);
+          const createdSpaceDir = await mkdir(spaceDir, { recursive: true });
+          await rename(tempPath, filePath(space, attachment));
+          inFlight.delete(name);
+          await syncDirectory(spaceDir);
+          if (createdSpaceDir !== undefined) await syncDirectory(root);
         },
-        discard: () => rm(tempPath, { force: true }),
+        discard: release,
       };
     },
 
     async openStream(space, attachment) {
-      const path = blobPath(space, attachment);
+      const path = filePath(space, attachment);
       const info = await stat(path).catch((error: unknown) => {
         if (isMissing(error)) return undefined;
         throw error;
@@ -93,11 +124,12 @@ export function createDiskAttachmentStore(root: string): AttachmentBlobStore {
       return info === undefined ? undefined : { stream: lazyFileStream(path), size: info.size };
     },
 
-    remove: (space, attachment) => rm(blobPath(space, attachment), { force: true }),
+    remove: (space, attachment) => rm(filePath(space, attachment), { force: true }),
 
     async sweepTemp(olderThanMs, now) {
       let removed = 0;
       for (const name of await listDir(tmpDir)) {
+        if (inFlight.has(name)) continue;
         const path = join(tmpDir, name);
         if (!(await isStale(path, olderThanMs, now))) continue;
         await rm(path, { force: true });
@@ -106,12 +138,12 @@ export function createDiskAttachmentStore(root: string): AttachmentBlobStore {
       return removed;
     },
 
-    async staleBlobs(olderThanMs, now) {
+    async staleFiles(olderThanMs, now) {
       const stale: { space: string; attachment: string }[] = [];
       for (const space of await listDir(root)) {
         if (!isUuid(space)) continue;
         for (const attachment of await listDir(join(root, space))) {
-          if (isUuid(attachment) && (await isStale(blobPath(space, attachment), olderThanMs, now))) {
+          if (isUuid(attachment) && (await isStale(filePath(space, attachment), olderThanMs, now))) {
             stale.push({ space, attachment });
           }
         }
@@ -119,6 +151,16 @@ export function createDiskAttachmentStore(root: string): AttachmentBlobStore {
       return stale;
     },
   };
+}
+
+/** Flushes a directory's entries so a rename or new child inside it survives a crash before Postgres commits. */
+async function syncDirectory(path: string): Promise<void> {
+  const handle = await open(path, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }
 
 /** Opens `path` only once the response is read, so a body that is never consumed holds no file descriptor. */

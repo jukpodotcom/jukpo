@@ -7,7 +7,7 @@ import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
-import type { AttachmentBlobStore } from "./attachment-store";
+import type { AttachmentVolume } from "./attachment-volume";
 import { attachmentRoutes } from "./attachments";
 import { eventRoutes } from "./events";
 import { inviteRoutes } from "./invites";
@@ -23,8 +23,7 @@ export type ApiOptions = {
   log?: Logger;
   healthTimeoutMs?: number;
   stopping?: AbortSignal;
-  /** Without a store the Server serves no Attachment routes. */
-  attachments?: AttachmentBlobStore;
+  attachments: AttachmentVolume;
 };
 
 const defaultBodyLimit = 64 * 1024;
@@ -102,7 +101,7 @@ export function createApi({
   app.route("/", inviteRoutes(sql, now, trustedProxies));
   app.route("/", spaceRoutes(sql, now));
   app.route("/", eventRoutes(sql, now, stopping, log));
-  if (attachments) app.route("/", attachmentRoutes(sql, attachments, now));
+  app.route("/", attachmentRoutes(sql, attachments, now));
 
   app.notFound((c) => refuseNotFound(c));
 
