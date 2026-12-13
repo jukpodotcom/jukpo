@@ -1,4 +1,5 @@
 // Decomposed Svelte 5 workspace controller grouped into cohesive navigation, sidebar, tabs, and item sub-objects.
+// Item lists always show the live titles of open Notes, so typing a title never flickers back to a stale snapshot.
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type {
   AccountCatalog,
@@ -11,6 +12,7 @@ import type {
   TreeItem,
 } from "../bridge";
 import type { CatalogStore } from "./catalog.svelte";
+import { createOpenNotes } from "./open-notes";
 import {
   activeNoteId,
   addEmptyTab,
@@ -58,6 +60,21 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const tabsBySpace = new SvelteMap<string, TabStrip>();
   let spaceLoadVersion = 0;
 
+  const openNotes = createOpenNotes(bridge.workspace, {
+    onSaveError: (err) => {
+      actionError = err instanceof Error ? err.message : String(err);
+    },
+  });
+  let liveTitleVersion = $state(0);
+  openNotes.onTitleChange(() => liveTitleVersion++);
+  const liveNotes = $derived.by((): NoteSummary[] => {
+    if (liveTitleVersion < 0) return notes;
+    return notes.map((note) => {
+      const live = openNotes.liveTitle(note.spaceId, note.id);
+      return live === undefined || live === note.title ? note : { ...note, title: live };
+    });
+  });
+
   const active = $derived.by((): ActiveSpace | undefined => {
     if (selectedSpace === undefined) return undefined;
     const entry = catalog.entries.find((item) => item.accountId === selectedSpace?.accountId);
@@ -71,7 +88,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   });
 
   const openNoteId = $derived(activeNoteId(currentTabs));
-  const openNote = $derived(openNoteId === undefined ? undefined : notes.find((note) => note.id === openNoteId));
+  const openNote = $derived(openNoteId === undefined ? undefined : liveNotes.find((note) => note.id === openNoteId));
 
   function updateTabs(spaceId: string, updater: (strip: TabStrip) => TabStrip): void {
     const current = tabsBySpace.get(spaceId) ?? emptyTabs();
@@ -204,7 +221,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       return folders;
     },
     get notes() {
-      return notes;
+      return liveNotes;
     },
     async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
       if (active === undefined) return undefined;
@@ -263,6 +280,12 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     clearError() {
       actionError = undefined;
+    },
+    /** The open-Notes cache editors acquire from; Server updates for open Notes go to its `applyRemote`. */
+    openNotes,
+    /** Closes every open Note once its pending saves finish. */
+    destroy(): void {
+      openNotes.destroy();
     },
     sidebar,
     tabs,
