@@ -29,6 +29,7 @@ import {
   nameDocument,
   pageItemToWire,
   parseRecord,
+  type AttachmentStub,
   type PageItem,
   type SealedRecord,
 } from "@jukpo/core/record";
@@ -426,6 +427,44 @@ export async function writeRefusal(sql: ISql, space: string, user: string): Prom
   const [member] = await sql<{ role: SpaceRole }[]>`
     select role from members where space_id = ${space} and user_id = ${user}`;
   return refusalFor(member?.role);
+}
+
+/** Reads an Attachment's signed log header for a Space member, or returns why it is unavailable (F4). */
+export async function readAttachmentHeader(
+  sql: ISql,
+  space: string,
+  attachment: string,
+  user: string,
+): Promise<AttachmentStub | "not-a-member" | undefined> {
+  const [row] = await sql<
+    {
+      id: string | null;
+      key: number;
+      author: string;
+      read: string;
+      number: string;
+      at: Date;
+      signature: Uint8Array;
+    }[]
+  >`
+    select r.id, r.key, r.author, r.read, r.number, r.at, r.signature
+    from members m
+    left join attachments a on a.space_id = m.space_id and a.attachment_id = ${attachment}
+    left join records r on r.space_id = a.space_id and r.number = a.number
+    where m.space_id = ${space} and m.user_id = ${user}`;
+  if (!row) return "not-a-member";
+  if (row.id === null) return undefined;
+  return {
+    space,
+    document: attachment,
+    id: row.id,
+    key: row.key,
+    author: row.author,
+    read: Number(row.read),
+    number: Number(row.number),
+    at: row.at.getTime(),
+    signature: row.signature,
+  };
 }
 
 function refusalFor(role: SpaceRole | null | undefined): WriteRefusal | undefined {

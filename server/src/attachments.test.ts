@@ -160,6 +160,20 @@ function zeros(total: number): ReadableStream<Uint8Array> {
   });
 }
 
+function untouchedStream(): { stream: ReadableStream<Uint8Array>; pulled: () => boolean } {
+  let wasPulled = false;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        wasPulled = true;
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, pulled: () => wasPulled };
+}
+
 async function download(server: TestServer, user: TestUser, upload: Upload): Promise<Response> {
   return server.request(`/spaces/${upload.space}/attachments/${upload.attachment}`, { token: user.token });
 }
@@ -276,23 +290,14 @@ describe("attachment upload and download (F1 to F5)", () => {
     expect((await download(server, alex, big)).headers.get("content-length")).toBe(String(ATTACHMENT_MAX_BYTES));
 
     const small = await sealUpload(alex, space, key, { name: "a", mime: "b", data: Uint8Array.of(1) });
-    let pulled = false;
-    const untouched = new ReadableStream<Uint8Array>(
-      {
-        pull(controller) {
-          pulled = true;
-          controller.close();
-        },
-      },
-      { highWaterMark: 0 },
-    );
+    const declaredBody = untouchedStream();
     const declared = await put(server, alex, small, {
       headers: { "content-length": String(ATTACHMENT_MAX_BYTES + 1) },
-      body: untouched,
+      body: declaredBody.stream,
     });
     expect(declared.status).toBe(413);
     expect(await refusalOf(declared)).toBe("too-large");
-    expect(pulled).toBe(false);
+    expect(declaredBody.pulled()).toBe(false);
 
     const counted = await put(server, alex, small, { body: zeros(ATTACHMENT_MAX_BYTES + 1) });
     expect(counted.status).toBe(413);
@@ -367,8 +372,12 @@ describe("attachment upload and download (F1 to F5)", () => {
     expect(await refusalOf(loggedOut)).toBe("logged-out");
     expect(await refusalOf(await download(server, { ...alex, token: "nope" }, upload))).toBe("logged-out");
 
+    const tmpDir = join(server.attachmentsDir, ".tmp");
     const samUpload = await sealUpload(sam, space, key, payload);
-    expect(await refusalOf(await put(server, sam, samUpload))).toBe("not-a-member");
+    const nonMemberBody = untouchedStream();
+    expect(await refusalOf(await put(server, sam, samUpload, { body: nonMemberBody.stream }))).toBe("not-a-member");
+    expect(nonMemberBody.pulled()).toBe(false);
+    expect(await filesUnder(tmpDir).catch(() => [])).toEqual([]);
 
     const first = await put(server, alex, upload);
     const numbered = parseAttachmentUploadAnswer(await first.json());
@@ -378,7 +387,10 @@ describe("attachment upload and download (F1 to F5)", () => {
 
     await sql`insert into members (space_id, user_id, role) values (${space}, ${sam.id}, 'reader')`;
     expect((await download(server, sam, upload)).status).toBe(200);
-    expect(await refusalOf(await put(server, sam, samUpload))).toBe("read-only");
+    const readOnlyBody = untouchedStream();
+    expect(await refusalOf(await put(server, sam, samUpload, { body: readOnlyBody.stream }))).toBe("read-only");
+    expect(readOnlyBody.pulled()).toBe(false);
+    expect(await filesUnder(tmpDir).catch(() => [])).toEqual([]);
 
     server.wait(60_000);
     await sql`update spaces set key = 2 where id = ${space}`;

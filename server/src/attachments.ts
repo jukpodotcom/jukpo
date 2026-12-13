@@ -7,7 +7,7 @@ import { Hono, type Context } from "hono";
 import type { Sql } from "postgres";
 import { sessionOf } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
-import { fileAttachment, withSpaceLock, writeRefusal, type AttachmentFiling } from "./spaces";
+import { fileAttachment, readAttachmentHeader, withSpaceLock, writeRefusal, type AttachmentFiling } from "./spaces";
 import { refuse, refuseNotFound } from "./wire";
 
 /**
@@ -85,24 +85,9 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
     if (session.state !== "signed-in") return refuse(c, session.state);
     if (!isUuid(space) || !isUuid(attachment)) return refuse(c, "bad-request");
 
-    const [row] = await sql<
-      {
-        id: string | null;
-        key: number;
-        author: string;
-        read: string;
-        number: string;
-        at: Date;
-        signature: Uint8Array;
-      }[]
-    >`
-      select r.id, r.key, r.author, r.read, r.number, r.at, r.signature
-      from members m
-      left join attachments a on a.space_id = m.space_id and a.attachment_id = ${attachment}
-      left join records r on r.space_id = a.space_id and r.number = a.number
-      where m.space_id = ${space} and m.user_id = ${session.user.id}`;
-    if (!row) return refuse(c, "not-a-member");
-    if (row.id === null) return refuseNotFound(c);
+    const header = await readAttachmentHeader(sql, space, attachment, session.user.id);
+    if (header === "not-a-member") return refuse(c, "not-a-member");
+    if (!header) return refuseNotFound(c);
     const file = await volume.openStream(space, attachment);
     if (!file) return refuseNotFound(c);
 
@@ -111,13 +96,13 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
         "Content-Type": "application/octet-stream",
         "Content-Length": String(file.size),
         "Cache-Control": "private, max-age=31536000, immutable",
-        [ATTACHMENT_HEADERS.recordId]: row.id,
-        [ATTACHMENT_HEADERS.key]: String(row.key),
-        [ATTACHMENT_HEADERS.author]: row.author,
-        [ATTACHMENT_HEADERS.read]: row.read,
-        [ATTACHMENT_HEADERS.number]: row.number,
-        [ATTACHMENT_HEADERS.at]: String(row.at.getTime()),
-        [ATTACHMENT_HEADERS.signature]: encodeBase64(row.signature),
+        [ATTACHMENT_HEADERS.recordId]: header.id,
+        [ATTACHMENT_HEADERS.key]: String(header.key),
+        [ATTACHMENT_HEADERS.author]: header.author,
+        [ATTACHMENT_HEADERS.read]: String(header.read),
+        [ATTACHMENT_HEADERS.number]: String(header.number),
+        [ATTACHMENT_HEADERS.at]: String(header.at),
+        [ATTACHMENT_HEADERS.signature]: encodeBase64(header.signature),
       },
     });
   });
