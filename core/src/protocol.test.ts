@@ -12,6 +12,8 @@ import {
   parseLoginAnswer,
   parseLoginBody,
   parsePasswordBody,
+  parsePersonalAnswer,
+  parseRecordsAnswer,
   parseRecoveryAnswer,
   parseRecoveryBody,
   parseRecoveryKeyBody,
@@ -22,6 +24,7 @@ import {
   parseSessionAnswer,
   parseSetupBody,
   parseSetupCodeBody,
+  parseSpacesAnswer,
   parseUnlockAnswer,
   parseUnlockBody,
 } from "./protocol";
@@ -203,5 +206,39 @@ describe("response and refusal parsers", () => {
     expect(parseRefusal({ error: "too-many-tries", message: "Wait", retryAfter: Number.NaN })).toBeUndefined();
     expect(parseRefusal({ error: "too-many-tries", message: "Wait", retryAfter: "12" })).toBeUndefined();
     expect(parseRefusal({ error: "bad-request", message: "Bad", extra: true })).toBeUndefined();
+    expect(parseRefusal({ error: "not-a-member", message: "No" })).toEqual({ error: "not-a-member", message: "No" });
+    expect(parseRefusal({ error: "read-only", message: "No" })).toEqual({ error: "read-only", message: "No" });
+    expect(parseRefusal({ error: "old-key", message: "No" })).toEqual({ error: "old-key", message: "No" });
+  });
+
+  it("parseSpacesAnswer, parsePersonalAnswer, and parseRecordsAnswer", () => {
+    const history = "11111111-1111-4111-8111-111111111111";
+    const spaceId = "22222222-2222-4222-8222-222222222222";
+    const userId = "33333333-3333-4333-8333-333333333333";
+
+    const spaces = {
+      serverName: "Home",
+      history,
+      spaces: [{ id: spaceId, latest: 3, members: [userId] }],
+      deletedUntil: null,
+    };
+    expect(parseSpacesAnswer(spaces)).toEqual(spaces);
+    expect(parseSpacesAnswer({ ...spaces, deletedUntil: "2026-12-19T00:00:00Z" })).toEqual({
+      ...spaces,
+      deletedUntil: "2026-12-19T00:00:00Z",
+    });
+    expect(parseSpacesAnswer({ ...spaces, history: "not-a-uuid" })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, spaces: [{ id: spaceId, latest: -1, members: [userId] }] })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, spaces: [{ id: spaceId, latest: 1, members: ["bad"] }] })).toBeUndefined();
+
+    expect(parsePersonalAnswer({ space: spaceId })).toEqual({ space: spaceId });
+    expect(parsePersonalAnswer({ space: "not-a-uuid" })).toBeUndefined();
+
+    expect(parseRecordsAnswer({ numbers: [1, 2], checkpoints: ["tree"] })).toEqual({
+      numbers: [1, 2],
+      checkpoints: ["tree"],
+    });
+    expect(parseRecordsAnswer({ numbers: [0], checkpoints: [] })).toBeUndefined();
+    expect(parseRecordsAnswer({ numbers: [1], checkpoints: [""] })).toBeUndefined();
   });
 });

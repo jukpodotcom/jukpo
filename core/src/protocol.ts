@@ -1,4 +1,6 @@
-// Wire protocol version, strict boundary parsers, and auth, setup, and invite contracts.
+// Wire protocol version, strict boundary parsers, and Server HTTP contracts.
+import type { NumberedWireMembershipEntry } from "./membership";
+import type { WirePageItem } from "./record";
 
 export const PROTOCOL_VERSION = 1;
 export const PROTOCOL_HEADER = "Jukpo-Protocol";
@@ -101,6 +103,21 @@ export type InviteAnswer = {
 export type AvailabilityAnswer = { state: "free" } | { state: "taken" } | { state: "held"; until: string };
 export type CreatedInviteAnswer = { token: string; expiresAt: string };
 
+export type SpaceSummary = { id: string; latest: number; members: string[] };
+export type SpacesAnswer = {
+  serverName: string;
+  history: string;
+  spaces: SpaceSummary[];
+  deletedUntil: string | null;
+};
+export type PersonalAnswer = { space: string };
+export type RecordsAnswer = { numbers: number[]; checkpoints: string[] };
+export type PageAnswer = {
+  items: WirePageItem[];
+  entries: NumberedWireMembershipEntry[];
+  latest: number;
+};
+
 const protocolRefusalCodes = ["protocol-missing", "app-too-old", "server-too-old"] as const;
 
 const refusalCodes = [
@@ -118,6 +135,9 @@ const refusalCodes = [
   "unknown-invite",
   "closed-invite",
   "username-unavailable",
+  "not-a-member",
+  "read-only",
+  "old-key",
 ] as const;
 
 export type ProtocolRefusalCode = (typeof protocolRefusalCodes)[number];
@@ -191,6 +211,61 @@ export function parseAvailabilityAnswer(json: unknown): AvailabilityAnswer | und
 
 export function parseCreatedInviteAnswer(json: unknown): CreatedInviteAnswer | undefined {
   return hasExactStrings(json, ["token", "expiresAt"]) ? { token: json.token, expiresAt: json.expiresAt } : undefined;
+}
+
+export function parseSpacesAnswer(json: unknown): SpacesAnswer | undefined {
+  if (!hasExactKeys(json, ["serverName", "history", "spaces", "deletedUntil"])) return undefined;
+  const serverName: unknown = Reflect.get(json, "serverName");
+  const history: unknown = Reflect.get(json, "history");
+  const spacesRaw: unknown = Reflect.get(json, "spaces");
+  const deletedUntil: unknown = Reflect.get(json, "deletedUntil");
+  if (typeof serverName !== "string" || !isUuid(history) || !Array.isArray(spacesRaw)) return undefined;
+  if (deletedUntil !== null && typeof deletedUntil !== "string") return undefined;
+  const spaces: SpaceSummary[] = [];
+  for (const item of spacesRaw) {
+    if (!hasExactKeys(item, ["id", "latest", "members"])) return undefined;
+    const id: unknown = Reflect.get(item, "id");
+    const latest: unknown = Reflect.get(item, "latest");
+    const membersRaw: unknown = Reflect.get(item, "members");
+    if (
+      !isUuid(id) ||
+      typeof latest !== "number" ||
+      !Number.isSafeInteger(latest) ||
+      latest < 0 ||
+      !Array.isArray(membersRaw)
+    ) {
+      return undefined;
+    }
+    const members: string[] = [];
+    for (const member of membersRaw) {
+      if (!isUuid(member)) return undefined;
+      members.push(member);
+    }
+    spaces.push({ id, latest, members });
+  }
+  return { serverName, history, spaces, deletedUntil };
+}
+
+export function parsePersonalAnswer(json: unknown): PersonalAnswer | undefined {
+  return hasExactStrings(json, ["space"]) && isUuid(json.space) ? { space: json.space } : undefined;
+}
+
+export function parseRecordsAnswer(json: unknown): RecordsAnswer | undefined {
+  if (!hasExactKeys(json, ["numbers", "checkpoints"])) return undefined;
+  const numbersRaw: unknown = Reflect.get(json, "numbers");
+  const checkpointsRaw: unknown = Reflect.get(json, "checkpoints");
+  if (!Array.isArray(numbersRaw) || !Array.isArray(checkpointsRaw)) return undefined;
+  const numbers: number[] = [];
+  for (const n of numbersRaw) {
+    if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0) return undefined;
+    numbers.push(n);
+  }
+  const checkpoints: string[] = [];
+  for (const doc of checkpointsRaw) {
+    if (typeof doc !== "string" || doc.length === 0) return undefined;
+    checkpoints.push(doc);
+  }
+  return { numbers, checkpoints };
 }
 
 export function parseRefusal(json: unknown): Refusal | undefined {
