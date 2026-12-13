@@ -58,6 +58,9 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       throw new Error("This account is not signed in.");
     }
     const spaces = await store.spaces.listForAccount(accountId);
+    if (!isActiveAccountId(accountId)) {
+      throw new Error("This account is not signed in.");
+    }
     const match = spaces.find((space) => space.id === spaceId);
     if (match === undefined) {
       throw new Error("This account does not have access to that space.");
@@ -232,6 +235,7 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       const hasAccess = async (): Promise<boolean> => {
         for (const accountId of followed.values()) {
           const spaces = await store.spaces.listForAccount(accountId);
+          if (!isActiveAccountId(accountId)) continue;
           if (spaces.some((space) => space.id === spaceId)) {
             return true;
           }

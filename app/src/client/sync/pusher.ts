@@ -30,11 +30,14 @@ export function createOutboxPusher(
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const inFlight = new Map<string, Promise<PushResult>>();
   const dirty = new Set<string>();
+  const generations = new Map<string, number>();
 
   const keyFor = (accountId: string, spaceId: string): string => `${accountId}:${spaceId}`;
 
   const flush = (account: SyncAccountContext, spaceId: string): Promise<PushResult> => {
     const key = keyFor(account.accountId, spaceId);
+    const generation = generations.get(account.accountId) ?? 0;
+    const isCancelled = (): boolean => (generations.get(account.accountId) ?? 0) !== generation;
     const pendingTimer = timers.get(key);
     if (pendingTimer !== undefined) {
       clearTimeout(pendingTimer);
@@ -52,8 +55,14 @@ export function createOutboxPusher(
         let totalPushed = 0;
         let totalCheckpoints = 0;
         for (;;) {
+          if (isCancelled()) {
+            return { ok: false, status: 0 };
+          }
           dirty.delete(key);
           const result = await drainOutbox(store, http, account, spaceId, callbacks.onSpaceUpdated);
+          if (isCancelled()) {
+            return { ok: false, status: 0 };
+          }
           if (!result.ok) return result;
           totalPushed += result.pushed;
           totalCheckpoints += result.checkpointsSent;
@@ -62,8 +71,10 @@ export function createOutboxPusher(
           }
         }
       } finally {
-        inFlight.delete(key);
-        dirty.delete(key);
+        if (!isCancelled()) {
+          inFlight.delete(key);
+          dirty.delete(key);
+        }
       }
     })();
     inFlight.set(key, run);
@@ -91,6 +102,7 @@ export function createOutboxPusher(
     flush,
 
     cancelAccount(accountId) {
+      generations.set(accountId, (generations.get(accountId) ?? 0) + 1);
       const prefix = `${accountId}:`;
       for (const [key, timer] of timers) {
         if (key.startsWith(prefix)) {
@@ -98,14 +110,27 @@ export function createOutboxPusher(
           timers.delete(key);
         }
       }
+      for (const key of inFlight.keys()) {
+        if (key.startsWith(prefix)) inFlight.delete(key);
+      }
       for (const key of dirty) {
         if (key.startsWith(prefix)) dirty.delete(key);
       }
     },
 
     cancelAll() {
+      for (const accountId of generations.keys()) {
+        generations.set(accountId, (generations.get(accountId) ?? 0) + 1);
+      }
+      for (const key of inFlight.keys()) {
+        const accountId = key.split(":")[0];
+        if (accountId !== undefined) {
+          generations.set(accountId, (generations.get(accountId) ?? 0) + 1);
+        }
+      }
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
+      inFlight.clear();
       dirty.clear();
     },
   };

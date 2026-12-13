@@ -43,8 +43,14 @@ export function createSyncEngine({
 }: SyncEngineOptions): SyncEngine {
   const http = createSyncHttp(fetch);
   const pusher = createOutboxPusher(store, http, {
-    onSpaceUpdated,
-    onError: (accountId, _spaceId, error) => onError?.(accountId, error),
+    onSpaceUpdated: (accountId, spaceId) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onSpaceUpdated?.(accountId, spaceId);
+    },
+    onError: (accountId, _spaceId, error) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onError?.(accountId, error);
+    },
   });
   const accounts = new Map<string, FollowedAccount>();
 
