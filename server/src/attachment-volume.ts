@@ -6,6 +6,7 @@ import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promis
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { isUuid } from "@jukpo/core";
+import type { SpaceLock } from "./spaces";
 
 /** An upload fully written and fsynced to a private temporary file, not yet visible to downloads. */
 export type StagedAttachment = {
@@ -13,8 +14,8 @@ export type StagedAttachment = {
   size: number;
   contentHash: Uint8Array;
   readAll: () => Promise<Uint8Array>;
-  /** Durably moves the bytes to their final path, replacing any orphan there; call only under the Space row lock. */
-  commit: (space: string, attachment: string) => Promise<void>;
+  /** Durably moves the bytes to their final path in the locked Space, replacing any orphan there. */
+  commit: (lock: SpaceLock, attachment: string) => Promise<void>;
   /** Deletes the temporary file; a no-op after `commit`. */
   discard: () => Promise<void>;
 };
@@ -29,7 +30,7 @@ export type AttachmentVolume = {
     space: string,
     attachment: string,
   ) => Promise<{ stream: ReadableStream<Uint8Array>; size: number } | undefined>;
-  remove: (space: string, attachment: string) => Promise<void>;
+  remove: (lock: SpaceLock, attachment: string) => Promise<void>;
   /** Deletes temporary files of finished uploads last written more than `olderThanMs` before `now`. */
   sweepTemp: (olderThanMs: number, now: Date) => Promise<number>;
   /** Lists files last written more than `olderThanMs` before `now`, for the caller to check against Postgres. */
@@ -103,7 +104,7 @@ export function createDiskAttachmentVolume(root: string, idleTimeoutMs = default
         size,
         contentHash: hash.digest(),
         readAll: () => readFile(tempPath),
-        async commit(space, attachment) {
+        async commit({ space }, attachment) {
           const spaceDir = join(root, space);
           const createdSpaceDir = await mkdir(spaceDir, { recursive: true });
           await rename(tempPath, filePath(space, attachment));
@@ -124,7 +125,7 @@ export function createDiskAttachmentVolume(root: string, idleTimeoutMs = default
       return info === undefined ? undefined : { stream: lazyFileStream(path), size: info.size };
     },
 
-    remove: (space, attachment) => rm(filePath(space, attachment), { force: true }),
+    remove: ({ space }, attachment) => rm(filePath(space, attachment), { force: true }),
 
     async sweepTemp(olderThanMs, now) {
       let removed = 0;

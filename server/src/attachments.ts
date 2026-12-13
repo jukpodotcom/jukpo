@@ -7,16 +7,22 @@ import { Hono, type Context } from "hono";
 import type { Sql } from "postgres";
 import { sessionOf } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
-import { fileAttachment, type AttachmentFiling } from "./spaces";
+import { fileAttachment, withSpaceLock, writeRefusal, type AttachmentFiling } from "./spaces";
 import { refuse, refuseNotFound } from "./wire";
 
-/** Uploads keep writing their temporary file, so anything untouched this long is abandoned. */
+/**
+ * How long an untracked temporary file, or a placed file no `attachments` row claims, sits untouched before it counts as
+ * a crashed or failed upload's leftover.
+ */
 const orphanGraceMs = 5 * 60 * 1000;
+/** Verifying a signature holds about twice the sealed body in memory, so this caps that peak near 4 × 50 MB. */
+const maxConcurrentVerifications = 2;
 
 type SignedHeader = { recordId: string; key: number; read: number; signature: Uint8Array };
 
 export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date): Hono {
   const routes = new Hono();
+  const verifying = createLimiter(maxConcurrentVerifications);
 
   routes.put("/spaces/:id/attachments/:attachment", async (c) => {
     const space = c.req.param("id");
@@ -31,11 +37,9 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
     const declared = Number(c.req.header("content-length") ?? 0);
     if (declared > ATTACHMENT_MAX_BYTES) return refuse(c, "too-large");
 
-    // Checked before staging so non-writers cannot fill the disk; fileAttachment checks again under the lock.
-    const [member] = await sql<{ role: string }[]>`
-      select role from members where space_id = ${space} and user_id = ${sender.id}`;
-    if (!member) return refuse(c, "not-a-member");
-    if (member.role === "reader") return refuse(c, "read-only");
+    // Checked before staging so non-writers cannot fill the disk.
+    const refusal = await writeRefusal(sql, space, sender.id);
+    if (refusal) return refuse(c, refusal);
 
     const staged = await volume.stageUpload(body, ATTACHMENT_MAX_BYTES);
     if (staged.kind === "too-large") return refuse(c, "too-large");
@@ -50,24 +54,25 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
         read: header.read,
         signature: header.signature,
       };
-      const sealed = await staged.readAll();
-      if (!(await isSignedBy({ ...filing, kind: "attachment", sealed }, sender.signingKey))) {
-        return refuse(c, "bad-request");
-      }
+      const isSigned = await verifying(async () => {
+        const sealed = await staged.readAll();
+        return isSignedBy({ ...filing, kind: "attachment", sealed }, sender.signingKey);
+      });
+      if (!isSigned) return refuse(c, "bad-request");
       const at = now();
-      const filed = await fileAttachment(sql, filing, at, async (tx, number) => {
+      const filed = await fileAttachment(sql, filing, at, async (tx, number, lock) => {
         const [taken] = await tx`select from attachments where space_id = ${space} and attachment_id = ${attachment}`;
-        if (taken) return false;
+        if (taken) return "taken";
         try {
-          await staged.commit(space, attachment);
+          await staged.commit(lock, attachment);
           await tx`
             insert into attachments (space_id, attachment_id, record_id, number, size, content_hash, created_at)
             values (${space}, ${attachment}, ${filing.id}, ${number}, ${staged.size}, ${staged.contentHash}, ${at})`;
         } catch (error) {
-          await volume.remove(space, attachment);
+          await volume.remove(lock, attachment);
           throw error;
         }
-        return true;
+        return "placed";
       });
       return typeof filed === "string" ? refuse(c, filed) : c.json(filed);
     } finally {
@@ -142,18 +147,34 @@ export async function sweepAttachments(
     const committed = new Set(committedRows.map((row) => row.attachment_id));
     for (const attachment of candidates) {
       if (committed.has(attachment)) continue;
-      // Uploads place files under this lock, so with it held a file without a row cannot be mid-commit.
-      const removed = await sql.begin(async (tx) => {
-        await tx`select from spaces where id = ${space} for update`;
+      // Rechecked under the lock because an upload may have committed this file since the query above.
+      const removed = await withSpaceLock(sql, space, async (tx, lock) => {
         const [kept] = await tx`select from attachments where space_id = ${space} and attachment_id = ${attachment}`;
         if (kept) return false;
-        await volume.remove(space, attachment);
+        await volume.remove(lock, attachment);
         return true;
       });
       if (removed) filesRemoved++;
     }
   }
   return { tmpRemoved, filesRemoved };
+}
+
+/** Runs at most `slots` tasks at once, starting queued ones in arrival order as slots free up. */
+function createLimiter(slots: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let free = slots;
+  const queued: (() => void)[] = [];
+  return async (task) => {
+    if (free > 0) free--;
+    else await new Promise<void>((resolve) => queued.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = queued.shift();
+      if (next) next();
+      else free++;
+    }
+  };
 }
 
 function signedHeaderOf(c: Context): SignedHeader | undefined {

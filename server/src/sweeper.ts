@@ -23,20 +23,26 @@ export function startSweeper(
   intervalMs = defaultIntervalMs,
 ): () => void {
   let running = false;
+  const logError = (errand: string, error: unknown) =>
+    log.error("sweeper_error", { errand, error: error instanceof Error ? error.message : String(error) });
+  // Each errand catches its own error so one failing never skips the other.
   const tick = async () => {
     if (running) return;
     running = true;
+    const at = now();
     try {
-      const at = now();
       const { users } = await sweepExpired(sql, at);
       if (users > 0) log.info("sweeper_erased_users", { count: users });
+    } catch (error) {
+      logError("expired", error);
+    }
+    try {
       const { tmpRemoved, filesRemoved } = await sweepAttachments(sql, attachments, at);
       if (tmpRemoved + filesRemoved > 0) log.info("sweeper_removed_attachments", { tmpRemoved, filesRemoved });
     } catch (error) {
-      log.error("sweeper_error", { error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      running = false;
+      logError("attachments", error);
     }
+    running = false;
   };
   const timer = setInterval(() => void tick(), intervalMs);
   timer.unref();

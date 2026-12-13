@@ -47,11 +47,17 @@ const checkpointFloorBytes = 16 * 1024;
 const headerBytes = 370;
 
 type SpaceRole = "owner" | "editor" | "reader";
+type WriteRefusal = "not-a-member" | "read-only";
 type StoredKind = "change" | "checkpoint";
 type StoredRecord = SealedRecord & { kind: StoredKind };
 
 /** An Attachment record as filed in the Space log; its sealed bytes live on the attachment volume. */
 export type AttachmentFiling = AttachmentHeader & { signature: Uint8Array };
+
+const spaceLockBrand = Symbol("spaceLock");
+
+/** Proof that the holder's transaction has locked a Space row (N15); only this module can make one. */
+export type SpaceLock = { readonly space: string; readonly [spaceLockBrand]: true };
 
 type RecordRow = {
   number: string;
@@ -310,7 +316,7 @@ async function numberRecords(
   sender: string,
   records: readonly StoredRecord[],
   at: Date,
-): Promise<RecordsAnswer | "bad-request" | "not-a-member" | "read-only" | "old-key"> {
+): Promise<RecordsAnswer | "bad-request" | WriteRefusal | "old-key"> {
   const log = await lockWritableLog(tx, space, sender);
   if (typeof log === "string") return log;
   if (records.length === 0) return { numbers: [], checkpoints: [] };
@@ -403,33 +409,61 @@ async function numberRecords(
   return { numbers, checkpoints: await wantedCheckpoints(tx, space, records, numbers) };
 }
 
+/** Runs `run` in a transaction holding the Space row lock (N15), which every change to a Space's placed files needs. */
+export async function withSpaceLock<T>(
+  sql: Sql,
+  space: string,
+  run: (tx: ISql, lock: SpaceLock) => Promise<T>,
+): Promise<T> {
+  return sql.begin(async (tx) => {
+    await tx`select from spaces where id = ${space} for update`;
+    return run(tx, lockOf(space));
+  });
+}
+
+/** Why `user` may not write to `space`'s log (N5), without locking it; callers that write check again under the lock. */
+export async function writeRefusal(sql: ISql, space: string, user: string): Promise<WriteRefusal | undefined> {
+  const [member] = await sql<{ role: SpaceRole }[]>`
+    select role from members where space_id = ${space} and user_id = ${user}`;
+  return refusalFor(member?.role);
+}
+
+function refusalFor(role: SpaceRole | null | undefined): WriteRefusal | undefined {
+  if (!role) return "not-a-member";
+  if (role === "reader") return "read-only";
+  return undefined;
+}
+
+function lockOf(space: string): SpaceLock {
+  return { space, [spaceLockBrand]: true };
+}
+
 /** Locks the Space row (N15) and checks that `sender` may write to its log (N5). */
 async function lockWritableLog(
   tx: ISql,
   space: string,
   sender: string,
-): Promise<{ latest: number; key: number } | "not-a-member" | "read-only"> {
+): Promise<{ latest: number; key: number; lock: SpaceLock } | WriteRefusal> {
   const [log] = await tx<{ latest: string; key: number; role: SpaceRole | null }[]>`
     select s.latest, s.key, m.role
     from spaces s
     left join members m on m.space_id = s.id and m.user_id = ${sender}
     where s.id = ${space}
     for update of s`;
-  if (!log?.role) return "not-a-member";
-  if (log.role === "reader") return "read-only";
-  return { latest: Number(log.latest), key: log.key };
+  if (!log) return "not-a-member";
+  return refusalFor(log.role) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
 }
 
 /**
  * Numbers an Attachment record in its Space log (F3, N12, N14 to N16), then calls `place` with the Space row still locked
- * so the bytes and `attachments` row land in the record's transaction; `place` answers false for a taken Attachment ID.
+ * so the bytes and `attachments` row land in the record's transaction.
  */
 export async function fileAttachment(
   sql: Sql,
   record: AttachmentFiling,
   at: Date,
-  place: (tx: ISql, number: number) => Promise<boolean>,
-): Promise<AttachmentUploadAnswer | "bad-request" | "not-a-member" | "read-only" | "old-key"> {
+  place: (tx: ISql, number: number, lock: SpaceLock) => Promise<"placed" | "taken">,
+): Promise<AttachmentUploadAnswer | "bad-request" | WriteRefusal | "old-key"> {
   const { space, document: attachment } = record;
   return sql
     .begin(async (tx) => {
@@ -461,7 +495,7 @@ export async function fileAttachment(
       await tx`update spaces set latest = ${number} where id = ${space}`;
       await announceSpace(tx, space);
       // Placed last so a failure here leaves nothing after the bytes for `place` to undo.
-      if (!(await place(tx, number))) throw new Refused("bad-request");
+      if ((await place(tx, number, log.lock)) === "taken") throw new Refused("bad-request");
       return { number, at: at.getTime() };
     })
     .catch((error: unknown) => {

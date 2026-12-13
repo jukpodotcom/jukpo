@@ -562,6 +562,30 @@ describe("orphan sweeping (F6)", () => {
     expect((await download(server, alex, committed)).status).toBe(200);
   });
 
+  test("keeps a file an upload commits after the sweep found no row for it (atOnce)", async ({ server, sql }) => {
+    const alex = await setupUser(server);
+    const { space, key } = await createSpace(server, alex);
+    const upload = await sealUpload(alex, space, key, { name: "a", mime: "b", data: Uint8Array.of(1, 2, 3) });
+    const path = join(server.attachmentsDir, space, upload.attachment);
+    await mkdir(join(server.attachmentsDir, space), { recursive: true });
+    await writeFile(path, Uint8Array.of(9));
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    await utimes(path, old, old);
+
+    // Both block on `attachments`: the upload while holding the Space lock, the sweep before it looks for rows. Released,
+    // the sweep finds no row and waits on the Space lock until the upload commits, so only its recheck can keep the file.
+    const [uploaded, swept] = await server.atOnce<Response | { tmpRemoved: number; filesRemoved: number }>(
+      "attachments",
+      [() => put(server, alex, upload), () => sweepAttachments(sql, server.attachments, new Date())],
+    );
+
+    expect(uploaded instanceof Response && uploaded.status).toBe(200);
+    expect(swept).toEqual({ tmpRemoved: 0, filesRemoved: 0 });
+    const downloaded = await download(server, alex, upload);
+    expect(downloaded.status).toBe(200);
+    expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(upload.record.sealed);
+  });
+
   test("keeps an in-flight upload's temporary file past the grace period until it is discarded", async ({
     server,
     sql,
