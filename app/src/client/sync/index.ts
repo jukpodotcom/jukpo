@@ -53,7 +53,7 @@ export function createSyncEngine({
       () => (entry.stopped ? undefined : work()),
     );
     entry.queue = run.catch((error: unknown) => {
-      onError?.(entry.context.accountId, error);
+      if (!entry.stopped) onError?.(entry.context.accountId, error);
     });
     return run;
   };
@@ -61,7 +61,7 @@ export function createSyncEngine({
   async function syncAccount(entry: FollowedAccount): Promise<void> {
     const account = entry.context;
     const listed = await http.listSpaces(account.serverOrigin, account.token);
-    if (!listed.ok) return;
+    if (entry.stopped || !listed.ok) return;
 
     await store.accounts.updateSyncState(account.accountId, {
       serverName: listed.data.serverName,
@@ -70,6 +70,8 @@ export function createSyncEngine({
       deletedUntil: listed.data.deletedUntil,
     });
 
+    const localSpaces = await store.spaces.listForAccount(account.accountId);
+    const localSpaceIds = new Set(localSpaces.map((space) => space.id));
     const serverSpaceIds = new Set<string>();
     for (const remote of listed.data.spaces) {
       serverSpaceIds.add(remote.id);
@@ -78,15 +80,16 @@ export function createSyncEngine({
         accountId: account.accountId,
         serverOrigin: account.serverOrigin,
       });
+      let changed = !localSpaceIds.has(remote.id);
       if (remote.latest > local.readTo) {
         const pulled = await pullSpace(store, http, account, remote.id);
-        if (pulled.ok && pulled.applied > 0) {
-          onSpaceUpdated?.(account.accountId, remote.id);
-        }
+        changed ||= pulled.ok && pulled.applied > 0;
+      }
+      if (changed && !entry.stopped) {
+        onSpaceUpdated?.(account.accountId, remote.id);
       }
     }
 
-    const localSpaces = await store.spaces.listForAccount(account.accountId);
     for (const localSpace of localSpaces) {
       if (!serverSpaceIds.has(localSpace.id) && localSpace.accountReadTo === null) {
         const uploaded = await uploadLocalSpace(store, http, account, localSpace.id);
