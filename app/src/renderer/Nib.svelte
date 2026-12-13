@@ -1,20 +1,28 @@
 <svelte:options namespace="svg" />
 
-<!-- Single source of truth for the official Jukpo fountain-pen nib geometry (jukpodotcom/jukpo-brand). -->
+<!-- The official Jukpo fountain-pen nib (jukpodotcom/jukpo-brand); geometry lives in brand-mark.ts. -->
 <script lang="ts">
+  import { NIB_GEOMETRY } from "../brand-mark";
+
   let {
-    strokeWidth = 5.2,
-    holeRadius = 7,
-    slitWidth = 5.2,
+    strokeWidth = NIB_GEOMETRY.strokeWidth,
+    holeRadius = NIB_GEOMETRY.hole.r,
+    slitWidth = NIB_GEOMETRY.slitWidth,
   }: { strokeWidth?: number; holeRadius?: number; slitWidth?: number } = $props();
 </script>
 
 <path
-  d="M-18 -34H18L31 -8C32.5 -5 32.2 -1.2 30 1.4L0 42L-30 1.4C-32.2 -1.2 -32.5 -5 -31 -8L-18 -34Z"
+  d={NIB_GEOMETRY.path}
   fill="var(--nib-fill)"
   stroke="var(--nib-gold)"
   stroke-width={strokeWidth}
   stroke-linejoin="round"
 />
-<circle cx="0" cy="-2" r={holeRadius} fill="var(--nib-gold)" />
-<rect x={-slitWidth / 2} y="3" width={slitWidth} height="39" fill="var(--nib-gold)" />
+<circle cx={NIB_GEOMETRY.hole.cx} cy={NIB_GEOMETRY.hole.cy} r={holeRadius} fill="var(--nib-gold)" />
+<rect
+  x={-slitWidth / 2}
+  y={NIB_GEOMETRY.slit.y}
+  width={slitWidth}
+  height={NIB_GEOMETRY.slit.height}
+  fill="var(--nib-gold)"
+/>

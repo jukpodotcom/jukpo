@@ -8,5 +8,12 @@
       "#platform-bridge": ["./desktop-bridge.ts"]
     }
   },
-  "include": [".", "../bridge.ts", "../server-address.ts", "../recovery-words.ts", "../mobile/bridge.ts"]
+  "include": [
+    ".",
+    "../bridge.ts",
+    "../brand-mark.ts",
+    "../server-address.ts",
+    "../recovery-words.ts",
+    "../mobile/bridge.ts"
+  ]
 }

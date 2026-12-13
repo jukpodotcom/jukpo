@@ -2,7 +2,18 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isInviteToken, isUsername } from "@jukpo/core";
-import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, session, shell, type WebContents } from "electron";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  ipcMain,
+  nativeImage,
+  net,
+  safeStorage,
+  session,
+  shell,
+  type WebContents,
+} from "electron";
 import {
   isNewcomer,
   isNonEmptyString,
@@ -190,6 +201,7 @@ function createWindow(): BrowserWindow {
     width: 1148,
     height: 720,
     autoHideMenuBar: true,
+    icon: path.join(import.meta.dirname, "icon.png"),
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
       trafficLightPosition: { x: 16, y: 17 },
@@ -233,6 +245,11 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
+      // Packaged macOS builds take the dock icon from the bundle's .icns; unpackaged runs would show Electron's.
+      if (process.platform === "darwin" && !app.isPackaged) {
+        const dockIcon = nativeImage.createFromPath(path.join(import.meta.dirname, "icon-mac.png"));
+        if (!dockIcon.isEmpty()) app.dock?.setIcon(dockIcon);
+      }
       const allowed = (permission: string) => permission === "clipboard-sanitized-write" || permission === "fullscreen";
       session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
         callback(allowed(permission)),

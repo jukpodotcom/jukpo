@@ -10,6 +10,8 @@
     "preview:mobile": "vite preview --config vite.mobile.config.ts",
     "build": "electron-vite build",
     "build:mobile": "vite build --config vite.mobile.config.ts",
+    "icons": "node scripts/generate-icons.ts",
+    "icons:sync": "node scripts/generate-icons.ts --sync-native",
     "typecheck": "tsc && svelte-check --tsconfig src/renderer/tsconfig.json",
     "install-electron": "node ../node_modules/electron/install.js",
     "e2e:run": "npm run install-electron && playwright test --project e2e",

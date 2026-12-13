@@ -1,5 +1,8 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["src", "e2e", "perf", "*.ts"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "e2e", "perf", "scripts", "*.ts"],
   "exclude": ["src/renderer"]
 }

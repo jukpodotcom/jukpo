@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "electron-vite";
+import type { Plugin } from "vite";
 import { cspPlugin } from "./csp-plugin";
 
 const desktopCsp = [
@@ -22,8 +24,25 @@ const desktopDevCsp = [
   "form-action 'none'",
 ].join("; ");
 
+// The main process loads its window and dock icons from beside its own bundle, in dev and packaged builds alike.
+function desktopIconAssets(): Plugin {
+  return {
+    name: "desktop-icon-assets",
+    async generateBundle() {
+      for (const fileName of ["icon.png", "icon-mac.png"]) {
+        this.emitFile({
+          type: "asset",
+          fileName,
+          source: await readFile(path.resolve(import.meta.dirname, "build", fileName)),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   main: {
+    plugins: [desktopIconAssets()],
     build: {
       externalizeDeps: { exclude: ["@jukpo/core"] },
       lib: { entry: "src/desktop/main.ts" },
