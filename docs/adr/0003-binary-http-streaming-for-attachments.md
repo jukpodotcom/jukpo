@@ -10,5 +10,5 @@ Attachments up to 50 MB upload and download as raw `application/octet-stream` bo
 ## Consequences
 
 - Server attachment routes (`PUT` and `GET /spaces/:id/attachments/:attachment`) stream raw ciphertext and verify the signed header before accepting bytes.
-- Where the Server persists those encrypted bytes (Postgres `bytea` versus a mounted disk volume) stays decoupled from the wire protocol and will be decided in `S3.1`.
+- Where the Server persists those encrypted bytes (Postgres `bytea` versus a mounted disk volume) stays decoupled from the wire protocol; `S3.1` chose a mounted disk volume ([ADR 0005](0005-server-attachment-disk-storage.md)).
 - **Trade-offs:** Reverse proxies can reject or strip custom or oversized headers, so signed metadata headers must stay compact and documented; interrupted binary streams require explicit temporary-upload cleanup and full-payload integrity verification before committing an attachment.

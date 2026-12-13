@@ -69,6 +69,10 @@ _Avoid_: default password
 
 ## Notes and Spaces
 
+**Attachment**:
+A file embedded in a **Note**, encrypted under its **Space**'s key and synced apart from the **Note**'s text.
+_Avoid_: blob, upload
+
 **Block**:
 A single structured content unit inside a **Note** (such as a paragraph, heading, list, or link).
 

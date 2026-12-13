@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { getRequestListener } from "@hono/node-server";
 import postgres from "postgres";
 import { createApi } from "./api";
+import { createDiskAttachmentVolume } from "./attachment-volume";
 import { parseCli } from "./cli";
 import { makeAdminInvite } from "./invites";
 import { createLogger } from "./log";
@@ -41,6 +42,7 @@ async function main(): Promise<void> {
   const host = process.env.HOST?.trim() || "127.0.0.1";
   const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
   const log = createLogger();
+  const attachments = createDiskAttachmentVolume(process.env.ATTACHMENTS_DIR?.trim() || "data/attachments");
 
   const sql = postgres();
   try {
@@ -53,9 +55,12 @@ async function main(): Promise<void> {
   }
 
   const stoppingController = new AbortController();
-  const stopSweeper = startSweeper(sql, log);
-  const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal });
+  const stopSweeper = startSweeper(sql, log, attachments);
+  const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal, attachments });
   const server = createServer(getRequestListener(api.fetch));
+  // Node's 5-minute default cuts off a 50 MB upload below ~170 KB/s; 30 minutes bounds one request while the volume's
+  // idle timeout ends uploads that stall.
+  server.requestTimeout = 30 * 60 * 1000;
 
   let stopping = false;
   const shutdown = (signal: string) => {

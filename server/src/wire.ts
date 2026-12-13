@@ -26,6 +26,7 @@ const refusals: Record<RefusalCode, { status: ContentfulStatusCode; message: str
   "not-a-member": { status: 403, message: "You are not a Member of that Space." },
   "read-only": { status: 403, message: "You cannot write to that Space." },
   "old-key": { status: 409, message: "That Space has a newer key. Sync and try again." },
+  "too-large": { status: 413, message: "That attachment exceeds the 50 MB limit." },
 };
 
 const maxBytes = 1024;

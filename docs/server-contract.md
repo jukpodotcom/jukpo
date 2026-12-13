@@ -93,8 +93,17 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number.
 - **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
 
+## Attachments
+
+- **F1** `PUT /spaces/{id}/attachments/{attachment}` takes the sealed Attachment as a raw `application/octet-stream` body, with its record ID, key number, `read`, and signature in `Jukpo-Record-Id`, `Jukpo-Key`, `Jukpo-Read`, and `Jukpo-Signature`. The Server refuses the upload with `bad-request` unless the sender signed that header, the path's Space and Attachment IDs, and every body byte (`E8`, `E12`).
+- **F2** The Server refuses a sealed body over 50 MB with `too-large`, before reading it when `Content-Length` says so and as soon as the count passes 50 MB otherwise, and keeps no bytes from a refused upload.
+- **F3** Only the Owner and Editors can upload (`read-only`, `not-a-member`, `old-key` as in `N5` and `N12`). The Server numbers the Attachment in the Space log under `N15`, returns `{ number, at }`, resends that answer for a repeated record ID (`N16`), and refuses a second record for the same Attachment ID with `bad-request`.
+- **F4** `GET /spaces/{id}/records` lists an Attachment as an `attachment-stub` in log order, carrying its signed header but not its bytes, so Attachments never count toward the 4 MB page budget (`N1`).
+- **F5** Any Member can download an Attachment (`GET /spaces/{id}/attachments/{attachment}`) as a raw `application/octet-stream` body with its `Content-Length` and signed header in `Jukpo-Record-Id`, `Jukpo-Key`, `Jukpo-Author`, `Jukpo-Read`, `Jukpo-Number`, `Jukpo-At`, and `Jukpo-Signature`. Non-Members get `not-a-member`, and an unknown Attachment gets `404`.
+- **F6** A periodic sweeper deletes temporary upload files and stored Attachment bytes untouched for 5 minutes that no committed Attachment claims, and never deletes the bytes of a committed Attachment.
+
 ## Planned sections by slice
 
-- **Slice 3.** Attachments (`F`) and trash and permanent erasure (`N8`, `N10`).
+- **Slice 3.** Trash and permanent erasure (`N8`, `N10`).
 - **Slice 4.** Full membership and roles (`M5` to `M19`, `M22`, `M23`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N13`).
 - **Slice 5.** Version history (`N9`, `N11`) and backups and restore (`S13`, `S14`).

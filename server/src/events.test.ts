@@ -300,6 +300,7 @@ describe("GET /events (N18, U20)", () => {
     const { createApi } = await import("./api");
     const api = createApi({
       sql: flakySql,
+      attachments: server.attachments,
       log: {
         info: () => {},
         warn: () => {},

@@ -1,8 +1,12 @@
 // In-process Server test fixture with controllable clock, fake socket addresses, and deterministic concurrency races.
 import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { encodeBase64, PROTOCOL_HEADER, PROTOCOL_VERSION, type NewUserBody } from "@jukpo/core";
 import type { Sql } from "postgres";
 import { createApi } from "./api";
+import { createDiskAttachmentVolume, type AttachmentVolume } from "./attachment-volume";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
 import { setupCode } from "./server-state";
@@ -12,6 +16,9 @@ export type TestRequestOptions = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /** Sent as-is instead of a JSON `body`, with `contentType` defaulting to `application/octet-stream`. */
+  rawBody?: Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>;
+  contentType?: string;
   token?: string;
   remoteAddress?: string;
   protocol?: string | null;
@@ -23,22 +30,37 @@ export type TestServer = {
   now: () => Date;
   setupCode: () => Promise<string | undefined>;
   atOnce: <T>(table: string, work: readonly (() => Promise<T>)[]) => Promise<T[]>;
+  attachments: AttachmentVolume;
+  /** This Server's private attachment volume directory, deleted when the test ends. */
+  attachmentsDir: string;
 };
 
-export const test = pgTest.extend("server", async ({ sql, connect }) => createTestServer(sql, connect));
+export const test = pgTest
+  .extend("makeServer", async ({ sql, connect }, { onCleanup }) => {
+    const dirs: string[] = [];
+    onCleanup(async () => void (await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })))));
+    return async (trustedProxies: ReadonlySet<string> = new Set()) => {
+      const server = await createTestServer(sql, connect, trustedProxies);
+      dirs.push(server.attachmentsDir);
+      return server;
+    };
+  })
+  .extend("server", ({ makeServer }) => makeServer());
 
-export async function createTestServer(
+async function createTestServer(
   sql: Sql,
   connect: () => Sql,
-  trustedProxies: ReadonlySet<string> = new Set(),
+  trustedProxies: ReadonlySet<string>,
 ): Promise<TestServer> {
   await migrate(sql, migrations);
+  const attachmentsDir = await mkdtemp(join(tmpdir(), "jukpo-attachments-"));
+  const attachments = createDiskAttachmentVolume(attachmentsDir);
   let time = new Date("2026-12-12T12:00:00Z").getTime();
   const now = () => new Date(time);
   const wait = (ms: number) => {
     time += ms;
   };
-  const api = createApi({ sql, now, trustedProxies });
+  const api = createApi({ sql, now, trustedProxies, attachments });
 
   const request = (path: string, options: TestRequestOptions = {}) => {
     const headers = new Headers(options.headers);
@@ -48,16 +70,17 @@ export async function createTestServer(
     if (options.token !== undefined) {
       headers.set("authorization", `Bearer ${options.token}`);
     }
-    let body: string | undefined;
-    if (options.body !== undefined) {
+    let body: BodyInit | undefined;
+    if (options.rawBody !== undefined) {
+      headers.set("content-type", options.contentType ?? "application/octet-stream");
+      body = options.rawBody;
+    } else if (options.body !== undefined) {
       headers.set("content-type", "application/json");
       body = JSON.stringify(options.body);
     }
-    const req = new Request(`http://localhost${path}`, {
-      method: options.method ?? "GET",
-      headers,
-      body,
-    });
+    // Streamed bodies need `duplex`, which Node's RequestInit typings omit.
+    const init = { method: options.method ?? "GET", headers, body, duplex: "half" };
+    const req = new Request(`http://localhost${path}`, init);
     const env = { incoming: { socket: { remoteAddress: options.remoteAddress ?? "127.0.0.1" } } };
     return Promise.resolve(api.fetch(req, env));
   };
@@ -122,7 +145,7 @@ export async function createTestServer(
     return Promise.all(pending);
   };
 
-  return { request, wait, now, setupCode: () => setupCode(sql), atOnce };
+  return { request, wait, now, setupCode: () => setupCode(sql), atOnce, attachments, attachmentsDir };
 }
 
 export function makeNewUserBody(username: string, displayName = ""): NewUserBody {

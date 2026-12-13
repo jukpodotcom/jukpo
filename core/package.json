@@ -11,6 +11,7 @@
     "./space-tree": "./src/space-tree.ts",
     "./space-name": "./src/space-name.ts",
     "./record": "./src/record.ts",
+    "./attachment": "./src/attachment.ts",
     "./membership": "./src/membership.ts"
   },
   "dependencies": {
