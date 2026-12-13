@@ -10,7 +10,9 @@ import type * as Y from "yjs";
 /** Extensions for editing `body` collaboratively, with `undoManager` as the only undo history. */
 export function noteExtensions(body: Y.XmlFragment, undoManager: Y.UndoManager): AnyExtension[] {
   return [
-    StarterKit.configure({ undoRedo: false, link: false }),
+    // No trailing-node fixer: it edits a Note just by opening it, which readers cannot save and which two
+    // devices opening the same Note would both do, merging into duplicate empty paragraphs.
+    StarterKit.configure({ undoRedo: false, link: false, trailingNode: false }),
     TaskList,
     TaskItem.configure({ nested: true }),
     Placeholder.configure({ placeholder: "Start writing…" }),
