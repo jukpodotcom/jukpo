@@ -4,9 +4,15 @@ import { createMobileBridge } from "../mobile/bridge";
 
 export const platform = "mobile" as const;
 
-let cached: Bridge | undefined;
+let cached: Promise<Bridge> | undefined;
 
 export function getBridge(): Promise<Bridge> {
-  cached ??= createMobileBridge();
-  return Promise.resolve(cached);
+  if (cached === undefined) {
+    const pending = createMobileBridge().catch((error: unknown) => {
+      if (cached === pending) cached = undefined;
+      throw error;
+    });
+    cached = pending;
+  }
+  return cached;
 }

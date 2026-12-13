@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FolderSummary, NoteSummary } from "../bridge";
-import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle } from "./tree";
+import { ancestorsOf, buildTree, contentsSummary, folderContents, isDescendant, noteDisplayTitle } from "./tree";
 
 const folder = (id: string, name: string, parentId: string | null = null): FolderSummary => ({
   id,
@@ -77,5 +77,24 @@ describe("tree", () => {
     const folders = [folder("f1", "Root"), folder("f2", "Mid", "f1"), folder("f3", "Leaf", "f2")];
     expect(ancestorsOf(folders, "f3")).toEqual(["f1", "f2", "f3"]);
     expect(ancestorsOf(folders, null)).toEqual([]);
+  });
+
+  it("finds one folder's contents anywhere in the tree", () => {
+    const folders = [folder("f1", "Root"), folder("f2", "Mid", "f1"), folder("f3", "Side")];
+    const tree = buildTree(folders, [note("n1", "Deep", "f2"), note("n2", "Top")], "name");
+    const ids = (nodes: ReturnType<typeof folderContents>) =>
+      nodes?.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id));
+
+    expect(ids(folderContents(tree, null))).toEqual(["f1", "f3", "n2"]);
+    expect(ids(folderContents(tree, "f2"))).toEqual(["n1"]);
+    expect(ids(folderContents(tree, "f3"))).toEqual([]);
+    expect(folderContents(tree, "missing")).toBeUndefined();
+  });
+
+  it("summarizes note and folder counts", () => {
+    expect(contentsSummary(0, 0)).toBe("Empty");
+    expect(contentsSummary(1, 0)).toBe("1 note");
+    expect(contentsSummary(0, 2)).toBe("0 notes · 2 folders");
+    expect(contentsSummary(3, 1)).toBe("3 notes · 1 folder");
   });
 });

@@ -10,6 +10,14 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow).toBe(false);
 }
 
+async function expectSignedInAs(page: Page, username: string, serverName: string): Promise<void> {
+  await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+  await page.getByRole("button", { name: "Accounts" }).click();
+  const dialog = page.getByRole("dialog", { name: "Accounts" });
+  await expect(dialog.getByText(`@${username}`)).toBeVisible();
+  await expect(dialog.getByText(serverName)).toBeVisible();
+}
+
 test.describe("Mobile onboarding and auth flows", () => {
   test("runs setup, reload persistence, invite join, logout, re-login, and recovery reset on mobile viewport", async ({
     startServer,
@@ -68,17 +76,16 @@ test.describe("Mobile onboarding and auth flows", () => {
           // Step 4: Recovery key save + confirmation (verify no horizontal overflow on 2-col grid).
           await assertNoHorizontalOverflow(page);
           adminRecoveryWords = await confirmRecoveryKey(page);
-          await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-          await expect(page.getByText("@ada · Pocket Notes (admin)")).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
           await assertNoHorizontalOverflow(page);
 
           // Reload page -> session persists via mobile SecretStore.
           await page.reload();
-          await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-          await expect(page.getByText("@ada · Pocket Notes (admin)")).toBeVisible();
+          await expectSignedInAs(page, "ada", "Pocket Notes");
+          await assertNoHorizontalOverflow(page);
 
           // Create a one-time invite link.
-          await page.getByRole("button", { name: "Create invite" }).click();
+          await page.getByRole("button", { name: "Invite" }).click();
           const inviteCode = page.locator("code");
           await expect(inviteCode).toContainText(`${server.origin}/invite/`);
           inviteUrl = (await inviteCode.textContent()) ?? "";
@@ -122,7 +129,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await page.getByRole("button", { name: "Continue" }).click();
 
           await confirmRecoveryKey(page);
-          await expect(page.getByText("@sam · Pocket Notes (user)")).toBeVisible();
+          await expectSignedInAs(page, "sam", "Pocket Notes");
 
           // Reusing the invite reports already used.
           await page.getByRole("button", { name: "Add a server" }).click();
@@ -133,6 +140,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await page.getByRole("button", { name: "Back to your accounts" }).click();
 
           // Log out Sam, log in as Ada, then reset Ada's password via recovery key.
+          await expectSignedInAs(page, "sam", "Pocket Notes");
           await page.getByRole("button", { name: "Log out" }).click();
           await page.getByLabel("Server address or invite link").fill(server.origin);
           await page.getByRole("button", { name: "Connect to Server" }).click();
@@ -141,7 +149,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await page.getByLabel("Username").fill("@Ada");
           await page.getByLabel("Password").fill("mobile-pass-123");
           await page.getByRole("button", { name: "Log in" }).click();
-          await expect(page.getByText("@ada · Pocket Notes (admin)")).toBeVisible();
+          await expectSignedInAs(page, "ada", "Pocket Notes");
 
           await page.getByRole("button", { name: "Log out" }).click();
           await page.getByLabel("Server address or invite link").fill(server.origin);
@@ -154,7 +162,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await page.getByLabel("New password", { exact: true }).fill("mobile-recovered-456");
           await page.getByLabel("Confirm new password").fill("mobile-recovered-456");
           await page.getByRole("button", { name: "Reset password" }).click();
-          await expect(page.getByText("@ada · Pocket Notes (admin)")).toBeVisible();
+          await expectSignedInAs(page, "ada", "Pocket Notes");
 
           // Confirm old password fails and recovered password succeeds.
           await page.getByRole("button", { name: "Log out" }).click();
@@ -168,7 +176,7 @@ test.describe("Mobile onboarding and auth flows", () => {
 
           await page.getByLabel("Password").fill("mobile-recovered-456");
           await page.getByRole("button", { name: "Log in" }).click();
-          await expect(page.getByText("@ada · Pocket Notes (admin)")).toBeVisible();
+          await expectSignedInAs(page, "ada", "Pocket Notes");
           expect(errors2).toEqual([]);
         } finally {
           await context2.close();

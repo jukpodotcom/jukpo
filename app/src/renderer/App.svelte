@@ -7,8 +7,8 @@
   import LogIn from "./LogIn.svelte";
   import RecoverPassword from "./RecoverPassword.svelte";
   import SetUpServer from "./SetUpServer.svelte";
-  import SignedInShell from "./SignedInShell.svelte";
   import DesktopWorkspace from "./workspace/DesktopWorkspace.svelte";
+  import MobileWorkspace from "./workspace/MobileWorkspace.svelte";
 
   type Screen =
     | { kind: "loading" }
@@ -51,9 +51,10 @@
   }
 </script>
 
-{#if accounts.length > 0 && bridge !== undefined && platform === "desktop"}
+{#if accounts.length > 0 && bridge !== undefined}
+  {@const Workspace = platform === "desktop" ? DesktopWorkspace : MobileWorkspace}
   <div class="workspace-host" class:hidden={screen.kind !== "signed-in"}>
-    <DesktopWorkspace
+    <Workspace
       {bridge}
       {accounts}
       onadd={() => (screen = { kind: "connect" })}
@@ -62,7 +63,7 @@
   </div>
 {/if}
 
-{#if !(screen.kind === "signed-in" && bridge !== undefined && platform === "desktop")}
+{#if screen.kind !== "signed-in"}
   <main class="stage">
     {#if screen.kind === "loading"}
       <p class="lead" role="status" aria-live="polite">Loading…</p>
@@ -72,14 +73,7 @@
         <div class="alert" role="alert">{screen.message}</div>
       </section>
     {:else if bridge !== undefined}
-      {#if screen.kind === "signed-in"}
-        <SignedInShell
-          {bridge}
-          {accounts}
-          onadd={() => (screen = { kind: "connect" })}
-          onaccountschange={handleAccountsChange}
-        />
-      {:else if screen.kind === "connect"}
+      {#if screen.kind === "connect"}
         <Connect
           {bridge}
           oncancel={accounts.length > 0 ? () => (screen = { kind: "signed-in" }) : undefined}

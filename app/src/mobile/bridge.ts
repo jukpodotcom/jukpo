@@ -1,35 +1,32 @@
-// In-process Capacitor Bridge wiring the shared client engine to native mobile storage and fetch.
-import { isWebAddress, type Bridge, type WorkspaceBridge } from "../bridge";
-import { createAuthClient } from "../client/auth-client";
-import type { HttpClient, SecretStore } from "../client/ports";
+// In-process Capacitor Bridge running the shared client engine over native (or browser fallback) storage and fetch.
+import { Capacitor } from "@capacitor/core";
+import { CapacitorSQLite } from "@capacitor-community/sqlite";
+import { isWebAddress, type Bridge, type WorkspaceEvent } from "../bridge";
+import { createAppClient } from "../client/app-client";
 import { createMobileSecretStore } from "./secret-store";
+import { createMobileSqlDriver, type CapacitorSqliteLike } from "./sql-driver";
 
-const unavailableMobileWorkspace = (): never => {
-  throw new Error("Mobile workspace navigation lands in S2.7b.");
-};
+async function openSqlite(): Promise<CapacitorSqliteLike> {
+  if (Capacitor.getPlatform() !== "web") return CapacitorSQLite;
+  const { openWebSqlite } = await import("./web-sqlite");
+  return openWebSqlite("assets");
+}
 
-const mobileWorkspacePlaceholder: WorkspaceBridge = {
-  catalog: async () => [],
-  createSpace: async () => unavailableMobileWorkspace(),
-  updateSpaceLook: async () => unavailableMobileWorkspace(),
-  loadSpace: async () => unavailableMobileWorkspace(),
-  createFolder: async () => unavailableMobileWorkspace(),
-  renameFolder: async () => unavailableMobileWorkspace(),
-  createNote: async () => unavailableMobileWorkspace(),
-  moveItem: async () => unavailableMobileWorkspace(),
-  setItemIcon: async () => unavailableMobileWorkspace(),
-  deleteItem: async () => unavailableMobileWorkspace(),
-};
-
-export function createMobileBridge(
-  secrets: SecretStore = createMobileSecretStore(),
-  fetch: HttpClient = (url, init) => globalThis.fetch(url, init),
-): Bridge {
-  const client = createAuthClient({ secrets, fetch });
+export async function createMobileBridge(): Promise<Bridge> {
+  const listeners = new Set<(event: WorkspaceEvent) => void>();
+  const client = await createAppClient({
+    secrets: createMobileSecretStore(),
+    sql: createMobileSqlDriver("jukpo", await openSqlite()),
+    fetch: (url, init) => globalThis.fetch(url, init),
+    // Deliver asynchronously, like Desktop IPC, so a throwing listener never interrupts the sync engine.
+    onWorkspaceEvent: (event) => {
+      for (const listener of listeners) queueMicrotask(() => listener(event));
+    },
+  });
   return {
     servers: client.servers,
     accounts: client.accounts,
-    workspace: mobileWorkspacePlaceholder,
+    workspace: client.workspace,
     clipboard: {
       readText: () => navigator.clipboard.readText(),
     },
@@ -39,6 +36,11 @@ export function createMobileBridge(
         window.open(url, "_blank", "noopener,noreferrer");
       },
     },
-    onWorkspaceEvent: () => () => {},
+    onWorkspaceEvent(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }
