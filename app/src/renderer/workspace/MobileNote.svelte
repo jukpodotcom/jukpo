@@ -1,11 +1,16 @@
-<!-- Mobile Note pane: path, Icon, and title until the rich editor arrives in S2.8b. -->
+<!-- Mobile Note pane: path, Icon, and the collaborative editor with its keyboard-docked formatting toolbar. -->
 <script lang="ts">
   import type { FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
+  import type { OpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
+  import MobileFormatToolbar from "./MobileFormatToolbar.svelte";
+  import NoteEditor from "./NoteEditor.svelte";
 
   let {
+    notes,
+    accountId,
     space,
     folders,
     note,
@@ -13,6 +18,8 @@
     back,
     onpickicon,
   }: {
+    notes: OpenNotes;
+    accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];
     note: NoteSummary;
@@ -32,7 +39,7 @@
 
 <MobileBar {back} />
 
-<article class="scroll">
+<article class="scroll" class:with-toolbar={canEdit}>
   <nav class="crumbs" aria-label="Note path">
     {#each path as name, index (index)}
       <span class="crumb">{name}</span>
@@ -41,21 +48,26 @@
     <span class="crumb current">{title}</span>
   </nav>
 
-  <div class="heading">
-    {#if canEdit}
-      <button type="button" class="icon-btn" aria-label="Change note icon" onclick={onpickicon}>
-        <Icon name="note" icon={note.icon} />
-      </button>
-    {:else}
-      <span class="icon-btn" aria-hidden="true"><Icon name="note" icon={note.icon} /></span>
-    {/if}
-    <h1>{title}</h1>
-  </div>
-  <p class="hint">Rich collaborative editing arrives in S2.8b.</p>
+  {#if canEdit}
+    <button type="button" class="icon-btn" aria-label="Change note icon" onclick={onpickicon}>
+      <Icon name="note" icon={note.icon} />
+    </button>
+  {:else}
+    <span class="icon-btn" aria-hidden="true"><Icon name="note" icon={note.icon} /></span>
+  {/if}
+  {#key `${space.id}\n${note.id}`}
+    <NoteEditor {notes} {accountId} spaceId={space.id} noteId={note.id} {canEdit}>
+      {#snippet toolbar(formatting)}
+        <MobileFormatToolbar {formatting} />
+      {/snippet}
+    </NoteEditor>
+  {/key}
 </article>
 
 <style>
   .scroll {
+    --note-body-size: 16px;
+
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -91,16 +103,13 @@
     height: 12px;
   }
 
-  .heading {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    margin-bottom: 12px;
+  .scroll.with-toolbar {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 
   .icon-btn {
     display: grid;
+    margin-bottom: 8px;
     place-items: center;
     width: 48px;
     height: 48px;
@@ -118,16 +127,5 @@
   .icon-btn :global(svg) {
     width: 28px;
     height: 28px;
-  }
-
-  h1 {
-    overflow-wrap: anywhere;
-    font-size: 28px;
-  }
-
-  .hint {
-    margin: 0;
-    font-size: 14px;
-    color: var(--tx-4);
   }
 </style>

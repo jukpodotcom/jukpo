@@ -78,13 +78,19 @@
 
   onMount(() => {
     void catalog.refresh();
-    return bridge.onWorkspaceEvent((event) => {
+    const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
         void catalog.refresh();
-      } else if (workspace.active?.space.id === event.spaceId) {
-        void workspace.spaces.reload(event.spaceId);
+      } else if (event.kind === "space-changed") {
+        if (workspace.active?.space.id === event.spaceId) void workspace.spaces.reload(event.spaceId);
+      } else {
+        workspace.openNotes.applyRemote(event.spaceId, event.noteId, event.update);
       }
     });
+    return () => {
+      unsubscribe();
+      workspace.destroy();
+    };
   });
 
   function folderById(folderId: string | null): FolderSummary | undefined {
@@ -263,6 +269,8 @@
   {:else}
     {@const { active, note } = view}
     <MobileNote
+      notes={workspace.openNotes}
+      accountId={active.entry.accountId}
       space={active.space}
       folders={workspace.items.folders}
       {note}
