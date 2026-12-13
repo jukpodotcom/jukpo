@@ -8,12 +8,18 @@ import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } fro
 export type PullResult =
   { ok: true; latest: number; applied: number } | { ok: false; refusal?: RefusalCode; status: number };
 
+export type PullOptions = {
+  shouldStop?: () => boolean;
+  /** Receives each Note update right after it is merged into the store, so open editors can apply it live. */
+  onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
+};
+
 export async function pullSpace(
   store: Store,
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
-  shouldStop?: () => boolean,
+  { shouldStop, onNoteUpdated }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
@@ -72,6 +78,7 @@ export async function pullSpace(
         await store.notes.applyRemoteTreeUpdate(spaceId, opened.content, record.at);
       } else {
         await store.notes.applyRemoteNoteUpdate(spaceId, record.document, opened.content, record.at);
+        onNoteUpdated?.(record.document, opened.content);
       }
       applied++;
     }

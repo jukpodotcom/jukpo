@@ -1,0 +1,666 @@
+<!-- Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. -->
+<script lang="ts">
+  import { onMount, type Snippet } from "svelte";
+  import { Editor } from "@tiptap/core";
+  import { Collaboration } from "@tiptap/extension-collaboration";
+  import { Placeholder } from "@tiptap/extension-placeholder";
+  import { TaskItem } from "@tiptap/extension-task-item";
+  import { TaskList } from "@tiptap/extension-task-list";
+  import StarterKit from "@tiptap/starter-kit";
+  import type { OpenNotes } from "../open-notes";
+  import { HighlightedCodeBlock } from "./highlighted-code-block";
+  import Icon from "./Icon.svelte";
+
+  let {
+    notes,
+    accountId,
+    spaceId,
+    noteId,
+    canEdit,
+    ontitle,
+    onerror,
+    leading,
+  }: {
+    notes: OpenNotes;
+    accountId: string;
+    spaceId: string;
+    noteId: string;
+    canEdit: boolean;
+    /** Receives the live title on every local or remote change, then null once the editor closes. */
+    ontitle: (noteId: string, title: string | null) => void;
+    onerror: (error: unknown) => void;
+    leading?: Snippet;
+  } = $props();
+
+  type Tool = {
+    label: string;
+    icon: string;
+    run: (editor: Editor) => boolean;
+    active?: (editor: Editor) => boolean;
+    enabled?: (editor: Editor) => boolean;
+  };
+
+  const toolGroups: Tool[][] = [
+    [
+      {
+        label: "Undo",
+        icon: "undo2",
+        run: (editor) => editor.chain().focus().undo().run(),
+        enabled: (editor) => editor.can().undo(),
+      },
+      {
+        label: "Redo",
+        icon: "redo2",
+        run: (editor) => editor.chain().focus().redo().run(),
+        enabled: (editor) => editor.can().redo(),
+      },
+    ],
+    ([1, 2, 3] as const).map((level) => ({
+      label: `Heading ${level}`,
+      icon: `heading${level}`,
+      run: (editor) => editor.chain().focus().toggleHeading({ level }).run(),
+      active: (editor) => editor.isActive("heading", { level }),
+    })),
+    [
+      {
+        label: "Bold",
+        icon: "bold",
+        run: (editor) => editor.chain().focus().toggleBold().run(),
+        active: (editor) => editor.isActive("bold"),
+      },
+      {
+        label: "Italic",
+        icon: "italic",
+        run: (editor) => editor.chain().focus().toggleItalic().run(),
+        active: (editor) => editor.isActive("italic"),
+      },
+      {
+        label: "Strikethrough",
+        icon: "strikethrough",
+        run: (editor) => editor.chain().focus().toggleStrike().run(),
+        active: (editor) => editor.isActive("strike"),
+      },
+      {
+        label: "Inline code",
+        icon: "code",
+        run: (editor) => editor.chain().focus().toggleCode().run(),
+        active: (editor) => editor.isActive("code"),
+      },
+    ],
+    [
+      {
+        label: "Bullet list",
+        icon: "list",
+        run: (editor) => editor.chain().focus().toggleBulletList().run(),
+        active: (editor) => editor.isActive("bulletList"),
+      },
+      {
+        label: "Numbered list",
+        icon: "list-ordered",
+        run: (editor) => editor.chain().focus().toggleOrderedList().run(),
+        active: (editor) => editor.isActive("orderedList"),
+      },
+      {
+        label: "Checklist",
+        icon: "list-todo",
+        run: (editor) => editor.chain().focus().toggleTaskList().run(),
+        active: (editor) => editor.isActive("taskList"),
+      },
+      {
+        label: "Quote",
+        icon: "quote",
+        run: (editor) => editor.chain().focus().toggleBlockquote().run(),
+        active: (editor) => editor.isActive("blockquote"),
+      },
+      {
+        label: "Code block",
+        icon: "square-code",
+        run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
+        active: (editor) => editor.isActive("codeBlock"),
+      },
+    ],
+  ];
+
+  let titleField = $state<HTMLInputElement>();
+  let bodyHost = $state<HTMLDivElement>();
+  let editor = $state.raw<Editor>();
+  let setTitle = $state.raw<(title: string) => void>();
+  // Tiptap mutates its state in place, so the toolbar re-reads it whenever this counter moves.
+  let revision = $state(0);
+
+  const toolState = $derived.by(() => {
+    void revision;
+    const current = editor;
+    return toolGroups.map((group) =>
+      group.map((tool) => ({
+        tool,
+        active: current !== undefined && (tool.active?.(current) ?? false),
+        enabled: current !== undefined && (tool.enabled?.(current) ?? true),
+      })),
+    );
+  });
+
+  onMount(() => {
+    const openedId = noteId;
+    let closed = false;
+    let close: (() => void) | undefined;
+    notes.acquire(accountId, spaceId, openedId).then(
+      (handle) => {
+        if (handle === undefined) return;
+        if (closed || titleField === undefined || bodyHost === undefined) {
+          handle.release();
+          return;
+        }
+        const { doc } = handle;
+        const field = titleField;
+        field.value = doc.title;
+        ontitle(openedId, doc.title);
+        const showTitle = (event: { delta: { retain?: number; insert?: unknown; delete?: number }[] }): void => {
+          const title = doc.title;
+          if (field.value !== title) {
+            const start = mapThroughDelta(field.selectionStart, event.delta);
+            const end = mapThroughDelta(field.selectionEnd, event.delta);
+            field.value = title;
+            if (document.activeElement === field && start !== null && end !== null) field.setSelectionRange(start, end);
+          }
+          ontitle(openedId, title);
+        };
+        doc.titleText.observe(showTitle);
+
+        const created = new Editor({
+          element: bodyHost,
+          editable: canEdit,
+          injectCSS: false,
+          extensions: [
+            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [1, 2, 3] } }),
+            HighlightedCodeBlock,
+            TaskList,
+            TaskItem.configure({ nested: true }),
+            Placeholder.configure({ placeholder: canEdit ? "Start writing…" : "" }),
+            Collaboration.configure({ fragment: doc.body }),
+          ],
+          editorProps: {
+            attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
+          },
+          onTransaction: () => {
+            revision++;
+          },
+        });
+        editor = created;
+        setTitle = (title) => {
+          doc.title = title;
+        };
+        close = () => {
+          created.destroy();
+          doc.titleText.unobserve(showTitle);
+          handle.release();
+          ontitle(openedId, null);
+        };
+      },
+      (error: unknown) => onerror(error),
+    );
+    return () => {
+      closed = true;
+      editor = undefined;
+      setTitle = undefined;
+      close?.();
+    };
+  });
+
+  $effect(() => {
+    editor?.setEditable(canEdit);
+  });
+
+  function mapThroughDelta(
+    index: number | null,
+    delta: { retain?: number; insert?: unknown; delete?: number }[],
+  ): number | null {
+    if (index === null) return null;
+    let oldPosition = 0;
+    let mapped = index;
+    for (const op of delta) {
+      if (oldPosition >= index) break;
+      if (op.retain !== undefined) {
+        oldPosition += op.retain;
+      } else if (op.delete !== undefined) {
+        mapped -= Math.min(op.delete, index - oldPosition);
+        oldPosition += op.delete;
+      } else if (typeof op.insert === "string") {
+        mapped += op.insert.length;
+      }
+    }
+    return mapped;
+  }
+
+  function handleTitleKeydown(event: KeyboardEvent): void {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      // Tiptap's focus command waits a frame to focus, which would send the next keystrokes to the title.
+      editor?.view.focus();
+      editor?.commands.focus("start");
+    }
+  }
+</script>
+
+<div class="note-editor">
+  {#if canEdit}
+    <div class="toolbar" role="toolbar" aria-label="Formatting">
+      {#each toolState as group, groupIndex (groupIndex)}
+        {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
+        {#each group as { tool, active, enabled } (tool.label)}
+          <button
+            type="button"
+            class="tool"
+            class:active
+            aria-label={tool.label}
+            aria-pressed={tool.active === undefined ? undefined : active}
+            title={tool.label}
+            disabled={!enabled}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => {
+              if (editor !== undefined) tool.run(editor);
+            }}
+          >
+            <Icon name="note" icon={tool.icon} />
+          </button>
+        {/each}
+      {/each}
+    </div>
+  {/if}
+
+  <div class="note-heading">
+    {@render leading?.()}
+    <input
+      bind:this={titleField}
+      class="title"
+      type="text"
+      aria-label="Note title"
+      placeholder="Untitled"
+      spellcheck="false"
+      autocomplete="off"
+      readonly={!canEdit || setTitle === undefined}
+      oninput={(event) => setTitle?.(event.currentTarget.value)}
+      onkeydown={handleTitleKeydown}
+    />
+  </div>
+
+  <div class="body" bind:this={bodyHost}></div>
+</div>
+
+<style>
+  .note-editor {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    width: fit-content;
+    margin: 0 auto 24px;
+    padding: 3px;
+    background: var(--bg);
+    border: 1px solid var(--bg-4);
+    border-radius: 9px;
+    box-shadow: var(--shadow);
+  }
+
+  .divider {
+    width: 1px;
+    height: 16px;
+    margin: 0 3px;
+    background: var(--bg-4);
+  }
+
+  .tool {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--tx-3);
+    background: none;
+    border: none;
+    border-radius: 6px;
+  }
+
+  .tool :global(svg) {
+    width: 15px;
+    height: 15px;
+  }
+
+  .tool:hover:not(:disabled) {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .tool.active {
+    color: var(--accent-text);
+    background: var(--accent-tint);
+  }
+
+  .tool:disabled {
+    opacity: 0.4;
+  }
+
+  .note-heading {
+    position: relative;
+    margin-bottom: 12px;
+  }
+
+  .title {
+    width: 100%;
+    padding: 0;
+    font: inherit;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    color: var(--tx);
+    background: none;
+    border: none;
+    outline: none;
+  }
+
+  .title::placeholder {
+    color: var(--tx-5);
+  }
+
+  .body :global(.ProseMirror) {
+    position: relative;
+    min-height: 240px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--tx-2);
+    white-space: pre-wrap;
+    white-space: break-spaces;
+    word-wrap: break-word;
+    font-variant-ligatures: none;
+    outline: none;
+  }
+
+  .body :global(.ProseMirror [contenteditable="false"]) {
+    white-space: normal;
+  }
+
+  .body :global(.ProseMirror > * + *) {
+    margin-top: 0.6em;
+  }
+
+  .body :global(.ProseMirror p) {
+    margin: 0;
+  }
+
+  .body :global(.ProseMirror p.is-editor-empty:first-child::before) {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--tx-5);
+    pointer-events: none;
+  }
+
+  .body :global(.ProseMirror h1),
+  .body :global(.ProseMirror h2),
+  .body :global(.ProseMirror h3) {
+    margin-top: 1.1em;
+    line-height: 1.3;
+  }
+
+  .body :global(.ProseMirror h1) {
+    font-size: 22px;
+  }
+
+  .body :global(.ProseMirror h2) {
+    font-size: 18px;
+  }
+
+  .body :global(.ProseMirror h3) {
+    font-size: 15px;
+  }
+
+  .body :global(.ProseMirror ul),
+  .body :global(.ProseMirror ol) {
+    margin: 0;
+    padding-left: 1.5em;
+  }
+
+  .body :global(.ProseMirror li > p) {
+    margin: 0;
+  }
+
+  .body :global(.ProseMirror li + li) {
+    margin-top: 0.2em;
+  }
+
+  .body :global(.ProseMirror ul[data-type="taskList"]) {
+    padding-left: 0.2em;
+    list-style: none;
+  }
+
+  .body :global(.ProseMirror ul[data-type="taskList"] > li) {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .body :global(.ProseMirror ul[data-type="taskList"] > li > label) {
+    flex: none;
+    margin-top: 0.2em;
+    user-select: none;
+  }
+
+  .body :global(.ProseMirror ul[data-type="taskList"] > li > div) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .body :global(.ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div) {
+    color: var(--tx-4);
+    text-decoration: line-through;
+  }
+
+  .body :global(.ProseMirror input[type="checkbox"]) {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .body :global(.ProseMirror blockquote) {
+    margin: 0;
+    padding-left: 14px;
+    color: var(--tx-3);
+    border-left: 3px solid var(--bg-4);
+  }
+
+  .body :global(.ProseMirror code) {
+    padding: 1px 4px;
+    font-family: var(--mono);
+    font-size: 0.88em;
+    color: var(--clay-text);
+    background: var(--bg-2);
+    border-radius: 4px;
+  }
+
+  .body :global(.ProseMirror .code-block-wrap) {
+    position: relative;
+  }
+
+  .body :global(.ProseMirror .code-lang) {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    z-index: 1;
+    max-width: 40%;
+    height: 20px;
+    padding: 0 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-align: right;
+    text-align-last: right;
+    color: var(--tx-3);
+    background: var(--bg-2);
+    border: 1px solid transparent;
+    border-radius: 5px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .body :global(.ProseMirror .code-lang option) {
+    text-align: left;
+  }
+
+  .body :global(.ProseMirror .code-lang:hover:not(:disabled)),
+  .body :global(.ProseMirror .code-lang:focus-visible) {
+    color: var(--tx);
+    background: var(--bg-3);
+    border-color: var(--bg-4);
+  }
+
+  .body :global(.ProseMirror .code-lang:disabled) {
+    appearance: none;
+    cursor: default;
+  }
+
+  .body :global(.ProseMirror pre) {
+    margin: 0;
+    padding: 22px 14px 12px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    color: var(--tx);
+    background: var(--bg-2);
+    border: 1px solid var(--bg-3);
+    border-radius: 8px;
+  }
+
+  .body :global(.ProseMirror pre code) {
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+    background: none;
+  }
+
+  .body :global(.ProseMirror pre .hljs-comment),
+  .body :global(.ProseMirror pre .hljs-quote) {
+    font-style: italic;
+    color: var(--code-comment);
+  }
+
+  .body :global(.ProseMirror pre .hljs-keyword),
+  .body :global(.ProseMirror pre .hljs-selector-tag),
+  .body :global(.ProseMirror pre .hljs-literal),
+  .body :global(.ProseMirror pre .hljs-doctag) {
+    color: var(--code-keyword);
+  }
+
+  .body :global(.ProseMirror pre .hljs-string),
+  .body :global(.ProseMirror pre .hljs-regexp),
+  .body :global(.ProseMirror pre .hljs-template-tag) {
+    color: var(--code-string);
+  }
+
+  .body :global(.ProseMirror pre .hljs-number),
+  .body :global(.ProseMirror pre .hljs-symbol),
+  .body :global(.ProseMirror pre .hljs-bullet) {
+    color: var(--code-number);
+  }
+
+  .body :global(.ProseMirror pre .hljs-title),
+  .body :global(.ProseMirror pre .hljs-section) {
+    color: var(--code-function);
+  }
+
+  .body :global(.ProseMirror pre .hljs-type),
+  .body :global(.ProseMirror pre .hljs-built_in),
+  .body :global(.ProseMirror pre .hljs-title.class_) {
+    color: var(--code-type);
+  }
+
+  .body :global(.ProseMirror pre .hljs-attr),
+  .body :global(.ProseMirror pre .hljs-attribute),
+  .body :global(.ProseMirror pre .hljs-property),
+  .body :global(.ProseMirror pre .hljs-variable),
+  .body :global(.ProseMirror pre .hljs-template-variable),
+  .body :global(.ProseMirror pre .hljs-selector-attr),
+  .body :global(.ProseMirror pre .hljs-selector-class),
+  .body :global(.ProseMirror pre .hljs-selector-id) {
+    color: var(--code-attr);
+  }
+
+  .body :global(.ProseMirror pre .hljs-meta),
+  .body :global(.ProseMirror pre .hljs-selector-pseudo),
+  .body :global(.ProseMirror pre .hljs-link) {
+    color: var(--code-meta);
+  }
+
+  .body :global(.ProseMirror pre .hljs-addition) {
+    color: var(--code-addition);
+  }
+
+  .body :global(.ProseMirror pre .hljs-deletion) {
+    color: var(--code-deletion);
+  }
+
+  .body :global(.ProseMirror pre .hljs-emphasis) {
+    font-style: italic;
+  }
+
+  .body :global(.ProseMirror pre .hljs-strong) {
+    font-weight: 600;
+  }
+
+  .body :global(.ProseMirror s) {
+    color: var(--tx-4);
+  }
+
+  .body :global(.ProseMirror a) {
+    color: var(--accent-text);
+  }
+
+  .body :global(.ProseMirror hr) {
+    margin: 1.2em 0;
+    border: none;
+    border-top: 1px solid var(--bg-4);
+  }
+
+  .body :global(.ProseMirror-gapcursor) {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+  }
+
+  .body :global(.ProseMirror-gapcursor::after) {
+    position: absolute;
+    top: -2px;
+    display: block;
+    width: 20px;
+    content: "";
+    border-top: 1px solid var(--tx);
+  }
+
+  .body :global(.ProseMirror-focused .ProseMirror-gapcursor) {
+    display: block;
+  }
+
+  .body :global(.ProseMirror-hideselection *::selection) {
+    background: transparent;
+  }
+
+  .body :global(.ProseMirror-selectednode) {
+    outline: 2px solid var(--accent);
+  }
+
+  .body :global(img.ProseMirror-separator) {
+    display: inline !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+</style>

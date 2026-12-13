@@ -32,6 +32,35 @@ async function setUpFieldNotes(page: Page, server: RunningServer): Promise<void>
   await confirmRecoveryKey(page);
 }
 
+async function writeSurveyNote(page: Page): Promise<void> {
+  const tool = (label: string) =>
+    page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: label, exact: true }).click();
+  await page.getByLabel("Note title").fill("Ridge survey");
+  await page.getByLabel("Note title").press("Enter");
+  await page.keyboard.type("Walk the north ridge at first light and log every ");
+  await tool("Bold");
+  await page.keyboard.type("lichen colony");
+  await tool("Bold");
+  await page.keyboard.type(" above the tree line.\n");
+  await tool("Heading 2");
+  await page.keyboard.type("Checklist\n");
+  await tool("Checklist");
+  await page.keyboard.type("Pack the field kit\nCalibrate the GPS\n\n");
+  await page.getByRole("checkbox", { name: /Pack the field kit/ }).check();
+  await tool("Quote");
+  await page.keyboard.type("Leave every site as you found it.\n\n");
+  await page.keyboard.type("```python ");
+  await page.keyboard.type(
+    [
+      "def survey(site: str, grid: int = 20) -> list[str]:",
+      "    # One plot per grid square above the tree line",
+      '    return [f"{site}-{n}" for n in range(grid)]',
+    ].join("\n"),
+  );
+  await expect(page.locator("pre code .hljs-keyword").first()).toHaveText("def");
+  await expect(page.getByRole("tab", { name: "Ridge survey" })).toBeVisible();
+}
+
 async function nameInSheet(page: Page, title: string, name: string, confirm: string): Promise<void> {
   const sheet = page.getByRole("dialog", { name: title });
   await sheet.getByRole("textbox").fill(name);
@@ -153,6 +182,7 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Change note icon" }).click();
       await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
       await page.getByRole("option", { name: "Compass" }).first().click();
+      await writeSurveyNote(page);
 
       await page.getByRole("button", { name: "New space" }).click();
       await page.getByLabel("Space name").fill("Research");
@@ -168,6 +198,11 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Personal", exact: true }).click();
       await expect(page.getByRole("button", { name: "Fieldwork", exact: true })).toBeVisible();
       await captureThemes(page, dir, "01-workspace-space");
+
+      await page.locator(".note-surface").evaluate((surface) => surface.scrollTo({ top: surface.scrollHeight }));
+      await page.locator(".note-sheet pre").hover();
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await captureThemes(page, dir, "04-code-block");
 
       await page.evaluate(() => {
         document.documentElement.dataset.platform = "mac";

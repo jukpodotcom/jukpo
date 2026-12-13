@@ -3,6 +3,7 @@ import type {
   Account,
   AccountCatalog,
   FolderSummary,
+  NoteSnapshot,
   NoteSummary,
   SpaceContents,
   SpaceLook,
@@ -67,6 +68,23 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     }
     if (!allowed.includes(match.role)) {
       throw new Error("You don't have permission to make that change in this space.");
+    }
+  }
+
+  async function hasSpaceAccess(spaceId: string): Promise<boolean> {
+    for (const accountId of followed.values()) {
+      const spaces = await store.spaces.listForAccount(accountId);
+      if (!isActiveAccountId(accountId)) continue;
+      if (spaces.some((space) => space.id === spaceId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function requireSpaceAccess(spaceId: string): Promise<void> {
+    if (!(await hasSpaceAccess(spaceId))) {
+      throw new Error("This account does not have access to that space.");
     }
   }
 
@@ -232,28 +250,22 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     },
 
     async loadSpace(spaceId: string): Promise<SpaceContents> {
-      const hasAccess = async (): Promise<boolean> => {
-        for (const accountId of followed.values()) {
-          const spaces = await store.spaces.listForAccount(accountId);
-          if (!isActiveAccountId(accountId)) continue;
-          if (spaces.some((space) => space.id === spaceId)) {
-            return true;
-          }
-        }
-        return false;
-      };
-      if (!(await hasAccess())) {
-        throw new Error("This account does not have access to that space.");
-      }
+      await requireSpaceAccess(spaceId);
       const [folders, notes] = await Promise.all([store.folders.list(spaceId), store.notes.list(spaceId)]);
-      if (!(await hasAccess())) {
-        throw new Error("This account does not have access to that space.");
-      }
+      await requireSpaceAccess(spaceId);
       return {
         spaceId,
         folders: folders.map(toFolderSummary),
         notes: notes.map(toNoteSummary),
       };
+    },
+
+    async loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined> {
+      await requireSpaceAccess(spaceId);
+      const note = await store.notes.get(spaceId, noteId);
+      await requireSpaceAccess(spaceId);
+      if (note === undefined || note.erased) return undefined;
+      return { spaceId, id: note.id, title: note.title, state: note.state, updatedAt: note.updatedAt };
     },
 
     async createFolder(
@@ -298,6 +310,19 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       emitEvent({ kind: "space-changed", spaceId });
       emitEvent({ kind: "catalog-changed" });
       return toNoteSummary(created);
+    },
+
+    async saveNoteUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void> {
+      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+      if (update.length === 0) throw new RangeError("A note update cannot be empty.");
+      const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
+      sync.notifyLocalEdit(accountId, spaceId);
+      if (saved.titleChanged || saved.restored) {
+        emitEvent({ kind: "space-changed", spaceId });
+      }
+      if (saved.restored) {
+        emitEvent({ kind: "catalog-changed" });
+      }
     },
 
     async moveItem(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void> {

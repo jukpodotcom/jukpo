@@ -35,6 +35,17 @@
   --nib-fill: light-dark(#f2edde, #1c1916);
   --nib-gold: light-dark(#b18e25, #dfc168);
 
+  --code-comment: light-dark(#736656, #8e806f);
+  --code-keyword: light-dark(#5a37a6, #a58be0);
+  --code-string: light-dark(#566a22, #b8cd7a);
+  --code-number: light-dark(#8e5029, #d69771);
+  --code-function: light-dark(#2f5f8a, #8fb5d8);
+  --code-type: light-dark(#2b6d67, #7ec8c2);
+  --code-attr: light-dark(#7d6418, #dfc168);
+  --code-meta: light-dark(#932540, #da6c88);
+  --code-addition: light-dark(#566a22, #b8cd7a);
+  --code-deletion: light-dark(#b13125, #df7168);
+
   --shadow: 0 1px 3px light-dark(rgb(26 21 18 / 0.08), rgb(0 0 0 / 0.4));
   --dialog-shadow: 0 8px 30px light-dark(rgb(26 21 18 / 0.12), rgb(0 0 0 / 0.5));
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
