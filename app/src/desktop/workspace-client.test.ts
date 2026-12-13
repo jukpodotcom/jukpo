@@ -1,9 +1,10 @@
 import { newUserKeys } from "@jukpo/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
+import type { HttpClient } from "../client/ports";
 import type { Session, SessionVault } from "../client/sessions";
 import { openStore } from "../client/store";
-import type { SyncAccountContext, SyncEngine } from "../client/sync";
+import { createSyncEngine, type SyncAccountContext, type SyncEngine } from "../client/sync";
 import { createWorkspaceClient } from "../client/workspace-client";
 import { createDesktopSqlDriver } from "./sql-driver";
 
@@ -37,12 +38,9 @@ async function makeHarness() {
   const followed: SyncAccountContext[] = [];
   const stopped: string[] = [];
   const notified: { accountId: string; spaceId: string }[] = [];
-  let onFollow: ((ctx: SyncAccountContext) => Promise<void>) | undefined;
-
   const sync: SyncEngine = {
     follow: vi.fn(async (ctx: SyncAccountContext) => {
       followed.push(ctx);
-      if (onFollow !== undefined) await onFollow(ctx);
     }),
     syncNow: vi.fn(async () => {}),
     notifyLocalEdit: vi.fn((accountId: string, spaceId: string) => {
@@ -72,9 +70,6 @@ async function makeHarness() {
     followed,
     stopped,
     notified,
-    setOnFollow(fn: (ctx: SyncAccountContext) => Promise<void>) {
-      onFollow = fn;
-    },
   };
 }
 
@@ -172,27 +167,39 @@ describe("createWorkspaceClient", () => {
     }
   });
 
-  it("stops sync cleanly when stopAccount races with an in-flight follow", async () => {
-    const { store, workspace, stopped, setOnFollow } = await makeHarness();
+  it("keeps the catalog available and stops sync while the initial snapshot is pending", async () => {
+    const { store, vault } = await makeHarness();
+    const snapshot = Promise.withResolvers<Response>();
+    const fetch = vi.fn<HttpClient>((url) =>
+      url.endsWith("/events") ? Promise.resolve(new Response(new ReadableStream())) : snapshot.promise,
+    );
+    const updateSyncState = vi.spyOn(store.accounts, "updateSyncState");
+    const sync = createSyncEngine({ store, fetch });
+    const workspace = createWorkspaceClient({ store, vault, sync, emitEvent: () => {} });
     try {
-      let releaseFollow: (() => void) | undefined;
-      setOnFollow(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseFollow = resolve;
-          }),
+      const origin = "http://127.0.0.1:4100";
+      const [entry] = await workspace.catalog();
+      if (!entry) throw new Error("Expected the signed-in Account");
+      const space = await workspace.createSpace(entry.accountId, "Private");
+      const queuedSync = sync.syncNow(entry.accountId);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${origin}/events`, `${origin}/spaces`]);
+
+      await vault.take(origin, "ada");
+      workspace.stopAccount(origin, "ada");
+      snapshot.resolve(
+        Response.json({ serverName: "Studio", history: crypto.randomUUID(), deletedUntil: null, spaces: [] }),
       );
+      await queuedSync;
 
-      const catalogPromise = workspace.catalog();
-      // Wait a tick for ensureAccountFollowed to reach sync.follow.
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      workspace.stopAccount("http://127.0.0.1:4100", "ada");
-      releaseFollow?.();
-
-      const result = await catalogPromise;
-      expect(result).toEqual([]);
-      expect(stopped.length).toBe(1);
+      expect(fetch.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(updateSyncState).not.toHaveBeenCalled();
+      expect(await workspace.catalog()).toEqual([]);
+      await expect(workspace.loadSpace(space.id)).rejects.toThrow("access");
+      await expect(workspace.createNote(entry.accountId, space.id, null)).rejects.toThrow("not signed in");
     } finally {
+      workspace.stopAll();
+      snapshot.resolve(new Response(null, { status: 503 }));
       await store.close();
     }
   });
@@ -216,65 +223,58 @@ describe("createWorkspaceClient", () => {
     }
   });
 
-  it("handles logout and immediate re-login while an earlier follow is still in flight", async () => {
-    const { store, workspace, stopped, setOnFollow } = await makeHarness();
+  it("does not let a stale vault lookup replace or stop a re-logged-in Account", async () => {
+    const { store, vault, workspace, followed, stopped } = await makeHarness();
     try {
-      const releases: (() => void)[] = [];
-      setOnFollow(
-        () =>
-          new Promise<void>((resolve) => {
-            releases.push(resolve);
-          }),
-      );
+      const origin = "http://127.0.0.1:4100";
+      const staleSession = await vault.session(origin, "ada");
+      const lookup = Promise.withResolvers<Session | undefined>();
+      const session = vi.spyOn(vault, "session").mockReturnValueOnce(lookup.promise);
 
       const firstCatalog = workspace.catalog();
-      await vi.waitFor(() => expect(releases).toHaveLength(1));
+      await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(1));
 
-      // Log out and immediately re-log in while the first follow is still blocked.
-      workspace.stopAccount("http://127.0.0.1:4100", "ada");
-      const secondCatalog = workspace.catalog();
-      await vi.waitFor(() => expect(releases).toHaveLength(2));
-
-      // Second follow completes first, establishing the active session.
-      releases[1]?.();
-      const secondResult = await secondCatalog;
-      expect(secondResult).toHaveLength(1);
-
-      // Stale first follow settles afterwards and must NOT stop the active session.
-      releases[0]?.();
+      workspace.stopAccount(origin, "ada");
+      session.mockResolvedValueOnce(staleSession && { ...staleSession, token: "new-token" });
+      const nextCatalog = await workspace.catalog();
+      expect(nextCatalog).toHaveLength(1);
+      lookup.resolve(staleSession);
       await firstCatalog;
+
+      expect(followed.map((ctx) => ctx.token)).toEqual(["new-token"]);
       expect(stopped).toEqual([]);
-      expect(await workspace.catalog()).toHaveLength(1);
+      expect(await workspace.catalog()).toEqual(nextCatalog);
     } finally {
       await store.close();
     }
   });
 
-  it("does not stop a newer in-flight follow when an earlier stale follow settles first", async () => {
-    const { store, workspace, stopped, setOnFollow } = await makeHarness();
+  it("discards a stale vault lookup that finishes before a newer lookup", async () => {
+    const { store, vault, workspace, followed, stopped } = await makeHarness();
     try {
-      const releases: (() => void)[] = [];
-      setOnFollow(
-        () =>
-          new Promise<void>((resolve) => {
-            releases.push(resolve);
-          }),
-      );
+      const origin = "http://127.0.0.1:4100";
+      const savedSession = await vault.session(origin, "ada");
+      const staleLookup = Promise.withResolvers<Session | undefined>();
+      const newLookup = Promise.withResolvers<Session | undefined>();
+      const session = vi
+        .spyOn(vault, "session")
+        .mockReturnValueOnce(staleLookup.promise)
+        .mockReturnValueOnce(newLookup.promise);
 
       const firstCatalog = workspace.catalog();
-      await vi.waitFor(() => expect(releases).toHaveLength(1));
+      await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(1));
 
-      workspace.stopAccount("http://127.0.0.1:4100", "ada");
+      workspace.stopAccount(origin, "ada");
       const secondCatalog = workspace.catalog();
-      await vi.waitFor(() => expect(releases).toHaveLength(2));
+      await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(2));
 
-      // Stale first follow settles BEFORE the second follow completes.
-      releases[0]?.();
-      await firstCatalog;
-      expect(stopped).toEqual([]);
+      staleLookup.resolve(savedSession);
+      expect(await firstCatalog).toEqual([]);
+      expect(followed).toEqual([]);
 
-      releases[1]?.();
+      newLookup.resolve(savedSession);
       expect(await secondCatalog).toHaveLength(1);
+      expect(followed).toHaveLength(1);
       expect(stopped).toEqual([]);
     } finally {
       await store.close();

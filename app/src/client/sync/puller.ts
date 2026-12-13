@@ -13,13 +13,17 @@ export async function pullSpace(
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
+  shouldStop?: () => boolean,
 ): Promise<PullResult> {
+  if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
   let cursor = existingSpace?.readTo ?? 0;
   let applied = 0;
 
   for (;;) {
+    if (shouldStop?.()) return { ok: false, status: 0 };
     const res = await http.getRecords(account.serverOrigin, account.token, spaceId, cursor);
+    if (shouldStop?.()) return { ok: false, status: 0 };
     if (!res.ok) {
       return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
     }
@@ -27,12 +31,15 @@ export async function pullSpace(
 
     if (page.entries.length > 0) {
       const validMembership = await verifyAndAppendMembership(store, account, spaceId, page.entries);
+      if (shouldStop?.()) return { ok: false, status: 0 };
       if (!validMembership) {
         return { ok: false, status: 502 };
       }
+      applied += page.entries.length;
     }
 
     const keyState = page.items.length > 0 ? await loadSpaceKeys(store, account, spaceId) : undefined;
+    if (shouldStop?.()) return { ok: false, status: 0 };
     if (page.items.length > 0 && !keyState) {
       return { ok: false, status: 502 };
     }
@@ -44,6 +51,7 @@ export async function pullSpace(
 
     let highestItem = cursor;
     for (const item of page.items) {
+      if (shouldStop?.()) return { ok: false, status: 0 };
       if (item.type === "attachment-stub") {
         if (item.stub.number > highestItem) highestItem = item.stub.number;
         continue;
@@ -53,6 +61,7 @@ export async function pullSpace(
       if (!keyState) return { ok: false, status: 502 };
 
       const opened = await openRecord(record, keyState.reader);
+      if (shouldStop?.()) return { ok: false, status: 0 };
       if (!opened.ok) {
         return { ok: false, status: 502 };
       }
@@ -66,6 +75,8 @@ export async function pullSpace(
       }
       applied++;
     }
+
+    if (shouldStop?.()) return { ok: false, status: 0 };
 
     // Membership entries are unbounded per page while record items are capped (500 / 4 MB),
     // so advance cursor only to highestItem when items are present to avoid skipping later pages.

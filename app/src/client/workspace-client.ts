@@ -58,6 +58,9 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       throw new Error("This account is not signed in.");
     }
     const spaces = await store.spaces.listForAccount(accountId);
+    if (!isActiveAccountId(accountId)) {
+      throw new Error("This account is not signed in.");
+    }
     const match = spaces.find((space) => space.id === spaceId);
     if (match === undefined) {
       throw new Error("This account does not have access to that space.");
@@ -92,22 +95,18 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       });
       if (closed || currentGeneration(key) !== generation) return undefined;
 
-      await sync.follow({
-        accountId: stored.id,
-        serverOrigin: account.serverAddress,
-        userId: session.userId,
-        username: account.username,
-        token: session.token,
-        keys: session.keys,
-      });
-
-      if (closed || currentGeneration(key) !== generation) {
-        if (closed || (!pendingFollows.has(key) && followed.get(key) !== stored.id)) {
-          sync.stop(stored.id);
-        }
-        return undefined;
-      }
+      // The vault and SQLite determine local access. Sync reports snapshot errors and retries via /events.
       followed.set(key, stored.id);
+      void sync
+        .follow({
+          accountId: stored.id,
+          serverOrigin: account.serverAddress,
+          userId: session.userId,
+          username: account.username,
+          token: session.token,
+          keys: session.keys,
+        })
+        .catch(() => {});
       return stored.id;
     })();
 
@@ -168,9 +167,11 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       const activeAccounts = await syncAccounts();
       const result: AccountCatalog[] = [];
       for (const account of activeAccounts) {
-        const accountId = followed.get(accountKey(account.serverAddress, account.username));
+        const key = accountKey(account.serverAddress, account.username);
+        const accountId = followed.get(key);
         if (accountId === undefined) continue;
         const spaces = await store.spaces.listForAccount(accountId);
+        if (followed.get(key) !== accountId) continue;
         result.push({
           accountId,
           account,
@@ -231,18 +232,23 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     },
 
     async loadSpace(spaceId: string): Promise<SpaceContents> {
-      let accessible = false;
-      for (const accountId of followed.values()) {
-        const spaces = await store.spaces.listForAccount(accountId);
-        if (spaces.some((space) => space.id === spaceId)) {
-          accessible = true;
-          break;
+      const hasAccess = async (): Promise<boolean> => {
+        for (const accountId of followed.values()) {
+          const spaces = await store.spaces.listForAccount(accountId);
+          if (!isActiveAccountId(accountId)) continue;
+          if (spaces.some((space) => space.id === spaceId)) {
+            return true;
+          }
         }
-      }
-      if (!accessible) {
+        return false;
+      };
+      if (!(await hasAccess())) {
         throw new Error("This account does not have access to that space.");
       }
       const [folders, notes] = await Promise.all([store.folders.list(spaceId), store.notes.list(spaceId)]);
+      if (!(await hasAccess())) {
+        throw new Error("This account does not have access to that space.");
+      }
       return {
         spaceId,
         folders: folders.map(toFolderSummary),

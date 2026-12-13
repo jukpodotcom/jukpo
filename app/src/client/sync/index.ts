@@ -31,6 +31,7 @@ type FollowedAccount = {
   follower: EventsFollower;
   queue: Promise<void>;
   stopped: boolean;
+  needsInitialSync: boolean;
 };
 
 export function createSyncEngine({
@@ -42,8 +43,14 @@ export function createSyncEngine({
 }: SyncEngineOptions): SyncEngine {
   const http = createSyncHttp(fetch);
   const pusher = createOutboxPusher(store, http, {
-    onSpaceUpdated,
-    onError: (accountId, _spaceId, error) => onError?.(accountId, error),
+    onSpaceUpdated: (accountId, spaceId) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onSpaceUpdated?.(accountId, spaceId);
+    },
+    onError: (accountId, _spaceId, error) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onError?.(accountId, error);
+    },
   });
   const accounts = new Map<string, FollowedAccount>();
 
@@ -53,15 +60,17 @@ export function createSyncEngine({
       () => (entry.stopped ? undefined : work()),
     );
     entry.queue = run.catch((error: unknown) => {
-      onError?.(entry.context.accountId, error);
+      if (!entry.stopped) onError?.(entry.context.accountId, error);
     });
     return run;
   };
 
   async function syncAccount(entry: FollowedAccount): Promise<void> {
+    if (entry.stopped) return;
     const account = entry.context;
     const listed = await http.listSpaces(account.serverOrigin, account.token);
-    if (!listed.ok) return;
+    if (entry.stopped || !listed.ok) return;
+    entry.needsInitialSync = false;
 
     await store.accounts.updateSyncState(account.accountId, {
       serverName: listed.data.serverName,
@@ -69,36 +78,49 @@ export function createSyncEngine({
       lastSyncedAt: now(),
       deletedUntil: listed.data.deletedUntil,
     });
+    if (entry.stopped) return;
 
+    const localSpaces = await store.spaces.listForAccount(account.accountId);
+    if (entry.stopped) return;
+    const localSpaceIds = new Set(localSpaces.map((space) => space.id));
     const serverSpaceIds = new Set<string>();
     for (const remote of listed.data.spaces) {
+      if (entry.stopped) return;
       serverSpaceIds.add(remote.id);
       const local = await store.spaces.ensureRemote({
         id: remote.id,
         accountId: account.accountId,
         serverOrigin: account.serverOrigin,
       });
+      if (entry.stopped) return;
+      let changed = !localSpaceIds.has(remote.id);
       if (remote.latest > local.readTo) {
-        const pulled = await pullSpace(store, http, account, remote.id);
-        if (pulled.ok && pulled.applied > 0) {
-          onSpaceUpdated?.(account.accountId, remote.id);
-        }
+        const pulled = await pullSpace(store, http, account, remote.id, () => entry.stopped);
+        if (entry.stopped) return;
+        changed ||= pulled.ok && pulled.applied > 0;
+      }
+      if (changed && !entry.stopped) {
+        onSpaceUpdated?.(account.accountId, remote.id);
       }
     }
 
-    const localSpaces = await store.spaces.listForAccount(account.accountId);
     for (const localSpace of localSpaces) {
+      if (entry.stopped) return;
       if (!serverSpaceIds.has(localSpace.id) && localSpace.accountReadTo === null) {
         const uploaded = await uploadLocalSpace(store, http, account, localSpace.id);
+        if (entry.stopped) return;
         if (uploaded.ok) {
           serverSpaceIds.add(localSpace.id);
         }
       }
     }
 
+    if (entry.stopped) return;
+
     // M20 / M21: if the User still has no Spaces on the Server, bootstrap a Personal Space.
     if (serverSpaceIds.size === 0 && listed.data.deletedUntil === null) {
       const bootstrapped = await bootstrapPersonalSpace(store, http, account);
+      if (entry.stopped) return;
       if (bootstrapped.ok) {
         serverSpaceIds.add(bootstrapped.spaceId);
         onSpaceUpdated?.(account.accountId, bootstrapped.spaceId);
@@ -106,7 +128,9 @@ export function createSyncEngine({
     }
 
     for (const spaceId of serverSpaceIds) {
+      if (entry.stopped) return;
       const pending = await store.outbox.countPending(account.accountId, spaceId);
+      if (entry.stopped) return;
       if (pending > 0) {
         await pusher.flush(account, spaceId);
       }
@@ -114,15 +138,17 @@ export function createSyncEngine({
   }
 
   async function handleEvent(entry: FollowedAccount, event: SpaceEvent): Promise<void> {
+    if (entry.stopped) return;
     const account = entry.context;
     const local = await store.spaces.get(event.space);
+    if (entry.stopped) return;
     if (!local) {
       await syncAccount(entry);
       return;
     }
     if (event.latest > local.readTo) {
-      const pulled = await pullSpace(store, http, account, event.space);
-      if (pulled.ok && pulled.applied > 0) {
+      const pulled = await pullSpace(store, http, account, event.space, () => entry.stopped);
+      if (!entry.stopped && pulled.ok && pulled.applied > 0) {
         onSpaceUpdated?.(account.accountId, event.space);
       }
     }
@@ -135,6 +161,8 @@ export function createSyncEngine({
         http,
         account,
         onEvent: (event) => void enqueueAccount(entry, () => handleEvent(entry, event)),
+        onConnect: () =>
+          void enqueueAccount(entry, () => (entry.needsInitialSync ? syncAccount(entry) : Promise.resolve())),
         onReconnect: () => void enqueueAccount(entry, () => syncAccount(entry)),
         onFatalRefusal: (refusal) => onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`)),
       });
@@ -143,6 +171,7 @@ export function createSyncEngine({
         follower,
         queue: Promise.resolve(),
         stopped: false,
+        needsInitialSync: true,
       };
       accounts.set(account.accountId, entry);
       // Subscribe before the initial snapshot so events emitted during catch-up queue behind syncAccount.

@@ -1,11 +1,21 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { encodeBase64, newUserKeys, parseSessionAnswer, type NewUserBody, type UserKeys } from "@jukpo/core";
+import {
+  encodeBase64,
+  exportUserKeys,
+  newUserKeys,
+  parseSessionAnswer,
+  type NewUserBody,
+  type UserKeys,
+} from "@jukpo/core";
+import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect } from "vitest";
 import type { HttpClient } from "../app/src/client/ports";
+import { createSessionVault } from "../app/src/client/sessions";
 import { openStore, type Store } from "../app/src/client/store";
 import { createSyncEngine, type SyncAccountContext, type SyncEngine } from "../app/src/client/sync";
+import { createWorkspaceClient } from "../app/src/client/workspace-client";
 import { createDesktopSqlDriver } from "../app/src/desktop/sql-driver";
 import { test, type TestServer } from "../server/src/test-app";
 
@@ -228,6 +238,119 @@ describe("sync engine against real server", () => {
       const phoneSpaceNames = (await phone.store.spaces.listForAccount(phone.account.accountId)).map((s) => s.name);
       expect(phoneSpaceNames).toContain("Side Project");
     } finally {
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
+
+  test("opens cached Spaces offline and converges through /events after the Server returns", async ({ server }) => {
+    const user = await setupServerUser(server);
+    const laptop = await createDevice(server, user);
+    const phone = await createDevice(server, user);
+    const { accountId, serverOrigin } = laptop.account;
+    let savedSession: string | undefined;
+    const vault = createSessionVault({
+      read: async () => savedSession,
+      write: async (value) => {
+        savedSession = value;
+      },
+    });
+
+    let online = false;
+    const offlineRequests: string[] = [];
+    const updatedSpaces: string[] = [];
+    const serverFetch = fetchToServer(server);
+    const sync = createSyncEngine({
+      store: laptop.store,
+      fetch: async (url, init) => {
+        if (online) return serverFetch(url, init);
+        offlineRequests.push(new URL(url).pathname);
+        throw new TypeError("fetch failed");
+      },
+      onSpaceUpdated: (_accountId, spaceId) => updatedSpaces.push(spaceId),
+    });
+    const workspace = createWorkspaceClient({ store: laptop.store, vault, sync, emitEvent: () => {} });
+
+    try {
+      await vault.keep({
+        origin: serverOrigin,
+        serverName: "The House",
+        username: user.username,
+        displayName: "Alex",
+        role: "admin",
+        token: user.token,
+        userId: user.userId,
+        keys: encodeBase64(await exportUserKeys(user.keys)),
+        salt: "",
+        wrappedKeys: "",
+      });
+      await laptop.sync.follow(laptop.account);
+      const [space] = await laptop.store.spaces.listForAccount(accountId);
+      if (!space) throw new Error("Expected Personal Space");
+      const spaceId = space.id;
+      const cachedFolder = await laptop.store.folders.create(accountId, spaceId, { name: "Journal" });
+      const cachedNote = await laptop.store.notes.create(accountId, spaceId, {
+        parentId: cachedFolder.id,
+        title: "Cached note",
+      });
+      await laptop.sync.flushSpace(accountId, spaceId);
+      laptop.sync.stop(accountId);
+      await phone.sync.follow(phone.account);
+      expect(await laptop.store.outbox.countPending(accountId, spaceId)).toBe(0);
+
+      expect(await workspace.catalog()).toMatchObject([
+        {
+          accountId,
+          account: { serverAddress: serverOrigin, username: user.username },
+          spaces: [{ id: spaceId, name: "Personal", folderCount: 1, noteCount: 1 }],
+        },
+      ]);
+      expect(offlineRequests).toEqual(["/events", "/spaces"]);
+      expect(await workspace.loadSpace(spaceId)).toMatchObject({
+        folders: [{ id: cachedFolder.id, name: "Journal" }],
+        notes: [{ id: cachedNote.id, title: "Cached note", parentId: cachedFolder.id }],
+      });
+
+      const newFolder = await workspace.createFolder(accountId, spaceId, null, "Drafts");
+      const newNote = await workspace.createNote(accountId, spaceId, cachedFolder.id, "Written offline");
+      await workspace.renameFolder(accountId, spaceId, newFolder.id, "Field Notes");
+      await workspace.moveItem(accountId, spaceId, { kind: "note", id: newNote.id }, newFolder.id);
+      await workspace.deleteItem(accountId, spaceId, { kind: "note", id: cachedNote.id });
+
+      expect(await workspace.loadSpace(spaceId)).toMatchObject({
+        folders: expect.arrayContaining([{ ...newFolder, name: "Field Notes" }]),
+        notes: [{ id: newNote.id, title: "Written offline", parentId: newFolder.id }],
+      });
+      await waitFor(async () => offlineRequests.includes(`/spaces/${spaceId}/records`));
+      expect(await laptop.store.outbox.countPending(accountId, spaceId)).toBeGreaterThan(0);
+
+      const phoneNote = await phone.store.notes.create(phone.account.accountId, spaceId, { title: "From phone" });
+      await phone.sync.flushSpace(phone.account.accountId, spaceId);
+      const newSpaceId = randomUUID();
+      const { entry } = await writeOpenEntry(newSpaceId, { id: user.userId, username: user.username, keys: user.keys });
+      const created = await server.request(`/spaces/${newSpaceId}`, {
+        method: "PUT",
+        token: user.token,
+        body: { entry: entryToWire(entry) },
+      });
+      expect(created.status).toBe(204);
+      online = true;
+
+      await waitFor(async () => {
+        const pending = await laptop.store.outbox.countPending(accountId, spaceId);
+        const pulled = await laptop.store.notes.get(spaceId, phoneNote.id);
+        const received = await phone.store.notes.get(spaceId, newNote.id);
+        return pending === 0 && pulled?.title === "From phone" && received?.parentId === newFolder.id;
+      });
+      expect(await phone.store.folders.list(spaceId)).toContainEqual(
+        expect.objectContaining({ id: newFolder.id, name: "Field Notes" }),
+      );
+      expect((await phone.store.notes.list(spaceId)).map((note) => note.id).sort()).toEqual(
+        [newNote.id, phoneNote.id].sort(),
+      );
+      expect(updatedSpaces).toContain(newSpaceId);
+      expect((await workspace.catalog())[0]?.spaces.map((space) => space.id)).toContain(newSpaceId);
+    } finally {
+      workspace.stopAll();
       await Promise.all([laptop.stop(), phone.stop()]);
     }
   });
