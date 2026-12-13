@@ -248,6 +248,35 @@ describe("createWorkspaceClient", () => {
     }
   });
 
+  it("reports an edit-beats-delete restore even when the delete lands just before the save", async () => {
+    const { store, workspace, events } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Research");
+      const note = await workspace.createNote(accountId, space.id, null, "Racing");
+      const doc = new NoteDoc((await workspace.loadNote(space.id, note.id))?.state ?? new Uint8Array());
+      const deltas: Uint8Array[] = [];
+      doc.onEdit((delta) => deltas.push(delta));
+      doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Still here" }] }];
+      doc.destroy();
+
+      // Another window's delete commits after the save starts but before its transaction runs.
+      const saveLocalUpdate = store.notes.saveLocalUpdate.bind(store.notes);
+      vi.spyOn(store.notes, "saveLocalUpdate").mockImplementationOnce(async (...args) => {
+        await store.notes.delete(accountId, space.id, note.id);
+        return saveLocalUpdate(...args);
+      });
+      events.length = 0;
+      await workspace.saveNoteUpdate(accountId, space.id, note.id, deltas[0] ?? new Uint8Array());
+
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }, { kind: "catalog-changed" }]);
+      expect((await workspace.loadSpace(space.id)).notes.map((item) => item.id)).toEqual([note.id]);
+    } finally {
+      await store.close();
+    }
+  });
+
   it("keeps the catalog available and stops sync while the initial snapshot is pending", async () => {
     const { store, vault } = await makeHarness();
     const snapshot = Promise.withResolvers<Response>();

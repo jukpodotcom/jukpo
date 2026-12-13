@@ -203,6 +203,8 @@ export type Bridge = {
   clipboard: ClipboardBridge;
   web: WebBridge;
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): () => void;
+  /** Registers work the Desktop window awaits, a few seconds at most, before it closes; returns an unregister. */
+  onBeforeClose(task: () => Promise<void>): () => void;
 };
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);

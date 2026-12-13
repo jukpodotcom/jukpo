@@ -12,6 +12,7 @@ import {
   safeStorage,
   session,
   shell,
+  type IpcMainEvent,
   type WebContents,
 } from "electron";
 import {
@@ -31,7 +32,7 @@ import {
   type Bridge,
   type WorkspaceEvent,
 } from "../bridge";
-import { createAppClient, type AppClient } from "../client/app-client";
+import { createAppClient } from "../client/app-client";
 import { createDesktopSecretStore } from "./secret-store";
 import { createDesktopSqlDriver } from "./sql-driver";
 
@@ -39,7 +40,7 @@ const devServer = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 const pageUrl = new URL(devServer ?? pathToFileURL(path.join(import.meta.dirname, "../renderer/index.html"))).href;
 
 type Untrusted<Args extends unknown[]> = { [Index in keyof Args]: unknown };
-type IpcBridge = Omit<Bridge, "onWorkspaceEvent">;
+type IpcBridge = Omit<Bridge, "onWorkspaceEvent" | "onBeforeClose">;
 
 type Handlers = {
   [Group in keyof IpcBridge]: {
@@ -225,7 +226,53 @@ function createWindow(): BrowserWindow {
   });
 }
 
-let activeClient: AppClient | undefined;
+// Bounded so a hung or crashed renderer can never keep the window from closing.
+const closeWaitMs = 3000;
+
+/** Holds the window's first close until the renderer's before-close work ends; returns that wait for app quit. */
+function guardClose(window: BrowserWindow): () => Promise<void> {
+  let settled: Promise<void> | undefined;
+  let closable = false;
+  const settle = (): Promise<void> => {
+    settled ??= askRenderer(window.webContents).then(() => {
+      closable = true;
+    });
+    return settled;
+  };
+  window.on("close", (event) => {
+    if (closable) return;
+    event.preventDefault();
+    void settle().then(() => {
+      if (!window.isDestroyed()) window.close();
+    });
+  });
+  return settle;
+}
+
+function askRenderer(contents: WebContents): Promise<void> {
+  if (contents.isDestroyed()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      ipcMain.off("window.close-ready", onReady);
+      contents.off("destroyed", finish);
+      contents.off("render-process-gone", finish);
+      resolve();
+    };
+    const onReady = (event: IpcMainEvent): void => {
+      if (event.sender === contents) finish();
+    };
+    const timer = setTimeout(finish, closeWaitMs);
+    ipcMain.on("window.close-ready", onReady);
+    contents.on("destroyed", finish);
+    contents.on("render-process-gone", finish);
+    contents.send("window.before-close");
+  });
+}
+
+let shutdown: (() => Promise<void>) | undefined;
+let quitting: Promise<void> | undefined;
+let quitReady = false;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -237,16 +284,15 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
-    const client = activeClient;
-    if (client === undefined) return;
-    activeClient = undefined;
+    if (shutdown === undefined || quitReady) return;
+    // Every quit request waits for the same shutdown, so closing the window meanwhile cannot cut it short.
     event.preventDefault();
-    void client
-      .close()
+    quitting ??= shutdown()
       .catch((error: unknown) => {
         console.error("Failed to close jukpo client cleanly:", error);
       })
       .finally(() => {
+        quitReady = true;
         app.quit();
       });
   });
@@ -284,7 +330,11 @@ if (!app.requestSingleInstanceLock()) {
         fetch: (url, init) => net.fetch(url, init),
         onWorkspaceEvent: sendEvent,
       });
-      activeClient = client;
+      const settleRenderer = guardClose(window);
+      shutdown = async () => {
+        await settleRenderer();
+        await client.close();
+      };
 
       const bridge: IpcBridge = {
         servers: client.servers,

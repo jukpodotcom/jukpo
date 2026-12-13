@@ -2,11 +2,13 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { Editor } from "@tiptap/core";
+  import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
   import { TaskItem } from "@tiptap/extension-task-item";
   import { TaskList } from "@tiptap/extension-task-list";
   import StarterKit from "@tiptap/starter-kit";
+  import { common, createLowlight } from "lowlight";
   import type { OpenNotes } from "../open-notes";
   import Icon from "./Icon.svelte";
 
@@ -120,6 +122,8 @@
     ],
   ];
 
+  const lowlight = createLowlight(common);
+
   let titleField = $state<HTMLInputElement>();
   let bodyHost = $state<HTMLDivElement>();
   let editor = $state.raw<Editor>();
@@ -172,7 +176,8 @@
           editable: canEdit,
           injectCSS: false,
           extensions: [
-            StarterKit.configure({ undoRedo: false, heading: { levels: [1, 2, 3] } }),
+            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [1, 2, 3] } }),
+            CodeBlockLowlight.configure({ lowlight }),
             TaskList,
             TaskItem.configure({ nested: true }),
             Placeholder.configure({ placeholder: canEdit ? "Start writing…" : "" }),
@@ -278,7 +283,7 @@
       placeholder="Untitled"
       spellcheck="false"
       autocomplete="off"
-      readonly={!canEdit}
+      readonly={!canEdit || setTitle === undefined}
       oninput={(event) => setTitle?.(event.currentTarget.value)}
       onkeydown={handleTitleKeydown}
     />
@@ -506,6 +511,75 @@
     font-size: inherit;
     color: inherit;
     background: none;
+  }
+
+  .body :global(.ProseMirror pre .hljs-comment),
+  .body :global(.ProseMirror pre .hljs-quote) {
+    font-style: italic;
+    color: var(--code-comment);
+  }
+
+  .body :global(.ProseMirror pre .hljs-keyword),
+  .body :global(.ProseMirror pre .hljs-selector-tag),
+  .body :global(.ProseMirror pre .hljs-literal),
+  .body :global(.ProseMirror pre .hljs-doctag) {
+    color: var(--code-keyword);
+  }
+
+  .body :global(.ProseMirror pre .hljs-string),
+  .body :global(.ProseMirror pre .hljs-regexp),
+  .body :global(.ProseMirror pre .hljs-template-tag) {
+    color: var(--code-string);
+  }
+
+  .body :global(.ProseMirror pre .hljs-number),
+  .body :global(.ProseMirror pre .hljs-symbol),
+  .body :global(.ProseMirror pre .hljs-bullet) {
+    color: var(--code-number);
+  }
+
+  .body :global(.ProseMirror pre .hljs-title),
+  .body :global(.ProseMirror pre .hljs-section) {
+    color: var(--code-function);
+  }
+
+  .body :global(.ProseMirror pre .hljs-type),
+  .body :global(.ProseMirror pre .hljs-built_in),
+  .body :global(.ProseMirror pre .hljs-title.class_) {
+    color: var(--code-type);
+  }
+
+  .body :global(.ProseMirror pre .hljs-attr),
+  .body :global(.ProseMirror pre .hljs-attribute),
+  .body :global(.ProseMirror pre .hljs-property),
+  .body :global(.ProseMirror pre .hljs-variable),
+  .body :global(.ProseMirror pre .hljs-template-variable),
+  .body :global(.ProseMirror pre .hljs-selector-attr),
+  .body :global(.ProseMirror pre .hljs-selector-class),
+  .body :global(.ProseMirror pre .hljs-selector-id) {
+    color: var(--code-attr);
+  }
+
+  .body :global(.ProseMirror pre .hljs-meta),
+  .body :global(.ProseMirror pre .hljs-selector-pseudo),
+  .body :global(.ProseMirror pre .hljs-link) {
+    color: var(--code-meta);
+  }
+
+  .body :global(.ProseMirror pre .hljs-addition) {
+    color: var(--code-addition);
+  }
+
+  .body :global(.ProseMirror pre .hljs-deletion) {
+    color: var(--code-deletion);
+  }
+
+  .body :global(.ProseMirror pre .hljs-emphasis) {
+    font-style: italic;
+  }
+
+  .body :global(.ProseMirror pre .hljs-strong) {
+    font-weight: 600;
   }
 
   .body :global(.ProseMirror s) {

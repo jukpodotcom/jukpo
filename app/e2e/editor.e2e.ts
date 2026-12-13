@@ -185,6 +185,86 @@ test.describe("Desktop collaborative Note editor", () => {
     }
   });
 
+  test("saves rapid edits made just before the window closes", async ({ startServer }) => {
+    const server = await startServer();
+    const device = await launchApp();
+    const lines = Array.from({ length: 6 }, (_, index) => `Line ${index + 1} written moments before closing`);
+    const finalTitle = "Closing notes, every keystroke kept";
+    let relaunched: LaunchedApp | undefined;
+    try {
+      try {
+        const { page } = device;
+        await setUpAdmin(page, server);
+        await server.stop();
+
+        await newNote(page, "Closing notes");
+        await page.getByLabel("Note title").press("Enter");
+        await page.keyboard.type(lines.join("\n"));
+        // Stalls the main process so the quit below lands while the first title save is still in flight.
+        const stalled = device.electron.evaluate(() => {
+          const until = Date.now() + 1000;
+          while (Date.now() < until);
+        });
+        await page.waitForTimeout(200);
+        await page.evaluate((title) => {
+          const field = document.querySelector("input[aria-label='Note title']");
+          if (!(field instanceof HTMLInputElement)) throw new Error("Expected the Note title field");
+          for (let end = field.value.length + 1; end <= title.length; end++) {
+            field.value = title.slice(0, end);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }, finalTitle);
+        await device.electron.evaluate(({ BrowserWindow }) => {
+          for (const window of BrowserWindow.getAllWindows()) window.close();
+        });
+        await stalled;
+      } finally {
+        await device.close({ keepUserData: true });
+      }
+
+      relaunched = await launchApp(device.userData);
+      const { page } = relaunched;
+      await sidebarOf(page).getByRole("button", { name: finalTitle, exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue(finalTitle);
+      await expect(bodyOf(page).locator("p")).toHaveText(lines);
+      expect(relaunched.errors).toEqual([]);
+    } finally {
+      await relaunched?.close();
+      await rm(device.userData, { recursive: true, force: true });
+    }
+  });
+
+  test("keeps the title read-only until its Note has loaded", async ({ startServer }) => {
+    const server = await startServer();
+    const device = await launchApp();
+    try {
+      const { page } = device;
+      await setUpAdmin(page, server);
+      await page.evaluate(() => {
+        const readOnlyOnMount: boolean[] = [];
+        Reflect.set(window, "readOnlyOnMount", readOnlyOnMount);
+        const seen = new WeakSet<Element>();
+        new MutationObserver(() => {
+          for (const field of document.querySelectorAll("input[aria-label='Note title']")) {
+            if (seen.has(field)) continue;
+            seen.add(field);
+            readOnlyOnMount.push(field instanceof HTMLInputElement && field.readOnly);
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+
+      await newNote(page, "Typed after loading");
+      await page.getByLabel("Note title").press("End");
+      await page.keyboard.type(" and kept");
+
+      await expect(page.getByLabel("Note title")).toHaveValue("Typed after loading and kept");
+      expect(await page.evaluate(() => Reflect.get(window, "readOnlyOnMount"))).toEqual([true]);
+      expect(device.errors).toEqual([]);
+    } finally {
+      await device.close();
+    }
+  });
+
   test("co-edits one Note live on two Devices through the real Server", async ({ startServer }) => {
     const server = await startServer();
     const laptop = await launchApp();

@@ -3,7 +3,15 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { Bridge } from "../bridge";
 import { isWorkspaceEvent, type WorkspaceEvent } from "../workspace-events";
 
-type IpcBridge = Omit<Bridge, "onWorkspaceEvent">;
+type IpcBridge = Omit<Bridge, "onWorkspaceEvent" | "onBeforeClose">;
+
+const beforeClose = new Set<() => Promise<void>>();
+ipcRenderer.on("window.before-close", () => {
+  void Promise.allSettled([...beforeClose].map(async (task) => task())).then(() => {
+    ipcRenderer.send("window.close-ready");
+  });
+});
+
 type MethodCall<Fn> = Fn extends (...args: infer Args) => infer Result ? { args: Args; result: Result } : never;
 
 function invoke<Group extends keyof IpcBridge, Verb extends keyof IpcBridge[Group] & string>(
@@ -74,6 +82,12 @@ const bridge: Bridge = {
     ipcRenderer.on("workspace.event", handler);
     return () => {
       ipcRenderer.off("workspace.event", handler);
+    };
+  },
+  onBeforeClose(task: () => Promise<void>): () => void {
+    beforeClose.add(task);
+    return () => {
+      beforeClose.delete(task);
     };
   },
 };

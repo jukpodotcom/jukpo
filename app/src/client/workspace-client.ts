@@ -315,16 +315,13 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     async saveNoteUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void> {
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
       if (update.length === 0) throw new RangeError("A note update cannot be empty.");
-      const before = await store.notes.get(spaceId, noteId);
-      if (before === undefined || before.erased) throw new Error("That note no longer exists.");
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
       // Body keystrokes leave the Space's tree unchanged, so only a new title or an edit-beats-delete restore reloads it.
-      const restored = before.deletedAt !== null && saved.deletedAt === null;
-      if (saved.title !== before.title || restored) {
+      if (saved.titleChanged || saved.restored) {
         emitEvent({ kind: "space-changed", spaceId });
       }
-      if (restored) {
+      if (saved.restored) {
         emitEvent({ kind: "catalog-changed" });
       }
     },

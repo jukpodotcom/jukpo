@@ -61,8 +61,10 @@
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
     });
+    const unregister = bridge.onBeforeClose(() => openNotes.flushAll());
     return () => {
       unsubscribe();
+      unregister();
       void openNotes.dispose();
     };
   });

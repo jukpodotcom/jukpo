@@ -163,15 +163,117 @@ describe("createOpenNotes", () => {
 
     handle.doc.title = "Retried";
     fake.saves[0]?.done.reject(new Error("offline"));
-    await notes.flushAll();
+    await vi.waitFor(() => expect(errors).toEqual([new Error("offline")]));
     handle.doc.blocks = [paragraph("Kept")];
+    expect(fake.saves).toHaveLength(2);
     fake.saves[1]?.done.resolve();
     await notes.flushAll();
 
-    expect(errors).toEqual([new Error("offline")]);
     const stored = fake.stateOf("n1");
     expect(stored.title).toBe("Retried");
     expect(stored.blocks).toEqual([paragraph("Kept")]);
+  });
+
+  it("retries a failed save on its own without another edit", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fake = fakeWorkspace();
+      const errors: unknown[] = [];
+      const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+      const handle = await notes.acquire("a1", "s1", "n1");
+      if (handle === undefined) throw new Error("Expected the Note to open");
+
+      handle.doc.title = "Self-healing";
+      fake.saves[0]?.done.reject(new Error("database is locked"));
+      await vi.advanceTimersByTimeAsync(499);
+      expect(fake.saves).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.saves).toHaveLength(2);
+      fake.saves[1]?.done.resolve();
+      await notes.flushAll();
+
+      expect(errors).toEqual([new Error("database is locked")]);
+      expect(fake.stateOf("n1").title).toBe("Self-healing");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives each failed save one fresh attempt on flushAll and still resolves when it fails again", async () => {
+    const fake = fakeWorkspace();
+    const errors: unknown[] = [];
+    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const handle = await notes.acquire("a1", "s1", "n1");
+    if (handle === undefined) throw new Error("Expected the Note to open");
+
+    handle.doc.title = "Flushed";
+    fake.saves[0]?.done.reject(new Error("locked"));
+    const failing = notes.flushAll();
+    await vi.waitFor(() => expect(fake.saves).toHaveLength(2));
+    fake.saves[1]?.done.reject(new Error("still locked"));
+    await failing;
+    expect(errors).toEqual([new Error("locked"), new Error("still locked")]);
+
+    const flushed = notes.flushAll();
+    await vi.waitFor(() => expect(fake.saves).toHaveLength(3));
+    fake.saves[2]?.done.resolve();
+    await flushed;
+    expect(fake.stateOf("n1").title).toBe("Flushed");
+  });
+
+  it("shows unsaved edits when the Note reopens after a failed save, so the next edit does not repeat them", async () => {
+    const fake = fakeWorkspace();
+    const errors: unknown[] = [];
+    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const first = await notes.acquire("a1", "s1", "n1");
+    if (first === undefined) throw new Error("Expected the Note to open");
+
+    first.doc.title = "Important";
+    fake.saves[0]?.done.reject(new Error("offline"));
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    first.release();
+
+    const reopened = await notes.acquire("a1", "s1", "n1");
+    if (reopened === undefined) throw new Error("Expected the Note to reopen");
+    expect(reopened.doc).not.toBe(first.doc);
+    expect(reopened.doc.title).toBe("Important");
+    expect(fake.saves).toHaveLength(2);
+
+    reopened.doc.title = "Important notes";
+    fake.saves[1]?.done.resolve();
+    await vi.waitFor(() => expect(fake.saves).toHaveLength(3));
+    fake.saves[2]?.done.resolve();
+    await notes.flushAll();
+    expect(fake.stateOf("n1").title).toBe("Important notes");
+  });
+
+  it("keeps each Account's NoteDoc apart, so a reader never saves an owner's edits", async () => {
+    const fake = fakeWorkspace();
+    const notes = createOpenNotes(fake.workspace, () => {});
+    const reader = await notes.acquire("reader", "s1", "n1");
+    const owner = await notes.acquire("owner", "s1", "n1");
+    if (reader === undefined || owner === undefined) throw new Error("Expected the Note to open");
+    expect(owner.doc).not.toBe(reader.doc);
+
+    owner.doc.title = "Owner draft";
+    expect(reader.doc.title).toBe("Owner draft");
+    notes.applyRemoteUpdate(
+      "s1",
+      "n1",
+      remoteEdit((doc) => (doc.blocks = [paragraph("Remote")])),
+    );
+    expect(reader.doc.blocks).toEqual([paragraph("Remote")]);
+    expect(owner.doc.blocks).toEqual([paragraph("Remote")]);
+
+    reader.release();
+    owner.doc.title = "Owner final";
+    fake.saves[0]?.done.resolve();
+    await vi.waitFor(() => expect(fake.saves).toHaveLength(2));
+    fake.saves[1]?.done.resolve();
+    await notes.flushAll();
+
+    expect(fake.workspace.saveNoteUpdate.mock.calls.map(([accountId]) => accountId)).toEqual(["owner", "owner"]);
+    expect(fake.stateOf("n1").title).toBe("Owner final");
   });
 
   it("flushes pending edits on dispose and refuses later acquires", async () => {

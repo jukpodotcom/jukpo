@@ -49,8 +49,15 @@ async function writeSurveyNote(page: Page): Promise<void> {
   await page.getByRole("checkbox", { name: /Pack the field kit/ }).check();
   await tool("Quote");
   await page.keyboard.type("Leave every site as you found it.\n\n");
-  await tool("Code block");
-  await page.keyboard.type("survey --site north-ridge --grid 20m");
+  await page.keyboard.type("```python ");
+  await page.keyboard.type(
+    [
+      "def survey(site: str, grid: int = 20) -> list[str]:",
+      "    # One plot per grid square above the tree line",
+      '    return [f"{site}-{n}" for n in range(grid)]',
+    ].join("\n"),
+  );
+  await expect(page.locator("pre code .hljs-keyword").first()).toHaveText("def");
   await expect(page.getByRole("tab", { name: "Ridge survey" })).toBeVisible();
 }
 
@@ -191,6 +198,11 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Personal", exact: true }).click();
       await expect(page.getByRole("button", { name: "Fieldwork", exact: true })).toBeVisible();
       await captureThemes(page, dir, "01-workspace-space");
+
+      await page.locator(".note-surface").evaluate((surface) => surface.scrollTo({ top: surface.scrollHeight }));
+      await page.locator(".note-sheet pre").hover();
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await captureThemes(page, dir, "04-code-block");
 
       await page.evaluate(() => {
         document.documentElement.dataset.platform = "mac";

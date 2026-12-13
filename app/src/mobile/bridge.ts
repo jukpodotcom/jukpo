@@ -42,5 +42,7 @@ export async function createMobileBridge(): Promise<Bridge> {
         listeners.delete(listener);
       };
     },
+    // A mobile OS suspends the app instead of closing a window, so there is no close to hold open.
+    onBeforeClose: () => () => {},
   };
 }
