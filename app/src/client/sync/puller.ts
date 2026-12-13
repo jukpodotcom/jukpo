@@ -1,0 +1,91 @@
+// Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
+import type { RefusalCode } from "@jukpo/core";
+import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
+import type { Store } from "../store";
+import type { SyncHttp } from "./http";
+import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "./keys";
+
+export type PullResult =
+  { ok: true; latest: number; applied: number } | { ok: false; refusal?: RefusalCode; status: number };
+
+export async function pullSpace(
+  store: Store,
+  http: SyncHttp,
+  account: SyncAccountContext,
+  spaceId: string,
+): Promise<PullResult> {
+  const existingSpace = await store.spaces.get(spaceId);
+  let cursor = existingSpace?.readTo ?? 0;
+  let applied = 0;
+
+  for (;;) {
+    const res = await http.getRecords(account.serverOrigin, account.token, spaceId, cursor);
+    if (!res.ok) {
+      return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
+    }
+    const page = res.data;
+
+    if (page.entries.length > 0) {
+      const validMembership = await verifyAndAppendMembership(store, account, spaceId, page.entries);
+      if (!validMembership) {
+        return { ok: false, status: 502 };
+      }
+    }
+
+    const keyState = page.items.length > 0 ? await loadSpaceKeys(store, account, spaceId) : undefined;
+    if (page.items.length > 0 && !keyState) {
+      return { ok: false, status: 502 };
+    }
+
+    let highestEntry = cursor;
+    for (const entry of page.entries) {
+      if (entry.number > highestEntry) highestEntry = entry.number;
+    }
+
+    let highestItem = cursor;
+    for (const item of page.items) {
+      if (item.type === "attachment-stub") {
+        if (item.stub.number > highestItem) highestItem = item.stub.number;
+        continue;
+      }
+      const record = item.record;
+      if (record.number > highestItem) highestItem = record.number;
+      if (!keyState) return { ok: false, status: 502 };
+
+      const opened = await openRecord(record, keyState.reader);
+      if (!opened.ok) {
+        return { ok: false, status: 502 };
+      }
+
+      if (record.document === nameDocument) {
+        await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
+      } else if (record.document === treeDocument) {
+        await store.notes.applyRemoteTreeUpdate(spaceId, opened.content, record.at);
+      } else {
+        await store.notes.applyRemoteNoteUpdate(spaceId, record.document, opened.content, record.at);
+      }
+      applied++;
+    }
+
+    // Membership entries are unbounded per page while record items are capped (500 / 4 MB),
+    // so advance cursor only to highestItem when items are present to avoid skipping later pages.
+    if (page.items.length > 0) {
+      if (highestItem <= cursor) return { ok: false, status: 502 };
+      await store.spaces.setReadTo(spaceId, highestItem, account.accountId);
+      cursor = highestItem;
+      if (cursor >= page.latest) {
+        return { ok: true, latest: page.latest, applied };
+      }
+      continue;
+    }
+
+    if (page.entries.length > 0 && highestEntry <= cursor) {
+      return { ok: false, status: 502 };
+    }
+    const nextCursor = Math.max(highestEntry, page.latest);
+    if (nextCursor > cursor) {
+      await store.spaces.setReadTo(spaceId, nextCursor, account.accountId);
+    }
+    return { ok: true, latest: page.latest, applied };
+  }
+}
