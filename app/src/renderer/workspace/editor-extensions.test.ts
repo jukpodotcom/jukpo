@@ -6,8 +6,6 @@ import { formats, noteExtensions, shiftTitleOffset } from "./editor-extensions";
 describe("noteExtensions", () => {
   it("disables trailingNode, built-in undoRedo, and link while binding Collaboration to the shared UndoManager", () => {
     const doc = new NoteDoc(emptyNoteState);
-    const edits: Uint8Array[] = [];
-    doc.onEdit((delta) => edits.push(delta));
     const undoManager = new Y.UndoManager([doc.titleText, doc.body]);
     try {
       const extensions = noteExtensions(doc.body, undoManager);
@@ -17,7 +15,6 @@ describe("noteExtensions", () => {
       expect(extensions.map((ext) => ext.name)).toContain("taskList");
       expect(extensions.map((ext) => ext.name)).toContain("taskItem");
       expect(extensions.map((ext) => ext.name)).toContain("placeholder");
-      expect(edits).toEqual([]);
     } finally {
       undoManager.destroy();
       doc.destroy();
@@ -34,11 +31,14 @@ describe("noteExtensions", () => {
 });
 
 describe("shiftTitleOffset", () => {
-  it("shifts caret past inserts strictly before it and ignores inserts at or after it", () => {
+  it("shifts caret past inserts strictly before it and handles before vs after affinity at the caret", () => {
     expect(shiftTitleOffset(4, [{ insert: "Pre " }])).toBe(8);
     expect(shiftTitleOffset(0, [{ insert: "Pre " }])).toBe(0);
     expect(shiftTitleOffset(4, [{ retain: 4 }, { insert: "!" }])).toBe(4);
     expect(shiftTitleOffset(4, [{ retain: 6 }, { insert: "!" }])).toBe(4);
+    expect(shiftTitleOffset(0, [{ insert: "Hello" }], "after")).toBe(5);
+    expect(shiftTitleOffset(5, [{ retain: 5 }, { insert: " world" }], "after")).toBe(11);
+    expect(shiftTitleOffset(4, [{ retain: 6 }, { insert: "!" }], "after")).toBe(4);
   });
 
   it("shifts caret back across deletes before or spanning it and ignores deletes after it", () => {

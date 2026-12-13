@@ -24,8 +24,8 @@ export type OpenNotes = {
   acquire(accountId: string, spaceId: string, noteId: string): OpenNoteLease;
   /** Merges a Server update into the Note if it is open; updates that arrive while loading are kept for later. */
   applyRemote(spaceId: string, noteId: string, update: Uint8Array): void;
-  /** The current title of a loaded Note, or undefined when the Note is not open here. */
-  liveTitle(spaceId: string, noteId: string): string | undefined;
+  /** The current title of a loaded Note for this Account, or undefined when not open here. */
+  liveTitle(accountId: string, spaceId: string, noteId: string): string | undefined;
   /** Fires whenever any live title changes, appears, or goes away. */
   onTitleChange(listener: () => void): () => void;
   /** Releases every lease; Notes close once their pending saves finish. */
@@ -37,26 +37,21 @@ type EntryState =
   | { kind: "ready"; doc: NoteDoc; undoManager: Y.UndoManager; stop: () => void }
   | { kind: "error"; message: string };
 
-type PendingDelta = {
-  accountId: string;
-  delta: Uint8Array;
-};
-
 type Entry = {
   key: string;
-  accountId: string;
-  spaceId: string;
-  noteId: string;
+  readonly accountId: string;
+  readonly spaceId: string;
+  readonly noteId: string;
   state: EntryState;
   visible: OpenNoteState;
   refCount: number;
   listeners: Set<(state: OpenNoteState) => void>;
-  pending: PendingDelta[];
+  pending: Uint8Array[];
   saving: boolean;
 };
 
 const loading: OpenNoteState = { kind: "loading" };
-const keyOf = (spaceId: string, noteId: string): string => `${spaceId}\n${noteId}`;
+const keyOf = (accountId: string, spaceId: string, noteId: string): string => `${accountId}\n${spaceId}\n${noteId}`;
 
 export function createOpenNotes(
   bridge: NoteBridge,
@@ -127,7 +122,7 @@ export function createOpenNotes(
   }
 
   function queueSave(entry: Entry, delta: Uint8Array): void {
-    entry.pending.push({ accountId: entry.accountId, delta });
+    entry.pending.push(delta);
     if (!entry.saving) void drain(entry);
   }
 
@@ -135,19 +130,15 @@ export function createOpenNotes(
     setSaving(entry, true);
     try {
       while (entry.pending.length > 0) {
-        const first = entry.pending[0];
-        if (first === undefined) break;
-        const batchAccountId = first.accountId;
-        let count = 1;
-        while (count < entry.pending.length && entry.pending[count]?.accountId === batchAccountId) count++;
-        const batch = entry.pending.splice(0, count);
-        const delta = mergeDocumentUpdates(batch.map((item) => item.delta));
+        const delta = mergeDocumentUpdates(entry.pending);
+        entry.pending = [];
         try {
-          await bridge.editNote(batchAccountId, entry.spaceId, entry.noteId, delta);
+          await bridge.editNote(entry.accountId, entry.spaceId, entry.noteId, delta);
         } catch (error: unknown) {
           onSaveError?.(error);
           // While the Note is still open, retry the failed delta together with the next edit.
-          if (entry.refCount > 0) entry.pending.unshift({ accountId: batchAccountId, delta });
+          if (entry.refCount > 0) entry.pending.unshift(delta);
+          else entry.pending.length = 0;
           return;
         }
       }
@@ -176,7 +167,7 @@ export function createOpenNotes(
   return {
     acquire(accountId, spaceId, noteId) {
       if (closed) throw new Error("Open notes are closed.");
-      const key = keyOf(spaceId, noteId);
+      const key = keyOf(accountId, spaceId, noteId);
       let entry = entries.get(key);
       if (entry === undefined) {
         entry = {
@@ -193,8 +184,6 @@ export function createOpenNotes(
         };
         entries.set(key, entry);
         void load(entry);
-      } else {
-        entry.accountId = accountId;
       }
       entry.refCount++;
       const held = entry;
@@ -225,13 +214,15 @@ export function createOpenNotes(
     },
 
     applyRemote(spaceId, noteId, update) {
-      const entry = entries.get(keyOf(spaceId, noteId));
-      if (entry?.state.kind === "loading") entry.state.bufferedRemote.push(update);
-      else if (entry?.state.kind === "ready") entry.state.doc.apply(update);
+      for (const entry of entries.values()) {
+        if (entry.spaceId !== spaceId || entry.noteId !== noteId) continue;
+        if (entry.state.kind === "loading") entry.state.bufferedRemote.push(update);
+        else if (entry.state.kind === "ready") entry.state.doc.apply(update);
+      }
     },
 
-    liveTitle(spaceId, noteId) {
-      const state = entries.get(keyOf(spaceId, noteId))?.state;
+    liveTitle(accountId, spaceId, noteId) {
+      const state = entries.get(keyOf(accountId, spaceId, noteId))?.state;
       return state?.kind === "ready" ? state.doc.title : undefined;
     },
 

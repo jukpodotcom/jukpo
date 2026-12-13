@@ -21,9 +21,10 @@ export function noteExtensions(body: Y.XmlFragment, undoManager: Y.UndoManager):
 }
 
 export type TitleDelta = readonly { insert?: unknown; delete?: number; retain?: number }[];
+export type CaretAffinity = "before" | "after";
 
-/** Maps a caret offset in the old title through a Yjs text delta so remote edits never move the caret. */
-export function shiftTitleOffset(offset: number, delta: TitleDelta): number {
+/** Maps a caret offset in the old title through a Yjs text delta so remote edits and undo keep the caret in place. */
+export function shiftTitleOffset(offset: number, delta: TitleDelta, affinity: CaretAffinity = "before"): number {
   let index = 0;
   let shifted = offset;
   for (const op of delta) {
@@ -34,7 +35,7 @@ export function shiftTitleOffset(offset: number, delta: TitleDelta): number {
       shifted -= Math.max(0, Math.min(op.delete, offset - index));
       index += op.delete;
     } else if (typeof op.insert === "string") {
-      if (index < offset) shifted += op.insert.length;
+      if (affinity === "after" ? index <= offset : index < offset) shifted += op.insert.length;
     }
   }
   return shifted;

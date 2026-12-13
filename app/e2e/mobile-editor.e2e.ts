@@ -76,7 +76,6 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow).toBe(false);
 }
 
-/** Taps a toolbar toggle, types, and taps it again so only `text` carries the mark. */
 async function typeMarked(page: Page, name: string, text: string): Promise<void> {
   await tool(page, name).tap();
   await page.keyboard.type(text);

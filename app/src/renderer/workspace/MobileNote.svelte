@@ -1,4 +1,4 @@
-<!-- Mobile Note pane: path, Icon, and the collaborative editor with its keyboard-docked formatting toolbar. -->
+<!-- Mobile Note screen composing NoteEditor with touch formatting chrome. -->
 <script lang="ts">
   import type { FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";

@@ -85,13 +85,13 @@ describe("open notes", () => {
     expect(fake.bridge.loadNote).toHaveBeenCalledTimes(1);
     expect(seen).toEqual(["ready"]);
     expect(readyState(first).doc).toBe(readyState(second).doc);
-    expect(notes.liveTitle("s1", "n1")).toBe("Plan");
+    expect(notes.liveTitle("a1", "s1", "n1")).toBe("Plan");
 
     first.release();
     first.release();
-    expect(notes.liveTitle("s1", "n1")).toBe("Plan");
+    expect(notes.liveTitle("a1", "s1", "n1")).toBe("Plan");
     second.release();
-    expect(notes.liveTitle("s1", "n1")).toBeUndefined();
+    expect(notes.liveTitle("a1", "s1", "n1")).toBeUndefined();
 
     const third = notes.acquire("a1", "s1", "n1");
     expect(third.getState()).toEqual({ kind: "loading" });
@@ -128,19 +128,19 @@ describe("open notes", () => {
 
     doc.title = "Draft";
     lease.release();
-    expect(notes.liveTitle("s1", "n1")).toBe("Draft");
+    expect(notes.liveTitle("a1", "s1", "n1")).toBe("Draft");
 
     const again = notes.acquire("a1", "s1", "n1");
     expect(readyState(again).doc).toBe(doc);
     await fake.finishSaves();
-    expect(notes.liveTitle("s1", "n1")).toBe("Draft");
+    expect(notes.liveTitle("a1", "s1", "n1")).toBe("Draft");
     expect(fake.bridge.loadNote).toHaveBeenCalledTimes(1);
 
     doc.title = "Final";
     again.release();
-    expect(notes.liveTitle("s1", "n1")).toBe("Final");
+    expect(notes.liveTitle("a1", "s1", "n1")).toBe("Final");
     await fake.finishSaves();
-    expect(notes.liveTitle("s1", "n1")).toBeUndefined();
+    expect(notes.liveTitle("a1", "s1", "n1")).toBeUndefined();
     expect(fake.stored.title).toBe("Final");
   });
 
@@ -205,37 +205,89 @@ describe("open notes", () => {
     lease.release();
   });
 
-  it("attributes edits to the newly acquired Account and tracks saving transitions", async () => {
-    const fake = fakeBridge();
-    const notes = createOpenNotes(fake.bridge);
+  it("isolates Accounts sharing a Space: separate attribution, failure queues, and undo history, while delivering remote updates to both", async () => {
+    const fake = fakeBridge("Start");
+    const failures: unknown[] = [];
+    const notes = createOpenNotes(fake.bridge, { onSaveError: (error) => failures.push(error) });
+
     const leaseA = notes.acquire("a1", "s1", "n1");
     const savingStates: boolean[] = [];
     leaseA.subscribe((state) => {
       if (state.kind === "ready") savingStates.push(state.saving);
     });
-    await fake.finishLoads();
-    const { doc } = readyState(leaseA);
-
-    doc.title = "From A";
-    expect(readyState(leaseA).saving).toBe(true);
-    leaseA.release();
-
     const leaseB = notes.acquire("a2", "s1", "n1");
-    doc.title = "From B";
-    await fake.finishSaves();
+    await fake.finishLoads();
+    const stateA = readyState(leaseA);
+    const stateB = readyState(leaseB);
+    expect(stateA.doc).not.toBe(stateB.doc);
+    expect(stateA.undoManager).not.toBe(stateB.undoManager);
 
-    const editCalls = vi.mocked(fake.bridge.editNote).mock.calls;
-    expect(editCalls.map((call) => call[0])).toEqual(["a1", "a2"]);
-    expect(readyState(leaseB).saving).toBe(false);
-    expect(savingStates).toEqual([false, true]);
+    const defaultEdit = vi.mocked(fake.bridge.editNote).getMockImplementation();
+    vi.mocked(fake.bridge.editNote).mockImplementation((accountId, spaceId, noteId, delta) => {
+      if (accountId === "a2") return Promise.reject(new Error("permission"));
+      if (defaultEdit === undefined) return Promise.resolve();
+      return defaultEdit(accountId, spaceId, noteId, delta);
+    });
+    stateB.doc.title = "Blocked";
+    await flush();
     leaseB.release();
+    await flush();
+
+    stateA.doc.title = "From A";
+    expect(readyState(leaseA).saving).toBe(true);
+    await fake.finishSaves();
+    expect(readyState(leaseA).saving).toBe(false);
+    expect(savingStates).toEqual([false, true, false]);
+    expect(fake.stored.title).toBe("From A");
+    expect(vi.mocked(fake.bridge.editNote).mock.calls.at(-1)?.[0]).toBe("a1");
+
+    // Re-opening under Account B while Account A has an in-flight save does not leak A's undo stack.
+    stateA.doc.title = "In flight";
+    const leaseB2 = notes.acquire("a2", "s1", "n1");
+    await fake.finishLoads();
+    expect(readyState(leaseB2).undoManager.canUndo()).toBe(false);
+
+    // Remote updates reach every open Account's copy.
+    notes.applyRemote(
+      "s1",
+      "n1",
+      remoteUpdate(fake.stored, (other) => (other.blocks = paragraph("Remote"))),
+    );
+    expect(stateA.doc.blocks).toEqual(paragraph("Remote"));
+    expect(readyState(leaseB2).doc.blocks).toEqual(paragraph("Remote"));
+
+    await fake.finishSaves();
+    expect(failures.every((error) => error instanceof Error && error.message === "permission")).toBe(true);
+    expect(failures.length).toBeGreaterThanOrEqual(1);
+    leaseA.release();
+    leaseB2.release();
+  });
+
+  it("drops queued follow-up deltas when a released Note's in-flight save fails", async () => {
+    const fake = fakeBridge("Base");
+    const failures: unknown[] = [];
+    const notes = createOpenNotes(fake.bridge, { onSaveError: (error) => failures.push(error) });
+    const lease = notes.acquire("a1", "s1", "n1");
+    await fake.finishLoads();
+    const { doc } = readyState(lease);
+
+    doc.title = "First";
+    doc.title = "Second";
+    lease.release();
+    fake.saves[0]?.done.reject(new Error("offline"));
+    await flush();
+
+    expect(fake.bridge.editNote).toHaveBeenCalledTimes(1);
+    expect(failures).toEqual([new Error("offline")]);
+    expect(notes.liveTitle("a1", "s1", "n1")).toBeUndefined();
+    expect(fake.stored.title).toBe("Base");
   });
 
   it("reports title changes as they happen and when a Note closes", async () => {
     const fake = fakeBridge();
     const notes = createOpenNotes(fake.bridge);
     const titles: (string | undefined)[] = [];
-    notes.onTitleChange(() => titles.push(notes.liveTitle("s1", "n1")));
+    notes.onTitleChange(() => titles.push(notes.liveTitle("a1", "s1", "n1")));
     const lease = notes.acquire("a1", "s1", "n1");
     await fake.finishLoads();
     readyState(lease).doc.title = "Plan 2";
@@ -279,9 +331,9 @@ describe("open notes", () => {
     readyState(lease).doc.title = "Last words";
     notes.destroy();
     lease.release();
-    expect(notes.liveTitle("s1", "n1")).toBe("Last words");
+    expect(notes.liveTitle("a1", "s1", "n1")).toBe("Last words");
     await fake.finishSaves();
-    expect(notes.liveTitle("s1", "n1")).toBeUndefined();
+    expect(notes.liveTitle("a1", "s1", "n1")).toBeUndefined();
     expect(fake.stored.title).toBe("Last words");
     expect(() => notes.acquire("a1", "s1", "n1")).toThrow();
   });

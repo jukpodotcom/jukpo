@@ -46,7 +46,6 @@ async function newNote(page: Page, title: string): Promise<void> {
   await expect(sidebarNote(page, title)).toBeVisible();
 }
 
-/** Types a run of text with one keyboard shortcut held around it, e.g. Mod+B for bold. */
 async function typeMarked(page: Page, shortcut: string, text: string): Promise<void> {
   await page.keyboard.press(shortcut);
   await page.keyboard.type(text);
@@ -55,11 +54,6 @@ async function typeMarked(page: Page, shortcut: string, text: string): Promise<v
 
 async function waitUntilSaved(page: Page): Promise<void> {
   await expect(page.locator(".note-editor")).toHaveAttribute("data-saving", "false");
-}
-
-async function closeKeepingData(device: LaunchedApp): Promise<void> {
-  await waitUntilSaved(device.page);
-  await device.close({ keepUserData: true });
 }
 
 test.describe("Desktop Note editor", () => {
@@ -147,9 +141,23 @@ test.describe("Desktop Note editor", () => {
         await expect(body.locator("pre code")).toHaveText("let x = 1; // tail");
         await expect(titleField(page)).toBeFocused();
 
+        // Title undo/redo keeps the caret after the restored text.
+        await page.keyboard.press("End");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+        await expect(titleField(page)).toHaveValue("Field log");
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(titleField(page)).toHaveValue("Field log v2");
+        await page.keyboard.type("!");
+        await expect(titleField(page)).toHaveValue("Field log v2!");
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(titleField(page)).toHaveValue("Field log v2");
+
+        await waitUntilSaved(page);
         expect(device.errors).toEqual([]);
       } finally {
-        await closeKeepingData(device);
+        await device.close({ keepUserData: true });
       }
 
       const relaunched = await launchApp(device.userData);
@@ -196,9 +204,10 @@ test.describe("Desktop Note editor", () => {
         await page.keyboard.press("ControlOrMeta+End");
         await page.keyboard.type("\nWritten offline");
         await expect(noteBody(page).locator("p")).toHaveText(["Written online", "Written offline"]);
+        await waitUntilSaved(page);
         expect(laptop.errors).toEqual([]);
       } finally {
-        await closeKeepingData(laptop);
+        await laptop.close({ keepUserData: true });
       }
 
       relaunched = await launchApp(laptop.userData);
@@ -256,6 +265,21 @@ test.describe("Desktop Note editor", () => {
       await expect(titleField(laptop.page)).toHaveValue("Shared draft v2", syncTimeout);
       await expect(laptop.page.getByRole("tab", { name: "Shared draft v2" })).toBeVisible();
       await expect(sidebarNote(laptop.page, "Shared draft v2")).toBeVisible();
+
+      // Active IME composition in the title survives a concurrent remote title edit.
+      await titleField(laptop.page).click();
+      await laptop.page.keyboard.press("End");
+      const cdp = await laptop.page.context().newCDPSession(laptop.page);
+      await cdp.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+      await cdp.send("Input.imeSetComposition", { text: "にほ", selectionStart: 2, selectionEnd: 2 });
+      await titleField(phone.page).click();
+      await phone.page.keyboard.press("Home");
+      await phone.page.keyboard.type("Z");
+      await expect(titleField(phone.page)).toHaveValue("ZShared draft v2");
+      await expect(laptop.page.getByRole("tab", { name: "ZShared draft v2" })).toBeVisible(syncTimeout);
+      await cdp.send("Input.insertText", { text: "日本" });
+      await expect(titleField(laptop.page)).toHaveValue("ZShared draft v2日本", syncTimeout);
+      await expect(titleField(phone.page)).toHaveValue("ZShared draft v2日本", syncTimeout);
 
       expect(laptop.errors).toEqual([]);
       expect(phone.errors).toEqual([]);

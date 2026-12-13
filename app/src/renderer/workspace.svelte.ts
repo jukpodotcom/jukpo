@@ -68,9 +68,10 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   let liveTitleVersion = $state(0);
   openNotes.onTitleChange(() => liveTitleVersion++);
   const liveNotes = $derived.by((): NoteSummary[] => {
-    if (liveTitleVersion < 0) return notes;
+    const accountId = selectedSpace?.accountId;
+    if (liveTitleVersion < 0 || accountId === undefined) return notes;
     return notes.map((note) => {
-      const live = openNotes.liveTitle(note.spaceId, note.id);
+      const live = openNotes.liveTitle(accountId, note.spaceId, note.id);
       return live === undefined || live === note.title ? note : { ...note, title: live };
     });
   });

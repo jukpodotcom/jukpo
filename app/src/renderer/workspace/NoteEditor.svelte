@@ -5,7 +5,14 @@
   import { onMount, type Snippet } from "svelte";
   import type * as Y from "yjs";
   import type { OpenNotes, OpenNoteState } from "../open-notes";
-  import { formats, noteExtensions, shiftTitleOffset, type Formatting, type TitleDelta } from "./editor-extensions";
+  import {
+    formats,
+    noteExtensions,
+    shiftTitleOffset,
+    type CaretAffinity,
+    type Formatting,
+    type TitleDelta,
+  } from "./editor-extensions";
 
   let {
     notes,
@@ -33,6 +40,10 @@
   let titleField = $state<HTMLTextAreaElement>();
   let body = $state<HTMLDivElement>();
   let typingTitle = false;
+  let composingTitle = false;
+  let compStart = 0;
+  let compEnd = 0;
+  let pendingRemoteTitle = false;
 
   onMount(() => {
     const lease = notes.acquire(accountId, spaceId, noteId);
@@ -77,7 +88,8 @@
   function open(doc: NoteDoc, undoManager: Y.UndoManager): () => void {
     if (body === undefined || titleField === undefined) return () => {};
     const field = titleField;
-    // Snapshot stack-item-added listeners so we can detach yUndoPlugin's EditorView listener before Collaboration saves _observers.
+    // Snapshot stack-item-added listeners so we can detach yUndoPlugin's
+    // EditorView listener before Collaboration saves _observers.
     const beforeStackListeners = new Set<unknown>(undoManager._observers.get("stack-item-added"));
     const created = new Editor({
       element: body,
@@ -97,7 +109,15 @@
     const historyEvents = ["stack-item-added", "stack-item-popped", "stack-item-updated", "stack-cleared"] as const;
     for (const name of historyEvents) undoManager.on(name, bump);
     const syncTitleFromDoc = (event: Y.YTextEvent): void => {
-      if (!typingTitle) replaceTitle(field, doc.title, event.delta);
+      if (typingTitle) return;
+      if (composingTitle) {
+        compStart = shiftTitleOffset(compStart, event.delta);
+        compEnd = shiftTitleOffset(compEnd, event.delta);
+        pendingRemoteTitle = true;
+        return;
+      }
+      const affinity: CaretAffinity = event.transaction.origin === undoManager ? "after" : "before";
+      replaceTitle(field, doc.title, event.delta, affinity);
     };
     doc.titleText.observe(syncTitleFromDoc);
 
@@ -124,18 +144,29 @@
       for (const name of historyEvents) undoManager.off(name, bump);
       for (const listener of pluginStackListeners) undoManager.off("stack-item-added", listener);
       created.destroy();
+      // yUndoPlugin destroys the shared UndoManager when one view unmounts; restore it so sibling editors stay live.
+      const restore: unknown = Reflect.get(undoManager, "restore");
+      if (typeof restore === "function") {
+        Reflect.apply(restore, undoManager, []);
+        Reflect.set(undoManager, "restore", undefined);
+      }
       editor = undefined;
     };
   }
 
-  function replaceTitle(field: HTMLTextAreaElement, title: string, delta: TitleDelta): void {
+  function replaceTitle(
+    field: HTMLTextAreaElement,
+    title: string,
+    delta: TitleDelta,
+    affinity: CaretAffinity = "before",
+  ): void {
     const { selectionStart, selectionEnd, selectionDirection } = field;
     const focused = document.activeElement === field;
     field.value = title;
     if (focused) {
       field.setSelectionRange(
-        shiftTitleOffset(selectionStart, delta),
-        shiftTitleOffset(selectionEnd, delta),
+        shiftTitleOffset(selectionStart, delta, affinity),
+        shiftTitleOffset(selectionEnd, delta, affinity),
         selectionDirection ?? "none",
       );
     }
@@ -154,9 +185,8 @@
     field.style.height = `${field.scrollHeight}px`;
   }
 
-  function typeTitle(event: Event & { currentTarget: HTMLTextAreaElement }): void {
+  function commitTitle(field: HTMLTextAreaElement): void {
     if (!canEdit || noteState.kind !== "ready") return;
-    const field = event.currentTarget;
     const singleLine = field.value.replace(/[\r\n]+/g, " ");
     if (singleLine !== field.value) {
       const caret = field.value.slice(0, field.selectionStart).replace(/[\r\n]+/g, " ").length;
@@ -169,6 +199,56 @@
     } finally {
       typingTitle = false;
     }
+    fitTitle(field);
+  }
+
+  function typeTitle(event: Event & { currentTarget: HTMLTextAreaElement }): void {
+    if (!canEdit || noteState.kind !== "ready") return;
+    if (composingTitle) {
+      fitTitle(event.currentTarget);
+      return;
+    }
+    commitTitle(event.currentTarget);
+  }
+
+  function startTitleComposition(event: CompositionEvent & { currentTarget: HTMLTextAreaElement }): void {
+    if (!canEdit || noteState.kind !== "ready") return;
+    composingTitle = true;
+    compStart = event.currentTarget.selectionStart;
+    compEnd = event.currentTarget.selectionEnd;
+    pendingRemoteTitle = false;
+  }
+
+  function endTitleComposition(event: CompositionEvent & { currentTarget: HTMLTextAreaElement }): void {
+    const field = event.currentTarget;
+    const hadRemote = pendingRemoteTitle;
+    composingTitle = false;
+    pendingRemoteTitle = false;
+    if (!canEdit || noteState.kind !== "ready") return;
+    if (!hadRemote) {
+      commitTitle(field);
+      return;
+    }
+    const current = noteState.doc.title;
+    const start = Math.max(0, Math.min(compStart, current.length));
+    const end = Math.max(start, Math.min(compEnd, current.length));
+    const committed = event.data.replace(/[\r\n]+/g, " ");
+    if (committed.length === 0) {
+      field.value = current;
+      field.setSelectionRange(start, end);
+      fitTitle(field);
+      return;
+    }
+    const next = current.slice(0, start) + committed + current.slice(end);
+    typingTitle = true;
+    try {
+      noteState.doc.title = next;
+    } finally {
+      typingTitle = false;
+    }
+    field.value = next;
+    const caret = start + committed.length;
+    field.setSelectionRange(caret, caret);
     fitTitle(field);
   }
 
@@ -210,6 +290,8 @@
       spellcheck="true"
       readonly={!canEdit || noteState.kind !== "ready"}
       oninput={typeTitle}
+      oncompositionstart={startTitleComposition}
+      oncompositionend={endTitleComposition}
       onkeydown={titleKeydown}
       onfocus={() => noteState.kind === "ready" && noteState.undoManager.stopCapturing()}></textarea>
   </div>
