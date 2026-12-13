@@ -40,5 +40,5 @@ The App, the Server, and the shared `core/` package live in one repository as np
 - `app/` builds both Desktop (Electron 45) and Mobile (Capacitor for iOS and Android) from one codebase split into four enforced layers:
   - `app/src/client/` holds the platform-free client engine programmed against async platform ports.
   - `app/src/desktop/` wires `app/src/client/` to Electron's main process and exposes `Bridge` across a sandboxed preload boundary.
-  - `app/src/mobile/` wires `app/src/client/` to Capacitor native plugins behind the identical `Bridge` interface.
+  - `app/src/mobile/` wires `app/src/client/` to Capacitor native plugins behind the identical `Bridge` interface; in a plain browser (the Mobile dev server and E2E) SQLite falls back to jeep-sqlite's IndexedDB store.
   - `app/src/renderer/` holds the responsive Svelte 5 and Tiptap 3 UI, talking only to `Bridge`.

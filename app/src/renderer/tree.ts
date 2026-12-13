@@ -124,3 +124,23 @@ export function buildTree(
 
   return buildLevel(null, new Set());
 }
+
+/** Returns one Folder's sorted contents (the Space root for `null`), or `undefined` once that Folder is gone. */
+export function folderContents(tree: readonly TreeNode[], folderId: string | null): readonly TreeNode[] | undefined {
+  if (folderId === null) return tree;
+  for (const node of tree) {
+    if (node.kind !== "folder") continue;
+    if (node.folder.id === folderId) return node.children;
+    const nested = folderContents(node.children, folderId);
+    if (nested !== undefined) return nested;
+  }
+  return undefined;
+}
+
+/** Describes how many Notes and Folders a Space or Folder holds, for list subtitles. */
+export function contentsSummary(noteCount: number, folderCount: number): string {
+  if (noteCount === 0 && folderCount === 0) return "Empty";
+  const parts = [`${noteCount} ${noteCount === 1 ? "note" : "notes"}`];
+  if (folderCount > 0) parts.push(`${folderCount} ${folderCount === 1 ? "folder" : "folders"}`);
+  return parts.join(" · ");
+}

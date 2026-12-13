@@ -523,4 +523,37 @@
     font-weight: 600;
     border-radius: 10px;
   }
+
+  @media (max-width: 520px) {
+    .dialog {
+      padding: 20px 18px;
+    }
+
+    .card-main {
+      flex-wrap: wrap;
+    }
+
+    .row-actions {
+      flex-basis: 100%;
+      justify-content: flex-end;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 44px;
+      height: 44px;
+      margin: -8px;
+    }
+
+    .invite-btn,
+    .copy-btn {
+      min-height: 44px;
+    }
+
+    .drawer-action {
+      min-height: 44px;
+      padding: 0 8px;
+    }
+  }
 </style>

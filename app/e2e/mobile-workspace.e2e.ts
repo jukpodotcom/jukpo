@@ -1,0 +1,152 @@
+import { chromium, expect, type Page } from "@playwright/test";
+import { startMobileBundleServer } from "./mobile-server";
+import { test, type RunningServer } from "./real-server";
+import { confirmRecoveryKey } from "./recovery";
+
+const mobileViewport = { width: 390, height: 844 };
+
+async function assertNoHorizontalOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+}
+
+async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
+  await page.getByLabel("Server address or invite link").fill(server.origin);
+  await page.getByRole("button", { name: "Connect to Server" }).click();
+  await page.getByLabel("Setup code").fill(server.setupCode);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Server name").fill("Pocket Notes");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Username").fill("ada");
+  await page.getByLabel("Display name (optional)").fill("Ada");
+  await page.getByLabel("Password", { exact: true }).fill("mobile-pass-123");
+  await page.getByLabel("Confirm password").fill("mobile-pass-123");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await confirmRecoveryKey(page);
+  await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+}
+
+async function nameIt(page: Page, title: string, name: string, confirm: string): Promise<void> {
+  const sheet = page.getByRole("dialog", { name: title });
+  await sheet.getByRole("textbox").fill(name);
+  await sheet.getByRole("button", { name: confirm }).click();
+  await expect(sheet).toBeHidden();
+}
+
+async function chooseOption(page: Page, itemName: string, action: string): Promise<void> {
+  await page.getByRole("button", { name: `Options for ${itemName}` }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+}
+
+test.describe("Mobile workspace navigation shell", () => {
+  test("navigates Spaces, Folders, and Notes with touch actions and keeps them across reload", async ({
+    startServer,
+  }) => {
+    const server = await startServer();
+    const bundle = await startMobileBundleServer();
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext({ viewport: mobileViewport, hasTouch: true, isMobile: true });
+      const errors: string[] = [];
+      const page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+      });
+
+      await page.goto(bundle.origin);
+      await setUpAdmin(page, server);
+
+      // Personal space is bootstrapped and listed under the Account.
+      const personal = page.getByRole("button", { name: /^Personal/ });
+      const research = page.getByRole("button", { name: /^Research/ });
+      await expect(personal).toContainText("Empty");
+      await assertNoHorizontalOverflow(page);
+
+      // Space contents: create a folder, drill into it, and create a note there.
+      await personal.click();
+      await expect(page.getByRole("heading", { level: 1, name: "Personal" })).toBeVisible();
+      await page.getByRole("button", { name: "New folder" }).click();
+      await nameIt(page, "New folder", "Projects", "Create folder");
+      await page.getByRole("button", { name: /^Projects/ }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Folder path" })).toContainText("Personal");
+
+      await page.getByRole("button", { name: "New note" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Untitled" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Personal");
+      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Projects");
+      await assertNoHorizontalOverflow(page);
+
+      // Note view: pick an icon, then go back to the folder.
+      await page.getByRole("button", { name: "Change note icon" }).click();
+      await expect(page.getByRole("dialog", { name: "Change icon" })).toBeVisible();
+      await page.getByRole("combobox", { name: "Search icons" }).fill("rocket");
+      await page.getByRole("option", { name: "Rocket" }).first().click();
+      await expect(page.getByRole("dialog", { name: "Change icon" })).toBeHidden();
+      await page.getByRole("button", { name: "Back to Projects" }).click();
+      await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
+
+      // Move the note to the top of the Space; the folder empties.
+      await chooseOption(page, "Untitled", "Move to…");
+      await page.getByRole("menuitem", { name: "Top of Personal" }).click();
+      await expect(page.getByText("Nothing in Projects yet.")).toBeVisible();
+
+      // Back at the Space root: rename the folder and delete a scratch folder.
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
+      await chooseOption(page, "Projects", "Rename");
+      await nameIt(page, "Rename folder", "Fieldwork", "Rename");
+      await expect(page.getByRole("button", { name: /^Fieldwork/ })).toBeVisible();
+      await page.getByRole("button", { name: "New folder" }).click();
+      await nameIt(page, "New folder", "Scratch", "Create folder");
+      await chooseOption(page, "Scratch", "Delete");
+      await expect(page.getByRole("button", { name: /^Scratch/ })).toBeHidden();
+
+      // Spaces list reflects counts; create a second space and edit its Look.
+      await page.getByRole("button", { name: "Back to Spaces" }).click();
+      await expect(personal).toContainText("1 note · 1 folder");
+      await page.getByRole("button", { name: "New space" }).click();
+      await nameIt(page, "New space", "Research", "Create space");
+      await expect(page.getByRole("heading", { level: 1, name: "Research" })).toBeVisible();
+      await page.getByRole("button", { name: "Space options" }).click();
+      await page.getByRole("menuitem", { name: "Edit space…" }).click();
+      const editDialog = page.getByRole("dialog", { name: "Edit Research" });
+      await expect(editDialog).toBeVisible();
+      await editDialog.getByRole("radio", { name: "Delft" }).click();
+      await editDialog.getByRole("tab", { name: "Letter" }).click();
+      await editDialog.getByLabel("Custom monogram").fill("rx");
+      await editDialog.getByRole("button", { name: "Save" }).click();
+      await page.getByRole("button", { name: "Back to Spaces" }).click();
+      await expect(research).toContainText("RX");
+
+      // Accounts → Add a server → back keeps the workspace as it was.
+      await page.getByRole("button", { name: "Accounts" }).click();
+      await page.getByRole("dialog", { name: "Accounts" }).getByRole("button", { name: "Add a server" }).click();
+      await expect(page.getByRole("heading", { name: "Add a server" })).toBeVisible();
+      await page.getByRole("button", { name: "Back to your accounts" }).click();
+      await expect(research).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+
+      // Reload: Spaces, Look, Folders, and Notes come back.
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+      await expect(research).toContainText("RX");
+      await expect(personal).toContainText("1 note · 1 folder");
+      await personal.click();
+      await expect(page.getByRole("button", { name: /^Fieldwork/ })).toBeVisible();
+      await page.getByRole("button", { name: "Untitled", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Untitled" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Note path" })).not.toContainText("Fieldwork");
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      await page.getByRole("button", { name: "Back to Spaces" }).click();
+      await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+
+      expect(errors).toEqual([]);
+      await context.close();
+    } finally {
+      await browser.close();
+      await bundle.stop();
+    }
+  });
+});

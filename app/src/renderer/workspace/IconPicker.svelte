@@ -1,4 +1,4 @@
-<!-- Popover for picking a Note or Folder Icon, with Reset to default. -->
+<!-- Popover for picking a Note or Folder Icon, with Reset to default; centered near the top when not anchored. -->
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import IconGrid from "./IconGrid.svelte";
@@ -12,7 +12,7 @@
   }: {
     kind: "note" | "folder";
     current: string | null;
-    at: { x: number; y: number };
+    at?: { x: number; y: number };
     onchoose: (icon: string | null) => void;
     onclose: () => void;
   } = $props();
@@ -23,9 +23,10 @@
   $effect(() => {
     if (popoverEl === undefined) return;
     const { width, height } = popoverEl.getBoundingClientRect();
+    const anchor = at ?? { x: (window.innerWidth - width) / 2, y: 96 };
     place = {
-      left: Math.max(8, Math.min(at.x, window.innerWidth - width - 8)),
-      top: Math.max(8, Math.min(at.y, window.innerHeight - height - 8)),
+      left: Math.max(8, Math.min(anchor.x, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(anchor.y, window.innerHeight - height - 8)),
     };
   });
 

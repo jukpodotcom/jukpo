@@ -1,0 +1,346 @@
+<!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type {
+    Account,
+    AccountCatalog,
+    Bridge,
+    FolderSummary,
+    NoteSummary,
+    SpaceSummary,
+    TreeItem,
+  } from "../../bridge";
+  import { createCatalogStore } from "../catalog.svelte";
+  import { ancestorsOf, isDescendant } from "../tree";
+  import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
+  import AccountsDialog from "./AccountsDialog.svelte";
+  import ActionSheet from "./ActionSheet.svelte";
+  import type { MenuAction } from "./ContextMenu.svelte";
+  import EditSpaceDialog from "./EditSpaceDialog.svelte";
+  import IconPicker from "./IconPicker.svelte";
+  import MobileNote from "./MobileNote.svelte";
+  import MobileSpaceContents from "./MobileSpaceContents.svelte";
+  import MobileSpaces from "./MobileSpaces.svelte";
+  import NameSheet from "./NameSheet.svelte";
+
+  let {
+    bridge,
+    accounts,
+    onadd,
+    onaccountschange,
+  }: {
+    bridge: Bridge;
+    accounts: readonly Account[];
+    onadd: () => void;
+    onaccountschange: (next: Account[]) => void;
+  } = $props();
+
+  // A Note pane remembers the Folder it was opened from so Back still works if the Note disappears.
+  type Pane =
+    | { kind: "spaces" }
+    | { kind: "contents"; folderId: string | null }
+    | { kind: "note"; noteId: string; folderId: string | null };
+
+  type View =
+    | { kind: "spaces" }
+    | { kind: "contents"; active: ActiveSpace; folder: FolderSummary | undefined }
+    | { kind: "note"; active: ActiveSpace; note: NoteSummary };
+
+  type Sheet =
+    | { kind: "actions"; label: string; actions: MenuAction[] }
+    | { kind: "name"; title: string; label: string; confirm: string; initial?: string; submit: (name: string) => void };
+
+  // svelte-ignore state_referenced_locally
+  const catalog = createCatalogStore(bridge);
+  // svelte-ignore state_referenced_locally
+  const workspace = createWorkspaceController(bridge, catalog);
+
+  let pane = $state.raw<Pane>({ kind: "spaces" });
+  let sheet = $state.raw<Sheet | undefined>(undefined);
+  let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
+  let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
+  let showAccounts = $state(false);
+
+  const view = $derived.by((): View => {
+    const active = workspace.active;
+    if (pane.kind === "spaces" || active === undefined) return { kind: "spaces" };
+    if (pane.kind === "note") {
+      const noteId = pane.noteId;
+      const note = workspace.items.notes.find((candidate) => candidate.id === noteId);
+      if (note !== undefined) return { kind: "note", active, note };
+    }
+    return { kind: "contents", active, folder: folderById(pane.folderId) };
+  });
+
+  const canEdit = $derived(
+    view.kind !== "spaces" && (view.active.space.role === "owner" || view.active.space.role === "editor"),
+  );
+
+  onMount(() => {
+    void catalog.refresh();
+    return bridge.onWorkspaceEvent((event) => {
+      if (event.kind === "catalog-changed") {
+        void catalog.refresh();
+      } else if (workspace.active?.space.id === event.spaceId) {
+        void workspace.spaces.reload(event.spaceId);
+      }
+    });
+  });
+
+  function folderById(folderId: string | null): FolderSummary | undefined {
+    return folderId === null ? undefined : workspace.items.folders.find((folder) => folder.id === folderId);
+  }
+
+  function backTo(active: ActiveSpace, folderId: string | null): { to: string; onclick: () => void } {
+    const folder = folderById(folderId);
+    return {
+      to: folder?.name ?? active.space.name,
+      onclick: () => (pane = { kind: "contents", folderId: folder?.id ?? null }),
+    };
+  }
+
+  function enterSpace(accountId: string, spaceId: string): void {
+    workspace.spaces.enter(accountId, spaceId);
+    pane = { kind: "contents", folderId: null };
+  }
+
+  function askName(request: Omit<Extract<Sheet, { kind: "name" }>, "kind">): void {
+    sheet = { kind: "name", ...request };
+  }
+
+  function askNewSpace(entry: AccountCatalog): void {
+    askName({
+      title: "New space",
+      label: "Space name",
+      confirm: "Create space",
+      submit: async (name) => {
+        const before = workspace.active?.space.id;
+        await workspace.spaces.create(entry.accountId, name);
+        const after = workspace.active?.space.id;
+        if (after !== undefined && after !== before) pane = { kind: "contents", folderId: null };
+      },
+    });
+  }
+
+  function showSpaceOptions(accountId: string, space: SpaceSummary): void {
+    sheet = {
+      kind: "actions",
+      label: space.name,
+      actions: [{ label: "Edit space…", icon: "shapes", run: () => (lookTarget = { accountId, space }) }],
+    };
+  }
+
+  async function createNote(folderId: string | null): Promise<void> {
+    const created = await workspace.items.createNote(folderId);
+    if (created !== undefined) pane = { kind: "note", noteId: created.id, folderId };
+  }
+
+  function askNewFolder(parentId: string | null): void {
+    askName({
+      title: "New folder",
+      label: "Folder name",
+      confirm: "Create folder",
+      submit: (name) => void workspace.items.createFolder(parentId, name),
+    });
+  }
+
+  function parentOf(item: TreeItem): string | null {
+    const { folders, notes } = workspace.items;
+    const found = item.kind === "note" ? notes.find((n) => n.id === item.id) : folders.find((f) => f.id === item.id);
+    return found?.parentId ?? null;
+  }
+
+  function moveActions(item: TreeItem, spaceName: string): MenuAction[] {
+    const folders = workspace.items.folders;
+    const byId = new Map(folders.map((folder) => [folder.id, folder.name]));
+    const currentParent = parentOf(item);
+    const targets = folders
+      .filter((folder) => folder.id !== currentParent)
+      .filter((folder) => item.kind === "note" || !isDescendant(folders, folder.id, item.id))
+      .map((folder) => ({
+        id: folder.id,
+        path: ancestorsOf(folders, folder.id)
+          .map((id) => byId.get(id) ?? "")
+          .join(" / "),
+      }))
+      .sort((left, right) => left.path.localeCompare(right.path));
+    const actions: MenuAction[] = targets.map((target) => ({
+      label: target.path,
+      icon: "folder",
+      run: () => void workspace.items.move(item, target.id),
+    }));
+    if (currentParent !== null) {
+      actions.unshift({
+        label: `Top of ${spaceName}`,
+        icon: "spaces",
+        run: () => void workspace.items.move(item, null),
+      });
+    }
+    return actions;
+  }
+
+  function showItemOptions(active: ActiveSpace, item: TreeItem, name: string, icon: string | null): void {
+    const actions: MenuAction[] = [];
+    if (item.kind === "folder") {
+      actions.push({
+        label: "Rename",
+        icon: "rename",
+        run: () =>
+          askName({
+            title: "Rename folder",
+            label: "Folder name",
+            confirm: "Rename",
+            initial: name,
+            submit: (next) => void workspace.items.renameFolder(item.id, next),
+          }),
+      });
+    }
+    actions.push({ label: "Change icon…", icon: "shapes", run: () => (iconTarget = { item, current: icon }) });
+    const moves = moveActions(item, active.space.name);
+    if (moves.length > 0) {
+      actions.push({
+        label: "Move to…",
+        icon: "folder",
+        run: () => (sheet = { kind: "actions", label: `Move ${name} to`, actions: moves }),
+      });
+    }
+    actions.push({ label: "Delete", icon: "trash", destructive: true, run: () => void workspace.items.remove(item) });
+    sheet = { kind: "actions", label: name, actions };
+  }
+
+  function dismissBanner(): void {
+    workspace.clearError();
+    catalog.clearError();
+  }
+</script>
+
+<div class="mobile">
+  {#if view.kind === "spaces"}
+    <MobileSpaces
+      catalog={catalog.entries}
+      loading={catalog.loading}
+      onenter={enterSpace}
+      oncreatespace={askNewSpace}
+      onspaceoptions={showSpaceOptions}
+      onaccounts={() => (showAccounts = true)}
+    />
+  {:else if view.kind === "contents"}
+    {@const { active, folder } = view}
+    <MobileSpaceContents
+      space={active.space}
+      folders={workspace.items.folders}
+      notes={workspace.items.notes}
+      {folder}
+      {canEdit}
+      back={folder === undefined
+        ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
+        : backTo(active, folder.parentId)}
+      onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
+      onopennote={(noteId) => (pane = { kind: "note", noteId, folderId: folder?.id ?? null })}
+      oncreatenote={() => void createNote(folder?.id ?? null)}
+      oncreatefolder={() => askNewFolder(folder?.id ?? null)}
+      onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
+      onspaceoptions={active.space.role === "owner"
+        ? () => showSpaceOptions(active.entry.accountId, active.space)
+        : undefined}
+    />
+  {:else}
+    {@const { active, note } = view}
+    <MobileNote
+      space={active.space}
+      folders={workspace.items.folders}
+      {note}
+      {canEdit}
+      back={backTo(active, note.parentId)}
+      onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
+    />
+  {/if}
+
+  {#if catalog.error !== undefined || workspace.actionError !== undefined}
+    <div class="banner" role="alert">
+      <span>{workspace.actionError ?? catalog.error}</span>
+      <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
+    </div>
+  {/if}
+</div>
+
+{#if sheet?.kind === "actions"}
+  <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
+{:else if sheet?.kind === "name"}
+  {@const request = sheet}
+  {#key request}
+    <NameSheet
+      title={request.title}
+      label={request.label}
+      confirm={request.confirm}
+      initial={request.initial}
+      onsubmit={request.submit}
+      onclose={() => (sheet = undefined)}
+    />
+  {/key}
+{/if}
+
+{#if lookTarget !== undefined}
+  {@const target = lookTarget}
+  <EditSpaceDialog
+    space={target.space}
+    onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
+    onclose={() => (lookTarget = undefined)}
+  />
+{/if}
+
+{#if iconTarget !== undefined}
+  {@const target = iconTarget}
+  <IconPicker
+    kind={target.item.kind}
+    current={target.current}
+    onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
+    onclose={() => (iconTarget = undefined)}
+  />
+{/if}
+
+{#if showAccounts}
+  <AccountsDialog
+    {bridge}
+    {accounts}
+    onadd={() => {
+      showAccounts = false;
+      onadd();
+    }}
+    {onaccountschange}
+    onclose={() => (showAccounts = false)}
+  />
+{/if}
+
+<style>
+  .mobile {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .banner {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 56px);
+    right: max(16px, env(safe-area-inset-right));
+    left: max(16px, env(safe-area-inset-left));
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 6px 14px;
+    font-size: 14px;
+    color: var(--ember-on-tint);
+    background: var(--ember-tint);
+    border-radius: 12px;
+    box-shadow: var(--dialog-shadow);
+  }
+
+  .banner span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+</style>

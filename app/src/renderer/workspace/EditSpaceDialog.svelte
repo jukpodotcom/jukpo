@@ -509,4 +509,12 @@
   .reset-btn:disabled {
     color: var(--tx-5);
   }
+
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 44px;
+      height: 44px;
+      margin: -10px;
+    }
+  }
 </style>
