@@ -14,6 +14,8 @@ export type SyncEngineOptions = {
   fetch: HttpClient;
   now?: () => number;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
+  /** Receives Server updates for one Note after they are stored, so open editors can merge them live. */
+  onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onError?: (accountId: string, error: unknown) => void;
 };
 
@@ -39,6 +41,7 @@ export function createSyncEngine({
   fetch,
   now = () => Date.now(),
   onSpaceUpdated,
+  onNoteUpdated,
   onError,
 }: SyncEngineOptions): SyncEngine {
   const http = createSyncHttp(fetch);
@@ -47,12 +50,24 @@ export function createSyncEngine({
       const current = accounts.get(accountId);
       if (current && !current.stopped) onSpaceUpdated?.(accountId, spaceId);
     },
+    onNoteUpdated: (accountId, spaceId, noteId, update) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onNoteUpdated?.(accountId, spaceId, noteId, update);
+    },
     onError: (accountId, _spaceId, error) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onError?.(accountId, error);
     },
   });
   const accounts = new Map<string, FollowedAccount>();
+
+  const pullFor = (entry: FollowedAccount, spaceId: string) =>
+    pullSpace(store, http, entry.context, spaceId, {
+      shouldStop: () => entry.stopped,
+      onNoteUpdated: (noteId, update) => {
+        if (!entry.stopped) onNoteUpdated?.(entry.context.accountId, spaceId, noteId, update);
+      },
+    });
 
   const enqueueAccount = (entry: FollowedAccount, work: () => Promise<void>): Promise<void> => {
     const run = entry.queue.then(
@@ -95,7 +110,7 @@ export function createSyncEngine({
       if (entry.stopped) return;
       let changed = !localSpaceIds.has(remote.id);
       if (remote.latest > local.readTo) {
-        const pulled = await pullSpace(store, http, account, remote.id, () => entry.stopped);
+        const pulled = await pullFor(entry, remote.id);
         if (entry.stopped) return;
         changed ||= pulled.ok && pulled.applied > 0;
       }
@@ -147,7 +162,7 @@ export function createSyncEngine({
       return;
     }
     if (event.latest > local.readTo) {
-      const pulled = await pullSpace(store, http, account, event.space, () => entry.stopped);
+      const pulled = await pullFor(entry, event.space);
       if (!entry.stopped && pulled.ok && pulled.applied > 0) {
         onSpaceUpdated?.(account.accountId, event.space);
       }

@@ -1,4 +1,5 @@
 import { newUserKeys } from "@jukpo/core";
+import { NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
 import type { HttpClient } from "../client/ports";
@@ -162,6 +163,89 @@ describe("createWorkspaceClient", () => {
       await expect(workspace.updateSpaceLook(accountId, editorSpace.id, { color: "rose" })).rejects.toThrow(
         "permission",
       );
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("loads Note snapshots and saves editor deltas, reporting title changes and restores", async () => {
+    const { store, workspace, events, notified } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Desk");
+      const note = await workspace.createNote(accountId, space.id, null, "Plan");
+
+      const snapshot = await workspace.loadNote(space.id, note.id);
+      expect(snapshot).toMatchObject({ id: note.id, spaceId: space.id, title: "Plan" });
+      const doc = new NoteDoc(snapshot.state);
+      const deltas: Uint8Array[] = [];
+      doc.onEdit((delta) => deltas.push(delta));
+
+      // A body-only edit is saved and queued without reloading the Space.
+      doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }];
+      events.length = 0;
+      notified.length = 0;
+      await workspace.editNote(accountId, space.id, note.id, deltas.at(-1) ?? new Uint8Array());
+      expect(events).toEqual([]);
+      expect(notified).toEqual([{ accountId, spaceId: space.id }]);
+
+      // A title edit asks the Space to reload so lists show the new title.
+      doc.title = "Plan B";
+      await workspace.editNote(accountId, space.id, note.id, deltas.at(-1) ?? new Uint8Array());
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
+      const reloaded = await workspace.loadNote(space.id, note.id);
+      expect(reloaded.title).toBe("Plan B");
+      const reopened = new NoteDoc(reloaded.state);
+      expect(reopened.blocks).toEqual(doc.blocks);
+      reopened.destroy();
+
+      // Editing a trashed Note restores it.
+      await workspace.deleteItem(accountId, space.id, { kind: "note", id: note.id });
+      expect((await workspace.loadSpace(space.id)).notes).toEqual([]);
+      events.length = 0;
+      doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Back" }] }];
+      await workspace.editNote(accountId, space.id, note.id, deltas.at(-1) ?? new Uint8Array());
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }, { kind: "catalog-changed" }]);
+      expect((await workspace.loadSpace(space.id)).notes.map((n) => n.id)).toEqual([note.id]);
+      doc.destroy();
+
+      await expect(workspace.loadNote(space.id, "missing-note")).rejects.toThrow("no longer exists");
+      await store.notes.markErased(space.id, note.id);
+      await expect(workspace.loadNote(space.id, note.id)).rejects.toThrow("no longer exists");
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("refuses Note edits from readers and Note access after logging out", async () => {
+    const { store, vault, workspace } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const readerSpace = await store.spaces.create({
+        id: "reader-space",
+        accountId,
+        serverOrigin: "http://127.0.0.1:4100",
+        role: "reader",
+        name: "Read Only",
+      });
+      const shared = await store.notes.create(accountId, readerSpace.id, { title: "Shared" });
+      expect((await workspace.loadNote(readerSpace.id, shared.id)).title).toBe("Shared");
+      const doc = new NoteDoc(shared.state);
+      let delta: Uint8Array = new Uint8Array();
+      doc.onEdit((update) => (delta = update));
+      doc.title = "Hacked";
+      doc.destroy();
+      await expect(workspace.editNote(accountId, readerSpace.id, shared.id, delta)).rejects.toThrow("permission");
+      expect((await store.notes.get(readerSpace.id, shared.id))?.title).toBe("Shared");
+
+      const space = await workspace.createSpace(accountId, "Private");
+      const note = await workspace.createNote(accountId, space.id, null, "Mine");
+      await vault.take("http://127.0.0.1:4100", "ada");
+      workspace.stopAccount("http://127.0.0.1:4100", "ada");
+      await expect(workspace.loadNote(space.id, note.id)).rejects.toThrow("access");
+      await expect(workspace.editNote(accountId, space.id, note.id, delta)).rejects.toThrow("not signed in");
     } finally {
       await store.close();
     }

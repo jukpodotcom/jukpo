@@ -125,6 +125,15 @@ export type SpaceContents = {
   notes: NoteSummary[];
 };
 
+/** A Note's full Yjs state for opening it in the editor. */
+export type NoteSnapshot = {
+  id: string;
+  spaceId: string;
+  title: string;
+  state: Uint8Array;
+  updatedAt: number;
+};
+
 export type TreeItem = {
   kind: "folder" | "note";
   id: string;
@@ -173,6 +182,10 @@ export type WorkspaceBridge = {
   moveItem(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void>;
   setItemIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void>;
   deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
+  /** Rejects when no signed-in Account can read the Space, or the Note is missing or erased. */
+  loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot>;
+  /** Saves a local Yjs update to the Note and queues it for sync; editing a trashed Note restores it. */
+  editNote(accountId: string, spaceId: string, noteId: string, delta: Uint8Array): Promise<void>;
 };
 
 export type ClipboardBridge = {
@@ -228,6 +241,9 @@ export function isServerSetup(value: unknown): value is ServerSetup {
 }
 
 export const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+
+export const isNonEmptyBytes = (value: unknown): value is Uint8Array =>
+  value instanceof Uint8Array && value.byteLength > 0;
 
 export const isNullableId = (value: unknown): value is string | null =>
   value === null || (typeof value === "string" && value.length > 0);

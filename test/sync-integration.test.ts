@@ -9,7 +9,7 @@ import {
   type UserKeys,
 } from "@jukpo/core";
 import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect } from "vitest";
 import type { HttpClient } from "../app/src/client/ports";
 import { createSessionVault } from "../app/src/client/sessions";
@@ -74,6 +74,7 @@ async function createDevice(
   server: TestServer,
   user: { userId: string; username: string; token: string; keys: UserKeys },
   origin = "https://notes.example",
+  onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void,
 ): Promise<SyncDevice> {
   const store = await openStore(createDesktopSqlDriver(":memory:"));
   const stored = await store.accounts.upsert({
@@ -93,7 +94,7 @@ async function createDevice(
     token: user.token,
     keys: user.keys,
   };
-  const sync = createSyncEngine({ store, fetch: fetchToServer(server) });
+  const sync = createSyncEngine({ store, fetch: fetchToServer(server), ...(onNoteUpdated ? { onNoteUpdated } : {}) });
   return {
     store,
     sync,
@@ -120,7 +121,10 @@ describe("sync engine against real server", () => {
   }) => {
     const user = await setupServerUser(server);
     const laptop = await createDevice(server, user);
-    const phone = await createDevice(server, user);
+    const phoneNoteUpdates: { spaceId: string; noteId: string; update: Uint8Array }[] = [];
+    const phone = await createDevice(server, user, undefined, (_accountId, spaceId, noteId, update) =>
+      phoneNoteUpdates.push({ spaceId, noteId, update }),
+    );
 
     try {
       await Promise.all([laptop.sync.follow(laptop.account), phone.sync.follow(phone.account)]);
@@ -163,6 +167,16 @@ describe("sync engine against real server", () => {
       const phoneDoc = new NoteDoc(phoneNote?.state ?? new Uint8Array());
       expect(phoneDoc.blocks).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Hello from laptop" }] }]);
       phoneDoc.destroy();
+
+      // Open editors learn about the stored Note updates without re-reading SQLite.
+      const delivered = new NoteDoc(emptyNoteState);
+      for (const { spaceId: updatedSpace, noteId, update } of phoneNoteUpdates) {
+        expect([updatedSpace, noteId]).toEqual([spaceId, note.id]);
+        delivered.apply(update);
+      }
+      expect(delivered.title).toBe("Day 1");
+      expect(delivered.blocks).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Hello from laptop" }] }]);
+      delivered.destroy();
     } finally {
       await Promise.all([laptop.stop(), phone.stop()]);
     }

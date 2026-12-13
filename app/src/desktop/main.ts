@@ -16,6 +16,7 @@ import {
 } from "electron";
 import {
   isNewcomer,
+  isNonEmptyBytes,
   isNonEmptyString,
   isNullableId,
   isNullableItemIcon,
@@ -153,6 +154,15 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(item, isTreeItem),
+        ),
+      loadNote: (spaceId, noteId) =>
+        bridge.workspace.loadNote(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
+      editNote: (accountId, spaceId, noteId, delta) =>
+        bridge.workspace.editNote(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(noteId, isNonEmptyString),
+          parse(delta, isNonEmptyBytes),
         ),
     },
     clipboard: {

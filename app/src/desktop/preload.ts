@@ -55,6 +55,8 @@ const bridge: Bridge = {
       invoke("workspace", "moveItem", accountId, spaceId, item, parentId),
     setItemIcon: (accountId, spaceId, item, icon) => invoke("workspace", "setItemIcon", accountId, spaceId, item, icon),
     deleteItem: (accountId, spaceId, item) => invoke("workspace", "deleteItem", accountId, spaceId, item),
+    loadNote: (spaceId, noteId) => invoke("workspace", "loadNote", spaceId, noteId),
+    editNote: (accountId, spaceId, noteId, delta) => invoke("workspace", "editNote", accountId, spaceId, noteId, delta),
   },
   clipboard: {
     readText: () => invoke("clipboard", "readText"),

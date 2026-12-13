@@ -5,6 +5,7 @@ import {
   isEmojiIcon,
   isItemIcon,
   isNewcomer,
+  isNonEmptyBytes,
   isOptionalSpaceLook,
   isOrigin,
   isRecoveryWords,
@@ -146,5 +147,27 @@ describe("bridge validators", () => {
     expect(isWorkspaceEvent({ kind: "space-changed", spaceId: "s1" })).toBe(true);
     expect(isWorkspaceEvent({ kind: "space-changed", spaceId: "" })).toBe(false);
     expect(isWorkspaceEvent({ kind: "catalog-changed", extra: 1 })).toBe(false);
+  });
+
+  it("accepts only non-empty byte arrays in isNonEmptyBytes", () => {
+    expect(isNonEmptyBytes(new Uint8Array([1]))).toBe(true);
+    expect(isNonEmptyBytes(new Uint8Array())).toBe(false);
+    expect(isNonEmptyBytes([1, 2])).toBe(false);
+    expect(isNonEmptyBytes(new Uint16Array([1]))).toBe(false);
+    expect(isNonEmptyBytes(new ArrayBuffer(2))).toBe(false);
+    expect(isNonEmptyBytes("AQ==")).toBe(false);
+  });
+
+  it("validates note-changed workspace events strictly", () => {
+    const update = new Uint8Array([1, 2, 3]);
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "s1", noteId: "n1", update })).toBe(true);
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "", noteId: "n1", update })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "s1", noteId: "", update })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "s1", noteId: "n1", update: new Uint8Array() })).toBe(
+      false,
+    );
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "s1", noteId: "n1", update: [1, 2] })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "s1", noteId: "n1" })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "note-changed", spaceId: "s1", noteId: "n1", update, extra: true })).toBe(false);
   });
 });
