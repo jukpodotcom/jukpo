@@ -4,6 +4,11 @@ import * as Y from "yjs";
 /** Encoded state of a Note with no title and no Blocks. */
 export const emptyNoteState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
 
+/** Merges multiple Yjs updates for the same document into one compact update. */
+export function mergeDocumentUpdates(updates: readonly Uint8Array[]): Uint8Array {
+  return Y.mergeUpdates([...updates]);
+}
+
 /** Block types that link to another Note via a string `note` attribute. */
 export const noteLinkTypes = { block: "noteLink", mention: "noteMention" } as const;
 
