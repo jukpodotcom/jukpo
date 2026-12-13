@@ -60,6 +60,10 @@ export async function pullSpace(
       if (shouldStop?.()) return { ok: false, status: 0 };
       if (item.type === "attachment-stub") {
         if (item.stub.number > highestItem) highestItem = item.stub.number;
+        if (item.stub.space !== spaceId) return { ok: false, status: 502 };
+        // F4: bytes stay on the Server until something asks for them (see file-lane.ts).
+        await store.attachments.recordRemoteStub(spaceId, item.stub);
+        applied++;
         continue;
       }
       const record = item.record;

@@ -10,7 +10,8 @@ const mobileDevCsp = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "media-src blob:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");

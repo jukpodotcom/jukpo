@@ -1,7 +1,7 @@
-// Clean v1 SQLite schema and typed row decoders shared by all client store domain modules.
+// Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
 import type { SqlDriver, SqlRow } from "../ports";
 
-export const STORE_SCHEMA_VERSION = 1;
+export const STORE_SCHEMA_VERSION = 2;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -109,6 +109,39 @@ const v1Statements: readonly string[] = [
   ) strict`,
 ];
 
+// Attachment metadata, and which Notes reference each Attachment so unreferenced ones are found without a scan.
+// `note_attachments` has no foreign key to `attachments` because a Note update can name an Attachment before its
+// stub arrives.
+const v2Statements: readonly string[] = [
+  `create table if not exists attachments (
+    space_id text not null references spaces (id) on delete cascade,
+    id text not null,
+    name text,
+    mime text,
+    size integer,
+    state text not null check (state in ('pending-upload', 'ready', 'remote')),
+    record_id text not null,
+    record_number integer,
+    created_at integer not null,
+    primary key (space_id, id)
+  ) strict`,
+
+  `create index if not exists attachments_space_state_idx on attachments (space_id, state)`,
+
+  `create table if not exists note_attachments (
+    space_id text not null,
+    note_id text not null,
+    attachment_id text not null,
+    primary key (space_id, note_id, attachment_id),
+    foreign key (space_id, note_id) references notes (space_id, id) on delete cascade
+  ) strict`,
+
+  `create index if not exists note_attachments_attachment_idx on note_attachments (space_id, attachment_id)`,
+];
+
+/** Statements that move the schema from version `index` to `index + 1`. */
+const migrations: readonly (readonly string[])[] = [v1Statements, v2Statements];
+
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
   await driver.transaction(async (tx) => {
     const rows = await tx.query("pragma user_version");
@@ -120,8 +153,10 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     }
     if (version === STORE_SCHEMA_VERSION) return;
 
-    for (const statement of v1Statements) {
-      await tx.execute(statement);
+    for (const statements of migrations.slice(version)) {
+      for (const statement of statements) {
+        await tx.execute(statement);
+      }
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });

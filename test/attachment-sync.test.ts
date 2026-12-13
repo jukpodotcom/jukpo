@@ -1,0 +1,329 @@
+import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  encodeBase64,
+  exportUserKeys,
+  newUserKeys,
+  parseSessionAnswer,
+  type NewUserBody,
+  type UserKeys,
+} from "@jukpo/core";
+import { describe, expect } from "vitest";
+import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
+import type { AttachmentStore, HttpClient } from "../app/src/client/ports";
+import { createSessionVault } from "../app/src/client/sessions";
+import { openStore, type Store } from "../app/src/client/store";
+import { createSyncEngine, type SyncEngine } from "../app/src/client/sync";
+import { createWorkspaceClient, type WorkspaceClient } from "../app/src/client/workspace-client";
+import { createDesktopSqlDriver } from "../app/src/desktop/sql-driver";
+import { test, type TestServer } from "../server/src/test-app";
+
+type ServerUser = { userId: string; username: string; token: string; keys: UserKeys };
+
+type Device = {
+  store: Store;
+  files: AttachmentStore;
+  sync: SyncEngine;
+  workspace: WorkspaceClient;
+  accountId: string;
+  spaceId: string;
+  stop: () => Promise<void>;
+};
+
+const origin = "https://notes.example";
+
+function fetchToServer(server: TestServer): HttpClient {
+  return async (url, init) => {
+    const parsed = new URL(url);
+    const headers: Record<string, string> = {};
+    new Headers(init.headers).forEach((value, key) => {
+      headers[key] = value;
+    });
+    const path = `${parsed.pathname}${parsed.search}`;
+    const method = init.method ?? "GET";
+    if (init.body instanceof Uint8Array) {
+      return server.request(path, { method, headers, rawBody: Uint8Array.from(init.body), protocol: null });
+    }
+    const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    return server.request(path, { method, headers, body, protocol: null });
+  };
+}
+
+const isAttachmentRequest = (url: string, method: string | undefined, wanted: string): boolean =>
+  (method ?? "GET") === wanted && new URL(url).pathname.includes("/attachments/");
+
+async function setUpUser(server: TestServer): Promise<ServerUser> {
+  const keys = await newUserKeys();
+  const user: NewUserBody = {
+    username: "alex",
+    displayName: "Alex",
+    salt: encodeBase64(randomBytes(16)),
+    proof: encodeBase64(randomBytes(32)),
+    wrappedKeys: encodeBase64(randomBytes(105)),
+    recoveryProof: encodeBase64(randomBytes(32)),
+    recoveryWrappedKeys: encodeBase64(randomBytes(105)),
+    encryptionKey: encodeBase64(keys.encryption.publicKey),
+    signingKey: encodeBase64(keys.signing.publicKey),
+  };
+  const res = await server.request("/setup", {
+    method: "POST",
+    body: { setupCode: (await server.setupCode()) ?? "", serverName: "The House", ...user },
+  });
+  const session = parseSessionAnswer(await res.json());
+  if (!session) throw new Error("Expected a setup session");
+  return { userId: session.userId, username: "alex", token: session.token, keys };
+}
+
+/** A signed-in Device running the real workspace client and sync engine over its own SQLite and file store. */
+async function createDevice(user: ServerUser, fetch: HttpClient): Promise<Device> {
+  const store = await openStore(createDesktopSqlDriver(":memory:"));
+  const files = createMemoryAttachmentStore();
+  let saved: string | undefined;
+  const vault = createSessionVault({
+    read: async () => saved,
+    write: async (value) => {
+      saved = value;
+    },
+  });
+  await vault.keep({
+    origin,
+    serverName: "The House",
+    username: user.username,
+    displayName: "Alex",
+    role: "admin",
+    token: user.token,
+    userId: user.userId,
+    keys: encodeBase64(await exportUserKeys(user.keys)),
+    salt: "",
+    wrappedKeys: "",
+  });
+  const sync = createSyncEngine({ store, attachments: files, fetch });
+  const workspace = createWorkspaceClient({ store, attachments: files, vault, sync, emitEvent: () => {} });
+  const [entry] = await workspace.catalog();
+  if (!entry) throw new Error("Expected the signed-in Account");
+  let spaceId = "";
+  await waitFor(async () => {
+    spaceId = (await store.spaces.listForAccount(entry.accountId))[0]?.id ?? "";
+    return spaceId !== "";
+  });
+  return {
+    store,
+    files,
+    sync,
+    workspace,
+    accountId: entry.accountId,
+    spaceId,
+    stop: async () => {
+      workspace.stopAll();
+      await store.close();
+    },
+  };
+}
+
+async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await sleep(20);
+  }
+  throw new Error("Timed out waiting for sync condition.");
+}
+
+const photo = () => ({ name: "beach 🌅.png", mime: "image/png", data: new Uint8Array(randomBytes(300_000)) });
+
+describe("Attachment sync against a real Server", () => {
+  test("uploads through the file lane without holding up Note sync, then downloads lazily (F1, F4, F5)", async ({
+    server,
+  }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const uploadGate = Promise.withResolvers<void>();
+    let uploadsStarted = 0;
+    const laptop = await createDevice(user, async (url, init) => {
+      if (isAttachmentRequest(url, init.method, "PUT")) {
+        uploadsStarted++;
+        await uploadGate.promise;
+      }
+      return toServer(url, init);
+    });
+    let downloads = 0;
+    const phone = await createDevice(user, async (url, init) => {
+      if (isAttachmentRequest(url, init.method, "GET")) downloads++;
+      return toServer(url, init);
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      expect(phone.spaceId).toBe(spaceId);
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Trip");
+      const file = photo();
+      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, file);
+      expect(added).toMatchObject({ spaceId, name: file.name, mime: "image/png", size: 300_000 });
+      expect(added.state).toBe("pending-upload");
+      expect(await laptop.store.attachments.refCount(spaceId, added.id)).toBe(1);
+      await waitFor(async () => uploadsStarted === 1);
+
+      // The upload is stuck, yet Note text still reaches the phone.
+      const later = await laptop.workspace.createNote(accountId, spaceId, null, "Written while uploading");
+      await waitFor(async () => (await phone.store.notes.get(spaceId, later.id))?.title === "Written while uploading");
+      expect(await phone.store.attachments.get(spaceId, added.id)).toBeUndefined();
+
+      uploadGate.resolve();
+      await waitFor(async () => (await laptop.workspace.attachments.get(spaceId, added.id))?.state === "ready");
+
+      // The phone learns of the Attachment from the log as a stub, without its bytes.
+      await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id)) !== undefined);
+      expect(await phone.workspace.attachments.get(spaceId, added.id)).toEqual({
+        spaceId,
+        id: added.id,
+        name: null,
+        mime: null,
+        size: null,
+        state: "remote",
+      });
+      expect(await phone.files.has(spaceId, added.id)).toBe(false);
+      expect(downloads).toBe(0);
+
+      // Two viewers asking at once share one download; later reads come from the phone's own copy.
+      const [first, second] = await Promise.all([
+        phone.workspace.attachments.read(spaceId, added.id),
+        phone.workspace.attachments.read(spaceId, added.id),
+      ]);
+      expect(first).toEqual({ spaceId, id: added.id, ...file });
+      expect(second).toEqual(first);
+      expect(await phone.workspace.attachments.read(spaceId, added.id)).toEqual(first);
+      expect(downloads).toBe(1);
+      expect(await phone.workspace.attachments.get(spaceId, added.id)).toMatchObject({
+        name: file.name,
+        mime: "image/png",
+        size: 300_000,
+        state: "ready",
+      });
+    } finally {
+      uploadGate.resolve();
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
+
+  test("refuses tampered Attachment bytes from the Server and keeps none of them (E8)", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const laptop = await createDevice(user, toServer);
+    const phone = await createDevice(user, async (url, init) => {
+      const res = await toServer(url, init);
+      if (!isAttachmentRequest(url, init.method, "GET") || !res.ok) return res;
+      const body = new Uint8Array(await res.arrayBuffer());
+      body.set([(body.at(-1) ?? 0) ^ 0xff], body.length - 1);
+      return new Response(body, { status: res.status, headers: res.headers });
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Receipts");
+      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id))?.state === "remote");
+
+      expect(await phone.sync.downloadAttachment(phone.accountId, spaceId, added.id)).toEqual({
+        ok: false,
+        status: 502,
+        rejected: "bad-signature",
+      });
+      await expect(phone.workspace.attachments.read(spaceId, added.id)).rejects.toThrow("failed verification");
+      expect(await phone.files.has(spaceId, added.id)).toBe(false);
+      expect((await phone.store.attachments.get(spaceId, added.id))?.state).toBe("remote");
+    } finally {
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
+
+  test("pulls the Space and retries once when the Server answers old-key (N12)", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const requests: string[] = [];
+    let refuseOldKey = 1;
+    const laptop = await createDevice(user, async (url, init) => {
+      const { pathname } = new URL(url);
+      if (isAttachmentRequest(url, init.method, "PUT")) {
+        requests.push("PUT attachment");
+        if (refuseOldKey-- > 0) {
+          return Response.json({ error: "old-key", message: "Space key changed." }, { status: 409 });
+        }
+      } else if (pathname.endsWith("/records") || pathname.includes("/records?")) {
+        requests.push(`${init.method ?? "GET"} records`);
+      }
+      return toServer(url, init);
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Keys");
+      requests.length = 0;
+      const once = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => (await laptop.store.attachments.get(spaceId, once.id))?.state === "ready");
+      const puts = requests.filter((request) => request === "PUT attachment");
+      expect(puts).toHaveLength(2);
+      const firstPut = requests.indexOf("PUT attachment");
+      expect(requests.slice(firstPut + 1, requests.lastIndexOf("PUT attachment"))).toContain("GET records");
+
+      // A second old-key in a row is reported rather than retried forever.
+      refuseOldKey = 2;
+      requests.length = 0;
+      const stuck = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => requests.filter((request) => request === "PUT attachment").length === 2);
+      await sleep(100);
+      expect(requests.filter((request) => request === "PUT attachment")).toHaveLength(2);
+      expect((await laptop.store.attachments.get(spaceId, stuck.id))?.state).toBe("pending-upload");
+    } finally {
+      await laptop.stop();
+    }
+  });
+
+  test("finishes an upload whose answer was lost by finding it in the Space log (F3)", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    let loseAnswers = 1;
+    let puts = 0;
+    const laptop = await createDevice(user, async (url, init) => {
+      const res = await toServer(url, init);
+      if (isAttachmentRequest(url, init.method, "PUT")) {
+        puts++;
+        if (loseAnswers-- > 0) throw new TypeError("fetch failed");
+      }
+      return res;
+    });
+    const phone = await createDevice(user, toServer);
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Flaky");
+      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
+      expect(puts).toBe(1);
+
+      await phone.sync.syncNow(phone.accountId);
+      const pulled = await phone.workspace.attachments.read(spaceId, added.id);
+      expect(pulled.data).toHaveLength(300_000);
+      const laptopRow = await laptop.store.attachments.get(spaceId, added.id);
+      const phoneRow = await phone.store.attachments.get(spaceId, added.id);
+      expect(phoneRow?.recordNumber).toBe(laptopRow?.recordNumber);
+    } finally {
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
+
+  test("refuses Attachments over 50 MB and attachments from Accounts without the Space", async ({ server }) => {
+    const user = await setUpUser(server);
+    const laptop = await createDevice(user, fetchToServer(server));
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Big");
+      const huge = { name: "huge.bin", mime: "application/octet-stream", data: new Uint8Array(50 * 1024 * 1024) };
+      await expect(laptop.workspace.attachments.add(accountId, spaceId, note.id, huge)).rejects.toThrow(RangeError);
+      await expect(laptop.workspace.attachments.add("someone-else", spaceId, note.id, photo())).rejects.toThrow(
+        "not signed in",
+      );
+      await expect(laptop.workspace.attachments.read(crypto.randomUUID(), crypto.randomUUID())).rejects.toThrow(
+        "does not have access",
+      );
+      expect(await laptop.store.attachments.listPendingUploads(spaceId)).toEqual([]);
+    } finally {
+      await laptop.stop();
+    }
+  });
+});

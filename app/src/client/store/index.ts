@@ -1,6 +1,7 @@
 // Shared local SQLite store composed from focused domain modules over the platform-free SqlDriver port.
 import type { SqlDriver } from "../ports";
 import { createAccountsStore, type AccountsStore } from "./accounts";
+import { createAttachmentsStore, type AttachmentsStore } from "./attachments";
 import { createFoldersStore, type FoldersStore } from "./folders";
 import { createKnownUsersStore, type KnownUsersStore } from "./known-users";
 import { createMembershipStore, type MembershipStore } from "./membership";
@@ -17,6 +18,7 @@ export type Store = {
   outbox: OutboxStore;
   membership: MembershipStore;
   knownUsers: KnownUsersStore;
+  attachments: AttachmentsStore;
   close(): Promise<void>;
 };
 
@@ -30,11 +32,20 @@ export async function openStore(driver: SqlDriver): Promise<Store> {
     outbox: createOutboxStore(driver),
     membership: createMembershipStore(driver),
     knownUsers: createKnownUsersStore(driver),
+    attachments: createAttachmentsStore(driver),
     close: () => driver.close(),
   };
 }
 
 export type { AccountsStore, StoredAccount, StoredAccountRole, UpsertAccountInput } from "./accounts";
+export type {
+  AttachmentsStore,
+  DownloadedAttachmentInput,
+  LocalAttachmentInput,
+  PendingUpload,
+  StoredAttachment,
+  StoredAttachmentState,
+} from "./attachments";
 export type { FoldersStore, StoredFolder } from "./folders";
 export type { KnownUser, KnownUsersStore, PinKnownUserInput, PinResult } from "./known-users";
 export type { MembershipStore, StoredMembershipEntry } from "./membership";

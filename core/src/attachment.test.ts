@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_HEADER_FIELD_BYTES,
+  attachmentFits,
   openAttachment,
   sealAttachment,
   type AttachmentHeader,
@@ -112,5 +114,24 @@ describe("sealAttachment and openAttachment signatures", () => {
     ]) {
       expect(await openAttachment(tampered, reader)).toEqual({ ok: false, reason: "bad-signature" });
     }
+  });
+});
+
+describe("attachmentFits", () => {
+  it("matches the sealed body size at the 50 MB limit", async () => {
+    const base = { name: "big.bin", mime: "application/octet-stream" };
+    const small = await sealAttachment(header, { ...base, data: Uint8Array.of(1) }, key, alex.signing);
+    const overhead = small.sealed.length - 1;
+    const largest = { ...base, data: new Uint8Array(ATTACHMENT_MAX_BYTES - overhead) };
+    expect(attachmentFits(largest)).toBe(true);
+    expect((await sealAttachment(header, largest, key, alex.signing)).sealed.length).toBe(ATTACHMENT_MAX_BYTES);
+    expect(attachmentFits({ ...base, data: new Uint8Array(ATTACHMENT_MAX_BYTES - overhead + 1) })).toBe(false);
+  });
+
+  it("refuses names and MIME types that cannot be framed", () => {
+    const data = Uint8Array.of(1);
+    expect(attachmentFits({ name: "a".repeat(ATTACHMENT_MAX_HEADER_FIELD_BYTES + 1), mime: "", data })).toBe(false);
+    expect(attachmentFits({ name: "a", mime: "a".repeat(ATTACHMENT_MAX_HEADER_FIELD_BYTES + 1), data })).toBe(false);
+    expect(attachmentFits({ name: "\ud800", mime: "text/plain", data })).toBe(false);
   });
 });

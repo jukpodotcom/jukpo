@@ -1,9 +1,11 @@
-// Shared decomposed sync engine coordinating /events, debounced outbox pushing, paginated pulling, checkpoints, and bootstrap.
+// Shared decomposed sync engine coordinating /events, debounced outbox pushing, paginated pulling, checkpoints,
+// bootstrap, and the separate Attachment file lane.
 import type { SpaceEvent } from "@jukpo/core";
-import type { HttpClient } from "../ports";
+import type { AttachmentStore, HttpClient } from "../ports";
 import type { Store } from "../store";
 import { bootstrapPersonalSpace, uploadLocalSpace } from "./bootstrap";
 import { createEventsFollower, type EventsFollower } from "./events-follower";
+import { createFileLane, type DownloadResult } from "./file-lane";
 import { createSyncHttp } from "./http";
 import type { SyncAccountContext } from "./keys";
 import { pullSpace } from "./puller";
@@ -11,6 +13,7 @@ import { createOutboxPusher, type PushResult } from "./pusher";
 
 export type SyncEngineOptions = {
   store: Store;
+  attachments: AttachmentStore;
   fetch: HttpClient;
   now?: () => number;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
@@ -23,6 +26,9 @@ export type SyncEngine = {
   syncNow(accountId: string): Promise<void>;
   notifyLocalEdit(accountId: string, spaceId: string): void;
   flushSpace(accountId: string, spaceId: string): Promise<PushResult>;
+  /** Queues the Space's pending Attachments for upload without delaying Note sync. */
+  notifyAttachmentAdded(accountId: string, spaceId: string): void;
+  downloadAttachment(accountId: string, spaceId: string, attachmentId: string): Promise<DownloadResult>;
   stop(accountId: string): void;
   stopAll(): void;
 };
@@ -37,6 +43,7 @@ type FollowedAccount = {
 
 export function createSyncEngine({
   store,
+  attachments,
   fetch,
   now = () => Date.now(),
   onSpaceUpdated,
@@ -44,20 +51,22 @@ export function createSyncEngine({
   onError,
 }: SyncEngineOptions): SyncEngine {
   const http = createSyncHttp(fetch);
-  const pusher = createOutboxPusher(store, http, {
-    onSpaceUpdated: (accountId, spaceId) => {
+  const laneCallbacks = {
+    onSpaceUpdated: (accountId: string, spaceId: string) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onSpaceUpdated?.(accountId, spaceId);
     },
-    onNoteUpdated: (accountId, spaceId, noteId, update) => {
+    onNoteUpdated: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onNoteUpdated?.(accountId, spaceId, noteId, update);
     },
-    onError: (accountId, _spaceId, error) => {
+    onError: (accountId: string, _spaceId: string, error: unknown) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onError?.(accountId, error);
     },
-  });
+  };
+  const pusher = createOutboxPusher(store, http, laneCallbacks);
+  const fileLane = createFileLane(store, attachments, http, laneCallbacks);
   const accounts = new Map<string, FollowedAccount>();
 
   const enqueueAccount = (entry: FollowedAccount, work: () => Promise<void>): Promise<void> => {
@@ -147,6 +156,8 @@ export function createSyncEngine({
       if (pending > 0) {
         await pusher.flush(account, spaceId);
       }
+      if (entry.stopped) return;
+      fileLane.scheduleUpload(account, spaceId);
     }
   }
 
@@ -210,12 +221,25 @@ export function createSyncEngine({
       return pusher.flush(entry.context, spaceId);
     },
 
+    notifyAttachmentAdded(accountId, spaceId) {
+      const entry = accounts.get(accountId);
+      if (!entry || entry.stopped) return;
+      fileLane.scheduleUpload(entry.context, spaceId);
+    },
+
+    downloadAttachment(accountId, spaceId, attachmentId) {
+      const entry = accounts.get(accountId);
+      if (!entry || entry.stopped) return Promise.resolve({ ok: false, status: 0 });
+      return fileLane.ensureDownloaded(entry.context, spaceId, attachmentId);
+    },
+
     stop(accountId) {
       const entry = accounts.get(accountId);
       if (!entry) return;
       entry.stopped = true;
       entry.follower.stop();
       pusher.cancelAccount(accountId);
+      fileLane.stop(accountId);
       accounts.delete(accountId);
     },
 
@@ -224,9 +248,11 @@ export function createSyncEngine({
         this.stop(accountId);
       }
       pusher.cancelAll();
+      fileLane.stopAll();
     },
   };
 }
 
 export type { SyncAccountContext } from "./keys";
 export { PUSH_DEBOUNCE_MS, type PushResult } from "./pusher";
+export type { DownloadResult, UploadResult } from "./file-lane";

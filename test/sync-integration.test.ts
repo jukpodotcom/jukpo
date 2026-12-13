@@ -12,6 +12,7 @@ import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect } from "vitest";
 import type { HttpClient } from "../app/src/client/ports";
+import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
 import { createSessionVault } from "../app/src/client/sessions";
 import { openStore, type Store } from "../app/src/client/store";
 import { createSyncEngine, type SyncAccountContext, type SyncEngine } from "../app/src/client/sync";
@@ -93,7 +94,7 @@ async function createDevice(
     token: user.token,
     keys: user.keys,
   };
-  const sync = createSyncEngine({ store, fetch: fetchToServer(server) });
+  const sync = createSyncEngine({ store, attachments: createMemoryAttachmentStore(), fetch: fetchToServer(server) });
   return {
     store,
     sync,
@@ -259,8 +260,10 @@ describe("sync engine against real server", () => {
     const offlineRequests: string[] = [];
     const updatedSpaces: string[] = [];
     const serverFetch = fetchToServer(server);
+    const attachments = createMemoryAttachmentStore();
     const sync = createSyncEngine({
       store: laptop.store,
+      attachments,
       fetch: async (url, init) => {
         if (online) return serverFetch(url, init);
         offlineRequests.push(new URL(url).pathname);
@@ -268,7 +271,7 @@ describe("sync engine against real server", () => {
       },
       onSpaceUpdated: (_accountId, spaceId) => updatedSpaces.push(spaceId),
     });
-    const workspace = createWorkspaceClient({ store: laptop.store, vault, sync, emitEvent: () => {} });
+    const workspace = createWorkspaceClient({ store: laptop.store, attachments, vault, sync, emitEvent: () => {} });
 
     try {
       await vault.keep({
@@ -459,7 +462,11 @@ describe("sync engine against real server", () => {
         }
         return res;
       };
-      const tamperedSync = createSyncEngine({ store: tamperedStore, fetch: tamperingFetch });
+      const tamperedSync = createSyncEngine({
+        store: tamperedStore,
+        attachments: createMemoryAttachmentStore(),
+        fetch: tamperingFetch,
+      });
       try {
         await tamperedSync.follow({ ...laptop.account, accountId: tamperedAccountRow.id });
         expect(await tamperedStore.membership.list(spaceId)).toHaveLength(0);

@@ -1,6 +1,7 @@
 // Attachment plaintext framing, sealing and opening, and the HTTP header names carrying an Attachment's signed header.
 // Hides the versioned plaintext byte layout so App and Server never frame or parse it by hand.
 import { concat, decodeUtf8, encodeUtf8, uint16BE } from "./bytes";
+import { sealOverheadBytes } from "./cipher";
 import {
   openRecord,
   sealRecord,
@@ -42,6 +43,15 @@ export type OpenedAttachment =
 
 const version = 1;
 const prefixLength = 5;
+
+/** True when `payload` can be sealed and its sealed body stays within the Server's 50 MB limit (F2). */
+export function attachmentFits(payload: AttachmentPayload): boolean {
+  if (!payload.name.isWellFormed() || !payload.mime.isWellFormed()) return false;
+  const name = encodeUtf8(payload.name).length;
+  const mime = encodeUtf8(payload.mime).length;
+  if (name > ATTACHMENT_MAX_HEADER_FIELD_BYTES || mime > ATTACHMENT_MAX_HEADER_FIELD_BYTES) return false;
+  return sealOverheadBytes + prefixLength + name + mime + payload.data.length <= ATTACHMENT_MAX_BYTES;
+}
 
 /** Frames `payload`; throws RangeError for a name or MIME type over 65,535 UTF-8 bytes or with a lone surrogate. */
 function packAttachment(payload: AttachmentPayload): Uint8Array {

@@ -1,8 +1,11 @@
-// Platform-free workspace service coordinating SQLite store, SessionVault, and SyncEngine behind WorkspaceBridge.
+// Platform-free workspace service coordinating SQLite store, SessionVault, SyncEngine, and local Attachment files.
+import { attachmentFits } from "@jukpo/core/attachment";
 import type {
   Account,
   AccountCatalog,
+  AttachmentSummary,
   FolderSummary,
+  NewAttachment,
   NoteSnapshot,
   NoteSummary,
   SpaceContents,
@@ -15,25 +18,45 @@ import type {
   WorkspaceEvent,
 } from "../bridge";
 import { normalizeSpaceColor } from "../space-look";
+import type { AttachmentStore } from "./ports";
 import type { SessionVault } from "./sessions";
-import type { AccountSpaceSummary, StoredFolder, StoredNoteSummary, Store } from "./store";
-import type { SyncEngine } from "./sync";
+import type { AccountSpaceSummary, StoredAttachment, StoredFolder, StoredNoteSummary, Store } from "./store";
+import type { DownloadResult, SyncEngine } from "./sync";
 
 export type WorkspaceClientDeps = {
   store: Store;
+  attachments: AttachmentStore;
   vault: SessionVault;
   sync: SyncEngine;
   emitEvent: (event: WorkspaceEvent) => void;
 };
 
+/** An Attachment held on this Device, with its decrypted bytes. */
+export type LocalAttachment = { spaceId: string; id: string; name: string; mime: string; data: Uint8Array };
+
+/** The platform-free half of AttachmentsBridge; each shell adds rendering, opening, and saving. */
+export type ClientAttachments = {
+  add(accountId: string, spaceId: string, noteId: string, file: NewAttachment): Promise<AttachmentSummary>;
+  get(spaceId: string, attachmentId: string): Promise<AttachmentSummary | undefined>;
+  /** Downloads the Attachment when needed; throws when it cannot be fetched or fails verification. */
+  read(spaceId: string, attachmentId: string): Promise<LocalAttachment>;
+};
+
 export type WorkspaceClient = WorkspaceBridge & {
+  attachments: ClientAttachments;
   stopAccount(origin: string, username: string): void;
   stopAll(): void;
 };
 
 const accountKey = (origin: string, username: string): string => `${origin}\n${username}`;
 
-export function createWorkspaceClient({ store, vault, sync, emitEvent }: WorkspaceClientDeps): WorkspaceClient {
+export function createWorkspaceClient({
+  store,
+  attachments: files,
+  vault,
+  sync,
+  emitEvent,
+}: WorkspaceClientDeps): WorkspaceClient {
   const followed = new Map<string, string>();
   const pendingFollows = new Map<string, Promise<string | undefined>>();
   const generations = new Map<string, number>();
@@ -71,22 +94,61 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     }
   }
 
-  async function hasSpaceAccess(spaceId: string): Promise<boolean> {
+  /** Resolves a signed-in Account that can read `spaceId`, or throws. */
+  async function requireSpaceAccess(spaceId: string): Promise<string> {
     for (const accountId of followed.values()) {
       const spaces = await store.spaces.listForAccount(accountId);
       if (!isActiveAccountId(accountId)) continue;
       if (spaces.some((space) => space.id === spaceId)) {
-        return true;
+        return accountId;
       }
     }
-    return false;
+    throw new Error("This account does not have access to that space.");
   }
 
-  async function requireSpaceAccess(spaceId: string): Promise<void> {
-    if (!(await hasSpaceAccess(spaceId))) {
-      throw new Error("This account does not have access to that space.");
-    }
-  }
+  const attachments: ClientAttachments = {
+    async add(accountId, spaceId, noteId, file) {
+      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+      if (!attachmentFits(file)) throw new RangeError("An attachment can be at most 50 MB.");
+      const note = await store.notes.get(spaceId, noteId);
+      if (note === undefined || note.erased) throw new Error("That note no longer exists.");
+      const id = crypto.randomUUID();
+      await files.write(spaceId, id, file.data);
+      try {
+        const stored = await store.attachments.recordLocal({
+          spaceId,
+          id,
+          noteId,
+          name: file.name,
+          mime: file.mime,
+          size: file.data.length,
+        });
+        sync.notifyAttachmentAdded(accountId, spaceId);
+        return toAttachmentSummary(stored);
+      } catch (error) {
+        await files.remove(spaceId, id);
+        throw error;
+      }
+    },
+
+    async get(spaceId, attachmentId) {
+      await requireSpaceAccess(spaceId);
+      const stored = await store.attachments.get(spaceId, attachmentId);
+      return stored === undefined ? undefined : toAttachmentSummary(stored);
+    },
+
+    async read(spaceId, attachmentId) {
+      const accountId = await requireSpaceAccess(spaceId);
+      const downloaded = await sync.downloadAttachment(accountId, spaceId, attachmentId);
+      if (!downloaded.ok) throw new Error(downloadFailure(downloaded));
+      const { name, mime } = downloaded.attachment;
+      const data = await files.read(spaceId, attachmentId);
+      if (name === null || mime === null || data === undefined) {
+        throw new Error("That attachment is not on this device.");
+      }
+      return { spaceId, id: attachmentId, name, mime, data };
+    },
+  };
 
   async function ensureAccountFollowed(account: Account): Promise<string | undefined> {
     if (closed) return undefined;
@@ -170,6 +232,7 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
   }
 
   return {
+    attachments,
     stopAccount,
     stopAll() {
       closed = true;
@@ -362,6 +425,17 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       }
     },
   };
+}
+
+function toAttachmentSummary(row: StoredAttachment): AttachmentSummary {
+  return { spaceId: row.spaceId, id: row.id, name: row.name, mime: row.mime, size: row.size, state: row.state };
+}
+
+function downloadFailure(result: Exclude<DownloadResult, { ok: true }>): string {
+  if (result.rejected !== undefined) return "That attachment failed verification, so it was not saved.";
+  if (result.refusal === "not-a-member") return "This account does not have access to that space.";
+  if (result.status === 404) return "That attachment is not on the Server.";
+  return "Couldn't download that attachment. Check your connection and try again.";
 }
 
 function toSpaceSummary(row: AccountSpaceSummary): SpaceSummary {

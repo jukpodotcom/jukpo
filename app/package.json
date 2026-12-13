@@ -22,6 +22,7 @@
     "@aparajita/capacitor-secure-storage": "^8.0.1",
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
     "@jukpo/core": "*",
     "@scure/bip39": "^2.5.0",
     "@tiptap/core": "^3.35.2",
@@ -36,6 +37,7 @@
     "jeep-sqlite": "2.8.0",
     "lowlight": "^3.3.0",
     "lucide": "^1.91.0",
+    "pdfjs-dist": "^6.5.438",
     "yjs": "^13.6.33"
   },
   "devDependencies": {

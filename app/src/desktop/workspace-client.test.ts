@@ -2,6 +2,7 @@ import { newUserKeys } from "@jukpo/core";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
+import { createMemoryAttachmentStore } from "../client/memory-attachment-store";
 import type { HttpClient } from "../client/ports";
 import type { Session, SessionVault } from "../client/sessions";
 import { openStore } from "../client/store";
@@ -48,6 +49,8 @@ async function makeHarness() {
       notified.push({ accountId, spaceId });
     }),
     flushSpace: vi.fn(async () => ({ ok: true as const, pushed: 0, checkpointsSent: 0 })),
+    notifyAttachmentAdded: vi.fn(),
+    downloadAttachment: vi.fn(async () => ({ ok: false as const, status: 0 })),
     stop: vi.fn((accountId: string) => {
       stopped.push(accountId);
     }),
@@ -57,6 +60,7 @@ async function makeHarness() {
   const events: WorkspaceEvent[] = [];
   const workspace = createWorkspaceClient({
     store,
+    attachments: createMemoryAttachmentStore(),
     vault,
     sync,
     emitEvent: (event) => events.push(event),
@@ -284,8 +288,9 @@ describe("createWorkspaceClient", () => {
       url.endsWith("/events") ? Promise.resolve(new Response(new ReadableStream())) : snapshot.promise,
     );
     const updateSyncState = vi.spyOn(store.accounts, "updateSyncState");
-    const sync = createSyncEngine({ store, fetch });
-    const workspace = createWorkspaceClient({ store, vault, sync, emitEvent: () => {} });
+    const attachments = createMemoryAttachmentStore();
+    const sync = createSyncEngine({ store, attachments, fetch });
+    const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: () => {} });
     try {
       const origin = "http://127.0.0.1:4100";
       const [entry] = await workspace.catalog();
