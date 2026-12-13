@@ -1,4 +1,7 @@
-<!-- Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. -->
+<!--
+  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. The mobile
+  layout scrolls its own content and pins the formatting toolbar to the bottom, above `--keyboard-inset` when set.
+-->
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { Editor } from "@tiptap/core";
@@ -19,6 +22,8 @@
     canEdit,
     ontitle,
     onerror,
+    layout = "desktop",
+    header,
     leading,
   }: {
     notes: OpenNotes;
@@ -29,6 +34,9 @@
     /** Receives the live title on every local or remote change, then null once the editor closes. */
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
+    layout?: "desktop" | "mobile";
+    /** Scrolls with the title, above it. */
+    header?: Snippet;
     leading?: Snippet;
   } = $props();
 
@@ -39,6 +47,8 @@
     active?: (editor: Editor) => boolean;
     enabled?: (editor: Editor) => boolean;
   };
+
+  const headingLevels = [1, 2, 3, 4, 5, 6] as const;
 
   const toolGroups: Tool[][] = [
     [
@@ -55,12 +65,6 @@
         enabled: (editor) => editor.can().redo(),
       },
     ],
-    ([1, 2, 3] as const).map((level) => ({
-      label: `Heading ${level}`,
-      icon: `heading${level}`,
-      run: (editor) => editor.chain().focus().toggleHeading({ level }).run(),
-      active: (editor) => editor.isActive("heading", { level }),
-    })),
     [
       {
         label: "Bold",
@@ -128,6 +132,27 @@
   // Tiptap mutates its state in place, so the toolbar re-reads it whenever this counter moves.
   let revision = $state(0);
 
+  const headingLevel = $derived.by((): string => {
+    void revision;
+    const current = editor;
+    if (current === undefined) return "0";
+    for (const level of headingLevels) {
+      if (current.isActive("heading", { level })) return String(level);
+    }
+    return "0";
+  });
+
+  function applyHeading(raw: string): void {
+    const current = editor;
+    if (current === undefined) return;
+    const match = headingLevels.find((level) => String(level) === raw);
+    if (match === undefined) {
+      current.chain().focus().setParagraph().run();
+    } else {
+      current.chain().focus().setHeading({ level: match }).run();
+    }
+  }
+
   const toolState = $derived.by(() => {
     void revision;
     const current = editor;
@@ -172,7 +197,7 @@
           editable: canEdit,
           injectCSS: false,
           extensions: [
-            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [1, 2, 3] } }),
+            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [...headingLevels] } }),
             HighlightedCodeBlock,
             TaskList,
             TaskItem.configure({ nested: true }),
@@ -183,7 +208,7 @@
             attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
           },
           onTransaction: () => {
-            revision++;
+            if (!closed) revision++;
           },
         });
         editor = created;
@@ -242,55 +267,98 @@
   }
 </script>
 
-<div class="note-editor">
-  {#if canEdit}
-    <div class="toolbar" role="toolbar" aria-label="Formatting">
-      {#each toolState as group, groupIndex (groupIndex)}
-        {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
-        {#each group as { tool, active, enabled } (tool.label)}
-          <button
-            type="button"
-            class="tool"
-            class:active
-            aria-label={tool.label}
-            aria-pressed={tool.active === undefined ? undefined : active}
-            title={tool.label}
-            disabled={!enabled}
-            onmousedown={(event) => event.preventDefault()}
-            onclick={() => {
-              if (editor !== undefined) tool.run(editor);
-            }}
-          >
-            <Icon name="note" icon={tool.icon} />
-          </button>
-        {/each}
+{#snippet toolbar()}
+  <div class="toolbar" role="toolbar" aria-label="Formatting">
+    {#each toolState as group, groupIndex (groupIndex)}
+      {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
+      {#if groupIndex === 1}
+        <select
+          class="heading-select"
+          class:active={headingLevel !== "0"}
+          aria-label="Text style"
+          title="Text style"
+          value={headingLevel}
+          disabled={editor === undefined}
+          onchange={(event) => applyHeading(event.currentTarget.value)}
+        >
+          <option value="0">Text</option>
+          {#each headingLevels as level (level)}
+            <option value={String(level)}>Heading {level}</option>
+          {/each}
+        </select>
+        <span class="divider" aria-hidden="true"></span>
+      {/if}
+      {#each group as { tool, active, enabled } (tool.label)}
+        <button
+          type="button"
+          class="tool"
+          class:active
+          aria-label={tool.label}
+          aria-pressed={tool.active === undefined ? undefined : active}
+          title={tool.label}
+          disabled={!enabled}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => {
+            if (editor !== undefined) tool.run(editor);
+          }}
+        >
+          <Icon name="note" icon={tool.icon} />
+        </button>
       {/each}
-    </div>
-  {/if}
+    {/each}
+  </div>
+{/snippet}
 
-  <div class="note-heading">
-    {@render leading?.()}
-    <input
-      bind:this={titleField}
-      class="title"
-      type="text"
-      aria-label="Note title"
-      placeholder="Untitled"
-      spellcheck="false"
-      autocomplete="off"
-      readonly={!canEdit || setTitle === undefined}
-      oninput={(event) => setTitle?.(event.currentTarget.value)}
-      onkeydown={handleTitleKeydown}
-    />
+<div class="note-editor {layout}">
+  {#if canEdit && layout === "desktop"}{@render toolbar()}{/if}
+
+  <div class="editor-scroll">
+    {@render header?.()}
+
+    <div class="note-heading">
+      {@render leading?.()}
+      <input
+        bind:this={titleField}
+        class="title"
+        type="text"
+        aria-label="Note title"
+        placeholder="Untitled"
+        spellcheck="false"
+        autocomplete="off"
+        readonly={!canEdit || setTitle === undefined}
+        oninput={(event) => setTitle?.(event.currentTarget.value)}
+        onkeydown={handleTitleKeydown}
+      />
+    </div>
+
+    <div class="body" bind:this={bodyHost}></div>
   </div>
 
-  <div class="body" bind:this={bodyHost}></div>
+  {#if canEdit && layout === "mobile"}{@render toolbar()}{/if}
 </div>
 
 <style>
   .note-editor {
     display: flex;
     flex-direction: column;
+  }
+
+  .editor-scroll {
+    display: contents;
+  }
+
+  .mobile {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .mobile .editor-scroll {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+      max(20px, env(safe-area-inset-left));
   }
 
   .toolbar {
@@ -317,6 +385,28 @@
     background: var(--bg-4);
   }
 
+  .mobile .toolbar {
+    position: static;
+    flex: none;
+    flex-wrap: nowrap;
+    width: auto;
+    margin: 0;
+    padding: 0 max(8px, env(safe-area-inset-right))
+      max(0px, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px))) max(8px, env(safe-area-inset-left));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: var(--bg-2);
+    border: none;
+    border-top: 1px solid var(--bg-4);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .mobile .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .tool {
     display: grid;
     place-items: center;
@@ -334,7 +424,19 @@
     height: 15px;
   }
 
-  .tool:hover:not(:disabled) {
+  .mobile .tool {
+    flex: none;
+    min-width: 40px;
+    min-height: 44px;
+    border-radius: 8px;
+  }
+
+  .mobile .tool :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+
+  .desktop .tool:hover:not(:disabled) {
     color: var(--tx);
     background: var(--bg-2);
   }
@@ -346,6 +448,44 @@
 
   .tool:disabled {
     opacity: 0.4;
+  }
+
+  .heading-select {
+    flex: none;
+    height: 28px;
+    padding: 0 6px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx-2);
+    background: none;
+    border: none;
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .mobile .heading-select {
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  .desktop .heading-select:hover:not(:disabled),
+  .heading-select:focus-visible {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .heading-select.active {
+    color: var(--accent-text);
+    background: var(--accent-tint);
+  }
+
+  .heading-select:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .note-heading {
@@ -365,6 +505,20 @@
     background: none;
     border: none;
     outline: none;
+  }
+
+  .mobile .note-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .mobile .title {
+    flex: 1;
+    min-width: 0;
+    font-size: 26px;
+    line-height: 1.2;
   }
 
   .title::placeholder {
@@ -406,21 +560,38 @@
 
   .body :global(.ProseMirror h1),
   .body :global(.ProseMirror h2),
-  .body :global(.ProseMirror h3) {
+  .body :global(.ProseMirror h3),
+  .body :global(.ProseMirror h4),
+  .body :global(.ProseMirror h5),
+  .body :global(.ProseMirror h6) {
     margin-top: 1.1em;
     line-height: 1.3;
   }
 
   .body :global(.ProseMirror h1) {
-    font-size: 22px;
+    font-size: 24px;
   }
 
   .body :global(.ProseMirror h2) {
-    font-size: 18px;
+    font-size: 20px;
   }
 
   .body :global(.ProseMirror h3) {
+    font-size: 17px;
+  }
+
+  .body :global(.ProseMirror h4) {
     font-size: 15px;
+  }
+
+  .body :global(.ProseMirror h5) {
+    font-size: 14px;
+    color: var(--tx-3);
+  }
+
+  .body :global(.ProseMirror h6) {
+    font-size: 13px;
+    color: var(--tx-3);
   }
 
   .body :global(.ProseMirror ul),

@@ -1,27 +1,36 @@
-<!-- Mobile Note pane: path, Icon, and title until the rich editor arrives in S2.8b. -->
+<!-- Mobile Note pane: the shared Note editor in its mobile layout, under a back bar and the Note's path. -->
 <script lang="ts">
   import type { FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
+  import type { OpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
+  import NoteEditor from "./NoteEditor.svelte";
 
   let {
+    notes,
+    accountId,
     space,
     folders,
     note,
     canEdit,
     back,
     onpickicon,
+    ontitle,
+    onerror,
   }: {
+    notes: OpenNotes;
+    accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];
     note: NoteSummary;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
     onpickicon: () => void;
+    ontitle: (noteId: string, title: string | null) => void;
+    onerror: (error: unknown) => void;
   } = $props();
 
-  const title = $derived(noteDisplayTitle(note.title));
   const path = $derived([
     space.name,
     ...ancestorsOf(folders, note.parentId).flatMap((id) =>
@@ -32,16 +41,17 @@
 
 <MobileBar {back} />
 
-<article class="scroll">
-  <nav class="crumbs" aria-label="Note path">
-    {#each path as name, index (index)}
-      <span class="crumb">{name}</span>
-      <span class="sep" aria-hidden="true"><Icon name="chevron" /></span>
-    {/each}
-    <span class="crumb current">{title}</span>
-  </nav>
-
-  <div class="heading">
+<NoteEditor layout="mobile" {notes} {accountId} spaceId={space.id} noteId={note.id} {canEdit} {ontitle} {onerror}>
+  {#snippet header()}
+    <nav class="crumbs" aria-label="Note path">
+      {#each path as name, index (index)}
+        <span class="crumb">{name}</span>
+        <span class="sep" aria-hidden="true"><Icon name="chevron" /></span>
+      {/each}
+      <span class="crumb current">{noteDisplayTitle(note.title)}</span>
+    </nav>
+  {/snippet}
+  {#snippet leading()}
     {#if canEdit}
       <button type="button" class="icon-btn" aria-label="Change note icon" onclick={onpickicon}>
         <Icon name="note" icon={note.icon} />
@@ -49,20 +59,10 @@
     {:else}
       <span class="icon-btn" aria-hidden="true"><Icon name="note" icon={note.icon} /></span>
     {/if}
-    <h1>{title}</h1>
-  </div>
-  <p class="hint">Rich collaborative editing arrives in S2.8b.</p>
-</article>
+  {/snippet}
+</NoteEditor>
 
 <style>
-  .scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 4px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
-      max(20px, env(safe-area-inset-left));
-  }
-
   .crumbs {
     display: flex;
     flex-wrap: wrap;
@@ -91,13 +91,6 @@
     height: 12px;
   }
 
-  .heading {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
   .icon-btn {
     display: grid;
     flex: none;
@@ -123,19 +116,5 @@
   .icon-btn :global(.icon-emoji) {
     font-size: 28px;
     line-height: 1;
-  }
-
-  h1 {
-    min-width: 0;
-    margin: 0;
-    overflow-wrap: anywhere;
-    font-size: 26px;
-    line-height: 1.2;
-  }
-
-  .hint {
-    margin: 0;
-    font-size: 14px;
-    color: var(--tx-4);
   }
 </style>

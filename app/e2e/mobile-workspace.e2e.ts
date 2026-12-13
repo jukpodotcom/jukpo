@@ -95,7 +95,7 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(page.getByRole("navigation", { name: "Folder path" })).toContainText("Personal");
 
       await page.getByRole("button", { name: "New note" }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "Untitled" })).toBeVisible();
+      await expect(page.getByLabel("Note title")).toHaveValue("");
       await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Personal");
       await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Projects");
       await assertNoHorizontalOverflow(page);
@@ -177,7 +177,7 @@ test.describe("Mobile workspace navigation shell", () => {
       await personal.click();
       await expect(page.getByRole("button", { name: /^Fieldwork/ })).toBeVisible();
       await page.getByRole("button", { name: "Untitled", exact: true }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "Untitled" })).toBeVisible();
+      await expect(page.getByLabel("Note title")).toHaveValue("");
       await expect(page.getByRole("navigation", { name: "Note path" })).not.toContainText("Fieldwork");
       await page.getByRole("button", { name: "Back to Personal" }).click();
       await page.getByRole("button", { name: "Back to Spaces" }).click();

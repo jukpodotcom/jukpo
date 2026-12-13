@@ -1,16 +1,18 @@
 <!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import type {
-    Account,
-    AccountCatalog,
-    Bridge,
-    FolderSummary,
-    NoteSummary,
-    SpaceSummary,
-    TreeItem,
+  import {
+    CLOSE_FLUSH_BUDGET_MS,
+    type Account,
+    type AccountCatalog,
+    type Bridge,
+    type FolderSummary,
+    type NoteSummary,
+    type SpaceSummary,
+    type TreeItem,
   } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
+  import { createOpenNotes } from "../open-notes";
   import { ancestorsOf, isDescendant } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
@@ -54,12 +56,15 @@
   const catalog = createCatalogStore(bridge);
   // svelte-ignore state_referenced_locally
   const workspace = createWorkspaceController(bridge, catalog);
+  // svelte-ignore state_referenced_locally
+  const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
 
   let pane = $state.raw<Pane>({ kind: "spaces" });
   let sheet = $state.raw<Sheet | undefined>(undefined);
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
+  let keyboardInset = $state(0);
 
   const view = $derived.by((): View => {
     const active = workspace.active;
@@ -78,13 +83,38 @@
 
   onMount(() => {
     void catalog.refresh();
-    return bridge.onWorkspaceEvent((event) => {
+    const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
         void catalog.refresh();
-      } else if (event.kind === "space-changed" && workspace.active?.space.id === event.spaceId) {
-        void workspace.spaces.reload(event.spaceId);
+      } else if (event.kind === "space-changed") {
+        if (workspace.active?.space.id === event.spaceId) void workspace.spaces.reload(event.spaceId);
+      } else {
+        openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
     });
+    const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
+    return () => {
+      unsubscribe();
+      unregister();
+      void openNotes.dispose();
+    };
+  });
+
+  // An on-screen keyboard shrinks only the visual viewport on iOS, so the pane ends where the keyboard begins.
+  onMount(() => {
+    const viewport = window.visualViewport;
+    if (viewport === null) return;
+    const measure = (): void => {
+      keyboardInset =
+        viewport.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+    };
+    measure();
+    viewport.addEventListener("resize", measure);
+    viewport.addEventListener("scroll", measure);
+    return () => {
+      viewport.removeEventListener("resize", measure);
+      viewport.removeEventListener("scroll", measure);
+    };
   });
 
   function folderById(folderId: string | null): FolderSummary | undefined {
@@ -230,7 +260,7 @@
   }
 </script>
 
-<div class="mobile">
+<div class="mobile" style:--keyboard-inset="{keyboardInset}px">
   {#if view.kind === "spaces"}
     <MobileSpaces
       catalog={catalog.entries}
@@ -266,14 +296,20 @@
     />
   {:else}
     {@const { active, note } = view}
-    <MobileNote
-      space={active.space}
-      folders={workspace.items.folders}
-      {note}
-      {canEdit}
-      back={backTo(active, note.parentId)}
-      onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
-    />
+    {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+      <MobileNote
+        notes={openNotes}
+        accountId={active.entry.accountId}
+        space={active.space}
+        folders={workspace.items.folders}
+        {note}
+        {canEdit}
+        back={backTo(active, note.parentId)}
+        onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
+        ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
+        onerror={(error) => workspace.reportError(error)}
+      />
+    {/key}
   {/if}
 
   {#if catalog.error !== undefined || workspace.actionError !== undefined}
@@ -336,7 +372,7 @@
   .mobile {
     display: flex;
     flex-direction: column;
-    height: 100dvh;
+    height: calc(100dvh - var(--keyboard-inset));
     overflow: hidden;
     background: var(--bg);
   }

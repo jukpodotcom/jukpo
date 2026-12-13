@@ -59,7 +59,7 @@ async function lastLine(page: Page, text: string): Promise<void> {
 async function writeRichBody(page: Page): Promise<void> {
   await page.getByLabel("Note title").press("Enter");
   await line(page, "Opening paragraph");
-  await format(page, "Heading 2");
+  await page.getByRole("toolbar", { name: "Formatting" }).getByLabel("Text style").selectOption("2");
   await line(page, "Milestones");
   await format(page, "Bullet list");
   await line(page, "Design");
