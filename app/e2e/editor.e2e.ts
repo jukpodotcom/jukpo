@@ -53,9 +53,12 @@ async function typeMarked(page: Page, shortcut: string, text: string): Promise<v
   await page.keyboard.press(shortcut);
 }
 
+async function waitUntilSaved(page: Page): Promise<void> {
+  await expect(page.locator(".note-editor")).toHaveAttribute("data-saving", "false");
+}
+
 async function closeKeepingData(device: LaunchedApp): Promise<void> {
-  // Local saves go through IPC as each key lands; give the last one a moment before quitting.
-  await device.page.waitForTimeout(500);
+  await waitUntilSaved(device.page);
   await device.close({ keepUserData: true });
 }
 
@@ -73,7 +76,6 @@ test.describe("Desktop Note editor", () => {
         await expect(page.getByRole("tab", { name: "Field log" })).toBeVisible();
         await expect(page.locator(".crumb-row")).toContainText("Field log");
 
-        // Enter moves from the title to the body; Markdown shortcuts and Mod+key marks build the Blocks.
         await page.keyboard.press("Enter");
         await expect(noteBody(page)).toBeFocused();
         await page.keyboard.type("# Overview\n## Goals\n### Details\nPlain ");
@@ -112,13 +114,11 @@ test.describe("Desktop Note editor", () => {
         await expect(body.locator("blockquote")).toHaveText("quoted");
         await expect(body.locator("pre code")).toHaveText("let x = 1;");
 
-        // Checklist items toggle.
         const task = body.locator('ul[data-type="taskList"] > li');
         await expect(task.locator("p")).toHaveText("pack gear");
         await task.getByRole("checkbox").check();
         await expect(task).toHaveAttribute("data-checked", "true");
 
-        // Title and body edits share one undo history.
         await titleField(page).click();
         await page.keyboard.press("End");
         await page.keyboard.type(" v2");
@@ -162,6 +162,7 @@ test.describe("Desktop Note editor", () => {
         await expect(body.locator("strong")).toHaveText("bold");
         await expect(body.locator('ul[data-type="taskList"] > li')).toHaveAttribute("data-checked", "true");
         await expect(body.locator("pre code")).toHaveText("let x = 1; // tail");
+        await expect(body.locator(":scope > *").last()).toHaveJSProperty("tagName", "PRE");
         expect(relaunched.errors).toEqual([]);
       } finally {
         await relaunched.close();
@@ -200,13 +201,11 @@ test.describe("Desktop Note editor", () => {
         await closeKeepingData(laptop);
       }
 
-      // Relaunch while the Server is still down: the edits come back from local SQLite.
       relaunched = await launchApp(laptop.userData);
       await sidebarNote(relaunched.page, "Trip plan (offline)").click();
       await expect(titleField(relaunched.page)).toHaveValue("Trip plan (offline)");
       await expect(noteBody(relaunched.page).locator("p")).toHaveText(["Written online", "Written offline"]);
 
-      // The Server returns; a second device signed in to the same account receives the offline edits.
       await server.start();
       phone = await launchApp();
       await logIn(phone.page, server);
@@ -238,11 +237,11 @@ test.describe("Desktop Note editor", () => {
       await sidebarNote(phone.page, "Shared draft").click(syncTimeout);
       await expect(noteBody(phone.page).locator("p")).toHaveText(["From laptop"], syncTimeout);
 
-      // Both devices type at the same time; each sees the other's text without reloading.
       await noteBody(phone.page).click();
       await phone.page.keyboard.press("ControlOrMeta+End");
       await phone.page.keyboard.type("\nFrom phone");
-      await laptop.page.keyboard.press("ControlOrMeta+End");
+      await noteBody(laptop.page).locator("p", { hasText: "From laptop" }).click();
+      await laptop.page.keyboard.press("End");
       await laptop.page.keyboard.type(" and more");
       for (const device of [laptop, phone]) {
         await expect(noteBody(device.page).locator("p")).toHaveText(
@@ -251,7 +250,6 @@ test.describe("Desktop Note editor", () => {
         );
       }
 
-      // A title edit on the phone shows up in the laptop's title field, tab, and sidebar.
       await titleField(phone.page).click();
       await phone.page.keyboard.press("End");
       await phone.page.keyboard.type(" v2");

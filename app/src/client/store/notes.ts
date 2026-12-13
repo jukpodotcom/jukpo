@@ -21,6 +21,11 @@ export type StoredNote = StoredNoteSummary & {
   state: Uint8Array;
 };
 
+export type SavedLocalNote = StoredNote & {
+  titleChanged: boolean;
+  restored: boolean;
+};
+
 export type NotesStore = {
   create(
     accountId: string,
@@ -35,7 +40,7 @@ export type NotesStore = {
     noteId: string,
     delta: Uint8Array,
     now?: number,
-  ): Promise<StoredNote>;
+  ): Promise<SavedLocalNote>;
   applyRemoteNoteUpdate(spaceId: string, noteId: string, update: Uint8Array, now?: number): Promise<StoredNote>;
   applyRemoteTreeUpdate(spaceId: string, update: Uint8Array, now?: number): Promise<void>;
   move(accountId: string, spaceId: string, noteId: string, parentId: string | null, now?: number): Promise<boolean>;
@@ -129,13 +134,15 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
         const readTo = numberCol(spaceRow, "read_to");
 
-        const noteRows = await tx.query(`select state, deleted_at, erased from notes where space_id = ? and id = ?`, [
-          spaceId,
-          noteId,
-        ]);
+        const noteRows = await tx.query(
+          `select title, state, deleted_at, erased from notes where space_id = ? and id = ?`,
+          [spaceId, noteId],
+        );
         const noteRow = noteRows[0];
         if (!noteRow) throw new Error(`Note not found: ${noteId}`);
         if (boolCol(noteRow, "erased")) throw new Error(`Cannot edit erased Note: ${noteId}`);
+        const previousTitle = stringCol(noteRow, "title");
+        const wasDeleted = nullableNumberCol(noteRow, "deleted_at") !== null;
 
         const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
         try {
@@ -150,7 +157,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         } finally {
           doc.destroy();
         }
-        if (nullableNumberCol(noteRow, "deleted_at") !== null) {
+        if (wasDeleted) {
           await reprojectTreeTx(tx, spaceId, now);
         }
         await enqueueChangeTx(tx, accountId, spaceId, noteId, delta, readTo, now);
@@ -162,7 +169,12 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         );
         const updated = rows[0];
         if (!updated) throw new Error(`Note missing after update: ${noteId}`);
-        return toStoredNote(updated);
+        const saved = toStoredNote(updated);
+        return {
+          ...saved,
+          titleChanged: saved.title !== previousTitle,
+          restored: wasDeleted && saved.deletedAt === null,
+        };
       });
     },
 

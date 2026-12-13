@@ -168,7 +168,6 @@ describe("sync engine against real server", () => {
       expect(phoneDoc.blocks).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Hello from laptop" }] }]);
       phoneDoc.destroy();
 
-      // Open editors learn about the stored Note updates without re-reading SQLite.
       const delivered = new NoteDoc(emptyNoteState);
       for (const { spaceId: updatedSpace, noteId, update } of phoneNoteUpdates) {
         expect([updatedSpace, noteId]).toEqual([spaceId, note.id]);

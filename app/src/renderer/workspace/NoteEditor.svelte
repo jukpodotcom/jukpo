@@ -1,33 +1,11 @@
 <!-- Collaborative Note editor: an auto-sizing title and a Tiptap body sharing one open NoteDoc and undo history. -->
-<script lang="ts" module>
-  type TitleDelta = { insert?: unknown; delete?: number; retain?: number }[];
-
-  // Maps a caret offset in the old title through a Yjs text delta so remote edits never move the caret.
-  function shiftOffset(offset: number, delta: TitleDelta): number {
-    let index = 0;
-    let shifted = offset;
-    for (const op of delta) {
-      if (index > offset) break;
-      if (op.retain !== undefined) {
-        index += op.retain;
-      } else if (op.delete !== undefined) {
-        shifted -= Math.max(0, Math.min(op.delete, offset - index));
-        index += op.delete;
-      } else if (typeof op.insert === "string") {
-        if (index < offset) shifted += op.insert.length;
-      }
-    }
-    return shifted;
-  }
-</script>
-
 <script lang="ts">
   import { Editor } from "@tiptap/core";
   import type { NoteDoc } from "@jukpo/core/note-doc";
   import { onMount, type Snippet } from "svelte";
   import type * as Y from "yjs";
   import type { OpenNotes, OpenNoteState } from "../open-notes";
-  import { formats, noteExtensions, type Formatting } from "./editor-extensions";
+  import { formats, noteExtensions, shiftTitleOffset, type Formatting, type TitleDelta } from "./editor-extensions";
 
   let {
     notes,
@@ -51,7 +29,6 @@
 
   let noteState = $state.raw<OpenNoteState>({ kind: "loading" });
   let editor = $state.raw<Editor | undefined>(undefined);
-  // Bumped on every editor transaction and undo-history change so `formatting` recomputes.
   let revision = $state(0);
   let titleField = $state<HTMLTextAreaElement>();
   let body = $state<HTMLDivElement>();
@@ -82,8 +59,9 @@
     const current = editor;
     const { undoManager } = noteState;
     return {
-      formats: formats.map(({ name, label, icon: iconName, isActive }) => ({
+      formats: formats.map(({ name, group, label, icon: iconName, isActive }) => ({
         name,
+        group,
         label,
         icon: iconName,
         active: isActive(current),
@@ -99,6 +77,8 @@
   function open(doc: NoteDoc, undoManager: Y.UndoManager): () => void {
     if (body === undefined || titleField === undefined) return () => {};
     const field = titleField;
+    // Snapshot stack-item-added listeners so we can detach yUndoPlugin's EditorView listener before Collaboration saves _observers.
+    const beforeStackListeners = new Set<unknown>(undoManager._observers.get("stack-item-added"));
     const created = new Editor({
       element: body,
       injectCSS: false,
@@ -108,25 +88,41 @@
       onTransaction: () => revision++,
       onFocus: () => undoManager.stopCapturing(),
     });
+    const pluginStackListeners = [...(undoManager._observers.get("stack-item-added") ?? [])].filter(
+      (listener) => !beforeStackListeners.has(listener),
+    );
     const bump = (): void => {
       revision++;
     };
     const historyEvents = ["stack-item-added", "stack-item-popped", "stack-item-updated", "stack-cleared"] as const;
     for (const name of historyEvents) undoManager.on(name, bump);
-    const showRemoteTitle = (event: Y.YTextEvent): void => {
+    const syncTitleFromDoc = (event: Y.YTextEvent): void => {
       if (!typingTitle) replaceTitle(field, doc.title, event.delta);
     };
-    doc.titleText.observe(showRemoteTitle);
+    doc.titleText.observe(syncTitleFromDoc);
+
+    let lastWidth = field.clientWidth;
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(() => {
+            const width = field.clientWidth;
+            if (width === lastWidth) return;
+            lastWidth = width;
+            if (width > 0) fitTitle(field);
+          });
+    resizeObserver?.observe(field);
 
     field.value = doc.title;
     fitTitle(field);
     editor = created;
     if (canEdit && doc.title === "") field.focus();
 
-    // Detach from the shared undo history before Tiptap's teardown, which suspends it until the next editor mounts.
     return () => {
-      doc.titleText.unobserve(showRemoteTitle);
+      resizeObserver?.disconnect();
+      doc.titleText.unobserve(syncTitleFromDoc);
       for (const name of historyEvents) undoManager.off(name, bump);
+      for (const listener of pluginStackListeners) undoManager.off("stack-item-added", listener);
       created.destroy();
       editor = undefined;
     };
@@ -138,26 +134,32 @@
     field.value = title;
     if (focused) {
       field.setSelectionRange(
-        shiftOffset(selectionStart, delta),
-        shiftOffset(selectionEnd, delta),
+        shiftTitleOffset(selectionStart, delta),
+        shiftTitleOffset(selectionEnd, delta),
         selectionDirection ?? "none",
       );
     }
     fitTitle(field);
   }
 
-  // Grows the title to fit its text; CSSOM height writes stay within the `style-src 'self'` policy.
+  // CSSOM height writes stay within the `style-src 'self'` policy.
   function fitTitle(field: HTMLTextAreaElement): void {
+    if (field.clientWidth === 0) return;
+    const previous = field.style.height;
     field.style.height = "auto";
+    if (field.scrollHeight === 0) {
+      field.style.height = previous;
+      return;
+    }
     field.style.height = `${field.scrollHeight}px`;
   }
 
   function typeTitle(event: Event & { currentTarget: HTMLTextAreaElement }): void {
-    if (noteState.kind !== "ready") return;
+    if (!canEdit || noteState.kind !== "ready") return;
     const field = event.currentTarget;
     const singleLine = field.value.replace(/[\r\n]+/g, " ");
     if (singleLine !== field.value) {
-      const caret = field.selectionStart;
+      const caret = field.value.slice(0, field.selectionStart).replace(/[\r\n]+/g, " ").length;
       field.value = singleLine;
       field.setSelectionRange(caret, caret);
     }
@@ -171,7 +173,7 @@
   }
 
   function titleKeydown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }): void {
-    if (noteState.kind !== "ready") return;
+    if (!canEdit || noteState.kind !== "ready") return;
     const key = event.key.toLowerCase();
     if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === "z" || key === "y")) {
       event.preventDefault();
@@ -193,7 +195,7 @@
   }
 </script>
 
-<div class="note-editor">
+<div class="note-editor" data-saving={noteState.kind === "ready" && noteState.saving ? "true" : "false"}>
   {#if noteState.kind === "error"}
     <p class="load-error" role="alert">{noteState.message}</p>
   {/if}

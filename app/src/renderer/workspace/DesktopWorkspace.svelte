@@ -214,7 +214,7 @@
           </nav>
           <div class="note-surface">
             <article class="note-sheet">
-              {#key `${active.space.id}\n${note.id}`}
+              {#key `${active.entry.accountId}\n${active.space.id}\n${note.id}`}
                 <NoteEditor
                   notes={workspace.openNotes}
                   accountId={active.entry.accountId}

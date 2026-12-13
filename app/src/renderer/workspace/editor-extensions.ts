@@ -20,6 +20,28 @@ export function noteExtensions(body: Y.XmlFragment, undoManager: Y.UndoManager):
   ];
 }
 
+export type TitleDelta = readonly { insert?: unknown; delete?: number; retain?: number }[];
+
+/** Maps a caret offset in the old title through a Yjs text delta so remote edits never move the caret. */
+export function shiftTitleOffset(offset: number, delta: TitleDelta): number {
+  let index = 0;
+  let shifted = offset;
+  for (const op of delta) {
+    if (index > offset) break;
+    if (op.retain !== undefined) {
+      index += op.retain;
+    } else if (op.delete !== undefined) {
+      shifted -= Math.max(0, Math.min(op.delete, offset - index));
+      index += op.delete;
+    } else if (typeof op.insert === "string") {
+      if (index < offset) shifted += op.insert.length;
+    }
+  }
+  return shifted;
+}
+
+export type FormatGroup = "mark" | "heading" | "block";
+
 export type FormatName =
   | "bold"
   | "italic"
@@ -37,8 +59,8 @@ export type FormatName =
 
 type Format = {
   name: FormatName;
+  group: FormatGroup;
   label: string;
-  /** Lucide icon name. */
   icon: string;
   isActive(editor: Editor): boolean;
   toggle(editor: Editor): void;
@@ -47,6 +69,7 @@ type Format = {
 export const formats: readonly Format[] = [
   {
     name: "bold",
+    group: "mark",
     label: "Bold",
     icon: "bold",
     isActive: (editor) => editor.isActive("bold"),
@@ -54,6 +77,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "italic",
+    group: "mark",
     label: "Italic",
     icon: "italic",
     isActive: (editor) => editor.isActive("italic"),
@@ -61,6 +85,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "underline",
+    group: "mark",
     label: "Underline",
     icon: "underline",
     isActive: (editor) => editor.isActive("underline"),
@@ -68,6 +93,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "strike",
+    group: "mark",
     label: "Strikethrough",
     icon: "strikethrough",
     isActive: (editor) => editor.isActive("strike"),
@@ -75,6 +101,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "code",
+    group: "mark",
     label: "Inline code",
     icon: "code",
     isActive: (editor) => editor.isActive("code"),
@@ -82,6 +109,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "heading1",
+    group: "heading",
     label: "Heading 1",
     icon: "heading1",
     isActive: (editor) => editor.isActive("heading", { level: 1 }),
@@ -89,6 +117,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "heading2",
+    group: "heading",
     label: "Heading 2",
     icon: "heading2",
     isActive: (editor) => editor.isActive("heading", { level: 2 }),
@@ -96,6 +125,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "heading3",
+    group: "heading",
     label: "Heading 3",
     icon: "heading3",
     isActive: (editor) => editor.isActive("heading", { level: 3 }),
@@ -103,6 +133,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "bulletList",
+    group: "block",
     label: "Bulleted list",
     icon: "list",
     isActive: (editor) => editor.isActive("bulletList"),
@@ -110,6 +141,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "orderedList",
+    group: "block",
     label: "Numbered list",
     icon: "list-ordered",
     isActive: (editor) => editor.isActive("orderedList"),
@@ -117,6 +149,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "taskList",
+    group: "block",
     label: "Checklist",
     icon: "list-todo",
     isActive: (editor) => editor.isActive("taskList"),
@@ -124,6 +157,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "blockquote",
+    group: "block",
     label: "Quote",
     icon: "quote",
     isActive: (editor) => editor.isActive("blockquote"),
@@ -131,6 +165,7 @@ export const formats: readonly Format[] = [
   },
   {
     name: "codeBlock",
+    group: "block",
     label: "Code block",
     icon: "square-code",
     isActive: (editor) => editor.isActive("codeBlock"),
@@ -140,7 +175,7 @@ export const formats: readonly Format[] = [
 
 /** What a formatting toolbar shows and does for the focused Note; rebuilt whenever the editor changes. */
 export type Formatting = {
-  formats: readonly { name: FormatName; label: string; icon: string; active: boolean }[];
+  formats: readonly { name: FormatName; group: FormatGroup; label: string; icon: string; active: boolean }[];
   canUndo: boolean;
   canRedo: boolean;
   toggle(name: FormatName): void;

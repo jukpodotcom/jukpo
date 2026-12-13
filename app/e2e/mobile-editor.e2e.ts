@@ -55,6 +55,7 @@ const titleField = (page: Page) => page.getByRole("textbox", { name: "Note title
 const noteBody = (page: Page) => page.getByLabel("Note body");
 const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Formatting" });
 const tool = (page: Page, name: string) => toolbar(page).getByRole("button", { name, exact: true });
+const waitUntilSaved = (page: Page) => expect(page.locator(".note-editor")).toHaveAttribute("data-saving", "false");
 
 async function openNote(page: Page, title: string, options?: { timeout: number }): Promise<void> {
   await page.getByRole("button", { name: /^Personal/ }).click();
@@ -92,7 +93,6 @@ test.describe("Mobile Note editor", () => {
       await setUpAdmin(page, server);
       await newNote(page, "Market list");
 
-      // The toolbar keeps the editor focused, offers 44px targets, and scrolls sideways inside the viewport.
       await page.keyboard.press("Enter");
       await expect(noteBody(page)).toBeFocused();
       await expect(tool(page, "Undo")).toBeEnabled();
@@ -150,7 +150,6 @@ test.describe("Mobile Note editor", () => {
       await expect(body.locator("blockquote")).toHaveText("fresh is best");
       await expect(body.locator("pre code")).toHaveText("total = 12");
 
-      // Undo and redo from the toolbar.
       await tool(page, "Undo").tap();
       await expect(body).not.toContainText("total = 12");
       await expect(tool(page, "Redo")).toBeEnabled();
@@ -158,12 +157,11 @@ test.describe("Mobile Note editor", () => {
       await expect(body.locator("pre code")).toHaveText("total = 12");
       await assertNoHorizontalOverflow(page);
 
-      // The title edits live and shows in the path; the Note survives a reload.
       await titleField(page).tap();
       await page.keyboard.press("End");
       await page.keyboard.type(" 🍋");
       await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Market list 🍋");
-      await page.waitForTimeout(500);
+      await waitUntilSaved(page);
       await page.reload();
       await openNote(page, "Market list 🍋");
       await expect(body.locator("h1")).toHaveText("Fruit");
@@ -193,7 +191,6 @@ test.describe("Mobile Note editor", () => {
       await first.page.keyboard.press("Enter");
       await first.page.keyboard.type("From first");
 
-      // Edit while the Server is down, then reload: the edits come back from local storage.
       await server.stop();
       await titleField(first.page).tap();
       await first.page.keyboard.press("End");
@@ -202,24 +199,22 @@ test.describe("Mobile Note editor", () => {
       await first.page.keyboard.press("ControlOrMeta+End");
       await first.page.keyboard.type("\nOffline line");
       await expect(noteBody(first.page).locator("p")).toHaveText(["From first", "Offline line"]);
-      await first.page.waitForTimeout(500);
+      await waitUntilSaved(first.page);
       await first.page.reload();
       await openNote(first.page, "Shared list (offline)");
       await expect(noteBody(first.page).locator("p")).toHaveText(["From first", "Offline line"]);
 
-      // The Server returns; a second device signed in to the same account gets the offline edits.
       await server.start();
       const second = await openDevice(browser, bundle);
       await logIn(second.page, server);
       await openNote(second.page, "Shared list (offline)", syncTimeout);
       await expect(noteBody(second.page).locator("p")).toHaveText(["From first", "Offline line"], syncTimeout);
 
-      // Both devices edit at once and see each other's changes without reloading.
       await noteBody(second.page).tap();
       await second.page.keyboard.press("ControlOrMeta+End");
       await second.page.keyboard.type("\nFrom second");
-      await noteBody(first.page).tap();
-      await first.page.keyboard.press("ControlOrMeta+End");
+      await noteBody(first.page).locator("p", { hasText: "Offline line" }).tap();
+      await first.page.keyboard.press("End");
       await first.page.keyboard.type("!");
       for (const device of [first, second]) {
         await expect(noteBody(device.page).locator("p")).toHaveText(

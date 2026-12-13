@@ -182,7 +182,6 @@ describe("createWorkspaceClient", () => {
       const deltas: Uint8Array[] = [];
       doc.onEdit((delta) => deltas.push(delta));
 
-      // A body-only edit is saved and queued without reloading the Space.
       doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }];
       events.length = 0;
       notified.length = 0;
@@ -190,7 +189,6 @@ describe("createWorkspaceClient", () => {
       expect(events).toEqual([]);
       expect(notified).toEqual([{ accountId, spaceId: space.id }]);
 
-      // A title edit asks the Space to reload so lists show the new title.
       doc.title = "Plan B";
       await workspace.editNote(accountId, space.id, note.id, deltas.at(-1) ?? new Uint8Array());
       expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
@@ -200,7 +198,6 @@ describe("createWorkspaceClient", () => {
       expect(reopened.blocks).toEqual(doc.blocks);
       reopened.destroy();
 
-      // Editing a trashed Note restores it.
       await workspace.deleteItem(accountId, space.id, { kind: "note", id: note.id });
       expect((await workspace.loadSpace(space.id)).notes).toEqual([]);
       events.length = 0;

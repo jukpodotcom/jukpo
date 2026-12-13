@@ -38,7 +38,7 @@ export type { AccountsStore, StoredAccount, StoredAccountRole, UpsertAccountInpu
 export type { FoldersStore, StoredFolder } from "./folders";
 export type { KnownUser, KnownUsersStore, PinKnownUserInput, PinResult } from "./known-users";
 export type { MembershipStore, StoredMembershipEntry } from "./membership";
-export type { NotesStore, StoredNote, StoredNoteSummary } from "./notes";
+export type { NotesStore, SavedLocalNote, StoredNote, StoredNoteSummary } from "./notes";
 export { MAX_OUTBOX_COALESCE_BYTES, type OutboxItem, type OutboxKind, type OutboxStore } from "./outbox";
 export { STORE_SCHEMA_VERSION } from "./schema";
 export type {

@@ -55,7 +55,7 @@
   {:else}
     <span class="icon-btn" aria-hidden="true"><Icon name="note" icon={note.icon} /></span>
   {/if}
-  {#key `${space.id}\n${note.id}`}
+  {#key `${accountId}\n${space.id}\n${note.id}`}
     <NoteEditor {notes} {accountId} spaceId={space.id} noteId={note.id} {canEdit}>
       {#snippet toolbar(formatting)}
         <MobileFormatToolbar {formatting} />

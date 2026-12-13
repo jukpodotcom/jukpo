@@ -32,7 +32,6 @@ async function setUpFieldNotes(page: Page, server: RunningServer): Promise<void>
   await confirmRecoveryKey(page);
 }
 
-// Fills the open Desktop Note with a realistic mix of Blocks and marks for the workspace screenshots.
 async function writeSurveyNote(page: Page): Promise<void> {
   await page.getByRole("textbox", { name: "Note title" }).click();
   await page.keyboard.type("Ridge survey");

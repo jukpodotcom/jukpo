@@ -71,19 +71,13 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     }
   }
 
-  async function hasSpaceAccess(spaceId: string): Promise<boolean> {
+  async function requireSpaceAccess(spaceId: string): Promise<void> {
     for (const accountId of followed.values()) {
       const spaces = await store.spaces.listForAccount(accountId);
       if (!isActiveAccountId(accountId)) continue;
-      if (spaces.some((space) => space.id === spaceId)) return true;
+      if (spaces.some((space) => space.id === spaceId)) return;
     }
-    return false;
-  }
-
-  async function requireSpaceAccess(spaceId: string): Promise<void> {
-    if (!(await hasSpaceAccess(spaceId))) {
-      throw new Error("This account does not have access to that space.");
-    }
+    throw new Error("This account does not have access to that space.");
   }
 
   async function ensureAccountFollowed(account: Account): Promise<string | undefined> {
@@ -349,14 +343,12 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
 
     async editNote(accountId: string, spaceId: string, noteId: string, delta: Uint8Array): Promise<void> {
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const before = await store.notes.get(spaceId, noteId);
-      const after = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, delta);
+      const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, delta);
       sync.notifyLocalEdit(accountId, spaceId);
-      const restored = before !== undefined && before.deletedAt !== null && after.deletedAt === null;
-      if (restored || before?.title !== after.title) {
+      if (saved.restored || saved.titleChanged) {
         emitEvent({ kind: "space-changed", spaceId });
       }
-      if (restored) emitEvent({ kind: "catalog-changed" });
+      if (saved.restored) emitEvent({ kind: "catalog-changed" });
     },
   };
 }

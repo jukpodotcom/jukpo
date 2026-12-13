@@ -9,7 +9,7 @@ export type NoteBridge = Pick<WorkspaceBridge, "loadNote" | "editNote">;
 
 export type OpenNoteState =
   | { kind: "loading" }
-  | { kind: "ready"; doc: NoteDoc; undoManager: Y.UndoManager }
+  | { kind: "ready"; doc: NoteDoc; undoManager: Y.UndoManager; saving: boolean }
   | { kind: "error"; message: string };
 
 /** One holder's claim on an open Note; the Note stays loaded until every lease is released. */
@@ -37,18 +37,21 @@ type EntryState =
   | { kind: "ready"; doc: NoteDoc; undoManager: Y.UndoManager; stop: () => void }
   | { kind: "error"; message: string };
 
+type PendingDelta = {
+  accountId: string;
+  delta: Uint8Array;
+};
+
 type Entry = {
   key: string;
   accountId: string;
   spaceId: string;
   noteId: string;
   state: EntryState;
-  /** What leases see: `state` without loading buffers or teardown hooks. */
   visible: OpenNoteState;
   refCount: number;
   listeners: Set<(state: OpenNoteState) => void>;
-  /** Local deltas not yet handed to the Bridge, oldest first. */
-  pending: Uint8Array[];
+  pending: PendingDelta[];
   saving: boolean;
 };
 
@@ -67,10 +70,26 @@ export function createOpenNotes(
     for (const listener of titleListeners) listener();
   };
 
+  function notifyState(entry: Entry): void {
+    for (const listener of entry.listeners) listener(entry.visible);
+  }
+
   function setState(entry: Entry, state: Exclude<EntryState, { kind: "loading" }>): void {
     entry.state = state;
-    entry.visible = state.kind === "ready" ? { kind: "ready", doc: state.doc, undoManager: state.undoManager } : state;
-    for (const listener of entry.listeners) listener(entry.visible);
+    entry.visible =
+      state.kind === "ready"
+        ? { kind: "ready", doc: state.doc, undoManager: state.undoManager, saving: entry.saving }
+        : state;
+    notifyState(entry);
+  }
+
+  function setSaving(entry: Entry, saving: boolean): void {
+    if (entry.saving === saving) return;
+    entry.saving = saving;
+    if (entry.state.kind === "ready") {
+      entry.visible = { kind: "ready", doc: entry.state.doc, undoManager: entry.state.undoManager, saving };
+      notifyState(entry);
+    }
   }
 
   async function load(entry: Entry): Promise<void> {
@@ -78,22 +97,29 @@ export function createOpenNotes(
       const snapshot = await bridge.loadNote(entry.spaceId, entry.noteId);
       if (entries.get(entry.key) !== entry || entry.state.kind !== "loading") return;
       const doc = new NoteDoc(snapshot.state);
-      for (const update of entry.state.bufferedRemote) doc.apply(update);
-      // Track only this device's edits (title input and the editor binding) so undo never reverts a collaborator.
-      const undoManager = new Y.UndoManager([doc.titleText, doc.body], {
-        trackedOrigins: new Set([null, ySyncPluginKey]),
-        deleteFilter: (item) => defaultDeleteFilter(item, defaultProtectedNodes),
-        captureTransaction: (transaction) => transaction.meta.get("addToHistory") !== false,
-      });
-      const stopEdits = doc.onEdit((delta) => queueSave(entry, delta));
-      const titleObserver = (): void => notifyTitles();
-      doc.titleText.observe(titleObserver);
-      const stop = (): void => {
-        stopEdits();
-        doc.titleText.unobserve(titleObserver);
-      };
-      setState(entry, { kind: "ready", doc, undoManager, stop });
-      notifyTitles();
+      let undoManager: Y.UndoManager | undefined;
+      try {
+        for (const update of entry.state.bufferedRemote) doc.apply(update);
+        // Track only this device's edits (title input and the editor binding) so undo never reverts a collaborator.
+        undoManager = new Y.UndoManager([doc.titleText, doc.body], {
+          trackedOrigins: new Set([null, ySyncPluginKey]),
+          deleteFilter: (item) => defaultDeleteFilter(item, defaultProtectedNodes),
+          captureTransaction: (transaction) => transaction.meta.get("addToHistory") !== false,
+        });
+        const stopEdits = doc.onEdit((delta) => queueSave(entry, delta));
+        const titleObserver = (): void => notifyTitles();
+        doc.titleText.observe(titleObserver);
+        const stop = (): void => {
+          stopEdits();
+          doc.titleText.unobserve(titleObserver);
+        };
+        setState(entry, { kind: "ready", doc, undoManager, stop });
+        notifyTitles();
+      } catch (error: unknown) {
+        undoManager?.destroy();
+        doc.destroy();
+        throw error;
+      }
     } catch (error: unknown) {
       if (entries.get(entry.key) !== entry) return;
       setState(entry, { kind: "error", message: error instanceof Error ? error.message : String(error) });
@@ -101,28 +127,32 @@ export function createOpenNotes(
   }
 
   function queueSave(entry: Entry, delta: Uint8Array): void {
-    entry.pending.push(delta);
+    entry.pending.push({ accountId: entry.accountId, delta });
     if (!entry.saving) void drain(entry);
   }
 
-  // Sends one Bridge save at a time; edits made meanwhile are merged into the next save.
   async function drain(entry: Entry): Promise<void> {
-    entry.saving = true;
+    setSaving(entry, true);
     try {
       while (entry.pending.length > 0) {
-        const delta = mergeDocumentUpdates(entry.pending);
-        entry.pending = [];
+        const first = entry.pending[0];
+        if (first === undefined) break;
+        const batchAccountId = first.accountId;
+        let count = 1;
+        while (count < entry.pending.length && entry.pending[count]?.accountId === batchAccountId) count++;
+        const batch = entry.pending.splice(0, count);
+        const delta = mergeDocumentUpdates(batch.map((item) => item.delta));
         try {
-          await bridge.editNote(entry.accountId, entry.spaceId, entry.noteId, delta);
+          await bridge.editNote(batchAccountId, entry.spaceId, entry.noteId, delta);
         } catch (error: unknown) {
           onSaveError?.(error);
           // While the Note is still open, retry the failed delta together with the next edit.
-          if (entry.refCount > 0) entry.pending.unshift(delta);
+          if (entry.refCount > 0) entry.pending.unshift({ accountId: batchAccountId, delta });
           return;
         }
       }
     } finally {
-      entry.saving = false;
+      setSaving(entry, false);
       closeIfUnused(entry);
     }
   }
@@ -141,11 +171,6 @@ export function createOpenNotes(
       entry.state.doc.destroy();
       notifyTitles();
     }
-  }
-
-  function release(entry: Entry): void {
-    entry.refCount--;
-    closeIfUnused(entry);
   }
 
   return {
@@ -168,6 +193,8 @@ export function createOpenNotes(
         };
         entries.set(key, entry);
         void load(entry);
+      } else {
+        entry.accountId = accountId;
       }
       entry.refCount++;
       const held = entry;
@@ -189,7 +216,10 @@ export function createOpenNotes(
           released = true;
           for (const listener of own) held.listeners.delete(listener);
           own.clear();
-          if (held.refCount > 0) release(held);
+          if (held.refCount > 0) {
+            held.refCount--;
+            closeIfUnused(held);
+          }
         },
       };
     },

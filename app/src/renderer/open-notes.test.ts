@@ -34,12 +34,10 @@ function fakeBridge(initialTitle = "Plan") {
     bridge,
     stored,
     saves,
-    /** Resolves every outstanding load. */
     async finishLoads() {
       for (const load of loads.splice(0)) load.resolve();
       await flush();
     },
-    /** Resolves every outstanding save, including saves queued while earlier ones settle. */
     async finishSaves() {
       while (saves.length > 0) {
         for (const save of saves.splice(0)) save.done.resolve();
@@ -64,7 +62,6 @@ function editBody(doc: NoteDoc, text: string): void {
   }, ySyncPluginKey);
 }
 
-/** An update from another device that edits the same Note. */
 function remoteUpdate(base: NoteDoc, change: (doc: NoteDoc) => void): Uint8Array {
   const other = new NoteDoc(base.state);
   let update: Uint8Array = new Uint8Array();
@@ -96,7 +93,6 @@ describe("open notes", () => {
     second.release();
     expect(notes.liveTitle("s1", "n1")).toBeUndefined();
 
-    // A fresh acquire loads the Note again.
     const third = notes.acquire("a1", "s1", "n1");
     expect(third.getState()).toEqual({ kind: "loading" });
     expect(fake.bridge.loadNote).toHaveBeenCalledTimes(2);
@@ -203,11 +199,36 @@ describe("open notes", () => {
     expect(doc.title).toBe("Plan v2!");
     expect(doc.blocks).toEqual(paragraph("Mine"));
 
-    // Undo and redo are local edits too, so they are saved.
     await fake.finishSaves();
     expect(fake.stored.title).toBe("Plan v2!");
     expect(fake.stored.blocks).toEqual(paragraph("Mine"));
     lease.release();
+  });
+
+  it("attributes edits to the newly acquired Account and tracks saving transitions", async () => {
+    const fake = fakeBridge();
+    const notes = createOpenNotes(fake.bridge);
+    const leaseA = notes.acquire("a1", "s1", "n1");
+    const savingStates: boolean[] = [];
+    leaseA.subscribe((state) => {
+      if (state.kind === "ready") savingStates.push(state.saving);
+    });
+    await fake.finishLoads();
+    const { doc } = readyState(leaseA);
+
+    doc.title = "From A";
+    expect(readyState(leaseA).saving).toBe(true);
+    leaseA.release();
+
+    const leaseB = notes.acquire("a2", "s1", "n1");
+    doc.title = "From B";
+    await fake.finishSaves();
+
+    const editCalls = vi.mocked(fake.bridge.editNote).mock.calls;
+    expect(editCalls.map((call) => call[0])).toEqual(["a1", "a2"]);
+    expect(readyState(leaseB).saving).toBe(false);
+    expect(savingStates).toEqual([false, true]);
+    leaseB.release();
   });
 
   it("reports title changes as they happen and when a Note closes", async () => {

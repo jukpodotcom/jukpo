@@ -82,8 +82,11 @@ export async function pullSpace(
           await store.notes.applyRemoteTreeUpdate(spaceId, opened.content, record.at);
         } else {
           const saved = await store.notes.applyRemoteNoteUpdate(spaceId, record.document, opened.content, record.at);
-          if (!saved.erased)
-            noteUpdates.set(record.document, [...(noteUpdates.get(record.document) ?? []), opened.content]);
+          if (!saved.erased) {
+            const list = noteUpdates.get(record.document);
+            if (list !== undefined) list.push(opened.content);
+            else noteUpdates.set(record.document, [opened.content]);
+          }
         }
         applied++;
       }

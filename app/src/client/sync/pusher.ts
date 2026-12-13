@@ -58,7 +58,7 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
             return { ok: false, status: 0 };
           }
           dirty.delete(key);
-          const result = await drainOutbox(store, http, account, spaceId, callbacks);
+          const result = await drainOutbox(store, http, account, spaceId, callbacks, isCancelled);
           if (isCancelled()) {
             return { ok: false, status: 0 };
           }
@@ -141,8 +141,10 @@ async function drainOutbox(
   account: SyncAccountContext,
   spaceId: string,
   { onSpaceUpdated, onNoteUpdated }: PusherCallbacks,
+  shouldStop: () => boolean,
 ): Promise<PushResult> {
   const pullOptions: PullOptions = {
+    shouldStop,
     onNoteUpdated: (noteId, update) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
   };
   let totalPushed = 0;

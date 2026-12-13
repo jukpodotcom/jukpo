@@ -14,8 +14,8 @@
     const element = bar;
     if (viewport === null || element === undefined) return;
     const dock = (): void => {
-      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-      element.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
+      const inset = Math.round(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
+      element.style.setProperty("--keyboard-inset", `${inset}px`);
       overKeyboard = inset > 0;
     };
     dock();
@@ -44,8 +44,8 @@
     <button type="button" aria-label="Redo" disabled={!formatting.canRedo} onclick={() => formatting.redo()}>
       <Icon name="note" icon="redo2" />
     </button>
-    {#each formatting.formats as format (format.name)}
-      {#if format.name === "bold" || format.name === "heading1" || format.name === "bulletList"}
+    {#each formatting.formats as format, index (format.name)}
+      {#if index === 0 || format.group !== formatting.formats[index - 1]?.group}
         <span class="divider" aria-hidden="true"></span>
       {/if}
       <button
