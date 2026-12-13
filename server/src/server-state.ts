@@ -25,6 +25,12 @@ export async function requireServerName(tx: ISql): Promise<string> {
   return name;
 }
 
+export async function requireServerInfo(tx: ISql): Promise<{ name: string; history: string }> {
+  const [server] = await tx<{ name: string | null; history: string }[]>`select name, history from server`;
+  if (!server || server.name === null) throw new Error("Server is missing its name after setup");
+  return { name: server.name, history: server.history };
+}
+
 export async function matchesSetupCode(tx: ISql, code: string): Promise<boolean> {
   const [found] = await tx`select 1 from server where setup_code = ${canonical(code)}`;
   return found !== undefined;

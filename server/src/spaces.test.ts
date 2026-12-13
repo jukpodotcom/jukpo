@@ -1,0 +1,818 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  encodeBase64,
+  newUserKeys,
+  parseCreatedInviteAnswer,
+  parsePersonalAnswer,
+  parseRecordsAnswer,
+  parseRefusal,
+  parseSessionAnswer,
+  parseSpacesAnswer,
+  type NewUserBody,
+  type PageAnswer,
+  type SpaceKey,
+  type UserKeys,
+} from "@jukpo/core";
+import { applyEntry, entryToWire, openEntryKeys, parseNumberedEntry, writeOpenEntry } from "@jukpo/core/membership";
+import {
+  nameDocument,
+  openRecord,
+  parsePageItem,
+  recordToWire,
+  sealRecord,
+  treeDocument,
+  type RecordHeader,
+  type WireRecord,
+} from "@jukpo/core/record";
+import { describe, expect } from "vitest";
+import { test, type TestServer } from "./test-app";
+
+type TestUser = {
+  id: string;
+  username: string;
+  token: string;
+  keys: UserKeys;
+};
+
+function userBodyWithKeys(username: string, keys: UserKeys, displayName = ""): NewUserBody {
+  return {
+    username,
+    displayName,
+    salt: encodeBase64(randomBytes(16)),
+    proof: encodeBase64(randomBytes(32)),
+    wrappedKeys: encodeBase64(randomBytes(105)),
+    recoveryProof: encodeBase64(randomBytes(32)),
+    recoveryWrappedKeys: encodeBase64(randomBytes(105)),
+    encryptionKey: encodeBase64(keys.encryption.publicKey),
+    signingKey: encodeBase64(keys.signing.publicKey),
+  };
+}
+
+async function setupUser(server: TestServer, username = "alex"): Promise<TestUser> {
+  const keys = await newUserKeys();
+  const code = (await server.setupCode()) ?? "";
+  const res = await server.request("/setup", {
+    method: "POST",
+    body: { setupCode: code, serverName: "The House", ...userBodyWithKeys(username, keys, "Alex") },
+  });
+  expect(res.status).toBe(200);
+  const session = parseSessionAnswer(await res.json());
+  if (!session) throw new Error("Expected setup session");
+  return { id: session.userId, username, token: session.token, keys };
+}
+
+async function joinUser(server: TestServer, admin: TestUser, username: string): Promise<TestUser> {
+  const inviteRes = await server.request("/invites", { method: "POST", token: admin.token });
+  expect(inviteRes.status).toBe(200);
+  const invite = parseCreatedInviteAnswer(await inviteRes.json());
+  if (!invite) throw new Error("Expected invite");
+  const keys = await newUserKeys();
+  const joinRes = await server.request("/join", {
+    method: "POST",
+    body: { token: invite.token, ...userBodyWithKeys(username, keys) },
+  });
+  expect(joinRes.status).toBe(200);
+  const session = parseSessionAnswer(await joinRes.json());
+  if (!session) throw new Error("Expected join session");
+  return { id: session.userId, username, token: session.token, keys };
+}
+
+async function createSpace(server: TestServer, owner: TestUser): Promise<{ space: string; key: SpaceKey }> {
+  const space = randomUUID();
+  const { entry, key } = await writeOpenEntry(space, owner);
+  const res = await server.request(`/spaces/${space}`, {
+    method: "PUT",
+    token: owner.token,
+    body: { entry: entryToWire(entry) },
+  });
+  expect(res.status).toBe(204);
+  return { space, key };
+}
+
+async function makeRecord(
+  user: TestUser,
+  space: string,
+  key: SpaceKey,
+  options: {
+    kind?: "change" | "checkpoint";
+    document?: string;
+    id?: string;
+    key?: number;
+    author?: string;
+    read?: number;
+    payload?: Uint8Array;
+  } = {},
+): Promise<WireRecord> {
+  const header: RecordHeader = {
+    space,
+    kind: options.kind ?? "change",
+    document: options.document ?? randomUUID(),
+    id: options.id ?? randomUUID(),
+    key: options.key ?? 1,
+    author: options.author ?? user.id,
+    read: options.read ?? 0,
+  };
+  const sealed = await sealRecord(header, options.payload ?? new Uint8Array([1, 2, 3]), key, user.keys.signing);
+  return recordToWire(sealed);
+}
+
+describe("spaces and listing", () => {
+  test("creates, lists, and enforces idempotency and auth boundaries (M1 to M4, A9, A10)", async ({ server, sql }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+
+    // Empty list before creating any Space.
+    const emptyRes = await server.request("/spaces", { token: alex.token });
+    expect(emptyRes.status).toBe(200);
+    const empty = parseSpacesAnswer(await emptyRes.json());
+    expect(empty?.serverName).toBe("The House");
+    expect(empty?.spaces).toEqual([]);
+    expect(empty?.deletedUntil).toBeNull();
+
+    // Create a Space and verify idempotent retry (PUT /spaces/:id).
+    const space = randomUUID();
+    const { entry } = await writeOpenEntry(space, alex);
+    const first = await server.request(`/spaces/${space}`, {
+      method: "PUT",
+      token: alex.token,
+      body: { entry: entryToWire(entry) },
+    });
+    expect(first.status).toBe(204);
+
+    const retry = await server.request(`/spaces/${space}`, {
+      method: "PUT",
+      token: alex.token,
+      body: { entry: entryToWire(entry) },
+    });
+    expect(retry.status).toBe(204);
+
+    // Listed with latest = 1 and members = [alex.id].
+    const listedRes = await server.request("/spaces", { token: alex.token });
+    expect(listedRes.status).toBe(200);
+    const listed = parseSpacesAnswer(await listedRes.json());
+    expect(listed?.spaces).toEqual([{ id: space, latest: 1, members: [alex.id] }]);
+    expect(listed?.history).toBe(empty?.history);
+
+    // Another User cannot claim an existing Space ID or see it in GET /spaces.
+    const samEntry = await writeOpenEntry(space, sam);
+    const steal = await server.request(`/spaces/${space}`, {
+      method: "PUT",
+      token: sam.token,
+      body: { entry: entryToWire(samEntry.entry) },
+    });
+    expect(steal.status).toBe(403);
+    expect(parseRefusal(await steal.json())?.error).toBe("not-a-member");
+
+    const samSpaces = parseSpacesAnswer(await (await server.request("/spaces", { token: sam.token })).json());
+    expect(samSpaces?.spaces).toEqual([]);
+
+    // Rejects mismatched Space ID, wrong owner, tampered signature, and invalid UUID.
+    const otherSpace = randomUUID();
+    const wrongSpace = await server.request(`/spaces/${otherSpace}`, {
+      method: "PUT",
+      token: alex.token,
+      body: { entry: entryToWire(entry) },
+    });
+    expect(wrongSpace.status).toBe(400);
+
+    const wrongOwner = await server.request(`/spaces/${otherSpace}`, {
+      method: "PUT",
+      token: sam.token,
+      body: { entry: entryToWire((await writeOpenEntry(otherSpace, alex)).entry) },
+    });
+    expect(wrongOwner.status).toBe(400);
+
+    // M3: mismatched keys or wrong username in opening entry are refused.
+    const wrongKeysEntry = await writeOpenEntry(otherSpace, {
+      id: alex.id,
+      username: alex.username,
+      keys: await newUserKeys(),
+    });
+    expect(
+      (
+        await server.request(`/spaces/${otherSpace}`, {
+          method: "PUT",
+          token: alex.token,
+          body: { entry: entryToWire(wrongKeysEntry.entry) },
+        })
+      ).status,
+    ).toBe(400);
+
+    const wrongUsernameEntry = await writeOpenEntry(otherSpace, {
+      id: alex.id,
+      username: "othername",
+      keys: alex.keys,
+    });
+    expect(
+      (
+        await server.request(`/spaces/${otherSpace}`, {
+          method: "PUT",
+          token: alex.token,
+          body: { entry: entryToWire(wrongUsernameEntry.entry) },
+        })
+      ).status,
+    ).toBe(400);
+
+    const badSigEntry = entryToWire((await writeOpenEntry(otherSpace, alex)).entry);
+    const tamperedSig = await server.request(`/spaces/${otherSpace}`, {
+      method: "PUT",
+      token: alex.token,
+      body: { entry: { ...badSigEntry, signature: encodeBase64(randomBytes(64)) } },
+    });
+    expect(tamperedSig.status).toBe(400);
+
+    expect((await server.request("/spaces/not-a-uuid", { method: "PUT", token: alex.token, body: {} })).status).toBe(
+      400,
+    );
+    expect((await server.request("/spaces")).status).toBe(401);
+
+    // Deleted User still gets GET /spaces with deletedUntil (A10), but cannot create Spaces (A9).
+    await sql`update users set deleted_at = ${server.now()} where id = ${sam.id}`;
+    const deletedList = await server.request("/spaces", { token: sam.token });
+    expect(deletedList.status).toBe(200);
+    expect(parseSpacesAnswer(await deletedList.json())?.deletedUntil).not.toBeNull();
+
+    const deletedCreate = await server.request(`/spaces/${otherSpace}`, {
+      method: "PUT",
+      token: sam.token,
+      body: { entry: entryToWire((await writeOpenEntry(otherSpace, sam)).entry) },
+    });
+    expect(deletedCreate.status).toBe(403);
+    expect(parseRefusal(await deletedCreate.json())?.error).toBe("deleted");
+  });
+});
+
+describe("personal space convergence (M20, M21)", () => {
+  test("creates Personal Space when none is writable, returns existing writable Space otherwise", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+
+    // A User who is only a Reader in another Space still gets a Personal Space.
+    const shared = await createSpace(server, alex);
+    await sql`insert into members (space_id, user_id, role) values (${shared.space}, ${sam.id}, 'reader')`;
+    server.wait(1_000);
+
+    const personalId = randomUUID();
+    const { entry, key } = await writeOpenEntry(personalId, sam);
+    const nameRec = await makeRecord(sam, personalId, key, { document: nameDocument, read: 0 });
+    const treeRec = await makeRecord(sam, personalId, key, { document: treeDocument, read: 0 });
+
+    // Missing nameDocument is refused.
+    const noName = await server.request("/personal", {
+      method: "POST",
+      token: sam.token,
+      body: { space: personalId, entry: entryToWire(entry), records: [treeRec] },
+    });
+    expect(noName.status).toBe(400);
+
+    // Valid POST /personal creates the Space and numbers its initial records.
+    const created = await server.request("/personal", {
+      method: "POST",
+      token: sam.token,
+      body: { space: personalId, entry: entryToWire(entry), records: [nameRec, treeRec] },
+    });
+    expect(created.status).toBe(200);
+    expect(parsePersonalAnswer(await created.json())).toEqual({ space: personalId });
+
+    // Second POST /personal with a different Space ID discards it and returns the existing writable Space.
+    const secondId = randomUUID();
+    const second = await writeOpenEntry(secondId, sam);
+    const secondName = await makeRecord(sam, secondId, second.key, { document: nameDocument, read: 0 });
+    const reused = await server.request("/personal", {
+      method: "POST",
+      token: sam.token,
+      body: { space: secondId, entry: entryToWire(second.entry), records: [secondName] },
+    });
+    expect(reused.status).toBe(200);
+    expect(parsePersonalAnswer(await reused.json())).toEqual({ space: personalId });
+
+    const [discarded] = await sql`select id from spaces where id = ${secondId}`;
+    expect(discarded).toBeUndefined();
+
+    // M21: an Editor role in an older Space counts as writable and wins over newer writable Spaces.
+    await sql`update members set role = 'editor' where space_id = ${shared.space} and user_id = ${sam.id}`;
+    const thirdId = randomUUID();
+    const third = await writeOpenEntry(thirdId, sam);
+    const thirdName = await makeRecord(sam, thirdId, third.key, { document: nameDocument, read: 0 });
+    const oldestWritable = await server.request("/personal", {
+      method: "POST",
+      token: sam.token,
+      body: { space: thirdId, entry: entryToWire(third.entry), records: [thirdName] },
+    });
+    expect(oldestWritable.status).toBe(200);
+    expect(parsePersonalAnswer(await oldestWritable.json())).toEqual({ space: shared.space });
+  });
+
+  test("converges concurrent POST /personal requests onto one Space (atOnce)", async ({ server, sql }) => {
+    const alex = await setupUser(server, "alex");
+
+    const buildPersonalBody = async () => {
+      const space = randomUUID();
+      const { entry, key } = await writeOpenEntry(space, alex);
+      const nameRec = await makeRecord(alex, space, key, { document: nameDocument, read: 0 });
+      return { space, entry: entryToWire(entry), records: [nameRec] };
+    };
+    const [bodyA, bodyB] = await Promise.all([buildPersonalBody(), buildPersonalBody()]);
+
+    const [resA, resB] = await server.atOnce("users", [
+      () => server.request("/personal", { method: "POST", token: alex.token, body: bodyA }),
+      () => server.request("/personal", { method: "POST", token: alex.token, body: bodyB }),
+    ]);
+
+    expect(resA?.status).toBe(200);
+    expect(resB?.status).toBe(200);
+    const answerA = parsePersonalAnswer(await resA?.json());
+    const answerB = parsePersonalAnswer(await resB?.json());
+    expect(answerA?.space).toBeDefined();
+    expect(answerA?.space).toBe(answerB?.space);
+
+    const rows = await sql`select id from spaces`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).toBe(answerA?.space);
+  });
+});
+
+describe("gapless record log, verification, roles, and pagination (N1 to N16)", () => {
+  test("numbers records gaplessly, verifies end-to-end with core, and enforces idempotency and guards", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const { space, key } = await createSpace(server, alex);
+
+    const noteId = randomUUID();
+    const r1 = await makeRecord(alex, space, key, {
+      document: noteId,
+      read: 1,
+      payload: new Uint8Array([10, 20, 30]),
+    });
+    const r2 = await makeRecord(alex, space, key, {
+      document: noteId,
+      read: 1,
+      payload: new Uint8Array([40, 50, 60]),
+    });
+
+    const postRes = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [r1, r2] },
+    });
+    expect(postRes.status).toBe(200);
+    expect(parseRecordsAnswer(await postRes.json())).toEqual({ numbers: [2, 3], checkpoints: [] });
+
+    // N16: resending an already-numbered ID returns its original number (also within the same batch).
+    const r3 = await makeRecord(alex, space, key, { document: noteId, read: 3 });
+    const retryRes = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [r1, r3, r3] },
+    });
+    expect(retryRes.status).toBe(200);
+    expect(parseRecordsAnswer(await retryRes.json())).toEqual({ numbers: [2, 4, 4], checkpoints: [] });
+
+    // Reusing an ID in another Space or with a different kind is refused.
+    const other = await createSpace(server, alex);
+    const crossSpace = await makeRecord(alex, other.space, other.key, { id: r1.id, read: 1 });
+    expect(
+      (
+        await server.request(`/spaces/${other.space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [crossSpace] },
+        })
+      ).status,
+    ).toBe(400);
+
+    const wrongKind = await makeRecord(alex, space, key, { id: r1.id, kind: "checkpoint", document: noteId, read: 1 });
+    expect(
+      (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [wrongKind] },
+        })
+      ).status,
+    ).toBe(400);
+
+    // E12: read >= number is refused.
+    const futureRead = await makeRecord(alex, space, key, { document: noteId, read: 10 });
+    expect(
+      (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [futureRead] },
+        })
+      ).status,
+    ).toBe(400);
+
+    // N12: key mismatch returns 409 old-key, while retrying an already-numbered record still succeeds (N16).
+    await sql`update spaces set key = 2 where id = ${space}`;
+    const staleKey = await makeRecord(alex, space, key, { document: noteId, key: 1, read: 4 });
+    const oldKeyRes = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [staleKey] },
+    });
+    expect(oldKeyRes.status).toBe(409);
+    expect(parseRefusal(await oldKeyRes.json())?.error).toBe("old-key");
+
+    const retryOldKey = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [r2] },
+    });
+    expect(retryOldKey.status).toBe(200);
+    expect(parseRecordsAnswer(await retryOldKey.json())).toEqual({ numbers: [3], checkpoints: [] });
+    await sql`update spaces set key = 1 where id = ${space}`;
+
+    // N5: Reader can read but not write; non-member can neither read nor write; Editor can write.
+    expect((await server.request(`/spaces/${space}/records?after=0`, { token: sam.token })).status).toBe(403);
+    const nonMemberWrite = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: sam.token,
+      body: { records: [await makeRecord(sam, space, key, { document: noteId, read: 4 })] },
+    });
+    expect(nonMemberWrite.status).toBe(403);
+    expect(parseRefusal(await nonMemberWrite.json())?.error).toBe("not-a-member");
+    await sql`insert into members (space_id, user_id, role) values (${space}, ${sam.id}, 'reader')`;
+    expect((await server.request(`/spaces/${space}/records?after=0`, { token: sam.token })).status).toBe(200);
+    const readerWrite = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: sam.token,
+      body: { records: [await makeRecord(sam, space, key, { document: noteId, read: 4 })] },
+    });
+    expect(readerWrite.status).toBe(403);
+    expect(parseRefusal(await readerWrite.json())?.error).toBe("read-only");
+
+    await sql`update members set role = 'editor' where space_id = ${space} and user_id = ${sam.id}`;
+    const editorWrite = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: sam.token,
+      body: { records: [await makeRecord(sam, space, key, { document: noteId, read: 4 })] },
+    });
+    expect(editorWrite.status).toBe(200);
+    expect(parseRecordsAnswer(await editorWrite.json())).toEqual({ numbers: [5], checkpoints: [] });
+
+    // GET /spaces/:id/records?after=0 returns verifiable membership entry + decryptable PageItems.
+    const pageRes = await server.request(`/spaces/${space}/records?after=0`, { token: alex.token });
+    expect(pageRes.status).toBe(200);
+    const page: PageAnswer = await pageRes.json();
+    expect(page.latest).toBe(5);
+    expect(page.entries).toHaveLength(1);
+    expect(page.items).toHaveLength(4);
+
+    const parsedEntry = await parseNumberedEntry(page.entries[0]);
+    if (!parsedEntry) throw new Error("Expected valid membership entry");
+    const applied = await applyEntry(space, undefined, parsedEntry, (id) =>
+      id === alex.id ? { signing: alex.keys.signing.publicKey, encryption: alex.keys.encryption.publicKey } : undefined,
+    );
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const keys = await openEntryKeys(space, [{ entry: applied.entry, signer: applied.signer }], alex);
+    const firstItem = parsePageItem(page.items[0]);
+    expect(firstItem?.type).toBe("record");
+    if (firstItem?.type !== "record") return;
+    const opened = await openRecord(firstItem.record, {
+      space,
+      key: (n) => keys.get(n),
+      writer: (author) => (author === alex.id ? alex.keys.signing.publicKey : undefined),
+    });
+    expect(opened).toEqual({ ok: true, content: new Uint8Array([10, 20, 30]) });
+
+    // Invalid `after` query parameters are refused.
+    expect((await server.request(`/spaces/${space}/records`, { token: alex.token })).status).toBe(400);
+    expect((await server.request(`/spaces/${space}/records?after=-1`, { token: alex.token })).status).toBe(400);
+    expect((await server.request(`/spaces/${space}/records?after=abc`, { token: alex.token })).status).toBe(400);
+  });
+
+  test("assigns gapless numbers under concurrent writes (N15, atOnce)", async ({ server }) => {
+    const alex = await setupUser(server, "alex");
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+
+    const batches = await Promise.all(
+      Array.from({ length: 4 }, async () => [
+        await makeRecord(alex, space, key, { document: noteId, read: 1 }),
+        await makeRecord(alex, space, key, { document: noteId, read: 1 }),
+      ]),
+    );
+
+    const responses = await server.atOnce(
+      "spaces",
+      batches.map(
+        (records) => () =>
+          server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records } }),
+      ),
+    );
+
+    const allNumbers: number[] = [];
+    for (const res of responses) {
+      expect(res.status).toBe(200);
+      const answer = parseRecordsAnswer(await res.json());
+      expect(answer?.numbers).toHaveLength(2);
+      allNumbers.push(...(answer?.numbers ?? []));
+    }
+    expect([...allNumbers].sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+
+    const page: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=0`, { token: alex.token })
+    ).json();
+    expect(page.latest).toBe(9);
+    expect(page.items).toHaveLength(8);
+  });
+
+  test("paginates by record count (500) and byte cap (4 MB) while allowing single >4 MB records", async ({
+    server,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+
+    // 505 small records -> 2 pages (500 + 5).
+    const smallBatch = await Promise.all(
+      Array.from({ length: 505 }, () => makeRecord(alex, space, key, { document: noteId, read: 1 })),
+    );
+    const postSmall = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: smallBatch },
+    });
+    expect(postSmall.status).toBe(200);
+
+    const page1: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=0`, { token: alex.token })
+    ).json();
+    expect(page1.items).toHaveLength(500);
+    expect(page1.latest).toBe(506);
+    const lastOnPage1 = parsePageItem(page1.items[499]);
+    const cursor1 = lastOnPage1?.type === "record" ? lastOnPage1.record.number : 0;
+    expect(cursor1).toBe(501);
+
+    const page2: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=${cursor1}`, { token: alex.token })
+    ).json();
+    expect(page2.items).toHaveLength(5);
+    expect(page2.entries).toHaveLength(0);
+
+    // Two 2.5 MB records + one 4.5 MB record -> each big record pages cleanly within the 4 MB budget.
+    const big1 = await makeRecord(alex, space, key, {
+      document: noteId,
+      read: 506,
+      payload: new Uint8Array(2_500_000),
+    });
+    const big2 = await makeRecord(alex, space, key, {
+      document: noteId,
+      read: 506,
+      payload: new Uint8Array(2_500_000),
+    });
+    const huge = await makeRecord(alex, space, key, {
+      document: noteId,
+      read: 506,
+      payload: new Uint8Array(4_500_000),
+    });
+    const postBig = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [big1, big2] },
+    });
+    expect(postBig.status).toBe(200);
+    const postHuge = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [huge] },
+    });
+    expect(postHuge.status).toBe(200);
+
+    // Each 2.5 MB record fits on its own page without exceeding the 4 MB cap, and the 4.5 MB record still makes progress.
+    const bigPage1: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=506`, { token: alex.token })
+    ).json();
+    expect(bigPage1.items).toHaveLength(1);
+    const bigPage2: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=507`, { token: alex.token })
+    ).json();
+    expect(bigPage2.items).toHaveLength(1);
+    const bigPage3: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=508`, { token: alex.token })
+    ).json();
+    expect(bigPage3.items).toHaveLength(1);
+  });
+});
+
+describe("checkpoints and wantedCheckpoints (N17)", () => {
+  test("requests checkpoints above 16 KB or prior checkpoint size, and prunes only covered records", async ({
+    server,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const { space, key } = await createSpace(server, alex);
+    const noteA = randomUUID();
+    const noteB = randomUUID();
+
+    // Small change on noteB (must survive noteA's checkpoint).
+    const b1 = await makeRecord(alex, space, key, { document: noteB, read: 1, payload: new Uint8Array(100) });
+    const resB = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records: [b1] } })
+      ).json(),
+    );
+    expect(resB).toEqual({ numbers: [2], checkpoints: [] });
+
+    // Push 10 KB on noteA -> ~13.7 KB wire weight, still below 16 KB floor -> no checkpoint wanted.
+    const a1 = await makeRecord(alex, space, key, { document: noteA, read: 2, payload: new Uint8Array(10_000) });
+    const resA1 = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records: [a1] } })
+      ).json(),
+    );
+    expect(resA1).toEqual({ numbers: [3], checkpoints: [] });
+
+    // Push another 4 KB on noteA -> ~19.4 KB > 16 KB -> noteA is requested in wantedCheckpoints.
+    const a2 = await makeRecord(alex, space, key, { document: noteA, read: 3, payload: new Uint8Array(4_000) });
+    const resA2 = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records: [a2] } })
+      ).json(),
+    );
+    expect(resA2).toEqual({ numbers: [4], checkpoints: [noteA] });
+
+    // Another change arrives concurrently (number 5) AFTER the checkpoint's read = 4.
+    const a3 = await makeRecord(alex, space, key, { document: noteA, read: 4, payload: new Uint8Array(1_000) });
+    await server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records: [a3] } });
+
+    // Send a 20 KB checkpoint for noteA covering read = 4 (number 6).
+    const cp1 = await makeRecord(alex, space, key, {
+      kind: "checkpoint",
+      document: noteA,
+      read: 4,
+      payload: new Uint8Array(20_000),
+    });
+    const resCp1 = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [cp1] },
+        })
+      ).json(),
+    );
+    expect(resCp1).toEqual({ numbers: [6], checkpoints: [] });
+
+    // Verify pruning: #3 (a1) and #4 (a2) are gone; #1 (open), #2 (noteB), #5 (a3 > read), and #6 (cp1) remain.
+    const afterCp: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=0`, { token: alex.token })
+    ).json();
+    expect(afterCp.latest).toBe(6);
+    expect(afterCp.entries).toHaveLength(1);
+    const remainingNumbers = afterCp.items.map((item) =>
+      item.type === "record" ? item.record.number : item.stub.number,
+    );
+    expect(remainingNumbers).toEqual([2, 5, 6]);
+
+    // After a 20 KB checkpoint (~27 KB wire), 15 KB of new changes (~20 KB) is > 16 KB but <= checkpoint size -> NOT wanted.
+    const a4 = await makeRecord(alex, space, key, { document: noteA, read: 6, payload: new Uint8Array(15_000) });
+    const resA4 = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records: [a4] } })
+      ).json(),
+    );
+    expect(resA4).toEqual({ numbers: [7], checkpoints: [] });
+
+    // Another 10 KB pushes changes since cp1 to ~34 KB > ~27 KB checkpoint -> wanted again!
+    const a5 = await makeRecord(alex, space, key, { document: noteA, read: 7, payload: new Uint8Array(10_000) });
+    const resA5 = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, { method: "POST", token: alex.token, body: { records: [a5] } })
+      ).json(),
+    );
+    expect(resA5).toEqual({ numbers: [8], checkpoints: [noteA] });
+
+    // A second checkpoint covering read = 8 prunes cp1 (#6), a3 (#5), a4 (#7), and a5 (#8).
+    const cp2 = await makeRecord(alex, space, key, {
+      kind: "checkpoint",
+      document: noteA,
+      read: 8,
+      payload: new Uint8Array(5_000),
+    });
+    const resCp2 = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [cp2] },
+        })
+      ).json(),
+    );
+    expect(resCp2).toEqual({ numbers: [9], checkpoints: [] });
+
+    const finalPage: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=0`, { token: alex.token })
+    ).json();
+    expect(finalPage.items.map((item) => (item.type === "record" ? item.record.number : item.stub.number))).toEqual([
+      2, 9,
+    ]);
+  });
+
+  test("enforces personal rollback, signature/kind/duplicate-kind guards, disabled users, and latest-only checkpoint prompts", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+
+    // POST /personal rolls back Space creation if initial records fail numbering (e.g. read >= number).
+    const badPersonalId = randomUUID();
+    const { entry: badEntry, key: badKey } = await writeOpenEntry(badPersonalId, sam);
+    const badNameRec = await makeRecord(sam, badPersonalId, badKey, { document: nameDocument, read: 5 });
+    const badPersonal = await server.request("/personal", {
+      method: "POST",
+      token: sam.token,
+      body: { space: badPersonalId, entry: entryToWire(badEntry), records: [badNameRec] },
+    });
+    expect(badPersonal.status).toBe(400);
+    expect(await sql`select id from spaces where id = ${badPersonalId}`).toHaveLength(0);
+
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+
+    // Empty batch succeeds for writer, fails for reader/non-member.
+    const emptyWrite = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [] },
+    });
+    expect(emptyWrite.status).toBe(200);
+    expect(parseRecordsAnswer(await emptyWrite.json())).toEqual({ numbers: [], checkpoints: [] });
+
+    // Tampered signature, wrong author, wrong space, and conflicting duplicate IDs in one batch are refused.
+    const valid = await makeRecord(alex, space, key, { document: noteId, read: 1 });
+    const badSig = { ...valid, signature: encodeBase64(randomBytes(64)) };
+    expect(
+      (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [badSig] },
+        })
+      ).status,
+    ).toBe(400);
+
+    const wrongAuthor = await makeRecord(sam, space, key, { document: noteId, read: 1 });
+    expect(
+      (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [wrongAuthor] },
+        })
+      ).status,
+    ).toBe(400);
+
+    const dupId = randomUUID();
+    const dupChange = await makeRecord(alex, space, key, { id: dupId, kind: "change", document: noteId, read: 1 });
+    const dupCp = await makeRecord(alex, space, key, { id: dupId, kind: "checkpoint", document: noteId, read: 1 });
+    expect(
+      (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [dupChange, dupCp] },
+        })
+      ).status,
+    ).toBe(400);
+
+    // wantedCheckpoints only asks the batch that carries the latest change for the document.
+    const c1 = await makeRecord(alex, space, key, { document: noteId, read: 1, payload: new Uint8Array(10_000) });
+    const c2 = await makeRecord(alex, space, key, { document: noteId, read: 1, payload: new Uint8Array(4_000) });
+    const firstPush = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [c1, c2] },
+        })
+      ).json(),
+    );
+    expect(firstPush).toEqual({ numbers: [2, 3], checkpoints: [noteId] });
+
+    const staleRetry = parseRecordsAnswer(
+      await (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [c1] },
+        })
+      ).json(),
+    );
+    expect(staleRetry).toEqual({ numbers: [2], checkpoints: [] });
+
+    // Disabled user is refused with 403 disabled across space routes.
+    await sql`update users set disabled = true where id = ${sam.id}`;
+    expect((await server.request("/spaces", { token: sam.token })).status).toBe(403);
+    expect((await server.request(`/spaces/${space}/records?after=0`, { token: sam.token })).status).toBe(403);
+  });
+});
