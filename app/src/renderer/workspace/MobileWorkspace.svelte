@@ -105,7 +105,8 @@
     const viewport = window.visualViewport;
     if (viewport === null) return;
     const measure = (): void => {
-      keyboardInset = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+      keyboardInset =
+        viewport.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
     };
     measure();
     viewport.addEventListener("resize", measure);

@@ -191,7 +191,7 @@
             attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
           },
           onTransaction: () => {
-            revision++;
+            if (!closed) revision++;
           },
         });
         editor = created;
