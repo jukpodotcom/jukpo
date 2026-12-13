@@ -493,11 +493,11 @@
 
   .body :global(.ProseMirror .code-lang) {
     position: absolute;
-    top: 6px;
+    top: 4px;
     right: 6px;
     z-index: 1;
     max-width: 40%;
-    height: 22px;
+    height: 20px;
     padding: 0 6px;
     font-family: var(--mono);
     font-size: 11px;
@@ -529,7 +529,7 @@
 
   .body :global(.ProseMirror pre) {
     margin: 0;
-    padding: 34px 14px 12px;
+    padding: 22px 14px 12px;
     overflow-x: auto;
     font-family: var(--mono);
     font-size: 13px;
