@@ -21,6 +21,7 @@
     oncreatefolder,
     onmoveitem,
     onitemoptions,
+    oneditspace,
     onspaceoptions,
   }: {
     space: SpaceSummary;
@@ -35,6 +36,7 @@
     oncreatefolder: () => void;
     onmoveitem: (item: TreeItem, targetParentId: string | null) => void;
     onitemoptions: (item: TreeItem, name: string, icon: string | null) => void;
+    oneditspace: (() => void) | undefined;
     onspaceoptions: (() => void) | undefined;
   } = $props();
 
@@ -166,7 +168,13 @@
 
   <div class="title-row">
     {#if folder === undefined}
-      <SpaceTile name={space.name} color={space.color} icon={space.icon} size={34} />
+      {#if oneditspace !== undefined}
+        <button type="button" class="space-icon-btn" aria-label="Edit {space.name}" onclick={oneditspace}>
+          <SpaceTile name={space.name} color={space.color} icon={space.icon} size={34} />
+        </button>
+      {:else}
+        <SpaceTile name={space.name} color={space.color} icon={space.icon} size={34} />
+      {/if}
     {:else}
       <span class="folder-tile" aria-hidden="true"><Icon name="folder" icon={folder.icon} /></span>
     {/if}
@@ -329,6 +337,22 @@
     gap: 12px;
     margin: 2px 0 16px;
     padding: 0 4px;
+  }
+
+  .space-icon-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -5px -5px -5px -5px;
+    padding: 0;
+    background: transparent;
+    border-radius: 11px;
+  }
+
+  .space-icon-btn:active {
+    background: var(--bg-2);
   }
 
   .folder-tile {
