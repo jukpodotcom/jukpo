@@ -20,7 +20,7 @@ async function captureThemes(page: Page, dir: string, name: string): Promise<voi
 async function captureAuthScreens(page: Page, server: RunningServer, platform: "desktop" | "mobile"): Promise<void> {
   const dir = path.join(outDir, platform, "auth");
 
-  await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
   await page.waitForTimeout(1_600);
   await captureThemes(page, dir, "01-connect");
 
@@ -92,7 +92,7 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
   await expect(page.getByRole("heading", { name: "Log in to Field Notes" })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
   await page.getByLabel("Server address or invite link").fill(inviteUrl);
-  await page.getByRole("button", { name: /Connect to Server/ }).click();
+  await page.getByRole("button", { name: /Join via Invite/ }).click();
   await expect(page.getByRole("heading", { name: "Join Field Notes" })).toBeVisible();
   await expect(page.getByText("Invited by Ada Lovelace")).toBeVisible();
   await captureThemes(page, dir, "10-join");

@@ -36,7 +36,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           });
 
           await page.goto(bundle.origin);
-          await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
           await assertNoHorizontalOverflow(page);
 
           // Rejects insecure remote http:// address (S3).
@@ -106,7 +106,7 @@ test.describe("Mobile onboarding and auth flows", () => {
 
           await page.goto(bundle.origin);
           await page.getByLabel("Server address or invite link").fill(inviteUrl);
-          await page.getByRole("button", { name: "Connect to Server" }).click();
+          await page.getByRole("button", { name: "Join via Invite" }).click();
           await expect(page.getByRole("heading", { name: "Join Pocket Notes" })).toBeVisible();
           await expect(page.getByText("Invited by Ada")).toBeVisible();
 
@@ -127,7 +127,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           // Reusing the invite reports already used.
           await page.getByRole("button", { name: "Add a server" }).click();
           await page.getByLabel("Server address or invite link").fill(inviteUrl);
-          await page.getByRole("button", { name: "Connect to Server" }).click();
+          await page.getByRole("button", { name: "Join via Invite" }).click();
           await expect(page.getByRole("alert")).toContainText("already been used");
           await page.getByRole("button", { name: "Paste another link" }).click();
           await page.getByRole("button", { name: "Back to your accounts" }).click();
