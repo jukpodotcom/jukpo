@@ -1,10 +1,18 @@
 // Local Space copies shared across Accounts on the same Device, with SpaceNameAndLook CRDT and SQL catalog counts.
-import { nameDocument } from "@jukpo/core/record";
+import { nameDocument, treeDocument } from "@jukpo/core/record";
 import { emptyNameAndLook, SpaceNameAndLook, type NameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { SqlDriver, SqlRow } from "../ports";
 import { enqueueChangeTx } from "./outbox";
-import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
+import {
+  boolCol,
+  bytesCol,
+  nullableBytesCol,
+  nullableNumberCol,
+  nullableStringCol,
+  numberCol,
+  stringCol,
+} from "./schema";
 
 export type LocalSpaceRole = "owner" | "editor" | "reader";
 export type UnsavedReason = "read-only" | "not-a-member";
@@ -60,6 +68,7 @@ export type SpacesStore = {
   updateNameAndLook(accountId: string, spaceId: string, change: Partial<NameAndLook>, now?: number): Promise<boolean>;
   applyRemoteNameUpdate(spaceId: string, update: Uint8Array, now?: number): Promise<NameAndLook>;
   setReadTo(spaceId: string, readTo: number, accountId?: string): Promise<void>;
+  readDocumentState(spaceId: string, document: string): Promise<{ state: Uint8Array; readTo: number } | undefined>;
 };
 
 export function createSpacesStore(driver: SqlDriver): SpacesStore {
@@ -229,12 +238,30 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
       await driver.transaction(async (tx) => {
         await tx.execute(`update spaces set read_to = max(read_to, ?) where id = ?`, [readTo, spaceId]);
         if (accountId !== undefined) {
-          await tx.execute(`update account_spaces set read_to = ? where account_id = ? and space_id = ?`, [
-            readTo,
-            accountId,
-            spaceId,
-          ]);
+          await tx.execute(
+            `update account_spaces set read_to = max(coalesce(read_to, 0), ?) where account_id = ? and space_id = ?`,
+            [readTo, accountId, spaceId],
+          );
         }
+      });
+    },
+
+    async readDocumentState(spaceId, document) {
+      return driver.transaction(async (tx) => {
+        const spaceRows = await tx.query(`select tree_state, name_state, read_to from spaces where id = ?`, [spaceId]);
+        const spaceRow = spaceRows[0];
+        if (!spaceRow) return undefined;
+        const readTo = numberCol(spaceRow, "read_to");
+        if (document === treeDocument) return { state: bytesCol(spaceRow, "tree_state"), readTo };
+        if (document === nameDocument) return { state: bytesCol(spaceRow, "name_state"), readTo };
+        const noteRows = await tx.query(`select state, erased from notes where space_id = ? and id = ?`, [
+          spaceId,
+          document,
+        ]);
+        const noteRow = noteRows[0];
+        if (!noteRow || boolCol(noteRow, "erased")) return undefined;
+        const state = nullableBytesCol(noteRow, "state");
+        return state === null ? undefined : { state, readTo };
       });
     },
   };

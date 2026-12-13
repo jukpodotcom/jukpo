@@ -1,0 +1,177 @@
+// Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates, handles old-key, and triggers checkpoints.
+import type { RefusalCode } from "@jukpo/core";
+import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
+import type { Store } from "../store";
+import { sendCheckpoints } from "./checkpoint";
+import type { SyncHttp } from "./http";
+import { loadSpaceKeys, type SyncAccountContext } from "./keys";
+import { pullSpace } from "./puller";
+
+export const PUSH_DEBOUNCE_MS = 250;
+
+export type PushResult =
+  { ok: true; pushed: number; checkpointsSent: number } | { ok: false; refusal?: RefusalCode; status: number };
+
+export type OutboxPusher = {
+  schedule(account: SyncAccountContext, spaceId: string): void;
+  flush(account: SyncAccountContext, spaceId: string): Promise<PushResult>;
+  cancelAccount(accountId: string): void;
+  cancelAll(): void;
+};
+
+export function createOutboxPusher(
+  store: Store,
+  http: SyncHttp,
+  callbacks: {
+    onSpaceUpdated?: (accountId: string, spaceId: string) => void;
+    onError?: (accountId: string, spaceId: string, error: unknown) => void;
+  } = {},
+): OutboxPusher {
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const inFlight = new Map<string, Promise<PushResult>>();
+  const dirty = new Set<string>();
+
+  const keyFor = (accountId: string, spaceId: string): string => `${accountId}:${spaceId}`;
+
+  const flush = (account: SyncAccountContext, spaceId: string): Promise<PushResult> => {
+    const key = keyFor(account.accountId, spaceId);
+    const pendingTimer = timers.get(key);
+    if (pendingTimer !== undefined) {
+      clearTimeout(pendingTimer);
+      timers.delete(key);
+    }
+
+    const active = inFlight.get(key);
+    if (active) {
+      dirty.add(key);
+      return active;
+    }
+
+    const run = (async (): Promise<PushResult> => {
+      try {
+        let totalPushed = 0;
+        let totalCheckpoints = 0;
+        for (;;) {
+          dirty.delete(key);
+          const result = await drainOutbox(store, http, account, spaceId, callbacks.onSpaceUpdated);
+          if (!result.ok) return result;
+          totalPushed += result.pushed;
+          totalCheckpoints += result.checkpointsSent;
+          if (!dirty.has(key)) {
+            return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
+          }
+        }
+      } finally {
+        inFlight.delete(key);
+        dirty.delete(key);
+      }
+    })();
+    inFlight.set(key, run);
+    return run;
+  };
+
+  return {
+    schedule(account, spaceId) {
+      const key = keyFor(account.accountId, spaceId);
+      if (inFlight.has(key)) {
+        dirty.add(key);
+        return;
+      }
+      const existing = timers.get(key);
+      if (existing !== undefined) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        timers.delete(key);
+        void flush(account, spaceId).catch((error: unknown) => {
+          callbacks.onError?.(account.accountId, spaceId, error);
+        });
+      }, PUSH_DEBOUNCE_MS);
+      timers.set(key, timer);
+    },
+
+    flush,
+
+    cancelAccount(accountId) {
+      const prefix = `${accountId}:`;
+      for (const [key, timer] of timers) {
+        if (key.startsWith(prefix)) {
+          clearTimeout(timer);
+          timers.delete(key);
+        }
+      }
+      for (const key of dirty) {
+        if (key.startsWith(prefix)) dirty.delete(key);
+      }
+    },
+
+    cancelAll() {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      dirty.clear();
+    },
+  };
+}
+
+async function drainOutbox(
+  store: Store,
+  http: SyncHttp,
+  account: SyncAccountContext,
+  spaceId: string,
+  onSpaceUpdated?: (accountId: string, spaceId: string) => void,
+): Promise<PushResult> {
+  let totalPushed = 0;
+  let totalCheckpoints = 0;
+  let retriedOldKey = false;
+
+  for (;;) {
+    const pending = await store.outbox.listPending(account.accountId, spaceId);
+    if (pending.length === 0) return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
+
+    const keyState = await loadSpaceKeys(store, account, spaceId);
+    if (!keyState) return { ok: false, status: 409 };
+
+    const wireRecords: WireRecord[] = [];
+    for (const item of pending) {
+      const sealed = await sealRecord(
+        {
+          space: spaceId,
+          kind: item.kind,
+          document: item.document,
+          id: item.id,
+          key: keyState.membership.key,
+          author: account.userId,
+          read: item.readTo,
+        },
+        item.content,
+        keyState.currentKey,
+        account.keys.signing,
+      );
+      wireRecords.push(recordToWire(sealed));
+    }
+
+    const res = await http.postRecords(account.serverOrigin, account.token, spaceId, wireRecords);
+    if (!res.ok) {
+      if (res.refusal === "old-key" && !retriedOldKey) {
+        retriedOldKey = true;
+        const pulled = await pullSpace(store, http, account, spaceId);
+        if (pulled.ok) {
+          if (pulled.applied > 0) onSpaceUpdated?.(account.accountId, spaceId);
+          continue;
+        }
+        return pulled;
+      }
+      return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
+    }
+
+    retriedOldKey = false;
+    await store.outbox.acknowledge(pending.map((item) => item.id));
+    totalPushed += pending.length;
+
+    if (res.data.checkpoints.length > 0) {
+      const pulled = await pullSpace(store, http, account, spaceId);
+      if (pulled.ok) {
+        if (pulled.applied > 0) onSpaceUpdated?.(account.accountId, spaceId);
+        totalCheckpoints += await sendCheckpoints(store, http, account, spaceId, res.data.checkpoints);
+      }
+    }
+  }
+}
