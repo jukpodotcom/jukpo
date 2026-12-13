@@ -2,14 +2,13 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { Editor } from "@tiptap/core";
-  import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
   import { TaskItem } from "@tiptap/extension-task-item";
   import { TaskList } from "@tiptap/extension-task-list";
   import StarterKit from "@tiptap/starter-kit";
-  import { common, createLowlight } from "lowlight";
   import type { OpenNotes } from "../open-notes";
+  import { HighlightedCodeBlock } from "./highlighted-code-block";
   import Icon from "./Icon.svelte";
 
   let {
@@ -122,8 +121,6 @@
     ],
   ];
 
-  const lowlight = createLowlight(common);
-
   let titleField = $state<HTMLInputElement>();
   let bodyHost = $state<HTMLDivElement>();
   let editor = $state.raw<Editor>();
@@ -177,7 +174,7 @@
           injectCSS: false,
           extensions: [
             StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [1, 2, 3] } }),
-            CodeBlockLowlight.configure({ lowlight }),
+            HighlightedCodeBlock,
             TaskList,
             TaskItem.configure({ nested: true }),
             Placeholder.configure({ placeholder: canEdit ? "Start writing…" : "" }),
@@ -492,9 +489,43 @@
     border-radius: 4px;
   }
 
+  .body :global(.ProseMirror .code-block-wrap) {
+    position: relative;
+  }
+
+  .body :global(.ProseMirror .code-lang) {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 1;
+    max-width: 40%;
+    height: 22px;
+    padding: 0 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--tx-3);
+    background: var(--bg-2);
+    border: 1px solid transparent;
+    border-radius: 5px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .body :global(.ProseMirror .code-lang:hover:not(:disabled)),
+  .body :global(.ProseMirror .code-lang:focus-visible) {
+    color: var(--tx);
+    background: var(--bg-3);
+    border-color: var(--bg-4);
+  }
+
+  .body :global(.ProseMirror .code-lang:disabled) {
+    appearance: none;
+    cursor: default;
+  }
+
   .body :global(.ProseMirror pre) {
     margin: 0;
-    padding: 12px 14px;
+    padding: 34px 14px 12px;
     overflow-x: auto;
     font-family: var(--mono);
     font-size: 13px;

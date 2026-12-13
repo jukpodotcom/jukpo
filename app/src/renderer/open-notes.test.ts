@@ -3,24 +3,25 @@ import { describe, expect, it, vi } from "vitest";
 import type { NoteSnapshot } from "../bridge";
 import { createOpenNotes } from "./open-notes";
 
-type Save = { noteId: string; update: Uint8Array; done: PromiseWithResolvers<void> };
+type Save = { noteId: string; update: Uint8Array; done: PromiseWithResolvers<void>; stored: Promise<void> };
 
 function fakeWorkspace(notes: Record<string, Uint8Array> = { n1: emptyNoteState }) {
   const states = new Map(Object.entries(notes));
   const saves: Save[] = [];
   let loadGate: Promise<void> = Promise.resolve();
   const loadNote = vi.fn(async (spaceId: string, noteId: string): Promise<NoteSnapshot | undefined> => {
-    await loadGate;
     const state = states.get(noteId);
+    await loadGate;
     if (state === undefined) return undefined;
     return { spaceId, id: noteId, title: "", state, updatedAt: 0 };
   });
   const saveNoteUpdate = vi.fn((_accountId: string, _spaceId: string, noteId: string, update: Uint8Array) => {
     const done = Promise.withResolvers<void>();
-    saves.push({ noteId, update, done });
-    return done.promise.then(() => {
+    const stored = done.promise.then(() => {
       states.set(noteId, mergeDocumentUpdates([states.get(noteId) ?? emptyNoteState, update]));
     });
+    saves.push({ noteId, update, done, stored });
+    return stored;
   });
   return {
     workspace: { loadNote, saveNoteUpdate },
@@ -245,6 +246,111 @@ describe("createOpenNotes", () => {
     fake.saves[2]?.done.resolve();
     await notes.flushAll();
     expect(fake.stateOf("n1").title).toBe("Important notes");
+  });
+
+  it("starts saving an edit made the moment the previous save lands, without waiting for a retry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fake = fakeWorkspace();
+      const notes = createOpenNotes(fake.workspace, () => {});
+      const handle = await notes.acquire("a1", "s1", "n1");
+      if (handle === undefined) throw new Error("Expected the Note to open");
+
+      handle.doc.title = "First";
+      const firstSave = fake.saves[0];
+      if (firstSave === undefined) throw new Error("Expected a save");
+      const editedAfterSave = firstSave.stored.then(() => {
+        handle.doc.title = "First and second";
+      });
+      firstSave.done.resolve();
+      await editedAfterSave;
+
+      expect(fake.saves).toHaveLength(2);
+      fake.saves[1]?.done.resolve();
+      await notes.flushAll();
+      expect(fake.stateOf("n1").title).toBe("First and second");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops after one attempt when the save is refused for good", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fake = fakeWorkspace();
+      const errors: unknown[] = [];
+      const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+      const handle = await notes.acquire("a1", "s1", "n1");
+      if (handle === undefined) throw new Error("Expected the Note to open");
+
+      handle.doc.title = "Orphaned";
+      fake.saves[0]?.done.reject(new Error("Error invoking remote method: That note no longer exists."));
+      await vi.advanceTimersByTimeAsync(60_000);
+      await notes.flushAll({ retryBudgetMs: 2_000 });
+
+      expect(fake.saves).toHaveLength(1);
+      expect(errors).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps retrying a locked save on flushAll until it lands within the retry budget", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fake = fakeWorkspace();
+      const errors: unknown[] = [];
+      const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+      const handle = await notes.acquire("a1", "s1", "n1");
+      if (handle === undefined) throw new Error("Expected the Note to open");
+
+      handle.doc.title = "Closing";
+      fake.saves[0]?.done.reject(new Error("database is locked"));
+      await vi.advanceTimersByTimeAsync(0);
+      let flushed = false;
+      const flushing = notes.flushAll({ retryBudgetMs: 2_000 }).then(() => (flushed = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fake.saves).toHaveLength(2);
+      fake.saves[1]?.done.reject(new Error("database is locked"));
+      await vi.advanceTimersByTimeAsync(149);
+      expect(fake.saves).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.saves).toHaveLength(3);
+      expect(flushed).toBe(false);
+      fake.saves[2]?.done.resolve();
+      await flushing;
+
+      expect(errors).toHaveLength(2);
+      expect(fake.stateOf("n1").title).toBe("Closing");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps edits a retry stores while the Note reopens", async () => {
+    const fake = fakeWorkspace();
+    const errors: unknown[] = [];
+    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const first = await notes.acquire("a1", "s1", "n1");
+    if (first === undefined) throw new Error("Expected the Note to open");
+
+    first.doc.title = "Survives";
+    fake.saves[0]?.done.reject(new Error("database is locked"));
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    first.release();
+
+    const releaseLoad = fake.holdLoads();
+    const reopening = notes.acquire("a1", "s1", "n1");
+    await vi.waitFor(() => expect(fake.workspace.loadNote).toHaveBeenCalledTimes(2));
+    const flushed = notes.flushAll();
+    await vi.waitFor(() => expect(fake.saves).toHaveLength(2));
+    fake.saves[1]?.done.resolve();
+    await flushed;
+    releaseLoad();
+    const reopened = await reopening;
+
+    expect(reopened?.doc.title).toBe("Survives");
+    expect(fake.saves).toHaveLength(2);
   });
 
   it("keeps each Account's NoteDoc apart, so a reader never saves an owner's edits", async () => {

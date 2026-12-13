@@ -1,5 +1,5 @@
-// Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries failed
-// saves until they land, and merges remote updates in.
+// Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries saves
+// that fail for a passing reason until they land, and merges remote updates in.
 import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
 import type { WorkspaceBridge } from "../bridge";
 
@@ -14,8 +14,11 @@ export type OpenNotes = {
   acquire(accountId: string, spaceId: string, noteId: string): Promise<OpenNote | undefined>;
   /** Merges an update the store already holds into every open NoteDoc of the Note. */
   applyRemoteUpdate(spaceId: string, noteId: string, update: Uint8Array): void;
-  /** Resolves once every local edit made so far is saved, or has failed one more fresh attempt to save. */
-  flushAll(): Promise<void>;
+  /**
+   * Resolves once every local edit made so far is saved, refused for good, or still failing after `retryBudgetMs`
+   * (default 0: one fresh attempt), so a lock that lasts cannot hold up closing.
+   */
+  flushAll(options?: { retryBudgetMs?: number }): Promise<void>;
   /** Closes every NoteDoc, refuses later acquires, and resolves as `flushAll` does. */
   dispose(): Promise<void>;
 };
@@ -47,6 +50,9 @@ type SaveQueue = NoteRef & {
 
 const firstRetryMs = 500;
 const longestRetryMs = 30_000;
+const flushRetryMs = 150;
+// Matches the refusals WorkspaceClient throws, which only the message survives crossing IPC; retrying cannot fix them.
+const permanentSaveRefusals = ["no longer exists", "not signed in", "does not have access", "permission"];
 
 export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unknown) => void): OpenNotes {
   const entries = new Map<string, Entry>();
@@ -68,35 +74,43 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
     if (queue.running !== undefined) return queue.running;
     clearTimeout(queue.retry);
     queue.retry = undefined;
-    queue.running = drain(queue).finally(() => {
+    // An empty drain would settle before `running` is set, leaving the queue marked as saving forever.
+    if (queue.unsaved.length === 0) {
+      queues.delete(key);
+      return Promise.resolve();
+    }
+    queue.running = drain(key, queue);
+    return queue.running;
+  }
+
+  async function drain(key: string, queue: SaveQueue): Promise<void> {
+    // Settles in the same turn the last save lands, so an edit made right after it starts a new save at once.
+    try {
+      while (queue.unsaved.length > 0) {
+        const sent = queue.unsaved.length;
+        try {
+          await workspace.saveNoteUpdate(
+            queue.accountId,
+            queue.spaceId,
+            queue.noteId,
+            mergeDocumentUpdates(queue.unsaved),
+          );
+          queue.unsaved.splice(0, sent);
+          queue.failures = 0;
+        } catch (error: unknown) {
+          queue.unsaved = isPermanentSaveError(error) ? [] : [mergeDocumentUpdates(queue.unsaved)];
+          queue.failures++;
+          onSaveError(error);
+          return;
+        }
+      }
+    } finally {
       queue.running = undefined;
       if (queue.unsaved.length === 0) {
         queues.delete(key);
       } else if (!closed) {
         const delay = Math.min(firstRetryMs * 2 ** (queue.failures - 1), longestRetryMs);
         queue.retry = setTimeout(() => void save(key, queue), delay);
-      }
-    });
-    return queue.running;
-  }
-
-  async function drain(queue: SaveQueue): Promise<void> {
-    while (queue.unsaved.length > 0) {
-      const sent = queue.unsaved.length;
-      try {
-        await workspace.saveNoteUpdate(
-          queue.accountId,
-          queue.spaceId,
-          queue.noteId,
-          mergeDocumentUpdates(queue.unsaved),
-        );
-        queue.unsaved.splice(0, sent);
-        queue.failures = 0;
-      } catch (error: unknown) {
-        queue.unsaved = [mergeDocumentUpdates(queue.unsaved)];
-        queue.failures++;
-        onSaveError(error);
-        return;
       }
     }
   }
@@ -116,6 +130,8 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
   async function open(entry: Entry, pendingRemote: Uint8Array[]): Promise<NoteDoc | undefined> {
     try {
       await Promise.all(queuesOf(entry).map(([, queue]) => queue.running));
+      // A retry may store these while the Note loads, after the snapshot was read; Yjs ignores any already in it.
+      const unsavedBeforeLoad = queuesOf(entry).flatMap(([, queue]) => queue.unsaved);
       const snapshot = await workspace.loadNote(entry.spaceId, entry.noteId);
       if (entry.state.kind !== "loading") return undefined;
       if (snapshot === undefined) {
@@ -125,6 +141,7 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
       const doc = new NoteDoc(snapshot.state);
       for (const update of pendingRemote) doc.apply(update);
       // The snapshot lacks edits whose save failed; showing them keeps the next edit from typing them in twice.
+      for (const update of unsavedBeforeLoad) doc.apply(update);
       for (const [key, queue] of queuesOf(entry)) {
         for (const update of queue.unsaved) doc.apply(update);
         void save(key, queue);
@@ -166,12 +183,16 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
     return entry;
   }
 
-  async function flushAll(): Promise<void> {
-    // One fresh attempt per failed queue, so a save that keeps failing cannot hold up closing.
+  async function flushAll({ retryBudgetMs = 0 }: { retryBudgetMs?: number } = {}): Promise<void> {
+    const deadline = Date.now() + retryBudgetMs;
     await Promise.all(
       [...queues].map(async ([key, queue]) => {
         await queue.running;
-        if (queue.unsaved.length > 0) await save(key, queue);
+        while (queue.unsaved.length > 0) {
+          await save(key, queue);
+          if (queue.unsaved.length === 0 || Date.now() + flushRetryMs > deadline) return;
+          await new Promise((resolve) => setTimeout(resolve, flushRetryMs));
+        }
       }),
     );
   }
@@ -219,6 +240,11 @@ function keyOf(ref: NoteRef): string {
 
 function pickRef({ accountId, spaceId, noteId }: NoteRef): NoteRef {
   return { accountId, spaceId, noteId };
+}
+
+function isPermanentSaveError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return permanentSaveRefusals.some((refusal) => message.includes(refusal));
 }
 
 function openedDoc(entry: Entry): Promise<NoteDoc | undefined> {

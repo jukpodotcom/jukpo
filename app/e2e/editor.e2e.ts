@@ -147,6 +147,48 @@ test.describe("Desktop collaborative Note editor", () => {
     }
   });
 
+  test("opens a highlighted code block from a c++ fence and keeps the language picked for it", async ({
+    startServer,
+  }) => {
+    const server = await startServer();
+    const device = await launchApp();
+    try {
+      const { page } = device;
+      await setUpAdmin(page, server);
+      await newNote(page, "Snippets");
+      await page.getByLabel("Note title").press("Enter");
+      await line(page, "Intro");
+      await page.keyboard.type("```c++ ");
+      await page.keyboard.type("int total = 0;");
+
+      const code = bodyOf(page).locator("pre code");
+      const picker = page.getByLabel("Code language");
+      await expect(code.locator(".hljs-type")).toHaveText("int");
+      await expect(code.locator(".hljs-number")).toHaveText("0");
+      await expect(picker).toHaveValue("cpp");
+
+      await picker.selectOption("plaintext");
+      await expect(code.locator("[class^='hljs-']")).toHaveCount(0);
+      await picker.selectOption("javascript");
+      await expect(code).toHaveClass("language-javascript");
+      await expect(code.locator(".hljs-number")).toHaveText("0");
+      await expect(code.locator(".hljs-type")).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Close Snippets" }).click();
+      await sidebarOf(page).getByRole("button", { name: "Snippets", exact: true }).click();
+      await expect(picker).toHaveValue("javascript");
+      await expect(code).toHaveText("int total = 0;");
+      await expect(code.locator(".hljs-number")).toHaveText("0");
+
+      // The caret sits in the paragraph above, so the new language must re-highlight a block it is not in.
+      await picker.selectOption("python");
+      await expect(code.locator(".hljs-built_in")).toHaveText("int");
+      expect(device.errors).toEqual([]);
+    } finally {
+      await device.close();
+    }
+  });
+
   test("edits offline and keeps the title and rich content across a restart", async ({ startServer }) => {
     const server = await startServer();
     const device = await launchApp();

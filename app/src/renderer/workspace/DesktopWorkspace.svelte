@@ -61,7 +61,8 @@
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
     });
-    const unregister = bridge.onBeforeClose(() => openNotes.flushAll());
+    // Stays inside the 3 s the Desktop main process waits for the renderer before it closes anyway.
+    const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: 2_000 }));
     return () => {
       unsubscribe();
       unregister();
