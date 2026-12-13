@@ -48,6 +48,8 @@
     enabled?: (editor: Editor) => boolean;
   };
 
+  const headingLevels = [1, 2, 3, 4, 5, 6] as const;
+
   const toolGroups: Tool[][] = [
     [
       {
@@ -63,12 +65,6 @@
         enabled: (editor) => editor.can().redo(),
       },
     ],
-    ([1, 2, 3] as const).map((level) => ({
-      label: `Heading ${level}`,
-      icon: `heading${level}`,
-      run: (editor) => editor.chain().focus().toggleHeading({ level }).run(),
-      active: (editor) => editor.isActive("heading", { level }),
-    })),
     [
       {
         label: "Bold",
@@ -136,6 +132,27 @@
   // Tiptap mutates its state in place, so the toolbar re-reads it whenever this counter moves.
   let revision = $state(0);
 
+  const headingLevel = $derived.by((): string => {
+    void revision;
+    const current = editor;
+    if (current === undefined) return "0";
+    for (const level of headingLevels) {
+      if (current.isActive("heading", { level })) return String(level);
+    }
+    return "0";
+  });
+
+  function applyHeading(raw: string): void {
+    const current = editor;
+    if (current === undefined) return;
+    const match = headingLevels.find((level) => String(level) === raw);
+    if (match === undefined) {
+      current.chain().focus().setParagraph().run();
+    } else {
+      current.chain().focus().setHeading({ level: match }).run();
+    }
+  }
+
   const toolState = $derived.by(() => {
     void revision;
     const current = editor;
@@ -180,7 +197,7 @@
           editable: canEdit,
           injectCSS: false,
           extensions: [
-            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [1, 2, 3] } }),
+            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [...headingLevels] } }),
             HighlightedCodeBlock,
             TaskList,
             TaskItem.configure({ nested: true }),
@@ -254,6 +271,23 @@
   <div class="toolbar" role="toolbar" aria-label="Formatting">
     {#each toolState as group, groupIndex (groupIndex)}
       {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
+      {#if groupIndex === 1}
+        <select
+          class="heading-select"
+          class:active={headingLevel !== "0"}
+          aria-label="Text style"
+          title="Text style"
+          value={headingLevel}
+          disabled={editor === undefined}
+          onchange={(event) => applyHeading(event.currentTarget.value)}
+        >
+          <option value="0">Text</option>
+          {#each headingLevels as level (level)}
+            <option value={String(level)}>Heading {level}</option>
+          {/each}
+        </select>
+        <span class="divider" aria-hidden="true"></span>
+      {/if}
       {#each group as { tool, active, enabled } (tool.label)}
         <button
           type="button"
@@ -416,6 +450,44 @@
     opacity: 0.4;
   }
 
+  .heading-select {
+    flex: none;
+    height: 28px;
+    padding: 0 6px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx-2);
+    background: none;
+    border: none;
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .mobile .heading-select {
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  .desktop .heading-select:hover:not(:disabled),
+  .heading-select:focus-visible {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .heading-select.active {
+    color: var(--accent-text);
+    background: var(--accent-tint);
+  }
+
+  .heading-select:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
   .note-heading {
     position: relative;
     margin-bottom: 12px;
@@ -488,21 +560,38 @@
 
   .body :global(.ProseMirror h1),
   .body :global(.ProseMirror h2),
-  .body :global(.ProseMirror h3) {
+  .body :global(.ProseMirror h3),
+  .body :global(.ProseMirror h4),
+  .body :global(.ProseMirror h5),
+  .body :global(.ProseMirror h6) {
     margin-top: 1.1em;
     line-height: 1.3;
   }
 
   .body :global(.ProseMirror h1) {
-    font-size: 22px;
+    font-size: 24px;
   }
 
   .body :global(.ProseMirror h2) {
-    font-size: 18px;
+    font-size: 20px;
   }
 
   .body :global(.ProseMirror h3) {
+    font-size: 17px;
+  }
+
+  .body :global(.ProseMirror h4) {
     font-size: 15px;
+  }
+
+  .body :global(.ProseMirror h5) {
+    font-size: 14px;
+    color: var(--tx-3);
+  }
+
+  .body :global(.ProseMirror h6) {
+    font-size: 13px;
+    color: var(--tx-3);
   }
 
   .body :global(.ProseMirror ul),

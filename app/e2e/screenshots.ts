@@ -42,7 +42,7 @@ async function writeSurveyNote(page: Page): Promise<void> {
   await page.keyboard.type("lichen colony");
   await tool("Bold");
   await page.keyboard.type(" above the tree line.\n");
-  await tool("Heading 2");
+  await page.getByRole("toolbar", { name: "Formatting" }).getByLabel("Text style").selectOption("2");
   await page.keyboard.type("Checklist\n");
   await tool("Checklist");
   await page.keyboard.type("Pack the field kit\nCalibrate the GPS\n\n");
