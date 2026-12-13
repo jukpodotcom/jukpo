@@ -1,0 +1,126 @@
+// Pure hierarchical tree builder, cycle guard, and note sorting for NoteTree.
+import type { FolderSummary, NoteSummary } from "../bridge";
+
+export type NoteSort = "name" | "updated" | "created";
+
+export type FolderTreeNode = {
+  kind: "folder";
+  folder: FolderSummary;
+  children: TreeNode[];
+};
+
+export type NoteTreeNode = {
+  kind: "note";
+  note: NoteSummary;
+};
+
+export type TreeNode = FolderTreeNode | NoteTreeNode;
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export function noteDisplayTitle(title: string): string {
+  const trimmed = title.trim();
+  return trimmed.length > 0 ? trimmed : "Untitled";
+}
+
+export function isDescendant(
+  folders: readonly FolderSummary[],
+  candidateParentId: string | null,
+  folderId: string,
+): boolean {
+  if (candidateParentId === null) return false;
+  if (candidateParentId === folderId) return true;
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const visited = new Set<string>();
+  let current: string | null = candidateParentId;
+  while (current !== null) {
+    if (current === folderId) return true;
+    if (visited.has(current)) return false;
+    visited.add(current);
+    current = byId.get(current)?.parentId ?? null;
+  }
+  return false;
+}
+
+export function ancestorsOf(folders: readonly FolderSummary[], folderId: string | null): string[] {
+  if (folderId === null) return [];
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const chain: string[] = [];
+  const visited = new Set<string>();
+  let current: string | null = folderId;
+  while (current !== null) {
+    if (visited.has(current)) break;
+    visited.add(current);
+    const folder = byId.get(current);
+    if (!folder) break;
+    chain.push(folder.id);
+    current = folder.parentId;
+  }
+  return chain.reverse();
+}
+
+export function buildTree(
+  folders: readonly FolderSummary[],
+  notes: readonly NoteSummary[],
+  sort: NoteSort = "name",
+): TreeNode[] {
+  const folderById = new Map(folders.map((folder) => [folder.id, folder]));
+  const foldersByParent = new Map<string | null, FolderSummary[]>();
+  const notesByParent = new Map<string | null, NoteSummary[]>();
+
+  for (const folder of folders) {
+    // Hoist orphans and cyclic folders to root so every folder stays reachable.
+    const safeParent =
+      folder.parentId !== null && folderById.has(folder.parentId) && !isDescendant(folders, folder.parentId, folder.id)
+        ? folder.parentId
+        : null;
+    const list = foldersByParent.get(safeParent);
+    if (list) list.push(folder);
+    else foldersByParent.set(safeParent, [folder]);
+  }
+
+  for (const note of notes) {
+    const safeParent = note.parentId !== null && folderById.has(note.parentId) ? note.parentId : null;
+    const list = notesByParent.get(safeParent);
+    if (list) list.push(note);
+    else notesByParent.set(safeParent, [note]);
+  }
+
+  const compareNotes = (a: NoteSummary, b: NoteSummary): number => {
+    if (sort === "updated") {
+      return b.updatedAt - a.updatedAt || collator.compare(noteDisplayTitle(a.title), noteDisplayTitle(b.title));
+    }
+    if (sort === "created") {
+      return (
+        (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
+        collator.compare(noteDisplayTitle(a.title), noteDisplayTitle(b.title))
+      );
+    }
+    return collator.compare(noteDisplayTitle(a.title), noteDisplayTitle(b.title)) || a.id.localeCompare(b.id);
+  };
+
+  const buildLevel = (parentId: string | null, seen: ReadonlySet<string>): TreeNode[] => {
+    const childFolders = [...(foldersByParent.get(parentId) ?? [])].sort(
+      (a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id),
+    );
+    const childNotes = [...(notesByParent.get(parentId) ?? [])].sort(compareNotes);
+
+    const nodes: TreeNode[] = [];
+    for (const folder of childFolders) {
+      if (seen.has(folder.id)) continue;
+      const nextSeen = new Set(seen);
+      nextSeen.add(folder.id);
+      nodes.push({
+        kind: "folder",
+        folder,
+        children: buildLevel(folder.id, nextSeen),
+      });
+    }
+    for (const note of childNotes) {
+      nodes.push({ kind: "note", note });
+    }
+    return nodes;
+  };
+
+  return buildLevel(null, new Set());
+}

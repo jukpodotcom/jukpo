@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getBridge } from "#platform-bridge";
+  import { getBridge, platform } from "#platform-bridge";
   import type { Account, Bridge } from "../bridge";
   import Connect from "./Connect.svelte";
   import JoinServer from "./JoinServer.svelte";
@@ -8,6 +8,7 @@
   import RecoverPassword from "./RecoverPassword.svelte";
   import SetUpServer from "./SetUpServer.svelte";
   import SignedInShell from "./SignedInShell.svelte";
+  import DesktopWorkspace from "./workspace/DesktopWorkspace.svelte";
 
   type Screen =
     | { kind: "loading" }
@@ -50,69 +51,88 @@
   }
 </script>
 
-<main class="stage">
-  {#if screen.kind === "loading"}
-    <p class="lead" role="status" aria-live="polite">Loading…</p>
-  {:else if screen.kind === "error"}
-    <section class="card">
-      <h1>Couldn't start Jukpo</h1>
-      <div class="alert" role="alert">{screen.message}</div>
-    </section>
-  {:else if bridge !== undefined}
-    {#if screen.kind === "signed-in"}
-      <SignedInShell
-        {bridge}
-        {accounts}
-        onadd={() => (screen = { kind: "connect" })}
-        onaccountschange={handleAccountsChange}
-      />
-    {:else if screen.kind === "connect"}
-      <Connect
-        {bridge}
-        oncancel={accounts.length > 0 ? () => (screen = { kind: "signed-in" }) : undefined}
-        onsetup={(origin) => (screen = { kind: "setup", origin })}
-        onjoin={(origin, serverName, token) => (screen = { kind: "join", origin, serverName, token })}
-        onlogin={(origin, serverName) => (screen = { kind: "login", origin, serverName, username: "" })}
-      />
-    {:else if screen.kind === "setup"}
-      <SetUpServer
-        {bridge}
-        origin={screen.origin}
-        onback={() => (screen = { kind: "connect" })}
-        ondone={refreshAccounts}
-      />
-    {:else if screen.kind === "join"}
-      <JoinServer
-        {bridge}
-        origin={screen.origin}
-        serverName={screen.serverName}
-        token={screen.token}
-        onback={() => (screen = { kind: "connect" })}
-        ondone={refreshAccounts}
-      />
-    {:else if screen.kind === "login"}
-      <LogIn
-        {bridge}
-        origin={screen.origin}
-        serverName={screen.serverName}
-        initialUsername={screen.username}
-        onback={() => (screen = { kind: "connect" })}
-        onforgot={(username) =>
-          screen.kind === "login" &&
-          (screen = { kind: "recover", origin: screen.origin, serverName: screen.serverName, username })}
-        ondone={refreshAccounts}
-      />
-    {:else if screen.kind === "recover"}
-      <RecoverPassword
-        {bridge}
-        origin={screen.origin}
-        serverName={screen.serverName}
-        initialUsername={screen.username}
-        onback={(username) =>
-          screen.kind === "recover" &&
-          (screen = { kind: "login", origin: screen.origin, serverName: screen.serverName, username })}
-        ondone={refreshAccounts}
-      />
+{#if accounts.length > 0 && bridge !== undefined && platform === "desktop"}
+  <div class="workspace-host" class:hidden={screen.kind !== "signed-in"}>
+    <DesktopWorkspace
+      {bridge}
+      {accounts}
+      onadd={() => (screen = { kind: "connect" })}
+      onaccountschange={handleAccountsChange}
+    />
+  </div>
+{/if}
+
+{#if !(screen.kind === "signed-in" && bridge !== undefined && platform === "desktop")}
+  <main class="stage">
+    {#if screen.kind === "loading"}
+      <p class="lead" role="status" aria-live="polite">Loading…</p>
+    {:else if screen.kind === "error"}
+      <section class="card">
+        <h1>Couldn't start Jukpo</h1>
+        <div class="alert" role="alert">{screen.message}</div>
+      </section>
+    {:else if bridge !== undefined}
+      {#if screen.kind === "signed-in"}
+        <SignedInShell
+          {bridge}
+          {accounts}
+          onadd={() => (screen = { kind: "connect" })}
+          onaccountschange={handleAccountsChange}
+        />
+      {:else if screen.kind === "connect"}
+        <Connect
+          {bridge}
+          oncancel={accounts.length > 0 ? () => (screen = { kind: "signed-in" }) : undefined}
+          onsetup={(origin) => (screen = { kind: "setup", origin })}
+          onjoin={(origin, serverName, token) => (screen = { kind: "join", origin, serverName, token })}
+          onlogin={(origin, serverName) => (screen = { kind: "login", origin, serverName, username: "" })}
+        />
+      {:else if screen.kind === "setup"}
+        <SetUpServer
+          {bridge}
+          origin={screen.origin}
+          onback={() => (screen = { kind: "connect" })}
+          ondone={refreshAccounts}
+        />
+      {:else if screen.kind === "join"}
+        <JoinServer
+          {bridge}
+          origin={screen.origin}
+          serverName={screen.serverName}
+          token={screen.token}
+          onback={() => (screen = { kind: "connect" })}
+          ondone={refreshAccounts}
+        />
+      {:else if screen.kind === "login"}
+        <LogIn
+          {bridge}
+          origin={screen.origin}
+          serverName={screen.serverName}
+          initialUsername={screen.username}
+          onback={() => (screen = { kind: "connect" })}
+          onforgot={(username) =>
+            screen.kind === "login" &&
+            (screen = { kind: "recover", origin: screen.origin, serverName: screen.serverName, username })}
+          ondone={refreshAccounts}
+        />
+      {:else if screen.kind === "recover"}
+        <RecoverPassword
+          {bridge}
+          origin={screen.origin}
+          serverName={screen.serverName}
+          initialUsername={screen.username}
+          onback={(username) =>
+            screen.kind === "recover" &&
+            (screen = { kind: "login", origin: screen.origin, serverName: screen.serverName, username })}
+          ondone={refreshAccounts}
+        />
+      {/if}
     {/if}
-  {/if}
-</main>
+  </main>
+{/if}
+
+<style>
+  .workspace-host.hidden {
+    display: none;
+  }
+</style>

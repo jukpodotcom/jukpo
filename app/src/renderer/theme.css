@@ -3,16 +3,16 @@
   color-scheme: light dark;
 
   --bg: light-dark(#fffcef, #100e0c);
-  --bg-2: light-dark(#f2edde, #181613);
-  --bg-3: light-dark(#e5dfd0, #23201c);
-  --bg-4: light-dark(#d5cfc0, #2e2a25);
-  --bg-5: light-dark(#c0b9aa, #3e3933);
+  --bg-2: light-dark(#f2edde, #1c1916);
+  --bg-3: light-dark(#e5dfd0, #262220);
+  --bg-4: light-dark(#d5cfc0, #322f2b);
+  --bg-5: light-dark(#c0b9aa, #403c38);
 
   --tx: light-dark(#1a1512, #f5edd8);
   --tx-2: light-dark(#3d3228, #d8cebc);
-  --tx-3: light-dark(#6a5c4c, #998c7c);
-  --tx-4: light-dark(#8e806f, #706558);
-  --tx-5: light-dark(#b2a899, #544c42);
+  --tx-3: light-dark(#6a5c4c, #a89a88);
+  --tx-4: light-dark(#8e806f, #79685a);
+  --tx-5: light-dark(#b2a899, #584f45);
 
   --ember-text: light-dark(#b13125, #df7168);
   --ember-tint: light-dark(#f3ccc8, #43130e);
@@ -35,14 +35,110 @@
   --nib-fill: light-dark(#f2edde, #1c1916);
   --nib-gold: light-dark(#b18e25, #dfc168);
 
-  --shadow: 0 8px 30px light-dark(rgb(26 21 18 / 0.08), rgb(0 0 0 / 0.45));
+  --shadow: 0 1px 3px light-dark(rgb(26 21 18 / 0.08), rgb(0 0 0 / 0.4));
+  --dialog-shadow: 0 8px 30px light-dark(rgb(26 21 18 / 0.12), rgb(0 0 0 / 0.5));
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --tab-row: 38px;
+  --space-rail: 48px;
+}
+
+[data-accent="amber"] {
+  --accent: #c69f2a;
+  --accent-hover: light-dark(#b18e25, #d5ae39);
+  --accent-text: light-dark(#977a20, #dfc168);
+  --accent-tint: light-dark(#f3e9c8, #43360e);
+  --on-accent: #1a1512;
+}
+
+[data-accent="clay"] {
+  --accent: #ba6836;
+  --accent-hover: light-dark(#a65d30, #c97845);
+  --accent-text: light-dark(#8e5029, #d69771);
+  --accent-tint: light-dark(#f0dacc, #3f2412);
+  --on-accent: #1a1512;
+}
+
+[data-accent="rose"] {
+  --accent: #c03054;
+  --accent-hover: light-dark(#ab2b4b, #cf3f63);
+  --accent-text: light-dark(#932540, #da6c88);
+  --accent-tint: light-dark(#f2cad4, #41101d);
+  --on-accent: #fffcef;
+}
+
+[data-accent="plum"] {
+  --accent: #b43c7c;
+  --accent-hover: light-dark(#a1366f, #c34b8b);
+  --accent-text: light-dark(#8a2e5f, #d175a6);
+  --accent-tint: light-dark(#eecddf, #3d142a);
+  --on-accent: #fffcef;
+}
+
+[data-accent="iris"] {
+  --accent: #603cb4;
+  --accent-hover: light-dark(#5636a1, #6f4bc3);
+  --accent-text: light-dark(#492e8a, #9175d1);
+  --accent-tint: light-dark(#d7cdee, #21143d);
+  --on-accent: #fffcef;
+}
+
+[data-accent="delft"] {
+  --accent: #427bae;
+  --accent-hover: light-dark(#3b6e9b, #518bbd);
+  --accent-text: light-dark(#325f85, #7aa6cd);
+  --accent-tint: light-dark(#cfdfed, #162a3b);
+  --on-accent: #fffcef;
+}
+
+[data-accent="teal"] {
+  --accent: #48a8a0;
+  --accent-hover: light-dark(#40968f, #57b7af);
+  --accent-text: light-dark(#37817a, #7ec8c2);
+  --accent-tint: light-dark(#d1ebe9, #183936);
+  --on-accent: #1a1512;
+}
+
+[data-accent="fern"] {
+  --accent: #60a848;
+  --accent-hover: light-dark(#569640, #6fb757);
+  --accent-text: light-dark(#498137, #91c87e);
+  --accent-tint: light-dark(#d7ebd1, #213918);
+  --on-accent: #1a1512;
+}
+
+[data-accent="moss"] {
+  --accent: #93ae42;
+  --accent-hover: light-dark(#839b3b, #a2bd51);
+  --accent-text: light-dark(#708532, #b8cd7a);
+  --accent-tint: light-dark(#e5edcf, #323b16);
+  --on-accent: #1a1512;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.window-drag {
+  app-region: drag;
+}
+
+.window-drag button,
+.window-drag input,
+.window-drag label {
+  app-region: no-drag;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-4) transparent;
 }
 
 html,

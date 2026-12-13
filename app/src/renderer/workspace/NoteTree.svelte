@@ -1,0 +1,679 @@
+<!-- Hierarchical drag-and-drop Folders and Notes tree with guide lines, hover tools, sorting, and inline naming. -->
+<script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
+  import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
+  import { openModeForEvent, type OpenMode } from "../tabs";
+  import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle, type NoteSort, type TreeNode } from "../tree";
+  import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
+  import Icon from "./Icon.svelte";
+
+  let {
+    folders,
+    notes,
+    openNoteId,
+    canEdit,
+    onopen,
+    oncreatenote,
+    oncreatefolder,
+    onrenamefolder,
+    onpickicon,
+    onmove,
+    ondelete,
+  }: {
+    folders: readonly FolderSummary[];
+    notes: readonly NoteSummary[];
+    openNoteId: string | undefined;
+    canEdit: boolean;
+    onopen: (noteId: string, mode: OpenMode) => void;
+    oncreatenote: (parentId: string | null) => void;
+    oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
+    onrenamefolder: (folderId: string, name: string) => void;
+    onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
+    onmove: (item: TreeItem, parentId: string | null) => void;
+    ondelete: (item: TreeItem) => void;
+  } = $props();
+
+  const sortLabels: Record<NoteSort, string> = {
+    name: "Name",
+    updated: "Last edited",
+    created: "Created",
+  };
+
+  let sort = $state<NoteSort>("name");
+  const collapsed = new SvelteSet<string>();
+  let pickedFolderId = $state<string | null>(null);
+  let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
+  let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
+  let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
+
+  let dragging = $state.raw<TreeItem | undefined>(undefined);
+  let dropTarget = $state<string | null | undefined>(undefined);
+  let expandTimer: number | undefined;
+  let expandingFolderId: string | undefined;
+
+  const selectedFolderId = $derived(
+    pickedFolderId !== null && folders.some((folder) => folder.id === pickedFolderId) ? pickedFolderId : null,
+  );
+  const tree = $derived(buildTree(folders, notes, sort));
+  const createTargetId = $derived(selectedFolderId ?? notes.find((note) => note.id === openNoteId)?.parentId ?? null);
+
+  function clearExpandTimer(): void {
+    if (expandTimer !== undefined) {
+      window.clearTimeout(expandTimer);
+      expandTimer = undefined;
+      expandingFolderId = undefined;
+    }
+  }
+
+  $effect(() => () => clearExpandTimer());
+
+  function focusInput(node: HTMLInputElement): void {
+    node.focus();
+    node.select();
+  }
+
+  function reveal(folderId: string | null): void {
+    if (folderId === null) return;
+    for (const id of ancestorsOf(folders, folderId)) {
+      collapsed.delete(id);
+    }
+  }
+
+  function startNewNote(parentId: string | null): void {
+    reveal(parentId);
+    oncreatenote(parentId);
+  }
+
+  function startNewFolder(parentId: string | null): void {
+    reveal(parentId);
+    naming = { parentId, name: "" };
+  }
+
+  async function finishNewFolder(): Promise<void> {
+    const pending = naming;
+    naming = undefined;
+    const trimmed = pending?.name.trim() ?? "";
+    if (pending === undefined || trimmed.length === 0) return;
+    const created = await oncreatefolder(pending.parentId, trimmed);
+    if (created !== undefined) pickedFolderId = created.id;
+  }
+
+  function finishRenameFolder(): void {
+    const pending = renaming;
+    renaming = undefined;
+    const trimmed = pending?.name.trim() ?? "";
+    const previous = folders.find((folder) => folder.id === pending?.folderId)?.name;
+    if (pending !== undefined && trimmed.length > 0 && trimmed !== previous) {
+      onrenamefolder(pending.folderId, trimmed);
+    }
+  }
+
+  function folderActions(folder: FolderSummary): MenuAction[] {
+    if (!canEdit) return [];
+    return [
+      { label: "New note", icon: "compose", run: () => startNewNote(folder.id) },
+      { label: "New folder", icon: "folder-plus", run: () => startNewFolder(folder.id) },
+      { label: "Rename", icon: "rename", run: () => (renaming = { folderId: folder.id, name: folder.name }) },
+      {
+        label: "Change icon…",
+        icon: "shapes",
+        run: (at) => onpickicon({ kind: "folder", id: folder.id }, folder.icon, at),
+      },
+      {
+        label: "Delete",
+        icon: "trash",
+        destructive: true,
+        run: () => ondelete({ kind: "folder", id: folder.id }),
+      },
+    ];
+  }
+
+  function noteActions(note: NoteSummary): MenuAction[] {
+    const actions: MenuAction[] = [
+      { label: "Open in new tab", icon: "new-tab", run: () => onopen(note.id, "new-tab") },
+    ];
+    if (canEdit) {
+      actions.push(
+        {
+          label: "Change icon…",
+          icon: "shapes",
+          run: (at) => onpickicon({ kind: "note", id: note.id }, note.icon, at),
+        },
+        {
+          label: "Delete",
+          icon: "trash",
+          destructive: true,
+          run: () => ondelete({ kind: "note", id: note.id }),
+        },
+      );
+    }
+    return actions;
+  }
+
+  function currentParentOf(item: TreeItem): string | null {
+    if (item.kind === "note") return notes.find((note) => note.id === item.id)?.parentId ?? null;
+    return folders.find((folder) => folder.id === item.id)?.parentId ?? null;
+  }
+
+  function canDropInto(parentId: string | null): boolean {
+    if (dragging === undefined) return false;
+    if (currentParentOf(dragging) === parentId) return false;
+    if (dragging.kind === "folder" && parentId !== null && isDescendant(folders, parentId, dragging.id)) {
+      return false;
+    }
+    return true;
+  }
+
+  function handleDragStart(event: DragEvent, item: TreeItem, label: string): void {
+    if (!canEdit) return;
+    dragging = item;
+    menu = undefined;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", label);
+    }
+  }
+
+  function handleDragOver(event: DragEvent, targetParentId: string | null, hoverFolderId?: string): void {
+    if (dragging === undefined) return;
+    event.stopPropagation();
+
+    if (hoverFolderId !== expandingFolderId) {
+      clearExpandTimer();
+      if (hoverFolderId !== undefined && collapsed.has(hoverFolderId)) {
+        expandingFolderId = hoverFolderId;
+        expandTimer = window.setTimeout(() => {
+          collapsed.delete(hoverFolderId);
+          clearExpandTimer();
+        }, 550);
+      }
+    }
+
+    if (!canDropInto(targetParentId)) {
+      dropTarget = undefined;
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    dropTarget = targetParentId;
+  }
+
+  function handleDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (dragging !== undefined && dropTarget !== undefined) {
+      reveal(dropTarget);
+      onmove({ kind: dragging.kind, id: dragging.id }, dropTarget);
+    }
+    dragging = undefined;
+    dropTarget = undefined;
+    clearExpandTimer();
+  }
+
+  function handleDragEnd(): void {
+    dragging = undefined;
+    dropTarget = undefined;
+    clearExpandTimer();
+  }
+
+  function cycleSort(): void {
+    sort = sort === "name" ? "updated" : sort === "updated" ? "created" : "name";
+  }
+</script>
+
+<div class="section">
+  <span>Notes</span>
+  {#if canEdit}
+    <button
+      type="button"
+      class="icon"
+      aria-label="New note"
+      title="New note"
+      onclick={() => startNewNote(createTargetId)}
+    >
+      <Icon name="compose" />
+    </button>
+    <button
+      type="button"
+      class="icon"
+      aria-label="New folder"
+      title="New folder"
+      onclick={() => startNewFolder(createTargetId)}
+    >
+      <Icon name="folder-plus" />
+    </button>
+  {:else}
+    <span class="view-only">View only</span>
+  {/if}
+  {#if notes.length > 1}
+    <button
+      type="button"
+      class="icon"
+      aria-label="Sort notes ({sortLabels[sort]})"
+      title="Sort: {sortLabels[sort]}"
+      onclick={cycleSort}
+    >
+      <Icon name="sort" />
+    </button>
+  {/if}
+</div>
+
+<div
+  class="tree"
+  class:drop-top={dropTarget === null}
+  role="group"
+  aria-label="Folders and notes"
+  ondragover={(event) => handleDragOver(event, null)}
+  ondragleave={(event) => {
+    const into = event.relatedTarget;
+    if (!(into instanceof Node && event.currentTarget.contains(into))) {
+      dropTarget = undefined;
+    }
+  }}
+  ondrop={handleDrop}
+>
+  {#if tree.length === 0 && naming === undefined}
+    <div class="empty">
+      {#if canEdit}
+        <button type="button" class="first new-note" onclick={() => startNewNote(null)}>
+          <Icon name="plus" />
+          <span>Write your first note</span>
+        </button>
+      {:else}
+        <p>No notes in this space yet.</p>
+      {/if}
+    </div>
+  {:else}
+    {@render branch(tree, null, 0)}
+  {/if}
+</div>
+
+{#snippet folderInput(depth: number)}
+  {#if naming !== undefined}
+    <li class="naming-item" style:--depth={depth}>
+      <div class="row naming">
+        <Icon name="folder" />
+        <input
+          use:focusInput
+          type="text"
+          aria-label="Folder name"
+          placeholder="Folder name"
+          bind:value={naming.name}
+          onkeydown={(event) => {
+            if (event.key === "Enter") void finishNewFolder();
+            if (event.key === "Escape") {
+              event.preventDefault();
+              naming = undefined;
+            }
+          }}
+          onblur={() => void finishNewFolder()}
+        />
+      </div>
+    </li>
+  {/if}
+{/snippet}
+
+{#snippet branch(nodes: readonly TreeNode[], parentId: string | null, depth: number)}
+  <ul class:inside-folder={parentId !== null} style:--depth={Math.max(0, depth - 1)}>
+    {#if naming?.parentId === parentId}
+      {@render folderInput(depth)}
+    {/if}
+    {#each nodes as node (node.kind === "folder" ? `f:${node.folder.id}` : `n:${node.note.id}`)}
+      {#if node.kind === "folder"}
+        {@const folder = node.folder}
+        {@const expanded = !collapsed.has(folder.id)}
+        <li
+          class="folder-item"
+          style:--depth={depth}
+          ondragover={(event) => handleDragOver(event, folder.id, folder.id)}
+          ondrop={handleDrop}
+        >
+          {#if renaming?.folderId === folder.id}
+            <div class="row naming">
+              <Icon name="folder" icon={folder.icon} />
+              <input
+                use:focusInput
+                type="text"
+                aria-label="Rename folder"
+                bind:value={renaming.name}
+                onkeydown={(event) => {
+                  if (event.key === "Enter") finishRenameFolder();
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    renaming = undefined;
+                  }
+                }}
+                onblur={finishRenameFolder}
+              />
+            </div>
+          {:else}
+            <button
+              type="button"
+              class="row"
+              class:selected={selectedFolderId === folder.id}
+              class:drop-target={dropTarget === folder.id}
+              aria-expanded={expanded}
+              draggable={canEdit}
+              ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id }, folder.name)}
+              ondragend={handleDragEnd}
+              onclick={() => {
+                if (collapsed.has(folder.id)) collapsed.delete(folder.id);
+                else collapsed.add(folder.id);
+                pickedFolderId = folder.id;
+              }}
+              onkeydown={(event) => {
+                if (event.key === "F2" && canEdit) {
+                  event.preventDefault();
+                  renaming = { folderId: folder.id, name: folder.name };
+                }
+              }}
+              oncontextmenu={(event) => {
+                const actions = folderActions(folder);
+                if (actions.length === 0) return;
+                event.preventDefault();
+                menu = { label: folder.name, at: { x: event.clientX, y: event.clientY }, actions };
+              }}
+            >
+              <span class="chevron" class:expanded><Icon name="chevron" /></span>
+              <Icon name="folder" icon={folder.icon} />
+              <span class="name">{folder.name}</span>
+            </button>
+            {#if canEdit}
+              <span class="hover-tools">
+                <button
+                  type="button"
+                  aria-label="New note in {folder.name}"
+                  title="New note"
+                  onclick={() => startNewNote(folder.id)}
+                >
+                  <Icon name="plus" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Options for {folder.name}"
+                  title="More"
+                  onclick={(event) => {
+                    const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                    menu = { label: folder.name, at: { x: left, y: bottom + 4 }, actions: folderActions(folder) };
+                  }}
+                >
+                  <Icon name="more" />
+                </button>
+              </span>
+            {/if}
+          {/if}
+          {#if expanded && (node.children.length > 0 || naming?.parentId === folder.id)}
+            {@render branch(node.children, folder.id, depth + 1)}
+          {/if}
+        </li>
+      {:else}
+        {@const note = node.note}
+        {@const title = noteDisplayTitle(note.title)}
+        <li class="note-item" style:--depth={depth}>
+          <button
+            type="button"
+            class="row note"
+            class:open={note.id === openNoteId}
+            aria-current={note.id === openNoteId ? "page" : undefined}
+            draggable={canEdit}
+            ondragstart={(event) => handleDragStart(event, { kind: "note", id: note.id }, title)}
+            ondragend={handleDragEnd}
+            onclick={(event) => {
+              pickedFolderId = null;
+              onopen(note.id, openModeForEvent(event));
+            }}
+            onauxclick={(event) => {
+              if (event.button === 1) {
+                pickedFolderId = null;
+                onopen(note.id, "new-tab");
+              }
+            }}
+            oncontextmenu={(event) => {
+              event.preventDefault();
+              menu = { label: title, at: { x: event.clientX, y: event.clientY }, actions: noteActions(note) };
+            }}
+          >
+            <Icon name="note" icon={note.icon} />
+            <span class="name">{title}</span>
+          </button>
+          <span class="hover-tools">
+            <button
+              type="button"
+              aria-label="Options for {title}"
+              title="More"
+              onclick={(event) => {
+                const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                menu = { label: title, at: { x: left, y: bottom + 4 }, actions: noteActions(note) };
+              }}
+            >
+              <Icon name="more" />
+            </button>
+          </span>
+        </li>
+      {/if}
+    {/each}
+  </ul>
+{/snippet}
+
+{#if menu !== undefined}
+  <ContextMenu label={menu.label} at={menu.at} actions={menu.actions} onclose={() => (menu = undefined)} />
+{/if}
+
+<style>
+  .section {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 0 0 8px;
+  }
+
+  .section > span:first-child {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx-4);
+  }
+
+  .view-only {
+    padding: 0 6px;
+    font-size: 12px;
+    color: var(--tx-4);
+    cursor: default;
+  }
+
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .icon:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .tree {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border-radius: 6px;
+  }
+
+  .tree.drop-top {
+    outline: 2px dashed var(--bg-5);
+    outline-offset: -2px;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    position: relative;
+  }
+
+  .inside-folder {
+    position: relative;
+  }
+
+  .inside-folder::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 2px;
+    left: calc(16px + var(--depth) * 16px);
+    border-left: 1px solid color-mix(in srgb, var(--bg-4) 55%, transparent);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 5px 8px 5px calc(8px + var(--depth) * 16px);
+    font-size: 13px;
+    text-align: left;
+    color: var(--tx-2);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .row.note {
+    padding-left: calc(30px + var(--depth) * 16px);
+  }
+
+  .row:hover {
+    background: var(--bg-3);
+  }
+
+  .row.open {
+    color: var(--tx);
+    background: var(--bg-4);
+  }
+
+  .row.selected {
+    color: var(--tx);
+    box-shadow: inset 0 0 0 1px var(--bg-5);
+  }
+
+  .row.drop-target {
+    color: var(--tx);
+    background: var(--accent-tint);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .row :global(svg) {
+    color: var(--tx-4);
+  }
+
+  .chevron {
+    display: grid;
+    transition: transform 120ms;
+  }
+
+  .chevron.expanded {
+    transform: rotate(90deg);
+  }
+
+  .name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .naming input {
+    flex: 1;
+    min-width: 0;
+    margin: -3px 0;
+    padding: 3px 6px;
+    font-size: 13px;
+    border-radius: 6px;
+  }
+
+  .hover-tools {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    display: flex;
+    visibility: hidden;
+  }
+
+  .row:hover + .hover-tools,
+  .hover-tools:hover,
+  .hover-tools:focus-within {
+    visibility: visible;
+  }
+
+  .row:has(+ .hover-tools:hover),
+  .row:has(+ .hover-tools:focus-within) {
+    background: var(--bg-3);
+  }
+
+  .folder-item > .row:is(:hover, :has(+ .hover-tools:hover)) {
+    padding-right: 52px;
+  }
+
+  .note-item > .row:is(:hover, :has(+ .hover-tools:hover)) {
+    padding-right: 28px;
+  }
+
+  .hover-tools button {
+    display: grid;
+    place-items: center;
+    padding: 4px;
+    color: var(--tx-4);
+    background: none;
+    border-radius: 5px;
+  }
+
+  .hover-tools button:hover {
+    color: var(--tx);
+    background: var(--bg-4);
+  }
+
+  .empty {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0;
+  }
+
+  .empty p {
+    margin: 0;
+    padding: 2px 8px 0;
+    font-size: 12px;
+    color: var(--tx-4);
+  }
+
+  .first {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 13px;
+    line-height: 1.3;
+    text-align: left;
+    color: var(--tx-2);
+    font-weight: 500;
+    background: none;
+    border-radius: 6px;
+  }
+
+  .first :global(svg) {
+    color: var(--tx-3);
+  }
+
+  .first:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+</style>

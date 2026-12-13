@@ -1,0 +1,508 @@
+<!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Account, Bridge, SpaceSummary, TreeItem } from "../../bridge";
+  import { createCatalogStore } from "../catalog.svelte";
+  import { ancestorsOf, noteDisplayTitle } from "../tree";
+  import { createWorkspaceController } from "../workspace.svelte";
+  import AccountsDialog from "./AccountsDialog.svelte";
+  import EditSpaceDialog from "./EditSpaceDialog.svelte";
+  import Icon from "./Icon.svelte";
+  import IconPicker from "./IconPicker.svelte";
+  import Sidebar from "./Sidebar.svelte";
+  import SpaceRail from "./SpaceRail.svelte";
+  import TabBar from "./TabBar.svelte";
+
+  let {
+    bridge,
+    accounts,
+    onadd,
+    onaccountschange,
+  }: {
+    bridge: Bridge;
+    accounts: readonly Account[];
+    onadd: () => void;
+    onaccountschange: (next: Account[]) => void;
+  } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const catalog = createCatalogStore(bridge);
+  // svelte-ignore state_referenced_locally
+  const workspace = createWorkspaceController(bridge, catalog);
+
+  let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
+  let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
+    undefined,
+  );
+  let showAccounts = $state(false);
+
+  const flatSpaces = $derived(
+    catalog.entries.flatMap((entry) => entry.spaces.map((space) => ({ accountId: entry.accountId, space }))),
+  );
+
+  onMount(() => {
+    void catalog.refresh().then(() => {
+      workspace.spaces.ensureInitial();
+    });
+    const unsubscribe = bridge.onWorkspaceEvent((event) => {
+      if (event.kind === "catalog-changed") {
+        void catalog.refresh().then(() => {
+          workspace.spaces.ensureInitial();
+        });
+      } else if (event.kind === "space-changed") {
+        if (workspace.active?.space.id === event.spaceId) {
+          void workspace.spaces.reload(event.spaceId);
+        }
+      }
+    });
+    return unsubscribe;
+  });
+
+  function noteInfo(noteId: string): { title: string; icon: string | null } {
+    const found = workspace.items.notes.find((note) => note.id === noteId);
+    return {
+      title: noteDisplayTitle(found?.title ?? ""),
+      icon: found?.icon ?? null,
+    };
+  }
+
+  function breadcrumbFor(parentId: string | null): { id: string; name: string }[] {
+    if (parentId === null) return [];
+    const byId = new Map(workspace.items.folders.map((folder) => [folder.id, folder.name]));
+    return ancestorsOf(workspace.items.folders, parentId)
+      .map((id) => {
+        const name = byId.get(id);
+        return name === undefined ? undefined : { id, name };
+      })
+      .filter((item): item is { id: string; name: string } => item !== undefined);
+  }
+
+  function dismissBanner(): void {
+    workspace.clearError();
+    catalog.clearError();
+  }
+
+  function handleKeydown(event: KeyboardEvent): void {
+    if (showAccounts || lookTarget !== undefined || iconTarget !== undefined) return;
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest("input, textarea, select, [contenteditable], [role='dialog']") !== null
+    ) {
+      return;
+    }
+    const mod = event.metaKey || event.ctrlKey;
+    if (!mod || event.altKey || event.shiftKey) return;
+
+    if (event.key >= "1" && event.key <= "9") {
+      const index = Number.parseInt(event.key, 10) - 1;
+      const target = flatSpaces[index];
+      if (target !== undefined) {
+        event.preventDefault();
+        workspace.spaces.enter(target.accountId, target.space.id);
+      }
+      return;
+    }
+
+    if (workspace.active === undefined) return;
+
+    const lower = event.key.toLowerCase();
+    if (lower === "b") {
+      event.preventDefault();
+      workspace.sidebar.open = !workspace.sidebar.open;
+    } else if (lower === "t" && workspace.items.notes.length > 0) {
+      event.preventDefault();
+      workspace.tabs.add();
+    } else if (lower === "w" && workspace.items.notes.length > 0) {
+      event.preventDefault();
+      workspace.tabs.close(workspace.tabs.strip.active);
+    }
+  }
+</script>
+
+<svelte:window onkeydown={handleKeydown} />
+
+<div class="app" class:sidebar-hidden={!workspace.sidebar.open}>
+  <SpaceRail
+    catalog={catalog.entries}
+    activeAccountId={workspace.active?.entry.accountId}
+    activeSpaceId={workspace.active?.space.id}
+    onenter={(accountId, spaceId) => workspace.spaces.enter(accountId, spaceId)}
+    oncreatespace={(accountId, name) => void workspace.spaces.create(accountId, name)}
+    oneditspace={(accountId, space) => (lookTarget = { accountId, space })}
+    onaccounts={() => (showAccounts = true)}
+  />
+
+  {#if workspace.active !== undefined && workspace.sidebar.open}
+    {@const active = workspace.active}
+    {#key `${active.entry.accountId}:${active.space.id}`}
+      <Sidebar
+        account={active.entry.account}
+        space={active.space}
+        width={workspace.sidebar.width}
+        folders={workspace.items.folders}
+        notes={workspace.items.notes}
+        openNoteId={workspace.tabs.openNoteId}
+        onresize={(px) => workspace.sidebar.resize(px)}
+        onhide={() => (workspace.sidebar.open = false)}
+        onopen={(noteId, mode) => workspace.tabs.open(noteId, mode)}
+        oncreatenote={(parentId) => void workspace.items.createNote(parentId)}
+        oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
+        onrenamefolder={(folderId, name) => void workspace.items.renameFolder(folderId, name)}
+        onpickicon={(item, current, at) => (iconTarget = { item, current, at })}
+        onmove={(item, parentId) => void workspace.items.move(item, parentId)}
+        ondelete={(item) => void workspace.items.remove(item)}
+        oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+      />
+    {/key}
+  {/if}
+
+  <main class="workspace">
+    {#if workspace.active !== undefined}
+      {@const active = workspace.active}
+      {@const canEdit = active.space.role === "owner" || active.space.role === "editor"}
+      {@const hasNotes = workspace.items.notes.length > 0}
+      <div class="top window-drag">
+        {#if !workspace.sidebar.open}
+          <button
+            type="button"
+            class="show"
+            aria-label="Show sidebar"
+            title="Show sidebar"
+            onclick={() => (workspace.sidebar.open = true)}
+          >
+            <Icon name="sidebar" />
+          </button>
+        {/if}
+        {#if hasNotes}
+          <TabBar
+            tabs={workspace.tabs.strip}
+            {noteInfo}
+            onselect={(index) => workspace.tabs.select(index)}
+            onclose={(index) => workspace.tabs.close(index)}
+            oncloseothers={(index) => workspace.tabs.closeOthers(index)}
+            onadd={() => workspace.tabs.add()}
+            onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap)}
+          />
+        {/if}
+      </div>
+
+      <div class="sheet" class:joined={hasNotes && workspace.sidebar.open}>
+        {#if catalog.error !== undefined || workspace.actionError !== undefined}
+          <div class="floating-alert" role="alert">
+            <span>{workspace.actionError ?? catalog.error}</span>
+            <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
+          </div>
+        {/if}
+
+        {#if workspace.tabs.openNote !== undefined}
+          {@const note = workspace.tabs.openNote}
+          {@const crumbs = breadcrumbFor(note.parentId)}
+          <nav class="crumb-row" aria-label="Note path">
+            <span class="crumb">{active.space.name}</span>
+            {#each crumbs as crumb (crumb.id)}
+              <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+              <span class="crumb">{crumb.name}</span>
+            {/each}
+            <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+            <span class="crumb current">{noteDisplayTitle(note.title)}</span>
+          </nav>
+          <div class="note-surface">
+            <article class="note-sheet">
+              <div class="note-heading">
+                {#if canEdit}
+                  <button
+                    type="button"
+                    class="note-icon-btn"
+                    aria-label="Change note icon"
+                    title="Change icon"
+                    onclick={(event) => {
+                      const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                      iconTarget = {
+                        item: { kind: "note", id: note.id },
+                        current: note.icon,
+                        at: { x: left, y: bottom + 6 },
+                      };
+                    }}
+                  >
+                    <Icon name="note" icon={note.icon} />
+                  </button>
+                {:else}
+                  <span class="note-icon-static" aria-hidden="true">
+                    <Icon name="note" icon={note.icon} />
+                  </span>
+                {/if}
+                <h1>{noteDisplayTitle(note.title)}</h1>
+              </div>
+              <p class="hint">Rich collaborative editing arrives in S2.8a.</p>
+            </article>
+          </div>
+        {:else}
+          <div class="nothing">
+            {#if !hasNotes}
+              <p>Nothing in {active.space.name} yet.</p>
+              {#if canEdit}
+                <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
+                  <Icon name="compose" />
+                  <span>New note</span>
+                </button>
+              {/if}
+            {:else}
+              <p>Pick a note from the sidebar, or start a new one.</p>
+              {#if canEdit}
+                <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
+                  <Icon name="compose" />
+                  <span>New note</span>
+                </button>
+              {/if}
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <div class="top window-drag"></div>
+      <div class="sheet">
+        <div class="nothing" role="status" aria-live="polite">
+          <p>{catalog.loading ? "Loading your spaces…" : "Create a space from the left rail to get started."}</p>
+        </div>
+      </div>
+    {/if}
+  </main>
+</div>
+
+{#if lookTarget !== undefined}
+  <EditSpaceDialog
+    space={lookTarget.space}
+    onsave={(change) => {
+      if (lookTarget !== undefined) {
+        void workspace.spaces.updateLook(lookTarget.accountId, lookTarget.space.id, change);
+      }
+    }}
+    onclose={() => (lookTarget = undefined)}
+  />
+{/if}
+
+{#if iconTarget !== undefined}
+  <IconPicker
+    kind={iconTarget.item.kind}
+    current={iconTarget.current}
+    at={iconTarget.at}
+    onchoose={(icon) => {
+      if (iconTarget !== undefined) {
+        void workspace.items.setIcon({ kind: iconTarget.item.kind, id: iconTarget.item.id }, icon);
+      }
+    }}
+    onclose={() => (iconTarget = undefined)}
+  />
+{/if}
+
+{#if showAccounts}
+  <AccountsDialog
+    {bridge}
+    {accounts}
+    onadd={() => {
+      showAccounts = false;
+      onadd();
+    }}
+    {onaccountschange}
+    onclose={() => (showAccounts = false)}
+  />
+{/if}
+
+<style>
+  .app {
+    display: grid;
+    grid-template-columns: var(--space-rail) auto minmax(0, 1fr);
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg-2);
+  }
+
+  .app.sidebar-hidden {
+    grid-template-columns: var(--space-rail) minmax(0, 1fr);
+  }
+
+  .workspace {
+    grid-column: -2 / -1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 8px 8px 0;
+  }
+
+  .sidebar-hidden .workspace {
+    padding-left: 8px;
+  }
+
+  .top {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    min-width: 0;
+    min-height: var(--tab-row);
+  }
+
+  :global(:root[data-platform="mac"]) .sidebar-hidden .top {
+    padding-left: 28px;
+  }
+
+  .show {
+    display: grid;
+    place-items: center;
+    margin-bottom: 3px;
+    padding: 4px;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .show:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .sheet {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+    border: 1px solid var(--bg-4);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+  }
+
+  .sheet.joined {
+    border-top-left-radius: 0;
+  }
+
+  .floating-alert {
+    position: absolute;
+    inset: 12px 16px auto;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    max-width: 560px;
+    margin-inline: auto;
+    padding: 6px 8px 6px 12px;
+    font-size: 13px;
+    color: var(--ember-on-tint);
+    background: var(--ember-tint);
+    border-radius: 8px;
+    box-shadow: var(--dialog-shadow);
+  }
+
+  .note-surface {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 32px 64px 40px;
+  }
+
+  .note-sheet {
+    max-width: 680px;
+    margin: 0 auto;
+  }
+
+  .crumb-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 18px 0;
+    font-size: 12px;
+    color: var(--tx-4);
+    flex: none;
+  }
+
+  .crumb.current {
+    color: var(--tx-2);
+  }
+
+  .crumb-sep {
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.6;
+  }
+
+  .crumb-sep :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .note-heading {
+    position: relative;
+    margin-bottom: 16px;
+  }
+
+  .note-heading h1 {
+    font-size: 28px;
+  }
+
+  .note-icon-btn,
+  .note-icon-static {
+    position: absolute;
+    right: calc(100% + 10px);
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    color: var(--tx-3);
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    flex: none;
+  }
+
+  .note-icon-btn :global(svg),
+  .note-icon-static :global(svg) {
+    width: 26px;
+    height: 26px;
+  }
+
+  .note-icon-btn:hover {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .nothing {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: center;
+    margin: auto;
+    padding: 24px;
+    color: var(--tx-3);
+    text-align: center;
+  }
+
+  .nothing p {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .new-note-btn {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tx-2);
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 8px;
+  }
+
+  .new-note-btn:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+</style>

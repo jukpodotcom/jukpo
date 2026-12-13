@@ -21,7 +21,9 @@
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/core": "^9.2.0",
     "@jukpo/core": "*",
-    "@scure/bip39": "^2.5.0"
+    "@scure/bip39": "^2.5.0",
+    "emojibase-data": "^18.0.0",
+    "lucide": "^1.91.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",

@@ -1,6 +1,22 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
 import { hasExactKeys } from "@jukpo/core";
 import { isServerOrigin } from "./server-address";
+import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
+import type { WorkspaceEvent } from "./workspace-events";
+
+export {
+  formatLetterIcon,
+  initialOf,
+  isEmojiIcon,
+  isItemIcon,
+  isNullableItemIcon,
+  parseEmojiIcon,
+  parseLetterIcon,
+  spaceColors,
+  type SpaceColor,
+  type SpaceLook,
+} from "./space-look";
+export { isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
 
 export type Role = "admin" | "user";
 
@@ -62,6 +78,64 @@ export type UnlockResult = { kind: "ok" } | { kind: "wrong-password" } | TooMany
 
 export type CreatedInvite = { token: string; expiresAt: number };
 
+export type SpaceRole = "owner" | "editor" | "reader";
+
+export type SpaceSummary = {
+  id: string;
+  accountId: string;
+  serverAddress: string;
+  name: string;
+  color: SpaceColor | null;
+  icon: string | null;
+  role: SpaceRole;
+  folderCount: number;
+  noteCount: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type AccountCatalog = {
+  accountId: string;
+  account: Account;
+  spaces: SpaceSummary[];
+};
+
+export type FolderSummary = {
+  id: string;
+  spaceId: string;
+  parentId: string | null;
+  name: string;
+  icon: string | null;
+  createdAt: number | null;
+};
+
+export type NoteSummary = {
+  id: string;
+  spaceId: string;
+  parentId: string | null;
+  title: string;
+  icon: string | null;
+  createdAt: number | null;
+  updatedAt: number;
+};
+
+export type SpaceContents = {
+  spaceId: string;
+  folders: FolderSummary[];
+  notes: NoteSummary[];
+};
+
+export type TreeItem = {
+  kind: "folder" | "note";
+  id: string;
+};
+
+export type SpaceLookChange = {
+  name?: string;
+  color?: SpaceColor | null;
+  icon?: string | null;
+};
+
 export type ServersBridge = {
   lookUp(origin: string): Promise<FoundServer>;
   checkSetupCode(origin: string, setupCode: string): Promise<SetupCheck>;
@@ -88,6 +162,19 @@ export type AccountsBridge = {
   revokeInvite(origin: string, username: string, token: string): Promise<void>;
 };
 
+export type WorkspaceBridge = {
+  catalog(): Promise<AccountCatalog[]>;
+  createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
+  updateSpaceLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void>;
+  loadSpace(spaceId: string): Promise<SpaceContents>;
+  createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
+  renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
+  createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
+  moveItem(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void>;
+  setItemIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void>;
+  deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
+};
+
 export type ClipboardBridge = {
   readText(): Promise<string>;
 };
@@ -99,8 +186,10 @@ export type WebBridge = {
 export type Bridge = {
   servers: ServersBridge;
   accounts: AccountsBridge;
+  workspace: WorkspaceBridge;
   clipboard: ClipboardBridge;
   web: WebBridge;
+  onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): () => void;
 };
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
@@ -136,4 +225,48 @@ export function isServerSetup(value: unknown): value is ServerSetup {
     typeof Reflect.get(value, "serverName") === "string" &&
     isNewcomer(Reflect.get(value, "admin"))
   );
+}
+
+export const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+
+export const isNullableId = (value: unknown): value is string | null =>
+  value === null || (typeof value === "string" && value.length > 0);
+
+export const isOptionalString = (value: unknown): value is string | undefined =>
+  value === undefined || typeof value === "string";
+
+export function isTreeItem(value: unknown): value is TreeItem {
+  if (!hasExactKeys(value, ["kind", "id"])) return false;
+  const kind = Reflect.get(value, "kind");
+  const id = Reflect.get(value, "id");
+  return (kind === "folder" || kind === "note") && isNonEmptyString(id);
+}
+
+export function isSpaceLookChange(value: unknown): value is SpaceLookChange {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const allowed = new Set(["name", "color", "icon"]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) return false;
+  }
+  const name: unknown = Reflect.get(value, "name");
+  if (name !== undefined && typeof name !== "string") return false;
+  const color: unknown = Reflect.get(value, "color");
+  if (color !== undefined && color !== null && !isSpaceColor(color)) return false;
+  const icon: unknown = Reflect.get(value, "icon");
+  if (icon !== undefined && !isNullableItemIcon(icon)) return false;
+  return true;
+}
+
+export function isOptionalSpaceLook(value: unknown): value is Partial<SpaceLook> | undefined {
+  if (value === undefined) return true;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const allowed = new Set(["color", "icon"]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) return false;
+  }
+  const color: unknown = Reflect.get(value, "color");
+  if (color !== undefined && color !== null && !isSpaceColor(color)) return false;
+  const icon: unknown = Reflect.get(value, "icon");
+  if (icon !== undefined && !isNullableItemIcon(icon)) return false;
+  return true;
 }

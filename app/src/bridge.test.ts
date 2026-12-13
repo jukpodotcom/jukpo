@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup, isWebAddress } from "./bridge";
+import {
+  formatLetterIcon,
+  initialOf,
+  isEmojiIcon,
+  isItemIcon,
+  isNewcomer,
+  isOptionalSpaceLook,
+  isOrigin,
+  isRecoveryWords,
+  isServerSetup,
+  isSpaceLookChange,
+  isTreeItem,
+  isWebAddress,
+  isWorkspaceEvent,
+  parseEmojiIcon,
+  parseLetterIcon,
+} from "./bridge";
 
 const twelveWords = [
   "amber",
@@ -70,5 +86,65 @@ describe("bridge validators", () => {
     expect(isServerSetup(setup)).toBe(true);
     expect(isServerSetup({ ...setup, extra: "no" })).toBe(false);
     expect(isServerSetup({ ...setup, admin: { ...newcomer, username: 42 } })).toBe(false);
+  });
+
+  it("validates workspace items, space looks, icons, and workspace events", () => {
+    expect(isTreeItem({ kind: "folder", id: "f1" })).toBe(true);
+    expect(isTreeItem({ kind: "note", id: "n1" })).toBe(true);
+    expect(isTreeItem({ kind: "space", id: "s1" })).toBe(false);
+    expect(isTreeItem({ kind: "note", id: "" })).toBe(false);
+    expect(isTreeItem({ kind: "note", id: "n1", extra: true })).toBe(false);
+
+    expect(isEmojiIcon("🚀")).toBe(true);
+    expect(isEmojiIcon("👨‍👩‍👧")).toBe(true);
+    expect(isEmojiIcon("🇺🇸")).toBe(true);
+    expect(isEmojiIcon("1️⃣")).toBe(true);
+    expect(isEmojiIcon("#️⃣")).toBe(true);
+    expect(isEmojiIcon("🚀🚀")).toBe(false);
+    expect(isEmojiIcon("🇺🇸🇬🇧")).toBe(false);
+    expect(isEmojiIcon("abc")).toBe(false);
+    expect(parseEmojiIcon("  🌿  ")).toBe("🌿");
+    expect(parseEmojiIcon("  🇺🇸  ")).toBe("🇺🇸");
+    expect(parseEmojiIcon("not-emoji")).toBeNull();
+
+    expect(formatLetterIcon("gg")).toBe("letter:GG");
+    expect(formatLetterIcon("  a b c ")).toBe("letter:AB");
+    expect(formatLetterIcon("ßa")).toBe("letter:SS");
+    expect(formatLetterIcon(`a${"\u0301".repeat(30)}`)).toBeNull();
+    expect(formatLetterIcon("   ")).toBeNull();
+    expect(parseLetterIcon("letter:gg")).toBe("GG");
+    expect(parseLetterIcon("letter:X")).toBe("X");
+    expect(parseLetterIcon("letter:ß")).toBe("SS");
+    expect(parseLetterIcon("letter:ßß")).toBeNull();
+    expect(parseLetterIcon("letter:ABC")).toBeNull();
+    expect(parseLetterIcon(`letter:A${"\u0301".repeat(30)}`)).toBeNull();
+    expect(parseLetterIcon("book")).toBeNull();
+    expect(initialOf("🌿 Garden", "S")).toBe("🌿");
+    expect(initialOf("  research", "S")).toBe("R");
+    expect(initialOf("   ", "S")).toBe("S");
+
+    expect(isItemIcon("book")).toBe(true);
+    expect(isItemIcon("folder-star")).toBe(true);
+    expect(isItemIcon("🌿")).toBe(true);
+    expect(isItemIcon("🇺🇸")).toBe(true);
+    expect(isItemIcon("1️⃣")).toBe(true);
+    expect(isItemIcon("letter:GG")).toBe(true);
+    expect(isItemIcon("letter:TOO-LONG")).toBe(false);
+    expect(isItemIcon("UPPER")).toBe(false);
+    expect(isItemIcon("")).toBe(false);
+
+    expect(isSpaceLookChange({ name: "Work", color: "delft", icon: "briefcase" })).toBe(true);
+    expect(isSpaceLookChange({ color: null, icon: null })).toBe(true);
+    expect(isSpaceLookChange({ color: "neon" })).toBe(false);
+    expect(isSpaceLookChange({ extra: 1 })).toBe(false);
+
+    expect(isOptionalSpaceLook(undefined)).toBe(true);
+    expect(isOptionalSpaceLook({ color: "moss", icon: "🌿" })).toBe(true);
+    expect(isOptionalSpaceLook({ name: "NotAllowedHere" })).toBe(false);
+
+    expect(isWorkspaceEvent({ kind: "catalog-changed" })).toBe(true);
+    expect(isWorkspaceEvent({ kind: "space-changed", spaceId: "s1" })).toBe(true);
+    expect(isWorkspaceEvent({ kind: "space-changed", spaceId: "" })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "catalog-changed", extra: 1 })).toBe(false);
   });
 });

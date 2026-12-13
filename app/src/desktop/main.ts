@@ -1,26 +1,43 @@
-// Electron main process: single sandboxed window, strict IPC origin and argument guards, safeStorage, net.fetch.
+// Electron main process: single sandboxed window, strict IPC origin and argument guards, safeStorage, SQLite, net.fetch.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isInviteToken, isUsername } from "@jukpo/core";
 import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, session, shell, type WebContents } from "electron";
-import { isNewcomer, isOrigin, isRecoveryWords, isServerSetup, isWebAddress, type Bridge } from "../bridge";
-import { createAuthClient } from "../client/auth-client";
+import {
+  isNewcomer,
+  isNonEmptyString,
+  isNullableId,
+  isNullableItemIcon,
+  isOptionalSpaceLook,
+  isOptionalString,
+  isOrigin,
+  isRecoveryWords,
+  isServerSetup,
+  isSpaceLookChange,
+  isTreeItem,
+  isWebAddress,
+  type Bridge,
+  type WorkspaceEvent,
+} from "../bridge";
+import { createAppClient, type AppClient } from "../client/app-client";
 import { createDesktopSecretStore } from "./secret-store";
+import { createDesktopSqlDriver } from "./sql-driver";
 
 const devServer = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const pageUrl = new URL(devServer ?? pathToFileURL(path.join(import.meta.dirname, "../renderer/index.html"))).href;
 
 type Untrusted<Args extends unknown[]> = { [Index in keyof Args]: unknown };
+type IpcBridge = Omit<Bridge, "onWorkspaceEvent">;
 
 type Handlers = {
-  [Group in keyof Bridge]: {
-    [Verb in keyof Bridge[Group]]: Bridge[Group][Verb] extends (...args: infer Args) => infer Result
+  [Group in keyof IpcBridge]: {
+    [Verb in keyof IpcBridge[Group]]: IpcBridge[Group][Verb] extends (...args: infer Args) => infer Result
       ? (...args: Untrusted<Args>) => Result
       : never;
   };
 };
 
-function registerBridge(bridge: Bridge, window: BrowserWindow): void {
+function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
   const handlers: Handlers = {
     servers: {
       lookUp: (origin) => bridge.servers.lookUp(parse(origin, isOrigin)),
@@ -70,6 +87,63 @@ function registerBridge(bridge: Bridge, window: BrowserWindow): void {
           parse(token, isValidInviteToken),
         ),
     },
+    workspace: {
+      catalog: () => bridge.workspace.catalog(),
+      createSpace: (accountId, name, look) =>
+        bridge.workspace.createSpace(
+          parse(accountId, isNonEmptyString),
+          parse(name, isString),
+          parse(look, isOptionalSpaceLook),
+        ),
+      updateSpaceLook: (accountId, spaceId, change) =>
+        bridge.workspace.updateSpaceLook(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(change, isSpaceLookChange),
+        ),
+      loadSpace: (spaceId) => bridge.workspace.loadSpace(parse(spaceId, isNonEmptyString)),
+      createFolder: (accountId, spaceId, parentId, name) =>
+        bridge.workspace.createFolder(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(parentId, isNullableId),
+          parse(name, isString),
+        ),
+      renameFolder: (accountId, spaceId, folderId, name) =>
+        bridge.workspace.renameFolder(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(folderId, isNonEmptyString),
+          parse(name, isString),
+        ),
+      createNote: (accountId, spaceId, parentId, title) =>
+        bridge.workspace.createNote(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(parentId, isNullableId),
+          parse(title, isOptionalString),
+        ),
+      moveItem: (accountId, spaceId, item, parentId) =>
+        bridge.workspace.moveItem(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(item, isTreeItem),
+          parse(parentId, isNullableId),
+        ),
+      setItemIcon: (accountId, spaceId, item, icon) =>
+        bridge.workspace.setItemIcon(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(item, isTreeItem),
+          parse(icon, isNullableItemIcon),
+        ),
+      deleteItem: (accountId, spaceId, item) =>
+        bridge.workspace.deleteItem(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(item, isTreeItem),
+        ),
+    },
     clipboard: {
       readText: () => bridge.clipboard.readText(),
     },
@@ -116,6 +190,10 @@ function createWindow(): BrowserWindow {
     width: 1148,
     height: 720,
     autoHideMenuBar: true,
+    ...(process.platform === "darwin" && {
+      titleBarStyle: "hidden",
+      trafficLightPosition: { x: 16, y: 17 },
+    }),
     webPreferences: {
       preload: path.join(import.meta.dirname, "../preload/index.cjs"),
       sandbox: true,
@@ -124,6 +202,8 @@ function createWindow(): BrowserWindow {
     },
   });
 }
+
+let activeClient: AppClient | undefined;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -134,24 +214,55 @@ if (!app.requestSingleInstanceLock()) {
     window?.focus();
   });
   app.on("window-all-closed", () => app.quit());
+  app.on("before-quit", (event) => {
+    const client = activeClient;
+    if (client === undefined) return;
+    activeClient = undefined;
+    event.preventDefault();
+    void client
+      .close()
+      .catch((error: unknown) => {
+        console.error("Failed to close jukpo client cleanly:", error);
+      })
+      .finally(() => {
+        app.quit();
+      });
+  });
   app.on("web-contents-created", (_event, contents) => lockDown(contents));
 
   app
     .whenReady()
-    .then(() => {
+    .then(async () => {
       const allowed = (permission: string) => permission === "clipboard-sanitized-write" || permission === "fullscreen";
       session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
         callback(allowed(permission)),
       );
       session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
 
-      const secrets = createDesktopSecretStore(path.join(app.getPath("userData"), "sessions.vault"), safeStorage, {
+      const userData = app.getPath("userData");
+      const secrets = createDesktopSecretStore(path.join(userData, "sessions.vault"), safeStorage, {
         allowPlaintextFallback: !app.isPackaged && process.env.JUKPO_ALLOW_PLAINTEXT_VAULT === "1",
       });
-      const client = createAuthClient({ secrets, fetch: (url, init) => net.fetch(url, init) });
-      const bridge: Bridge = {
+      const sql = createDesktopSqlDriver(path.join(userData, "jukpo.sqlite"));
+      const window = createWindow();
+      const sendEvent = (event: WorkspaceEvent): void => {
+        if (!window.isDestroyed()) {
+          window.webContents.send("workspace.event", event);
+        }
+      };
+
+      const client = await createAppClient({
+        secrets,
+        sql,
+        fetch: (url, init) => net.fetch(url, init),
+        onWorkspaceEvent: sendEvent,
+      });
+      activeClient = client;
+
+      const bridge: IpcBridge = {
         servers: client.servers,
         accounts: client.accounts,
+        workspace: client.workspace,
         clipboard: {
           readText: async () => clipboard.readText(),
         },
@@ -159,7 +270,6 @@ if (!app.requestSingleInstanceLock()) {
           open: (url) => shell.openExternal(url),
         },
       };
-      const window = createWindow();
       registerBridge(bridge, window);
       void window.loadURL(pageUrl);
     })
