@@ -210,7 +210,7 @@ function isRefusalCode(value: unknown): value is RefusalCode {
   return typeof value === "string" && refusalCodes.some((code) => code === value);
 }
 
-function isPlainObject(json: unknown): json is object {
+export function isPlainObject(json: unknown): json is object {
   if (typeof json !== "object" || json === null || Array.isArray(json)) return false;
   const proto = Object.getPrototypeOf(json);
   return proto === Object.prototype || proto === null;

@@ -6,8 +6,6 @@ import { hasExactKeys, isUuid } from "./protocol";
 import { isKeyNumber, type SpaceKey } from "./space-keys";
 import type { SigningPublicKey, UserKeys } from "./user-keys";
 
-export { isUuid };
-
 /** Record kinds in a Space's log. */
 export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "erase";
 
