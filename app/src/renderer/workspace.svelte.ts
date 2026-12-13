@@ -56,7 +56,6 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   let notes = $state<NoteSummary[]>([]);
   let actionError = $state<string | undefined>(undefined);
   const tabsBySpace = new SvelteMap<string, TabStrip>();
-  // An open Note's NoteDoc is ahead of the stored title while its edits save, so the editor's title wins while open.
   const liveTitles = new SvelteMap<string, string>();
   let spaceLoadVersion = 0;
 

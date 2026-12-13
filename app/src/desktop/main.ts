@@ -16,6 +16,7 @@ import {
   type WebContents,
 } from "electron";
 import {
+  CLOSE_FLUSH_BUDGET_MS,
   isNewcomer,
   isNonEmptyBytes,
   isNonEmptyString,
@@ -226,10 +227,8 @@ function createWindow(): BrowserWindow {
   });
 }
 
-// Bounded so a hung or crashed renderer can never keep the window from closing.
-const closeWaitMs = 3000;
+const closeWaitMs = CLOSE_FLUSH_BUDGET_MS + 1_000;
 
-/** Holds the window's first close until the renderer's before-close work ends; returns that wait for app quit. */
 function guardClose(window: BrowserWindow): () => Promise<void> {
   let settled: Promise<void> | undefined;
   let closable = false;
@@ -285,7 +284,6 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
     if (shutdown === undefined || quitReady) return;
-    // Every quit request waits for the same shutdown, so closing the window meanwhile cannot cut it short.
     event.preventDefault();
     quitting ??= shutdown()
       .catch((error: unknown) => {

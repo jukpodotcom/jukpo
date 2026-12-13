@@ -317,7 +317,6 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
       if (update.length === 0) throw new RangeError("A note update cannot be empty.");
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
-      // Body keystrokes leave the Space's tree unchanged, so only a new title or an edit-beats-delete restore reloads it.
       if (saved.titleChanged || saved.restored) {
         emitEvent({ kind: "space-changed", spaceId });
       }

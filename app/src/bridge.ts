@@ -196,6 +196,8 @@ export type WebBridge = {
   open(url: string): Promise<void>;
 };
 
+export const CLOSE_FLUSH_BUDGET_MS = 2_000;
+
 export type Bridge = {
   servers: ServersBridge;
   accounts: AccountsBridge;

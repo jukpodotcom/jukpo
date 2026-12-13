@@ -39,9 +39,7 @@ type Entry = NoteRef & {
   state: EntryState;
 };
 
-// Outlives its Entry so a Note reopened right after closing waits for in-flight saves and replays failed ones.
 type SaveQueue = NoteRef & {
-  /** Every local edit not yet stored, including the one in flight; a later Yjs update depends on all earlier ones. */
   unsaved: Uint8Array[];
   running: Promise<void> | undefined;
   retry: ReturnType<typeof setTimeout> | undefined;
@@ -51,7 +49,6 @@ type SaveQueue = NoteRef & {
 const firstRetryMs = 500;
 const longestRetryMs = 30_000;
 const flushRetryMs = 150;
-// Matches the refusals WorkspaceClient throws, which only the message survives crossing IPC; retrying cannot fix them.
 const permanentSaveRefusals = ["no longer exists", "not signed in", "does not have access", "permission"];
 
 export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unknown) => void): OpenNotes {
@@ -74,7 +71,6 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
     if (queue.running !== undefined) return queue.running;
     clearTimeout(queue.retry);
     queue.retry = undefined;
-    // An empty drain would settle before `running` is set, leaving the queue marked as saving forever.
     if (queue.unsaved.length === 0) {
       queues.delete(key);
       return Promise.resolve();
@@ -84,7 +80,6 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
   }
 
   async function drain(key: string, queue: SaveQueue): Promise<void> {
-    // Settles in the same turn the last save lands, so an edit made right after it starts a new save at once.
     try {
       while (queue.unsaved.length > 0) {
         const sent = queue.unsaved.length;
@@ -130,7 +125,6 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
   async function open(entry: Entry, pendingRemote: Uint8Array[]): Promise<NoteDoc | undefined> {
     try {
       await Promise.all(queuesOf(entry).map(([, queue]) => queue.running));
-      // A retry may store these while the Note loads, after the snapshot was read; Yjs ignores any already in it.
       const unsavedBeforeLoad = queuesOf(entry).flatMap(([, queue]) => queue.unsaved);
       const snapshot = await workspace.loadNote(entry.spaceId, entry.noteId);
       if (entry.state.kind !== "loading") return undefined;
@@ -140,7 +134,6 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
       }
       const doc = new NoteDoc(snapshot.state);
       for (const update of pendingRemote) doc.apply(update);
-      // The snapshot lacks edits whose save failed; showing them keeps the next edit from typing them in twice.
       for (const update of unsavedBeforeLoad) doc.apply(update);
       for (const [key, queue] of queuesOf(entry)) {
         for (const update of queue.unsaved) doc.apply(update);
@@ -201,7 +194,6 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
     async acquire(accountId, spaceId, noteId) {
       if (closed) throw new Error("This workspace has closed its notes.");
       const entry = entryFor({ accountId, spaceId, noteId });
-      // Counted before loading resolves so another holder's release cannot close the NoteDoc this one awaits.
       entry.holders++;
       const doc = entry.state.kind === "ready" ? entry.state.doc : await openedDoc(entry);
       if (doc === undefined || entry.state.kind !== "ready") {

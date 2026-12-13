@@ -141,7 +141,6 @@
   });
 
   onMount(() => {
-    // Props are read once: a closing tab may already have dropped the Note they describe.
     const openedId = noteId;
     let closed = false;
     let close: (() => void) | undefined;
@@ -212,7 +211,6 @@
     editor?.setEditable(canEdit);
   });
 
-  // Moves a caret index through a remote Yjs text change so typing in the title is not interrupted.
   function mapThroughDelta(
     index: number | null,
     delta: { retain?: number; insert?: unknown; delete?: number }[],
@@ -503,12 +501,18 @@
     padding: 0 6px;
     font-family: var(--mono);
     font-size: 11px;
+    text-align: right;
+    text-align-last: right;
     color: var(--tx-3);
     background: var(--bg-2);
     border: 1px solid transparent;
     border-radius: 5px;
     outline: none;
     cursor: pointer;
+  }
+
+  .body :global(.ProseMirror .code-lang option) {
+    text-align: left;
   }
 
   .body :global(.ProseMirror .code-lang:hover:not(:disabled)),

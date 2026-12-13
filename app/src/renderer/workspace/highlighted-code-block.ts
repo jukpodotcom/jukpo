@@ -30,12 +30,10 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
   picker.className = "code-lang";
   picker.contentEditable = "false";
   picker.setAttribute("aria-label", "Code language");
-  // A block without a language is highlighted by guessing, which only Plain text turns off.
   picker.append(
     new Option("Auto-detect", ""),
     ...languageIds.map((id) => new Option(id === "plaintext" ? "Plain text" : id, id)),
   );
-  // Shows a language the highlighter does not know, so the picker never claims the block auto-detects.
   const unknownLanguage = new Option();
   const pre = document.createElement("pre");
   const code = document.createElement("code");

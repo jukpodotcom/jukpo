@@ -1,7 +1,7 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { Account, Bridge, SpaceSummary, TreeItem } from "../../bridge";
+  import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
@@ -61,8 +61,7 @@
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
     });
-    // Stays inside the 3 s the Desktop main process waits for the renderer before it closes anyway.
-    const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: 2_000 }));
+    const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
     return () => {
       unsubscribe();
       unregister();

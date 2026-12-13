@@ -35,7 +35,6 @@
   --nib-fill: light-dark(#f2edde, #1c1916);
   --nib-gold: light-dark(#b18e25, #dfc168);
 
-  /* Code block syntax colors, each at least 4:1 against --bg-2, so a code theme can be swapped in one place. */
   --code-comment: light-dark(#736656, #8e806f);
   --code-keyword: light-dark(#5a37a6, #a58be0);
   --code-string: light-dark(#566a22, #b8cd7a);
