@@ -61,6 +61,8 @@ async function main(): Promise<void> {
   const stopSweeper = startSweeper(sql, log, attachments);
   const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal, attachments });
   const server = createServer(getRequestListener(api.fetch));
+  // Disable Node's 5-minute total request-body cap so slow active 50 MiB uploads finish; headersTimeout stays 60s.
+  server.requestTimeout = 0;
 
   let stopping = false;
   const shutdown = (signal: string) => {
