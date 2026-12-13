@@ -277,4 +277,25 @@
     font-size: 12.5px;
     color: var(--tx-3);
   }
+
+  @media (pointer: coarse), (max-width: 520px) {
+    .grid-wrap {
+      width: min(312px, calc(100vw - 40px));
+    }
+
+    .tab-btn {
+      min-height: 44px;
+      font-size: 14px;
+    }
+
+    .cells {
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+
+    .cell {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
 </style>

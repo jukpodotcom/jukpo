@@ -72,4 +72,52 @@
     width: 12px;
     height: 12px;
   }
+
+  @media (pointer: coarse), (max-width: 520px) {
+    .swatches {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 4px;
+    }
+
+    .swatch {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .swatch::before {
+      content: "";
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 12%, transparent);
+    }
+
+    .swatch:hover {
+      background: transparent;
+      transform: none;
+    }
+
+    .swatch[aria-checked="true"] {
+      box-shadow: none;
+    }
+
+    .swatch[aria-checked="true"]::before {
+      box-shadow:
+        0 0 0 2px var(--bg-2),
+        0 0 0 4px var(--accent);
+    }
+
+    .swatch :global(svg) {
+      position: relative;
+      z-index: 1;
+      width: 14px;
+      height: 14px;
+    }
+  }
 </style>

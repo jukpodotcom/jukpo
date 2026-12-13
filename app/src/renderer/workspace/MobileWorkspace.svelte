@@ -130,9 +130,25 @@
     };
   }
 
+  let creatingNote = $state(false);
+
   async function createNote(folderId: string | null): Promise<void> {
-    const created = await workspace.items.createNote(folderId);
-    if (created !== undefined) pane = { kind: "note", noteId: created.id, folderId };
+    if (creatingNote) return;
+    const expectedSpaceId = workspace.active?.space.id;
+    creatingNote = true;
+    try {
+      const created = await workspace.items.createNote(folderId);
+      if (
+        created !== undefined &&
+        pane.kind === "contents" &&
+        pane.folderId === folderId &&
+        workspace.active?.space.id === expectedSpaceId
+      ) {
+        pane = { kind: "note", noteId: created.id, folderId };
+      }
+    } finally {
+      creatingNote = false;
+    }
   }
 
   function askNewFolder(parentId: string | null): void {

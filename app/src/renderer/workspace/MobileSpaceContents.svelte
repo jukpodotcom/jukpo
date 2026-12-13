@@ -41,6 +41,14 @@
       : ancestorsOf(folders, folder.parentId).flatMap((id) => folders.filter((candidate) => candidate.id === id)),
   );
 
+  let scrollEl = $state<HTMLDivElement | undefined>(undefined);
+
+  $effect(() => {
+    void space.id;
+    void folder?.id;
+    if (scrollEl !== undefined) scrollEl.scrollTop = 0;
+  });
+
   function showOptions(node: TreeNode): void {
     if (node.kind === "folder") {
       onitemoptions({ kind: "folder", id: node.folder.id }, node.folder.name, node.folder.icon);
@@ -58,7 +66,7 @@
   {/if}
 </MobileBar>
 
-<div class="scroll">
+<div class="scroll" bind:this={scrollEl}>
   {#if folder !== undefined}
     <nav class="crumbs" aria-label="Folder path">
       <button type="button" class="crumb" onclick={() => onopenfolder(null)}>{space.name}</button>

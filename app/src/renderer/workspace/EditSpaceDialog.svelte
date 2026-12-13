@@ -510,11 +510,29 @@
     color: var(--tx-5);
   }
 
-  @media (pointer: coarse) {
+  @media (pointer: coarse), (max-width: 520px) {
     .close-btn {
       width: 44px;
       height: 44px;
       margin: -10px;
+    }
+
+    .seg-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+    }
+
+    .auto-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+    }
+
+    .foot :global(button) {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px 14px;
     }
   }
 </style>

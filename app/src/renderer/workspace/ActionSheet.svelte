@@ -24,16 +24,42 @@
     onclose();
     action.run({ x: 0, y: top });
   }
-</script>
-
-<svelte:window
-  onkeydown={(event) => {
+  function trapFocus(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
       onclose();
+      return;
     }
-  }}
-/>
+    if (event.key !== "Tab" || sheetEl === undefined) return;
+    const focusables = [
+      ...sheetEl.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ];
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (first === undefined || last === undefined) return;
+    const active = document.activeElement;
+    if (!sheetEl.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
+    if (event.shiftKey && (active === first || active === sheetEl)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+</script>
+
+<svelte:window onkeydown={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose}>
@@ -83,7 +109,7 @@
     max-height: calc(100dvh - max(24px, env(safe-area-inset-top)));
     padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
       max(12px, env(safe-area-inset-left));
-    overflow-y: auto;
+    overflow: hidden;
     background: var(--bg-2);
     border-top: 1px solid var(--bg-4);
     border-radius: 18px 18px 0 0;
@@ -108,7 +134,11 @@
   .actions {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     background: var(--bg);
     border: 1px solid var(--bg-4);
     border-radius: 12px;
@@ -121,12 +151,20 @@
     width: 100%;
     min-height: 52px;
     padding: 0 16px;
+    flex: none;
     font-size: 16px;
     font-weight: 500;
     color: var(--tx);
     text-align: left;
     background: transparent;
     border-radius: 0;
+  }
+
+  .item span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .item + .item {

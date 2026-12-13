@@ -37,9 +37,6 @@
 </script>
 
 <svelte:window
-  onpointerdown={(event) => {
-    if (popoverEl !== undefined && !event.composedPath().includes(popoverEl)) onclose();
-  }}
   onkeydown={(event) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -48,29 +45,42 @@
   }}
 />
 
-<div
-  class="picker"
-  role="dialog"
-  aria-label="Change icon"
-  tabindex="-1"
-  style:left="{place.left}px"
-  style:top="{place.top}px"
-  bind:this={popoverEl}
->
-  <IconGrid {current} onchoose={(icon) => pick(icon)} />
-  <button type="button" class="reset" onclick={() => pick(null)}>
-    <Icon name={kind} />
-    <span>Reset to default</span>
-  </button>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="picker-backdrop" onclick={onclose}>
+  <div
+    class="picker"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Change icon"
+    tabindex="-1"
+    style:left="{place.left}px"
+    style:top="{place.top}px"
+    bind:this={popoverEl}
+    onclick={(event) => event.stopPropagation()}
+  >
+    <IconGrid {current} onchoose={(icon) => pick(icon)} />
+    <button type="button" class="reset" onclick={() => pick(null)}>
+      <Icon name={kind} />
+      <span>Reset to default</span>
+    </button>
+  </div>
 </div>
 
 <style>
+  .picker-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+  }
+
   .picker {
     position: fixed;
-    z-index: 45;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     padding: 10px;
     background: var(--bg);
     border: 1px solid var(--bg-4);
@@ -93,5 +103,11 @@
   .reset:hover {
     color: var(--tx);
     background: var(--bg-3);
+  }
+
+  @media (pointer: coarse), (max-width: 520px) {
+    .reset {
+      min-height: 44px;
+    }
   }
 </style>

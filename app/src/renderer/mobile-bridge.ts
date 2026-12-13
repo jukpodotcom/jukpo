@@ -7,6 +7,12 @@ export const platform = "mobile" as const;
 let cached: Promise<Bridge> | undefined;
 
 export function getBridge(): Promise<Bridge> {
-  cached ??= createMobileBridge();
+  if (cached === undefined) {
+    const pending = createMobileBridge().catch((error: unknown) => {
+      if (cached === pending) cached = undefined;
+      throw error;
+    });
+    cached = pending;
+  }
   return cached;
 }
