@@ -9,9 +9,8 @@ Follow the domain language in [docs/glossary.md](docs/glossary.md), stay consist
 For each roadmap issue:
 
 1. Implement the issue on a feature branch off `main` and pass `npm run verify` (or `xvfb-run -a npm run verify`).
-2. Run `$code-review-loop` automatically before opening the PR, fixing all Blocker, Major, and Minor findings until only Nits or none remain, then re-verify.
-3. For UI slices, run `npm run screenshots -w @jukpo/app` (`xvfb-run -a` on headless Linux), visually inspect the generated light/dark screenshots under `app/test-results/screenshots/<platform>/<flow>/` (e.g. `desktop/auth/01-connect-light.png`), and embed them in the update for visual sign-off.
-4. Open the PR for review.
+2. For UI slices, run `npm run screenshots -w @jukpo/app` (`xvfb-run -a` on headless Linux), visually inspect the generated light/dark screenshots under `app/test-results/screenshots/<platform>/<flow>/` (e.g. `desktop/auth/01-connect-light.png`), and embed them in the update for visual sign-off.
+3. Open the PR for review.
 
 ## Enforced package and layer boundaries
 
