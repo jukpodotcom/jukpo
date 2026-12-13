@@ -1,0 +1,96 @@
+<!-- Popover for picking a Note or Folder Icon, with Reset to default. -->
+<script lang="ts">
+  import Icon from "./Icon.svelte";
+  import IconGrid from "./IconGrid.svelte";
+
+  let {
+    kind,
+    current,
+    at,
+    onchoose,
+    onclose,
+  }: {
+    kind: "note" | "folder";
+    current: string | null;
+    at: { x: number; y: number };
+    onchoose: (icon: string | null) => void;
+    onclose: () => void;
+  } = $props();
+
+  let popoverEl = $state<HTMLElement | undefined>(undefined);
+  let place = $state({ left: 0, top: 0 });
+
+  $effect(() => {
+    if (popoverEl === undefined) return;
+    const { width, height } = popoverEl.getBoundingClientRect();
+    place = {
+      left: Math.max(8, Math.min(at.x, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(at.y, window.innerHeight - height - 8)),
+    };
+  });
+
+  function pick(icon: string | null): void {
+    if (icon !== current) onchoose(icon);
+    onclose();
+  }
+</script>
+
+<svelte:window
+  onpointerdown={(event) => {
+    if (popoverEl !== undefined && !event.composedPath().includes(popoverEl)) onclose();
+  }}
+  onkeydown={(event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onclose();
+    }
+  }}
+/>
+
+<div
+  class="picker"
+  role="dialog"
+  aria-label="Change icon"
+  tabindex="-1"
+  style:left="{place.left}px"
+  style:top="{place.top}px"
+  bind:this={popoverEl}
+>
+  <IconGrid {current} onchoose={(icon) => pick(icon)} />
+  <button type="button" class="reset" onclick={() => pick(null)}>
+    <Icon name={kind} />
+    <span>Reset to default</span>
+  </button>
+</div>
+
+<style>
+  .picker {
+    position: fixed;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--bg-4);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .reset {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tx-2);
+    background: transparent;
+    border-radius: 7px;
+  }
+
+  .reset:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+</style>

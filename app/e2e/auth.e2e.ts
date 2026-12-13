@@ -62,10 +62,14 @@ test.describe("Desktop onboarding and auth flows", () => {
         await page.getByLabel("Confirm password").fill("first-password-123");
         await page.getByRole("button", { name: "Continue" }).click();
 
-        // Step 4: Recovery key save + confirmation.
+        // Step 4: Recovery key save + confirmation -> lands in Desktop workspace with Personal space bootstrapped.
         adminRecoveryWords = await confirmRecoveryKey(page);
-        await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-        await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+        await page.getByRole("button", { name: "Accounts" }).click();
+        const accountsDialog = page.getByRole("dialog", { name: "Accounts" });
+        await expect(accountsDialog).toBeVisible();
+        await expect(accountsDialog.getByText("@ada")).toBeVisible();
+        await expect(accountsDialog.getByText("Workshop")).toBeVisible();
         expect(device1.errors).toEqual([]);
       } finally {
         await device1.close({ keepUserData: true });
@@ -75,10 +79,13 @@ test.describe("Desktop onboarding and auth flows", () => {
       try {
         relaunched = await launchApp(device1.userData);
         const { page } = relaunched;
-        await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-        await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+        await page.getByRole("button", { name: "Accounts" }).click();
+        const accountsDialog = page.getByRole("dialog", { name: "Accounts" });
+        await expect(accountsDialog.getByText("@ada")).toBeVisible();
+        await expect(accountsDialog.getByText("Workshop")).toBeVisible();
 
-        await page.getByRole("button", { name: "Create invite" }).click();
+        await page.getByRole("button", { name: "Invite" }).click();
         const inviteCode = page.locator("code");
         await expect(inviteCode).toContainText(`${server.origin}/invite/`);
         inviteUrl = (await inviteCode.textContent()) ?? "";
@@ -111,8 +118,11 @@ test.describe("Desktop onboarding and auth flows", () => {
       await page.getByRole("button", { name: "Continue" }).click();
 
       await confirmRecoveryKey(page);
-      await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-      await expect(page.getByText("@sam · Workshop (user)")).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+      await page.getByRole("button", { name: "Accounts" }).click();
+      const samDialog = page.getByRole("dialog", { name: "Accounts" });
+      await expect(samDialog.getByText("@sam")).toBeVisible();
+      await expect(samDialog.getByText("Workshop")).toBeVisible();
 
       // Reusing the same invite link reports already used.
       await page.getByRole("button", { name: "Add a server" }).click();
@@ -123,6 +133,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       await page.getByRole("button", { name: "Back to your accounts" }).click();
 
       // Log out Sam, then test LogIn + RecoverPassword as Ada.
+      await page.getByRole("button", { name: "Accounts" }).click();
       await page.getByRole("button", { name: "Log out" }).click();
       await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
 
@@ -138,9 +149,11 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       await page.getByLabel("Password").fill("first-password-123");
       await page.getByRole("button", { name: "Log in" }).click();
-      await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
-
-      // Log out and reset Ada's password via recovery key.
+      await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+      await page.getByRole("button", { name: "Accounts" }).click();
+      const adaLoginDialog = page.getByRole("dialog", { name: "Accounts" });
+      await expect(adaLoginDialog.getByText("@ada")).toBeVisible();
+      await expect(adaLoginDialog.getByText("Workshop")).toBeVisible();
       await page.getByRole("button", { name: "Log out" }).click();
       await page.getByLabel("Server address or invite link").fill(server.origin);
       await page.getByRole("button", { name: "Connect to Server" }).click();
@@ -157,7 +170,11 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       await page.getByLabel("Recovery key").fill(adminRecoveryWords.join(" "));
       await page.getByRole("button", { name: "Reset password" }).click();
-      await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+      await page.getByRole("button", { name: "Accounts" }).click();
+      const adaResetDialog = page.getByRole("dialog", { name: "Accounts" });
+      await expect(adaResetDialog.getByText("@ada")).toBeVisible();
+      await expect(adaResetDialog.getByText("Workshop")).toBeVisible();
 
       // Log out, verify old password fails and recovered password succeeds.
       await page.getByRole("button", { name: "Log out" }).click();
@@ -171,7 +188,11 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       await page.getByLabel("Password").fill("recovered-password-456");
       await page.getByRole("button", { name: "Log in" }).click();
-      await expect(page.getByText("@ada · Workshop (admin)")).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+      await page.getByRole("button", { name: "Accounts" }).click();
+      const adaFinalDialog = page.getByRole("dialog", { name: "Accounts" });
+      await expect(adaFinalDialog.getByText("@ada")).toBeVisible();
+      await expect(adaFinalDialog.getByText("Workshop")).toBeVisible();
 
       expect(device2.errors).toEqual([]);
     } finally {

@@ -1,0 +1,274 @@
+// Decomposed Svelte 5 workspace controller grouped into cohesive navigation, sidebar, tabs, and item sub-objects.
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import type {
+  AccountCatalog,
+  Bridge,
+  FolderSummary,
+  NoteSummary,
+  SpaceLook,
+  SpaceLookChange,
+  SpaceSummary,
+  TreeItem,
+} from "../bridge";
+import type { CatalogStore } from "./catalog.svelte";
+import {
+  activeNoteId,
+  addEmptyTab,
+  closeOtherTabs,
+  closeTab,
+  emptyTabs,
+  moveTab,
+  openTab,
+  pruneMissingNotes,
+  selectTab,
+  type OpenMode,
+  type TabStrip,
+} from "./tabs";
+
+export type ActiveSpace = {
+  entry: AccountCatalog;
+  space: SpaceSummary;
+};
+
+const sidebarWidthKey = "jukpo.sidebar-width.v1";
+export const SIDEBAR_MIN_WIDTH = 200;
+export const SIDEBAR_DEFAULT_WIDTH = 250;
+export const SIDEBAR_MAX_WIDTH = 420;
+
+function readSidebarWidth(): number {
+  try {
+    const raw = window.localStorage.getItem(sidebarWidthKey);
+    const parsed = raw === null ? Number.NaN : Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed)) {
+      return Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, parsed));
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+  return SIDEBAR_DEFAULT_WIDTH;
+}
+
+export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore) {
+  let selectedSpace = $state<{ accountId: string; spaceId: string } | undefined>(undefined);
+  let sidebarOpen = $state(true);
+  let sidebarWidth = $state(readSidebarWidth());
+  let folders = $state<FolderSummary[]>([]);
+  let notes = $state<NoteSummary[]>([]);
+  let actionError = $state<string | undefined>(undefined);
+  const tabsBySpace = new SvelteMap<string, TabStrip>();
+  let spaceLoadVersion = 0;
+
+  const active = $derived.by((): ActiveSpace | undefined => {
+    if (selectedSpace === undefined) return undefined;
+    const entry = catalog.entries.find((item) => item.accountId === selectedSpace?.accountId);
+    const space = entry?.spaces.find((item) => item.id === selectedSpace?.spaceId);
+    return entry && space ? { entry, space } : undefined;
+  });
+
+  const currentTabs = $derived.by((): TabStrip => {
+    if (active === undefined) return emptyTabs();
+    return tabsBySpace.get(active.space.id) ?? emptyTabs();
+  });
+
+  const openNoteId = $derived(activeNoteId(currentTabs));
+  const openNote = $derived(openNoteId === undefined ? undefined : notes.find((note) => note.id === openNoteId));
+
+  function updateTabs(spaceId: string, updater: (strip: TabStrip) => TabStrip): void {
+    const current = tabsBySpace.get(spaceId) ?? emptyTabs();
+    tabsBySpace.set(spaceId, updater(current));
+  }
+
+  function updateActiveTabs(updater: (strip: TabStrip) => TabStrip): void {
+    if (active === undefined) return;
+    updateTabs(active.space.id, updater);
+  }
+
+  async function loadSpaceContents(spaceId: string): Promise<void> {
+    if (selectedSpace?.spaceId !== spaceId) return;
+    const version = ++spaceLoadVersion;
+    try {
+      const contents = await bridge.workspace.loadSpace(spaceId);
+      if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
+      folders = contents.folders;
+      notes = contents.notes;
+      const validIds = new SvelteSet(contents.notes.map((note) => note.id));
+      updateTabs(spaceId, (strip) => pruneMissingNotes(strip, validIds));
+    } catch (err: unknown) {
+      if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
+      actionError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  function enterSpace(accountId: string, spaceId: string): void {
+    const switching = selectedSpace?.spaceId !== spaceId;
+    selectedSpace = { accountId, spaceId };
+    actionError = undefined;
+    if (switching) {
+      folders = [];
+      notes = [];
+    }
+    void loadSpaceContents(spaceId);
+  }
+
+  async function runAction<T>(task: () => Promise<T>): Promise<T | undefined> {
+    actionError = undefined;
+    try {
+      return await task();
+    } catch (err: unknown) {
+      actionError = err instanceof Error ? err.message : String(err);
+      return undefined;
+    }
+  }
+
+  const sidebar = {
+    get open() {
+      return sidebarOpen;
+    },
+    set open(value: boolean) {
+      sidebarOpen = value;
+    },
+    get width() {
+      return sidebarWidth;
+    },
+    resize(px: number): void {
+      const clamped = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.round(px)));
+      sidebarWidth = clamped;
+      try {
+        window.localStorage.setItem(sidebarWidthKey, String(clamped));
+      } catch {
+        // Ignore storage access errors.
+      }
+    },
+  };
+
+  const tabs = {
+    get strip() {
+      return currentTabs;
+    },
+    get openNoteId() {
+      return openNoteId;
+    },
+    get openNote() {
+      return openNote;
+    },
+    open(noteId: string, mode: OpenMode = "current"): void {
+      updateActiveTabs((strip) => openTab(strip, noteId, mode));
+    },
+    select(index: number): void {
+      updateActiveTabs((strip) => selectTab(strip, index));
+    },
+    add(): void {
+      updateActiveTabs((strip) => addEmptyTab(strip));
+    },
+    close(index: number): void {
+      updateActiveTabs((strip) => closeTab(strip, index));
+    },
+    closeOthers(index: number): void {
+      updateActiveTabs((strip) => closeOtherTabs(strip, index));
+    },
+    move(fromIndex: number, toGap: number): void {
+      updateActiveTabs((strip) => moveTab(strip, fromIndex, toGap));
+    },
+  };
+
+  const spaces = {
+    enter: enterSpace,
+    reload: loadSpaceContents,
+    ensureInitial(): void {
+      if (active !== undefined) return;
+      const firstEntry = catalog.entries.find((entry) => entry.spaces.length > 0);
+      const firstSpace = firstEntry?.spaces[0];
+      if (firstEntry && firstSpace) {
+        enterSpace(firstEntry.accountId, firstSpace.id);
+      } else {
+        selectedSpace = undefined;
+        folders = [];
+        notes = [];
+      }
+    },
+    async create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<void> {
+      const created = await runAction(() => bridge.workspace.createSpace(accountId, name, look));
+      if (created !== undefined) {
+        await catalog.refresh();
+        enterSpace(accountId, created.id);
+      }
+    },
+    async updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
+      await runAction(() => bridge.workspace.updateSpaceLook(accountId, spaceId, change));
+      await catalog.refresh();
+    },
+  };
+
+  const items = {
+    get folders() {
+      return folders;
+    },
+    get notes() {
+      return notes;
+    },
+    async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
+      if (active === undefined) return undefined;
+      const { entry, space } = active;
+      const created = await runAction(() => bridge.workspace.createFolder(entry.accountId, space.id, parentId, name));
+      if (created !== undefined) {
+        await loadSpaceContents(space.id);
+        await catalog.refresh();
+      }
+      return created;
+    },
+    async renameFolder(folderId: string, name: string): Promise<void> {
+      if (active === undefined) return;
+      const { entry, space } = active;
+      await runAction(() => bridge.workspace.renameFolder(entry.accountId, space.id, folderId, name));
+      await loadSpaceContents(space.id);
+    },
+    async createNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+      if (active === undefined) return undefined;
+      const { entry, space } = active;
+      const created = await runAction(() => bridge.workspace.createNote(entry.accountId, space.id, parentId, title));
+      if (created !== undefined) {
+        await loadSpaceContents(space.id);
+        await catalog.refresh();
+        updateTabs(space.id, (strip) => openTab(strip, created.id, "current"));
+      }
+      return created;
+    },
+    async move(item: TreeItem, parentId: string | null): Promise<void> {
+      if (active === undefined) return;
+      const { entry, space } = active;
+      await runAction(() => bridge.workspace.moveItem(entry.accountId, space.id, item, parentId));
+      await loadSpaceContents(space.id);
+    },
+    async setIcon(item: TreeItem, icon: string | null): Promise<void> {
+      if (active === undefined) return;
+      const { entry, space } = active;
+      await runAction(() => bridge.workspace.setItemIcon(entry.accountId, space.id, item, icon));
+      await loadSpaceContents(space.id);
+    },
+    async remove(item: TreeItem): Promise<void> {
+      if (active === undefined) return;
+      const { entry, space } = active;
+      await runAction(() => bridge.workspace.deleteItem(entry.accountId, space.id, item));
+      await loadSpaceContents(space.id);
+      await catalog.refresh();
+    },
+  };
+
+  return {
+    get active() {
+      return active;
+    },
+    get actionError() {
+      return actionError;
+    },
+    clearError() {
+      actionError = undefined;
+    },
+    sidebar,
+    tabs,
+    spaces,
+    items,
+  };
+}
+
+export type WorkspaceController = ReturnType<typeof createWorkspaceController>;

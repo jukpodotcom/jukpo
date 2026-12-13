@@ -1,0 +1,136 @@
+import { rm } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+import { launchApp } from "./launch";
+import { test, type RunningServer } from "./real-server";
+import { confirmRecoveryKey } from "./recovery";
+
+async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
+  await page.getByLabel("Server address or invite link").fill(server.origin);
+  await page.getByRole("button", { name: "Connect to Server" }).click();
+  await page.getByLabel("Setup code").fill(server.setupCode);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Server name").fill("Studio");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Username").fill("ada");
+  await page.getByLabel("Display name (optional)").fill("Ada Lovelace");
+  await page.getByLabel("Password", { exact: true }).fill("workspace-pass-123");
+  await page.getByLabel("Confirm password").fill("workspace-pass-123");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await confirmRecoveryKey(page);
+  await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+}
+
+test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () => {
+  test("manages spaces, looks, folders, notes, drag-and-drop, icons, tabs, and persistence across restart", async ({
+    startServer,
+  }) => {
+    const server = await startServer();
+    const device = await launchApp();
+
+    try {
+      try {
+        const { page } = device;
+        await setUpAdmin(page, server);
+
+        // Personal space is bootstrapped automatically.
+        await expect(page.getByRole("button", { name: "Personal", exact: true })).toBeVisible();
+
+        // Create a folder and a note inside it.
+        await page.getByRole("button", { name: "New folder" }).click();
+        await page.getByLabel("Folder name").fill("Projects");
+        await page.getByLabel("Folder name").press("Enter");
+        await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeVisible();
+
+        const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+        await sidebar.getByRole("button", { name: "New note" }).click();
+        await expect(page.getByRole("tab", { name: "Untitled" })).toBeVisible();
+        await expect(page.locator(".crumb-row")).toContainText("Projects");
+
+        // Pick an icon for the active note via the IconPicker popover.
+        await page.getByRole("button", { name: "Change note icon" }).click();
+        await expect(page.getByRole("dialog", { name: "Change icon" })).toBeVisible();
+        await page.getByRole("combobox", { name: "Search icons" }).fill("rocket");
+        await page.getByRole("option", { name: "Rocket" }).first().click();
+        await expect(page.getByRole("dialog", { name: "Change icon" })).toBeHidden();
+
+        // Add a second tab, verify tab switching and closing, and sidebar hide/show.
+        await page.getByRole("button", { name: "New tab" }).click();
+        await expect(page.getByRole("tab", { name: "New tab" })).toBeVisible();
+        await page.getByRole("button", { name: "Close New tab" }).click();
+        await expect(page.getByRole("tab", { name: "New tab" })).toBeHidden();
+
+        await page.getByRole("button", { name: "Hide sidebar" }).click();
+        await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeHidden();
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+        await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+
+        // Rename the folder via context menu.
+        await page.getByRole("button", { name: "Projects", exact: true }).hover();
+        await page.getByRole("button", { name: "Options for Projects" }).click();
+        await page.getByRole("menuitem", { name: "Rename" }).click();
+        await page.getByLabel("Rename folder").fill("Fieldwork");
+        await page.getByLabel("Rename folder").press("Enter");
+        await expect(page.getByRole("button", { name: "Fieldwork", exact: true })).toBeVisible();
+        await expect(page.locator(".crumb-row")).toContainText("Fieldwork");
+
+        // Drag the note out of Fieldwork to the root of NoteTree and verify breadcrumb updates.
+        const noteBtn = sidebar.getByRole("button", { name: "Untitled", exact: true });
+        await noteBtn.dragTo(page.locator(".tree"), { targetPosition: { x: 10, y: 260 } });
+        await expect(page.locator(".crumb-row")).not.toContainText("Fieldwork");
+
+        // Drag the note back into Fieldwork and verify breadcrumb restores.
+        const folderBtn = sidebar.getByRole("button", { name: "Fieldwork", exact: true });
+        await noteBtn.dragTo(folderBtn);
+        await expect(page.locator(".crumb-row")).toContainText("Fieldwork");
+
+        // Create a second space from SpaceRail and customize its Look.
+        await page.getByRole("button", { name: "New space" }).click();
+        await page.getByLabel("Space name").fill("Research");
+        await page.getByRole("button", { name: "Create space" }).click();
+        await expect(page.getByRole("button", { name: "Research", exact: true })).toBeVisible();
+
+        // Edit Research's name and Look (delft color + flask icon) in the unified Edit space dialog.
+        await page.getByRole("button", { name: "Space options" }).click();
+        await page.getByRole("menuitem", { name: "Edit space…" }).click();
+        await expect(page.getByRole("dialog", { name: "Edit Research" })).toBeVisible();
+        await page.getByRole("radio", { name: "Delft" }).click();
+        await page.getByRole("tab", { name: "Icon" }).click();
+        await page.getByRole("combobox", { name: "Search icons" }).fill("flask");
+        await page.getByRole("option", { name: "Flask Conical", exact: true }).click();
+        await page.getByRole("button", { name: "Save" }).click();
+
+        // Switch back to Personal from SpaceRail, set a 2-letter custom monogram (GG), and verify it renders.
+        await page.getByRole("button", { name: "Personal", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Fieldwork", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Space options" }).click();
+        await page.getByRole("menuitem", { name: "Edit space…" }).click();
+        await expect(page.getByRole("dialog", { name: "Edit Personal" })).toBeVisible();
+        await page.getByRole("tab", { name: "Letter" }).click();
+        await page.getByLabel("Custom monogram").fill("gg");
+        await expect(page.getByRole("dialog", { name: "Edit Personal" })).toContainText("GG");
+        await page.getByRole("button", { name: "Save" }).click();
+        await expect(page.getByRole("button", { name: "Personal", exact: true })).toHaveText("GG");
+
+        expect(device.errors).toEqual([]);
+      } finally {
+        await device.close({ keepUserData: true });
+      }
+
+      // Relaunch with the same userData and verify spaces, 2-letter monogram, folder, and note persisted in SQLite.
+      let relaunched: Awaited<ReturnType<typeof launchApp>> | undefined;
+      try {
+        relaunched = await launchApp(device.userData);
+        const { page } = relaunched;
+        await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Personal", exact: true })).toHaveText("GG");
+        await expect(page.getByRole("button", { name: "Research", exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Fieldwork", exact: true })).toBeVisible();
+        expect(relaunched.errors).toEqual([]);
+      } finally {
+        await relaunched?.close();
+      }
+    } finally {
+      await rm(device.userData, { recursive: true, force: true });
+    }
+  });
+});

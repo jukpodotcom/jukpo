@@ -57,8 +57,17 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
   await confirmRecoveryKey(page, () => captureThemes(page, dir, "06-recovery-confirm"));
 
   // Signed-in shell + invite creation
-  await expect(page.getByText("@ada · Field Notes (admin)")).toBeVisible();
-  await page.getByRole("button", { name: "Create invite" }).click();
+  if (platform === "desktop") {
+    await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+    await page.getByRole("button", { name: "Accounts" }).click();
+    const accountsDialog = page.getByRole("dialog", { name: "Accounts" });
+    await expect(accountsDialog.getByText("@ada")).toBeVisible();
+    await expect(accountsDialog.getByText("Field Notes")).toBeVisible();
+    await page.getByRole("button", { name: "Invite" }).click();
+  } else {
+    await expect(page.getByText("@ada · Field Notes (admin)")).toBeVisible();
+    await page.getByRole("button", { name: "Create invite" }).click();
+  }
   const inviteCode = page.locator("code");
   await expect(inviteCode).toContainText(`${server.origin}/invite/`);
   const inviteUrl = (await inviteCode.textContent()) ?? "";
@@ -100,6 +109,61 @@ test.describe("Auth screenshots", () => {
     const app = await launchApp();
     try {
       await captureAuthScreens(app.page, server, "desktop");
+      expect(app.errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test("captures Desktop workspace shell screens in light and dark mode", async ({ startServer }) => {
+    const server = await startServer();
+    const app = await launchApp();
+    try {
+      const { page } = app;
+      const dir = path.join(outDir, "desktop", "workspace");
+
+      await page.getByLabel("Server address or invite link").fill(server.origin);
+      await page.getByRole("button", { name: /Connect to Server/ }).click();
+      await page.getByLabel("Setup code").fill(server.setupCode);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Server name").fill("Field Notes");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByLabel("Username").fill("ada");
+      await page.getByLabel("Display name (optional)").fill("Ada Lovelace");
+      await page.getByLabel("Password", { exact: true }).fill("field-pass-123");
+      await page.getByLabel("Confirm password").fill("field-pass-123");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await confirmRecoveryKey(page);
+
+      await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+      await page.getByRole("button", { name: "New folder" }).click();
+      await page.getByLabel("Folder name").fill("Fieldwork");
+      await page.getByLabel("Folder name").press("Enter");
+      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New note" }).click();
+      await page.getByRole("button", { name: "Change note icon" }).click();
+      await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
+      await page.getByRole("option", { name: "Compass" }).first().click();
+
+      await page.getByRole("button", { name: "New space" }).click();
+      await page.getByLabel("Space name").fill("Research");
+      await page.getByRole("button", { name: "Create space" }).click();
+      await page.getByRole("button", { name: "Space options" }).click();
+      await page.getByRole("menuitem", { name: "Edit space…" }).click();
+      await page.getByRole("radio", { name: "Delft" }).click();
+      await page.getByRole("tab", { name: "Icon" }).click();
+      await page.getByRole("option", { name: "Flask Conical", exact: true }).click();
+      await captureThemes(page, dir, "03-edit-space-dialog");
+      await page.getByRole("button", { name: "Save" }).click();
+
+      await page.getByRole("button", { name: "Personal", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Fieldwork", exact: true })).toBeVisible();
+      await captureThemes(page, dir, "01-workspace-space");
+
+      await page.evaluate(() => {
+        document.documentElement.dataset.platform = "mac";
+      });
+      await captureThemes(page, dir, "02-workspace-mac");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

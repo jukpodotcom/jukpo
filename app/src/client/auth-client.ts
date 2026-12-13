@@ -62,7 +62,7 @@ import {
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "../server-address";
-import { createSessionVault, type WrappedKeys } from "./sessions";
+import { createSessionVault, type SessionVault, type WrappedKeys } from "./sessions";
 
 export type AuthClient = {
   servers: ServersBridge;
@@ -72,6 +72,7 @@ export type AuthClient = {
 export type AuthClientDeps = {
   secrets: SecretStore;
   fetch: HttpClient;
+  vault?: SessionVault;
   timeoutMs?: number;
 };
 
@@ -80,9 +81,12 @@ type Unlocked = { kind: "ok"; keys: UserKeys; salt: Salt; proof: string };
 
 const defaultTimeoutMs = 15_000;
 
-export function createAuthClient({ secrets, fetch, timeoutMs = defaultTimeoutMs }: AuthClientDeps): AuthClient {
-  const vault = createSessionVault(secrets);
-
+export function createAuthClient({
+  secrets,
+  fetch,
+  vault = createSessionVault(secrets),
+  timeoutMs = defaultTimeoutMs,
+}: AuthClientDeps): AuthClient {
   async function call(
     origin: string,
     method: "GET" | "POST",

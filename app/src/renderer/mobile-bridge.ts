@@ -2,6 +2,8 @@
 import type { Bridge } from "../bridge";
 import { createMobileBridge } from "../mobile/bridge";
 
+export const platform = "mobile" as const;
+
 let cached: Bridge | undefined;
 
 export function getBridge(): Promise<Bridge> {

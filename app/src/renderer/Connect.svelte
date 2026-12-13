@@ -97,8 +97,13 @@
   <BrandHeader />
 
   {#if readyServer === undefined}
-    <h1>Welcome to Jukpo</h1>
-    <p class="lead">Connect to your Jukpo server to start writing.</p>
+    {#if oncancel !== undefined}
+      <h1>Add a server</h1>
+      <p class="lead">Connect another Jukpo server or paste an invite link.</p>
+    {:else}
+      <h1>Welcome to Jukpo</h1>
+      <p class="lead">Connect to your Jukpo server to start writing.</p>
+    {/if}
 
     <form onsubmit={submitAddress} novalidate>
       <Field

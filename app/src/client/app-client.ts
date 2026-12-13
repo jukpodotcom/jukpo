@@ -1,0 +1,98 @@
+// Composes auth, SQLite store, sync engine, and workspace service into one platform-free client engine.
+import type { AccountsBridge, ServersBridge, WorkspaceBridge, WorkspaceEvent } from "../bridge";
+import { createAuthClient } from "./auth-client";
+import type { HttpClient, SecretStore, SqlDriver } from "./ports";
+import { createSessionVault } from "./sessions";
+import { openStore } from "./store";
+import { createSyncEngine } from "./sync";
+import { createWorkspaceClient } from "./workspace-client";
+
+export type AppClientDeps = {
+  secrets: SecretStore;
+  sql: SqlDriver;
+  fetch: HttpClient;
+  onWorkspaceEvent?: (event: WorkspaceEvent) => void;
+  onSyncError?: (accountId: string, error: unknown) => void;
+};
+
+export type AppClient = {
+  servers: ServersBridge;
+  accounts: AccountsBridge;
+  workspace: WorkspaceBridge;
+  close(): Promise<void>;
+};
+
+export async function createAppClient({
+  secrets,
+  sql,
+  fetch,
+  onWorkspaceEvent,
+  onSyncError,
+}: AppClientDeps): Promise<AppClient> {
+  const vault = createSessionVault(secrets);
+  const store = await openStore(sql);
+  const emit = (event: WorkspaceEvent): void => {
+    onWorkspaceEvent?.(event);
+  };
+  const sync = createSyncEngine({
+    store,
+    fetch,
+    onSpaceUpdated: (_accountId, spaceId) => {
+      emit({ kind: "space-changed", spaceId });
+      emit({ kind: "catalog-changed" });
+    },
+    onError: onSyncError,
+  });
+  const auth = createAuthClient({ secrets, fetch, vault });
+  const workspace = createWorkspaceClient({ store, vault, sync, emitEvent: emit });
+
+  const servers: ServersBridge = {
+    ...auth.servers,
+    async setUp(origin, setup) {
+      const result = await auth.servers.setUp(origin, setup);
+      if (result.kind === "ok") emit({ kind: "catalog-changed" });
+      return result;
+    },
+    async join(origin, token, newcomer) {
+      const result = await auth.servers.join(origin, token, newcomer);
+      if (result.kind === "ok") emit({ kind: "catalog-changed" });
+      return result;
+    },
+    async logIn(origin, username, password) {
+      const result = await auth.servers.logIn(origin, username, password);
+      if (result.kind === "ok") {
+        workspace.stopAccount(origin, result.account.username);
+        emit({ kind: "catalog-changed" });
+      }
+      return result;
+    },
+    async reset(origin, username, recoveryKey, password) {
+      const result = await auth.servers.reset(origin, username, recoveryKey, password);
+      if (result.kind === "ok") {
+        workspace.stopAccount(origin, result.account.username);
+        emit({ kind: "catalog-changed" });
+      }
+      return result;
+    },
+  };
+
+  const accounts: AccountsBridge = {
+    ...auth.accounts,
+    async logOut(origin, username) {
+      workspace.stopAccount(origin, username);
+      const remaining = await auth.accounts.logOut(origin, username);
+      emit({ kind: "catalog-changed" });
+      return remaining;
+    },
+  };
+
+  return {
+    servers,
+    accounts,
+    workspace,
+    async close() {
+      workspace.stopAll();
+      await store.close();
+    },
+  };
+}
