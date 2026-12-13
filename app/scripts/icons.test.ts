@@ -127,11 +127,14 @@ describe("brand drawings", () => {
     expect(svg).toContain('clip-path="url(#nib-silhouette)"');
   });
 
-  it("uses the brand's dark icon colours", () => {
+  it("uses the brand's dark icon colours and reserves the specular bezel for desktop icons", () => {
     const svg = renderAppIconSvg("ios-default");
     for (const color of [FLYNT_ICON_PALETTE.bg, FLYNT_ICON_PALETTE.bg2, FLYNT_ICON_PALETTE.nibGold]) {
       expect(svg).toContain(color);
     }
+    expect(svg).not.toContain("tile-rim");
+    expect(renderAppIconSvg("macos")).toContain('stroke="url(#tile-rim)"');
+    expect(renderAppIconSvg("desktop")).toContain('stroke="url(#tile-rim)"');
     expect(renderAppIconSvg("android-background")).not.toContain("<path");
   });
 });
