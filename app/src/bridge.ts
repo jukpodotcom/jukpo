@@ -205,7 +205,10 @@ export type Bridge = {
   clipboard: ClipboardBridge;
   web: WebBridge;
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): () => void;
-  /** Registers work the Desktop window awaits, a few seconds at most, before it closes; returns an unregister. */
+  /**
+   * Registers work to run as the App closes or, on Mobile, hides; Desktop awaits it a few seconds at most before
+   * closing. Returns an unregister.
+   */
   onBeforeClose(task: () => Promise<void>): () => void;
 };
 

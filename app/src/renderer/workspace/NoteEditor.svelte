@@ -1,4 +1,7 @@
-<!-- Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. -->
+<!--
+  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. The mobile
+  layout scrolls its own content and pins the formatting toolbar to the bottom, above `--keyboard-inset` when set.
+-->
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { Editor } from "@tiptap/core";
@@ -19,6 +22,8 @@
     canEdit,
     ontitle,
     onerror,
+    layout = "desktop",
+    header,
     leading,
   }: {
     notes: OpenNotes;
@@ -29,6 +34,9 @@
     /** Receives the live title on every local or remote change, then null once the editor closes. */
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
+    layout?: "desktop" | "mobile";
+    /** Scrolls with the title, above it. */
+    header?: Snippet;
     leading?: Snippet;
   } = $props();
 
@@ -242,55 +250,81 @@
   }
 </script>
 
-<div class="note-editor">
-  {#if canEdit}
-    <div class="toolbar" role="toolbar" aria-label="Formatting">
-      {#each toolState as group, groupIndex (groupIndex)}
-        {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
-        {#each group as { tool, active, enabled } (tool.label)}
-          <button
-            type="button"
-            class="tool"
-            class:active
-            aria-label={tool.label}
-            aria-pressed={tool.active === undefined ? undefined : active}
-            title={tool.label}
-            disabled={!enabled}
-            onmousedown={(event) => event.preventDefault()}
-            onclick={() => {
-              if (editor !== undefined) tool.run(editor);
-            }}
-          >
-            <Icon name="note" icon={tool.icon} />
-          </button>
-        {/each}
+{#snippet toolbar()}
+  <div class="toolbar" role="toolbar" aria-label="Formatting">
+    {#each toolState as group, groupIndex (groupIndex)}
+      {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
+      {#each group as { tool, active, enabled } (tool.label)}
+        <button
+          type="button"
+          class="tool"
+          class:active
+          aria-label={tool.label}
+          aria-pressed={tool.active === undefined ? undefined : active}
+          title={tool.label}
+          disabled={!enabled}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => {
+            if (editor !== undefined) tool.run(editor);
+          }}
+        >
+          <Icon name="note" icon={tool.icon} />
+        </button>
       {/each}
-    </div>
-  {/if}
+    {/each}
+  </div>
+{/snippet}
 
-  <div class="note-heading">
-    {@render leading?.()}
-    <input
-      bind:this={titleField}
-      class="title"
-      type="text"
-      aria-label="Note title"
-      placeholder="Untitled"
-      spellcheck="false"
-      autocomplete="off"
-      readonly={!canEdit || setTitle === undefined}
-      oninput={(event) => setTitle?.(event.currentTarget.value)}
-      onkeydown={handleTitleKeydown}
-    />
+<div class="note-editor {layout}">
+  {#if canEdit && layout === "desktop"}{@render toolbar()}{/if}
+
+  <div class="editor-scroll">
+    {@render header?.()}
+
+    <div class="note-heading">
+      {@render leading?.()}
+      <input
+        bind:this={titleField}
+        class="title"
+        type="text"
+        aria-label="Note title"
+        placeholder="Untitled"
+        spellcheck="false"
+        autocomplete="off"
+        readonly={!canEdit || setTitle === undefined}
+        oninput={(event) => setTitle?.(event.currentTarget.value)}
+        onkeydown={handleTitleKeydown}
+      />
+    </div>
+
+    <div class="body" bind:this={bodyHost}></div>
   </div>
 
-  <div class="body" bind:this={bodyHost}></div>
+  {#if canEdit && layout === "mobile"}{@render toolbar()}{/if}
 </div>
 
 <style>
   .note-editor {
     display: flex;
     flex-direction: column;
+  }
+
+  .editor-scroll {
+    display: contents;
+  }
+
+  .mobile {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .mobile .editor-scroll {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+      max(20px, env(safe-area-inset-left));
   }
 
   .toolbar {
@@ -317,6 +351,28 @@
     background: var(--bg-4);
   }
 
+  .mobile .toolbar {
+    position: static;
+    flex: none;
+    flex-wrap: nowrap;
+    width: auto;
+    margin: 0;
+    padding: 0 max(8px, env(safe-area-inset-right))
+      max(0px, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px))) max(8px, env(safe-area-inset-left));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: var(--bg-2);
+    border: none;
+    border-top: 1px solid var(--bg-4);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .mobile .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .tool {
     display: grid;
     place-items: center;
@@ -334,7 +390,19 @@
     height: 15px;
   }
 
-  .tool:hover:not(:disabled) {
+  .mobile .tool {
+    flex: none;
+    min-width: 40px;
+    min-height: 44px;
+    border-radius: 8px;
+  }
+
+  .mobile .tool :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+
+  .desktop .tool:hover:not(:disabled) {
     color: var(--tx);
     background: var(--bg-2);
   }
@@ -365,6 +433,20 @@
     background: none;
     border: none;
     outline: none;
+  }
+
+  .mobile .note-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .mobile .title {
+    flex: 1;
+    min-width: 0;
+    font-size: 26px;
+    line-height: 1.2;
   }
 
   .title::placeholder {

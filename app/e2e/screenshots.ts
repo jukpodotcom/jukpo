@@ -58,7 +58,6 @@ async function writeSurveyNote(page: Page): Promise<void> {
     ].join("\n"),
   );
   await expect(page.locator("pre code .hljs-keyword").first()).toHaveText("def");
-  await expect(page.getByRole("tab", { name: "Ridge survey" })).toBeVisible();
 }
 
 async function nameInSheet(page: Page, title: string, name: string, confirm: string): Promise<void> {
@@ -183,6 +182,7 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
       await page.getByRole("option", { name: "Compass" }).first().click();
       await writeSurveyNote(page);
+      await expect(page.getByRole("tab", { name: "Ridge survey" })).toBeVisible();
 
       await page.getByRole("button", { name: "New space" }).click();
       await page.getByLabel("Space name").fill("Research");
@@ -283,7 +283,8 @@ test.describe("Auth screenshots", () => {
           await page.getByRole("button", { name: "New folder" }).click();
           await nameInSheet(page, "New folder", "Survey sites", "Create folder");
           await page.getByRole("button", { name: "New note" }).click();
-          await expect(page.getByRole("heading", { level: 1, name: "Untitled" })).toBeVisible();
+          await writeSurveyNote(page);
+          await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Ridge survey");
           await captureThemes(page, dir, "04-note");
           await page.getByRole("button", { name: "Back to Fieldwork" }).click();
           await expect(page.getByRole("navigation", { name: "Folder path" })).toBeVisible();

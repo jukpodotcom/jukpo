@@ -42,7 +42,20 @@ export async function createMobileBridge(): Promise<Bridge> {
         listeners.delete(listener);
       };
     },
-    // A mobile OS suspends the app instead of closing a window, so there is no close to hold open.
-    onBeforeClose: () => () => {},
+    // A mobile OS may end a hidden app without warning, so the work starts as soon as the page hides.
+    onBeforeClose(task) {
+      const run = (): void => {
+        void task().catch(() => {});
+      };
+      const runIfHidden = (): void => {
+        if (document.visibilityState === "hidden") run();
+      };
+      window.addEventListener("pagehide", run);
+      document.addEventListener("visibilitychange", runIfHidden);
+      return () => {
+        window.removeEventListener("pagehide", run);
+        document.removeEventListener("visibilitychange", runIfHidden);
+      };
+    },
   };
 }
