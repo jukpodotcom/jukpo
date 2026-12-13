@@ -17,7 +17,7 @@ test.describe("Desktop onboarding and auth flows", () => {
     try {
       try {
         const { page } = device1;
-        await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
 
         // Rejects insecure remote http:// address (S3).
         await page.getByLabel("Server address or invite link").fill("http://notes.example.com");
@@ -102,7 +102,7 @@ test.describe("Desktop onboarding and auth flows", () => {
     try {
       const { page } = device2;
       await page.getByLabel("Server address or invite link").fill(inviteUrl);
-      await page.getByRole("button", { name: "Connect to Server" }).click();
+      await page.getByRole("button", { name: "Join via Invite" }).click();
       await expect(page.getByRole("heading", { name: "Join Workshop" })).toBeVisible();
       await expect(page.getByText("Invited by Ada Lovelace")).toBeVisible();
 
@@ -127,7 +127,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       // Reusing the same invite link reports already used.
       await page.getByRole("button", { name: "Add a server" }).click();
       await page.getByLabel("Server address or invite link").fill(inviteUrl);
-      await page.getByRole("button", { name: "Connect to Server" }).click();
+      await page.getByRole("button", { name: "Join via Invite" }).click();
       await expect(page.getByRole("alert")).toContainText("already been used");
       await page.getByRole("button", { name: "Paste another link" }).click();
       await page.getByRole("button", { name: "Back to your accounts" }).click();
@@ -135,7 +135,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       // Log out Sam, then test LogIn + RecoverPassword as Ada.
       await page.getByRole("button", { name: "Accounts" }).click();
       await page.getByRole("button", { name: "Log out" }).click();
-      await expect(page.getByRole("heading", { name: "Welcome to Jukpo" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
 
       await page.getByLabel("Server address or invite link").fill(server.origin);
       await page.getByRole("button", { name: "Connect to Server" }).click();

@@ -1,8 +1,9 @@
 <!-- Animated brand lockup: the Jukpo fountain pen nib draws a gold ink line, then settles into its tile. -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Nib from "./Nib.svelte";
 
-  let { subtitle = "Self-hosted notes" }: { subtitle?: string } = $props();
+  let { subtitle = "Self-hosted notes", action }: { subtitle?: string; action?: Snippet } = $props();
   let runId = $state(0);
 
   function replay(): void {
@@ -20,6 +21,12 @@
       <span class="brand-name">JUKPO</span>
       <span class="brand-sub">{subtitle}</span>
     </div>
+
+    {#if action !== undefined}
+      <div class="brand-action">
+        {@render action()}
+      </div>
+    {/if}
 
     <!-- Shared coordinate space so the ink line spawns from the exact pixel of the nib tip. -->
     {#key runId}
@@ -107,6 +114,15 @@
     justify-content: center;
     line-height: 1.25;
     animation: text-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) 760ms both;
+  }
+
+  .brand-action {
+    position: relative;
+    z-index: 4;
+    margin-left: auto;
+    height: 40px;
+    display: flex;
+    align-items: center;
   }
 
   .nib-canvas {
