@@ -74,6 +74,7 @@
     z-index: 50;
     display: flex;
     align-items: flex-end;
+    padding-bottom: var(--keyboard-inset, 0px);
     background: rgb(16 14 12 / 0.45);
   }
 

@@ -243,6 +243,7 @@
     z-index: 50;
     display: grid;
     place-items: center;
+    padding-bottom: var(--keyboard-inset, 0px);
     background: rgb(16 14 12 / 0.55);
   }
 
@@ -250,7 +251,7 @@
     display: flex;
     flex-direction: column;
     width: min(376px, 100% - 32px);
-    max-height: calc(100dvh - 32px);
+    max-height: calc(100dvh - 32px - var(--keyboard-inset, 0px));
     background: var(--bg-2);
     border: 1px solid var(--bg-4);
     border-radius: 14px;

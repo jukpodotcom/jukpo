@@ -255,7 +255,11 @@
       onopennote={(noteId) => (pane = { kind: "note", noteId, folderId: folder?.id ?? null })}
       oncreatenote={() => void createNote(folder?.id ?? null)}
       oncreatefolder={() => askNewFolder(folder?.id ?? null)}
+      onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
       onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
+      oneditspace={active.space.role === "owner"
+        ? () => (lookTarget = { accountId: active.entry.accountId, space: active.space })
+        : undefined}
       onspaceoptions={active.space.role === "owner"
         ? () => showSpaceOptions(active.entry.accountId, active.space)
         : undefined}

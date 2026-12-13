@@ -93,26 +93,26 @@
 
   .heading {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    margin-bottom: 12px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
   }
 
   .icon-btn {
     display: grid;
+    flex: none;
     place-items: center;
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
+    margin-left: -6px;
     padding: 0;
-    color: var(--tx-3);
-    background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 12px;
+    color: var(--tx-2);
+    background: transparent;
+    border-radius: 10px;
   }
 
   button.icon-btn:active {
-    background: var(--bg-3);
+    background: var(--bg-2);
   }
 
   .icon-btn :global(svg) {
@@ -120,9 +120,17 @@
     height: 28px;
   }
 
-  h1 {
-    overflow-wrap: anywhere;
+  .icon-btn :global(.icon-emoji) {
     font-size: 28px;
+    line-height: 1;
+  }
+
+  h1 {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: 26px;
+    line-height: 1.2;
   }
 
   .hint {
