@@ -52,16 +52,20 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  const stoppingController = new AbortController();
   const stopSweeper = startSweeper(sql, log);
-  const api = createApi({ sql, trustedProxies, log });
+  const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal });
   const server = createServer(getRequestListener(api.fetch));
 
   let stopping = false;
   const shutdown = (signal: string) => {
     if (stopping) return;
     stopping = true;
+    stoppingController.abort();
     stopSweeper();
     log.info("server_stopping", { signal });
+    server.keepAliveTimeout = 1;
+    server.keepAliveTimeoutBuffer = 0;
     server.closeIdleConnections();
     const forceClose = setTimeout(() => server.closeAllConnections(), 5_000);
     forceClose.unref();

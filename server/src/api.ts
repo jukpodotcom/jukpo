@@ -6,6 +6,7 @@ import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
+import { eventRoutes } from "./events";
 import { inviteRoutes } from "./invites";
 import { silentLogger, type Logger } from "./log";
 import { setupRoutes } from "./setup";
@@ -18,6 +19,7 @@ export type ApiOptions = {
   trustedProxies?: ReadonlySet<string>;
   log?: Logger;
   healthTimeoutMs?: number;
+  stopping?: AbortSignal;
 };
 
 const defaultBodyLimit = 64 * 1024;
@@ -32,6 +34,7 @@ export function createApi({
   trustedProxies = emptyProxies,
   log = silentLogger,
   healthTimeoutMs = defaultHealthTimeoutMs,
+  stopping = new AbortController().signal,
 }: ApiOptions): Hono {
   const app = new Hono();
 
@@ -89,6 +92,7 @@ export function createApi({
   app.route("/", accountRoutes(sql, now, trustedProxies));
   app.route("/", inviteRoutes(sql, now, trustedProxies));
   app.route("/", spaceRoutes(sql, now));
+  app.route("/", eventRoutes(sql, now, stopping, log));
 
   app.notFound((c) => refuseNotFound(c));
 
