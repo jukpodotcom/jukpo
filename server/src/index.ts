@@ -58,8 +58,8 @@ async function main(): Promise<void> {
   const stopSweeper = startSweeper(sql, log, attachments);
   const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal, attachments });
   const server = createServer(getRequestListener(api.fetch));
-  // Node's 5-minute default cuts off a 50 MB upload below ~170 KB/s; 30 minutes still bounds how long one request holds a
-  // connection, while the attachment volume's idle timeout ends uploads that stall.
+  // Node's 5-minute default cuts off a 50 MB upload below ~170 KB/s; 30 minutes bounds one request while the volume's
+  // idle timeout ends uploads that stall.
   server.requestTimeout = 30 * 60 * 1000;
 
   let stopping = false;

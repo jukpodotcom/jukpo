@@ -11,8 +11,8 @@ import { fileAttachment, withSpaceLock, writeRefusal, type AttachmentFiling } fr
 import { refuse, refuseNotFound } from "./wire";
 
 /**
- * How long an untracked temporary file, or a placed file no `attachments` row claims, sits untouched before it counts as
- * a crashed or failed upload's leftover.
+ * How long an untracked temporary file, or a placed file no `attachments` row claims, sits untouched before it counts
+ * as a crashed or failed upload's leftover.
  */
 const orphanGraceMs = 5 * 60 * 1000;
 /** Verifying a signature holds about twice the sealed body in memory, so this caps that peak near 4 × 50 MB. */
@@ -41,10 +41,7 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
     const refusal = await writeRefusal(sql, space, sender.id);
     if (refusal) return refuse(c, refusal);
 
-    const staged = await volume.stageUpload(body, ATTACHMENT_MAX_BYTES);
-    if (staged.kind === "too-large") return refuse(c, "too-large");
-    if (staged.kind === "empty" || staged.kind === "timed-out") return refuse(c, "bad-request");
-    try {
+    const staged = await volume.stageUpload(body, ATTACHMENT_MAX_BYTES, async (file) => {
       const filing: AttachmentFiling = {
         space,
         document: attachment,
@@ -55,7 +52,7 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
         signature: header.signature,
       };
       const isSigned = await verifying(async () => {
-        const sealed = await staged.readAll();
+        const sealed = await file.readAll();
         return isSignedBy({ ...filing, kind: "attachment", sealed }, sender.signingKey);
       });
       if (!isSigned) return refuse(c, "bad-request");
@@ -64,10 +61,10 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
         const [taken] = await tx`select from attachments where space_id = ${space} and attachment_id = ${attachment}`;
         if (taken) return "taken";
         try {
-          await staged.commit(lock, attachment);
+          await file.commit(lock, attachment);
           await tx`
             insert into attachments (space_id, attachment_id, record_id, number, size, content_hash, created_at)
-            values (${space}, ${attachment}, ${filing.id}, ${number}, ${staged.size}, ${staged.contentHash}, ${at})`;
+            values (${space}, ${attachment}, ${filing.id}, ${number}, ${file.size}, ${file.contentHash}, ${at})`;
         } catch (error) {
           await volume.remove(lock, attachment);
           throw error;
@@ -75,9 +72,10 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
         return "placed";
       });
       return typeof filed === "string" ? refuse(c, filed) : c.json(filed);
-    } finally {
-      await staged.discard();
-    }
+    });
+    if (staged.kind === "too-large") return refuse(c, "too-large");
+    if (staged.kind === "empty" || staged.kind === "timed-out") return refuse(c, "bad-request");
+    return staged.value;
   });
 
   routes.get("/spaces/:id/attachments/:attachment", async (c) => {

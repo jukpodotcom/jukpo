@@ -525,7 +525,7 @@ describe("attachment upload and download (F1 to F5)", () => {
       },
     });
 
-    expect(await volume.stageUpload(stalled, 1024)).toEqual({ kind: "timed-out" });
+    expect(await volume.stageUpload(stalled, 1024, async () => {})).toEqual({ kind: "timed-out" });
     expect(await filesUnder(dir)).toEqual([]);
   });
 });
@@ -572,8 +572,8 @@ describe("orphan sweeping (F6)", () => {
     const old = new Date(Date.now() - 10 * 60 * 1000);
     await utimes(path, old, old);
 
-    // Both block on `attachments`: the upload while holding the Space lock, the sweep before it looks for rows. Released,
-    // the sweep finds no row and waits on the Space lock until the upload commits, so only its recheck can keep the file.
+    // Both block on `attachments`: the upload while holding the Space lock, the sweep before looking for rows.
+    // Released, the sweep finds no row and waits on the Space lock until the upload commits, testing its recheck.
     const [uploaded, swept] = await server.atOnce<Response | { tmpRemoved: number; filesRemoved: number }>(
       "attachments",
       [() => put(server, alex, upload), () => sweepAttachments(sql, server.attachments, new Date())],
@@ -598,7 +598,17 @@ describe("orphan sweeping (F6)", () => {
         controller.enqueue(Uint8Array.of(1));
       },
     });
-    const staging = server.attachments.stageUpload(body, 1024);
+    let releaseUse: (() => void) | undefined;
+    let enteredUse: (() => void) | undefined;
+    const insideUse = new Promise<void>((resolve) => {
+      enteredUse = resolve;
+    });
+    const staging = server.attachments.stageUpload(body, 1024, async () => {
+      enteredUse?.();
+      await new Promise<void>((resolve) => {
+        releaseUse = resolve;
+      });
+    });
     const deadline = Date.now() + 5_000;
     while ((await filesUnder(tmpDir).catch(() => [])).length === 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -613,12 +623,12 @@ describe("orphan sweeping (F6)", () => {
 
     expect(await sweepAged()).toEqual({ tmpRemoved: 0, filesRemoved: 0 });
     send?.close();
-    const staged = await staging;
-    if (staged.kind !== "staged") throw new Error("Expected a staged upload");
+    await insideUse;
     expect(await sweepAged()).toEqual({ tmpRemoved: 0, filesRemoved: 0 });
     expect(await filesUnder(tmpDir)).toEqual([tempPath]);
 
-    await staged.discard();
+    releaseUse?.();
+    expect(await staging).toEqual({ kind: "used", value: undefined });
     expect(await filesUnder(tmpDir)).toEqual([]);
   });
 });

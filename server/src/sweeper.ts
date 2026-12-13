@@ -29,20 +29,23 @@ export function startSweeper(
   const tick = async () => {
     if (running) return;
     running = true;
-    const at = now();
     try {
-      const { users } = await sweepExpired(sql, at);
-      if (users > 0) log.info("sweeper_erased_users", { count: users });
-    } catch (error) {
-      logError("expired", error);
+      const at = now();
+      try {
+        const { users } = await sweepExpired(sql, at);
+        if (users > 0) log.info("sweeper_erased_users", { count: users });
+      } catch (error) {
+        logError("expired", error);
+      }
+      try {
+        const { tmpRemoved, filesRemoved } = await sweepAttachments(sql, attachments, at);
+        if (tmpRemoved + filesRemoved > 0) log.info("sweeper_removed_attachments", { tmpRemoved, filesRemoved });
+      } catch (error) {
+        logError("attachments", error);
+      }
+    } finally {
+      running = false;
     }
-    try {
-      const { tmpRemoved, filesRemoved } = await sweepAttachments(sql, attachments, at);
-      if (tmpRemoved + filesRemoved > 0) log.info("sweeper_removed_attachments", { tmpRemoved, filesRemoved });
-    } catch (error) {
-      logError("attachments", error);
-    }
-    running = false;
   };
   const timer = setInterval(() => void tick(), intervalMs);
   timer.unref();

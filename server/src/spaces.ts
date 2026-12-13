@@ -421,7 +421,7 @@ export async function withSpaceLock<T>(
   });
 }
 
-/** Why `user` may not write to `space`'s log (N5), without locking it; callers that write check again under the lock. */
+/** Why `user` cannot write to `space` (N5), without locking; callers that write check again under the lock. */
 export async function writeRefusal(sql: ISql, space: string, user: string): Promise<WriteRefusal | undefined> {
   const [member] = await sql<{ role: SpaceRole }[]>`
     select role from members where space_id = ${space} and user_id = ${user}`;
@@ -455,7 +455,7 @@ async function lockWritableLog(
 }
 
 /**
- * Numbers an Attachment record in its Space log (F3, N12, N14 to N16), then calls `place` with the Space row still locked
+ * Numbers an Attachment record in its Space log (F3, N12, N14 to N16), then calls `place` while holding the Space lock
  * so the bytes and `attachments` row land in the record's transaction.
  */
 export async function fileAttachment(

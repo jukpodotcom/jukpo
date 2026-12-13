@@ -10,22 +10,24 @@ import type { SpaceLock } from "./spaces";
 
 /** An upload fully written and fsynced to a private temporary file, not yet visible to downloads. */
 export type StagedAttachment = {
-  kind: "staged";
   size: number;
   contentHash: Uint8Array;
   readAll: () => Promise<Uint8Array>;
   /** Durably moves the bytes to their final path in the locked Space, replacing any orphan there. */
   commit: (lock: SpaceLock, attachment: string) => Promise<void>;
-  /** Deletes the temporary file; a no-op after `commit`. */
-  discard: () => Promise<void>;
 };
 
 /** `timed-out` means the body sent no bytes for the volume's idle timeout. */
-export type StagedUpload = StagedAttachment | { kind: "too-large" } | { kind: "empty" } | { kind: "timed-out" };
+export type StagedUpload<T> =
+  { kind: "used"; value: T } | { kind: "too-large" } | { kind: "empty" } | { kind: "timed-out" };
 
 export type AttachmentVolume = {
-  /** Writes `body` to a temporary file, deleting it as soon as it exceeds `maxBytes` or stalls. */
-  stageUpload: (body: ReadableStream<Uint8Array>, maxBytes: number) => Promise<StagedUpload>;
+  /** Writes `body` to a temporary file, runs `use`, and removes any uncommitted temporary file before returning. */
+  stageUpload: <T>(
+    body: ReadableStream<Uint8Array>,
+    maxBytes: number,
+    use: (staged: StagedAttachment) => Promise<T>,
+  ) => Promise<StagedUpload<T>>;
   openStream: (
     space: string,
     attachment: string,
@@ -50,7 +52,7 @@ export function createDiskAttachmentVolume(root: string, idleTimeoutMs = default
   const inFlight = new Set<string>();
 
   return {
-    async stageUpload(body, maxBytes) {
+    async stageUpload(body, maxBytes, use) {
       const createdDir = await mkdir(tmpDir, { recursive: true });
       if (createdDir !== undefined) await syncDirectory(dirname(createdDir));
       const name = randomUUID();
@@ -99,21 +101,24 @@ export function createDiskAttachmentVolume(root: string, idleTimeoutMs = default
         await release();
         return { kind: "empty" };
       }
-      return {
-        kind: "staged",
-        size,
-        contentHash: hash.digest(),
-        readAll: () => readFile(tempPath),
-        async commit({ space }, attachment) {
-          const spaceDir = join(root, space);
-          const createdSpaceDir = await mkdir(spaceDir, { recursive: true });
-          await rename(tempPath, filePath(space, attachment));
-          inFlight.delete(name);
-          await syncDirectory(spaceDir);
-          if (createdSpaceDir !== undefined) await syncDirectory(root);
-        },
-        discard: release,
-      };
+      try {
+        const value = await use({
+          size,
+          contentHash: hash.digest(),
+          readAll: () => readFile(tempPath),
+          async commit({ space }, attachment) {
+            const spaceDir = join(root, space);
+            const createdSpaceDir = await mkdir(spaceDir, { recursive: true });
+            await rename(tempPath, filePath(space, attachment));
+            inFlight.delete(name);
+            await syncDirectory(spaceDir);
+            if (createdSpaceDir !== undefined) await syncDirectory(root);
+          },
+        });
+        return { kind: "used", value };
+      } finally {
+        await release();
+      }
     },
 
     async openStream(space, attachment) {
