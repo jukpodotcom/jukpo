@@ -71,4 +71,51 @@ export const migrations: readonly Migration[] = [
       create index failed_tries_at_idx on failed_tries (at);
     `,
   },
+  {
+    name: "0003_spaces_and_records",
+    sql: `
+      create table spaces (
+        id uuid primary key,
+        latest bigint not null default 0 check (latest >= 0),
+        key integer not null default 1 check (key >= 1),
+        created_at timestamptz not null
+      );
+
+      create table members (
+        space_id uuid not null references spaces (id) on delete cascade,
+        user_id uuid not null references users (id) on delete cascade,
+        role text not null check (role in ('owner', 'editor', 'reader')),
+        primary key (space_id, user_id)
+      );
+
+      create index members_user_id_idx on members (user_id);
+
+      create table membership (
+        space_id uuid not null references spaces (id) on delete cascade,
+        number bigint not null check (number > 0),
+        entry bytea not null,
+        signature bytea not null check (octet_length(signature) = 64),
+        at timestamptz not null,
+        primary key (space_id, number)
+      );
+
+      create table records (
+        space_id uuid not null references spaces (id) on delete cascade,
+        number bigint not null check (number > 0),
+        id uuid not null unique,
+        kind text not null check (kind in ('change', 'checkpoint')),
+        document text not null,
+        key integer not null check (key >= 1),
+        author uuid not null,
+        read bigint not null check (read >= 0),
+        sealed bytea not null,
+        signature bytea not null check (octet_length(signature) = 64),
+        at timestamptz not null,
+        check (read < number),
+        primary key (space_id, number)
+      );
+
+      create index records_space_document_number_idx on records (space_id, document, number);
+    `,
+  },
 ];

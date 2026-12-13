@@ -2,12 +2,14 @@
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
 import { inviteRoutes } from "./invites";
 import { silentLogger, type Logger } from "./log";
 import { setupRoutes } from "./setup";
+import { spaceRoutes } from "./spaces";
 import { refuse, refuseInternal, refuseNotFound } from "./wire";
 
 export type ApiOptions = {
@@ -19,6 +21,8 @@ export type ApiOptions = {
 };
 
 const defaultBodyLimit = 64 * 1024;
+const largeBodyLimit = 16 * 1024 * 1024;
+const largeBodyPaths = ["/spaces/:id/records", "/personal"];
 const defaultHealthTimeoutMs = 2_000;
 const emptyProxies: ReadonlySet<string> = new Set();
 
@@ -77,17 +81,14 @@ export function createApi({
     await next();
   });
 
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: defaultBodyLimit,
-      onError: (c) => refuse(c, "bad-request"),
-    }),
-  );
+  const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => refuse(c, "bad-request") });
+  app.use("*", except(largeBodyPaths, limit(defaultBodyLimit)));
+  for (const path of largeBodyPaths) app.use(path, limit(largeBodyLimit));
 
   app.route("/", setupRoutes(sql, now, trustedProxies));
   app.route("/", accountRoutes(sql, now, trustedProxies));
   app.route("/", inviteRoutes(sql, now, trustedProxies));
+  app.route("/", spaceRoutes(sql, now));
 
   app.notFound((c) => refuseNotFound(c));
 

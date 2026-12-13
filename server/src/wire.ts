@@ -23,6 +23,9 @@ const refusals: Record<RefusalCode, { status: ContentfulStatusCode; message: str
   "unknown-invite": { status: 404, message: "This Server has no such Invite." },
   "closed-invite": { status: 410, message: "That Invite no longer works." },
   "username-unavailable": { status: 409, message: "Someone has that username, or it is held for someone deleted." },
+  "not-a-member": { status: 403, message: "You are not a Member of that Space." },
+  "read-only": { status: 403, message: "You cannot write to that Space." },
+  "old-key": { status: 409, message: "That Space has a newer key. Sync and try again." },
 };
 
 const maxBytes = 1024;

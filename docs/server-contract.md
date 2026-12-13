@@ -32,6 +32,9 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **E4** Each User has a random 16-byte salt, returned by `GET /users/{username}/salt` so a Device can derive the proof.
 - **E5** The Server stores a User's private keys wrapped under a key that never leaves their Devices.
 - **E7** The Server stores each User's 32-byte X25519 encryption and Ed25519 signing public keys.
+- **E8** The author of every record signs it, and the Server verifies and stores the signature with the record.
+- **E10** The App and the Server share one record and membership format in `core/`. The Server stores and relays each record verbatim.
+- **E12** The signed header of every record names its Space, document (`tree`, `name`, or a Note UUID), record ID, key number, author, and the last Space record number the Device had read (`read`). The Server refuses fresh records with `read >= number`.
 
 ## Users and sessions
 
@@ -70,9 +73,28 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **I9** An Invite works only while its creator remains an enabled, non-deleted Admin. Otherwise lookups return `revoked` and joins fail with `closed-invite`.
 - **I10** Invite lookups and joins are rate-limited per client network address under `U23`.
 
+## Spaces and single-user records
+
+- **M1** A Space belongs to one Server and has one key, one history, one Owner, and one membership log.
+- **M2** Any non-deleted User can create a Space (`PUT /spaces/{id}`) at any time. Creating a Space the sender already belongs to is idempotent (`204`), while claiming another User's Space fails with `not-a-member`.
+- **M3** The User who creates a Space signs its opening membership entry naming themselves Owner with their Server-held public keys.
+- **M4** `GET /spaces` lists the Spaces in which the User is a current Member, along with `serverName`, `history`, member IDs, and `deletedUntil` (for deleted Users within their Lease, per `A10`).
+- **M20** When an Account has no writable Space, its Device creates a Personal Space. Two Devices of one User converge on the same Personal Space (`M21`).
+- **M21** `POST /personal` locks the User row (`FOR UPDATE`), keeps the sent Space and initial records (which must include `name`) only if the User has no writable Space (`owner` or `editor`), and otherwise discards the request and returns the oldest existing writable Space.
+- **N1** Spaces sync whole via `GET /spaces/{id}/records?after={n}` in a repeatable-read snapshot, returning membership entries after `after` and up to 500 records or 4 MB of sealed payload per page (always returning at least one record so large records make progress).
+- **N2** The Server orders each Space's encrypted changes and relays them to Members' Devices.
+- **N4** The Server accepts offline edits on the next sync if the User still has write access (`N5`, `N12`).
+- **N5** Only the Owner and Editors can write (`POST /spaces/{id}/records`). The Server refuses writes from Readers with `read-only` and non-Members with `not-a-member`.
+- **N6** The Server keeps each Space's history and is the authority for record order.
+- **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`.
+- **N14** Devices generate random UUID v4 IDs for Spaces, Notes, and records. Record IDs are globally unique across Spaces and kinds.
+- **N15** The Server numbers each Space's records `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
+- **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
+- **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number.
+
 ## Planned sections by slice
 
-- **Slice 2.** Spaces (`M1` to `M4`, `M20`, `M21`) and single-user notes and sync (`N1` to `N7`, `N14` to `N18`).
+- **Slice 2 (remaining).** Real-time event stream (`N18`).
 - **Slice 3.** Attachments (`F`) and trash and permanent erasure (`N8`, `N10`).
-- **Slice 4.** Full membership and roles (`M`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N12`, `N13`).
+- **Slice 4.** Full membership and roles (`M5` to `M19`, `M22`, `M23`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N13`).
 - **Slice 5.** Version history (`N9`, `N11`) and backups and restore (`S13`, `S14`).
