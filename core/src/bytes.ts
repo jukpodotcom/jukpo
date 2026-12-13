@@ -41,10 +41,28 @@ export function uint32BE(value: number): Uint8Array {
   return bytes;
 }
 
+export function uint64BE(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`Expected a non-negative safe integer, got ${value}`);
+  }
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setBigUint64(0, BigInt(value));
+  return bytes;
+}
+
 /** Encodes a well-formed UTF-16 string to UTF-8 bytes; rejects lone surrogates with a RangeError. */
 export function encodeUtf8(text: string): Uint8Array {
   if (!text.isWellFormed()) throw new RangeError("Text cannot contain a lone surrogate");
   return utf8.decode(text);
+}
+
+/** Decodes strict UTF-8 bytes to a string; returns undefined on malformed byte sequences. */
+export function decodeUtf8(bytes: Uint8Array): string | undefined {
+  try {
+    return utf8.encode(bytes);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Encodes bytes to standard RFC 4648 base64 with `=` padding. */
