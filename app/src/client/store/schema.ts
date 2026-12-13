@@ -1,0 +1,171 @@
+// Clean v1 SQLite schema and typed row decoders shared by all client store domain modules.
+import type { SqlDriver, SqlRow } from "../ports";
+
+export const STORE_SCHEMA_VERSION = 1;
+
+const v1Statements: readonly string[] = [
+  `create table if not exists accounts (
+    id text primary key,
+    server_origin text not null,
+    server_name text not null,
+    server_history text,
+    user_id text not null,
+    username text not null,
+    display_name text not null,
+    role text not null check (role in ('admin', 'user')),
+    last_synced_at integer,
+    deleted_until text,
+    unique (server_origin, user_id)
+  ) strict`,
+
+  `create table if not exists spaces (
+    id text primary key,
+    server_origin text not null,
+    tree_state blob not null,
+    name_state blob not null,
+    name text not null,
+    color text,
+    icon text,
+    read_to integer not null default 0,
+    created_at integer not null,
+    updated_at integer not null
+  ) strict`,
+
+  `create table if not exists account_spaces (
+    account_id text not null references accounts (id) on delete cascade,
+    space_id text not null references spaces (id) on delete cascade,
+    role text not null check (role in ('owner', 'editor', 'reader')),
+    read_to integer,
+    unsaved_reason text check (unsaved_reason in ('read-only', 'not-a-member')),
+    owner_gone integer not null default 0 check (owner_gone in (0, 1)),
+    removed_at integer,
+    primary key (account_id, space_id)
+  ) strict`,
+
+  `create index if not exists account_spaces_space_idx on account_spaces (space_id)`,
+
+  `create table if not exists folders (
+    space_id text not null references spaces (id) on delete cascade,
+    id text not null,
+    parent_id text,
+    name text not null,
+    icon text,
+    created_at integer,
+    deleted_at integer,
+    primary key (space_id, id)
+  ) strict`,
+
+  `create index if not exists folders_space_parent_idx on folders (space_id, parent_id)`,
+
+  `create table if not exists notes (
+    space_id text not null references spaces (id) on delete cascade,
+    id text not null,
+    state blob,
+    title text not null,
+    parent_id text,
+    icon text,
+    created_at integer,
+    updated_at integer not null,
+    deleted_at integer,
+    erased integer not null default 0 check (erased in (0, 1)),
+    primary key (space_id, id)
+  ) strict`,
+
+  `create index if not exists notes_space_parent_idx on notes (space_id, parent_id)`,
+
+  `create table if not exists outbox (
+    seq integer primary key autoincrement,
+    account_id text not null references accounts (id) on delete cascade,
+    space_id text not null references spaces (id) on delete cascade,
+    id text not null unique,
+    kind text not null check (kind in ('change', 'checkpoint')),
+    document text not null,
+    content blob not null,
+    read_to integer not null,
+    created_at integer not null
+  ) strict`,
+
+  `create index if not exists outbox_account_space_idx on outbox (account_id, space_id, seq)`,
+
+  `create index if not exists outbox_coalesce_idx on outbox (account_id, space_id, document, seq)`,
+
+  `create table if not exists membership (
+    space_id text not null references spaces (id) on delete cascade,
+    number integer not null,
+    entry blob not null,
+    signature blob not null,
+    primary key (space_id, number)
+  ) strict`,
+
+  `create table if not exists known_users (
+    server_origin text not null,
+    user_id text not null,
+    username text not null,
+    display_name text not null,
+    signing_key blob not null,
+    encryption_key blob not null,
+    pinned_at integer not null,
+    primary key (server_origin, user_id)
+  ) strict`,
+];
+
+export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
+  await driver.transaction(async (tx) => {
+    const rows = await tx.query("pragma user_version");
+    const version = rows[0] ? numberCol(rows[0], "user_version") : 0;
+    if (version > STORE_SCHEMA_VERSION) {
+      throw new Error(
+        `Local database schema version ${version} is newer than supported version ${STORE_SCHEMA_VERSION}.`,
+      );
+    }
+    if (version === STORE_SCHEMA_VERSION) return;
+
+    for (const statement of v1Statements) {
+      await tx.execute(statement);
+    }
+    await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
+  });
+}
+
+export function stringCol(row: SqlRow, column: string): string {
+  const value = row[column];
+  if (typeof value !== "string") throw new Error(`Expected string column "${column}".`);
+  return value;
+}
+
+export function nullableStringCol(row: SqlRow, column: string): string | null {
+  const value = row[column];
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") throw new Error(`Expected nullable string column "${column}".`);
+  return value;
+}
+
+export function numberCol(row: SqlRow, column: string): number {
+  const value = row[column];
+  if (typeof value !== "number") throw new Error(`Expected number column "${column}".`);
+  return value;
+}
+
+export function nullableNumberCol(row: SqlRow, column: string): number | null {
+  const value = row[column];
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number") throw new Error(`Expected nullable number column "${column}".`);
+  return value;
+}
+
+export function bytesCol(row: SqlRow, column: string): Uint8Array {
+  const value = row[column];
+  if (!(value instanceof Uint8Array)) throw new Error(`Expected blob column "${column}".`);
+  return value;
+}
+
+export function nullableBytesCol(row: SqlRow, column: string): Uint8Array | null {
+  const value = row[column];
+  if (value === null || value === undefined) return null;
+  if (!(value instanceof Uint8Array)) throw new Error(`Expected nullable blob column "${column}".`);
+  return value;
+}
+
+export function boolCol(row: SqlRow, column: string): boolean {
+  return numberCol(row, column) !== 0;
+}

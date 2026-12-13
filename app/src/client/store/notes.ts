@@ -1,0 +1,284 @@
+// CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
+import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
+import type { SqlDriver, SqlRow } from "../ports";
+import { enqueueChangeTx } from "./outbox";
+import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
+import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
+
+export type StoredNoteSummary = {
+  spaceId: string;
+  id: string;
+  title: string;
+  parentId: string | null;
+  icon: string | null;
+  createdAt: number | null;
+  updatedAt: number;
+  deletedAt: number | null;
+  erased: boolean;
+};
+
+export type StoredNote = StoredNoteSummary & {
+  state: Uint8Array;
+};
+
+export type NotesStore = {
+  create(
+    accountId: string,
+    spaceId: string,
+    input?: { id?: string; parentId?: string | null; title?: string; now?: number },
+  ): Promise<StoredNote>;
+  get(spaceId: string, noteId: string): Promise<StoredNote | undefined>;
+  list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
+  saveLocalUpdate(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+    delta: Uint8Array,
+    now?: number,
+  ): Promise<StoredNote>;
+  applyRemoteNoteUpdate(spaceId: string, noteId: string, update: Uint8Array, now?: number): Promise<StoredNote>;
+  applyRemoteTreeUpdate(spaceId: string, update: Uint8Array, now?: number): Promise<void>;
+  move(accountId: string, spaceId: string, noteId: string, parentId: string | null, now?: number): Promise<boolean>;
+  setIcon(accountId: string, spaceId: string, noteId: string, icon: string | null, now?: number): Promise<boolean>;
+  delete(accountId: string, spaceId: string, noteId: string, now?: number): Promise<boolean>;
+  restore(accountId: string, spaceId: string, noteId: string, now?: number): Promise<boolean>;
+  markErased(spaceId: string, noteId: string, now?: number): Promise<void>;
+};
+
+export function createNotesStore(driver: SqlDriver): NotesStore {
+  return {
+    async create(accountId, spaceId, input = {}) {
+      const id = input.id ?? crypto.randomUUID();
+      const now = input.now ?? Date.now();
+      const doc = new NoteDoc(emptyNoteState);
+      let initialDelta: Uint8Array | undefined;
+      let state: Uint8Array;
+      let title: string;
+      try {
+        if (input.title) {
+          doc.onEdit((delta) => {
+            initialDelta = delta;
+          });
+          doc.title = input.title;
+        }
+        state = doc.state;
+        title = doc.title;
+      } finally {
+        doc.destroy();
+      }
+
+      return driver.transaction(async (tx) => {
+        const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
+        const spaceRow = spaceRows[0];
+        if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
+        const readTo = numberCol(spaceRow, "read_to");
+
+        await tx.execute(
+          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
+           values (?, ?, ?, ?, ?, null, ?, ?, null, 0)`,
+          [spaceId, id, state, title, input.parentId ?? null, now, now],
+        );
+        await applyTreeEditTx(
+          tx,
+          accountId,
+          spaceId,
+          { type: "addNote", id, parent: input.parentId ?? null, at: now },
+          now,
+        );
+        if (initialDelta !== undefined) {
+          await enqueueChangeTx(tx, accountId, spaceId, id, initialDelta, readTo, now);
+        }
+        const rows = await tx.query(
+          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+           from notes where space_id = ? and id = ?`,
+          [spaceId, id],
+        );
+        const saved = rows[0];
+        if (!saved) throw new Error(`Note missing after create: ${id}`);
+        return toStoredNote(saved);
+      });
+    },
+
+    async get(spaceId, noteId) {
+      const rows = await driver.query(
+        `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+         from notes where space_id = ? and id = ?`,
+        [spaceId, noteId],
+      );
+      return rows[0] ? toStoredNote(rows[0]) : undefined;
+    },
+
+    async list(spaceId, options = {}) {
+      const clauses = ["space_id = ?"];
+      if (!options.includeDeleted) clauses.push("deleted_at is null");
+      if (!options.includeErased) clauses.push("erased = 0");
+      const rows = await driver.query(
+        `select space_id, id, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+         from notes
+         where ${clauses.join(" and ")}
+         order by created_at asc, id asc`,
+        [spaceId],
+      );
+      return rows.map(toStoredNoteSummary);
+    },
+
+    async saveLocalUpdate(accountId, spaceId, noteId, delta, now = Date.now()) {
+      return driver.transaction(async (tx) => {
+        const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
+        const spaceRow = spaceRows[0];
+        if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
+        const readTo = numberCol(spaceRow, "read_to");
+
+        const noteRows = await tx.query(`select state, deleted_at, erased from notes where space_id = ? and id = ?`, [
+          spaceId,
+          noteId,
+        ]);
+        const noteRow = noteRows[0];
+        if (!noteRow) throw new Error(`Note not found: ${noteId}`);
+        if (boolCol(noteRow, "erased")) throw new Error(`Cannot edit erased Note: ${noteId}`);
+
+        const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
+        try {
+          doc.apply(delta);
+          await tx.execute(`update notes set state = ?, title = ?, updated_at = ? where space_id = ? and id = ?`, [
+            doc.state,
+            doc.title,
+            now,
+            spaceId,
+            noteId,
+          ]);
+        } finally {
+          doc.destroy();
+        }
+        if (nullableNumberCol(noteRow, "deleted_at") !== null) {
+          await reprojectTreeTx(tx, spaceId, now);
+        }
+        await enqueueChangeTx(tx, accountId, spaceId, noteId, delta, readTo, now);
+
+        const rows = await tx.query(
+          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+           from notes where space_id = ? and id = ?`,
+          [spaceId, noteId],
+        );
+        const updated = rows[0];
+        if (!updated) throw new Error(`Note missing after update: ${noteId}`);
+        return toStoredNote(updated);
+      });
+    },
+
+    async applyRemoteNoteUpdate(spaceId, noteId, update, now = Date.now()) {
+      return driver.transaction(async (tx) => {
+        const rows = await tx.query(`select state, erased from notes where space_id = ? and id = ?`, [spaceId, noteId]);
+        const existing = rows[0];
+        if (!existing || !boolCol(existing, "erased")) {
+          const doc = new NoteDoc((existing && nullableBytesCol(existing, "state")) ?? emptyNoteState);
+          try {
+            doc.apply(update);
+            const nextState = doc.state;
+            const title = doc.title;
+            if (!existing) {
+              await tx.execute(
+                `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
+                 values (?, ?, ?, ?, null, null, ?, ?, null, 0)`,
+                [spaceId, noteId, nextState, title, now, now],
+              );
+            } else {
+              await tx.execute(`update notes set state = ?, title = ?, updated_at = ? where space_id = ? and id = ?`, [
+                nextState,
+                title,
+                now,
+                spaceId,
+                noteId,
+              ]);
+            }
+          } finally {
+            doc.destroy();
+          }
+          await reprojectTreeTx(tx, spaceId, now);
+        }
+
+        const savedRows = await tx.query(
+          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+           from notes where space_id = ? and id = ?`,
+          [spaceId, noteId],
+        );
+        const saved = savedRows[0];
+        if (!saved) throw new Error(`Note missing after remote update: ${noteId}`);
+        return toStoredNote(saved);
+      });
+    },
+
+    async applyRemoteTreeUpdate(spaceId, update, now = Date.now()) {
+      await driver.transaction((tx) => applyRemoteTreeUpdateTx(tx, spaceId, update, now));
+    },
+
+    async move(accountId, spaceId, noteId, parentId, now = Date.now()) {
+      const { delta } = await driver.transaction((tx) =>
+        applyTreeEditTx(
+          tx,
+          accountId,
+          spaceId,
+          { type: "move", item: { kind: "note", id: noteId }, parent: parentId },
+          now,
+        ),
+      );
+      return delta !== undefined;
+    },
+
+    async setIcon(accountId, spaceId, noteId, icon, now = Date.now()) {
+      const { delta } = await driver.transaction((tx) =>
+        applyTreeEditTx(tx, accountId, spaceId, { type: "setIcon", item: { kind: "note", id: noteId }, icon }, now),
+      );
+      return delta !== undefined;
+    },
+
+    async delete(accountId, spaceId, noteId, now = Date.now()) {
+      const { delta } = await driver.transaction((tx) =>
+        applyTreeEditTx(tx, accountId, spaceId, { type: "delete", item: { kind: "note", id: noteId }, at: now }, now),
+      );
+      return delta !== undefined;
+    },
+
+    async restore(accountId, spaceId, noteId, now = Date.now()) {
+      const { delta } = await driver.transaction((tx) =>
+        applyTreeEditTx(tx, accountId, spaceId, { type: "restore", item: { kind: "note", id: noteId } }, now),
+      );
+      return delta !== undefined;
+    },
+
+    async markErased(spaceId, noteId, now = Date.now()) {
+      await driver.execute(
+        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
+         values (?, ?, null, '', null, null, null, ?, ?, 1)
+         on conflict (space_id, id) do update set
+           state = null,
+           title = '',
+           deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
+           erased = 1,
+           updated_at = excluded.updated_at`,
+        [spaceId, noteId, now, now],
+      );
+    },
+  };
+}
+
+function toStoredNoteSummary(row: SqlRow): StoredNoteSummary {
+  return {
+    spaceId: stringCol(row, "space_id"),
+    id: stringCol(row, "id"),
+    title: stringCol(row, "title"),
+    parentId: nullableStringCol(row, "parent_id"),
+    icon: nullableStringCol(row, "icon"),
+    createdAt: nullableNumberCol(row, "created_at"),
+    updatedAt: numberCol(row, "updated_at"),
+    deletedAt: nullableNumberCol(row, "deleted_at"),
+    erased: boolCol(row, "erased"),
+  };
+}
+
+function toStoredNote(row: SqlRow): StoredNote {
+  return {
+    ...toStoredNoteSummary(row),
+    state: nullableBytesCol(row, "state") ?? emptyNoteState,
+  };
+}
