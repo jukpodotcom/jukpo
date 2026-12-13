@@ -1,9 +1,12 @@
 <!-- Mobile pane listing one level of a Space's Folders and Notes, with a breadcrumb up the tree and touch actions. -->
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import type { FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import { createTouchDrag } from "../touch-drag.svelte";
   import { ancestorsOf, buildTree, contentsSummary, folderContents, noteDisplayTitle, type TreeNode } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
+  import SpaceTile from "./SpaceTile.svelte";
 
   let {
     space,
@@ -16,6 +19,7 @@
     onopennote,
     oncreatenote,
     oncreatefolder,
+    onmoveitem,
     onitemoptions,
     onspaceoptions,
   }: {
@@ -29,9 +33,13 @@
     onopennote: (noteId: string) => void;
     oncreatenote: () => void;
     oncreatefolder: () => void;
+    onmoveitem: (item: TreeItem, targetParentId: string | null) => void;
     onitemoptions: (item: TreeItem, name: string, icon: string | null) => void;
     onspaceoptions: (() => void) | undefined;
   } = $props();
+
+  type DraggedItem = { item: TreeItem; name: string; icon: string | null };
+  type DropTarget = { kind: "folder"; id: string } | { kind: "crumb"; parentId: string | null };
 
   const title = $derived(folder?.name ?? space.name);
   const nodes = $derived(folderContents(buildTree(folders, notes), folder?.id ?? null) ?? []);
@@ -42,12 +50,73 @@
   );
 
   let scrollEl = $state<HTMLDivElement | undefined>(undefined);
+  let dropTarget = $state.raw<DropTarget | undefined>(undefined);
+
+  function resolveDropTarget(x: number, y: number, payload: DraggedItem): DropTarget | undefined {
+    for (const element of document.elementsFromPoint(x, y)) {
+      if (!(element instanceof HTMLElement)) continue;
+      const folderId = element.dataset.dropFolder;
+      if (folderId !== undefined) {
+        if (payload.item.kind === "folder" && payload.item.id === folderId) return undefined;
+        return { kind: "folder", id: folderId };
+      }
+      const parentKey = element.dataset.dropParent;
+      if (parentKey !== undefined) {
+        return { kind: "crumb", parentId: parentKey === "root" ? null : parentKey };
+      }
+    }
+    return undefined;
+  }
+
+  const drag = createTouchDrag<DraggedItem>({
+    getScrollContainer: () => scrollEl,
+    onMove(x, y, payload) {
+      dropTarget = resolveDropTarget(x, y, payload);
+    },
+    onDrop(x, y, payload) {
+      const target = resolveDropTarget(x, y, payload);
+      dropTarget = undefined;
+      if (!canEdit || target === undefined) return;
+      onmoveitem(payload.item, target.kind === "folder" ? target.id : target.parentId);
+    },
+    onCancel() {
+      dropTarget = undefined;
+    },
+  });
+
+  onDestroy(() => drag.cancel());
+
+  let lastLocation = "";
 
   $effect(() => {
-    void space.id;
-    void folder?.id;
+    if (!canEdit) {
+      untrack(() => drag.cancel());
+    }
+  });
+
+  $effect(() => {
+    const location = `${space.id}:${folder?.id ?? ""}`;
+    if (location === lastLocation) return;
+    lastLocation = location;
+    untrack(() => drag.cancel());
     if (scrollEl !== undefined) scrollEl.scrollTop = 0;
   });
+
+  function beginDrag(event: PointerEvent, node: TreeNode, name: string, icon: string | null): void {
+    if (!canEdit) return;
+    const item: TreeItem =
+      node.kind === "folder" ? { kind: "folder", id: node.folder.id } : { kind: "note", id: node.note.id };
+    const row = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest("li") : null;
+    drag.startPress(event, { item, name, icon }, row);
+  }
+
+  function isDraggingNode(node: TreeNode): boolean {
+    const active = drag.active;
+    if (active === undefined) return false;
+    return node.kind === "folder"
+      ? active.payload.item.kind === "folder" && active.payload.item.id === node.folder.id
+      : active.payload.item.kind === "note" && active.payload.item.id === node.note.id;
+  }
 
   function showOptions(node: TreeNode): void {
     if (node.kind === "folder") {
@@ -66,20 +135,43 @@
   {/if}
 </MobileBar>
 
-<div class="scroll" bind:this={scrollEl}>
+<div class="scroll" class:drag-active={drag.active !== undefined} bind:this={scrollEl}>
   {#if folder !== undefined}
     <nav class="crumbs" aria-label="Folder path">
-      <button type="button" class="crumb" onclick={() => onopenfolder(null)}>{space.name}</button>
+      <button
+        type="button"
+        class="crumb"
+        class:drop-target={dropTarget?.kind === "crumb" && dropTarget.parentId === null}
+        data-drop-parent="root"
+        onclick={() => onopenfolder(null)}
+      >
+        {space.name}
+      </button>
       {#each crumbs as crumb (crumb.id)}
         <span class="sep" aria-hidden="true"><Icon name="chevron" /></span>
-        <button type="button" class="crumb" onclick={() => onopenfolder(crumb.id)}>{crumb.name}</button>
+        <button
+          type="button"
+          class="crumb"
+          class:drop-target={dropTarget?.kind === "crumb" && dropTarget.parentId === crumb.id}
+          data-drop-parent={crumb.id}
+          onclick={() => onopenfolder(crumb.id)}
+        >
+          {crumb.name}
+        </button>
       {/each}
       <span class="sep" aria-hidden="true"><Icon name="chevron" /></span>
       <span class="crumb current" aria-current="location">{folder.name}</span>
     </nav>
   {/if}
 
-  <h1>{title}</h1>
+  <div class="title-row">
+    {#if folder === undefined}
+      <SpaceTile name={space.name} color={space.color} icon={space.icon} size={34} />
+    {:else}
+      <span class="folder-tile" aria-hidden="true"><Icon name="folder" icon={folder.icon} /></span>
+    {/if}
+    <h1>{title}</h1>
+  </div>
   {#if !canEdit}
     <p class="view-only">View only</p>
   {/if}
@@ -96,10 +188,26 @@
       {#each nodes as node (node.kind === "folder" ? `f:${node.folder.id}` : `n:${node.note.id}`)}
         {@const name = node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title)}
         {@const icon = node.kind === "folder" ? node.folder.icon : node.note.icon}
-        <li class="row">
+        <li
+          class="row"
+          class:dragging={isDraggingNode(node)}
+          class:drop-target={node.kind === "folder" &&
+            dropTarget?.kind === "folder" &&
+            dropTarget.id === node.folder.id}
+          data-drop-folder={node.kind === "folder" ? node.folder.id : undefined}
+        >
           {#if node.kind === "folder"}
             {@const childNotes = node.children.filter((child) => child.kind === "note").length}
-            <button type="button" class="open" onclick={() => onopenfolder(node.folder.id)}>
+            <button
+              type="button"
+              class="open"
+              class:draggable={canEdit}
+              onpointerdown={(event) => beginDrag(event, node, name, icon)}
+              oncontextmenu={(event) => {
+                if (canEdit) event.preventDefault();
+              }}
+              onclick={() => onopenfolder(node.folder.id)}
+            >
               <span class="glyph"><Icon name="folder" {icon} /></span>
               <span class="text">
                 <span class="name">{name}</span>
@@ -108,7 +216,16 @@
               <span class="chevron"><Icon name="chevron" /></span>
             </button>
           {:else}
-            <button type="button" class="open" onclick={() => onopennote(node.note.id)}>
+            <button
+              type="button"
+              class="open"
+              class:draggable={canEdit}
+              onpointerdown={(event) => beginDrag(event, node, name, icon)}
+              oncontextmenu={(event) => {
+                if (canEdit) event.preventDefault();
+              }}
+              onclick={() => onopennote(node.note.id)}
+            >
               <span class="glyph"><Icon name="note" {icon} /></span>
               <span class="text"><span class="name">{name}</span></span>
             </button>
@@ -123,6 +240,20 @@
     </ul>
   {/if}
 </div>
+
+{#if drag.active !== undefined}
+  <div
+    class="drag-ghost"
+    aria-hidden="true"
+    style:width="{drag.active.width}px"
+    style:transform="translate3d({drag.active.x - drag.active.offsetX}px, {drag.active.y - drag.active.offsetY}px, 0)"
+  >
+    <span class="glyph">
+      <Icon name={drag.active.payload.item.kind === "folder" ? "folder" : "note"} icon={drag.active.payload.icon} />
+    </span>
+    <span class="name">{drag.active.payload.name}</span>
+  </div>
+{/if}
 
 {#if canEdit}
   <footer class="toolbar">
@@ -155,10 +286,14 @@
   }
 
   .crumb {
+    display: inline-flex;
     flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
     min-height: 44px;
     max-width: 180px;
-    padding: 0 6px;
+    padding: 0 8px;
     overflow: hidden;
     font-size: 14px;
     color: var(--tx-3);
@@ -188,15 +323,41 @@
     height: 12px;
   }
 
-  h1 {
-    margin: 0 0 14px;
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 2px 0 16px;
     padding: 0 4px;
+  }
+
+  .folder-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    color: var(--tx-2);
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 9px;
+  }
+
+  .folder-tile :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+
+  h1 {
+    min-width: 0;
+    margin: 0;
     overflow-wrap: anywhere;
-    font-size: 28px;
+    font-size: 26px;
+    line-height: 1.2;
   }
 
   .view-only {
-    margin: -8px 4px 14px;
+    margin: -10px 4px 14px;
     font-size: 13px;
     color: var(--tx-4);
   }
@@ -214,6 +375,9 @@
   .row {
     display: flex;
     align-items: center;
+    transition:
+      opacity 120ms ease,
+      background 120ms ease;
   }
 
   .row + .row {
@@ -326,5 +490,47 @@
 
   .toolbar button {
     min-height: 48px;
+  }
+
+  .scroll.drag-active {
+    touch-action: none;
+  }
+
+  .open.draggable {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .row.dragging {
+    opacity: 0.35;
+  }
+
+  .row.drop-target {
+    background: var(--accent-tint);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  .crumb.drop-target {
+    color: var(--accent-text);
+    background: var(--accent-tint);
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+
+  .drag-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    pointer-events: none;
+    background: var(--bg-2);
+    border: 1.5px solid var(--accent);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    opacity: 0.96;
   }
 </style>

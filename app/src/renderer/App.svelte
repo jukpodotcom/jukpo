@@ -5,6 +5,7 @@
   import Connect from "./Connect.svelte";
   import JoinServer from "./JoinServer.svelte";
   import LogIn from "./LogIn.svelte";
+  import Mark from "./Mark.svelte";
   import RecoverPassword from "./RecoverPassword.svelte";
   import SetUpServer from "./SetUpServer.svelte";
   import DesktopWorkspace from "./workspace/DesktopWorkspace.svelte";
@@ -66,7 +67,12 @@
 {#if screen.kind !== "signed-in"}
   <main class="stage">
     {#if screen.kind === "loading"}
-      <p class="lead" role="status" aria-live="polite">Loading…</p>
+      <section class="loading-splash" aria-busy="true">
+        <div class="loading-mark" aria-hidden="true">
+          <Mark size={64} />
+        </div>
+        <p class="loading-label" role="status" aria-live="polite">Loading…</p>
+      </section>
     {:else if screen.kind === "error"}
       <section class="card">
         <h1>Couldn't start Jukpo</h1>
@@ -128,5 +134,29 @@
 <style>
   .workspace-host.hidden {
     display: none;
+  }
+
+  .loading-splash {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    margin: auto 0;
+  }
+
+  .loading-mark {
+    display: grid;
+    place-items: center;
+    width: 84px;
+    height: 84px;
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 22px;
+  }
+
+  .loading-label {
+    margin: 0;
+    font-size: 14px;
+    color: var(--tx-4);
   }
 </style>

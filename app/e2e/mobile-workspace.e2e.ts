@@ -5,6 +5,28 @@ import { confirmRecoveryKey } from "./recovery";
 
 const mobileViewport = { width: 390, height: 844 };
 
+async function longPressDrag(
+  page: Page,
+  source: ReturnType<Page["locator"]>,
+  target: ReturnType<Page["locator"]>,
+  targetYRatio = 0.5,
+): Promise<void> {
+  const from = await source.boundingBox();
+  const to = await target.boundingBox();
+  expect(from).not.toBeNull();
+  expect(to).not.toBeNull();
+  if (from === null || to === null) return;
+  const sx = from.x + from.width / 2;
+  const sy = from.y + from.height / 2;
+  const tx = to.x + to.width / 2;
+  const ty = to.y + to.height * targetYRatio;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await expect(page.locator(".drag-ghost")).toBeVisible();
+  await page.mouse.move(tx, ty, { steps: 6 });
+  await page.mouse.up();
+}
+
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
@@ -92,12 +114,25 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("menuitem", { name: "Top of Personal" }).click();
       await expect(page.getByText("Nothing in Projects yet.")).toBeVisible();
 
-      // Back at the Space root: rename the folder and delete a scratch folder.
+      // Back at the Space root: rename the folder, drag-to-move note into folder and back via breadcrumb, and delete a scratch folder.
       await page.getByRole("button", { name: "Back to Personal" }).click();
       await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
       await chooseOption(page, "Projects", "Rename");
       await nameIt(page, "Rename folder", "Fieldwork", "Rename");
-      await expect(page.getByRole("button", { name: /^Fieldwork/ })).toBeVisible();
+      const fieldwork = page.getByRole("button", { name: /^Fieldwork/ });
+      await expect(fieldwork).toBeVisible();
+      await longPressDrag(page, page.getByRole("button", { name: "Untitled", exact: true }), fieldwork);
+      await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeHidden();
+      await fieldwork.click();
+      await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
+      await longPressDrag(
+        page,
+        page.getByRole("button", { name: "Untitled", exact: true }),
+        page.getByRole("navigation", { name: "Folder path" }).getByRole("button", { name: "Personal" }),
+      );
+      await expect(page.getByText("Nothing in Fieldwork yet.")).toBeVisible();
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "New folder" }).click();
       await nameIt(page, "New folder", "Scratch", "Create folder");
       await chooseOption(page, "Scratch", "Delete");
@@ -120,6 +155,11 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("button", { name: "Back to Spaces" }).click();
       await expect(research).toContainText("RX");
 
+      // Long-press drag Research above Personal and verify order persists across reload.
+      await longPressDrag(page, research, personal, 0.2);
+      const spaceNames = page.locator("section.group ul.list li.row .name");
+      await expect(spaceNames).toHaveText(["Research", "Personal"]);
+
       // Accounts → Add a server → back keeps the workspace as it was.
       await page.getByRole("button", { name: "Accounts" }).click();
       await page.getByRole("dialog", { name: "Accounts" }).getByRole("button", { name: "Add a server" }).click();
@@ -128,9 +168,10 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(research).toBeVisible();
       await assertNoHorizontalOverflow(page);
 
-      // Reload: Spaces, Look, Folders, and Notes come back.
+      // Reload: Spaces, custom order, Look, Folders, and Notes come back.
       await page.reload();
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+      await expect(spaceNames).toHaveText(["Research", "Personal"]);
       await expect(research).toContainText("RX");
       await expect(personal).toContainText("1 note · 1 folder");
       await personal.click();

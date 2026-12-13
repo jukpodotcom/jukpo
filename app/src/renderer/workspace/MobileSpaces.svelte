@@ -1,6 +1,9 @@
 <!-- Mobile root pane listing every Space grouped by Account, with counts, New space, and Accounts access. -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
+  import { catalogOrder } from "../catalog-order.svelte";
+  import { createTouchDrag } from "../touch-drag.svelte";
   import { contentsSummary } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
@@ -21,6 +24,107 @@
     onspaceoptions: (accountId: string, space: SpaceSummary) => void;
     onaccounts: () => void;
   } = $props();
+
+  type DraggedEntry =
+    | { kind: "space"; accountId: string; space: SpaceSummary }
+    | { kind: "account"; accountId: string; displayName: string; serverName: string };
+
+  type ReorderTarget =
+    | { kind: "space"; accountId: string; spaceId: string; position: "before" | "after" }
+    | { kind: "account"; accountId: string; position: "before" | "after" };
+
+  const ordered = $derived(catalogOrder.orderedEntries(catalog));
+
+  let scrollEl = $state<HTMLDivElement | undefined>(undefined);
+  let dropTarget = $state.raw<ReorderTarget | undefined>(undefined);
+
+  function resolveReorderTarget(x: number, y: number, payload: DraggedEntry): ReorderTarget | undefined {
+    for (const element of document.elementsFromPoint(x, y)) {
+      if (!(element instanceof HTMLElement)) continue;
+      if (payload.kind === "space") {
+        const spaceId = element.dataset.spaceId;
+        const accountId = element.dataset.accountId;
+        if (spaceId !== undefined && accountId === payload.accountId) {
+          if (spaceId === payload.space.id) return undefined;
+          const rect = element.getBoundingClientRect();
+          return {
+            kind: "space",
+            accountId,
+            spaceId,
+            position: y < rect.top + rect.height / 2 ? "before" : "after",
+          };
+        }
+      } else {
+        const accountId = element.dataset.groupAccountId;
+        if (accountId !== undefined) {
+          if (accountId === payload.accountId) return undefined;
+          const rect = element.getBoundingClientRect();
+          return {
+            kind: "account",
+            accountId,
+            position: y < rect.top + rect.height / 2 ? "before" : "after",
+          };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  const drag = createTouchDrag<DraggedEntry>({
+    getScrollContainer: () => scrollEl,
+    onMove(x, y, payload) {
+      dropTarget = resolveReorderTarget(x, y, payload);
+    },
+    onDrop(x, y, payload) {
+      const target = resolveReorderTarget(x, y, payload);
+      dropTarget = undefined;
+      if (target === undefined) return;
+      if (payload.kind === "space" && target.kind === "space") {
+        const entry = ordered.find((candidate) => candidate.accountId === payload.accountId);
+        if (entry === undefined) return;
+        catalogOrder.moveSpace(
+          payload.accountId,
+          entry.spaces.map((space) => space.id),
+          payload.space.id,
+          target.spaceId,
+          target.position,
+        );
+      } else if (payload.kind === "account" && target.kind === "account") {
+        catalogOrder.moveAccount(
+          ordered.map((entry) => entry.accountId),
+          payload.accountId,
+          target.accountId,
+          target.position,
+        );
+      }
+    },
+    onCancel() {
+      dropTarget = undefined;
+    },
+  });
+
+  onDestroy(() => drag.cancel());
+
+  function beginSpaceDrag(event: PointerEvent, entry: AccountCatalog, space: SpaceSummary): void {
+    if (entry.spaces.length < 2) return;
+    const row = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest("li") : null;
+    drag.startPress(event, { kind: "space", accountId: entry.accountId, space }, row);
+  }
+
+  function beginAccountDrag(event: PointerEvent, entry: AccountCatalog): void {
+    if (ordered.length < 2) return;
+    const head = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest(".group-head") : null;
+    drag.startPress(
+      event,
+      {
+        kind: "account",
+        accountId: entry.accountId,
+        displayName: entry.account.displayName,
+        serverName: entry.account.serverName,
+      },
+      head instanceof HTMLElement ? head : null,
+    );
+  }
 </script>
 
 <MobileBar>
@@ -29,17 +133,36 @@
   </button>
 </MobileBar>
 
-<div class="scroll">
+<div class="scroll" class:drag-active={drag.active !== undefined} bind:this={scrollEl}>
   <h1>Spaces</h1>
 
-  {#if catalog.length === 0}
+  {#if ordered.length === 0}
     <p class="quiet-note" role="status" aria-live="polite">{loading ? "Loading your spaces…" : "No spaces yet."}</p>
   {/if}
 
-  {#each catalog as entry (entry.accountId)}
-    <section class="group" aria-label="{entry.account.displayName} on {entry.account.serverName}">
+  {#each ordered as entry (entry.accountId)}
+    <section
+      class="group"
+      class:dragging={drag.active?.payload.kind === "account" && drag.active.payload.accountId === entry.accountId}
+      class:drop-before={dropTarget?.kind === "account" &&
+        dropTarget.accountId === entry.accountId &&
+        dropTarget.position === "before"}
+      class:drop-after={dropTarget?.kind === "account" &&
+        dropTarget.accountId === entry.accountId &&
+        dropTarget.position === "after"}
+      data-group-account-id={entry.accountId}
+      aria-label="{entry.account.displayName} on {entry.account.serverName}"
+    >
       <div class="group-head">
-        <div class="who">
+        <div
+          class="who"
+          class:draggable={ordered.length >= 2}
+          role="group"
+          onpointerdown={(event) => beginAccountDrag(event, entry)}
+          oncontextmenu={(event) => {
+            if (ordered.length >= 2) event.preventDefault();
+          }}
+        >
           <span class="who-name">{entry.account.displayName}</span>
           <span class="who-server">{entry.account.serverName}</span>
         </div>
@@ -54,8 +177,28 @@
       {:else}
         <ul class="list">
           {#each entry.spaces as space (space.id)}
-            <li class="row">
-              <button type="button" class="open" onclick={() => onenter(entry.accountId, space.id)}>
+            <li
+              class="row"
+              class:dragging={drag.active?.payload.kind === "space" && drag.active.payload.space.id === space.id}
+              class:drop-before={dropTarget?.kind === "space" &&
+                dropTarget.spaceId === space.id &&
+                dropTarget.position === "before"}
+              class:drop-after={dropTarget?.kind === "space" &&
+                dropTarget.spaceId === space.id &&
+                dropTarget.position === "after"}
+              data-account-id={entry.accountId}
+              data-space-id={space.id}
+            >
+              <button
+                type="button"
+                class="open"
+                class:draggable={entry.spaces.length >= 2}
+                onpointerdown={(event) => beginSpaceDrag(event, entry, space)}
+                oncontextmenu={(event) => {
+                  if (entry.spaces.length >= 2) event.preventDefault();
+                }}
+                onclick={() => onenter(entry.accountId, space.id)}
+              >
                 <SpaceTile name={space.name} color={space.color} icon={space.icon} size={40} />
                 <span class="text">
                   <span class="name">{space.name}</span>
@@ -80,6 +223,30 @@
     </section>
   {/each}
 </div>
+
+{#if drag.active !== undefined}
+  <div
+    class="drag-ghost"
+    aria-hidden="true"
+    style:width="{drag.active.width}px"
+    style:transform="translate3d({drag.active.x - drag.active.offsetX}px, {drag.active.y - drag.active.offsetY}px, 0)"
+  >
+    {#if drag.active.payload.kind === "space"}
+      <SpaceTile
+        name={drag.active.payload.space.name}
+        color={drag.active.payload.space.color}
+        icon={drag.active.payload.space.icon}
+        size={36}
+      />
+      <span class="name">{drag.active.payload.space.name}</span>
+    {:else}
+      <div class="who">
+        <span class="who-name">{drag.active.payload.displayName}</span>
+        <span class="who-server">{drag.active.payload.serverName}</span>
+      </div>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .scroll {
@@ -112,7 +279,9 @@
     display: flex;
     flex: 1;
     flex-direction: column;
+    justify-content: center;
     min-width: 0;
+    min-height: 44px;
     line-height: 1.3;
   }
 
@@ -235,5 +404,69 @@
     padding: 8px 4px;
     font-size: 14px;
     color: var(--tx-3);
+  }
+
+  .scroll.drag-active {
+    touch-action: none;
+  }
+
+  .draggable {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .group,
+  .row {
+    position: relative;
+    transition: opacity 120ms ease;
+  }
+
+  .group.dragging,
+  .row.dragging {
+    opacity: 0.35;
+  }
+
+  .row.drop-before {
+    box-shadow: inset 0 2.5px 0 0 var(--accent);
+  }
+
+  .row.drop-after {
+    box-shadow: inset 0 -2.5px 0 0 var(--accent);
+  }
+
+  .group.drop-before::before,
+  .group.drop-after::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    left: 4px;
+    height: 2.5px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .group.drop-before::before {
+    top: -12px;
+  }
+
+  .group.drop-after::after {
+    bottom: -12px;
+  }
+
+  .drag-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    pointer-events: none;
+    background: var(--bg-2);
+    border: 1.5px solid var(--accent);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    opacity: 0.96;
   }
 </style>
