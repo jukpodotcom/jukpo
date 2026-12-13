@@ -1,5 +1,6 @@
 // Owns Attachment upload, download, and orphan sweeping (F1–F6): bytes go to the disk store, metadata to Postgres.
 // Hides the dual-write order: a blob is placed under the Space row lock before its rows commit in the same transaction.
+import { timingSafeEqual } from "node:crypto";
 import { decodeBase64, encodeBase64, isKeyNumber, isUuid, type AttachmentUploadAnswer } from "@jukpo/core";
 import { ATTACHMENT_HEADERS, ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
 import { isSignedBy, type SealedRecord } from "@jukpo/core/record";
@@ -31,7 +32,7 @@ export function attachmentRoutes(sql: Sql, store: AttachmentBlobStore, now: () =
     const sender = session.user;
     const header = signedHeaderOf(c);
     const body = c.req.raw.body;
-    const isBinary = c.req.header("content-type")?.startsWith("application/octet-stream") ?? false;
+    const isBinary = isOctetStream(c.req.header("content-type"));
     if (!isUuid(space) || !isUuid(attachment) || !header || !body || !isBinary) return refuse(c, "bad-request");
     const declared = Number(c.req.header("content-length") ?? 0);
     if (declared > ATTACHMENT_MAX_BYTES) return refuse(c, "too-large");
@@ -122,17 +123,29 @@ export async function sweepAttachments(
   now: Date,
 ): Promise<{ tmpRemoved: number; blobsRemoved: number }> {
   const tmpRemoved = await store.sweepTemp(orphanGraceMs, now);
-  let blobsRemoved = 0;
+  const bySpace = new Map<string, string[]>();
   for (const { space, attachment } of await store.staleBlobs(orphanGraceMs, now)) {
-    // Uploads place blobs under this lock, so with it held a blob without a row cannot be mid-commit.
-    const removed = await sql.begin(async (tx) => {
-      await tx`select from spaces where id = ${space} for update`;
-      const [kept] = await tx`select from attachments where space_id = ${space} and attachment_id = ${attachment}`;
-      if (kept) return false;
-      await store.remove(space, attachment);
-      return true;
-    });
-    if (removed) blobsRemoved++;
+    const list = bySpace.get(space);
+    if (list) list.push(attachment);
+    else bySpace.set(space, [attachment]);
+  }
+  let blobsRemoved = 0;
+  for (const [space, candidates] of bySpace) {
+    const committedRows = await sql<{ attachment_id: string }[]>`
+      select attachment_id from attachments where space_id = ${space} and attachment_id = any(${candidates})`;
+    const committed = new Set(committedRows.map((row) => row.attachment_id));
+    for (const attachment of candidates) {
+      if (committed.has(attachment)) continue;
+      // Uploads place blobs under this lock, so with it held a blob without a row cannot be mid-commit.
+      const removed = await sql.begin(async (tx) => {
+        await tx`select from spaces where id = ${space} for update`;
+        const [kept] = await tx`select from attachments where space_id = ${space} and attachment_id = ${attachment}`;
+        if (kept) return false;
+        await store.remove(space, attachment);
+        return true;
+      });
+      if (removed) blobsRemoved++;
+    }
   }
   return { tmpRemoved, blobsRemoved };
 }
@@ -155,10 +168,17 @@ async function fileAttachment(
     if (!log?.role) return { kind: "refused", code: "not-a-member" };
     if (log.role === "reader") return { kind: "refused", code: "read-only" };
 
-    const [held] = await tx<{ space_id: string; kind: string; document: string; number: string; at: Date }[]>`
-      select space_id, kind, document, number, at from records where id = ${record.id}`;
+    const [held] = await tx<
+      { space_id: string; kind: string; document: string; signature: Uint8Array; number: string; at: Date }[]
+    >`
+      select space_id, kind, document, signature, number, at from records where id = ${record.id}`;
     if (held) {
-      if (held.space_id !== space || held.kind !== "attachment" || held.document !== attachment) {
+      if (
+        held.space_id !== space ||
+        held.kind !== "attachment" ||
+        held.document !== attachment ||
+        !sameBytes(held.signature, record.signature)
+      ) {
         return { kind: "refused", code: "bad-request" };
       }
       return { kind: "numbered", answer: { number: Number(held.number), at: held.at.getTime() } };
@@ -200,6 +220,14 @@ function signedHeaderOf(c: Context): SignedHeader | undefined {
   if (!isUuid(recordId) || key === undefined || !isKeyNumber(key) || read === undefined) return undefined;
   if (signature === undefined || signature.length !== 64) return undefined;
   return { recordId, key, read, signature };
+}
+
+function isOctetStream(raw: string | undefined): boolean {
+  return raw !== undefined && raw.split(";", 1)[0]?.trim().toLowerCase() === "application/octet-stream";
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function countOf(raw: string | undefined): number | undefined {

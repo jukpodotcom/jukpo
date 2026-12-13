@@ -121,13 +121,18 @@ function put(
   server: TestServer,
   user: TestUser,
   upload: Upload,
-  override: { headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array> } = {},
+  override: {
+    headers?: Record<string, string>;
+    body?: Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>;
+    contentType?: string;
+  } = {},
 ): Promise<Response> {
   return server.request(`/spaces/${upload.space}/attachments/${upload.attachment}`, {
     method: "PUT",
     token: user.token,
     headers: { ...headersOf(upload.record), ...override.headers },
     rawBody: override.body ?? Uint8Array.from(upload.record.sealed),
+    ...(override.contentType === undefined ? {} : { contentType: override.contentType }),
   });
 }
 
@@ -409,6 +414,30 @@ describe("attachment upload and download (F1 to F5)", () => {
     const [count] = await sql<{ n: number }[]>`select count(*)::int as n from attachments`;
     expect(count?.n).toBe(1);
     expect(await filesUnder(server.attachmentsDir)).toEqual([join(server.attachmentsDir, space, upload.attachment)]);
+
+    const conflicting = await sealAttachment(
+      { space, document: upload.attachment, id: upload.record.id, key: 1, author: alex.id, read: 999 },
+      { name: "other.bin", mime: "application/octet-stream", data: Uint8Array.of(9, 9) },
+      key,
+      alex.keys.signing,
+    );
+    expect((await put(server, alex, { space, attachment: upload.attachment, record: conflicting })).status).toBe(400);
+
+    const upper = await sealUpload(alex, space, key, {
+      name: "u.bin",
+      mime: "application/octet-stream",
+      data: Uint8Array.of(2),
+    });
+    const upperRes = await put(server, alex, upper, { contentType: "Application/Octet-Stream; charset=binary" });
+    expect(upperRes.status).toBe(200);
+
+    const bogus = await sealUpload(alex, space, key, {
+      name: "b.bin",
+      mime: "application/octet-stream",
+      data: Uint8Array.of(3),
+    });
+    const bogusRes = await put(server, alex, bogus, { contentType: "application/octet-stream-bogus" });
+    expect(bogusRes.status).toBe(400);
   });
 
   test("numbers concurrent uploads gaplessly under the Space lock (N15, atOnce)", async ({ server }) => {
