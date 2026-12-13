@@ -3,12 +3,14 @@
   import { onMount } from "svelte";
   import type { Account, Bridge, SpaceSummary, TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
+  import { createOpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import { createWorkspaceController } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
   import Icon from "./Icon.svelte";
   import IconPicker from "./IconPicker.svelte";
+  import NoteEditor from "./NoteEditor.svelte";
   import Sidebar from "./Sidebar.svelte";
   import SpaceRail from "./SpaceRail.svelte";
   import TabBar from "./TabBar.svelte";
@@ -29,6 +31,8 @@
   const catalog = createCatalogStore(bridge);
   // svelte-ignore state_referenced_locally
   const workspace = createWorkspaceController(bridge, catalog);
+  // svelte-ignore state_referenced_locally
+  const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
 
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
@@ -53,9 +57,14 @@
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
         }
+      } else {
+        openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
     });
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      void openNotes.dispose();
+    };
   });
 
   function noteInfo(noteId: string): { title: string; icon: string | null } {
@@ -208,32 +217,42 @@
           </nav>
           <div class="note-surface">
             <article class="note-sheet">
-              <div class="note-heading">
-                {#if canEdit}
-                  <button
-                    type="button"
-                    class="note-icon-btn"
-                    aria-label="Change note icon"
-                    title="Change icon"
-                    onclick={(event) => {
-                      const { left, bottom } = event.currentTarget.getBoundingClientRect();
-                      iconTarget = {
-                        item: { kind: "note", id: note.id },
-                        current: note.icon,
-                        at: { x: left, y: bottom + 6 },
-                      };
-                    }}
-                  >
-                    <Icon name="note" icon={note.icon} />
-                  </button>
-                {:else}
-                  <span class="note-icon-static" aria-hidden="true">
-                    <Icon name="note" icon={note.icon} />
-                  </span>
-                {/if}
-                <h1>{noteDisplayTitle(note.title)}</h1>
-              </div>
-              <p class="hint">Rich collaborative editing arrives in S2.8a.</p>
+              {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+                <NoteEditor
+                  notes={openNotes}
+                  accountId={active.entry.accountId}
+                  spaceId={active.space.id}
+                  noteId={note.id}
+                  {canEdit}
+                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
+                  onerror={(error) => workspace.reportError(error)}
+                >
+                  {#snippet leading()}
+                    {#if canEdit}
+                      <button
+                        type="button"
+                        class="note-icon-btn"
+                        aria-label="Change note icon"
+                        title="Change icon"
+                        onclick={(event) => {
+                          const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                          iconTarget = {
+                            item: { kind: "note", id: note.id },
+                            current: note.icon,
+                            at: { x: left, y: bottom + 6 },
+                          };
+                        }}
+                      >
+                        <Icon name="note" icon={note.icon} />
+                      </button>
+                    {:else}
+                      <span class="note-icon-static" aria-hidden="true">
+                        <Icon name="note" icon={note.icon} />
+                      </span>
+                    {/if}
+                  {/snippet}
+                </NoteEditor>
+              {/key}
             </article>
           </div>
         {:else}
@@ -401,7 +420,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 32px 64px 40px;
+    padding: 16px 64px 40px;
   }
 
   .note-sheet {
@@ -433,15 +452,6 @@
   .crumb-sep :global(svg) {
     width: 12px;
     height: 12px;
-  }
-
-  .note-heading {
-    position: relative;
-    margin-bottom: 16px;
-  }
-
-  .note-heading h1 {
-    font-size: 28px;
   }
 
   .note-icon-btn,

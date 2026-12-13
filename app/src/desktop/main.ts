@@ -16,6 +16,7 @@ import {
 } from "electron";
 import {
   isNewcomer,
+  isNonEmptyBytes,
   isNonEmptyString,
   isNullableId,
   isNullableItemIcon,
@@ -113,6 +114,8 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(change, isSpaceLookChange),
         ),
       loadSpace: (spaceId) => bridge.workspace.loadSpace(parse(spaceId, isNonEmptyString)),
+      loadNote: (spaceId, noteId) =>
+        bridge.workspace.loadNote(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
       createFolder: (accountId, spaceId, parentId, name) =>
         bridge.workspace.createFolder(
           parse(accountId, isNonEmptyString),
@@ -133,6 +136,13 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(spaceId, isNonEmptyString),
           parse(parentId, isNullableId),
           parse(title, isOptionalString),
+        ),
+      saveNoteUpdate: (accountId, spaceId, noteId, update) =>
+        bridge.workspace.saveNoteUpdate(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(noteId, isNonEmptyString),
+          parse(update, isNonEmptyBytes),
         ),
       moveItem: (accountId, spaceId, item, parentId) =>
         bridge.workspace.moveItem(

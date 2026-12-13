@@ -24,9 +24,17 @@
     "@capacitor/core": "^9.2.0",
     "@jukpo/core": "*",
     "@scure/bip39": "^2.5.0",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-placeholder": "^3.35.2",
+    "@tiptap/extension-task-item": "^3.35.2",
+    "@tiptap/extension-task-list": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "emojibase-data": "^18.0.0",
     "jeep-sqlite": "2.8.0",
-    "lucide": "^1.91.0"
+    "lucide": "^1.91.0",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",

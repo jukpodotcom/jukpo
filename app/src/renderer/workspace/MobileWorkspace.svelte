@@ -81,7 +81,7 @@
     return bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
         void catalog.refresh();
-      } else if (workspace.active?.space.id === event.spaceId) {
+      } else if (event.kind === "space-changed" && workspace.active?.space.id === event.spaceId) {
         void workspace.spaces.reload(event.spaceId);
       }
     });

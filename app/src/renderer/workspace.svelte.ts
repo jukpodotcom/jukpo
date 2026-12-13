@@ -56,7 +56,16 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   let notes = $state<NoteSummary[]>([]);
   let actionError = $state<string | undefined>(undefined);
   const tabsBySpace = new SvelteMap<string, TabStrip>();
+  // An open Note's NoteDoc is ahead of the stored title while its edits save, so the editor's title wins while open.
+  const liveTitles = new SvelteMap<string, string>();
   let spaceLoadVersion = 0;
+
+  const shownNotes = $derived(
+    notes.map((note) => {
+      const live = liveTitles.get(note.id);
+      return live === undefined || live === note.title ? note : { ...note, title: live };
+    }),
+  );
 
   const active = $derived.by((): ActiveSpace | undefined => {
     if (selectedSpace === undefined) return undefined;
@@ -71,7 +80,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   });
 
   const openNoteId = $derived(activeNoteId(currentTabs));
-  const openNote = $derived(openNoteId === undefined ? undefined : notes.find((note) => note.id === openNoteId));
+  const openNote = $derived(openNoteId === undefined ? undefined : shownNotes.find((note) => note.id === openNoteId));
 
   function updateTabs(spaceId: string, updater: (strip: TabStrip) => TabStrip): void {
     const current = tabsBySpace.get(spaceId) ?? emptyTabs();
@@ -204,7 +213,12 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       return folders;
     },
     get notes() {
-      return notes;
+      return shownNotes;
+    },
+    /** Shows an open Note's live title everywhere at once; null returns to the stored title once its editor closes. */
+    showLiveTitle(noteId: string, title: string | null): void {
+      if (title === null) liveTitles.delete(noteId);
+      else liveTitles.set(noteId, title);
     },
     async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
       if (active === undefined) return undefined;
@@ -263,6 +277,9 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     clearError() {
       actionError = undefined;
+    },
+    reportError(error: unknown) {
+      actionError = error instanceof Error ? error.message : String(error);
     },
     sidebar,
     tabs,

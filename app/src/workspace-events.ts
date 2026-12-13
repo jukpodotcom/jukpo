@@ -1,13 +1,26 @@
 // Zero-dependency workspace event contract shared by Bridge, client engine, and sandboxed Electron preload.
-export type WorkspaceEvent = { kind: "catalog-changed" } | { kind: "space-changed"; spaceId: string };
+export type WorkspaceEvent =
+  | { kind: "catalog-changed" }
+  | { kind: "space-changed"; spaceId: string }
+  | { kind: "note-updated"; spaceId: string; noteId: string; update: Uint8Array };
+
+export const isNonEmptyBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array && value.length > 0;
+
+const isId = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
 export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const kind: unknown = Reflect.get(value, "kind");
-  if (kind === "catalog-changed") return Object.keys(value).length === 1;
-  if (kind === "space-changed") {
-    const spaceId: unknown = Reflect.get(value, "spaceId");
-    return Object.keys(value).length === 2 && typeof spaceId === "string" && spaceId.length > 0;
+  const keyCount = Object.keys(value).length;
+  if (kind === "catalog-changed") return keyCount === 1;
+  if (kind === "space-changed") return keyCount === 2 && isId(Reflect.get(value, "spaceId"));
+  if (kind === "note-updated") {
+    return (
+      keyCount === 4 &&
+      isId(Reflect.get(value, "spaceId")) &&
+      isId(Reflect.get(value, "noteId")) &&
+      isNonEmptyBytes(Reflect.get(value, "update"))
+    );
   }
   return false;
 }

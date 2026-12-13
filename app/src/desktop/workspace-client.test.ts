@@ -1,4 +1,5 @@
 import { newUserKeys } from "@jukpo/core";
+import { NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
 import type { HttpClient } from "../client/ports";
@@ -162,6 +163,86 @@ describe("createWorkspaceClient", () => {
       await expect(workspace.updateSpaceLook(accountId, editorSpace.id, { color: "rose" })).rejects.toThrow(
         "permission",
       );
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("loads Note snapshots and hides missing or erased Notes", async () => {
+    const { store, workspace } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Research");
+      const note = await workspace.createNote(accountId, space.id, null, "Kickoff");
+
+      const snapshot = await workspace.loadNote(space.id, note.id);
+      expect(snapshot).toMatchObject({ spaceId: space.id, id: note.id, title: "Kickoff" });
+      const doc = new NoteDoc(snapshot?.state ?? new Uint8Array());
+      expect(doc.title).toBe("Kickoff");
+      doc.destroy();
+
+      expect(await workspace.loadNote(space.id, "missing")).toBeUndefined();
+      await store.notes.markErased(space.id, note.id);
+      expect(await workspace.loadNote(space.id, note.id)).toBeUndefined();
+      await expect(workspace.loadNote("other-space", note.id)).rejects.toThrow("access");
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("saves Note updates, reloading the Space only for a new title or an edit that restores the Note", async () => {
+    const { store, workspace, events, notified } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Research");
+      const note = await workspace.createNote(accountId, space.id, null);
+      const snapshot = await workspace.loadNote(space.id, note.id);
+      const doc = new NoteDoc(snapshot?.state ?? new Uint8Array());
+      const deltas: Uint8Array[] = [];
+      doc.onEdit((delta) => deltas.push(delta));
+
+      events.length = 0;
+      notified.length = 0;
+      doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Body only" }] }];
+      await workspace.saveNoteUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([]);
+      expect(notified).toEqual([{ accountId, spaceId: space.id }]);
+
+      doc.title = "Field log";
+      await workspace.saveNoteUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
+
+      await workspace.deleteItem(accountId, space.id, { kind: "note", id: note.id });
+      events.length = 0;
+      doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Body only" }] }];
+      await workspace.saveNoteUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }, { kind: "catalog-changed" }]);
+      expect((await workspace.loadSpace(space.id)).notes.map((item) => item.id)).toEqual([note.id]);
+
+      const saved = new NoteDoc((await workspace.loadNote(space.id, note.id))?.state ?? new Uint8Array());
+      expect(saved.title).toBe("Field log");
+      expect(saved.blocks).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Body only" }] }]);
+      saved.destroy();
+      doc.destroy();
+
+      await expect(workspace.saveNoteUpdate(accountId, space.id, note.id, new Uint8Array())).rejects.toThrow("empty");
+      await expect(workspace.saveNoteUpdate(accountId, space.id, "missing", new Uint8Array([0, 0]))).rejects.toThrow(
+        "no longer exists",
+      );
+
+      const readerSpace = await store.spaces.create({
+        id: "reader-space",
+        accountId,
+        serverOrigin: "http://127.0.0.1:4100",
+        role: "reader",
+        name: "Read Only",
+      });
+      const readerNote = await store.notes.create(accountId, readerSpace.id, { title: "Shared" });
+      await expect(
+        workspace.saveNoteUpdate(accountId, readerSpace.id, readerNote.id, new Uint8Array([0, 0])),
+      ).rejects.toThrow("permission");
     } finally {
       await store.close();
     }

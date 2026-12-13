@@ -32,6 +32,28 @@ async function setUpFieldNotes(page: Page, server: RunningServer): Promise<void>
   await confirmRecoveryKey(page);
 }
 
+async function writeSurveyNote(page: Page): Promise<void> {
+  const tool = (label: string) =>
+    page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: label, exact: true }).click();
+  await page.getByLabel("Note title").fill("Ridge survey");
+  await page.getByLabel("Note title").press("Enter");
+  await page.keyboard.type("Walk the north ridge at first light and log every ");
+  await tool("Bold");
+  await page.keyboard.type("lichen colony");
+  await tool("Bold");
+  await page.keyboard.type(" above the tree line.\n");
+  await tool("Heading 2");
+  await page.keyboard.type("Checklist\n");
+  await tool("Checklist");
+  await page.keyboard.type("Pack the field kit\nCalibrate the GPS\n\n");
+  await page.getByRole("checkbox", { name: /Pack the field kit/ }).check();
+  await tool("Quote");
+  await page.keyboard.type("Leave every site as you found it.\n\n");
+  await tool("Code block");
+  await page.keyboard.type("survey --site north-ridge --grid 20m");
+  await expect(page.getByRole("tab", { name: "Ridge survey" })).toBeVisible();
+}
+
 async function nameInSheet(page: Page, title: string, name: string, confirm: string): Promise<void> {
   const sheet = page.getByRole("dialog", { name: title });
   await sheet.getByRole("textbox").fill(name);
@@ -153,6 +175,7 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Change note icon" }).click();
       await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
       await page.getByRole("option", { name: "Compass" }).first().click();
+      await writeSurveyNote(page);
 
       await page.getByRole("button", { name: "New space" }).click();
       await page.getByLabel("Space name").fill("Research");

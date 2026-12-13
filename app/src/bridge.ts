@@ -16,7 +16,7 @@ export {
   type SpaceColor,
   type SpaceLook,
 } from "./space-look";
-export { isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
+export { isNonEmptyBytes, isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
 
 export type Role = "admin" | "user";
 
@@ -119,6 +119,15 @@ export type NoteSummary = {
   updatedAt: number;
 };
 
+/** A Note's full Yjs state, as an editor opens it. */
+export type NoteSnapshot = {
+  spaceId: string;
+  id: string;
+  title: string;
+  state: Uint8Array;
+  updatedAt: number;
+};
+
 export type SpaceContents = {
   spaceId: string;
   folders: FolderSummary[];
@@ -167,9 +176,13 @@ export type WorkspaceBridge = {
   createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
   updateSpaceLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void>;
   loadSpace(spaceId: string): Promise<SpaceContents>;
+  /** Resolves undefined when the Note does not exist or has been erased. */
+  loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
   createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
+  /** Merges one local Yjs update into the Note and queues it for sync. */
+  saveNoteUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void>;
   moveItem(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void>;
   setItemIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void>;
   deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;

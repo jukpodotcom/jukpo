@@ -19,14 +19,13 @@ export type OutboxPusher = {
   cancelAll(): void;
 };
 
-export function createOutboxPusher(
-  store: Store,
-  http: SyncHttp,
-  callbacks: {
-    onSpaceUpdated?: (accountId: string, spaceId: string) => void;
-    onError?: (accountId: string, spaceId: string, error: unknown) => void;
-  } = {},
-): OutboxPusher {
+type PusherCallbacks = {
+  onSpaceUpdated?: (accountId: string, spaceId: string) => void;
+  onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
+  onError?: (accountId: string, spaceId: string, error: unknown) => void;
+};
+
+export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: PusherCallbacks = {}): OutboxPusher {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const inFlight = new Map<string, Promise<PushResult>>();
   const dirty = new Set<string>();
@@ -59,7 +58,7 @@ export function createOutboxPusher(
             return { ok: false, status: 0 };
           }
           dirty.delete(key);
-          const result = await drainOutbox(store, http, account, spaceId, callbacks.onSpaceUpdated);
+          const result = await drainOutbox(store, http, account, spaceId, callbacks);
           if (isCancelled()) {
             return { ok: false, status: 0 };
           }
@@ -141,8 +140,11 @@ async function drainOutbox(
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
-  onSpaceUpdated?: (accountId: string, spaceId: string) => void,
+  { onSpaceUpdated, onNoteUpdated }: PusherCallbacks,
 ): Promise<PushResult> {
+  const pullOptions = {
+    onNoteUpdated: (noteId: string, update: Uint8Array) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
+  };
   let totalPushed = 0;
   let totalCheckpoints = 0;
   let retriedOldKey = false;
@@ -177,7 +179,7 @@ async function drainOutbox(
     if (!res.ok) {
       if (res.refusal === "old-key" && !retriedOldKey) {
         retriedOldKey = true;
-        const pulled = await pullSpace(store, http, account, spaceId);
+        const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
         if (pulled.ok) {
           if (pulled.applied > 0) onSpaceUpdated?.(account.accountId, spaceId);
           continue;
@@ -192,7 +194,7 @@ async function drainOutbox(
     totalPushed += pending.length;
 
     if (res.data.checkpoints.length > 0) {
-      const pulled = await pullSpace(store, http, account, spaceId);
+      const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
       if (pulled.ok) {
         if (pulled.applied > 0) onSpaceUpdated?.(account.accountId, spaceId);
         totalCheckpoints += await sendCheckpoints(store, http, account, spaceId, res.data.checkpoints);
