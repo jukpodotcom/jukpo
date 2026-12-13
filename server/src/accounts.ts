@@ -24,6 +24,7 @@ import {
 } from "@jukpo/core";
 import { Hono, type Context } from "hono";
 import type { ISql, Sql } from "postgres";
+import { endSessionEvents } from "./events";
 import { requireServerName } from "./server-state";
 import { guessForUser, guessFrom } from "./tries";
 import { bodyOf, bytesOf, clientAddress, refuse } from "./wire";
@@ -227,7 +228,13 @@ export function accountRoutes(sql: Sql, now: () => Date, trustedProxies: Readonl
   routes.post("/logout", async (c) => {
     const token = bearerOf(c);
     if (token !== undefined) {
-      await sql`delete from sessions where token_hash = ${hash(token)}`;
+      const tokenHash = hash(token);
+      await sql.begin(async (tx) => {
+        const deleted = await tx`delete from sessions where token_hash = ${tokenHash} returning token_hash`;
+        if (deleted.length > 0) {
+          await endSessionEvents(tx, encodeBase64(tokenHash));
+        }
+      });
     }
     return c.body(null, 204);
   });

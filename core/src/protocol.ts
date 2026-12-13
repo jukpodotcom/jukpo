@@ -117,6 +117,7 @@ export type PageAnswer = {
   entries: NumberedWireMembershipEntry[];
   latest: number;
 };
+export type SpaceEvent = { space: string; latest: number; members?: true };
 
 const protocolRefusalCodes = ["protocol-missing", "app-too-old", "server-too-old"] as const;
 
@@ -266,6 +267,19 @@ export function parseRecordsAnswer(json: unknown): RecordsAnswer | undefined {
     checkpoints.push(doc);
   }
   return { numbers, checkpoints };
+}
+
+export function parseSpaceEvent(json: unknown): SpaceEvent | undefined {
+  const hasMembers = hasExactKeys(json, ["space", "latest", "members"]);
+  if (!hasMembers && !hasExactKeys(json, ["space", "latest"])) return undefined;
+  const space: unknown = Reflect.get(json, "space");
+  const latest: unknown = Reflect.get(json, "latest");
+  if (!isUuid(space) || typeof latest !== "number" || !Number.isSafeInteger(latest) || latest < 0) return undefined;
+  if (hasMembers) {
+    if (Reflect.get(json, "members") !== true) return undefined;
+    return { space, latest, members: true };
+  }
+  return { space, latest };
 }
 
 export function parseRefusal(json: unknown): Refusal | undefined {

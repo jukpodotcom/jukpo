@@ -53,7 +53,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U17** Recovering or resetting a disabled User fails with `disabled` only after a valid Recovery key.
 - **U18** Creating a new Recovery key (`POST /me/recovery-key`) requires the Password and replaces the old key atomically; the old key stops working immediately.
 - **U19** The Server records when each Recovery key was created.
-- **U20** Logging out (`POST /logout`) ends that Device's session idempotently.
+- **U20** Logging out (`POST /logout`) ends that Device's session idempotently and closes its open `GET /events` stream.
 - **U22** After 5 failed logins and Recovery key resets combined for one username within 15 minutes, the Server enforces an exponential wait doubling from 2 seconds up to 60 seconds, returning `too-many-tries` with `retryAfter`.
 - **U23** Salt lookups (`GET /users/{username}/salt`), Setup code attempts, Invite lookups, and unknown-user probes on `/login`, `/recovery`, and `/reset` are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
 
@@ -91,10 +91,10 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N15** The Server numbers each Space's records `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
 - **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number.
+- **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
 
 ## Planned sections by slice
 
-- **Slice 2 (remaining).** Real-time event stream (`N18`).
 - **Slice 3.** Attachments (`F`) and trash and permanent erasure (`N8`, `N10`).
 - **Slice 4.** Full membership and roles (`M5` to `M19`, `M22`, `M23`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N13`).
 - **Slice 5.** Version history (`N9`, `N11`) and backups and restore (`S13`, `S14`).

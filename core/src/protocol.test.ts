@@ -24,6 +24,7 @@ import {
   parseSessionAnswer,
   parseSetupBody,
   parseSetupCodeBody,
+  parseSpaceEvent,
   parseSpacesAnswer,
   parseUnlockAnswer,
   parseUnlockBody,
@@ -240,5 +241,15 @@ describe("response and refusal parsers", () => {
     });
     expect(parseRecordsAnswer({ numbers: [0], checkpoints: [] })).toBeUndefined();
     expect(parseRecordsAnswer({ numbers: [1], checkpoints: [""] })).toBeUndefined();
+
+    expect(parseSpaceEvent({ space: spaceId, latest: 5 })).toEqual({ space: spaceId, latest: 5 });
+    expect(parseSpaceEvent({ space: spaceId, latest: 5, members: true })).toEqual({
+      space: spaceId,
+      latest: 5,
+      members: true,
+    });
+    expect(parseSpaceEvent({ space: spaceId, latest: 5, members: false })).toBeUndefined();
+    expect(parseSpaceEvent({ space: "bad", latest: 5 })).toBeUndefined();
+    expect(parseSpaceEvent({ space: spaceId, latest: -1 })).toBeUndefined();
   });
 });

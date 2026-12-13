@@ -32,6 +32,7 @@ import {
 import { Hono, type Context } from "hono";
 import postgres, { type ISql, type Sql } from "postgres";
 import { sessionOf, type SignedIn } from "./accounts";
+import { announceSpace } from "./events";
 import { requireServerInfo } from "./server-state";
 import { refuse } from "./wire";
 
@@ -280,6 +281,7 @@ async function openSpace(
     insert into membership (space_id, number, entry, signature, at)
     values (${space}, ${number}, ${entry.bytes}, ${entry.signature}, ${at})`;
   await tx`update spaces set latest = ${number}, key = 1 where id = ${space}`;
+  await announceSpace(tx, space);
   return "made";
 }
 
@@ -396,6 +398,7 @@ async function numberRecords(
 
   if (fresh.length > 0) {
     await tx`update spaces set latest = ${latest} where id = ${space}`;
+    await announceSpace(tx, space);
   }
   return { numbers, checkpoints: await wantedCheckpoints(tx, space, records, numbers) };
 }
