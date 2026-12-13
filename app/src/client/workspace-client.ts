@@ -229,18 +229,22 @@ export function createWorkspaceClient({ store, vault, sync, emitEvent }: Workspa
     },
 
     async loadSpace(spaceId: string): Promise<SpaceContents> {
-      let accessible = false;
-      for (const accountId of followed.values()) {
-        const spaces = await store.spaces.listForAccount(accountId);
-        if (spaces.some((space) => space.id === spaceId)) {
-          accessible = true;
-          break;
+      const hasAccess = async (): Promise<boolean> => {
+        for (const accountId of followed.values()) {
+          const spaces = await store.spaces.listForAccount(accountId);
+          if (spaces.some((space) => space.id === spaceId)) {
+            return true;
+          }
         }
-      }
-      if (!accessible) {
+        return false;
+      };
+      if (!(await hasAccess())) {
         throw new Error("This account does not have access to that space.");
       }
       const [folders, notes] = await Promise.all([store.folders.list(spaceId), store.notes.list(spaceId)]);
+      if (!(await hasAccess())) {
+        throw new Error("This account does not have access to that space.");
+      }
       return {
         spaceId,
         folders: folders.map(toFolderSummary),

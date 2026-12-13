@@ -10,6 +10,7 @@ export type EventsFollowerOptions = {
   http: SyncHttp;
   account: SyncAccountContext;
   onEvent: (event: SpaceEvent) => void;
+  onConnect?: () => void;
   onReconnect: () => void;
   onFatalRefusal?: (refusal: string) => void;
 };
@@ -23,6 +24,7 @@ export function createEventsFollower({
   http,
   account,
   onEvent,
+  onConnect,
   onReconnect,
   onFatalRefusal,
 }: EventsFollowerOptions): EventsFollower {
@@ -72,6 +74,8 @@ export function createEventsFollower({
       backoffMs = initialBackoffMs;
       if (connectedOnce || hadFailure) {
         onReconnect();
+      } else {
+        onConnect?.();
       }
       connectedOnce = true;
       hadFailure = false;
