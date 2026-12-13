@@ -32,6 +32,26 @@ async function setUpFieldNotes(page: Page, server: RunningServer): Promise<void>
   await confirmRecoveryKey(page);
 }
 
+// Fills the open Desktop Note with a realistic mix of Blocks and marks for the workspace screenshots.
+async function writeSurveyNote(page: Page): Promise<void> {
+  await page.getByRole("textbox", { name: "Note title" }).click();
+  await page.keyboard.type("Ridge survey");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## Plan\nWalk the north ridge at first light and log every ");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type("lichen colony");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type(" above the tree line.\n- Pack the field kit\nCheck the ");
+  await page.keyboard.press("ControlOrMeta+i");
+  await page.keyboard.type("tide tables");
+  await page.keyboard.press("ControlOrMeta+i");
+  await page.keyboard.type("\n\n[ ] Charge the GPS\nPrint the trail map\n\n> Leave no trace.\n\n``` ");
+  await page.keyboard.type("waypoints: 14");
+  const body = page.getByLabel("Note body");
+  await body.locator('ul[data-type="taskList"] > li').first().getByRole("checkbox").check();
+  await expect(body.locator("pre code")).toHaveText("waypoints: 14");
+}
+
 async function nameInSheet(page: Page, title: string, name: string, confirm: string): Promise<void> {
   const sheet = page.getByRole("dialog", { name: title });
   await sheet.getByRole("textbox").fill(name);
@@ -153,6 +173,8 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Change note icon" }).click();
       await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
       await page.getByRole("option", { name: "Compass" }).first().click();
+      await writeSurveyNote(page);
+      await expect(page.getByRole("tab", { name: "Ridge survey" })).toBeVisible();
 
       await page.getByRole("button", { name: "New space" }).click();
       await page.getByLabel("Space name").fill("Research");
@@ -248,7 +270,27 @@ test.describe("Auth screenshots", () => {
           await page.getByRole("button", { name: "New folder" }).click();
           await nameInSheet(page, "New folder", "Survey sites", "Create folder");
           await page.getByRole("button", { name: "New note" }).click();
-          await expect(page.getByRole("heading", { level: 1, name: "Untitled" })).toBeVisible();
+          await expect(page.getByRole("textbox", { name: "Note title" })).toBeFocused();
+          await page.keyboard.type("Tide pools");
+          await page.keyboard.press("Enter");
+          await page.keyboard.type("Low water at 06:40. Bring the ");
+          const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+          await toolbar.getByRole("button", { name: "Bold" }).tap();
+          await page.keyboard.type("red bucket");
+          await toolbar.getByRole("button", { name: "Bold" }).tap();
+          await page.keyboard.type(".\nTo count");
+          await toolbar.getByRole("button", { name: "Heading 2" }).tap();
+          await page.keyboard.press("Enter");
+          await toolbar.getByRole("button", { name: "Checklist" }).tap();
+          await page.keyboard.type("Sea stars\nAnemones\nHermit crabs");
+          await expect(page.getByLabel("Note body").locator('ul[data-type="taskList"] > li')).toHaveCount(3);
+          await page
+            .getByLabel("Note body")
+            .locator('ul[data-type="taskList"] > li')
+            .first()
+            .getByRole("checkbox")
+            .tap();
+          await toolbar.getByRole("button", { name: "Undo" }).scrollIntoViewIfNeeded();
           await captureThemes(page, dir, "04-note");
           await page.getByRole("button", { name: "Back to Fieldwork" }).click();
           await expect(page.getByRole("navigation", { name: "Folder path" })).toBeVisible();
