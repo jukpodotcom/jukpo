@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#100e0c"/>
+  <clipPath id="nib-silhouette"><path d="M-18 -34H18L31 -8C32.5 -5 32.2 -1.2 30 1.4L0 42L-30 1.4C-32.2 -1.2 -32.5 -5 -31 -8L-18 -34Z"/></clipPath>
+  <g transform="translate(61.76, 65.12) rotate(32) scale(1.12)">
+    <path d="M-18 -34H18L31 -8C32.5 -5 32.2 -1.2 30 1.4L0 42L-30 1.4C-32.2 -1.2 -32.5 -5 -31 -8L-18 -34Z" fill="#1c1916" stroke="#dfc168" stroke-width="6.2" stroke-linejoin="round"/>
+    <circle cx="0" cy="-2" r="7.5" fill="#dfc168"/>
+    <rect x="-3" y="3" width="6" height="39" fill="#dfc168" clip-path="url(#nib-silhouette)"/>
+  </g>
+</svg>
