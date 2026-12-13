@@ -6,7 +6,7 @@ import path from "node:path";
 import { dialog, shell, type BrowserWindow } from "electron";
 import type { AttachmentsBridge } from "../bridge";
 import type { ClientAttachments, LocalAttachment } from "../client/workspace-client";
-import { isSafeOpenExtension, sanitizeAttachmentFilename } from "../safe-extensions";
+import { isSafeOpenExtension, safeInlineMime, sanitizeAttachmentFilename } from "../safe-extensions";
 import { attachmentUrl, pdfThumbnailUrl, type FileSources } from "./file-protocol";
 import type { PdfPreview } from "./pdf-preview";
 
@@ -33,7 +33,7 @@ export async function createDesktopAttachments({
   await rm(openedDir, { recursive: true, force: true });
 
   const isPdf = (attachment: LocalAttachment): boolean =>
-    attachment.mime.toLowerCase() === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf");
+    safeInlineMime(attachment.mime) === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf");
 
   const bridge: AttachmentsBridge = {
     add: (accountId, spaceId, noteId, file) => client.add(accountId, spaceId, noteId, file),

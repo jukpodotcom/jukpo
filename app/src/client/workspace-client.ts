@@ -143,6 +143,7 @@ export function createWorkspaceClient({
       if (!downloaded.ok) throw new Error(downloadFailure(downloaded));
       const { name, mime } = downloaded.attachment;
       const data = await files.read(spaceId, attachmentId);
+      await requireSpaceAccess(spaceId);
       if (name === null || mime === null || data === undefined) {
         throw new Error("That attachment is not on this device.");
       }

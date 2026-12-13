@@ -18,8 +18,15 @@ const inlineMimes = new Set([
   ...["text/plain", "text/csv", "text/markdown"],
 ]);
 
-const windowsReservedName = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
-const maxNameLength = 120;
+/** Device names Windows will not open as files, with or without an extension; `¹²³` are digits to Windows too. */
+const windowsReservedName = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\s*\..*)?$/i;
+/** Well under the 255-byte name limit of common file systems, leaving room for a copy suffix such as ` (2)`. */
+const maxNameBytes = 200;
+const maxExtensionLength = 16;
+const encoder = new TextEncoder();
+
+const trimEdges = (name: string): string => name.replace(/^[\s.]+|[\s.]+$/g, "");
+const byteLength = (text: string): number => encoder.encode(text).length;
 
 /** True only when `filename`'s final extension, after sanitizing, is on the safe document and media allowlist. */
 export function isSafeOpenExtension(filename: string): boolean {
@@ -31,17 +38,20 @@ export function isSafeOpenExtension(filename: string): boolean {
 
 /**
  * Turns an Attachment's stored name into one safe to write in any directory on Windows, macOS, Linux, iOS, or Android:
- * no path separators, control or bidirectional characters, reserved device names, leading dots, or trailing dots.
+ * at most 200 UTF-8 bytes, with no path separators, control or bidirectional characters, reserved device names,
+ * or leading or trailing dots and spaces. Sanitizing a sanitized name changes nothing.
  */
 export function sanitizeAttachmentFilename(filename: string): string {
-  const cleaned = filename
-    .normalize("NFC")
-    .replace(/[\p{Cc}\p{Cf}]/gu, "")
-    .replace(/[<>:"/\\|?*]/g, "_")
-    .replace(/\s+/g, " ")
-    .replace(/^[\s.]+|[\s.]+$/g, "");
+  const cleaned = trimEdges(
+    filename
+      .normalize("NFC")
+      .replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "")
+      .replace(/[<>:"/\\|?*]/g, "_")
+      .replace(/\s+/g, " "),
+  );
   const named = windowsReservedName.test(cleaned) ? `_${cleaned}` : cleaned;
-  const shortened = shorten(named);
+  // Cutting can leave a trailing dot or space, so the edges are trimmed again after it.
+  const shortened = trimEdges(shorten(named));
   return shortened.length === 0 ? "attachment" : shortened;
 }
 
@@ -53,13 +63,18 @@ export function safeInlineMime(mime: string): string {
   return "application/octet-stream";
 }
 
-/** Keeps the extension while cutting the base name, counting code points so no surrogate pair is split. */
+/** Cuts the base name to fit `maxNameBytes`, keeping a short extension and never splitting a code point. */
 function shorten(name: string): string {
-  const chars = [...name];
-  if (chars.length <= maxNameLength) return name;
+  if (byteLength(name) <= maxNameBytes) return name;
   const dot = name.lastIndexOf(".");
-  const extension = dot > 0 ? [...name.slice(dot)] : [];
-  if (extension.length >= maxNameLength / 2) return chars.slice(0, maxNameLength).join("");
-  const base = [...(dot > 0 ? name.slice(0, dot) : name)];
-  return [...base.slice(0, maxNameLength - extension.length), ...extension].join("").replace(/[\s.]+$/, "");
+  const extension = dot > 0 && [...name.slice(dot)].length <= maxExtensionLength ? name.slice(dot) : "";
+  const base = extension === "" ? name : name.slice(0, dot);
+  let budget = maxNameBytes - byteLength(extension);
+  let end = 0;
+  for (const char of base) {
+    budget -= byteLength(char);
+    if (budget < 0) break;
+    end += char.length;
+  }
+  return `${base.slice(0, end)}${extension}`;
 }

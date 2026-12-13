@@ -76,4 +76,17 @@ describe("mobile attachment store", () => {
     await expect(store.write("../x", id, Uint8Array.of(1))).rejects.toThrow(RangeError);
     await expect(store.read(kept, "../../secrets")).rejects.toThrow(RangeError);
   });
+
+  it("serializes concurrent writes to one Attachment, so the last write wins and no temp file leaks", async () => {
+    const { fs, files } = fakeFilesystem();
+    const store = createMobileAttachmentStore(fs);
+    const space = randomUUID();
+    const id = randomUUID();
+    await store.write(space, id, Uint8Array.of(0));
+
+    await Promise.all([1, 2, 3].map((value) => store.write(space, id, Uint8Array.of(value))));
+
+    expect(await store.read(space, id)).toEqual(Uint8Array.of(3));
+    expect([...files.keys()]).toEqual([`attachments/${space}/${id}`]);
+  });
 });

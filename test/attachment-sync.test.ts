@@ -74,10 +74,15 @@ async function setUpUser(server: TestServer): Promise<ServerUser> {
   return { userId: session.userId, username: "alex", token: session.token, keys };
 }
 
+type DeviceOptions = {
+  onError?: (error: unknown) => void;
+  wrapFiles?: (files: AttachmentStore) => AttachmentStore;
+};
+
 /** A signed-in Device running the real workspace client and sync engine over its own SQLite and file store. */
-async function createDevice(user: ServerUser, fetch: HttpClient): Promise<Device> {
+async function createDevice(user: ServerUser, fetch: HttpClient, options: DeviceOptions = {}): Promise<Device> {
   const store = await openStore(createDesktopSqlDriver(":memory:"));
-  const files = createMemoryAttachmentStore();
+  const files = (options.wrapFiles ?? ((plain) => plain))(createMemoryAttachmentStore());
   let saved: string | undefined;
   const vault = createSessionVault({
     read: async () => saved,
@@ -97,7 +102,12 @@ async function createDevice(user: ServerUser, fetch: HttpClient): Promise<Device
     salt: "",
     wrappedKeys: "",
   });
-  const sync = createSyncEngine({ store, attachments: files, fetch });
+  const sync = createSyncEngine({
+    store,
+    attachments: files,
+    fetch,
+    onError: (_accountId, error) => options.onError?.(error),
+  });
   const workspace = createWorkspaceClient({ store, attachments: files, vault, sync, emitEvent: () => {} });
   const [entry] = await workspace.catalog();
   if (!entry) throw new Error("Expected the signed-in Account");
@@ -127,6 +137,14 @@ async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 5_000): Pr
     await sleep(20);
   }
   throw new Error("Timed out waiting for sync condition.");
+}
+
+/** Resolves with `promise`, or rejects as soon as `signal` aborts, the way `fetch` does. */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    promise.then(resolve, reject);
+  });
 }
 
 const photo = () => ({ name: "beach 🌅.png", mime: "image/png", data: new Uint8Array(randomBytes(300_000)) });
@@ -323,6 +341,194 @@ describe("Attachment sync against a real Server", () => {
       );
       expect(await laptop.store.attachments.listPendingUploads(spaceId)).toEqual([]);
     } finally {
+      await laptop.stop();
+    }
+  });
+
+  test("keeps uploading the Space's queue after one upload's answer is lost (F3)", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const firstPut = Promise.withResolvers<void>();
+    let puts = 0;
+    const errors: unknown[] = [];
+    const laptop = await createDevice(
+      user,
+      async (url, init) => {
+        if (!isAttachmentRequest(url, init.method, "PUT") || ++puts > 1) return toServer(url, init);
+        await firstPut.promise;
+        await toServer(url, init);
+        throw new TypeError("fetch failed");
+      },
+      { onError: (error) => errors.push(error) },
+    );
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Queue");
+      const lost = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => puts === 1);
+      const queued = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      firstPut.resolve();
+
+      await waitFor(async () => (await laptop.store.attachments.get(spaceId, queued.id))?.state === "ready");
+      expect((await laptop.store.attachments.get(spaceId, lost.id))?.state).toBe("ready");
+      expect(puts).toBe(2);
+      expect(errors).toEqual([]);
+    } finally {
+      firstPut.resolve();
+      await laptop.stop();
+    }
+  });
+
+  test.for([
+    ["too-large", 413],
+    ["bad-request", 400],
+  ] as const)(
+    "skips an Attachment the Server refuses with %s and uploads the ones behind it",
+    async ([refusal, status], { server }) => {
+      const user = await setUpUser(server);
+      const toServer = fetchToServer(server);
+      const firstPut = Promise.withResolvers<void>();
+      let puts = 0;
+      const errors: unknown[] = [];
+      const laptop = await createDevice(
+        user,
+        async (url, init) => {
+          if (!isAttachmentRequest(url, init.method, "PUT") || ++puts > 1) return toServer(url, init);
+          await firstPut.promise;
+          return Response.json({ error: refusal, message: "Refused." }, { status });
+        },
+        { onError: (error) => errors.push(error) },
+      );
+      try {
+        const { spaceId, accountId } = laptop;
+        const note = await laptop.workspace.createNote(accountId, spaceId, null, "Mixed");
+        const refused = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+        await waitFor(async () => puts === 1);
+        const valid = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+        firstPut.resolve();
+
+        await waitFor(async () => (await laptop.store.attachments.get(spaceId, valid.id))?.state === "ready");
+        expect((await laptop.store.attachments.get(spaceId, refused.id))?.state).toBe("pending-upload");
+        expect(errors).toHaveLength(1);
+        expect(String(errors[0])).toContain(refusal);
+      } finally {
+        firstPut.resolve();
+        await laptop.stop();
+      }
+    },
+  );
+
+  test("a download stopped mid-write leaves the store alone and never reports success", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const writeStarted = Promise.withResolvers<void>();
+    const finishWrite = Promise.withResolvers<void>();
+    let holdWrites = false;
+    const laptop = await createDevice(user, toServer);
+    const phone = await createDevice(user, toServer, {
+      wrapFiles: (files) => ({
+        ...files,
+        async write(spaceId, attachmentId, bytes) {
+          if (holdWrites) {
+            writeStarted.resolve();
+            await finishWrite.promise;
+          }
+          await files.write(spaceId, attachmentId, bytes);
+        },
+      }),
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Stopped");
+      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id))?.state === "remote");
+
+      holdWrites = true;
+      const downloading = phone.sync.downloadAttachment(phone.accountId, spaceId, added.id);
+      await writeStarted.promise;
+      phone.sync.stop(phone.accountId);
+      finishWrite.resolve();
+
+      expect(await downloading).toEqual({ ok: false, status: 0 });
+      expect((await phone.store.attachments.get(spaceId, added.id))?.state).toBe("remote");
+    } finally {
+      finishWrite.resolve();
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
+
+  test("stopping an Account aborts its upload, so following it again never sends two PUTs at once", async ({
+    server,
+  }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const release = Promise.withResolvers<void>();
+    const signals: (AbortSignal | null | undefined)[] = [];
+    let active = 0;
+    let mostActive = 0;
+    const laptop = await createDevice(user, async (url, init) => {
+      if (!isAttachmentRequest(url, init.method, "PUT")) return toServer(url, init);
+      signals.push(init.signal);
+      mostActive = Math.max(mostActive, ++active);
+      try {
+        await abortable(release.promise, init.signal);
+        return await toServer(url, init);
+      } finally {
+        active--;
+      }
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Again");
+      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => signals.length === 1);
+
+      laptop.workspace.stopAccount(origin, user.username);
+      await laptop.workspace.catalog();
+      await waitFor(async () => signals.length === 2);
+      release.resolve();
+
+      await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
+      expect(signals[0]?.aborted).toBe(true);
+      expect(mostActive).toBe(1);
+    } finally {
+      release.resolve();
+      await laptop.stop();
+    }
+  });
+
+  test("refuses to hand over bytes when the Account signs out while they are read", async ({ server }) => {
+    const user = await setUpUser(server);
+    const readStarted = Promise.withResolvers<void>();
+    const finishRead = Promise.withResolvers<void>();
+    let holdReads = false;
+    const laptop = await createDevice(user, fetchToServer(server), {
+      wrapFiles: (files) => ({
+        ...files,
+        async read(spaceId, attachmentId) {
+          if (holdReads) {
+            readStarted.resolve();
+            await finishRead.promise;
+          }
+          return files.read(spaceId, attachmentId);
+        },
+      }),
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Private");
+      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
+
+      holdReads = true;
+      const reading = laptop.workspace.attachments.read(spaceId, added.id);
+      await readStarted.promise;
+      laptop.workspace.stopAccount(origin, user.username);
+      finishRead.resolve();
+
+      await expect(reading).rejects.toThrow("does not have access");
+    } finally {
+      finishRead.resolve();
       await laptop.stop();
     }
   });

@@ -49,6 +49,7 @@ export type SyncHttp = {
     origin: string,
     token: string,
     record: SealedRecord,
+    signal?: AbortSignal,
   ): Promise<SyncHttpResult<{ number: number; at: number }>>;
   /** Downloads an Attachment's sealed body and signed header (F5), unverified. */
   getAttachment(
@@ -56,6 +57,7 @@ export type SyncHttp = {
     token: string,
     spaceId: string,
     attachmentId: string,
+    signal?: AbortSignal,
   ): Promise<SyncHttpResult<NumberedAttachment>>;
   openEvents(origin: string, token: string, signal: AbortSignal): Promise<Response>;
 };
@@ -126,7 +128,7 @@ export function createSyncHttp(fetch: HttpClient): SyncHttp {
       );
     },
 
-    putAttachment(origin, token, record) {
+    putAttachment(origin, token, record, signal) {
       return requestJson(
         `${origin}/spaces/${encodeURIComponent(record.space)}/attachments/${encodeURIComponent(record.document)}`,
         {
@@ -140,15 +142,16 @@ export function createSyncHttp(fetch: HttpClient): SyncHttp {
             [ATTACHMENT_HEADERS.signature]: encodeBase64(record.signature),
           },
           body: Uint8Array.from(record.sealed),
+          signal,
         },
         parseFiledAnswer,
       );
     },
 
-    async getAttachment(origin, token, spaceId, attachmentId) {
+    async getAttachment(origin, token, spaceId, attachmentId, signal) {
       const res = await fetch(
         `${origin}/spaces/${encodeURIComponent(spaceId)}/attachments/${encodeURIComponent(attachmentId)}`,
-        { method: "GET", headers: headersFor(token, false) },
+        { method: "GET", headers: headersFor(token, false), signal },
       );
       if (!res.ok) {
         const json: unknown = await res.json().catch(() => undefined);

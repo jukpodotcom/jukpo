@@ -10,27 +10,57 @@ import { isSafeOpenExtension, safeInlineMime, sanitizeAttachmentFilename } from 
 /** Blob URLs pin decrypted bytes in memory, so only the most recently used ones stay alive. */
 const maxLiveUrls = 24;
 
-export function createMobileAttachments(client: ClientAttachments): AttachmentsBridge {
-  const liveUrls = new Map<string, string>();
+export type MobileAttachments = AttachmentsBridge & {
+  /** Revokes blob URLs for Attachments no signed-in Account can read any more, freeing their decrypted bytes. */
+  revokeUnreadable(): Promise<void>;
+};
+
+type LiveUrl = { spaceId: string; attachmentId: string; url: string };
+
+export function createMobileAttachments(client: ClientAttachments): MobileAttachments {
+  const liveUrls = new Map<string, LiveUrl>();
+  const creating = new Map<string, Promise<string>>();
+
+  const revoke = (key: string): void => {
+    const live = liveUrls.get(key);
+    if (live === undefined) return;
+    liveUrls.delete(key);
+    URL.revokeObjectURL(live.url);
+  };
+
+  async function createUrl(key: string, spaceId: string, attachmentId: string): Promise<string> {
+    const attachment = await client.read(spaceId, attachmentId);
+    const blob = new Blob([Uint8Array.from(attachment.data)], { type: safeInlineMime(attachment.mime) });
+    const created = URL.createObjectURL(blob);
+    liveUrls.set(key, { spaceId, attachmentId, url: created });
+    for (const oldest of liveUrls.keys()) {
+      if (liveUrls.size <= maxLiveUrls) break;
+      revoke(oldest);
+    }
+    return created;
+  }
 
   async function url(spaceId: string, attachmentId: string): Promise<string> {
     const key = `${spaceId}/${attachmentId}`;
+    // Access can end after a URL was made, so each request is checked before a cached URL is handed out.
+    await client.get(spaceId, attachmentId);
     const live = liveUrls.get(key);
     if (live !== undefined) {
       liveUrls.delete(key);
       liveUrls.set(key, live);
-      return live;
+      return live.url;
     }
-    const attachment = await client.read(spaceId, attachmentId);
-    const blob = new Blob([Uint8Array.from(attachment.data)], { type: safeInlineMime(attachment.mime) });
-    const created = URL.createObjectURL(blob);
-    liveUrls.set(key, created);
-    for (const [oldest, oldUrl] of liveUrls) {
-      if (liveUrls.size <= maxLiveUrls) break;
-      liveUrls.delete(oldest);
-      URL.revokeObjectURL(oldUrl);
-    }
-    return created;
+    const pending = creating.get(key);
+    if (pending) return pending;
+    const run = (async (): Promise<string> => {
+      try {
+        return await createUrl(key, spaceId, attachmentId);
+      } finally {
+        creating.delete(key);
+      }
+    })();
+    creating.set(key, run);
+    return run;
   }
 
   return {
@@ -38,6 +68,16 @@ export function createMobileAttachments(client: ClientAttachments): AttachmentsB
     get: (spaceId, attachmentId) => client.get(spaceId, attachmentId),
     url,
     pdfThumbnailUrl: async () => null,
+
+    async revokeUnreadable() {
+      for (const [key, live] of [...liveUrls]) {
+        const readable = await client.get(live.spaceId, live.attachmentId).then(
+          () => true,
+          () => false,
+        );
+        if (!readable && liveUrls.get(key) === live) revoke(key);
+      }
+    },
 
     async open(spaceId, attachmentId) {
       const attachment = await client.read(spaceId, attachmentId);

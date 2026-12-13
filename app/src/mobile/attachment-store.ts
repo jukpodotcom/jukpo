@@ -30,18 +30,36 @@ export function createMobileAttachmentStore(fs: FilesystemLike = Filesystem): At
     }
   };
 
+  async function replace(spaceId: string, attachmentId: string, bytes: Uint8Array): Promise<void> {
+    const target = fileOf(spaceId, attachmentId);
+    const temp = `${spaceDir(spaceId)}/.tmp-${crypto.randomUUID()}`;
+    await fs.writeFile({ path: temp, data: encodeBase64(bytes), directory, recursive: true });
+    try {
+      // Native renames refuse to replace a file, so a re-download first clears stale bytes.
+      if (await has(spaceId, attachmentId)) await fs.deleteFile({ path: target, directory });
+      await fs.rename({ from: temp, to: target, directory, toDirectory: directory });
+    } catch (error) {
+      await fs.deleteFile({ path: temp, directory }).catch(() => {});
+      throw error;
+    }
+  }
+
+  /** Writes to one file run in order, since two interleaved delete-then-rename swaps would collide. */
+  const writes = new Map<string, Promise<void>>();
+
   return {
     async write(spaceId, attachmentId, bytes) {
       const target = fileOf(spaceId, attachmentId);
-      const temp = `${spaceDir(spaceId)}/.tmp-${crypto.randomUUID()}`;
-      await fs.writeFile({ path: temp, data: encodeBase64(bytes), directory, recursive: true });
+      const previous = writes.get(target);
+      const run = (async (): Promise<void> => {
+        await previous?.catch(() => undefined);
+        await replace(spaceId, attachmentId, bytes);
+      })();
+      writes.set(target, run);
       try {
-        // Native renames refuse to replace a file, so a re-download first clears stale bytes.
-        if (await has(spaceId, attachmentId)) await fs.deleteFile({ path: target, directory });
-        await fs.rename({ from: temp, to: target, directory, toDirectory: directory });
-      } catch (error) {
-        await fs.deleteFile({ path: temp, directory }).catch(() => {});
-        throw error;
+        await run;
+      } finally {
+        if (writes.get(target) === run) writes.delete(target);
       }
     },
 

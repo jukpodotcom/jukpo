@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { isSafeOpenExtension, safeInlineMime, sanitizeAttachmentFilename } from "./safe-extensions";
 
@@ -74,6 +75,12 @@ describe("sanitizeAttachmentFilename", () => {
     ["CON", "_CON"],
     ["nul.txt", "_nul.txt"],
     ["lpt1", "_lpt1"],
+    ["CONIN$", "_CONIN$"],
+    ["conout$.txt", "_conout$.txt"],
+    ["COM¹", "_COM¹"],
+    ["lpt³.pdf", "_lpt³.pdf"],
+    ["CON .txt", "_CON .txt"],
+    ["console.txt", "console.txt"],
     ["", "attachment"],
     ["...", "attachment"],
     ["\u0000\u0001", "attachment"],
@@ -82,18 +89,45 @@ describe("sanitizeAttachmentFilename", () => {
     expect(sanitizeAttachmentFilename(input)).toBe(expected);
   });
 
-  it("shortens long names but keeps the extension and whole code points", () => {
+  const utf8Bytes = (text: string): number => new TextEncoder().encode(text).length;
+
+  it("shortens long names to 200 UTF-8 bytes but keeps the extension and whole code points", () => {
     const name = sanitizeAttachmentFilename(`${"🎉".repeat(200)}.pdf`);
-    expect([...name]).toHaveLength(120);
-    expect(name.endsWith("🎉.pdf")).toBe(true);
+    expect(utf8Bytes(name)).toBe(200);
+    expect(name).toBe(`${"🎉".repeat(49)}.pdf`);
     expect(name.isWellFormed()).toBe(true);
   });
 
-  it("is idempotent", () => {
-    for (const input of ["../a.pdf", " CON.txt ", "x".repeat(300), "a\u202Eb.exe"]) {
-      const once = sanitizeAttachmentFilename(input);
-      expect(sanitizeAttachmentFilename(once)).toBe(once);
-    }
+  it("keeps a long Unicode name under the 255-byte file system limit", () => {
+    const name = sanitizeAttachmentFilename(`${"日本語のファイル名".repeat(20)}.docx`);
+    expect(utf8Bytes(name)).toBeLessThanOrEqual(200);
+    expect(name.endsWith(".docx")).toBe(true);
+    expect(isSafeOpenExtension(name)).toBe(true);
+  });
+
+  it("trims a trailing dot or space that cutting a long extension leaves behind", () => {
+    const name = sanitizeAttachmentFilename(`${"a".repeat(199)}. ${"b".repeat(60)}`);
+    expect(name).toBe("a".repeat(199));
+    expect(sanitizeAttachmentFilename(name)).toBe(name);
+  });
+
+  it("is idempotent, bounded, and agrees with isSafeOpenExtension for any name", () => {
+    const piece = fc.oneof(
+      fc.string({ unit: "binary", maxLength: 80 }),
+      fc.constantFrom(".", " ", ". ", "..", "CON", "conin$", "COM¹", "lpt3", ".pdf", ".exe", "🎉", "e\u0301"),
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 12 }), (pieces) => {
+        const raw = pieces.join("");
+        const once = sanitizeAttachmentFilename(raw);
+        expect(sanitizeAttachmentFilename(once)).toBe(once);
+        expect(utf8Bytes(once)).toBeLessThanOrEqual(200);
+        expect(once).not.toMatch(/[\s.]$/);
+        expect(once.isWellFormed()).toBe(true);
+        expect(isSafeOpenExtension(once)).toBe(isSafeOpenExtension(raw));
+      }),
+      { numRuns: 2_000 },
+    );
   });
 });
 

@@ -26,11 +26,16 @@ export async function createMobileBridge(): Promise<Bridge> {
       for (const listener of listeners) queueMicrotask(() => listener(event));
     },
   });
+  const attachments = createMobileAttachments(client.attachments);
+  // Logging out or leaving a Space emits catalog-changed; decrypted bytes the WebView may no longer read are freed.
+  listeners.add((event) => {
+    if (event.kind === "catalog-changed") void attachments.revokeUnreadable();
+  });
   return {
     servers: client.servers,
     accounts: client.accounts,
     workspace: client.workspace,
-    attachments: createMobileAttachments(client.attachments),
+    attachments,
     clipboard: {
       readText: () => navigator.clipboard.readText(),
     },
