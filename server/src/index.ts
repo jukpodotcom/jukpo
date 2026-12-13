@@ -1,8 +1,10 @@
 // Server entrypoint: parses CLI arguments before touching Postgres, runs migrations, and serves HTTP with clean drain.
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { getRequestListener } from "@hono/node-server";
 import postgres from "postgres";
 import { createApi } from "./api";
+import { createDiskAttachmentStore } from "./attachment-store";
 import { parseCli } from "./cli";
 import { makeAdminInvite } from "./invites";
 import { createLogger } from "./log";
@@ -41,6 +43,9 @@ async function main(): Promise<void> {
   const host = process.env.HOST?.trim() || "127.0.0.1";
   const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
   const log = createLogger();
+  const attachmentsDir =
+    process.env.ATTACHMENTS_DIR?.trim() || join(process.env.DATA_DIR?.trim() || "data", "attachments");
+  const attachments = createDiskAttachmentStore(attachmentsDir);
 
   const sql = postgres();
   try {
@@ -53,8 +58,8 @@ async function main(): Promise<void> {
   }
 
   const stoppingController = new AbortController();
-  const stopSweeper = startSweeper(sql, log);
-  const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal });
+  const stopSweeper = startSweeper(sql, log, attachments);
+  const api = createApi({ sql, trustedProxies, log, stopping: stoppingController.signal, attachments });
   const server = createServer(getRequestListener(api.fetch));
 
   let stopping = false;

@@ -1,11 +1,14 @@
 // HTTP application boundary: CORS, protocol negotiation, request framing, health check, and domain route composition.
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
+import { ATTACHMENT_HEADERS } from "@jukpo/core/attachment";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
+import type { AttachmentBlobStore } from "./attachment-store";
+import { attachmentRoutes } from "./attachments";
 import { eventRoutes } from "./events";
 import { inviteRoutes } from "./invites";
 import { silentLogger, type Logger } from "./log";
@@ -20,11 +23,16 @@ export type ApiOptions = {
   log?: Logger;
   healthTimeoutMs?: number;
   stopping?: AbortSignal;
+  /** Without a store the Server serves no Attachment routes. */
+  attachments?: AttachmentBlobStore;
 };
 
 const defaultBodyLimit = 64 * 1024;
 const largeBodyLimit = 16 * 1024 * 1024;
 const largeBodyPaths = ["/spaces/:id/records", "/personal"];
+// Attachment uploads stream to disk and enforce ATTACHMENT_MAX_BYTES themselves.
+const streamedBodyPaths = ["/spaces/:id/attachments/:attachment"];
+const attachmentHeaders = Object.values(ATTACHMENT_HEADERS);
 const defaultHealthTimeoutMs = 2_000;
 const emptyProxies: ReadonlySet<string> = new Set();
 
@@ -35,6 +43,7 @@ export function createApi({
   log = silentLogger,
   healthTimeoutMs = defaultHealthTimeoutMs,
   stopping = new AbortController().signal,
+  attachments,
 }: ApiOptions): Hono {
   const app = new Hono();
 
@@ -64,8 +73,8 @@ export function createApi({
     cors({
       origin: "*",
       allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-      allowHeaders: [PROTOCOL_HEADER, "Content-Type", "Authorization"],
-      exposeHeaders: [PROTOCOL_HEADER],
+      allowHeaders: [PROTOCOL_HEADER, "Content-Type", "Authorization", ...attachmentHeaders],
+      exposeHeaders: [PROTOCOL_HEADER, "Content-Length", ...attachmentHeaders],
       maxAge: 86_400,
     }),
   );
@@ -85,7 +94,7 @@ export function createApi({
   });
 
   const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => refuse(c, "bad-request") });
-  app.use("*", except(largeBodyPaths, limit(defaultBodyLimit)));
+  app.use("*", except([...largeBodyPaths, ...streamedBodyPaths], limit(defaultBodyLimit)));
   for (const path of largeBodyPaths) app.use(path, limit(largeBodyLimit));
 
   app.route("/", setupRoutes(sql, now, trustedProxies));
@@ -93,6 +102,7 @@ export function createApi({
   app.route("/", inviteRoutes(sql, now, trustedProxies));
   app.route("/", spaceRoutes(sql, now));
   app.route("/", eventRoutes(sql, now, stopping, log));
+  if (attachments) app.route("/", attachmentRoutes(sql, attachments, now));
 
   app.notFound((c) => refuseNotFound(c));
 

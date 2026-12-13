@@ -23,7 +23,9 @@ flowchart LR
   subgraph Server["Server (Node and Hono)"]
     API["HTTP API"]
     PG[("Postgres 18")]
+    Vol[("Attachment volume")]
     API <--> PG
+    API <--> Vol
   end
 
   Core["core/"]
@@ -36,7 +38,7 @@ flowchart LR
 The App, the Server, and the shared `core/` package live in one repository as npm workspaces. Keeping all three packages together guarantees one wire contract and lets CI test the real App against the real Server before any change lands.
 
 - `core/` holds pure ES2024 TypeScript with no Node, DOM, Electron, Capacitor, or Svelte dependencies.
-- `server/` runs the Hono HTTP API and Postgres 18 persistence.
+- `server/` runs the Hono HTTP API and Postgres 18 persistence, with encrypted Attachment bytes on a mounted disk volume (`ATTACHMENTS_DIR`).
 - `app/` builds both Desktop (Electron 45) and Mobile (Capacitor for iOS and Android) from one codebase split into four enforced layers:
   - `app/src/client/` holds the platform-free client engine programmed against async platform ports.
   - `app/src/desktop/` wires `app/src/client/` to Electron's main process and exposes `Bridge` across a sandboxed preload boundary.

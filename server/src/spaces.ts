@@ -26,7 +26,7 @@ import {
   nameDocument,
   pageItemToWire,
   parseRecord,
-  type PageRecord,
+  type PageItem,
   type SealedRecord,
 } from "@jukpo/core/record";
 import { Hono, type Context } from "hono";
@@ -50,7 +50,7 @@ type StoredRecord = SealedRecord & { kind: StoredKind };
 type RecordRow = {
   number: string;
   id: string;
-  kind: StoredKind;
+  kind: StoredKind | "attachment";
   document: string;
   key: number;
   author: string;
@@ -217,7 +217,7 @@ export function spaceRoutes(sql: Sql, now: () => Date): Hono {
     });
     if (typeof page === "string") return refuse(c, page);
 
-    const items = page.records.map((row) => pageItemToWire({ type: "record", record: numberedFrom(row, space) }));
+    const items = page.records.map((row) => pageItemToWire(pageItemFrom(row, space)));
     const answer: PageAnswer = { items, entries: page.entries, latest: page.latest };
     return c.json(answer);
   });
@@ -450,24 +450,25 @@ async function entriesAfter(tx: ISql, space: string, after: number): Promise<Num
   );
 }
 
-function isDuplicateRecordId(error: unknown): boolean {
+/** Whether `error` is Postgres refusing a record ID already used anywhere on this Server (N14). */
+export function isDuplicateRecordId(error: unknown): boolean {
   return (
     error instanceof postgres.PostgresError && error.code === "23505" && error.constraint_name === "records_id_key"
   );
 }
 
-function numberedFrom(row: RecordRow, space: string): PageRecord {
-  return {
+/** Attachment rows become stubs; their sealed bytes live in the attachment store and download separately (F4). */
+function pageItemFrom(row: RecordRow, space: string): PageItem {
+  const header = {
     space,
-    kind: row.kind,
     document: row.document,
     id: row.id,
     key: row.key,
     author: row.author,
     read: Number(row.read),
-    sealed: row.sealed,
-    signature: row.signature,
     number: Number(row.number),
     at: row.at.getTime(),
   };
+  if (row.kind === "attachment") return { type: "attachment-stub", stub: { ...header, signature: row.signature } };
+  return { type: "record", record: { ...header, kind: row.kind, sealed: row.sealed, signature: row.signature } };
 }

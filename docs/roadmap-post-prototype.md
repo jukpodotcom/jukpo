@@ -130,7 +130,7 @@ Complete the single-user editing, media, navigation, and workspace feature set.
 
 ### Decisions to lock in
 
-- **Server attachment storage (S3.1).** Stream attachments as raw binary (`application/octet-stream`) over HTTP in all cases. Decide whether the server stores the encrypted bytes in Postgres `bytea` (single data store, simpler backups, matches prototype rule `F4`) or on disk in a mounted volume (avoids Postgres TOAST and database backup bloat, requires backup inclusion). Recommendation is raw binary streaming with disk storage if you expect heavy media use, or Postgres `bytea` if single-store simplicity is higher priority.
+- **Server attachment storage (S3.1). Locked in:** raw binary (`application/octet-stream`) streaming over HTTP, with Postgres holding Attachment metadata and a mounted disk volume (`ATTACHMENTS_DIR`) holding the encrypted bytes. See [ADR 0005](adr/0005-server-attachment-disk-storage.md).
 - **Local app attachment storage (S3.2).** Store local attachments as files under `userData/attachments/` with metadata in SQLite instead of BLOBs inside `jukpo.sqlite`. Recommendation is files on disk.
 
 ### Issues

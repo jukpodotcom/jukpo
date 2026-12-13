@@ -118,4 +118,23 @@ export const migrations: readonly Migration[] = [
       create index records_space_document_number_idx on records (space_id, document, number);
     `,
   },
+  {
+    name: "0004_attachments",
+    sql: `
+      alter table records drop constraint records_kind_check;
+      alter table records add constraint records_kind_check check (kind in ('change', 'checkpoint', 'attachment'));
+
+      create table attachments (
+        space_id uuid not null references spaces (id) on delete cascade,
+        attachment_id uuid not null,
+        record_id uuid not null unique,
+        number bigint not null check (number > 0),
+        size bigint not null check (size > 0),
+        content_hash bytea not null check (octet_length(content_hash) = 32),
+        created_at timestamptz not null,
+        primary key (space_id, attachment_id),
+        foreign key (space_id, number) references records (space_id, number) on delete cascade
+      );
+    `,
+  },
 ];
