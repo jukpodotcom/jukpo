@@ -12,6 +12,12 @@ export function mergeDocumentUpdates(updates: readonly Uint8Array[]): Uint8Array
 /** Block types that link to another Note via a string `note` attribute. */
 export const noteLinkTypes = { block: "noteLink", mention: "noteMention" } as const;
 
+/** Block types that show an Attachment via a string `attachment` attribute; an image without one is web-only. */
+export const attachmentBlockTypes = { image: "image", file: "file" } as const;
+
+const linkNames: ReadonlySet<string> = new Set(Object.values(noteLinkTypes));
+const attachmentNames: ReadonlySet<string> = new Set(Object.values(attachmentBlockTypes));
+
 /** A Block or text run in ProseMirror JSON shape, matching the editor's Yjs binding. */
 export type BlockJson = {
   type: string;
@@ -74,7 +80,12 @@ export class NoteDoc {
 
   /** Distinct Note IDs referenced by link Blocks or mentions inside this Note. */
   get linkedNotes(): Set<string> {
-    return new Set(linkedIds(this.body));
+    return new Set(referencedIds(this.body, linkNames, "note"));
+  }
+
+  /** Distinct Attachment IDs shown by image or file Blocks anywhere inside this Note. */
+  get referencedAttachments(): Set<string> {
+    return new Set(referencedIds(this.body, attachmentNames, "attachment"));
   }
 
   /** Full Yjs state encoded as a single update. */
@@ -166,12 +177,12 @@ function toYjs(blocks: BlockJson[]): (Y.XmlElement | Y.XmlText)[] {
   return made;
 }
 
-function linkedIds(node: Y.XmlFragment | Y.XmlElement): string[] {
+function referencedIds(node: Y.XmlFragment | Y.XmlElement, types: ReadonlySet<string>, attribute: string): string[] {
   return node.toArray().flatMap((child) => {
     if (!(child instanceof Y.XmlElement)) return [];
-    const id: unknown = child.getAttribute("note");
-    const isLink = child.nodeName === noteLinkTypes.block || child.nodeName === noteLinkTypes.mention;
-    return isLink && typeof id === "string" ? [id] : linkedIds(child);
+    const id: unknown = child.getAttribute(attribute);
+    if (types.has(child.nodeName) && typeof id === "string" && id.length > 0) return [id];
+    return referencedIds(child, types, attribute);
   });
 }
 

@@ -1,7 +1,7 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
 import type { SqlDriver, SqlRow } from "../ports";
 
-export const STORE_SCHEMA_VERSION = 2;
+export const STORE_SCHEMA_VERSION = 3;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -142,8 +142,22 @@ const v2Statements: readonly string[] = [
   `create index if not exists note_attachments_attachment_idx on note_attachments (space_id, attachment_id)`,
 ];
 
+// Which Notes each Note links to, so backlinks are found without a scan. The target has no foreign key because a
+// link can name a Note that has not arrived yet.
+const v3Statements: readonly string[] = [
+  `create table if not exists note_links (
+    space_id text not null,
+    from_note_id text not null,
+    to_note_id text not null,
+    primary key (space_id, from_note_id, to_note_id),
+    foreign key (space_id, from_note_id) references notes (space_id, id) on delete cascade
+  ) strict`,
+
+  `create index if not exists note_links_target_idx on note_links (space_id, to_note_id)`,
+];
+
 /** Statements that move the schema from version `index` to `index + 1`. */
-const migrations: readonly (readonly string[])[] = [v1Statements, v2Statements];
+const migrations: readonly (readonly string[])[] = [v1Statements, v2Statements, v3Statements];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
   await driver.transaction(async (tx) => {

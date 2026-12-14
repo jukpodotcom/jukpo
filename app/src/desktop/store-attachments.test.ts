@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
 import type { AttachmentStub } from "@jukpo/core/record";
 import { afterEach, describe, expect, it } from "vitest";
 import { openStore, STORE_SCHEMA_VERSION, type Store } from "../client/store";
@@ -53,8 +54,23 @@ function stubFor(spaceId: string, attachmentId: string, number: number): Attachm
   };
 }
 
+/** The Yjs update that turns `state` into a Note with exactly `blocks` as its body. */
+function bodyUpdate(state: Uint8Array, blocks: BlockJson[]): Uint8Array {
+  const doc = new NoteDoc(state);
+  let update: Uint8Array = new Uint8Array();
+  doc.onEdit((edit) => {
+    update = edit;
+  });
+  doc.blocks = blocks;
+  doc.destroy();
+  return update;
+}
+
+const imageOf = (attachment: string): BlockJson => ({ type: attachmentBlockTypes.image, attrs: { attachment } });
+const fileOf = (attachment: string): BlockJson => ({ type: attachmentBlockTypes.file, attrs: { attachment } });
+
 describe("attachments store", () => {
-  it("migrates a version 1 database to version 2 and keeps its Notes", async () => {
+  it("migrates a version 1 database to the current version and keeps its Notes", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
     dirs.push(dir);
     const file = path.join(dir, "jukpo.sqlite");
@@ -64,6 +80,7 @@ describe("attachments store", () => {
     await first.close();
 
     const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_links");
     await downgrade.execute("drop table note_attachments");
     await downgrade.execute("drop table attachments");
     await downgrade.execute("pragma user_version = 1");
@@ -71,7 +88,7 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(2);
+      expect(STORE_SCHEMA_VERSION).toBe(3);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({
@@ -84,6 +101,89 @@ describe("attachments store", () => {
         size: 1,
       });
       expect(await store.attachments.refCount(spaceId, attachmentId)).toBe(1);
+      const linker = await store.notes.create(accountId, spaceId, { title: "Linker" });
+      const link: BlockJson = { type: noteLinkTypes.block, attrs: { note: note.id } };
+      await store.notes.saveLocalUpdate(accountId, spaceId, linker.id, bodyUpdate(linker.state, [link]));
+      expect((await store.notes.linkedFrom(spaceId, note.id)).map((item) => item.id)).toEqual([linker.id]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("migrates a version 2 database to version 3 without touching its Attachments", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { accountId, spaceId } = await seed(first);
+    const note = await first.notes.create(accountId, spaceId, { title: "Kept" });
+    const attachmentId = randomUUID();
+    await first.attachments.recordLocal({
+      accountId,
+      spaceId,
+      id: attachmentId,
+      noteId: note.id,
+      name: "a",
+      mime: "b",
+      size: 1,
+    });
+    await first.close();
+
+    const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_links");
+    await downgrade.execute("pragma user_version = 2");
+    await downgrade.close();
+
+    const store = await openStore(createDesktopSqlDriver(file));
+    try {
+      expect(await store.attachments.refCount(spaceId, attachmentId)).toBe(1);
+      expect(await store.notes.linkedFrom(spaceId, note.id)).toEqual([]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("keeps a Note's Attachment references in step with its image and file Blocks", async () => {
+    const store = await openStore(createDesktopSqlDriver(":memory:"));
+    try {
+      const { accountId, spaceId } = await seed(store);
+      const note = await store.notes.create(accountId, spaceId, { title: "Trip" });
+      const [photo, scan, later] = [randomUUID(), randomUUID(), randomUUID()];
+      const refs = async () => Promise.all([photo, scan, later].map((id) => store.attachments.refCount(spaceId, id)));
+      const save = async (blocks: BlockJson[]) => {
+        const current = await store.notes.get(spaceId, note.id);
+        const update = bodyUpdate(current?.state ?? emptyNoteState, blocks);
+        return store.notes.saveLocalUpdate(accountId, spaceId, note.id, update);
+      };
+
+      // A local add counts as a reference until a save says otherwise.
+      await store.attachments.recordLocal({
+        accountId,
+        spaceId,
+        id: photo,
+        noteId: note.id,
+        name: "a",
+        mime: "b",
+        size: 1,
+      });
+      expect(await refs()).toEqual([1, 0, 0]);
+
+      const saved = await save([imageOf(photo), { type: "callout", content: [fileOf(scan), imageOf(photo)] }]);
+      expect(saved.linksChanged).toBe(false);
+      expect(await refs()).toEqual([1, 1, 0]);
+
+      await save([{ type: attachmentBlockTypes.image, attrs: { src: "https://example.com/web.png" } }, fileOf(scan)]);
+      expect(await refs()).toEqual([0, 1, 0]);
+      expect((await store.attachments.listUnreferenced(spaceId)).map((item) => item.id)).toEqual([photo]);
+
+      // A remote edit can name an Attachment whose stub has not arrived yet.
+      const current = await store.notes.get(spaceId, note.id);
+      const remote = bodyUpdate(current?.state ?? emptyNoteState, [fileOf(scan), imageOf(later)]);
+      await store.notes.applyRemoteNoteUpdate(spaceId, note.id, remote);
+      expect(await refs()).toEqual([0, 1, 1]);
+
+      await store.notes.markErased(spaceId, note.id);
+      expect(await refs()).toEqual([0, 0, 0]);
     } finally {
       await store.close();
     }

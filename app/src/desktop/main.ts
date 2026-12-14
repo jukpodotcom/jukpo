@@ -124,6 +124,8 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
       loadSpace: (spaceId) => bridge.workspace.loadSpace(parse(spaceId, isNonEmptyString)),
       loadNote: (spaceId, noteId) =>
         bridge.workspace.loadNote(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
+      linkedFrom: (spaceId, noteId) =>
+        bridge.workspace.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
       createFolder: (accountId, spaceId, parentId, name) =>
         bridge.workspace.createFolder(
           parse(accountId, isNonEmptyString),
@@ -222,6 +224,9 @@ function parse<T>(value: unknown, guard: (candidate: unknown) => candidate is T)
 const isString = (value: unknown): value is string => typeof value === "string";
 const isValidUsername = (value: unknown): value is string => typeof value === "string" && isUsername(value);
 const isValidInviteToken = (value: unknown): value is string => typeof value === "string" && isInviteToken(value);
+
+const videoEmbedUrls = ["https://www.youtube-nocookie.com/embed/*", "https://player.vimeo.com/video/*"];
+const embedReferer = "https://jukpo.app/";
 
 function lockDown(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -333,6 +338,10 @@ if (!app.requestSingleInstanceLock()) {
         callback(allowed(permission)),
       );
       session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
+      // A `file://` page sends embeds no Referer, and YouTube refuses to play without one (its Error 153).
+      session.defaultSession.webRequest.onBeforeSendHeaders({ urls: videoEmbedUrls }, (details, callback) =>
+        callback({ requestHeaders: { ...details.requestHeaders, Referer: embedReferer } }),
+      );
 
       const userData = app.getPath("userData");
       const secrets = createDesktopSecretStore(path.join(userData, "sessions.vault"), safeStorage, {

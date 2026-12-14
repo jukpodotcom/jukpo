@@ -1,5 +1,5 @@
 import { newUserKeys } from "@jukpo/core";
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { NoteDoc, noteLinkTypes } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
@@ -255,6 +255,37 @@ describe("createWorkspaceClient", () => {
       await expect(
         workspace.saveNoteUpdate(accountId, readerSpace.id, readerNote.id, new Uint8Array([0, 0])),
       ).rejects.toThrow("permission");
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("reloads the Space when an edit changes a Note's links and lists the Notes linking back", async () => {
+    const { store, workspace, events } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Research");
+      const target = await workspace.createNote(accountId, space.id, null, "Target");
+      const source = await workspace.createNote(accountId, space.id, null, "Source");
+      const doc = new NoteDoc((await workspace.loadNote(space.id, source.id))?.state ?? new Uint8Array());
+      const deltas: Uint8Array[] = [];
+      doc.onEdit((delta) => deltas.push(delta));
+      const link = { type: noteLinkTypes.block, attrs: { note: target.id } };
+
+      events.length = 0;
+      doc.blocks = [link];
+      await workspace.saveNoteUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
+      expect((await workspace.linkedFrom(space.id, target.id)).map((note) => note.title)).toEqual(["Source"]);
+
+      events.length = 0;
+      doc.blocks = [link, { type: "paragraph", content: [{ type: "text", text: "Same links" }] }];
+      await workspace.saveNoteUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([]);
+      doc.destroy();
+
+      await expect(workspace.linkedFrom("other-space", target.id)).rejects.toThrow("access");
     } finally {
       await store.close();
     }

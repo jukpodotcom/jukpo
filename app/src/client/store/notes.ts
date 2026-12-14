@@ -1,6 +1,7 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
+// Every write that changes a Note's body also replaces its materialized links and Attachment references.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
-import type { SqlDriver, SqlRow } from "../ports";
+import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { enqueueChangeTx } from "./outbox";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
@@ -26,6 +27,8 @@ export type SavedLocalNote = StoredNote & {
   titleChanged: boolean;
   /** True when the edit brought back a deleted Note, because an edit beats a delete. */
   restored: boolean;
+  /** True when the edit changed which other Notes this Note links to. */
+  linksChanged: boolean;
 };
 
 export type NotesStore = {
@@ -36,6 +39,8 @@ export type NotesStore = {
   ): Promise<StoredNote>;
   get(spaceId: string, noteId: string): Promise<StoredNote | undefined>;
   list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
+  /** Notes in the Space, neither deleted nor erased, that link to `noteId`; most recently updated first. */
+  linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
   saveLocalUpdate(
     accountId: string,
     spaceId: string,
@@ -129,6 +134,18 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return rows.map(toStoredNoteSummary);
     },
 
+    async linkedFrom(spaceId, noteId) {
+      const rows = await driver.query(
+        `select n.space_id, n.id, n.title, n.parent_id, n.icon, n.created_at, n.updated_at, n.deleted_at, n.erased
+         from note_links l
+         join notes n on n.space_id = l.space_id and n.id = l.from_note_id
+         where l.space_id = ? and l.to_note_id = ? and n.deleted_at is null and n.erased = 0
+         order by n.updated_at desc, n.id asc`,
+        [spaceId, noteId],
+      );
+      return rows.map(toStoredNoteSummary);
+    },
+
     async saveLocalUpdate(accountId, spaceId, noteId, delta, now = Date.now()) {
       return driver.transaction(async (tx) => {
         const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
@@ -145,6 +162,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         if (boolCol(noteRow, "erased")) throw new Error("That note no longer exists; it was erased.");
 
         const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
+        let linksChanged: boolean;
         try {
           doc.apply(delta);
           await tx.execute(`update notes set state = ?, title = ?, updated_at = ? where space_id = ? and id = ?`, [
@@ -154,6 +172,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             spaceId,
             noteId,
           ]);
+          linksChanged = await storeReferencesTx(tx, spaceId, noteId, referencesOf(doc, noteId));
         } finally {
           doc.destroy();
         }
@@ -174,6 +193,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           ...saved,
           titleChanged: saved.title !== stringCol(noteRow, "title"),
           restored: nullableNumberCol(noteRow, "deleted_at") !== null && saved.deletedAt === null,
+          linksChanged,
         };
       });
     },
@@ -203,6 +223,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                 noteId,
               ]);
             }
+            await storeReferencesTx(tx, spaceId, noteId, referencesOf(doc, noteId));
           } finally {
             doc.destroy();
           }
@@ -259,19 +280,78 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     },
 
     async markErased(spaceId, noteId, now = Date.now()) {
-      await driver.execute(
-        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
-         values (?, ?, null, '', null, null, null, ?, ?, 1)
-         on conflict (space_id, id) do update set
-           state = null,
-           title = '',
-           deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
-           erased = 1,
-           updated_at = excluded.updated_at`,
-        [spaceId, noteId, now, now],
-      );
+      await driver.transaction(async (tx) => {
+        await tx.execute(
+          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
+           values (?, ?, null, '', null, null, null, ?, ?, 1)
+           on conflict (space_id, id) do update set
+             state = null,
+             title = '',
+             deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
+             erased = 1,
+             updated_at = excluded.updated_at`,
+          [spaceId, noteId, now, now],
+        );
+        await storeReferencesTx(tx, spaceId, noteId, noReferences);
+      });
     },
   };
+}
+
+/** What a Note's body points at; a Note's link to itself is not a reference. */
+type NoteReferences = { notes: ReadonlySet<string>; attachments: ReadonlySet<string> };
+
+const noReferences: NoteReferences = { notes: new Set(), attachments: new Set() };
+
+function referencesOf(doc: NoteDoc, noteId: string): NoteReferences {
+  const notes = doc.linkedNotes;
+  notes.delete(noteId);
+  return { notes, attachments: doc.referencedAttachments };
+}
+
+type ReferenceTable = { table: string; from: string; to: string };
+
+const linkTable: ReferenceTable = { table: "note_links", from: "from_note_id", to: "to_note_id" };
+const attachmentTable: ReferenceTable = { table: "note_attachments", from: "note_id", to: "attachment_id" };
+
+/** Replaces the Note's materialized references and resolves whether its linked Notes changed. */
+async function storeReferencesTx(
+  tx: SqlConnection,
+  spaceId: string,
+  noteId: string,
+  references: NoteReferences,
+): Promise<boolean> {
+  const linksChanged = await replaceReferencesTx(tx, linkTable, spaceId, noteId, references.notes);
+  await replaceReferencesTx(tx, attachmentTable, spaceId, noteId, references.attachments);
+  return linksChanged;
+}
+
+// Writes only the difference, so an unchanged body costs one read per table.
+async function replaceReferencesTx(
+  tx: SqlConnection,
+  { table, from, to }: ReferenceTable,
+  spaceId: string,
+  noteId: string,
+  next: ReadonlySet<string>,
+): Promise<boolean> {
+  const rows = await tx.query(`select ${to} as target from ${table} where space_id = ? and ${from} = ?`, [
+    spaceId,
+    noteId,
+  ]);
+  const current = new Set(rows.map((row) => stringCol(row, "target")));
+  const removed = [...current].filter((target) => !next.has(target));
+  const added = [...next].filter((target) => !current.has(target));
+  for (const target of removed) {
+    await tx.execute(`delete from ${table} where space_id = ? and ${from} = ? and ${to} = ?`, [
+      spaceId,
+      noteId,
+      target,
+    ]);
+  }
+  for (const target of added) {
+    await tx.execute(`insert into ${table} (space_id, ${from}, ${to}) values (?, ?, ?)`, [spaceId, noteId, target]);
+  }
+  return removed.length > 0 || added.length > 0;
 }
 
 function toStoredNoteSummary(row: SqlRow): StoredNoteSummary {

@@ -178,6 +178,8 @@ export type WorkspaceBridge = {
   loadSpace(spaceId: string): Promise<SpaceContents>;
   /** Resolves undefined when the Note does not exist or has been erased. */
   loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
+  /** Notes that link to the Note and are neither deleted nor erased, most recently updated first. */
+  linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
   createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;

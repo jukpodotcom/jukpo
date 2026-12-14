@@ -54,6 +54,7 @@ const bridge: Bridge = {
     updateSpaceLook: (accountId, spaceId, change) => invoke("workspace", "updateSpaceLook", accountId, spaceId, change),
     loadSpace: (spaceId) => invoke("workspace", "loadSpace", spaceId),
     loadNote: (spaceId, noteId) => invoke("workspace", "loadNote", spaceId, noteId),
+    linkedFrom: (spaceId, noteId) => invoke("workspace", "linkedFrom", spaceId, noteId),
     createFolder: (accountId, spaceId, parentId, name) =>
       invoke("workspace", "createFolder", accountId, spaceId, parentId, name),
     renameFolder: (accountId, spaceId, folderId, name) =>

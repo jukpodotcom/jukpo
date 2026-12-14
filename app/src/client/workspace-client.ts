@@ -375,6 +375,13 @@ export function createWorkspaceClient({
       return { spaceId, id: note.id, title: note.title, state: note.state, updatedAt: note.updatedAt };
     },
 
+    async linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]> {
+      await requireSpaceAccess(spaceId);
+      const notes = await store.notes.linkedFrom(spaceId, noteId);
+      await requireSpaceAccess(spaceId);
+      return notes.map(toNoteSummary);
+    },
+
     async createFolder(
       accountId: string,
       spaceId: string,
@@ -424,7 +431,7 @@ export function createWorkspaceClient({
       if (update.length === 0) throw new RangeError("A note update cannot be empty.");
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
-      if (saved.titleChanged || saved.restored) {
+      if (saved.titleChanged || saved.restored || saved.linksChanged) {
         emitEvent({ kind: "space-changed", spaceId });
       }
       if (saved.restored) {

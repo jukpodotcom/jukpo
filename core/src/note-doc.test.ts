@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "./note-doc";
+import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "./note-doc";
 
 const [trip, packing, journal] = [
   "0b9a3c1e-5f4d-4e2a-9c7b-1d2e3f4a5b6c",
@@ -111,6 +111,37 @@ describe("NoteDoc", () => {
     expect(reloaded.linkedNotes).toEqual(new Set([trip, packing]));
     note.destroy();
     reloaded.destroy();
+  });
+
+  it("collects distinct Attachment IDs from image and file Blocks at any depth, skipping web-only images", () => {
+    const image = (attachment?: string): BlockJson => ({
+      type: attachmentBlockTypes.image,
+      attrs: attachment === undefined ? { src: "https://example.com/a.png" } : { attachment },
+    });
+    const file = (attachment: string): BlockJson => ({ type: attachmentBlockTypes.file, attrs: { attachment } });
+    const paragraph = (...content: BlockJson[]): BlockJson => ({ type: "paragraph", content });
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = [
+      image(trip),
+      image(),
+      image(""),
+      { type: "callout", content: [paragraph({ type: "text", text: "see" }), file(packing)] },
+      {
+        type: "table",
+        content: [{ type: "tableRow", content: [{ type: "tableCell", content: [image(journal), image(trip)] }] }],
+      },
+      { type: "bulletList", content: [{ type: "listItem", content: [file(journal)] }] },
+      { type: "blockquote", content: [file(packing)] },
+      { type: noteLinkTypes.block, attrs: { attachment: "not-an-attachment-block" } },
+    ];
+
+    const reloaded = new NoteDoc(note.state);
+    const empty = new NoteDoc(emptyNoteState);
+    expect(reloaded.referencedAttachments).toEqual(new Set([trip, packing, journal]));
+    expect(empty.referencedAttachments).toEqual(new Set());
+    note.destroy();
+    reloaded.destroy();
+    empty.destroy();
   });
 
   it("notifies onEdit only for local changes and onUpdate for both local and applied updates", () => {
