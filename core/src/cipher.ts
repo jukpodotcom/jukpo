@@ -2,6 +2,9 @@
 import sodium from "libsodium-wrappers-sumo";
 import { concat } from "./bytes";
 
+/** Bytes `encrypt` adds to its plaintext: the 24-byte XChaCha20 nonce and the 16-byte Poly1305 tag. */
+export const sealOverheadBytes = 24 + 16;
+
 /** Encrypts `plaintext` under `key` with `associatedData`, prefixing a fresh 24-byte random nonce. */
 export async function encrypt(plaintext: Uint8Array, associatedData: Uint8Array, key: Uint8Array): Promise<Uint8Array> {
   await sodium.ready;

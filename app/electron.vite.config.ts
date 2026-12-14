@@ -9,7 +9,8 @@ const desktopCsp = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data:",
+  "img-src 'self' data: jukpo-file:",
+  "media-src jukpo-file:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -19,7 +20,8 @@ const desktopDevCsp = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' ws://localhost:* ws://127.0.0.1:*",
-  "img-src 'self' data:",
+  "img-src 'self' data: jukpo-file:",
+  "media-src jukpo-file:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -59,6 +61,14 @@ export default defineConfig({
     resolve: {
       alias: {
         "#platform-bridge": path.resolve(import.meta.dirname, "src/renderer/desktop-bridge.ts"),
+      },
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          index: path.resolve(import.meta.dirname, "src/renderer/index.html"),
+          "pdf-thumb": path.resolve(import.meta.dirname, "src/renderer/pdf-thumb.html"),
+        },
       },
     },
     plugins: [

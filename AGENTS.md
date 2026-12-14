@@ -21,4 +21,4 @@ Checked automatically by `eslint.config.js` and `test/check-rules.test.ts`:
 - `app/src/desktop/` never imports from `renderer/` or `mobile/`.
 - `app/src/mobile/` never imports from `renderer/` or `desktop/`.
 - `app/src/renderer/` talks only to `Bridge` and shared `app/src/*.ts` contracts (no Node, Electron, Capacitor, `@aparajita/*`, `desktop/`, `mobile/`, or `client/`, except `mobile-bridge.ts`).
-- `app/src/*.ts` shared contracts (`bridge.ts`, `server-address.ts`, `recovery-words.ts`) have no Node, platform package, DOM global, `renderer/`, `desktop/`, or `mobile/` dependencies.
+- `app/src/*.ts` shared contracts (`bridge.ts`, `server-address.ts`, `recovery-words.ts`, `safe-extensions.ts`) have no Node, platform package, DOM global, `renderer/`, `desktop/`, or `mobile/` dependencies.

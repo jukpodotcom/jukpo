@@ -188,6 +188,44 @@ export type WorkspaceBridge = {
   deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
 };
 
+/**
+ * `pending-upload`: on this Device, not yet on the Server. `ready`: on this Device and the Server.
+ * `remote`: on the Server only, downloaded when first viewed or opened.
+ */
+export type AttachmentState = "pending-upload" | "ready" | "remote";
+
+/** An Attachment as this Device knows it; name, MIME type, and size stay null until a remote one downloads. */
+export type AttachmentSummary = {
+  spaceId: string;
+  id: string;
+  name: string | null;
+  mime: string | null;
+  size: number | null;
+  state: AttachmentState;
+};
+
+/** A file the User picked to attach to a Note. */
+export type NewAttachment = { name: string; mime: string; data: Uint8Array };
+
+/** A file type that could run code is never opened; the App offers to save it instead. */
+export type OpenAttachmentResult = { kind: "opened" } | { kind: "blocked-unsafe-extension" };
+
+export type SaveAttachmentResult = { kind: "saved" } | { kind: "cancelled" };
+
+export type AttachmentsBridge = {
+  /** Stores a file with a Note and queues its upload; throws RangeError when it would exceed 50 MB once sealed. */
+  add(accountId: string, spaceId: string, noteId: string, file: NewAttachment): Promise<AttachmentSummary>;
+  /** Resolves undefined when this Device knows no such Attachment. */
+  get(spaceId: string, attachmentId: string): Promise<AttachmentSummary | undefined>;
+  /** Downloads the Attachment when needed, then resolves a URL the page can render it from. */
+  url(spaceId: string, attachmentId: string): Promise<string>;
+  /** Resolves an image of a PDF Attachment's first page, or null when the platform or file has none. */
+  pdfThumbnailUrl(spaceId: string, attachmentId: string): Promise<string | null>;
+  /** Opens the Attachment in the operating system's viewer when its file type is on the safe allowlist. */
+  open(spaceId: string, attachmentId: string): Promise<OpenAttachmentResult>;
+  saveAs(spaceId: string, attachmentId: string): Promise<SaveAttachmentResult>;
+};
+
 export type ClipboardBridge = {
   readText(): Promise<string>;
 };
@@ -202,6 +240,7 @@ export type Bridge = {
   servers: ServersBridge;
   accounts: AccountsBridge;
   workspace: WorkspaceBridge;
+  attachments: AttachmentsBridge;
   clipboard: ClipboardBridge;
   web: WebBridge;
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): () => void;
@@ -289,4 +328,13 @@ export function isOptionalSpaceLook(value: unknown): value is Partial<SpaceLook>
   const icon: unknown = Reflect.get(value, "icon");
   if (icon !== undefined && !isNullableItemIcon(icon)) return false;
   return true;
+}
+
+export function isNewAttachment(value: unknown): value is NewAttachment {
+  if (!hasExactKeys(value, ["name", "mime", "data"])) return false;
+  return (
+    typeof Reflect.get(value, "name") === "string" &&
+    typeof Reflect.get(value, "mime") === "string" &&
+    Reflect.get(value, "data") instanceof Uint8Array
+  );
 }

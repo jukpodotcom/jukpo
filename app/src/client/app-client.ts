@@ -1,33 +1,39 @@
 // Composes auth, SQLite store, sync engine, and workspace service into one platform-free client engine.
 import type { AccountsBridge, ServersBridge, WorkspaceBridge, WorkspaceEvent } from "../bridge";
 import { createAuthClient } from "./auth-client";
-import type { HttpClient, SecretStore, SqlDriver } from "./ports";
+import type { AttachmentStore, HttpClient, SecretStore, SqlDriver } from "./ports";
 import { createSessionVault } from "./sessions";
 import { openStore } from "./store";
 import { createSyncEngine } from "./sync";
-import { createWorkspaceClient } from "./workspace-client";
+import { createWorkspaceClient, type ClientAttachments } from "./workspace-client";
 
 export type AppClientDeps = {
   secrets: SecretStore;
   sql: SqlDriver;
+  attachments: AttachmentStore;
   fetch: HttpClient;
   onWorkspaceEvent?: (event: WorkspaceEvent) => void;
   onSyncError?: (accountId: string, error: unknown) => void;
+  /** Called before a removed Space's Attachment files are deleted, so the shell can drop what it derived. */
+  onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
 };
 
 export type AppClient = {
   servers: ServersBridge;
   accounts: AccountsBridge;
   workspace: WorkspaceBridge;
+  attachments: ClientAttachments;
   close(): Promise<void>;
 };
 
 export async function createAppClient({
   secrets,
   sql,
+  attachments,
   fetch,
   onWorkspaceEvent,
   onSyncError,
+  onSpaceRemoved,
 }: AppClientDeps): Promise<AppClient> {
   const vault = createSessionVault(secrets);
   const store = await openStore(sql);
@@ -36,6 +42,7 @@ export async function createAppClient({
   };
   const sync = createSyncEngine({
     store,
+    attachments,
     fetch,
     onSpaceUpdated: (_accountId, spaceId) => {
       emit({ kind: "space-changed", spaceId });
@@ -47,7 +54,9 @@ export async function createAppClient({
     onError: onSyncError,
   });
   const auth = createAuthClient({ secrets, fetch, vault });
-  const workspace = createWorkspaceClient({ store, vault, sync, emitEvent: emit });
+  const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved });
+  // Runs before any sync can write files; a failed sweep only leaves orphan files for the next start.
+  await workspace.sweepOrphanSpaces().catch(() => undefined);
 
   const servers: ServersBridge = {
     ...auth.servers,
@@ -93,6 +102,7 @@ export async function createAppClient({
     servers,
     accounts,
     workspace,
+    attachments: workspace.attachments,
     async close() {
       workspace.stopAll();
       await store.close();

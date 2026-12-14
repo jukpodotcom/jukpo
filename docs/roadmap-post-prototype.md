@@ -131,7 +131,7 @@ Complete the single-user editing, media, navigation, and workspace feature set.
 ### Decisions to lock in
 
 - **Server attachment storage (S3.1). Locked in:** raw binary (`application/octet-stream`) streaming over HTTP, with Postgres holding Attachment metadata and a mounted disk volume (`ATTACHMENTS_DIR`) holding the encrypted bytes. See [ADR 0005](adr/0005-server-attachment-disk-storage.md).
-- **Local app attachment storage (S3.2).** Store local attachments as files under `userData/attachments/` with metadata in SQLite instead of BLOBs inside `jukpo.sqlite`. Recommendation is files on disk.
+- **Local app attachment storage (S3.2). Locked in:** decrypted Attachment bytes as files behind an `AttachmentStore` port (`userData/attachments/` on Desktop, Capacitor Filesystem on Mobile) with metadata and Note references in SQLite, eager uploads in a separate file lane, on-demand downloads, and isolated Desktop PDF thumbnails. See [ADR 0006](adr/0006-local-attachment-storage-and-preview.md).
 
 ### Issues
 

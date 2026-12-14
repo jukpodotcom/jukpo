@@ -3,6 +3,8 @@ import { Capacitor } from "@capacitor/core";
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { isWebAddress, type Bridge, type WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
+import { createMobileAttachmentStore } from "./attachment-store";
+import { createMobileAttachments } from "./attachments";
 import { createMobileSecretStore } from "./secret-store";
 import { createMobileSqlDriver, type CapacitorSqliteLike } from "./sql-driver";
 
@@ -17,16 +19,23 @@ export async function createMobileBridge(): Promise<Bridge> {
   const client = await createAppClient({
     secrets: createMobileSecretStore(),
     sql: createMobileSqlDriver("jukpo", await openSqlite()),
+    attachments: createMobileAttachmentStore(),
     fetch: (url, init) => globalThis.fetch(url, init),
     // Deliver asynchronously, like Desktop IPC, so a throwing listener never interrupts the sync engine.
     onWorkspaceEvent: (event) => {
       for (const listener of listeners) queueMicrotask(() => listener(event));
     },
   });
+  const attachments = createMobileAttachments(client.attachments);
+  // Logging out or leaving a Space emits catalog-changed; decrypted bytes the WebView may no longer read are freed.
+  listeners.add((event) => {
+    if (event.kind === "catalog-changed") void attachments.revokeUnreadable();
+  });
   return {
     servers: client.servers,
     accounts: client.accounts,
     workspace: client.workspace,
+    attachments,
     clipboard: {
       readText: () => navigator.clipboard.readText(),
     },

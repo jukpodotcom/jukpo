@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { encodeBase64, newUserKeys, parseSessionAnswer, type NewUserBody } from "@jukpo/core";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { expect } from "vitest";
+import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
 import type { HttpClient } from "../app/src/client/ports";
 import { openStore } from "../app/src/client/store";
 import { createSyncEngine, type SyncAccountContext } from "../app/src/client/sync";
@@ -93,7 +94,7 @@ test(
       token: session.token,
       keys,
     };
-    const sync = createSyncEngine({ store, fetch: network.fetch });
+    const sync = createSyncEngine({ store, attachments: createMemoryAttachmentStore(), fetch: network.fetch });
 
     try {
       await sync.follow(account);
@@ -139,7 +140,11 @@ test(
         displayName: "Alex",
         role: "admin",
       });
-      const tabletSync = createSyncEngine({ store: tabletStore, fetch: fetchToServer(server).fetch });
+      const tabletSync = createSyncEngine({
+        store: tabletStore,
+        attachments: createMemoryAttachmentStore(),
+        fetch: fetchToServer(server).fetch,
+      });
       try {
         await tabletSync.follow({ ...account, accountId: tabletAccount.id });
         const tabletNote = await tabletStore.notes.get(spaceId, note.id);

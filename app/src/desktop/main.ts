@@ -1,7 +1,7 @@
 // Electron main process: single sandboxed window, strict IPC origin and argument guards, safeStorage, SQLite, net.fetch.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isInviteToken, isUsername } from "@jukpo/core";
+import { isInviteToken, isUsername, isUuid } from "@jukpo/core";
 import {
   app,
   BrowserWindow,
@@ -9,6 +9,7 @@ import {
   ipcMain,
   nativeImage,
   net,
+  protocol,
   safeStorage,
   session,
   shell,
@@ -17,6 +18,7 @@ import {
 } from "electron";
 import {
   CLOSE_FLUSH_BUDGET_MS,
+  isNewAttachment,
   isNewcomer,
   isNonEmptyBytes,
   isNonEmptyString,
@@ -34,6 +36,10 @@ import {
   type WorkspaceEvent,
 } from "../bridge";
 import { createAppClient } from "../client/app-client";
+import { createDesktopAttachmentStore } from "./attachment-store";
+import { createDesktopAttachments } from "./attachments";
+import { FILE_SCHEME, fileSchemePrivileges, registerFileProtocol } from "./file-protocol";
+import { createPdfPreview } from "./pdf-preview";
 import { createDesktopSecretStore } from "./secret-store";
 import { createDesktopSqlDriver } from "./sql-driver";
 
@@ -167,6 +173,21 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(item, isTreeItem),
         ),
     },
+    attachments: {
+      add: (accountId, spaceId, noteId, file) =>
+        bridge.attachments.add(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(file, isNewAttachment),
+        ),
+      get: (spaceId, attachmentId) => bridge.attachments.get(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
+      url: (spaceId, attachmentId) => bridge.attachments.url(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
+      pdfThumbnailUrl: (spaceId, attachmentId) =>
+        bridge.attachments.pdfThumbnailUrl(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
+      open: (spaceId, attachmentId) => bridge.attachments.open(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
+      saveAs: (spaceId, attachmentId) => bridge.attachments.saveAs(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
+    },
     clipboard: {
       readText: () => bridge.clipboard.readText(),
     },
@@ -273,6 +294,9 @@ let shutdown: (() => Promise<void>) | undefined;
 let quitting: Promise<void> | undefined;
 let quitReady = false;
 
+// Privileged schemes must be registered before the app is ready.
+protocol.registerSchemesAsPrivileged([{ scheme: FILE_SCHEME, privileges: fileSchemePrivileges }]);
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -315,6 +339,7 @@ if (!app.requestSingleInstanceLock()) {
         allowPlaintextFallback: !app.isPackaged && process.env.JUKPO_ALLOW_PLAINTEXT_VAULT === "1",
       });
       const sql = createDesktopSqlDriver(path.join(userData, "jukpo.sqlite"));
+      const attachmentsDir = path.join(userData, "attachments");
       const window = createWindow();
       const sendEvent = (event: WorkspaceEvent): void => {
         if (!window.isDestroyed()) {
@@ -322,11 +347,14 @@ if (!app.requestSingleInstanceLock()) {
         }
       };
 
+      const preview = createPdfPreview({ rootDir: attachmentsDir, pageUrl: new URL("pdf-thumb.html", pageUrl).href });
       const client = await createAppClient({
         secrets,
         sql,
+        attachments: createDesktopAttachmentStore(attachmentsDir),
         fetch: (url, init) => net.fetch(url, init),
         onWorkspaceEvent: sendEvent,
+        onSpaceRemoved: (spaceId) => preview.removeSpace(spaceId),
       });
       const settleRenderer = guardClose(window);
       shutdown = async () => {
@@ -334,10 +362,19 @@ if (!app.requestSingleInstanceLock()) {
         await client.close();
       };
 
+      const attachments = await createDesktopAttachments({
+        client: client.attachments,
+        preview,
+        openedDir: path.join(userData, "opened"),
+        window,
+      });
+      registerFileProtocol(session.defaultSession.protocol, attachments.sources);
+
       const bridge: IpcBridge = {
         servers: client.servers,
         accounts: client.accounts,
         workspace: client.workspace,
+        attachments: attachments.bridge,
         clipboard: {
           readText: async () => clipboard.readText(),
         },

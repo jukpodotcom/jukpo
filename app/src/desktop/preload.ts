@@ -67,6 +67,14 @@ const bridge: Bridge = {
     setItemIcon: (accountId, spaceId, item, icon) => invoke("workspace", "setItemIcon", accountId, spaceId, item, icon),
     deleteItem: (accountId, spaceId, item) => invoke("workspace", "deleteItem", accountId, spaceId, item),
   },
+  attachments: {
+    add: (accountId, spaceId, noteId, file) => invoke("attachments", "add", accountId, spaceId, noteId, file),
+    get: (spaceId, attachmentId) => invoke("attachments", "get", spaceId, attachmentId),
+    url: (spaceId, attachmentId) => invoke("attachments", "url", spaceId, attachmentId),
+    pdfThumbnailUrl: (spaceId, attachmentId) => invoke("attachments", "pdfThumbnailUrl", spaceId, attachmentId),
+    open: (spaceId, attachmentId) => invoke("attachments", "open", spaceId, attachmentId),
+    saveAs: (spaceId, attachmentId) => invoke("attachments", "saveAs", spaceId, attachmentId),
+  },
   clipboard: {
     readText: () => invoke("clipboard", "readText"),
   },

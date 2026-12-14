@@ -3,6 +3,7 @@ import { nameDocument, treeDocument } from "@jukpo/core/record";
 import { emptyNameAndLook, SpaceNameAndLook, type NameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { SqlDriver, SqlRow } from "../ports";
+import { toAttachmentFile, type DroppedFiles } from "./attachments";
 import { enqueueChangeTx } from "./outbox";
 import {
   boolCol,
@@ -63,7 +64,13 @@ export type SpacesStore = {
   ensureRemote(input: EnsureRemoteSpaceInput): Promise<StoredSpace>;
   get(spaceId: string): Promise<StoredSpace | undefined>;
   attachAccount(accountId: string, spaceId: string, role: LocalSpaceRole): Promise<void>;
-  detachAccount(accountId: string, spaceId: string): Promise<void>;
+  /**
+   * Drops the Account's local hold on the Space, with its unsent changes and pending uploads, and the whole local
+   * Space once no Account holds it. The caller deletes the files the result names.
+   */
+  detachAccount(accountId: string, spaceId: string): Promise<DroppedFiles>;
+  /** Every Space with a local copy on this Device. */
+  listIds(): Promise<string[]>;
   listForAccount(accountId: string): Promise<AccountSpaceSummary[]>;
   updateNameAndLook(accountId: string, spaceId: string, change: Partial<NameAndLook>, now?: number): Promise<boolean>;
   applyRemoteNameUpdate(spaceId: string, update: Uint8Array, now?: number): Promise<NameAndLook>;
@@ -164,14 +171,24 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
     },
 
     async detachAccount(accountId, spaceId) {
-      await driver.transaction(async (tx) => {
+      return driver.transaction(async (tx): Promise<DroppedFiles> => {
+        const pending = await tx.query(`select space_id, id from attachments where account_id = ? and space_id = ?`, [
+          accountId,
+          spaceId,
+        ]);
+        await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
         await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
         await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);
         const remaining = await tx.query(`select 1 as ok from account_spaces where space_id = ? limit 1`, [spaceId]);
-        if (remaining.length === 0) {
-          await tx.execute(`delete from spaces where id = ?`, [spaceId]);
-        }
+        if (remaining.length > 0) return { spaceIds: [], attachments: pending.map(toAttachmentFile) };
+        await tx.execute(`delete from spaces where id = ?`, [spaceId]);
+        return { spaceIds: [spaceId], attachments: [] };
       });
+    },
+
+    async listIds() {
+      const rows = await driver.query(`select id from spaces`);
+      return rows.map((row) => stringCol(row, "id"));
     },
 
     async listForAccount(accountId) {
