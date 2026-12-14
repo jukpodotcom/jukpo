@@ -13,7 +13,7 @@ export type EventsFollowerOptions = {
   onConnect?: () => void;
   onReconnect: () => void;
   onDisconnect?: () => void;
-  onFatalRefusal?: (refusal: string) => void;
+  onFatalRefusal?: (refusal: string, status: 401 | 403 | 426) => void;
 };
 
 export type EventsFollower = {
@@ -60,10 +60,11 @@ export function createEventsFollower({
         return;
       }
       if (response.status === 401 || response.status === 403 || response.status === 426) {
+        const status = response.status;
         const json: unknown = await response.json().catch(() => undefined);
         const refusal = parseRefusal(json);
-        const fallback = response.status === 401 ? "logged-out" : response.status === 426 ? "app-too-old" : "disabled";
-        onFatalRefusal?.(refusal?.error ?? fallback);
+        const fallback = status === 401 ? "logged-out" : status === 426 ? "app-too-old" : "disabled";
+        onFatalRefusal?.(refusal?.error ?? fallback, status);
         return;
       }
       if (!response.ok || !response.body) {

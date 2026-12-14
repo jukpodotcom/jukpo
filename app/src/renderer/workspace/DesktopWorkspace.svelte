@@ -66,7 +66,14 @@
   const connectionAlert = $derived.by(() => {
     const entry = workspace.active?.entry;
     if (entry === undefined) return undefined;
-    if (entry.connection !== "offline" && entry.connection !== "unauthorized") return undefined;
+    if (
+      entry.connection !== "offline" &&
+      entry.connection !== "unauthorized" &&
+      entry.connection !== "outdated" &&
+      entry.connection !== "disabled"
+    ) {
+      return undefined;
+    }
     const key = `${entry.accountId}:${entry.connection}`;
     if (dismissedConnectionAlerts.has(key)) return undefined;
     return {
@@ -82,6 +89,8 @@
       if (entry.connection === "connected") {
         dismissedConnectionAlerts.delete(`${entry.accountId}:offline`);
         dismissedConnectionAlerts.delete(`${entry.accountId}:unauthorized`);
+        dismissedConnectionAlerts.delete(`${entry.accountId}:outdated`);
+        dismissedConnectionAlerts.delete(`${entry.accountId}:disabled`);
       }
     }
   });
@@ -328,6 +337,10 @@
       <span>
         {#if connectionAlert.kind === "unauthorized"}
           Session expired on {connectionAlert.serverName} — sign in again to sync.
+        {:else if connectionAlert.kind === "outdated"}
+          Update required — this app version is too old to sync with {connectionAlert.serverName}.
+        {:else if connectionAlert.kind === "disabled"}
+          Your account is disabled on {connectionAlert.serverName}.
         {:else}
           Offline — unable to reach {connectionAlert.serverName}. Changes will sync when reconnected.
         {/if}

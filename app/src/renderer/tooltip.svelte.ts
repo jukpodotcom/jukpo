@@ -71,15 +71,19 @@ export function clearTooltip(): void {
   if (current !== undefined) current = undefined;
 }
 
-export function tooltip(spec: string | TooltipSpec): Attachment<HTMLElement> {
+export function tooltip(spec: string | TooltipSpec | (() => TooltipSpec)): Attachment<HTMLElement> {
   return (node) => {
-    const resolved = typeof spec === "string" ? { label: spec } : spec;
-    const side = resolved.side ?? "top";
+    const resolve = (): { label: string; keys?: string; side: TooltipSide } => {
+      const value = typeof spec === "function" ? spec() : spec;
+      const resolved = typeof value === "string" ? { label: value } : value;
+      return { label: resolved.label, keys: resolved.keys, side: resolved.side ?? "top" };
+    };
     const open = () => {
       if (node.matches(":disabled")) return;
+      const { label, keys, side } = resolve();
       show(node, {
-        label: resolved.label,
-        keys: resolved.keys,
+        label,
+        keys,
         side,
         rect: node.getBoundingClientRect(),
       });
@@ -100,6 +104,13 @@ export function tooltip(spec: string | TooltipSpec): Attachment<HTMLElement> {
         if (currentOwner === node || pendingOwner === node) clearTooltip();
       });
     };
+    $effect(() => {
+      if (typeof spec !== "function") return;
+      const { label, keys, side } = resolve();
+      if (untrack(() => currentOwner) === node && untrack(() => current) !== undefined) {
+        current = { label, keys, side, rect: node.getBoundingClientRect() };
+      }
+    });
     node.addEventListener("pointerenter", onEnter);
     node.addEventListener("pointerleave", onLeave);
     node.addEventListener("focus", onFocus);

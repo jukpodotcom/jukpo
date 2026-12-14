@@ -248,21 +248,34 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await page.keyboard.press("ControlOrMeta+b");
         await expect(sidebar).toBeVisible();
 
-        // Sort menu shows all six options with the active checkmark and reorders the tree.
-        await sidebar.getByRole("button", { name: "Sort pages", exact: true }).click();
+        // Sort menu toggles open/closed cleanly, shows all six options with the active checkmark, and reorders the tree.
+        const sortBtn = sidebar.getByRole("button", { name: "Sort pages", exact: true });
+        await sortBtn.click();
         const sortMenu = page.getByRole("menu", { name: "Sort pages" });
+        await expect(sortMenu).toBeVisible();
+        await sortBtn.click();
+        await expect(sortMenu).toBeHidden();
+
+        await sortBtn.click();
         await expect(sortMenu.getByRole("menuitemradio", { name: "Name (A to Z)" })).toHaveAttribute(
           "aria-checked",
           "true",
         );
         await sortMenu.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
         await expect(sortMenu).toBeHidden();
-        await sidebar.getByRole("button", { name: "Sort pages", exact: true }).click();
+        await sortBtn.click();
         await expect(sortMenu.getByRole("menuitemradio", { name: "Name (Z to A)" })).toHaveAttribute(
           "aria-checked",
           "true",
         );
         await sortMenu.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();
+
+        // Unified + menu also toggles closed on a second click.
+        const newBtn = sidebar.getByRole("button", { name: "New", exact: true });
+        await newBtn.click();
+        await expect(page.getByRole("menu", { name: "New" })).toBeVisible();
+        await newBtn.click();
+        await expect(page.getByRole("menu", { name: "New" })).toBeHidden();
 
         // Server connection dot reflects live /events status and reveals its label on hover.
         const statusDot = sidebar.getByRole("status", { name: "Connected to Studio" });

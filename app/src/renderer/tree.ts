@@ -122,17 +122,47 @@ export function buildTree(
     }
   };
 
+  const folderModifiedCache = new Map<string, number>();
+  const folderModifiedAt = (folderId: string, seen: ReadonlySet<string>): number => {
+    const cached = folderModifiedCache.get(folderId);
+    if (cached !== undefined) return cached;
+    const folder = folderById.get(folderId);
+    let latest = folder?.createdAt ?? 0;
+    for (const note of notesByParent.get(folderId) ?? []) {
+      if (note.updatedAt > latest) latest = note.updatedAt;
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(folderId);
+    for (const child of foldersByParent.get(folderId) ?? []) {
+      if (nextSeen.has(child.id)) continue;
+      const childLatest = folderModifiedAt(child.id, nextSeen);
+      if (childLatest > latest) latest = childLatest;
+    }
+    folderModifiedCache.set(folderId, latest);
+    return latest;
+  };
+
   const compareFolders = (a: FolderSummary, b: FolderSummary): number => {
     switch (sort) {
       case "name-desc":
         return collator.compare(b.name, a.name) || b.id.localeCompare(a.id);
+      case "updated-desc":
+        return (
+          folderModifiedAt(b.id, new Set()) - folderModifiedAt(a.id, new Set()) ||
+          collator.compare(a.name, b.name) ||
+          a.id.localeCompare(b.id)
+        );
+      case "updated-asc":
+        return (
+          folderModifiedAt(a.id, new Set()) - folderModifiedAt(b.id, new Set()) ||
+          collator.compare(a.name, b.name) ||
+          a.id.localeCompare(b.id)
+        );
       case "created-desc":
         return (b.createdAt ?? 0) - (a.createdAt ?? 0) || collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
       case "created-asc":
         return (a.createdAt ?? 0) - (b.createdAt ?? 0) || collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
       case "name-asc":
-      case "updated-desc":
-      case "updated-asc":
         return collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
     }
   };

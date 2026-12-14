@@ -63,11 +63,27 @@ describe("tree", () => {
       byNameDesc.map((node) => (node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title))),
     ).toEqual(["Zebra", "Alpha", "Untitled", "Bravo"]);
 
-    const byUpdatedDesc = buildTree([], notes, "updated-desc");
-    expect(byUpdatedDesc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n1", "n3", "n2"]);
+    const byUpdatedDesc = buildTree(folders, notes, "updated-desc");
+    expect(byUpdatedDesc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
+      "f2",
+      "f1",
+      "n1",
+      "n2",
+    ]);
 
-    const byUpdatedAsc = buildTree([], notes, "updated-asc");
-    expect(byUpdatedAsc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n2", "n3", "n1"]);
+    const byUpdatedAsc = buildTree(folders, notes, "updated-asc");
+    expect(byUpdatedAsc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
+      "f1",
+      "f2",
+      "n2",
+      "n1",
+    ]);
+
+    const byUpdatedNotesDesc = buildTree([], notes, "updated-desc");
+    expect(byUpdatedNotesDesc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n1", "n3", "n2"]);
+
+    const byUpdatedNotesAsc = buildTree([], notes, "updated-asc");
+    expect(byUpdatedNotesAsc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n2", "n3", "n1"]);
 
     const byCreatedDesc = buildTree(folders, notes, "created-desc");
     expect(byCreatedDesc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([

@@ -77,7 +77,11 @@
         ? `Connecting to ${account.serverName}…`
         : connection === "unauthorized"
           ? `Session expired — sign in again to sync`
-          : `Offline — changes will sync when reconnected`,
+          : connection === "outdated"
+            ? `Update required — this app version is too old to sync`
+            : connection === "disabled"
+              ? `Account disabled on ${account.serverName}`
+              : `Offline — changes will sync when reconnected`,
   );
 
   $effect(() => () => {
@@ -181,14 +185,14 @@
       class="status-hit"
       role="status"
       aria-label={connectionLabel}
-      {@attach tooltip({ label: connectionLabel, side: "top" })}
+      {@attach tooltip(() => ({ label: connectionLabel, side: "top" }))}
     >
       <span class="status-dot {connection}" aria-hidden="true"></span>
     </span>
     <button
       type="button"
       class="who"
-      aria-label="Accounts ({account.displayName})"
+      aria-label="Account ({account.displayName})"
       {@attach tooltip("Accounts")}
       onclick={onaccounts}
     >
@@ -388,7 +392,9 @@
   }
 
   .status-dot.offline,
-  .status-dot.unauthorized {
+  .status-dot.unauthorized,
+  .status-dot.outdated,
+  .status-dot.disabled {
     background: var(--ember-text);
   }
 
@@ -399,6 +405,7 @@
     align-items: flex-start;
     gap: 1px;
     min-width: 0;
+    overflow: hidden;
     padding: 3px 6px;
     margin-left: -2px;
     line-height: 1.25;
@@ -416,6 +423,7 @@
   }
 
   .who-name {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -425,6 +433,7 @@
   }
 
   .who-meta {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

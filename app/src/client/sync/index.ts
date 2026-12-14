@@ -205,8 +205,8 @@ export function createSyncEngine({
           void enqueueAccount(entry, () => syncAccount(entry));
         },
         onDisconnect: () => setConnection(entry, "offline"),
-        onFatalRefusal: (refusal) => {
-          setConnection(entry, "unauthorized");
+        onFatalRefusal: (refusal, status) => {
+          setConnection(entry, status === 426 ? "outdated" : status === 403 ? "disabled" : "unauthorized");
           onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`));
         },
       });
