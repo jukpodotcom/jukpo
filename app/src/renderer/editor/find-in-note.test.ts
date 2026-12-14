@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { findIn, foundIn, showFound } from "./find-in-note";
+import { findAgain, findIn, foundIn, showFound } from "./find-in-note";
 import { noteEditor, noteSummary } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
@@ -71,6 +71,24 @@ describe("finding in a Note", () => {
       [noteSummary("trip", "Packing list")],
     );
     showFound(editor.view, "lisbon", 0);
+    expect(foundIn(editor.state)).toEqual([]);
+  });
+
+  it("finds a linked Note by its new title once it is renamed, though the open Note is unchanged", () => {
+    const notes = [noteSummary("trip", "Packing list")];
+    const { editor } = noteEditor(
+      [{ type: "paragraph", content: [{ type: "noteMention", attrs: { note: "trip" } }] }],
+      notes,
+    );
+    showFound(editor.view, "lisbon", 0);
+    expect(foundIn(editor.state)).toEqual([]);
+
+    notes[0] = noteSummary("trip", "Trip to Lisbon");
+    findAgain(editor.view);
+    expect(foundIn(editor.state)).toEqual([{ from: 1, to: 2 }]);
+
+    notes[0] = noteSummary("trip", "Trip to Porto");
+    findAgain(editor.view);
     expect(foundIn(editor.state)).toEqual([]);
   });
 });

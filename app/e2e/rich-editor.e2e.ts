@@ -620,6 +620,59 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
+  test("moves a Block and resizes a Table column by dragging, and keeps both across a reopen", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Packing");
+      const body = bodyOf(page);
+      const lines = body.locator(":scope > p").filter({ hasText: /\S/ });
+      await page.keyboard.type("Buy bread\nPost the letter\nWater the plants");
+      await expect(lines).toHaveText(["Buy bread", "Post the letter", "Water the plants"]);
+
+      const grip = page.getByRole("button", { name: "Drag to move, click for block options" });
+      await body.getByText("Buy bread").hover();
+      await expect(grip).toBeVisible();
+      const from = await grip.boundingBox();
+      // Past the middle of the line's words, which ProseMirror takes as a drop below that line rather than above it.
+      const target = await body.getByText("Water the plants").boundingBox();
+      if (from === null || target === null) throw new Error("The grip or its target is not on screen");
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(target.x + target.width - 10, target.y + target.height / 2, { steps: 12 });
+      await page.mouse.up();
+      await expect(lines).toHaveText(["Post the letter", "Water the plants", "Buy bread"]);
+
+      await body.getByText("Buy bread").click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await slash(page, "table", "Table");
+      await page.keyboard.type("Item");
+      const firstHeader = body.locator("th").first();
+      const widthOf = async (cell: Locator) => (await cell.boundingBox())?.width ?? 0;
+      const before = await widthOf(firstHeader);
+      const header = await firstHeader.boundingBox();
+      if (header === null) throw new Error("The Table has no header cell on screen");
+      // prosemirror-tables shows the handle only once the pointer rests on a column's right edge.
+      const edge = { x: header.x + header.width - 2, y: header.y + header.height / 2 };
+      await page.mouse.move(edge.x - 20, edge.y);
+      await page.mouse.move(edge.x, edge.y, { steps: 4 });
+      await expect(firstHeader.locator(".column-resize-handle")).toBeAttached();
+      await page.mouse.down();
+      await page.mouse.move(edge.x + 100, edge.y, { steps: 10 });
+      await page.mouse.up();
+      await expect.poll(() => widthOf(firstHeader)).toBeGreaterThan(before + 80);
+      const resized = await widthOf(firstHeader);
+
+      // Reopening reads the Note back from the Device, so both changes must have been saved, not only drawn.
+      await page.getByRole("button", { name: "Close Packing" }).click();
+      await sidebarOf(page).getByRole("button", { name: "Packing", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Packing");
+      await expect(lines).toHaveText(["Post the letter", "Water the plants", "Buy bread"]);
+      await expect.poll(() => widthOf(firstHeader)).toBeCloseTo(resized, 0);
+    });
+  });
+
   test("keeps the menus out of code, boxes out of Tables, and the Table bar clear of the selection bar", async ({
     startServer,
   }) => {

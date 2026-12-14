@@ -3,7 +3,7 @@
 // address, never a page-local URL, so the same Note renders on every Device; this module turns IDs into URLs.
 import { Extension, mergeAttributes, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
-import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, Selection, type Transaction } from "@tiptap/pm/state";
 import { ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
 import { isUuid } from "@jukpo/core/protocol";
 import { mount, unmount } from "svelte";
@@ -18,6 +18,8 @@ export type MediaOptions = {
   note: { accountId: string; spaceId: string; noteId: string };
   /** Asks for a web image's link; resolves undefined when the writer changes their mind. */
   askImageLink: () => Promise<string | undefined>;
+  /** Calls `redraw` whenever the Space may have changed, such as when another Device's file arrived; returns a stop. */
+  watchNotes: (redraw: () => void) => () => void;
   /** Hears why a file could not be added, opened, or saved, since the command that asked has already returned. */
   onerror: (error: unknown) => void;
 };
@@ -56,6 +58,41 @@ function formatFileSize(bytes: number): string {
   return new Intl.NumberFormat(undefined, { style: "unit", unit: "kilobyte" }).format(kilobytes);
 }
 
+// Another Device's Note can name an Attachment before its bytes reach the Server, so a load that fails is tried again
+// each time the Space changes, until it succeeds or `stop` is called.
+function loadWhenArrived<T>(
+  load: () => Promise<T>,
+  watchNotes: MediaOptions["watchNotes"],
+  loaded: (value: T) => void,
+): () => void {
+  let done = false;
+  let loading = false;
+  let unwatch: (() => void) | undefined;
+  const stop = () => {
+    done = true;
+    unwatch?.();
+    unwatch = undefined;
+  };
+  const attempt = () => {
+    if (done || loading) return;
+    loading = true;
+    load().then(
+      (value) => {
+        loading = false;
+        if (done) return;
+        stop();
+        loaded(value);
+      },
+      () => {
+        loading = false;
+        if (!done && unwatch === undefined) unwatch = watchNotes(attempt);
+      },
+    );
+  };
+  attempt();
+  return stop;
+}
+
 function noteImage(options: MediaOptions) {
   const { spaceId } = options.note;
   return Image.extend({
@@ -89,25 +126,25 @@ function noteImage(options: MediaOptions) {
       ];
     },
     addInputRules: () => [],
-    // An Attachment still on its way from the Server shows a placeholder until its URL resolves.
+    // An Attachment still on its way from the Server shows a placeholder until its URL resolves. A web image is
+    // fetched without telling its host which page showed it.
     addNodeView: () => (props) => {
       const dom = document.createElement("img");
       dom.draggable = false;
+      dom.referrerPolicy = "no-referrer";
       let shown = { attachment: props.node.attrs.attachment, src: props.node.attrs.src };
+      let stopLoading = () => {};
       const show = (node: typeof props.node): void => {
+        stopLoading();
         const alt: unknown = node.attrs.alt;
         dom.alt = typeof alt === "string" ? alt : "";
         const attachment: unknown = node.attrs.attachment;
         if (isAttachmentId(attachment)) {
           dom.classList.add("arriving");
-          options.attachments.url(options.note.spaceId, attachment).then(
-            (url) => {
-              if (shown.attachment === attachment) dom.src = url;
-            },
-            (error: unknown) => {
-              dom.classList.remove("arriving");
-              options.onerror(error);
-            },
+          stopLoading = loadWhenArrived(
+            () => options.attachments.url(options.note.spaceId, attachment),
+            options.watchNotes,
+            (url) => (dom.src = url),
           );
           return;
         }
@@ -133,6 +170,7 @@ function noteImage(options: MediaOptions) {
           }
           return true;
         },
+        destroy: () => stopLoading(),
       };
     },
   }).configure({ inline: false, allowBase64: false });
@@ -148,7 +186,7 @@ function element(tag: string, className: string, text = ""): HTMLElement {
 }
 
 function fileCard(options: MediaOptions) {
-  const { attachments, note, onerror } = options;
+  const { attachments, note, onerror, watchNotes } = options;
   const saveCopy = (attachment: string) => {
     attachments.saveAs(note.spaceId, attachment).catch(onerror);
   };
@@ -251,20 +289,22 @@ function fileCard(options: MediaOptions) {
           mount(Icon, { target: save, props: { name: "note", icon: "download" } }),
         ];
 
-        if (pdf && isAttachmentId(attachment)) {
-          attachments.pdfThumbnailUrl(note.spaceId, attachment).then(
-            (url) => {
-              if (url === null) return;
-              const page = document.createElement("img");
-              page.className = "file-preview";
-              page.alt = `First page of ${name}`;
-              page.src = url;
-              page.addEventListener("error", () => page.remove());
-              dom.append(page);
-            },
-            () => undefined,
-          );
-        }
+        const stopLoading =
+          pdf && isAttachmentId(attachment)
+            ? loadWhenArrived(
+                () => attachments.pdfThumbnailUrl(note.spaceId, attachment),
+                watchNotes,
+                (url) => {
+                  if (url === null) return;
+                  const page = document.createElement("img");
+                  page.className = "file-preview";
+                  page.alt = `First page of ${name}`;
+                  page.src = url;
+                  page.addEventListener("error", () => page.remove());
+                  dom.append(page);
+                },
+              )
+            : () => {};
         dom.addEventListener("click", () => {
           if (isAttachmentId(attachment)) openOrSave(attachment, name);
         });
@@ -277,6 +317,7 @@ function fileCard(options: MediaOptions) {
             updated.type === node.type &&
             Object.keys(node.attrs).every((key) => updated.attrs[key] === node.attrs[key]),
           destroy: () => {
+            stopLoading();
             for (const mounted of icons) void unmount(mounted);
           },
         };
@@ -309,21 +350,38 @@ function insertBlock(editor: Editor, content: JSONContent, range?: { from: numbe
     .run();
 }
 
-// Uploads each file to the Note and adds it at the cursor, in order. The first file that cannot be added stops the rest.
+// Uploads each file to the Note and adds it, in order, where the cursor was when they were given, followed through every
+// edit made while they upload, such as the writer's typing elsewhere or another Device's change. The first file that
+// cannot be added stops the rest.
 async function addFiles(editor: Editor, options: MediaOptions, files: readonly File[]): Promise<void> {
   const { attachments, note } = options;
-  for (const file of files) {
-    if (file.size > ATTACHMENT_MAX_BYTES) throw new RangeError("An attachment can be at most 50 MB.");
-    const mime = file.type === "" ? "application/octet-stream" : file.type;
-    const data = new Uint8Array(await file.arrayBuffer());
-    const added = await attachments.add(note.accountId, note.spaceId, note.noteId, { name: file.name, mime, data });
-    const image = mime.startsWith("image/") && mime !== "image/svg+xml";
-    insertBlock(
-      editor,
-      image
-        ? { type: "image", attrs: { attachment: added.id, alt: file.name.replace(/\.[^.]*$/, "") } }
-        : { type: fileType, attrs: { attachment: added.id, name: file.name, mime, size: file.size } },
-    );
+  let at = { from: editor.state.selection.from, to: editor.state.selection.to };
+  const follow = (event: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
+    for (const { mapping } of [event.transaction, ...event.appendedTransactions]) {
+      at = { from: mapping.map(at.from), to: mapping.map(at.to) };
+    }
+  };
+  editor.on("transaction", follow);
+  try {
+    for (const file of files) {
+      if (file.size > ATTACHMENT_MAX_BYTES) throw new RangeError("An attachment can be at most 50 MB.");
+      const mime = file.type === "" ? "application/octet-stream" : file.type;
+      const data = new Uint8Array(await file.arrayBuffer());
+      const added = await attachments.add(note.accountId, note.spaceId, note.noteId, { name: file.name, mime, data });
+      if (editor.isDestroyed || !editor.isEditable) return;
+      const image = mime.startsWith("image/") && mime !== "image/svg+xml";
+      insertBlock(
+        editor,
+        image
+          ? { type: "image", attrs: { attachment: added.id, alt: file.name.replace(/\.[^.]*$/, "") } }
+          : { type: fileType, attrs: { attachment: added.id, name: file.name, mime, size: file.size } },
+        at,
+      );
+      // The next file goes below this one, where `insertBlock` left the cursor.
+      at = { from: editor.state.selection.from, to: editor.state.selection.from };
+    }
+  } finally {
+    editor.off("transaction", follow);
   }
 }
 
@@ -361,6 +419,7 @@ export const Media = Extension.create<MediaOptions>({
       },
       note: { accountId: "", spaceId: "", noteId: "" },
       askImageLink: () => Promise.resolve(undefined),
+      watchNotes: () => () => {},
       onerror: () => {},
     };
   },

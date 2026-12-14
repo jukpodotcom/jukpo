@@ -48,6 +48,9 @@ function findInBody(doc: Node, words: string, serializers: TextSerializers): Fou
 
 type Finding = { words: string; current: number; found: Found[]; drawn: DecorationSet };
 
+// What a transaction asks of the finding: new words or a new current match, or the same ones found afresh.
+type Asked = Pick<Finding, "words" | "current"> | "again";
+
 const key = new PluginKey<Finding>("findInNote");
 
 function draw(doc: Node, words: string, current: number, serializers: TextSerializers): Finding {
@@ -69,7 +72,8 @@ export const FindInNote = Extension.create({
         state: {
           init: (_, { doc }) => draw(doc, "", -1, serializers),
           apply: (transaction, finding) => {
-            const asked: Pick<Finding, "words" | "current"> | undefined = transaction.getMeta(key);
+            const asked: Asked | undefined = transaction.getMeta(key);
+            if (asked === "again") return draw(transaction.doc, finding.words, finding.current, serializers);
             if (asked && (asked.words !== finding.words || asked.current !== finding.current)) {
               return draw(transaction.doc, asked.words, asked.current, serializers);
             }
@@ -85,7 +89,14 @@ export const FindInNote = Extension.create({
 
 /** Marks every match of `words` in the body, and the one at `current` in `foundIn` more strongly; "" marks none. */
 export function showFound(view: EditorView, words: string, current: number): void {
-  view.dispatch(view.state.tr.setMeta(key, { words, current }));
+  const asked: Asked = { words, current };
+  view.dispatch(view.state.tr.setMeta(key, asked));
+}
+
+/** Finds the same words again, for when what the body shows changed without an edit, such as a linked Note's title. */
+export function findAgain(view: EditorView): void {
+  const asked: Asked = "again";
+  view.dispatch(view.state.tr.setMeta(key, asked));
 }
 
 /** Where the words `showFound` last asked for are in the body, in order. */

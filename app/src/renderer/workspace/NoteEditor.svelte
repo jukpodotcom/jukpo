@@ -13,7 +13,7 @@
   import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
   import "../editor/editor-styles.css";
-  import { FindInNote, foundIn, showFound, type Found } from "../editor/find-in-note";
+  import { findAgain, FindInNote, foundIn, showFound, type Found } from "../editor/find-in-note";
   import { MarkdownPaste } from "../editor/markdown-paste";
   import { Media } from "../editor/media";
   import { MentionMenu } from "../editor/mentions";
@@ -195,12 +195,13 @@
     );
   });
 
-  // Link titles redraw whenever the Space's Notes change, such as a renamed Note.
+  // Link titles redraw whenever the Space's Notes change, such as a renamed Note, and so do the matches they hold.
   let redraws: (() => void)[] = [];
   $effect(() => {
     void spaceNotes;
     untrack(() => {
       for (const redraw of redraws) redraw();
+      if (editor !== undefined && find) findAgain(editor.view);
     });
   });
 
@@ -312,6 +313,7 @@
               attachments: bridge.attachments,
               note: { accountId, spaceId, noteId: openedId },
               askImageLink,
+              watchNotes: watch,
               onerror: (error) => onerror(error),
             }),
             MarkdownPaste,

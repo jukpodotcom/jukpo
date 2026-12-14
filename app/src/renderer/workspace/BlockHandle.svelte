@@ -6,7 +6,8 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import { DragHandlePlugin, normalizeNestedOptions } from "@tiptap/extension-drag-handle";
-  import { TextSelection } from "@tiptap/pm/state";
+  import { TextSelection, type Transaction } from "@tiptap/pm/state";
+  import { followBlock } from "../editor/blocks";
   import { currentTextStyle, textStylesAt, turnInto, type TextStyle } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
@@ -25,6 +26,25 @@
     at: { x: number; y: number };
   }>();
   let turning = $state(false);
+  const open = $derived(menu !== undefined);
+
+  // Another Device's change, or the writer's own, can move or remove the Block while its menu is open, so the menu
+  // follows the Block, and closes once it is gone or has become another kind, rather than act on whatever is there.
+  $effect(() => {
+    if (!open) return;
+    const owner = editor;
+    const follow = (event: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
+      if (menu === undefined) return;
+      let pos: number | undefined = menu.pos;
+      for (const each of [event.transaction, ...event.appendedTransactions]) {
+        if (pos !== undefined) pos = followBlock(each, pos);
+      }
+      if (pos === undefined) show(undefined);
+      else if (pos !== menu.pos) menu = { ...menu, pos };
+    };
+    owner.on("transaction", follow);
+    return () => owner.off("transaction", follow);
+  });
 
   // The handle stays beside its Block while the menu is open, rather than following the pointer into the menu.
   function show(next: typeof menu): void {

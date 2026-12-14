@@ -222,7 +222,6 @@ const ToDo = TaskItem.extend({
 
 const Highlight = TiptapHighlight.configure({ multicolor: false });
 
-/** The `https:` link under `pos`, if any. */
 function linkAt(doc: Transaction["doc"], pos: number): string | undefined {
   const $pos = doc.resolve(pos);
   const marks = [...(doc.nodeAt(pos)?.marks ?? []), ...$pos.marks()];
@@ -279,14 +278,12 @@ const WebLink = Extension.create<WebLinkOptions>({
   },
 });
 
-// Whether `node` is a box that cannot sit inside `ancestors`: anything boxed in a Table, or a Callout in a Callout.
 function nestedBox(node: ProseMirrorNode, ancestors: readonly string[]): boolean {
   if (node.type.name === "table") return ancestors.includes("table");
   if (node.type.name === "callout") return ancestors.includes("table") || ancestors.includes("callout");
   return false;
 }
 
-// What a box holds, without the box: a Callout's Blocks, or every cell's Blocks of a Table in reading order.
 function unboxedContent(box: ProseMirrorNode): Fragment {
   if (box.type.name !== "table") return box.content;
   const blocks: ProseMirrorNode[] = [];
@@ -294,7 +291,6 @@ function unboxedContent(box: ProseMirrorNode): Fragment {
   return Fragment.from(blocks);
 }
 
-// `tr` with every box nested inside another replaced by what it held, or null when none is.
 function withUnnestedBoxes(tr: Transaction): Transaction | null {
   let changed = false;
   // Each pass unboxes the outermost nested boxes; what they held may bring another, so passes go on until none is left.
@@ -314,8 +310,8 @@ function withUnnestedBoxes(tr: Transaction): Transaction | null {
   }
 }
 
-// `content` placed inside `ancestors` with every box that cannot sit there replaced by what it held. ProseMirror fits
-// such a box by opening a quote around it and whatever follows, so a quote that opens with one is dropped as well.
+// ProseMirror fits a nested box by opening a quote around it and whatever follows, so a quote that opens with one is
+// dropped as well.
 function unnestedContent(content: Fragment, ancestors: readonly string[]): Fragment {
   const nodes: ProseMirrorNode[] = [];
   const keep = (fragment: Fragment) => fragment.forEach((node) => nodes.push(node));
@@ -366,7 +362,6 @@ const UnnestedBoxes = Extension.create({
   },
 });
 
-// `tr` with an empty paragraph after the Note's last Block, or null when the last Block already is one.
 function withLastLine(tr: Transaction): Transaction | null {
   const { doc } = tr;
   const line = doc.type.schema.nodes.paragraph;
@@ -406,6 +401,17 @@ const LastLine = Extension.create({
     ];
   },
 });
+
+/**
+ * Where the Block that started at `pos` starts once `transaction` has applied, or undefined when the transaction removed
+ * it or made it another kind of Block, as another Device's change can while the writer is acting on it.
+ */
+export function followBlock(transaction: Transaction, pos: number): number | undefined {
+  const was = transaction.before.nodeAt(pos);
+  const mapped = transaction.mapping.mapResult(pos);
+  const block = mapped.deleted ? null : transaction.doc.nodeAt(mapped.pos);
+  return block !== null && block.type === was?.type ? mapped.pos : undefined;
+}
 
 /** Every text-level Block and mark a Note holds; `openLink` opens a web link the writer follows. */
 export function textBlocks(openLink: (url: string) => void): Extensions {

@@ -144,9 +144,9 @@ Complete the single-user editing, media, navigation, and workspace feature set.
   - Depends on. S2.6, S3.1.
   - Done when. Attachment upload and download, refcount tracking, safe-extension opening, and PDF thumbnail tests pass.
 - **S3.3a. `app/` Desktop rich editor blocks, menus, backlinks, and find-in-note.**
-  - Scope. Add the `/` slash menu, `@` mentions (people, notes, dates), selection bubble menu, block drag handle, callouts, resizable tables, images, file cards, video embeds (YouTube nocookie and Vimeo with `Referer` header), page blocks, **LinkedFrom** backlinks, and **FindBar** (`Cmd/Ctrl+F`) on Desktop.
+  - Scope. Add the `/` slash menu (with Headings 1–6 and `/page`, which creates a Note and links it inline), `[[` inline Note links, a single-color highlight, the selection bubble menu, the block drag handle, callouts, resizable tables, images (Attachments or public `https:` links), file cards with PDF first-page thumbnails, GFM Markdown paste, `dompurify` paste sanitization with no iframes under the CSP, Back/Forward navigation between viewed Notes, **LinkedFrom** backlinks, and **FindBar** (`Cmd/Ctrl+F`) on Desktop.
   - Depends on. S2.8a, S3.2.
-  - Done when. Desktop editor end-to-end suites pass for every block type, menus, media, mentions, backlinks, and find-in-note.
+  - Done when. Desktop editor end-to-end suites pass for every block type, menus, media, Note links, Markdown paste, Back/Forward, backlinks, and find-in-note.
 - **S3.3b. `app/` Mobile rich editor blocks, touch menus, backlinks, and find-in-note.**
   - Scope. Adapt rich editor blocks, insert/mention sheets, media viewing, **LinkedFrom**, and **FindBar** for Mobile touch interaction.
   - Depends on. S2.8b, S3.3a.

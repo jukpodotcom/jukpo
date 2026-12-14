@@ -1,7 +1,8 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
 // Every write that changes a Note's body also replaces its materialized links and Attachment references.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
-import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
+import type { SqlDriver, SqlRow } from "../ports";
+import { dropNoteReferencesTx, storeNoteReferencesTx } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
@@ -172,7 +173,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             spaceId,
             noteId,
           ]);
-          linksChanged = await storeReferencesTx(tx, spaceId, noteId, referencesOf(doc, noteId));
+          linksChanged = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
         }
@@ -223,7 +224,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                 noteId,
               ]);
             }
-            await storeReferencesTx(tx, spaceId, noteId, referencesOf(doc, noteId));
+            await storeNoteReferencesTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
           }
@@ -292,66 +293,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
              updated_at = excluded.updated_at`,
           [spaceId, noteId, now, now],
         );
-        await storeReferencesTx(tx, spaceId, noteId, noReferences);
+        await dropNoteReferencesTx(tx, spaceId, noteId);
       });
     },
   };
-}
-
-/** What a Note's body points at; a Note's link to itself is not a reference. */
-type NoteReferences = { notes: ReadonlySet<string>; attachments: ReadonlySet<string> };
-
-const noReferences: NoteReferences = { notes: new Set(), attachments: new Set() };
-
-function referencesOf(doc: NoteDoc, noteId: string): NoteReferences {
-  const notes = doc.linkedNotes;
-  notes.delete(noteId);
-  return { notes, attachments: doc.referencedAttachments };
-}
-
-type ReferenceTable = { table: string; from: string; to: string };
-
-const linkTable: ReferenceTable = { table: "note_links", from: "from_note_id", to: "to_note_id" };
-const attachmentTable: ReferenceTable = { table: "note_attachments", from: "note_id", to: "attachment_id" };
-
-/** Replaces the Note's materialized references and resolves whether its linked Notes changed. */
-async function storeReferencesTx(
-  tx: SqlConnection,
-  spaceId: string,
-  noteId: string,
-  references: NoteReferences,
-): Promise<boolean> {
-  const linksChanged = await replaceReferencesTx(tx, linkTable, spaceId, noteId, references.notes);
-  await replaceReferencesTx(tx, attachmentTable, spaceId, noteId, references.attachments);
-  return linksChanged;
-}
-
-// Writes only the difference, so an unchanged body costs one read per table.
-async function replaceReferencesTx(
-  tx: SqlConnection,
-  { table, from, to }: ReferenceTable,
-  spaceId: string,
-  noteId: string,
-  next: ReadonlySet<string>,
-): Promise<boolean> {
-  const rows = await tx.query(`select ${to} as target from ${table} where space_id = ? and ${from} = ?`, [
-    spaceId,
-    noteId,
-  ]);
-  const current = new Set(rows.map((row) => stringCol(row, "target")));
-  const removed = [...current].filter((target) => !next.has(target));
-  const added = [...next].filter((target) => !current.has(target));
-  for (const target of removed) {
-    await tx.execute(`delete from ${table} where space_id = ? and ${from} = ? and ${to} = ?`, [
-      spaceId,
-      noteId,
-      target,
-    ]);
-  }
-  for (const target of added) {
-    await tx.execute(`insert into ${table} (space_id, ${from}, ${to}) values (?, ?, ?)`, [spaceId, noteId, target]);
-  }
-  return removed.length > 0 || added.length > 0;
 }
 
 function toStoredNoteSummary(row: SqlRow): StoredNoteSummary {

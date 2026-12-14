@@ -7,7 +7,7 @@ import type { NoteSummary } from "../../bridge";
 import { textBlocks } from "./blocks";
 import { FindInNote } from "./find-in-note";
 import { MarkdownPaste } from "./markdown-paste";
-import { Media } from "./media";
+import { Media, type MediaOptions } from "./media";
 import { MentionMenu } from "./mentions";
 import { NoteLinks, type NoteLinkOptions } from "./note-links";
 import { SlashMenu } from "./slash-menu";
@@ -47,11 +47,15 @@ function menuRender<Item extends { label: string }>(
   return () => ({ onStart: show, onUpdate: show, onExit: () => shown(undefined) });
 }
 
-/** An editor holding `content`, editing the Note "self" in a Space with `notes`, its links doing what `links` says. */
+/**
+ * An editor holding `content`, editing the Note "self" in a Space with `notes`, its links doing what `links` says and
+ * its files kept as `media` says.
+ */
 export function noteEditor(
   content: JSONContent[],
   notes: readonly NoteSummary[] = [],
   links: Partial<Pick<NoteLinkOptions, "createPage" | "open">> = {},
+  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">> = {},
 ) {
   let menu: OpenMenu | undefined;
   const shown = (next: OpenMenu | undefined) => {
@@ -64,7 +68,7 @@ export function noteEditor(
     extensions: [
       ...textBlocks(() => {}),
       NoteLinks.configure({ spaceId, notes: () => notes, ...links }),
-      Media.configure({ note: { accountId: "account", spaceId, noteId: "self" } }),
+      Media.configure({ note: { accountId: "account", spaceId, noteId: "self" }, ...media }),
       MarkdownPaste,
       FindInNote,
       SlashMenu.configure({ render: menuRender("slash", shown) }),
@@ -79,6 +83,7 @@ export function noteEditor(
 // A test DOM has no clipboard events, so pastes carry a stand-in that holds text as a browser's would.
 class TestDataTransfer {
   readonly files: File[] = [];
+  readonly items = { add: (file: File) => void this.files.push(file) };
   readonly #data = new Map<string, string>();
   get types(): string[] {
     return [...this.#data.keys()];
@@ -100,6 +105,15 @@ class TestClipboardEvent extends Event {
 }
 
 vi.stubGlobal("DataTransfer", TestDataTransfer);
+
+// A test DOM lays nothing out and its ranges cannot be measured, so scrolling the cursor into view, as `focus()` does a
+// frame later, measures the empty boxes its elements give.
+for (const method of ["getClientRects", "getBoundingClientRect"] as const) {
+  Object.defineProperty(Range.prototype, method, {
+    configurable: true,
+    value: () => document.createElement("div")[method](),
+  });
+}
 vi.stubGlobal("ClipboardEvent", TestClipboardEvent);
 
 /** Pastes `text`, and `html` beside it when given, at `editor`'s selection. */
@@ -110,6 +124,13 @@ export function paste(editor: Editor, text: string, html?: string): void {
   const event = new ClipboardEvent("paste", { clipboardData: data });
   if (html === undefined) editor.view.pasteText(text, event);
   else editor.view.pasteHTML(html, event);
+}
+
+/** Pastes `files` and nothing else, as copying files in the system's file manager does. */
+export function pasteFiles(editor: Editor, files: readonly File[]): void {
+  const data = new DataTransfer();
+  for (const file of files) data.items.add(file);
+  editor.view.pasteText("", new ClipboardEvent("paste", { clipboardData: data }));
 }
 
 /** The position just past the first `words` in `editor`'s body. */
