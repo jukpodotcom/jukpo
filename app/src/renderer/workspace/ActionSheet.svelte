@@ -1,5 +1,7 @@
-<!-- Touch bottom sheet of actions for one Space, Folder, or Note, kept clear of the home indicator. -->
+<!-- Touch bottom sheet of actions or choices (Space, Folder, Page, Sort, or New), kept clear of the home indicator. -->
 <script lang="ts">
+  import { tick } from "svelte";
+  import { returnFocus } from "../focus-return";
   import type { MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -13,21 +15,54 @@
     onclose: () => void;
   } = $props();
 
+  const previous = document.activeElement;
   let sheetEl = $state<HTMLElement | undefined>(undefined);
 
   $effect(() => {
-    sheetEl?.focus();
+    if (sheetEl === undefined) return;
+    const preferred =
+      sheetEl.querySelector<HTMLElement>('.actions button[aria-checked="true"]') ??
+      sheetEl.querySelector<HTMLElement>(".actions button");
+    (preferred ?? sheetEl).focus();
   });
+
+  function cancel(): void {
+    onclose();
+    void tick().then(() => {
+      requestAnimationFrame(() => returnFocus(previous));
+    });
+  }
 
   function choose(action: MenuAction): void {
     const top = sheetEl?.getBoundingClientRect().top ?? 0;
     onclose();
+    returnFocus(previous);
     action.run({ x: 0, y: top });
   }
   function trapFocus(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
-      onclose();
+      cancel();
+      return;
+    }
+    if (
+      (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") &&
+      sheetEl !== undefined
+    ) {
+      const items = [...sheetEl.querySelectorAll<HTMLElement>(".actions button:not([disabled])")];
+      if (items.length > 0) {
+        event.preventDefault();
+        if (event.key === "Home") {
+          items[0]?.focus();
+        } else if (event.key === "End") {
+          items[items.length - 1]?.focus();
+        } else {
+          const active = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          const from = active === -1 && step < 0 ? 0 : active;
+          items[(from + step + items.length) % items.length]?.focus();
+        }
+      }
       return;
     }
     if (event.key !== "Tab" || sheetEl === undefined) return;
@@ -62,7 +97,7 @@
 <svelte:window onkeydown={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={onclose}>
+<div class="backdrop" onclick={cancel}>
   <div
     bind:this={sheetEl}
     class="sheet"
@@ -77,8 +112,10 @@
       {#each actions as action, index (index)}
         <button
           type="button"
-          role="menuitem"
+          role={action.checked !== undefined ? "menuitemradio" : "menuitem"}
+          aria-checked={action.checked}
           class="item"
+          class:group-start={action.dividerBefore === true && index > 0}
           class:destructive={action.destructive === true}
           onclick={() => choose(action)}
         >
@@ -86,10 +123,13 @@
             <Icon name={action.icon} />
           {/if}
           <span>{action.label}</span>
+          {#if action.checked}
+            <span class="check" aria-hidden="true"><Icon name="check" /></span>
+          {/if}
         </button>
       {/each}
     </div>
-    <button type="button" class="cancel" onclick={onclose}>Cancel</button>
+    <button type="button" class="cancel" onclick={cancel}>Cancel</button>
   </div>
 </div>
 
@@ -100,22 +140,21 @@
     z-index: 50;
     display: flex;
     align-items: flex-end;
-    background: rgb(16 14 12 / 0.45);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .sheet {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     max-height: calc(100dvh - max(24px, env(safe-area-inset-top)));
     padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
       max(12px, env(safe-area-inset-left));
     overflow: hidden;
     background: var(--bg-2);
-    border-top: 1px solid var(--bg-4);
-    border-radius: 18px 18px 0 0;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 16px 16px 0 0;
   }
 
   .sheet:focus {
@@ -124,7 +163,7 @@
 
   .title {
     margin: 0;
-    padding: 8px 12px 4px;
+    padding: 8px 12px 2px;
     overflow: hidden;
     font-size: 13px;
     font-weight: 600;
@@ -142,7 +181,6 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     background: var(--bg);
-    border: 1px solid var(--bg-4);
     border-radius: 12px;
   }
 
@@ -151,10 +189,10 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 52px;
+    min-height: 50px;
     padding: 0 16px;
     flex: none;
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 500;
     color: var(--tx);
     text-align: left;
@@ -163,20 +201,38 @@
   }
 
   .item span {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .item .check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    color: var(--accent-text);
+  }
+
   .item + .item {
     border-top: 1px solid var(--bg-3);
+  }
+
+  .item.group-start {
+    border-top: 1.5px solid var(--bg-4);
   }
 
   .item :global(svg) {
     width: 18px;
     height: 18px;
     color: var(--tx-3);
+  }
+
+  .item .check :global(svg) {
+    width: 16px;
+    height: 16px;
+    color: inherit;
   }
 
   .item:active {
@@ -189,12 +245,11 @@
   }
 
   .cancel {
-    min-height: 52px;
-    font-size: 16px;
+    min-height: 50px;
+    font-size: 15.5px;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg);
-    border: 1px solid var(--bg-4);
     border-radius: 12px;
   }
 

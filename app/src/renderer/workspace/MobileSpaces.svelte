@@ -3,6 +3,7 @@
   import { onDestroy } from "svelte";
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
+  import { describeConnection } from "../format";
   import { createTouchDrag } from "../touch-drag.svelte";
   import { contentsSummary } from "../tree";
   import Icon from "./Icon.svelte";
@@ -141,6 +142,7 @@
   {/if}
 
   {#each ordered as entry (entry.accountId)}
+    {@const status = describeConnection(entry.connection, entry.account.serverName)}
     <section
       class="group"
       class:dragging={drag.active?.payload.kind === "account" && drag.active.payload.accountId === entry.accountId}
@@ -163,8 +165,19 @@
             if (ordered.length >= 2) event.preventDefault();
           }}
         >
-          <span class="who-name">{entry.account.displayName}</span>
+          <span class="who-name">
+            {#if entry.connection === "connected"}
+              <span class="dot {status.tone}" role="img" aria-label={status.statusLabel} title={status.statusLabel}
+              ></span>
+            {:else}
+              <span class="dot {status.tone}" aria-hidden="true"></span>
+            {/if}
+            <span class="who-label">{entry.account.displayName}</span>
+          </span>
           <span class="who-server">{entry.account.serverName}</span>
+          {#if entry.connection !== "connected"}
+            <span class="who-status {status.tone}">{status.statusLabel}</span>
+          {/if}
         </div>
         <button type="button" class="new-space" onclick={() => oncreatespace(entry)}>
           <Icon name="plus" />
@@ -293,14 +306,52 @@
   }
 
   .who-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 13px;
     font-weight: 600;
     color: var(--tx-2);
   }
 
+  .who-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--moss-text);
+  }
+
+  .dot.pending {
+    background: var(--accent);
+  }
+
+  .dot.error {
+    background: var(--ember-text);
+  }
+
   .who-server {
     font-size: 12px;
     color: var(--tx-4);
+  }
+
+  .who-status {
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--tx-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .who-status.error {
+    color: var(--ember-text);
   }
 
   .new-space {
@@ -326,8 +377,7 @@
     overflow: hidden;
     list-style: none;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 14px;
+    border-radius: 12px;
   }
 
   .row {
@@ -336,7 +386,7 @@
   }
 
   .row + .row {
-    border-top: 1px solid var(--bg-4);
+    border-top: 1px solid var(--bg-3);
   }
 
   .open {

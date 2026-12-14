@@ -1,17 +1,9 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
-  import {
-    CLOSE_FLUSH_BUDGET_MS,
-    type Account,
-    type Bridge,
-    type ConnectionState,
-    type SpaceSummary,
-    type TreeItem,
-  } from "../../bridge";
-  import { describeConnection } from "../format";
+  import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
+  import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
   import type { OpenMode } from "../tabs";
@@ -67,29 +59,16 @@
   let searchPanel = $state<SearchPanel>();
   let noteEditor = $state<NoteEditor>();
   let navSeq = 0;
-  const dismissedConnectionAlerts = new SvelteMap<string, ConnectionState>();
 
   const mac = document.documentElement.dataset.platform === "mac";
   const modKey = mac ? "⌘" : "Ctrl+";
 
   const activeSpaceId = $derived(workspace.active?.space.id);
-  const connectionAlert = $derived.by(() => {
-    const entry = workspace.active?.entry;
-    if (entry === undefined) return undefined;
-    const banner = describeConnection(entry.connection, entry.account.serverName).banner;
-    if (banner === undefined) return undefined;
-    if (dismissedConnectionAlerts.get(entry.accountId) === entry.connection) return undefined;
-    return { accountId: entry.accountId, state: entry.connection, ...banner };
-  });
-
-  // Re-arm the connection banner for an Account once it reconnects so future disconnects notify again.
-  $effect(() => {
-    for (const entry of catalog.entries) {
-      if (entry.connection === "connected") {
-        dismissedConnectionAlerts.delete(entry.accountId);
-      }
-    }
-  });
+  const connectionAlerts = createConnectionAlerts(
+    () => catalog.entries,
+    () => (workspace.active !== undefined ? [workspace.active.entry] : []),
+  );
+  const connectionAlert = $derived(connectionAlerts.current);
   const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
   const activeOverviewFolder = $derived.by(() => {
     if (overview?.kind !== "folder") return undefined;
@@ -334,13 +313,7 @@
         {#if connectionAlert.showAccounts}
           <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
         {/if}
-        <button
-          type="button"
-          class="inline-action"
-          onclick={() => dismissedConnectionAlerts.set(connectionAlert.accountId, connectionAlert.state)}
-        >
-          Dismiss
-        </button>
+        <button type="button" class="inline-action" onclick={() => connectionAlerts.dismiss()}> Dismiss </button>
       </span>
     </div>
   {/if}

@@ -79,22 +79,25 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.goto(bundle.origin);
       await setUpAdmin(page, server);
 
-      // Personal space is bootstrapped and listed under the Account.
+      // Personal space is bootstrapped and listed under the Account, with live connection status.
       const personal = page.getByRole("button", { name: /^Personal/ });
       const research = page.getByRole("button", { name: /^Research/ });
       await expect(personal).toContainText("Empty");
+      await expect(page.getByRole("img", { name: "Connected to Pocket Notes" })).toBeVisible();
       await assertNoHorizontalOverflow(page);
 
       // Space contents: create a folder, drill into it, and create a note there.
       await personal.click();
       await expect(page.getByRole("heading", { level: 1, name: "Personal" })).toBeVisible();
-      await page.getByRole("button", { name: "New folder" }).click();
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New folder" }).click();
       await nameIt(page, "New folder", "Projects", "Create folder");
       await page.getByRole("button", { name: /^Projects/ }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Folder path" })).toContainText("Personal");
 
-      await page.getByRole("button", { name: "New page" }).click();
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
       await expect(page.getByLabel("Page title")).toHaveValue("");
       await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Personal");
       await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Projects");
@@ -133,8 +136,30 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(page.getByText("Nothing in Fieldwork yet.")).toBeVisible();
       await page.getByRole("button", { name: "Back to Personal" }).click();
       await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "New folder" }).click();
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New folder" }).click();
       await nameIt(page, "New folder", "Scratch", "Create folder");
+
+      // Sort pages sheet supports keyboard navigation, reorders folders/pages, and returns focus on Escape.
+      const itemNames = page.locator("ul.list li.row .name");
+      const sortBtn = page.getByRole("button", { name: "Sort pages" });
+      await expect(itemNames).toHaveText(["Fieldwork", "Scratch", "Untitled"]);
+      await sortBtn.click();
+      await expect(page.getByRole("menuitemradio", { name: "Name (A to Z)" })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("menuitemradio", { name: "Name (Z to A)" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(sortBtn).toBeFocused();
+      await sortBtn.click();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(itemNames).toHaveText(["Scratch", "Fieldwork", "Untitled"]);
+      await expect(sortBtn).toBeFocused();
+      await sortBtn.click();
+      await expect(page.getByRole("menuitemradio", { name: "Name (Z to A)" })).toHaveAttribute("aria-checked", "true");
+      await page.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();
+      await expect(itemNames).toHaveText(["Fieldwork", "Scratch", "Untitled"]);
+
       await chooseOption(page, "Scratch", "Delete");
       await expect(page.getByRole("button", { name: /^Scratch/ })).toBeHidden();
 

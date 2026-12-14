@@ -3,17 +3,9 @@
   import type { Snippet } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
+  import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { openModeForEvent, type OpenMode } from "../tabs";
-  import {
-    ancestorsOf,
-    buildTree,
-    isDescendant,
-    isNoteSort,
-    noteDisplayTitle,
-    noteSortOptions,
-    type NoteSort,
-    type TreeNode,
-  } from "../tree";
+  import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle, noteSortOptions, type TreeNode } from "../tree";
   import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -52,27 +44,8 @@
     top?: Snippet;
   } = $props();
 
-  const SORT_STORAGE_KEY = "jukpo.note-sort.v1";
-
-  function loadSort(): NoteSort {
-    try {
-      const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
-      return isNoteSort(saved) ? saved : "name-asc";
-    } catch {
-      return "name-asc";
-    }
-  }
-
-  function chooseSort(next: NoteSort): void {
-    sort = next;
-    try {
-      window.localStorage.setItem(SORT_STORAGE_KEY, next);
-    } catch {
-      // Storage unavailable; keep sort in memory.
-    }
-  }
-
-  let sort = $state<NoteSort>(loadSort());
+  const noteSort = createNoteSortPreference();
+  const sort = $derived(noteSort.current);
   const sortLabel = $derived(noteSortOptions.find((option) => option.value === sort)?.label ?? "Name (A to Z)");
   const collapsed = new SvelteSet<string>();
   let pickedFolderId = $state<string | null>(null);
@@ -305,7 +278,7 @@
         label: option.label,
         checked: sort === option.value,
         dividerBefore: option.dividerBefore,
-        run: () => chooseSort(option.value),
+        run: () => noteSort.choose(option.value),
       })),
     };
   }

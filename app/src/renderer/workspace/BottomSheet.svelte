@@ -60,7 +60,8 @@
     z-index: 50;
     display: flex;
     align-items: flex-end;
-    background: rgb(16 14 12 / 0.45);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .sheet {
@@ -75,9 +76,7 @@
     overflow: hidden;
     color: var(--tx);
     background: var(--bg-2);
-    border-top: 1px solid var(--bg-4);
-    border-radius: 18px 18px 0 0;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 16px 16px 0 0;
   }
 
   .sheet:focus {
@@ -98,12 +97,11 @@
 
   .cancel {
     flex: none;
-    min-height: 52px;
-    font-size: 16px;
+    min-height: 50px;
+    font-size: 15.5px;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg);
-    border: 1px solid var(--bg-4);
     border-radius: 12px;
     -webkit-tap-highlight-color: transparent;
   }

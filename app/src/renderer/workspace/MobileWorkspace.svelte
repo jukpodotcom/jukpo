@@ -12,9 +12,11 @@
     type TreeItem,
   } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
+  import { createConnectionAlerts } from "../connection-alerts.svelte";
+  import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
-  import { ancestorsOf, isDescendant } from "../tree";
+  import { ancestorsOf, isDescendant, noteSortOptions } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
@@ -62,6 +64,7 @@
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.workspace, openNotes);
+  const noteSort = createNoteSortPreference();
 
   let pane = $state.raw<Pane>({ kind: "spaces" });
   let sheet = $state.raw<Sheet | undefined>(undefined);
@@ -82,6 +85,12 @@
     }
     return { kind: "contents", active, folder: folderById(pane.folderId) };
   });
+
+  const connectionAlerts = createConnectionAlerts(
+    () => catalog.entries,
+    () => (view.kind === "spaces" ? catalog.entries : workspace.active !== undefined ? [workspace.active.entry] : []),
+  );
+  const connectionAlert = $derived(connectionAlerts.current);
 
   const canEdit = $derived(
     view.kind !== "spaces" && (view.active.space.role === "owner" || view.active.space.role === "editor"),
@@ -163,6 +172,30 @@
         }
       },
     });
+  }
+
+  function showSortMenu(): void {
+    sheet = {
+      kind: "actions",
+      label: "Sort pages",
+      actions: noteSortOptions.map((option) => ({
+        label: option.label,
+        checked: noteSort.current === option.value,
+        dividerBefore: option.dividerBefore,
+        run: () => noteSort.choose(option.value),
+      })),
+    };
+  }
+
+  function showAddMenu(folderId: string | null): void {
+    sheet = {
+      kind: "actions",
+      label: "New",
+      actions: [
+        { label: "New page", icon: "compose", run: () => void createNote(folderId) },
+        { label: "New folder", icon: "folder-plus", run: () => askNewFolder(folderId) },
+      ],
+    };
   }
 
   function showSpaceOptions(accountId: string, space: SpaceSummary): void {
@@ -290,14 +323,15 @@
       folders={workspace.items.folders}
       notes={workspace.items.notes}
       {folder}
+      sort={noteSort.current}
       {canEdit}
       back={folder === undefined
         ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
         : backTo(active, folder.parentId)}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
       onopennote={(noteId) => (pane = { kind: "note", noteId, folderId: folder?.id ?? null })}
-      oncreatenote={() => void createNote(folder?.id ?? null)}
-      oncreatefolder={() => askNewFolder(folder?.id ?? null)}
+      onopenadd={() => showAddMenu(folder?.id ?? null)}
+      onopensort={showSortMenu}
       onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
       onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
       oneditspace={active.space.role === "owner"
@@ -354,56 +388,66 @@
       <span>{workspace.actionError ?? catalog.error}</span>
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
+  {:else if connectionAlert !== undefined}
+    <div class="banner connection-banner" class:offline={connectionAlert.severity === "offline"} role="status">
+      <span>{connectionAlert.message}</span>
+      {#if connectionAlert.showAccounts}
+        <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
+      {/if}
+      <button type="button" class="inline-action" onclick={() => connectionAlerts.dismiss()}>Dismiss</button>
+    </div>
+  {/if}
+  {#if sheet?.kind === "actions"}
+    <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
+  {:else if sheet?.kind === "name"}
+    {@const request = sheet}
+    {#key request}
+      <NameSheet
+        title={request.title}
+        label={request.label}
+        confirm={request.confirm}
+        initial={request.initial}
+        onsubmit={request.submit}
+        onclose={() => (sheet = undefined)}
+      />
+    {/key}
+  {/if}
+
+  {#if lookTarget !== undefined}
+    {@const target = lookTarget}
+    <EditSpaceDialog
+      layout="mobile"
+      space={target.space}
+      onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
+      onclose={() => (lookTarget = undefined)}
+    />
+  {/if}
+
+  {#if iconTarget !== undefined}
+    {@const target = iconTarget}
+    <IconPicker
+      layout="mobile"
+      kind={target.item.kind}
+      current={target.current}
+      onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
+      onclose={() => (iconTarget = undefined)}
+    />
+  {/if}
+
+  {#if showAccounts}
+    <AccountsDialog
+      layout="mobile"
+      {bridge}
+      {accounts}
+      onadd={() => {
+        showAccounts = false;
+        onadd();
+      }}
+      {onaccountschange}
+      onclose={() => (showAccounts = false)}
+    />
   {/if}
 </div>
-
-{#if sheet?.kind === "actions"}
-  <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
-{:else if sheet?.kind === "name"}
-  {@const request = sheet}
-  {#key request}
-    <NameSheet
-      title={request.title}
-      label={request.label}
-      confirm={request.confirm}
-      initial={request.initial}
-      onsubmit={request.submit}
-      onclose={() => (sheet = undefined)}
-    />
-  {/key}
-{/if}
-
-{#if lookTarget !== undefined}
-  {@const target = lookTarget}
-  <EditSpaceDialog
-    space={target.space}
-    onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
-    onclose={() => (lookTarget = undefined)}
-  />
-{/if}
-
-{#if iconTarget !== undefined}
-  {@const target = iconTarget}
-  <IconPicker
-    kind={target.item.kind}
-    current={target.current}
-    onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
-    onclose={() => (iconTarget = undefined)}
-  />
-{/if}
-
-{#if showAccounts}
-  <AccountsDialog
-    {bridge}
-    {accounts}
-    onadd={() => {
-      showAccounts = false;
-      onadd();
-    }}
-    {onaccountschange}
-    onclose={() => (showAccounts = false)}
-  />
-{/if}
 
 <style>
   .mobile {
@@ -429,6 +473,15 @@
     background: var(--ember-tint);
     border-radius: 12px;
     box-shadow: var(--dialog-shadow);
+  }
+
+  .banner.connection-banner {
+    z-index: 30;
+  }
+
+  .banner.offline {
+    color: var(--tx);
+    background: var(--bg-3);
   }
 
   .banner span {

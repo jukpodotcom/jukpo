@@ -75,17 +75,16 @@
     display: flex;
     align-items: flex-end;
     padding-bottom: var(--keyboard-inset, 0px);
-    background: rgb(16 14 12 / 0.45);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .sheet {
     width: 100%;
-    padding: 20px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    padding: 18px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
     background: var(--bg-2);
-    border-top: 1px solid var(--bg-4);
-    border-radius: 18px 18px 0 0;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 16px 16px 0 0;
   }
 
   h2 {

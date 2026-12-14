@@ -72,7 +72,8 @@ async function nameIt(page: Page, title: string, name: string, confirm: string):
 }
 
 async function createPage(page: Page, title: string, body: string, backTo: string): Promise<void> {
-  await page.getByRole("button", { name: "New page" }).tap();
+  await page.getByRole("button", { name: "New", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "New page" }).tap();
   await page.getByLabel("Page title").fill(title);
   if (body !== "") {
     await page.getByRole("textbox", { name: "Page body" }).tap();
@@ -115,7 +116,8 @@ test.describe("Mobile search", () => {
         await createPage(page, "Packing list", "Sunscreen and crampons for the ridge", "Personal");
         await createPage(page, "Café crème", "Morning coffee notes", "Personal");
 
-        await page.getByRole("button", { name: "New folder" }).tap();
+        await page.getByRole("button", { name: "New", exact: true }).tap();
+        await page.getByRole("menuitem", { name: "New folder" }).tap();
         await nameIt(page, "New folder", "Fieldwork", "Create folder");
         await page.getByRole("button", { name: /^Fieldwork/ }).tap();
         await expect(page.getByRole("heading", { level: 1, name: "Fieldwork" })).toBeVisible();
