@@ -229,6 +229,13 @@ test.describe("Auth screenshots", () => {
       await captureThemes(page, dir, "10-search-results");
       await page.keyboard.press("Escape");
 
+      await page
+        .getByRole("navigation", { name: "Space sidebar" })
+        .getByRole("button", { name: "Open Personal overview" })
+        .click();
+      await expect(page.getByRole("article", { name: "Personal overview" })).toBeVisible();
+      await captureThemes(page, dir, "11-space-overview");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

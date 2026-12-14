@@ -1,5 +1,6 @@
 <!-- Hierarchical drag-and-drop Folders and Notes tree with guide lines, hover tools, sorting, and inline naming. -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { openModeForEvent, type OpenMode } from "../tabs";
@@ -19,6 +20,7 @@
     onpickicon,
     onmove,
     ondelete,
+    top,
   }: {
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
@@ -31,6 +33,7 @@
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
+    top?: Snippet;
   } = $props();
 
   const sortLabels: Record<NoteSort, string> = {
@@ -257,6 +260,10 @@
     </button>
   {/if}
 </div>
+
+{#if top !== undefined}
+  {@render top()}
+{/if}
 
 <div
   class="tree"
@@ -555,7 +562,12 @@
 
   .row.open {
     color: var(--tx);
+    font-weight: 500;
     background: var(--bg-4);
+  }
+
+  .row.open :global(svg) {
+    color: var(--accent-text);
   }
 
   .row.selected {

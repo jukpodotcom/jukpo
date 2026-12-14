@@ -83,6 +83,17 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await noteBtn.dragTo(folderBtn);
         await expect(page.locator(".crumb-row")).toContainText("Fieldwork");
 
+        // Open Space overview from the sidebar header, verify recent pages and folders, then open the page from it.
+        await sidebar.getByRole("button", { name: "Open Personal overview" }).click();
+        const overview = page.getByRole("article", { name: "Personal overview" });
+        await expect(overview).toBeVisible();
+        await expect(overview.getByRole("heading", { name: "Personal", exact: true })).toBeVisible();
+        await expect(overview.getByRole("heading", { name: "Recent pages" })).toBeVisible();
+        await expect(overview.getByRole("heading", { name: "Folders" })).toBeVisible();
+        await overview.getByRole("button", { name: /Untitled/ }).click();
+        await expect(overview).toBeHidden();
+        await expect(page.getByLabel("Page title")).toBeVisible();
+
         // Create a second space from SpaceRail and customize its Look.
         await page.getByRole("button", { name: "New space" }).click();
         await page.getByLabel("Space name").fill("Research");

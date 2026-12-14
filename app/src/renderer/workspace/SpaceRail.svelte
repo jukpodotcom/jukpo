@@ -240,147 +240,149 @@
 
 <aside class="rail" aria-label="Spaces">
   <div class="top window-drag"></div>
-  <div class="spaces" onscroll={() => clearTip()}>
-    {#each catalog as entry, groupIndex (entry.accountId)}
-      {@const canDragGroup = catalog.length > 1}
-      <div
-        class="account-group"
-        class:draggable-group={canDragGroup}
-        class:dragging={draggedAccount === entry.accountId}
-        class:drop-before={dropAccountAt?.accountId === entry.accountId && dropAccountAt.pos === "before"}
-        class:drop-after={dropAccountAt?.accountId === entry.accountId && dropAccountAt.pos === "after"}
-        role="group"
-        aria-label="{entry.account.displayName} on {entry.account.serverName}"
-        draggable={canDragGroup}
-        ondragstart={(event) => startGroupDrag(event, entry.accountId)}
-        ondragover={(event) => dragOverGroup(event, entry.accountId)}
-        ondragleave={(event) => {
-          const into = event.relatedTarget;
-          if (
-            !(into instanceof Node && event.currentTarget.contains(into)) &&
-            dropAccountAt?.accountId === entry.accountId
-          ) {
+  <div class="rail-body">
+    <div class="spaces" onscroll={() => clearTip()}>
+      {#each catalog as entry, groupIndex (entry.accountId)}
+        {@const canDragGroup = catalog.length > 1}
+        <div
+          class="account-group"
+          class:draggable-group={canDragGroup}
+          class:dragging={draggedAccount === entry.accountId}
+          class:drop-before={dropAccountAt?.accountId === entry.accountId && dropAccountAt.pos === "before"}
+          class:drop-after={dropAccountAt?.accountId === entry.accountId && dropAccountAt.pos === "after"}
+          role="group"
+          aria-label="{entry.account.displayName} on {entry.account.serverName}"
+          draggable={canDragGroup}
+          ondragstart={(event) => startGroupDrag(event, entry.accountId)}
+          ondragover={(event) => dragOverGroup(event, entry.accountId)}
+          ondragleave={(event) => {
+            const into = event.relatedTarget;
+            if (
+              !(into instanceof Node && event.currentTarget.contains(into)) &&
+              dropAccountAt?.accountId === entry.accountId
+            ) {
+              dropAccountAt = undefined;
+            }
+          }}
+          ondrop={(event) => dropGroup(event, entry.accountId)}
+          ondragend={() => {
+            draggedAccount = undefined;
             dropAccountAt = undefined;
-          }
-        }}
-        ondrop={(event) => dropGroup(event, entry.accountId)}
-        ondragend={() => {
-          draggedAccount = undefined;
-          dropAccountAt = undefined;
-        }}
-      >
-        {#if canDragGroup}
+          }}
+        >
+          {#if canDragGroup}
+            <button
+              type="button"
+              class="group-handle"
+              class:with-sep={groupIndex > 0}
+              aria-label="Reorder {entry.account.displayName} on {entry.account.serverName}"
+              draggable={canDragGroup}
+              ondragstart={(event) => startGroupDrag(event, entry.accountId)}
+              ondragend={() => {
+                draggedAccount = undefined;
+                dropAccountAt = undefined;
+              }}
+              onpointerenter={(event) =>
+                showTip(
+                  tipForAction(
+                    `${entry.account.displayName} · ${entry.account.serverName} (drag to reorder)`,
+                    event.currentTarget,
+                  ),
+                )}
+              onpointerleave={() => hideTip()}
+              onfocus={(event) =>
+                showTip(
+                  tipForAction(
+                    `${entry.account.displayName} · ${entry.account.serverName} (Alt+↑/↓)`,
+                    event.currentTarget,
+                  ),
+                )}
+              onblur={() => clearTip()}
+              onkeydown={(event) => reorderGroupByKey(event, groupIndex)}
+            >
+              <span class="grip-dots" aria-hidden="true"></span>
+            </button>
+          {/if}
+          <ul>
+            {#each entry.spaces as space, index (space.id)}
+              {@const current = activeAccountId === entry.accountId && activeSpaceId === space.id}
+              {@const canDrag = entry.spaces.length > 1}
+              <li>
+                <button
+                  type="button"
+                  class="space"
+                  class:current
+                  class:dragging={dragged?.accountId === entry.accountId && dragged.spaceId === space.id}
+                  class:drop-before={dropAt?.accountId === entry.accountId &&
+                    dropAt.spaceId === space.id &&
+                    dropAt.pos === "before"}
+                  class:drop-after={dropAt?.accountId === entry.accountId &&
+                    dropAt.spaceId === space.id &&
+                    dropAt.pos === "after"}
+                  aria-label={space.name}
+                  aria-current={current ? "page" : undefined}
+                  draggable={canDrag}
+                  onpointerenter={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
+                  onpointerleave={() => hideTip()}
+                  onfocus={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
+                  onblur={() => clearTip()}
+                  onmousedown={() => clearTip()}
+                  onclick={() => onenter(entry.accountId, space.id)}
+                  oncontextmenu={(event) => openSpaceMenu(entry, space, event)}
+                  ondragstart={(event) => canDrag && startDrag(event, entry.accountId, space.id)}
+                  ondragover={(event) => canDrag && dragOverTile(event, entry.accountId, space.id)}
+                  ondragleave={() => {
+                    if (dropAt?.accountId === entry.accountId && dropAt.spaceId === space.id) dropAt = undefined;
+                  }}
+                  ondrop={(event) => canDrag && dropTile(event, entry, space.id)}
+                  ondragend={() => {
+                    dragged = undefined;
+                    dropAt = undefined;
+                  }}
+                  onkeydown={(event) => reorderByKey(event, entry, index)}
+                >
+                  <SpaceTile name={space.name} color={space.color} icon={space.icon} size={28} />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/each}
+
+      {#if catalog.length > 0}
+        <div class="add">
           <button
             type="button"
-            class="group-handle"
-            class:with-sep={groupIndex > 0}
-            aria-label="Reorder {entry.account.displayName} on {entry.account.serverName}"
-            draggable={canDragGroup}
-            ondragstart={(event) => startGroupDrag(event, entry.accountId)}
-            ondragend={() => {
-              draggedAccount = undefined;
-              dropAccountAt = undefined;
-            }}
-            onpointerenter={(event) =>
-              showTip(
-                tipForAction(
-                  `${entry.account.displayName} · ${entry.account.serverName} (drag to reorder)`,
-                  event.currentTarget,
-                ),
-              )}
+            class="icon"
+            aria-label="New space"
+            onpointerenter={(event) => showTip(tipForAction("New space", event.currentTarget))}
             onpointerleave={() => hideTip()}
-            onfocus={(event) =>
-              showTip(
-                tipForAction(
-                  `${entry.account.displayName} · ${entry.account.serverName} (Alt+↑/↓)`,
-                  event.currentTarget,
-                ),
-              )}
+            onfocus={(event) => showTip(tipForAction("New space", event.currentTarget))}
             onblur={() => clearTip()}
-            onkeydown={(event) => reorderGroupByKey(event, groupIndex)}
+            onclick={startCreateSpace}
           >
-            <span class="grip-dots" aria-hidden="true"></span>
+            <Icon name="plus" />
           </button>
-        {/if}
-        <ul>
-          {#each entry.spaces as space, index (space.id)}
-            {@const current = activeAccountId === entry.accountId && activeSpaceId === space.id}
-            {@const canDrag = entry.spaces.length > 1}
-            <li>
-              <button
-                type="button"
-                class="space"
-                class:current
-                class:dragging={dragged?.accountId === entry.accountId && dragged.spaceId === space.id}
-                class:drop-before={dropAt?.accountId === entry.accountId &&
-                  dropAt.spaceId === space.id &&
-                  dropAt.pos === "before"}
-                class:drop-after={dropAt?.accountId === entry.accountId &&
-                  dropAt.spaceId === space.id &&
-                  dropAt.pos === "after"}
-                aria-label={space.name}
-                aria-current={current ? "page" : undefined}
-                draggable={canDrag}
-                onpointerenter={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
-                onpointerleave={() => hideTip()}
-                onfocus={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
-                onblur={() => clearTip()}
-                onmousedown={() => clearTip()}
-                onclick={() => onenter(entry.accountId, space.id)}
-                oncontextmenu={(event) => openSpaceMenu(entry, space, event)}
-                ondragstart={(event) => canDrag && startDrag(event, entry.accountId, space.id)}
-                ondragover={(event) => canDrag && dragOverTile(event, entry.accountId, space.id)}
-                ondragleave={() => {
-                  if (dropAt?.accountId === entry.accountId && dropAt.spaceId === space.id) dropAt = undefined;
-                }}
-                ondrop={(event) => canDrag && dropTile(event, entry, space.id)}
-                ondragend={() => {
-                  dragged = undefined;
-                  dropAt = undefined;
-                }}
-                onkeydown={(event) => reorderByKey(event, entry, index)}
-              >
-                <SpaceTile name={space.name} color={space.color} icon={space.icon} size={28} />
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    {/each}
+        </div>
+      {/if}
+    </div>
 
-    {#if catalog.length > 0}
-      <div class="add">
-        <button
-          type="button"
-          class="icon"
-          aria-label="New space"
-          onpointerenter={(event) => showTip(tipForAction("New space", event.currentTarget))}
-          onpointerleave={() => hideTip()}
-          onfocus={(event) => showTip(tipForAction("New space", event.currentTarget))}
-          onblur={() => clearTip()}
-          onclick={startCreateSpace}
-        >
-          <Icon name="plus" />
-        </button>
-      </div>
-    {/if}
+    <button
+      type="button"
+      class="icon accounts-btn"
+      aria-label="Accounts"
+      onpointerenter={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+      onpointerleave={() => hideTip()}
+      onfocus={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+      onblur={() => clearTip()}
+      onclick={() => {
+        clearTip();
+        onaccounts();
+      }}
+    >
+      <Icon name="person" />
+    </button>
   </div>
-
-  <button
-    type="button"
-    class="icon accounts-btn"
-    aria-label="Accounts"
-    onpointerenter={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
-    onpointerleave={() => hideTip()}
-    onfocus={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
-    onblur={() => clearTip()}
-    onclick={() => {
-      clearTip();
-      onaccounts();
-    }}
-  >
-    <Icon name="person" />
-  </button>
 </aside>
 
 {#if tip !== undefined && menu === undefined}
@@ -448,20 +450,16 @@
     align-items: center;
     width: var(--space-rail);
     min-height: 0;
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
-  .rail::after {
-    content: "";
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: 1px;
-    background: var(--bg-4);
-    pointer-events: none;
-  }
-
-  :global(:root[data-platform="mac"]) .rail::after {
-    top: calc(var(--tab-row) - 1px);
+  .rail-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    min-height: 0;
   }
 
   .top {
@@ -470,13 +468,22 @@
     height: 4px;
   }
 
+  :global(:root[data-platform="mac"]) .rail {
+    background: var(--bg-2);
+  }
+
   :global(:root[data-platform="mac"]) .top {
     height: var(--tab-row);
-    border-bottom: 1px solid var(--bg-4);
+  }
+
+  :global(:root[data-platform="mac"]) .rail-body {
+    background: var(--bg-3);
+    border-top-right-radius: 10px;
+    overflow: hidden;
   }
 
   :global(:root[data-platform="mac"]) .spaces {
-    padding-top: 8px;
+    padding-top: 6px;
   }
 
   .spaces {
@@ -499,7 +506,7 @@
     place-items: center;
     width: 100%;
     padding: 2px 0 6px;
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   .account-group {
@@ -599,21 +606,17 @@
   }
 
   .space:hover {
-    background: var(--bg-3);
-  }
-
-  .space.current {
-    background: var(--bg-4);
+    background: color-mix(in srgb, var(--tx) 6%, transparent);
   }
 
   .space.current::before {
     content: "";
     position: absolute;
-    top: 8px;
+    top: 10px;
     left: 0;
     width: 3px;
-    height: 24px;
-    background: var(--tx-2);
+    height: 20px;
+    background: var(--accent);
     border-radius: 0 2px 2px 0;
   }
 
@@ -654,7 +657,7 @@
 
   .icon:hover {
     color: var(--tx);
-    background: var(--bg-3);
+    background: color-mix(in srgb, var(--tx) 6%, transparent);
   }
 
   .accounts-btn {
