@@ -1,4 +1,4 @@
-// Pure hierarchical tree builder, cycle guard, and note sorting for NoteTree.
+// Pure hierarchical tree builder, cycle guard, and folder/page sorting for NoteTree.
 import { untitledPageTitle, type FolderSummary, type NoteSummary } from "../bridge";
 
 export type NoteSort = "name-asc" | "name-desc" | "updated-desc" | "updated-asc" | "created-desc" | "created-asc";
