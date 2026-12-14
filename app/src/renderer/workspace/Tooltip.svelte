@@ -34,9 +34,17 @@
       top: Math.max(8, Math.min(top, window.innerHeight - height - 8)),
     };
   });
+
+  // Scroll events on inner panes (.note-surface, .tree) do not bubble, so listen in the capture phase.
+  $effect(() => {
+    window.addEventListener("scroll", clearTooltip, true);
+    return () => {
+      window.removeEventListener("scroll", clearTooltip, true);
+    };
+  });
 </script>
 
-<svelte:window onscroll={clearTooltip} onblur={clearTooltip} />
+<svelte:window onblur={clearTooltip} />
 
 {#if tip !== undefined}
   <div
@@ -61,6 +69,7 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
+    max-width: calc(100vw - 16px);
     padding: 4px 8px;
     font-size: 12px;
     line-height: 1.3;
@@ -77,10 +86,14 @@
   }
 
   .name {
+    min-width: 0;
+    overflow: hidden;
     font-weight: 500;
+    text-overflow: ellipsis;
   }
 
   kbd {
+    flex: none;
     font-family: var(--mono);
     font-size: 10.5px;
     color: color-mix(in srgb, var(--bg) 70%, transparent);

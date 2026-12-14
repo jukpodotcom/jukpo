@@ -228,8 +228,12 @@
     width: 100%;
     padding: 5px 8px 5px 27px;
     font-size: 12px;
-    background: var(--bg-2);
+    background: var(--bg-3);
     border-radius: 6px;
+  }
+
+  .grid-wrap.embedded .controls input {
+    background: var(--bg-2);
   }
 
   .cells {

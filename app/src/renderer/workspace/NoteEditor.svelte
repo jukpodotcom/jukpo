@@ -1126,6 +1126,11 @@
     align-items: center;
   }
 
+  .body :global(.ProseMirror .code-lang option) {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
   @supports (appearance: base-select) {
     .body :global(.ProseMirror .code-lang),
     .body :global(.ProseMirror .code-lang::picker(select)) {
@@ -1176,11 +1181,6 @@
     }
   }
 
-  .body :global(.ProseMirror .code-lang option) {
-    color: var(--tx);
-    background: var(--bg-2);
-  }
-
   .body :global(.ProseMirror .code-lang:hover:not(:disabled)),
   .body :global(.ProseMirror .code-lang:focus-visible) {
     color: var(--tx);
@@ -1224,6 +1224,22 @@
 
   .body :global(.ProseMirror .code-copy.copied) {
     color: var(--moss-text);
+  }
+
+  .mobile .body :global(.ProseMirror .code-block-header) {
+    padding: 0 4px 0 6px;
+  }
+
+  .mobile .body :global(.ProseMirror .code-lang),
+  .mobile .body :global(.ProseMirror .code-copy) {
+    height: auto;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .mobile .body :global(.ProseMirror .code-copy) {
+    min-width: 44px;
+    padding: 0 10px;
   }
 
   .body :global(.ProseMirror pre) {

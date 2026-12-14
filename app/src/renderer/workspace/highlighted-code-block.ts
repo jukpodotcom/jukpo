@@ -104,8 +104,14 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
     editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...shown.attrs, language }));
   });
 
+  copyBtn.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
+
   copyBtn.addEventListener("click", () => {
-    void navigator.clipboard
+    const clipboard = navigator.clipboard;
+    if (typeof clipboard?.writeText !== "function") return;
+    void clipboard
       .writeText(shown.textContent)
       .then(() => {
         copyBtn.classList.add("copied");
