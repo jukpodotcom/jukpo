@@ -493,6 +493,7 @@
 
   $effect(() => {
     editor?.setEditable(canEdit);
+    if (!canEdit) sheet = undefined;
   });
 
   function mapThroughDelta(
@@ -631,12 +632,12 @@
   <BubbleMenuBar {editor} onopenlink={openLink} />
 {/if}
 
-<!-- While finding, the writer types in the find bar, so a menu left open in the Note must not take a tap. -->
-{#if suggestion !== undefined && find === undefined}
+<!-- While finding or in a sheet/dialog, a menu left open in the Note must not sit behind it or take a tap. -->
+{#if suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined}
   <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
 {/if}
 
-{#if editor !== undefined && sheet !== undefined}
+{#if canEdit && editor !== undefined && sheet !== undefined}
   {#if sheet === "insert"}
     <InsertSheet {editor} onclose={closeSheet} />
   {:else if sheet === "note link"}

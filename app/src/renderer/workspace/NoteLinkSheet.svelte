@@ -48,7 +48,7 @@
     use:focus
     onkeydown={(event) => {
       const first = matches.at(0);
-      if (event.key !== "Enter" || first === undefined) return;
+      if (event.isComposing || event.key !== "Enter" || first === undefined) return;
       event.preventDefault();
       link(first.noteId);
     }}

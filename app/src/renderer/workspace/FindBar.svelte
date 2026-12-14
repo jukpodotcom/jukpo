@@ -92,7 +92,6 @@
 <style>
   .find {
     display: flex;
-    flex: 1 1 auto;
     align-items: center;
     gap: 2px;
     box-sizing: border-box;
@@ -134,7 +133,6 @@
   }
 
   .count {
-    flex: none;
     min-width: 72px;
     padding: 0 8px;
     font-size: 12px;
@@ -144,7 +142,6 @@
 
   button {
     display: grid;
-    flex: none;
     place-items: center;
     width: 26px;
     height: 26px;
@@ -169,6 +166,7 @@
   }
 
   .find.mobile {
+    flex: 1 1 auto;
     min-height: 52px;
     padding: 4px 2px 4px 12px;
     border-radius: 12px;
