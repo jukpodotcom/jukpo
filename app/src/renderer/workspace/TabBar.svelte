@@ -1,6 +1,6 @@
 <!-- Curved browser-style tab strip above the floating paper sheet, with drag-to-reorder and context menu. -->
 <script lang="ts">
-  import type { TabStrip } from "../tabs";
+  import { tabNoteId, type TabStrip } from "../tabs";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -57,7 +57,7 @@
 
   function tabMenuActions(index: number): MenuAction[] {
     const actions: MenuAction[] = [{ label: "Close tab", icon: "close", run: () => onclose(index) }];
-    if (tabs.notes.length > 1) {
+    if (tabs.tabs.length > 1) {
       actions.push({ label: "Close other tabs", icon: "close", run: () => oncloseothers(index) });
     }
     return actions;
@@ -84,7 +84,8 @@
       }
     }}
   >
-    {#each tabs.notes as noteId, index (index)}
+    {#each tabs.tabs as tab, index (index)}
+      {@const noteId = tabNoteId(tab)}
       {@const info = noteId === null ? undefined : noteInfo(noteId)}
       {@const label = info?.title ?? "New tab"}
       <div
@@ -129,7 +130,7 @@
         <button type="button" class="close" aria-label="Close {label}" onclick={() => onclose(index)}>
           <Icon name="close" />
         </button>
-        {#if dropGap === tabs.notes.length && index === tabs.notes.length - 1}
+        {#if dropGap === tabs.tabs.length && index === tabs.tabs.length - 1}
           <span class="drop after" aria-hidden="true"></span>
         {/if}
       </div>

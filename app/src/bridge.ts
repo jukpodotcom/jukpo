@@ -229,6 +229,11 @@ export type AttachmentsBridge = {
   /** Opens the Attachment in the operating system's viewer when its file type is on the safe allowlist. */
   open(spaceId: string, attachmentId: string): Promise<OpenAttachmentResult>;
   saveAs(spaceId: string, attachmentId: string): Promise<SaveAttachmentResult>;
+  /**
+   * Deletes an Attachment `add` stored whose Block never landed, such as when its Note closed first. One that a saved
+   * Note shows, or that already uploaded, is kept.
+   */
+  discard(spaceId: string, attachmentId: string): Promise<void>;
 };
 
 export type ClipboardBridge = {

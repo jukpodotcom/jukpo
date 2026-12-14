@@ -70,6 +70,7 @@ function fakeClient(name = "a.png") {
     add: async () => {
       throw new Error("Not used");
     },
+    discard: async () => {},
     async get(spaceId, attachmentId) {
       requireAccess();
       return { spaceId, id: attachmentId, name: "a.png", mime: "image/png", size: 3, state: "ready" };

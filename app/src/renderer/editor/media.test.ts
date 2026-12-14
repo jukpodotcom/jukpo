@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Editor } from "@tiptap/core";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AttachmentsBridge, AttachmentSummary } from "../../bridge";
 import { after, noteEditor, paste, pasteFiles, sharedNoteEditors, spaceId } from "./test-editor";
 
@@ -91,6 +91,7 @@ function attachmentsWith(overrides: Partial<AttachmentsBridge>): AttachmentsBrid
     pdfThumbnailUrl: () => Promise.resolve(null),
     open: () => Promise.reject(new Error("No way to open a file")),
     saveAs: () => Promise.reject(new Error("No way to save a file")),
+    discard: () => Promise.resolve(),
     ...overrides,
   };
 }
@@ -235,15 +236,157 @@ function lines(editor: Editor): string[] {
   return found;
 }
 
-describe("an uploading file", () => {
-  it("is never shown in a Note closed before the file was kept", async () => {
+// Deletes the whole line holding `words`, as another Device's writer selecting it and pressing Delete would.
+function deleteLine(editor: Editor, words: string): void {
+  const start = after(editor, words) - words.length - 1;
+  editor.commands.deleteRange({ from: start, to: start + words.length + 2 });
+}
+
+const threeLines = [
+  { type: "paragraph", content: [{ type: "text", text: "first" }] },
+  { type: "paragraph", content: [{ type: "text", text: "second" }] },
+  { type: "paragraph", content: [{ type: "text", text: "third" }] },
+];
+
+// Stands in for the system's file picker, which a test DOM never shows; `choose` answers the one opened last.
+function filePicker() {
+  const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+  onTestFinished(() => click.mockRestore());
+  const opened = () => {
+    const input: unknown = click.mock.contexts.at(-1);
+    return input instanceof HTMLInputElement ? input : undefined;
+  };
+  return {
+    opened: () => opened() !== undefined,
+    choose: (files: File[]) => {
+      const input = opened();
+      Object.defineProperty(input, "files", { value: files });
+      input?.dispatchEvent(new Event("change"));
+    },
+  };
+}
+
+function pendingLink() {
+  let answer: (link: string | undefined) => void = () => {};
+  const askImageLink = vi.fn(() => new Promise<string | undefined>((resolve) => (answer = resolve)));
+  return { askImageLink, answer: (link: string | undefined) => answer(link) };
+}
+
+function blockTypes(editor: Editor): string[] {
+  const found: string[] = [];
+  editor.state.doc.forEach((block) => {
+    if (block.type.name !== "paragraph" || block.content.size > 0) found.push(block.type.name);
+  });
+  return found;
+}
+
+describe('a web image asked for from the "/" menu', () => {
+  it("is not added once another Device deleted its line while the link was asked for", async () => {
+    const link = pendingLink();
+    const { mine, theirs } = sharedNoteEditors(threeLines, {}, { askImageLink: link.askImageLink });
+    mine.commands.setTextSelection(after(mine, "seco"));
+    mine.commands.addImageLink();
+    expect(link.askImageLink).toHaveBeenCalledTimes(1);
+
+    deleteLine(theirs, "second");
+    link.answer("https://pictures.example.com/cat.png");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(blockTypes(mine)).toEqual(["paragraph", "paragraph"]);
+    expect(lines(theirs)).toEqual(["first", "third"]);
+  });
+
+  it('lands on the line "/" was typed on, though another Device edited above it and the writer moved', async () => {
+    const link = pendingLink();
+    const { mine, theirs, menu } = sharedNoteEditors(
+      [
+        { type: "paragraph", content: [{ type: "text", text: "first" }] },
+        { type: "paragraph" },
+        { type: "paragraph", content: [{ type: "text", text: "third" }] },
+      ],
+      {},
+      { askImageLink: link.askImageLink },
+    );
+    mine
+      .chain()
+      .setTextSelection(after(mine, "first") + 2)
+      .insertContent("/")
+      .run();
+    await vi.waitFor(() => expect(menu()?.labels).toContain("Image link"));
+    menu()?.pick("Image link");
+    expect(link.askImageLink).toHaveBeenCalledTimes(1);
+
+    theirs.commands.insertContentAt(0, { type: "paragraph", content: [{ type: "text", text: "zero" }] });
+    mine.commands.setTextSelection(after(mine, "third"));
+    link.answer("https://pictures.example.com/cat.png");
+
+    await vi.waitFor(() => expect(blockTypes(theirs)).toEqual(["paragraph", "paragraph", "image", "paragraph"]));
+    expect(lines(theirs)).toEqual(["zero", "first", "third"]);
+    expect(theirs.getText()).not.toContain("/");
+  });
+});
+
+describe('a file picked from the "/" menu', () => {
+  it("is neither kept nor added once another Device deleted its line while the picker was open", async () => {
+    const picker = filePicker();
+    const add = vi.fn<AttachmentsBridge["add"]>(() => Promise.resolve(summary(attachment)));
+    const { mine, theirs } = sharedNoteEditors(threeLines, {}, { attachments: attachmentsWith({ add }) });
+    mine.commands.setTextSelection(after(mine, "seco"));
+    mine.commands.addFile();
+    expect(picker.opened()).toBe(true);
+
+    deleteLine(theirs, "second");
+    picker.choose([textFile("notes.txt")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(add).not.toHaveBeenCalled();
+    expect(attachmentsIn(mine)).toEqual([]);
+    expect(lines(theirs)).toEqual(["first", "third"]);
+  });
+
+  it("is discarded, not added, once another Device deleted its line while it uploaded", async () => {
+    const picker = filePicker();
     let finish: (summary: AttachmentSummary) => void = () => {};
     const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const discard = vi.fn<AttachmentsBridge["discard"]>(() => Promise.resolve());
+    const { mine, theirs } = sharedNoteEditors(threeLines, {}, { attachments: attachmentsWith({ add, discard }) });
+    mine.commands.setTextSelection(after(mine, "seco"));
+    mine.commands.addImage();
+    picker.choose([textFile("notes.txt")]);
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+
+    deleteLine(theirs, "second");
+    finish(summary(attachment));
+
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledExactlyOnceWith(spaceId, attachment));
+    expect(attachmentsIn(theirs)).toEqual([]);
+    expect(lines(theirs)).toEqual(["first", "third"]);
+  });
+
+  it("lands where the picker was opened, though the writer moved before choosing", async () => {
+    const picker = filePicker();
+    const add = vi.fn<AttachmentsBridge["add"]>(() => Promise.resolve(summary(attachment)));
+    const { mine } = sharedNoteEditors(threeLines, {}, { attachments: attachmentsWith({ add }) });
+    mine.commands.setTextSelection(after(mine, "first"));
+    mine.commands.addFile();
+    mine.commands.setTextSelection(after(mine, "third"));
+    picker.choose([textFile("notes.txt")]);
+
+    await vi.waitFor(() => expect(attachmentsIn(mine)).toEqual([attachment]));
+    expect(lines(mine)).toEqual(["first", "notes.txt", "second", "third"]);
+  });
+});
+
+describe("an uploading file", () => {
+  it("is never shown in, and is discarded from, a Note closed before the file was kept", async () => {
+    let finish: (summary: AttachmentSummary) => void = () => {};
+    const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const discard = vi.fn<AttachmentsBridge["discard"]>(() => Promise.resolve());
     const { editor } = noteEditor(
       [{ type: "paragraph", content: [{ type: "text", text: "first" }] }],
       [],
       {},
-      { attachments: attachmentsWith({ add }) },
+      { attachments: attachmentsWith({ add, discard }) },
     );
     editor.commands.setTextSelection(after(editor, "first"));
     pasteFiles(editor, [textFile("notes.txt")]);
@@ -251,8 +394,43 @@ describe("an uploading file", () => {
 
     editor.destroy();
     finish(summary(attachment));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledExactlyOnceWith(spaceId, attachment));
     expect(attachmentsIn(editor)).toEqual([]);
+  });
+
+  it("is discarded, not shown, when its Note became read-only while it uploaded", async () => {
+    let finish: (summary: AttachmentSummary) => void = () => {};
+    const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const discard = vi.fn<AttachmentsBridge["discard"]>(() => Promise.resolve());
+    const { editor } = noteEditor(
+      [{ type: "paragraph", content: [{ type: "text", text: "first" }] }],
+      [],
+      {},
+      { attachments: attachmentsWith({ add, discard }) },
+    );
+    editor.commands.setTextSelection(after(editor, "first"));
+    pasteFiles(editor, [textFile("notes.txt")]);
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+
+    editor.setEditable(false);
+    finish(summary(attachment));
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledExactlyOnceWith(spaceId, attachment));
+    expect(attachmentsIn(editor)).toEqual([]);
+  });
+
+  it("is kept, not discarded, once it lands", async () => {
+    const discard = vi.fn<AttachmentsBridge["discard"]>(() => Promise.resolve());
+    const add = vi.fn<AttachmentsBridge["add"]>(() => Promise.resolve(summary(attachment)));
+    const { editor } = noteEditor(
+      [{ type: "paragraph", content: [{ type: "text", text: "first" }] }],
+      [],
+      {},
+      { attachments: attachmentsWith({ add, discard }) },
+    );
+    editor.commands.setTextSelection(after(editor, "first"));
+    pasteFiles(editor, [textFile("notes.txt")]);
+    await vi.waitFor(() => expect(attachmentsIn(editor)).toEqual([attachment]));
+    expect(discard).not.toHaveBeenCalled();
   });
 
   it("lands in its line though another Device edited around it while it uploaded", async () => {
@@ -281,9 +459,10 @@ describe("an uploading file", () => {
     expect(lines(mine)).toEqual(lines(theirs));
   });
 
-  it("is not shown once another Device deleted its line while it uploaded", async () => {
+  it("is discarded, not shown, once another Device deleted its line while it uploaded", async () => {
     let finish: (summary: AttachmentSummary) => void = () => {};
     const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const discard = vi.fn<AttachmentsBridge["discard"]>(() => Promise.resolve());
     const { mine, theirs } = sharedNoteEditors(
       [
         { type: "paragraph", content: [{ type: "text", text: "first" }] },
@@ -291,17 +470,16 @@ describe("an uploading file", () => {
         { type: "paragraph", content: [{ type: "text", text: "third" }] },
       ],
       {},
-      { attachments: attachmentsWith({ add }) },
+      { attachments: attachmentsWith({ add, discard }) },
     );
     mine.commands.setTextSelection(after(mine, "seco"));
     pasteFiles(mine, [textFile("notes.txt")]);
     await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
 
-    const second = after(theirs, "second") - "second".length - 1;
-    theirs.commands.deleteRange({ from: second, to: second + "second".length + 2 });
+    deleteLine(theirs, "second");
     finish(summary(attachment));
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledExactlyOnceWith(spaceId, attachment));
     expect(attachmentsIn(mine)).toEqual([]);
     expect(lines(theirs)).toEqual(["first", "third"]);
   });

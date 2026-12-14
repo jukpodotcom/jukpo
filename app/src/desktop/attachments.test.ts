@@ -34,6 +34,7 @@ async function desktopAttachments(name: string, mime: string) {
     add: async () => {
       throw new Error("Not used");
     },
+    discard: async () => {},
     get: async () => undefined,
     read: async (spaceId, id) => ({ spaceId, id, name, mime, data: Uint8Array.of(37, 80, 68, 70) }),
   };
@@ -95,6 +96,7 @@ describe("desktop opened copies", () => {
         add: async () => {
           throw new Error("Not used");
         },
+        discard: async () => {},
         get: async () => undefined,
         read: async () => {
           throw new Error("Not used");

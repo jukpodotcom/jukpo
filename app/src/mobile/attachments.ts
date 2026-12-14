@@ -92,6 +92,7 @@ export function createMobileAttachments(client: ClientAttachments): MobileAttach
   return {
     add: (accountId, spaceId, noteId, file) => client.add(accountId, spaceId, noteId, file),
     get: (spaceId, attachmentId) => client.get(spaceId, attachmentId),
+    discard: (spaceId, attachmentId) => client.discard(spaceId, attachmentId),
     url,
     pdfThumbnailUrl: async () => null,
 

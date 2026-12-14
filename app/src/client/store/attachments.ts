@@ -74,7 +74,19 @@ export type AttachmentsStore = {
   refCount(spaceId: string, attachmentId: string): Promise<number>;
   listUnreferenced(spaceId: string): Promise<StoredAttachment[]>;
   remove(spaceId: string, attachmentId: string): Promise<void>;
+  /**
+   * Drops the Attachment's row if it is still staged, and only then, even while a Note save races it; resolves whether
+   * it did, so the caller deletes the file.
+   */
+  removeStaged(spaceId: string, attachmentId: string): Promise<boolean>;
+  /** Drops every staged Attachment's row, in every Space; the caller deletes the files the result names. */
+  removeAllStaged(): Promise<AttachmentFile[]>;
 };
+
+// A pending upload no saved Note body shows: it never uploads, and nothing can show it again once its Note closes.
+const staged = `state = 'pending-upload' and not exists (
+  select 1 from note_attachments n where n.space_id = attachments.space_id and n.attachment_id = attachments.id
+)`;
 
 const columns = "space_id, id, name, mime, size, state, record_id, record_number, created_at";
 
@@ -193,6 +205,24 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
 
     async remove(spaceId, attachmentId) {
       await driver.execute(`delete from attachments where space_id = ? and id = ?`, [spaceId, attachmentId]);
+    },
+
+    async removeStaged(spaceId, attachmentId) {
+      return driver.transaction(async (tx) => {
+        const match = `from attachments where space_id = ? and id = ? and ${staged}`;
+        const found = await tx.query(`select 1 as ok ${match}`, [spaceId, attachmentId]);
+        if (found.length === 0) return false;
+        await tx.execute(`delete ${match}`, [spaceId, attachmentId]);
+        return true;
+      });
+    },
+
+    async removeAllStaged() {
+      return driver.transaction(async (tx) => {
+        const rows = await tx.query(`select space_id, id from attachments where ${staged}`);
+        await tx.execute(`delete from attachments where ${staged}`);
+        return rows.map(toAttachmentFile);
+      });
     },
   };
 }

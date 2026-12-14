@@ -49,6 +49,7 @@ export type ClientAttachments = {
   get(spaceId: string, attachmentId: string): Promise<AttachmentSummary | undefined>;
   /** Downloads the Attachment when needed; throws when it cannot be fetched or fails verification. */
   read(spaceId: string, attachmentId: string): Promise<LocalAttachment>;
+  discard(spaceId: string, attachmentId: string): Promise<void>;
 };
 
 export type WorkspaceClient = WorkspaceBridge & {
@@ -57,8 +58,11 @@ export type WorkspaceClient = WorkspaceBridge & {
   forgetSpace(accountId: string, spaceId: string): Promise<void>;
   /** Deletes the Account from this Device with its pending uploads and every Space only it held. */
   forgetAccount(accountId: string): Promise<void>;
-  /** Deletes Attachment files left by Spaces SQLite no longer has, such as after a crash mid-removal. */
-  sweepOrphanSpaces(): Promise<void>;
+  /**
+   * Deletes local Attachments nothing can use any more, such as after a crash or a quit mid-insert: the files of Spaces
+   * SQLite no longer has, and staged Attachments no saved Note shows.
+   */
+  sweepAbandoned(): Promise<void>;
   stopAccount(origin: string, username: string): void;
   stopAll(): void;
 };
@@ -175,6 +179,11 @@ export function createWorkspaceClient({
       }
       return { spaceId, id: attachmentId, name, mime, data };
     },
+
+    async discard(spaceId, attachmentId) {
+      await requireSpaceAccess(spaceId);
+      if (await store.attachments.removeStaged(spaceId, attachmentId)) await files.remove(spaceId, attachmentId);
+    },
   };
 
   async function ensureAccountFollowed(account: Account): Promise<string | undefined> {
@@ -268,7 +277,8 @@ export function createWorkspaceClient({
       emitEvent({ kind: "catalog-changed" });
     },
 
-    async sweepOrphanSpaces() {
+    async sweepAbandoned() {
+      await deleteDroppedFiles({ spaceIds: [], attachments: await store.attachments.removeAllStaged() });
       const known = new Set(await store.spaces.listIds());
       for (const spaceId of await files.listSpaces()) {
         if (!known.has(spaceId)) await removeSpaceFiles(spaceId);

@@ -13,7 +13,7 @@ import type { AttachmentsBridge } from "../../bridge";
 import { isSafeOpenExtension } from "../../safe-extensions";
 import Icon from "../workspace/Icon.svelte";
 import { parseImageFileLink, parseImageLink } from "./embeds";
-import { pinPosition } from "./pins";
+import { pinPosition, type Pin } from "./pins";
 
 export type MediaOptions = {
   attachments: AttachmentsBridge;
@@ -383,14 +383,34 @@ function fileSize(node: { attrs: Record<string, unknown> }): string {
   return Number.isFinite(size) && size > 0 ? formatFileSize(size) : "";
 }
 
-// Adds a Block at the cursor, or in place of `range`, with the cursor on the line below it. A Note that became
-// read-only while a file uploaded or a link was asked for gets nothing.
-function insertBlock(editor: Editor, content: JSONContent, range?: { from: number; to: number }): void {
-  if (editor.isDestroyed || !editor.isEditable) return;
-  editor
+type Range = { from: number; to: number };
+
+// Where the writer asked for a Block, found again after a wait for a file picker, a link, or an upload, through every
+// edit made meanwhile, the writer's own or another Device's. Undefined once its line was deleted.
+type Target = { range(): Range | undefined; release(): void };
+
+function pinSelection(editor: Editor): Target {
+  const { from, to } = editor.state.selection;
+  const pins: [Pin, Pin] = [pinPosition(editor, from), pinPosition(editor, to)];
+  return {
+    range: () => {
+      const at = pins[0].at();
+      return at === undefined ? undefined : { from: at, to: Math.max(at, pins[1].at() ?? at) };
+    },
+    release: () => {
+      for (const pin of pins) pin.release();
+    },
+  };
+}
+
+// Adds a Block in place of `range`, with the cursor on the line below it, and returns whether it did. A Note that
+// closed or became read-only while a file uploaded or a link was asked for gets nothing.
+function insertBlock(editor: Editor, content: JSONContent, range: Range): boolean {
+  if (editor.isDestroyed || !editor.isEditable) return false;
+  return editor
     .chain()
     .focus()
-    .insertContentAt(range ?? editor.state.selection, content)
+    .insertContentAt(range, content)
     .command(({ tr, state }) => {
       const { selection } = tr;
       const paragraph = state.schema.nodes.paragraph;
@@ -402,40 +422,33 @@ function insertBlock(editor: Editor, content: JSONContent, range?: { from: numbe
     .run();
 }
 
-// Uploads each file to the Note and adds it, in order, where the cursor was when they were given, found again after
-// every edit made while they upload, such as the writer's typing elsewhere or another Device's change. A file whose
-// line was deleted meanwhile, or whose Note closed, is not added, and the Note's saved body never shows it, so it
-// never uploads. The first file that cannot be added stops the rest.
-async function addFiles(editor: Editor, options: MediaOptions, files: readonly File[]): Promise<void> {
+// Uploads each file to the Note and adds it, in order, at `target`, which it releases. A file whose line was deleted
+// meanwhile, or whose Note closed or became read-only, is not added and is discarded, so it never uploads. The first
+// file that cannot be added stops the rest.
+async function addFiles(editor: Editor, options: MediaOptions, files: readonly File[], target: Target): Promise<void> {
   const { attachments, note } = options;
-  const { from, to } = editor.state.selection;
-  let start = pinPosition(editor, from);
-  let end = pinPosition(editor, to);
   try {
     for (const file of files) {
+      if (editor.isDestroyed || !editor.isEditable || target.range() === undefined) return;
       if (file.size > ATTACHMENT_MAX_BYTES) throw new RangeError("An attachment can be at most 50 MB.");
       const mime = file.type === "" ? "application/octet-stream" : file.type;
       const data = new Uint8Array(await file.arrayBuffer());
       const added = await attachments.add(note.accountId, note.spaceId, note.noteId, { name: file.name, mime, data });
-      const at = start.at();
-      if (editor.isDestroyed || !editor.isEditable || at === undefined) return;
       const image = mime.startsWith("image/") && mime !== "image/svg+xml";
-      insertBlock(
-        editor,
-        image
-          ? { type: "image", attrs: { attachment: added.id, alt: file.name.replace(/\.[^.]*$/, "") } }
-          : { type: fileType, attrs: { attachment: added.id, name: file.name, mime, size: file.size } },
-        { from: at, to: Math.max(at, end.at() ?? at) },
-      );
+      const block = image
+        ? { type: "image", attrs: { attachment: added.id, alt: file.name.replace(/\.[^.]*$/, "") } }
+        : { type: fileType, attrs: { attachment: added.id, name: file.name, mime, size: file.size } };
+      const range = target.range();
+      if (range === undefined || !insertBlock(editor, block, range)) {
+        await attachments.discard(note.spaceId, added.id);
+        return;
+      }
       // The next file goes below this one, where `insertBlock` left the cursor.
-      start.release();
-      end.release();
-      start = pinPosition(editor, editor.state.selection.from);
-      end = start;
+      target.release();
+      target = pinSelection(editor);
     }
   } finally {
-    start.release();
-    end.release();
+    target.release();
   }
 }
 
@@ -470,6 +483,7 @@ export const Media = Extension.create<MediaOptions>({
         pdfThumbnailUrl: () => Promise.resolve(null),
         open: () => Promise.reject(new Error("No way to open a file")),
         saveAs: () => Promise.reject(new Error("No way to save a file")),
+        discard: () => Promise.resolve(),
       },
       note: { accountId: "", spaceId: "", noteId: "" },
       askImageLink: () => Promise.resolve(undefined),
@@ -484,11 +498,17 @@ export const Media = Extension.create<MediaOptions>({
 
   addCommands() {
     const { editor, options } = this;
+    // Each pins where it was asked for before it waits, since the writer, or another Device, can edit meanwhile. A "/"
+    // menu pick runs these before its deletion of the typed "/" lands, which the pin then follows.
+    const refocus = () => {
+      if (!editor.isDestroyed) editor.commands.focus();
+    };
     const pick = (accept: string) => {
+      const target = pinSelection(editor);
       pickFiles(accept)
         .then((files) => {
-          if (files.length === 0) editor.commands.focus();
-          return addFiles(editor, options, files);
+          if (files.length === 0) refocus();
+          return addFiles(editor, options, files, target);
         })
         .catch(options.onerror);
       return true;
@@ -497,12 +517,16 @@ export const Media = Extension.create<MediaOptions>({
       addImage: () => () => pick("image/*"),
       addFile: () => () => pick(""),
       addImageLink: () => () => {
-        options.askImageLink().then((link) => {
-          if (editor.isDestroyed) return;
-          const src = link === undefined ? undefined : parseImageLink(link);
-          if (src === undefined) editor.commands.focus();
-          else insertBlock(editor, { type: "image", attrs: { src } });
-        }, options.onerror);
+        const target = pinSelection(editor);
+        options
+          .askImageLink()
+          .then((link) => {
+            const src = link === undefined ? undefined : parseImageLink(link);
+            const range = target.range();
+            if (src === undefined || range === undefined) refocus();
+            else insertBlock(editor, { type: "image", attrs: { src } }, range);
+          }, options.onerror)
+          .finally(() => target.release());
         return true;
       },
     };
@@ -511,7 +535,7 @@ export const Media = Extension.create<MediaOptions>({
   addProseMirrorPlugins() {
     const { editor, options } = this;
     const add = (files: File[]) => {
-      addFiles(editor, options, files).catch(options.onerror);
+      addFiles(editor, options, files, pinSelection(editor)).catch(options.onerror);
     };
     return [
       new Plugin({

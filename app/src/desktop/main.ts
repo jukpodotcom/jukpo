@@ -39,6 +39,7 @@ import { createAppClient } from "../client/app-client";
 import { createDesktopAttachmentStore } from "./attachment-store";
 import { createDesktopAttachments } from "./attachments";
 import { FILE_SCHEME, fileSchemePrivileges, registerFileProtocol } from "./file-protocol";
+import { guardImageRequests } from "./image-requests";
 import { createPdfPreview } from "./pdf-preview";
 import { createDesktopSecretStore } from "./secret-store";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -189,6 +190,8 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
         bridge.attachments.pdfThumbnailUrl(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
       open: (spaceId, attachmentId) => bridge.attachments.open(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
       saveAs: (spaceId, attachmentId) => bridge.attachments.saveAs(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
+      discard: (spaceId, attachmentId) =>
+        bridge.attachments.discard(parse(spaceId, isUuid), parse(attachmentId, isUuid)),
     },
     clipboard: {
       readText: () => bridge.clipboard.readText(),
@@ -335,6 +338,7 @@ if (!app.requestSingleInstanceLock()) {
         callback(allowed(permission)),
       );
       session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
+      guardImageRequests(session.defaultSession.webRequest, pageUrl);
 
       const userData = app.getPath("userData");
       const secrets = createDesktopSecretStore(path.join(userData, "sessions.vault"), safeStorage, {

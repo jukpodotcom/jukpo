@@ -58,19 +58,20 @@ export function noteEditor(
   content: JSONContent[],
   notes: readonly NoteSummary[] = [],
   links: Partial<Pick<NoteLinkOptions, "createPage" | "open">> = {},
-  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">> = {},
+  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes" | "askImageLink">> = {},
 ) {
   return buildEditor({ type: "doc", content }, notes, links, media);
 }
 
 /**
  * Two Devices' editors of one Note holding `content`, their Yjs documents passing each change to the other at once.
- * `mine` edits the Note as `noteEditor`'s does, with `links` and `media`; `theirs` stands in for the other Device.
+ * `mine` edits the Note as `noteEditor`'s does, with `links`, `media`, and `menu`; `theirs` stands in for the other
+ * Device.
  */
 export function sharedNoteEditors(
   content: JSONContent[],
   links: Partial<Pick<NoteLinkOptions, "createPage" | "open">> = {},
-  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">> = {},
+  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes" | "askImageLink">> = {},
 ) {
   const [myDoc, theirDoc] = [new Y.Doc(), new Y.Doc()];
   const relay = (from: Y.Doc, to: Y.Doc) =>
@@ -79,17 +80,17 @@ export function sharedNoteEditors(
     });
   relay(myDoc, theirDoc);
   relay(theirDoc, myDoc);
-  const mine = buildEditor(myDoc.getXmlFragment("body"), [], links, media).editor;
+  const { editor: mine, menu } = buildEditor(myDoc.getXmlFragment("body"), [], links, media);
   const theirs = buildEditor(theirDoc.getXmlFragment("body"), [], {}, {}).editor;
   mine.commands.setContent({ type: "doc", content });
-  return { mine, theirs };
+  return { mine, theirs, menu };
 }
 
 function buildEditor(
   body: JSONContent | Y.XmlFragment,
   notes: readonly NoteSummary[],
   links: Partial<Pick<NoteLinkOptions, "createPage" | "open">>,
-  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">>,
+  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes" | "askImageLink">>,
 ) {
   let menu: OpenMenu | undefined;
   const shown = (next: OpenMenu | undefined) => {

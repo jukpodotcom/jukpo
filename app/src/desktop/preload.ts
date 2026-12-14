@@ -75,6 +75,7 @@ const bridge: Bridge = {
     pdfThumbnailUrl: (spaceId, attachmentId) => invoke("attachments", "pdfThumbnailUrl", spaceId, attachmentId),
     open: (spaceId, attachmentId) => invoke("attachments", "open", spaceId, attachmentId),
     saveAs: (spaceId, attachmentId) => invoke("attachments", "saveAs", spaceId, attachmentId),
+    discard: (spaceId, attachmentId) => invoke("attachments", "discard", spaceId, attachmentId),
   },
   clipboard: {
     readText: () => invoke("clipboard", "readText"),
