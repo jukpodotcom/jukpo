@@ -1,5 +1,6 @@
 <!-- Space and Folder overview pseudo-page: identity header, search trigger, README card, interactive task rollup, and directory. -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { Account, Bridge, FolderSummary, NoteSummary, SpaceRole, SpaceSummary, SpaceTask } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
@@ -62,6 +63,12 @@
   let newFolderName = $state("");
   const togglingKeys = new SvelteSet<string>();
   let tasksLoadSeq = 0;
+  let unmounted = false;
+
+  onDestroy(() => {
+    unmounted = true;
+    tasksLoadSeq++;
+  });
 
   $effect(() => {
     void space.id;
@@ -109,11 +116,14 @@
       .catch(() => undefined)
       .then(() => bridge.workspace.listTasks(targetSpaceId))
       .then((loaded) => {
-        if (seq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = loaded;
+        if (!unmounted && seq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = loaded;
       })
       .catch((error: unknown) => {
-        if (seq === tasksLoadSeq && targetSpaceId === space.id) onerror(error);
+        if (!unmounted && seq === tasksLoadSeq && targetSpaceId === space.id) onerror(error);
       });
+    return () => {
+      tasksLoadSeq++;
+    };
   });
 
   const parentId = $derived(folder?.id ?? null);
@@ -177,7 +187,7 @@
     const key = taskKey(task);
     if (togglingKeys.has(key)) return;
     const targetSpaceId = space.id;
-    const seq = ++tasksLoadSeq;
+    tasksLoadSeq++;
     const nextChecked = !task.checked;
     togglingKeys.add(key);
     spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: nextChecked } : item));
@@ -185,6 +195,7 @@
       const target = noteById.get(noteId);
       return target === undefined ? undefined : noteDisplayTitle(target.title);
     };
+    let persisted = false;
     try {
       const handle = await openNotes.acquire(accountId, targetSpaceId, task.noteId);
       let changed = false;
@@ -194,15 +205,21 @@
         } finally {
           handle.release();
         }
-        if (changed) await openNotes.flushAll();
+        if (changed) {
+          await openNotes.flushAll();
+          persisted = true;
+        }
       }
-      if (seq === tasksLoadSeq && targetSpaceId === space.id) {
+      if (!unmounted && targetSpaceId === space.id) {
+        const refreshSeq = ++tasksLoadSeq;
         const refreshed = await bridge.workspace.listTasks(targetSpaceId);
-        if (seq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = refreshed;
+        if (!unmounted && refreshSeq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = refreshed;
       }
     } catch (error: unknown) {
-      if (targetSpaceId === space.id) {
-        spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: task.checked } : item));
+      if (!unmounted && targetSpaceId === space.id) {
+        if (!persisted) {
+          spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: task.checked } : item));
+        }
         onerror(error);
       }
     } finally {
