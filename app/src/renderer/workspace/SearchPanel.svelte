@@ -555,7 +555,6 @@
     margin: 0;
     padding: 0 12px;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
     border-radius: 10px;
   }
 
@@ -620,21 +619,20 @@
   .panel.mobile ul {
     overflow: hidden;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 14px;
+    border-radius: 12px;
   }
 
   .panel.mobile li {
     align-items: center;
     gap: 12px;
-    min-height: 56px;
+    min-height: 54px;
     padding: 10px 14px;
     border-radius: 0;
     -webkit-tap-highlight-color: transparent;
   }
 
   .panel.mobile li + li {
-    border-top: 1px solid var(--bg-4);
+    border-top: 1px solid var(--bg-3);
   }
 
   .panel.mobile li:active {

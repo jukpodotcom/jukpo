@@ -77,8 +77,10 @@
       {#each actions as action, index (index)}
         <button
           type="button"
-          role="menuitem"
+          role={action.checked !== undefined ? "menuitemradio" : "menuitem"}
+          aria-checked={action.checked}
           class="item"
+          class:group-start={action.dividerBefore === true && index > 0}
           class:destructive={action.destructive === true}
           onclick={() => choose(action)}
         >
@@ -86,6 +88,9 @@
             <Icon name={action.icon} />
           {/if}
           <span>{action.label}</span>
+          {#if action.checked}
+            <span class="check" aria-hidden="true"><Icon name="check" /></span>
+          {/if}
         </button>
       {/each}
     </div>
@@ -100,22 +105,21 @@
     z-index: 50;
     display: flex;
     align-items: flex-end;
-    background: rgb(16 14 12 / 0.45);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .sheet {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     max-height: calc(100dvh - max(24px, env(safe-area-inset-top)));
     padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
       max(12px, env(safe-area-inset-left));
     overflow: hidden;
     background: var(--bg-2);
-    border-top: 1px solid var(--bg-4);
-    border-radius: 18px 18px 0 0;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 16px 16px 0 0;
   }
 
   .sheet:focus {
@@ -124,7 +128,7 @@
 
   .title {
     margin: 0;
-    padding: 8px 12px 4px;
+    padding: 8px 12px 2px;
     overflow: hidden;
     font-size: 13px;
     font-weight: 600;
@@ -142,7 +146,6 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     background: var(--bg);
-    border: 1px solid var(--bg-4);
     border-radius: 12px;
   }
 
@@ -151,10 +154,10 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 52px;
+    min-height: 50px;
     padding: 0 16px;
     flex: none;
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 500;
     color: var(--tx);
     text-align: left;
@@ -163,20 +166,38 @@
   }
 
   .item span {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .item .check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    color: var(--accent-text);
+  }
+
   .item + .item {
     border-top: 1px solid var(--bg-3);
+  }
+
+  .item.group-start {
+    border-top: 1.5px solid var(--bg-4);
   }
 
   .item :global(svg) {
     width: 18px;
     height: 18px;
     color: var(--tx-3);
+  }
+
+  .item .check :global(svg) {
+    width: 16px;
+    height: 16px;
+    color: inherit;
   }
 
   .item:active {
@@ -189,12 +210,11 @@
   }
 
   .cancel {
-    min-height: 52px;
-    font-size: 16px;
+    min-height: 50px;
+    font-size: 15.5px;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg);
-    border: 1px solid var(--bg-4);
     border-radius: 12px;
   }
 

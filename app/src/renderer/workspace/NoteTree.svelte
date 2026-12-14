@@ -8,9 +8,10 @@
     ancestorsOf,
     buildTree,
     isDescendant,
-    isNoteSort,
+    loadNoteSort,
     noteDisplayTitle,
     noteSortOptions,
+    saveNoteSort,
     type NoteSort,
     type TreeNode,
   } from "../tree";
@@ -52,27 +53,12 @@
     top?: Snippet;
   } = $props();
 
-  const SORT_STORAGE_KEY = "jukpo.note-sort.v1";
-
-  function loadSort(): NoteSort {
-    try {
-      const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
-      return isNoteSort(saved) ? saved : "name-asc";
-    } catch {
-      return "name-asc";
-    }
-  }
-
   function chooseSort(next: NoteSort): void {
     sort = next;
-    try {
-      window.localStorage.setItem(SORT_STORAGE_KEY, next);
-    } catch {
-      // Storage unavailable; keep sort in memory.
-    }
+    saveNoteSort(next);
   }
 
-  let sort = $state<NoteSort>(loadSort());
+  let sort = $state<NoteSort>(loadNoteSort());
   const sortLabel = $derived(noteSortOptions.find((option) => option.value === sort)?.label ?? "Name (A to Z)");
   const collapsed = new SvelteSet<string>();
   let pickedFolderId = $state<string | null>(null);

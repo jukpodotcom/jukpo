@@ -65,7 +65,8 @@ const toolbarOf = (page: Page): Locator => page.getByRole("toolbar", { name: "Fo
 
 /** Creates a Note in the Space or Folder on screen, names it, and leaves the cursor at the start of its body. */
 async function newNote(page: Page, title: string): Promise<void> {
-  await page.getByRole("button", { name: "New page" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New page" }).click();
   await page.getByLabel("Page title").fill(title);
   await expect(page.getByRole("navigation", { name: "Page path" })).toContainText(title);
   await page.getByLabel("Page title").press("Enter");
@@ -73,7 +74,7 @@ async function newNote(page: Page, title: string): Promise<void> {
 
 async function backToPersonal(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Back to Personal" }).click();
-  await expect(page.getByRole("button", { name: "New page" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible();
 }
 
 async function openNote(page: Page, title: string): Promise<void> {

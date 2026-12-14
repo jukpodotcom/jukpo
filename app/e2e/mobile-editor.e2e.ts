@@ -50,7 +50,8 @@ const toolbarOf = (page: Page): Locator => page.getByRole("toolbar", { name: "Fo
 
 async function newNote(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: /^Personal/ }).click();
-  await page.getByRole("button", { name: "New page" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New page" }).click();
   await page.getByLabel("Page title").fill(title);
   await expect(page.getByRole("navigation", { name: "Page path" })).toContainText(title);
 }

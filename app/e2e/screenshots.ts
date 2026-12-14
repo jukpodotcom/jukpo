@@ -433,10 +433,12 @@ test.describe("Auth screenshots", () => {
           await page.goto(bundle.origin);
           await setUpFieldNotes(page, server);
           await page.getByRole("button", { name: /^Personal/ }).click();
-          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await page.getByRole("menuitem", { name: "New page" }).click();
           await page.getByLabel("Page title").fill("Base camp");
           await back();
-          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await page.getByRole("menuitem", { name: "New page" }).click();
           await page.getByLabel("Page title").fill("Expedition brief");
           await page.getByLabel("Page title").press("Enter");
 
@@ -559,17 +561,21 @@ test.describe("Auth screenshots", () => {
 
           // Fill Personal with a folder, notes, and icons.
           await page.getByRole("button", { name: /^Personal/ }).click();
-          await page.getByRole("button", { name: "New folder" }).click();
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await page.getByRole("menuitem", { name: "New folder" }).click();
           await nameInSheet(page, "New folder", "Fieldwork", "Create folder");
-          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await page.getByRole("menuitem", { name: "New page" }).click();
           await page.getByRole("button", { name: "Change page icon" }).click();
           await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
           await page.getByRole("option", { name: "Compass" }).first().click();
           await page.getByRole("button", { name: "Back to Personal" }).click();
           await page.getByRole("button", { name: /^Fieldwork/ }).click();
-          await page.getByRole("button", { name: "New folder" }).click();
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await page.getByRole("menuitem", { name: "New folder" }).click();
           await nameInSheet(page, "New folder", "Survey sites", "Create folder");
-          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await page.getByRole("menuitem", { name: "New page" }).click();
           await writeSurveyNote(page);
           await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Ridge survey");
           await captureThemes(page, dir, "04-page");
@@ -596,6 +602,11 @@ test.describe("Auth screenshots", () => {
           await captureThemes(page, dir, "10-search-results");
           await searchPanel.getByRole("button", { name: "Cancel" }).click();
           await expect(searchPanel).toBeHidden();
+
+          await page.getByRole("button", { name: "Sort pages" }).click();
+          await expect(page.getByRole("dialog", { name: "Sort pages" })).toBeVisible();
+          await captureThemes(page, dir, "11-sort-sheet");
+          await page.getByRole("button", { name: "Cancel" }).click();
 
           // Second space with a custom Look, then the Spaces list.
           await page.getByRole("button", { name: "Back to Spaces" }).click();

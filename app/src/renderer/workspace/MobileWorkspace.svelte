@@ -1,20 +1,23 @@
 <!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import {
     CLOSE_FLUSH_BUDGET_MS,
     type Account,
     type AccountCatalog,
     type Bridge,
+    type ConnectionState,
     type FolderSummary,
     type NoteSummary,
     type SpaceSummary,
     type TreeItem,
   } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
+  import { describeConnection } from "../format";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
-  import { ancestorsOf, isDescendant } from "../tree";
+  import { ancestorsOf, isDescendant, loadNoteSort, noteSortOptions, saveNoteSort, type NoteSort } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
@@ -70,7 +73,30 @@
   let showAccounts = $state(false);
   let searchSpaceId = $state<string | undefined>(undefined);
   let searchPanel = $state<SearchPanel | undefined>(undefined);
+  let sort = $state<NoteSort>(loadNoteSort());
   let keyboardInset = $state(0);
+  const dismissedConnectionAlerts = new SvelteMap<string, ConnectionState>();
+
+  const connectionAlert = $derived.by(() => {
+    const candidates =
+      view.kind === "spaces" ? catalog.entries : workspace.active !== undefined ? [workspace.active.entry] : [];
+    for (const entry of candidates) {
+      const banner = describeConnection(entry.connection, entry.account.serverName).banner;
+      if (banner === undefined) continue;
+      if (dismissedConnectionAlerts.get(entry.accountId) === entry.connection) continue;
+      return { accountId: entry.accountId, state: entry.connection, ...banner };
+    }
+    return undefined;
+  });
+
+  // Re-arm connection alerts once an Account reconnects so a future disconnect or refusal surfaces again.
+  $effect(() => {
+    for (const entry of catalog.entries) {
+      if (entry.connection === "connected") {
+        dismissedConnectionAlerts.delete(entry.accountId);
+      }
+    }
+  });
 
   const view = $derived.by((): View => {
     const active = workspace.active;
@@ -163,6 +189,35 @@
         }
       },
     });
+  }
+
+  function chooseSort(next: NoteSort): void {
+    sort = next;
+    saveNoteSort(next);
+  }
+
+  function showSortMenu(): void {
+    sheet = {
+      kind: "actions",
+      label: "Sort pages",
+      actions: noteSortOptions.map((option) => ({
+        label: option.label,
+        checked: sort === option.value,
+        dividerBefore: option.dividerBefore,
+        run: () => chooseSort(option.value),
+      })),
+    };
+  }
+
+  function showAddMenu(folderId: string | null): void {
+    sheet = {
+      kind: "actions",
+      label: "New",
+      actions: [
+        { label: "New page", icon: "compose", run: () => void createNote(folderId) },
+        { label: "New folder", icon: "folder-plus", run: () => askNewFolder(folderId) },
+      ],
+    };
   }
 
   function showSpaceOptions(accountId: string, space: SpaceSummary): void {
@@ -290,14 +345,15 @@
       folders={workspace.items.folders}
       notes={workspace.items.notes}
       {folder}
+      {sort}
       {canEdit}
       back={folder === undefined
         ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
         : backTo(active, folder.parentId)}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
       onopennote={(noteId) => (pane = { kind: "note", noteId, folderId: folder?.id ?? null })}
-      oncreatenote={() => void createNote(folder?.id ?? null)}
-      oncreatefolder={() => askNewFolder(folder?.id ?? null)}
+      onopenadd={() => showAddMenu(folder?.id ?? null)}
+      onopensort={showSortMenu}
       onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
       onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
       oneditspace={active.space.role === "owner"
@@ -353,6 +409,20 @@
     <div class="banner" role="alert">
       <span>{workspace.actionError ?? catalog.error}</span>
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
+    </div>
+  {:else if connectionAlert !== undefined}
+    <div class="banner" class:offline={connectionAlert.severity === "offline"} role="status" aria-live="polite">
+      <span>{connectionAlert.message}</span>
+      {#if connectionAlert.showAccounts}
+        <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
+      {/if}
+      <button
+        type="button"
+        class="inline-action"
+        onclick={() => dismissedConnectionAlerts.set(connectionAlert.accountId, connectionAlert.state)}
+      >
+        Dismiss
+      </button>
     </div>
   {/if}
 </div>

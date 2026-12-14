@@ -3,7 +3,15 @@
   import { onDestroy, untrack } from "svelte";
   import type { FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
   import { createTouchDrag } from "../touch-drag.svelte";
-  import { ancestorsOf, buildTree, contentsSummary, folderContents, noteDisplayTitle, type TreeNode } from "../tree";
+  import {
+    ancestorsOf,
+    buildTree,
+    contentsSummary,
+    folderContents,
+    noteDisplayTitle,
+    type NoteSort,
+    type TreeNode,
+  } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
   import SpaceTile from "./SpaceTile.svelte";
@@ -13,12 +21,13 @@
     folders,
     notes,
     folder,
+    sort,
     canEdit,
     back,
     onopenfolder,
     onopennote,
-    oncreatenote,
-    oncreatefolder,
+    onopenadd,
+    onopensort,
     onmoveitem,
     onitemoptions,
     oneditspace,
@@ -29,12 +38,13 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     folder: FolderSummary | undefined;
+    sort: NoteSort;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
     onopenfolder: (folderId: string | null) => void;
     onopennote: (noteId: string) => void;
-    oncreatenote: () => void;
-    oncreatefolder: () => void;
+    onopenadd: () => void;
+    onopensort: () => void;
     onmoveitem: (item: TreeItem, targetParentId: string | null) => void;
     onitemoptions: (item: TreeItem, name: string, icon: string | null) => void;
     oneditspace: (() => void) | undefined;
@@ -46,7 +56,7 @@
   type DropTarget = { kind: "folder"; id: string } | { kind: "crumb"; parentId: string | null };
 
   const title = $derived(folder?.name ?? space.name);
-  const nodes = $derived(folderContents(buildTree(folders, notes), folder?.id ?? null) ?? []);
+  const nodes = $derived(folderContents(buildTree(folders, notes, sort), folder?.id ?? null) ?? []);
   const crumbs = $derived(
     folder === undefined
       ? []
@@ -134,6 +144,9 @@
 <MobileBar {back}>
   <button type="button" aria-label="Search pages" title="Search pages" onclick={onsearch}>
     <Icon name="search" />
+  </button>
+  <button type="button" aria-label="Sort pages" title="Sort pages" onclick={onopensort}>
+    <Icon name="sort" />
   </button>
   {#if onspaceoptions !== undefined}
     <button type="button" aria-label="Space options" title="Space options" onclick={onspaceoptions}>
@@ -270,13 +283,9 @@
 
 {#if canEdit}
   <footer class="toolbar">
-    <button type="button" class="secondary" onclick={oncreatefolder}>
-      <Icon name="folder-plus" />
-      <span>New folder</span>
-    </button>
-    <button type="button" class="primary" onclick={oncreatenote}>
-      <Icon name="compose" />
-      <span>New page</span>
+    <button type="button" class="primary" onclick={onopenadd}>
+      <Icon name="plus" />
+      <span>New</span>
     </button>
   </footer>
 {/if}
@@ -368,7 +377,6 @@
     height: 34px;
     color: var(--tx-2);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
     border-radius: 9px;
   }
 
@@ -397,8 +405,7 @@
     overflow: hidden;
     list-style: none;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 14px;
+    border-radius: 12px;
   }
 
   .row {
@@ -410,7 +417,7 @@
   }
 
   .row + .row {
-    border-top: 1px solid var(--bg-4);
+    border-top: 1px solid var(--bg-3);
   }
 
   .open {
@@ -507,18 +514,17 @@
   }
 
   .toolbar {
-    display: grid;
+    display: flex;
     flex: none;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
     padding: 10px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
     background: var(--bg);
-    border-top: 1px solid var(--bg-4);
+    border-top: 1px solid var(--bg-3);
   }
 
   .toolbar button {
-    min-height: 48px;
+    flex: 1;
+    min-height: 44px;
   }
 
   .scroll.drag-active {
