@@ -1,3 +1,4 @@
+import { attachmentBlockTypes, NoteDoc } from "@jukpo/core/note-doc";
 import { expect, type Page } from "@playwright/test";
 import type { Bridge } from "../src/bridge";
 import { launchApp } from "./launch";
@@ -51,8 +52,9 @@ function redRectanglePdf(): number[] {
 
 type Added = { accountId: string; spaceId: string; noteId: string; attachmentId: string };
 
+/** Adds a file to a new Note and saves a body showing it, as the editor does, so the file uploads. */
 async function addAttachment(page: Page, name: string, mime: string, data: number[]): Promise<Added> {
-  return page.evaluate(
+  const added = await page.evaluate(
     async ({ name, mime, data }) => {
       const bridge = window.jukpo;
       if (bridge === undefined) throw new Error("Bridge missing");
@@ -60,15 +62,36 @@ async function addAttachment(page: Page, name: string, mime: string, data: numbe
       const space = entry?.spaces[0];
       if (entry === undefined || space === undefined) throw new Error("Expected the Personal Space");
       const note = await bridge.workspace.createNote(entry.accountId, space.id, null, `Note for ${name}`);
-      const added = await bridge.attachments.add(entry.accountId, space.id, note.id, {
+      const file = await bridge.attachments.add(entry.accountId, space.id, note.id, {
         name,
         mime,
         data: Uint8Array.from(data),
       });
-      return { accountId: entry.accountId, spaceId: space.id, noteId: note.id, attachmentId: added.id };
+      const snapshot = await bridge.workspace.loadNote(space.id, note.id);
+      return {
+        accountId: entry.accountId,
+        spaceId: space.id,
+        noteId: note.id,
+        attachmentId: file.id,
+        state: [...(snapshot?.state ?? [])],
+      };
     },
     { name, mime, data },
   );
+  const { state, ...shown } = added;
+  const doc = new NoteDoc(Uint8Array.from(state));
+  let update: number[] = [];
+  doc.onEdit((edit) => {
+    update = [...edit];
+  });
+  doc.blocks = [{ type: attachmentBlockTypes.file, attrs: { attachment: shown.attachmentId, name, mime } }];
+  doc.destroy();
+  await page.evaluate(
+    async ({ accountId, spaceId, noteId, update }) =>
+      window.jukpo?.workspace.saveNoteUpdate(accountId, spaceId, noteId, Uint8Array.from(update)),
+    { ...shown, update },
+  );
+  return shown;
 }
 
 test("renders PDF thumbnails in isolation and serves Attachments only as passive bytes", async ({ startServer }) => {

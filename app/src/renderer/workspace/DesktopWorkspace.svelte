@@ -223,38 +223,42 @@
           </div>
         {/if}
 
-        {#if workspace.tabs.openNote !== undefined}
-          {@const note = workspace.tabs.openNote}
-          {@const crumbs = breadcrumbFor(note.parentId)}
-          <nav class="crumb-row" aria-label="Note path">
-            <div class="history">
-              <button
-                type="button"
-                aria-label="Back"
-                title="Back"
-                disabled={!workspace.history.canBack}
-                onclick={() => workspace.history.back()}
-              >
-                <Icon name="note" icon="chevron-left" />
-              </button>
-              <button
-                type="button"
-                aria-label="Forward"
-                title="Forward"
-                disabled={!workspace.history.canForward}
-                onclick={() => workspace.history.forward()}
-              >
-                <Icon name="note" icon="chevron-right" />
-              </button>
-            </div>
+        <!-- Back and Forward stay on a blank tab too, where Back shows the Note viewed last. -->
+        <nav class="crumb-row" aria-label="Note path">
+          <div class="history">
+            <button
+              type="button"
+              aria-label="Back"
+              title="Back"
+              disabled={!workspace.history.canBack}
+              onclick={() => workspace.history.back()}
+            >
+              <Icon name="note" icon="chevron-left" />
+            </button>
+            <button
+              type="button"
+              aria-label="Forward"
+              title="Forward"
+              disabled={!workspace.history.canForward}
+              onclick={() => workspace.history.forward()}
+            >
+              <Icon name="note" icon="chevron-right" />
+            </button>
+          </div>
+          {#if workspace.tabs.openNote !== undefined}
+            {@const note = workspace.tabs.openNote}
             <span class="crumb">{active.space.name}</span>
-            {#each crumbs as crumb (crumb.id)}
+            {#each breadcrumbFor(note.parentId) as crumb (crumb.id)}
               <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
               <span class="crumb">{crumb.name}</span>
             {/each}
             <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
             <span class="crumb current">{noteDisplayTitle(note.title)}</span>
-          </nav>
+          {/if}
+        </nav>
+
+        {#if workspace.tabs.openNote !== undefined}
+          {@const note = workspace.tabs.openNote}
           <div class="note-surface">
             <article class="note-sheet">
               {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
@@ -428,6 +432,7 @@
 
   .sheet {
     position: relative;
+    container: sheet / inline-size;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -466,6 +471,14 @@
     min-height: 0;
     overflow-y: auto;
     padding: 16px 64px 40px;
+  }
+
+  /* A narrow pane gives most of its margins to the Note, so the text and the find bar keep room; the left one still
+     holds the Note's icon. */
+  @container sheet (max-width: 560px) {
+    .note-surface {
+      padding-inline: 56px 20px;
+    }
   }
 
   .note-sheet {

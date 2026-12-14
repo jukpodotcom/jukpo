@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import type { Editor, JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
-import { followBlock } from "./blocks";
 import { after, noteEditor, paste } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
@@ -104,33 +103,5 @@ describe("boxes", () => {
     expect(count(editor, "callout")).toBe(1);
     expect(count(editor, "table")).toBe(1);
     expect(editor.state.doc.textContent).toContain("tip");
-  });
-});
-
-describe("followBlock", () => {
-  const blockAt = (editor: Editor, words: string) => after(editor, words) - words.length - 1;
-
-  it("follows a Block that an edit above it moved", () => {
-    const { editor } = noteEditor([line("one"), line("two")]);
-    const two = blockAt(editor, "two");
-    const tr = editor.state.tr.insert(0, editor.schema.node("paragraph", null, editor.schema.text("zero")));
-    expect(followBlock(tr, two)).toBe(two + 6);
-    expect(tr.doc.nodeAt(two + 6)?.textContent).toBe("two");
-  });
-
-  it("stays on a Block whose own words changed", () => {
-    const { editor } = noteEditor([line("one"), line("two")]);
-    const two = blockAt(editor, "two");
-    expect(followBlock(editor.state.tr.insertText("!", after(editor, "two")), two)).toBe(two);
-  });
-
-  it("loses a Block that was deleted or became another kind", () => {
-    const { editor } = noteEditor([line("one"), line("two")]);
-    const two = blockAt(editor, "two");
-    const size = editor.state.doc.nodeAt(two)?.nodeSize ?? 0;
-    expect(followBlock(editor.state.tr.delete(two, two + size), two)).toBeUndefined();
-    expect(
-      followBlock(editor.state.tr.setNodeMarkup(two, editor.schema.nodes.heading, { level: 2 }), two),
-    ).toBeUndefined();
   });
 });

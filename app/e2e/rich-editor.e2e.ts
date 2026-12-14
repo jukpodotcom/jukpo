@@ -335,8 +335,13 @@ test.describe("Desktop rich Note editor", () => {
       await back.click();
       await expect(title).toHaveValue("First");
 
-      // From a blank tab, which shows no Back button, the shortcut shows the Note viewed last again, not the one before.
+      // From a blank tab, Back shows the Note viewed last again, not the one before, by button or shortcut.
       await sidebarOf(page).getByRole("button", { name: "Third", exact: true }).click();
+      await expect(title).toHaveValue("Third");
+      await page.getByRole("button", { name: "New tab" }).click();
+      await expect(title).toBeHidden();
+      await expect(forward).toBeDisabled();
+      await back.click();
       await expect(title).toHaveValue("Third");
       await page.getByRole("button", { name: "New tab" }).click();
       await expect(title).toBeHidden();
@@ -490,6 +495,41 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
+  test("fetches a web image only once the viewer asks for it", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      const address = "https://pictures.example.com/ridge.png";
+      const fetched: string[] = [];
+      await page.route("https://pictures.example.com/**", async (route) => {
+        fetched.push(route.request().url());
+        await route.fulfill({ contentType: "image/png", body: png });
+      });
+      await newNote(page, "Web pictures");
+      const body = bodyOf(page);
+      await slash(page, "link", "Image link");
+      await page.getByLabel("Image address").fill(address);
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+
+      const placeholder = body.locator(".web-image");
+      await expect(placeholder).toContainText("pictures.example.com");
+      await expect(body.locator("img")).toHaveCount(0);
+
+      // Reopening the Note asks for nothing either.
+      await page.getByRole("button", { name: "Close Web pictures" }).click();
+      await sidebarOf(page).getByRole("button", { name: "Web pictures", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Web pictures");
+      await expect(placeholder).toBeVisible();
+      await expect(body.locator("img")).toHaveCount(0);
+      expect(fetched).toEqual([]);
+
+      await placeholder.getByRole("button", { name: "Load image" }).click();
+      const image = body.locator(".web-image img");
+      await expect(image).toHaveAttribute("src", address);
+      await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+      await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(2);
+      expect(fetched).toEqual([address]);
+    });
+  });
+
   test("uploads images and files and keeps them across a reopen", async ({ startServer }) => {
     const saved = await mkdtemp(path.join(os.tmpdir(), "jukpo-saved-"));
     try {
@@ -534,7 +574,7 @@ test.describe("Desktop rich Note editor", () => {
   });
 
   test("finds words in a Note with Ctrl/Cmd+F and steps between matches", async ({ startServer }) => {
-    await withApp(startServer, async ({ page }) => {
+    await withApp(startServer, async ({ page, electron }) => {
       await newNote(page, "Orchard");
       await page.keyboard.type("Apple trees, pear trees, and one old apple tree.");
       await page.keyboard.press("Enter");
@@ -589,6 +629,23 @@ test.describe("Desktop rich Note editor", () => {
       await expect(find).toBeVisible();
       await find.getByRole("textbox", { name: "Find in note" }).fill("trees");
       await expect(find.getByRole("status")).toHaveText("1 of 2");
+
+      // In a narrow window the bar shrinks its field to fit the Note rather than running off its left edge.
+      await electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(640, 720);
+      });
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(640);
+      const field = find.getByRole("textbox", { name: "Find in note" });
+      const sheet = await page.locator(".note-sheet").boundingBox();
+      const findBox = await find.boundingBox();
+      const fieldBox = await field.boundingBox();
+      if (sheet === null || findBox === null || fieldBox === null) throw new Error("The find bar is not shown");
+      expect(findBox.x).toBeGreaterThanOrEqual(sheet.x - 1);
+      expect(findBox.x + findBox.width).toBeLessThanOrEqual(sheet.x + sheet.width + 1);
+      expect(fieldBox.x).toBeGreaterThanOrEqual(findBox.x);
+      expect(fieldBox.width).toBeGreaterThan(40);
+      await expect(field).toHaveValue("trees");
+
       await page.keyboard.press("Escape");
       await expect(find).toBeHidden();
       await expect(body.locator(".found")).toHaveCount(0);

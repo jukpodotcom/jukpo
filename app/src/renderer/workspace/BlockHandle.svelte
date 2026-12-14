@@ -6,8 +6,8 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import { DragHandlePlugin, normalizeNestedOptions } from "@tiptap/extension-drag-handle";
-  import { TextSelection, type Transaction } from "@tiptap/pm/state";
-  import { followBlock } from "../editor/blocks";
+  import { TextSelection } from "@tiptap/pm/state";
+  import { pinBlock, type Pin } from "../editor/pins";
   import { currentTextStyle, textStylesAt, turnInto, type TextStyle } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
@@ -20,6 +20,7 @@
   let pointed = -1;
   let menu = $state.raw<{
     pos: number;
+    pin: Pin;
     holdsText: boolean;
     current: TextStyle;
     styles: readonly TextStyle[];
@@ -30,24 +31,26 @@
 
   // Another Device's change, or the writer's own, can move or remove the Block while its menu is open, so the menu
   // follows the Block, and closes once it is gone or has become another kind, rather than act on whatever is there.
+  // The pin hears each transaction before this does, having started listening when the menu opened.
   $effect(() => {
     if (!open) return;
     const owner = editor;
-    const follow = (event: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
+    const follow = () => {
       if (menu === undefined) return;
-      let pos: number | undefined = menu.pos;
-      for (const each of [event.transaction, ...event.appendedTransactions]) {
-        if (pos !== undefined) pos = followBlock(each, pos);
-      }
+      const pos = menu.pin.at();
       if (pos === undefined) show(undefined);
       else if (pos !== menu.pos) menu = { ...menu, pos };
     };
     owner.on("transaction", follow);
-    return () => owner.off("transaction", follow);
+    return () => {
+      owner.off("transaction", follow);
+      menu?.pin.release();
+    };
   });
 
   // The handle stays beside its Block while the menu is open, rather than following the pointer into the menu.
   function show(next: typeof menu): void {
+    if (menu !== undefined && menu.pin !== next?.pin) menu.pin.release();
     menu = next;
     turning = false;
     if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("lockDragHandle", next !== undefined));
@@ -64,7 +67,8 @@
     }
     const { left, bottom } = grip.getBoundingClientRect();
     const current = currentTextStyle(editor);
-    show({ pos, holdsText, current, styles: textStylesAt(editor), at: { x: left, y: bottom + 4 } });
+    const pin = pinBlock(editor, pos);
+    show({ pos, pin, holdsText, current, styles: textStylesAt(editor), at: { x: left, y: bottom + 4 } });
   }
 
   function close(): void {

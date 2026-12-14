@@ -402,17 +402,6 @@ const LastLine = Extension.create({
   },
 });
 
-/**
- * Where the Block that started at `pos` starts once `transaction` has applied, or undefined when the transaction removed
- * it or made it another kind of Block, as another Device's change can while the writer is acting on it.
- */
-export function followBlock(transaction: Transaction, pos: number): number | undefined {
-  const was = transaction.before.nodeAt(pos);
-  const mapped = transaction.mapping.mapResult(pos);
-  const block = mapped.deleted ? null : transaction.doc.nodeAt(mapped.pos);
-  return block !== null && block.type === was?.type ? mapped.pos : undefined;
-}
-
 /** Every text-level Block and mark a Note holds; `openLink` opens a web link the writer follows. */
 export function textBlocks(openLink: (url: string) => void): Extensions {
   return [

@@ -215,6 +215,8 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, an
 
 Finish remaining parity features, operational hardening, performance gates, and distribution builds.
 
+- **Release gate: mixed-version Note body schema (DDIA Rule 5).** Before the first public release, freeze the Yjs Block schema S3.3a ships (Block names, attributes, and nesting) and test that an older App opening a Note a newer one wrote keeps every Block it does not know, rather than dropping or rewriting it. Until then, Block schema changes may break pre-release Notes.
+
 ### Issues
 
 - **S5.1. `core/`, `server/`, and `app/` version history.**

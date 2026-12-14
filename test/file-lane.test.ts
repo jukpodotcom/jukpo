@@ -134,11 +134,11 @@ describe("file lane runs", () => {
       accountId: alex.accountId,
       spaceId,
       id: attachmentId,
-      noteId: note.id,
       name: "a.png",
       mime: "image/png",
       size: 3,
     });
+    await store.attachments.setNoteAttachments(spaceId, note.id, [attachmentId]);
     const readsFor: string[] = [];
     const putsBy: string[] = [];
     const lane = createFileLane(

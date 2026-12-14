@@ -31,7 +31,6 @@ export type LocalAttachmentInput = {
   accountId: string;
   spaceId: string;
   id: string;
-  noteId: string;
   name: string;
   mime: string;
   size: number;
@@ -54,7 +53,10 @@ export type AttachmentFile = { spaceId: string; id: string };
 export type DroppedFiles = { spaceIds: string[]; attachments: AttachmentFile[] };
 
 export type AttachmentsStore = {
-  /** Records a new local Attachment as `pending-upload` and adds it to its Note's references in one transaction. */
+  /**
+   * Records a new local Attachment as `pending-upload`. It is staged: nothing references it, and it never uploads,
+   * until a saved Note body shows it.
+   */
   recordLocal(input: LocalAttachmentInput): Promise<StoredAttachment>;
   /**
    * Records a Space log stub as `remote`. A stub for this Device's own pending upload proves the Server filed it,
@@ -65,7 +67,7 @@ export type AttachmentsStore = {
   /** Marks verified, decrypted bytes as held locally, creating the row when no stub arrived first. */
   markDownloaded(spaceId: string, attachmentId: string, input: DownloadedAttachmentInput): Promise<StoredAttachment>;
   get(spaceId: string, attachmentId: string): Promise<StoredAttachment | undefined>;
-  /** The Account's pending uploads in the Space, in the order they were added. */
+  /** The Account's pending uploads in the Space that some Note's body shows, in the order they were added. */
   listPendingUploads(accountId: string, spaceId: string): Promise<PendingUpload[]>;
   /** Replaces the set of Attachments a Note references. */
   setNoteAttachments(spaceId: string, noteId: string, attachmentIds: readonly string[]): Promise<void>;
@@ -92,18 +94,11 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
   }
 
   return {
-    async recordLocal({ accountId, spaceId, id, noteId, name, mime, size, now = Date.now() }) {
-      await driver.transaction(async (tx) => {
-        await tx.execute(
-          `insert into attachments (account_id, ${columns}) values (?, ?, ?, ?, ?, ?, 'pending-upload', ?, null, ?)`,
-          [accountId, spaceId, id, name, mime, size, crypto.randomUUID(), now],
-        );
-        await tx.execute(`insert into note_attachments (space_id, note_id, attachment_id) values (?, ?, ?)`, [
-          spaceId,
-          noteId,
-          id,
-        ]);
-      });
+    async recordLocal({ accountId, spaceId, id, name, mime, size, now = Date.now() }) {
+      await driver.execute(
+        `insert into attachments (account_id, ${columns}) values (?, ?, ?, ?, ?, ?, 'pending-upload', ?, null, ?)`,
+        [accountId, spaceId, id, name, mime, size, crypto.randomUUID(), now],
+      );
       return getKnown(spaceId, id);
     },
 
@@ -155,9 +150,11 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
 
     async listPendingUploads(accountId, spaceId) {
       const rows = await driver.query(
-        `select ${columns} from attachments
-         where account_id = ? and space_id = ? and state = 'pending-upload'
-         order by created_at, id`,
+        `select ${columns} from attachments a
+         where a.account_id = ? and a.space_id = ? and a.state = 'pending-upload' and exists (
+           select 1 from note_attachments n where n.space_id = a.space_id and n.attachment_id = a.id
+         )
+         order by a.created_at, a.id`,
         [accountId, spaceId],
       );
       return rows.map(toPendingUpload);

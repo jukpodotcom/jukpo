@@ -2,7 +2,7 @@
 // Every write that changes a Note's body also replaces its materialized links and Attachment references.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
-import { dropNoteReferencesTx, storeNoteReferencesTx } from "./note-references";
+import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
@@ -28,9 +28,7 @@ export type SavedLocalNote = StoredNote & {
   titleChanged: boolean;
   /** True when the edit brought back a deleted Note, because an edit beats a delete. */
   restored: boolean;
-  /** True when the edit changed which other Notes this Note links to. */
-  linksChanged: boolean;
-};
+} & ReferenceChanges;
 
 export type NotesStore = {
   create(
@@ -163,7 +161,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         if (boolCol(noteRow, "erased")) throw new Error("That note no longer exists; it was erased.");
 
         const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
-        let linksChanged: boolean;
+        let references: ReferenceChanges;
         try {
           doc.apply(delta);
           await tx.execute(`update notes set state = ?, title = ?, updated_at = ? where space_id = ? and id = ?`, [
@@ -173,7 +171,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             spaceId,
             noteId,
           ]);
-          linksChanged = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+          references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
         }
@@ -194,7 +192,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           ...saved,
           titleChanged: saved.title !== stringCol(noteRow, "title"),
           restored: nullableNumberCol(noteRow, "deleted_at") !== null && saved.deletedAt === null,
-          linksChanged,
+          ...references,
         };
       });
     },

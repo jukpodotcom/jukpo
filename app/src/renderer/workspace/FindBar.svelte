@@ -91,7 +91,9 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    box-sizing: border-box;
     width: fit-content;
+    max-width: 100%;
     min-height: 36px;
     padding: 4px 4px 4px 10px;
     color: var(--tx-3);
@@ -101,12 +103,16 @@
     box-shadow: var(--dialog-shadow);
   }
 
-  .find > :global(svg) {
+  .find > :global(svg),
+  .count,
+  button {
     flex: none;
   }
 
   input[type="text"] {
+    flex: 1 1 auto;
     width: 180px;
+    min-width: 0;
     height: 26px;
     margin-left: 4px;
     padding: 0 8px;

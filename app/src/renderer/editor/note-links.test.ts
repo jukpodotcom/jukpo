@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Editor, JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
-import { after, noteEditor, noteSummary, paste, spaceId } from "./test-editor";
+import { after, noteEditor, noteSummary, paste, sharedNoteEditors, spaceId } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
 vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
@@ -73,5 +73,60 @@ describe("/page", () => {
     await vi.waitFor(() => expect(opened).toEqual([pageId]));
     expect(firstLine(editor)).toEqual([text("New Before "), mention(pageId), text(" after end")]);
     expect(editor.state.selection.from).toBe(after(editor, "New "));
+  });
+
+  function pickPage(editor: Editor, words: string): void {
+    const slash = after(editor, words);
+    editor
+      .chain()
+      .setTextSelection(slash + "/page".length)
+      .deleteRange({ from: slash, to: slash + "/page".length })
+      .addPage()
+      .run();
+  }
+
+  it("links the new page in its own line, however another Device changed the lines around it meanwhile", async () => {
+    let created: (id: string) => void = () => {};
+    const opened: string[] = [];
+    const { mine, theirs } = sharedNoteEditors(
+      [line(text("one")), line(text("Before /page after")), line(text("three"))],
+      {
+        createPage: () => new Promise((resolve) => (created = resolve)),
+        open: (id) => opened.push(id),
+      },
+    );
+    pickPage(mine, "Before ");
+    theirs.commands.insertContentAt(after(theirs, "one"), " and more");
+    theirs.commands.insertContentAt(0, line(text("zero")));
+    theirs.commands.insertContentAt(after(theirs, "three"), "!");
+
+    created(pageId);
+    await vi.waitFor(() => expect(opened).toEqual([pageId]));
+    const lines = theirs.getJSON().content?.map((block) => block.content ?? []);
+    expect(lines).toEqual([
+      [text("zero")],
+      [text("one and more")],
+      [text("Before "), mention(pageId), text(" after")],
+      [text("three!")],
+    ]);
+  });
+
+  it("links nothing once another Device deleted the line it was asked for in", async () => {
+    let created: (id: string) => void = () => {};
+    const opened: string[] = [];
+    const { mine, theirs } = sharedNoteEditors(
+      [line(text("one")), line(text("Before /page after")), line(text("three"))],
+      {
+        createPage: () => new Promise((resolve) => (created = resolve)),
+        open: (id) => opened.push(id),
+      },
+    );
+    pickPage(mine, "Before ");
+    const gone = after(theirs, "Before  after") - "Before  after".length - 1;
+    theirs.commands.deleteRange({ from: gone, to: gone + "Before  after".length + 2 });
+
+    created(pageId);
+    await vi.waitFor(() => expect(opened).toEqual([pageId]));
+    expect(mine.getJSON().content?.map((block) => block.content ?? [])).toEqual([[text("one")], [text("three")]]);
   });
 });

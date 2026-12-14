@@ -17,25 +17,34 @@ function bodyReferences(doc: NoteDoc, noteId: string): [ReferenceTable, Readonly
   ];
 }
 
-/** Makes the Note's stored references match `doc`'s body; resolves whether the Notes it links to changed. */
+/** What a save changed in the Note's stored references. */
+export type ReferenceChanges = {
+  /** The Notes it links to changed. */
+  linksChanged: boolean;
+  /** It now shows an Attachment it did not before, which may be a staged one ready to upload. */
+  attachmentsAdded: boolean;
+};
+
+/** Makes the Note's stored references match `doc`'s body. */
 export async function storeNoteReferencesTx(
   tx: SqlConnection,
   spaceId: string,
   noteId: string,
   doc: NoteDoc,
-): Promise<boolean> {
-  let linksChanged = false;
+): Promise<ReferenceChanges> {
+  const changes: ReferenceChanges = { linksChanged: false, attachmentsAdded: false };
   for (const [table, next] of bodyReferences(doc, noteId)) {
     const current = await storedReferencesTx(tx, table, spaceId, noteId);
-    const changed = await writeReferencesTx(tx, table, spaceId, noteId, current, next);
-    if (table === linkTable) linksChanged = changed;
+    const { removed, added } = await writeReferencesTx(tx, table, spaceId, noteId, current, next);
+    if (table === linkTable) changes.linksChanged = removed + added > 0;
+    else changes.attachmentsAdded = added > 0;
   }
-  return linksChanged;
+  return changes;
 }
 
 /**
- * Adds what `doc`'s body references to what is stored, keeping the rest: a file still uploading is referenced before
- * the body that shows it is saved, so a schema upgrade must not drop it.
+ * Adds what `doc`'s body references to what is stored, keeping the rest: older versions referenced a file still
+ * uploading before the body that shows it was saved, so a schema upgrade must not drop it.
  */
 export async function indexNoteReferencesTx(
   tx: SqlConnection,
@@ -75,7 +84,7 @@ async function storedReferencesTx(
   return stored;
 }
 
-// Writes only the difference, so an unchanged body costs one read per table.
+// Writes only the difference, so an unchanged body costs one read per table; resolves how many rows each way.
 async function writeReferencesTx(
   tx: SqlConnection,
   { table, from, to }: ReferenceTable,
@@ -83,7 +92,7 @@ async function writeReferencesTx(
   noteId: string,
   current: ReadonlySet<string>,
   next: ReadonlySet<string>,
-): Promise<boolean> {
+): Promise<{ removed: number; added: number }> {
   const removed = [...current].filter((target) => !next.has(target));
   const added = [...next].filter((target) => !current.has(target));
   for (const target of removed) {
@@ -96,5 +105,5 @@ async function writeReferencesTx(
   for (const target of added) {
     await tx.execute(`insert into ${table} (space_id, ${from}, ${to}) values (?, ?, ?)`, [spaceId, noteId, target]);
   }
-  return removed.length > 0 || added.length > 0;
+  return { removed: removed.length, added: added.length };
 }

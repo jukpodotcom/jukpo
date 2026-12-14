@@ -608,13 +608,21 @@
     pointer-events: auto;
   }
 
-  /* Hangs just below the toolbar, however many rows it wraps to, taking no room in the Note. */
+  /* Hangs just below the toolbar, however many rows it wraps to, taking no room in the Note, and never wider than the
+     Note, so a narrow window shrinks the bar rather than cutting it off. Only the bar itself takes clicks. */
   .find-anchor {
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
+    left: 0;
     display: flex;
     align-items: flex-start;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+
+  .find-anchor > :global(*) {
+    pointer-events: auto;
   }
 
   .body {

@@ -3,7 +3,9 @@
 // address, never a page-local URL, so the same Note renders on every Device; this module turns IDs into URLs.
 import { Extension, mergeAttributes, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
-import { NodeSelection, Plugin, Selection, type Transaction } from "@tiptap/pm/state";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
+import type { NodeView } from "@tiptap/pm/view";
 import { ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
 import { isUuid } from "@jukpo/core/protocol";
 import { mount, unmount } from "svelte";
@@ -11,6 +13,7 @@ import type { AttachmentsBridge } from "../../bridge";
 import { isSafeOpenExtension } from "../../safe-extensions";
 import Icon from "../workspace/Icon.svelte";
 import { parseImageFileLink, parseImageLink } from "./embeds";
+import { pinPosition } from "./pins";
 
 export type MediaOptions = {
   attachments: AttachmentsBridge;
@@ -59,7 +62,8 @@ function formatFileSize(bytes: number): string {
 }
 
 // Another Device's Note can name an Attachment before its bytes reach the Server, so a load that fails is tried again
-// each time the Space changes, until it succeeds or `stop` is called.
+// each time the Space changes, until it succeeds or `stop` is called. A change heard while a load is under way may be
+// the one that brought the bytes, so a failed load is retried at once if one was heard meanwhile.
 function loadWhenArrived<T>(
   load: () => Promise<T>,
   watchNotes: MediaOptions["watchNotes"],
@@ -67,15 +71,15 @@ function loadWhenArrived<T>(
 ): () => void {
   let done = false;
   let loading = false;
-  let unwatch: (() => void) | undefined;
-  const stop = () => {
-    done = true;
-    unwatch?.();
-    unwatch = undefined;
-  };
+  let changedWhileLoading = false;
   const attempt = () => {
-    if (done || loading) return;
+    if (done) return;
+    if (loading) {
+      changedWhileLoading = true;
+      return;
+    }
     loading = true;
+    changedWhileLoading = false;
     load().then(
       (value) => {
         loading = false;
@@ -85,16 +89,98 @@ function loadWhenArrived<T>(
       },
       () => {
         loading = false;
-        if (!done && unwatch === undefined) unwatch = watchNotes(attempt);
+        if (changedWhileLoading) attempt();
       },
     );
+  };
+  const unwatch = watchNotes(attempt);
+  const stop = () => {
+    done = true;
+    unwatch();
   };
   attempt();
   return stop;
 }
 
+function altOf(node: ProseMirrorNode): string {
+  const alt: unknown = node.attrs.alt;
+  return typeof alt === "string" ? alt : "";
+}
+
+// An Attachment still on its way from the Server shows a placeholder until its URL resolves.
+function attachmentImageView(options: MediaOptions, node: ProseMirrorNode, attachment: string): NodeView {
+  const dom = document.createElement("img");
+  dom.draggable = false;
+  dom.alt = altOf(node);
+  dom.classList.add("arriving");
+  const arrived = () => dom.classList.remove("arriving");
+  dom.addEventListener("load", arrived);
+  dom.addEventListener("error", arrived);
+  const stopLoading = loadWhenArrived(
+    () => options.attachments.url(options.note.spaceId, attachment),
+    options.watchNotes,
+    (url) => (dom.src = url),
+  );
+  return { dom, destroy: stopLoading };
+}
+
+// A web image is fetched only once the viewer asks, so opening a Note never tells a web host who read it or when, and
+// then without naming the page that showed it. `viewerLoaded` keeps the viewer's answer while the Note stays open.
+function webImageView(node: ProseMirrorNode, viewerLoaded: Set<string>): NodeView {
+  const src = parseImageLink(String(node.attrs.src ?? ""));
+  const dom = element("div", "web-image");
+  dom.contentEditable = "false";
+  const show = (url: string) => {
+    const image = document.createElement("img");
+    image.draggable = false;
+    image.referrerPolicy = "no-referrer";
+    image.alt = altOf(node);
+    image.src = url;
+    dom.replaceChildren(image);
+    dom.classList.add("loaded");
+  };
+  if (src !== undefined && viewerLoaded.has(src)) {
+    show(src);
+    return { dom, ignoreMutation: () => true };
+  }
+
+  const iconSlot = element("span", "web-image-icon");
+  let icon: ReturnType<typeof mount> | undefined = mount(Icon, {
+    target: iconSlot,
+    props: { name: "note", icon: "image" },
+  });
+  const forgetIcon = () => {
+    if (icon !== undefined) void unmount(icon);
+    icon = undefined;
+  };
+  const host = src === undefined ? "" : new URL(src).hostname;
+  const label = element("span", "web-image-label");
+  label.append(element("span", "web-image-alt", altOf(node) || "Web image"));
+  label.append(element("span", "web-image-host", host || "Not a public https: link"));
+  dom.append(iconSlot, label);
+  const load = element("button", "web-image-load", "Load image");
+  if (src !== undefined) {
+    load.title = `Fetch this image from ${host}`;
+    load.addEventListener("mousedown", (event) => event.preventDefault());
+    load.addEventListener("click", (event) => {
+      event.stopPropagation();
+      viewerLoaded.add(src);
+      forgetIcon();
+      show(src);
+    });
+    dom.append(load);
+  }
+  return {
+    dom,
+    stopEvent: (event) => event.target instanceof globalThis.Node && load.contains(event.target),
+    ignoreMutation: () => true,
+    destroy: forgetIcon,
+  };
+}
+
 function noteImage(options: MediaOptions) {
   const { spaceId } = options.note;
+  const viewerLoaded = new Set<string>();
   return Image.extend({
     addAttributes: () => ({
       attachment: { default: null, parseHTML: (element: HTMLElement) => pastedAttachment(element, spaceId) },
@@ -126,51 +212,17 @@ function noteImage(options: MediaOptions) {
       ];
     },
     addInputRules: () => [],
-    // An Attachment still on its way from the Server shows a placeholder until its URL resolves. A web image is
-    // fetched without telling its host which page showed it.
     addNodeView: () => (props) => {
-      const dom = document.createElement("img");
-      dom.draggable = false;
-      dom.referrerPolicy = "no-referrer";
-      let shown = { attachment: props.node.attrs.attachment, src: props.node.attrs.src };
-      let stopLoading = () => {};
-      const show = (node: typeof props.node): void => {
-        stopLoading();
-        const alt: unknown = node.attrs.alt;
-        dom.alt = typeof alt === "string" ? alt : "";
-        const attachment: unknown = node.attrs.attachment;
-        if (isAttachmentId(attachment)) {
-          dom.classList.add("arriving");
-          stopLoading = loadWhenArrived(
-            () => options.attachments.url(options.note.spaceId, attachment),
-            options.watchNotes,
-            (url) => (dom.src = url),
-          );
-          return;
-        }
-        const src = parseImageLink(String(node.attrs.src ?? ""));
-        if (src !== undefined) dom.src = src;
-        else dom.removeAttribute("src");
-      };
-      const arrived = () => dom.classList.remove("arriving");
-      dom.addEventListener("load", arrived);
-      dom.addEventListener("error", arrived);
-      show(props.node);
+      const attachment: unknown = props.node.attrs.attachment;
+      const view = isAttachmentId(attachment)
+        ? attachmentImageView(options, props.node, attachment)
+        : webImageView(props.node, viewerLoaded);
       return {
-        dom,
-        update: (updated) => {
-          if (updated.type !== props.node.type) return false;
-          const next = { attachment: updated.attrs.attachment, src: updated.attrs.src };
-          if (next.attachment !== shown.attachment || next.src !== shown.src) {
-            shown = next;
-            show(updated);
-          } else {
-            const alt: unknown = updated.attrs.alt;
-            dom.alt = typeof alt === "string" ? alt : "";
-          }
-          return true;
-        },
-        destroy: () => stopLoading(),
+        ...view,
+        // A different picture, or different words for it, draws afresh.
+        update: (updated) =>
+          updated.type === props.node.type &&
+          ["attachment", "src", "alt"].every((key) => updated.attrs[key] === props.node.attrs[key]),
       };
     },
   }).configure({ inline: false, allowBase64: false });
@@ -350,38 +402,40 @@ function insertBlock(editor: Editor, content: JSONContent, range?: { from: numbe
     .run();
 }
 
-// Uploads each file to the Note and adds it, in order, where the cursor was when they were given, followed through every
-// edit made while they upload, such as the writer's typing elsewhere or another Device's change. The first file that
-// cannot be added stops the rest.
+// Uploads each file to the Note and adds it, in order, where the cursor was when they were given, found again after
+// every edit made while they upload, such as the writer's typing elsewhere or another Device's change. A file whose
+// line was deleted meanwhile, or whose Note closed, is not added, and the Note's saved body never shows it, so it
+// never uploads. The first file that cannot be added stops the rest.
 async function addFiles(editor: Editor, options: MediaOptions, files: readonly File[]): Promise<void> {
   const { attachments, note } = options;
-  let at = { from: editor.state.selection.from, to: editor.state.selection.to };
-  const follow = (event: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
-    for (const { mapping } of [event.transaction, ...event.appendedTransactions]) {
-      at = { from: mapping.map(at.from), to: mapping.map(at.to) };
-    }
-  };
-  editor.on("transaction", follow);
+  const { from, to } = editor.state.selection;
+  let start = pinPosition(editor, from);
+  let end = pinPosition(editor, to);
   try {
     for (const file of files) {
       if (file.size > ATTACHMENT_MAX_BYTES) throw new RangeError("An attachment can be at most 50 MB.");
       const mime = file.type === "" ? "application/octet-stream" : file.type;
       const data = new Uint8Array(await file.arrayBuffer());
       const added = await attachments.add(note.accountId, note.spaceId, note.noteId, { name: file.name, mime, data });
-      if (editor.isDestroyed || !editor.isEditable) return;
+      const at = start.at();
+      if (editor.isDestroyed || !editor.isEditable || at === undefined) return;
       const image = mime.startsWith("image/") && mime !== "image/svg+xml";
       insertBlock(
         editor,
         image
           ? { type: "image", attrs: { attachment: added.id, alt: file.name.replace(/\.[^.]*$/, "") } }
           : { type: fileType, attrs: { attachment: added.id, name: file.name, mime, size: file.size } },
-        at,
+        { from: at, to: Math.max(at, end.at() ?? at) },
       );
       // The next file goes below this one, where `insertBlock` left the cursor.
-      at = { from: editor.state.selection.from, to: editor.state.selection.from };
+      start.release();
+      end.release();
+      start = pinPosition(editor, editor.state.selection.from);
+      end = start;
     }
   } finally {
-    editor.off("transaction", follow);
+    start.release();
+    end.release();
   }
 }
 

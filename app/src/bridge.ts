@@ -215,7 +215,10 @@ export type OpenAttachmentResult = { kind: "opened" } | { kind: "blocked-unsafe-
 export type SaveAttachmentResult = { kind: "saved" } | { kind: "cancelled" };
 
 export type AttachmentsBridge = {
-  /** Stores a file with a Note and queues its upload; throws RangeError when it would exceed 50 MB once sealed. */
+  /**
+   * Stores a file for a Note; it uploads only once a saved body of the Note shows it, so a file whose Block never
+   * lands never leaves this Device. Throws RangeError when it would exceed 50 MB once sealed.
+   */
   add(accountId: string, spaceId: string, noteId: string, file: NewAttachment): Promise<AttachmentSummary>;
   /** Resolves undefined when this Device knows no such Attachment. */
   get(spaceId: string, attachmentId: string): Promise<AttachmentSummary | undefined>;

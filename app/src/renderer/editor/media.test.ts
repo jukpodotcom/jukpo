@@ -2,7 +2,7 @@
 import type { Editor } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import type { AttachmentsBridge, AttachmentSummary } from "../../bridge";
-import { after, noteEditor, paste, pasteFiles, spaceId } from "./test-editor";
+import { after, noteEditor, paste, pasteFiles, sharedNoteEditors, spaceId } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
 vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
@@ -140,6 +140,30 @@ describe("an Attachment whose bytes have not arrived", () => {
     expect(space.watching()).toBe(0);
   });
 
+  it("tries again at once when the Space changed while a load that then failed was under way", async () => {
+    const space = spaceWatcher();
+    let fail: (error: Error) => void = () => {};
+    const url = vi.fn<AttachmentsBridge["url"]>();
+    url
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue("jukpo-file://shown");
+    const { editor } = noteEditor(
+      [{ type: "image", attrs: { attachment, alt: "A" } }],
+      [],
+      {},
+      { attachments: attachmentsWith({ url }), watchNotes: space.watchNotes },
+    );
+    await vi.waitFor(() => expect(url).toHaveBeenCalledTimes(1));
+    space.changed();
+    expect(url).toHaveBeenCalledTimes(1);
+
+    fail(new Error("Attachment not found"));
+    const img = editor.view.dom.querySelector("img");
+    await vi.waitFor(() => expect(img?.getAttribute("src")).toBe("jukpo-file://shown"));
+    expect(url).toHaveBeenCalledTimes(2);
+    expect(space.watching()).toBe(0);
+  });
+
   it("stops waiting when the image leaves the Note", async () => {
     const space = spaceWatcher();
     const { editor } = noteEditor(
@@ -157,13 +181,131 @@ describe("an Attachment whose bytes have not arrived", () => {
 });
 
 describe("a web image", () => {
-  it("is fetched without telling its host which page showed it", () => {
-    const { editor } = noteEditor([{ type: "image", attrs: { src: "https://example.com/cat.png" } }]);
-    expect(editor.view.dom.querySelector("img")?.referrerPolicy).toBe("no-referrer");
+  const webImage = { type: "image", attrs: { src: "https://pictures.example.com/cat.png", alt: "Cat" } };
+
+  it("is not fetched when its Note opens, only once the viewer asks, and then without naming the page", () => {
+    const { editor } = noteEditor([webImage]);
+    const placeholder = editor.view.dom.querySelector(".web-image");
+    expect(editor.view.dom.querySelectorAll("img")).toHaveLength(0);
+    expect(placeholder?.textContent).toContain("Cat");
+    expect(placeholder?.textContent).toContain("pictures.example.com");
+
+    const load = [...(placeholder?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "Load image",
+    );
+    load?.click();
+    const img = editor.view.dom.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("https://pictures.example.com/cat.png");
+    expect(img?.referrerPolicy).toBe("no-referrer");
+    expect(img?.alt).toBe("Cat");
+  });
+
+  it("stays shown when another edit draws it again", () => {
+    const { editor } = noteEditor([webImage, { type: "paragraph" }]);
+    editor.view.dom.querySelector<HTMLButtonElement>(".web-image-load")?.click();
+    editor.commands.setNodeSelection(0);
+    editor.commands.updateAttributes("image", { alt: "A cat" });
+    expect(editor.view.dom.querySelector("img")?.alt).toBe("A cat");
   });
 });
 
+// A file to paste; a test DOM's File cannot read itself, as every browser's can.
+function textFile(name: string): File {
+  const bytes = new Uint8Array([1, 2, 3]);
+  return Object.assign(new File([bytes], name, { type: "text/plain" }), {
+    arrayBuffer: () => Promise.resolve(bytes.buffer),
+  });
+}
+
+const summary = (id: string): AttachmentSummary => ({
+  spaceId,
+  id,
+  name: "notes.txt",
+  mime: "text/plain",
+  size: 3,
+  state: "pending-upload",
+});
+
+function lines(editor: Editor): string[] {
+  const found: string[] = [];
+  editor.state.doc.forEach((block) => {
+    if (block.type.name === "file") found.push(String(block.attrs.name));
+    else if (block.content.size > 0) found.push(block.textContent);
+  });
+  return found;
+}
+
 describe("an uploading file", () => {
+  it("is never shown in a Note closed before the file was kept", async () => {
+    let finish: (summary: AttachmentSummary) => void = () => {};
+    const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const { editor } = noteEditor(
+      [{ type: "paragraph", content: [{ type: "text", text: "first" }] }],
+      [],
+      {},
+      { attachments: attachmentsWith({ add }) },
+    );
+    editor.commands.setTextSelection(after(editor, "first"));
+    pasteFiles(editor, [textFile("notes.txt")]);
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+
+    editor.destroy();
+    finish(summary(attachment));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(attachmentsIn(editor)).toEqual([]);
+  });
+
+  it("lands in its line though another Device edited around it while it uploaded", async () => {
+    let finish: (summary: AttachmentSummary) => void = () => {};
+    const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const { mine, theirs } = sharedNoteEditors(
+      [
+        { type: "paragraph", content: [{ type: "text", text: "first" }] },
+        { type: "paragraph", content: [{ type: "text", text: "second" }] },
+        { type: "paragraph", content: [{ type: "text", text: "third" }] },
+      ],
+      {},
+      { attachments: attachmentsWith({ add }) },
+    );
+    mine.commands.setTextSelection(after(mine, "second"));
+    pasteFiles(mine, [textFile("notes.txt")]);
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+
+    theirs.commands.insertContentAt(after(theirs, "first"), " edited");
+    theirs.commands.insertContentAt(0, { type: "paragraph", content: [{ type: "text", text: "zero" }] });
+    theirs.commands.insertContentAt(after(theirs, "third"), " too");
+    finish(summary(attachment));
+
+    await vi.waitFor(() => expect(attachmentsIn(theirs)).toEqual([attachment]));
+    expect(lines(theirs)).toEqual(["zero", "first edited", "second", "notes.txt", "third too"]);
+    expect(lines(mine)).toEqual(lines(theirs));
+  });
+
+  it("is not shown once another Device deleted its line while it uploaded", async () => {
+    let finish: (summary: AttachmentSummary) => void = () => {};
+    const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
+    const { mine, theirs } = sharedNoteEditors(
+      [
+        { type: "paragraph", content: [{ type: "text", text: "first" }] },
+        { type: "paragraph", content: [{ type: "text", text: "second" }] },
+        { type: "paragraph", content: [{ type: "text", text: "third" }] },
+      ],
+      {},
+      { attachments: attachmentsWith({ add }) },
+    );
+    mine.commands.setTextSelection(after(mine, "seco"));
+    pasteFiles(mine, [textFile("notes.txt")]);
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+
+    const second = after(theirs, "second") - "second".length - 1;
+    theirs.commands.deleteRange({ from: second, to: second + "second".length + 2 });
+    finish(summary(attachment));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(attachmentsIn(mine)).toEqual([]);
+    expect(lines(theirs)).toEqual(["first", "third"]);
+  });
+
   it("lands where it was pasted, though the writer moved and typed before the upload finished", async () => {
     let finish: (summary: AttachmentSummary) => void = () => {};
     const add = vi.fn<AttachmentsBridge["add"]>(() => new Promise((resolve) => (finish = resolve)));
@@ -177,24 +319,14 @@ describe("an uploading file", () => {
       { attachments: attachmentsWith({ add }) },
     );
     editor.commands.setTextSelection(after(editor, "first"));
-    // A test DOM's File cannot read itself, as every browser's can.
-    const bytes = new Uint8Array([1, 2, 3]);
-    const file = Object.assign(new File([bytes], "notes.txt", { type: "text/plain" }), {
-      arrayBuffer: () => Promise.resolve(bytes.buffer),
-    });
-    pasteFiles(editor, [file]);
+    pasteFiles(editor, [textFile("notes.txt")]);
     await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
 
     editor.commands.insertContentAt(1, "new ");
     editor.commands.setTextSelection(after(editor, "second"));
-    finish({ spaceId, id: attachment, name: "notes.txt", mime: "text/plain", size: 3, state: "pending-upload" });
+    finish(summary(attachment));
 
     await vi.waitFor(() => expect(attachmentsIn(editor)).toEqual([attachment]));
-    const blocks: string[] = [];
-    editor.state.doc.forEach((block) => {
-      if (block.type.name === "file") blocks.push(String(block.attrs.name));
-      else if (block.content.size > 0) blocks.push(block.textContent);
-    });
-    expect(blocks).toEqual(["new first", "notes.txt", "second"]);
+    expect(lines(editor)).toEqual(["new first", "notes.txt", "second"]);
   });
 });

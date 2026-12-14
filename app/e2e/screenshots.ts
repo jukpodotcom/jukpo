@@ -260,7 +260,12 @@ test.describe("Auth screenshots", () => {
       await expect(
         page.getByRole("region", { name: "Linked from" }).getByRole("button", { name: /Base camp/ }),
       ).toBeVisible();
-      await body.locator(":scope > p").first().click();
+      // Clicking into the body could land on the link to Base camp and open it, so the title takes the focus.
+      await page.getByLabel("Note title").focus();
+      await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
+      await expect(body.locator('[data-type="callout"]')).toContainText("Turn back if the cloud base drops");
+      await expect(body.locator("table td").filter({ hasText: "North ridge" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Linked from" })).toBeVisible();
       await captureThemes(page, path.join(outDir, "desktop", "workspace"), "05-rich-editor");
 
       await body
@@ -275,6 +280,26 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
       await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 3");
       await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-find-bar");
+
+      const find = page.getByRole("search", { name: "Find in note" });
+      await find.getByRole("textbox").press("Escape");
+      await lastLine();
+      await pick("Insert block", "/link", "Image link");
+      await page.getByLabel("Image address").fill("https://pictures.example.com/north-ridge.jpg");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(body.locator(".web-image").getByRole("button", { name: "Load image" })).toBeVisible();
+      await body.locator(".web-image").scrollIntoViewIfNeeded();
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "07-web-image");
+
+      await app.electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(640, 720);
+      });
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(640);
+      await page.getByLabel("Note title").click();
+      await page.keyboard.press("ControlOrMeta+f");
+      await find.getByRole("textbox").fill("ridge");
+      await expect(find.getByRole("status")).toHaveText("1 of 3");
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "08-find-bar-narrow");
 
       expect(app.errors).toEqual([]);
     } finally {

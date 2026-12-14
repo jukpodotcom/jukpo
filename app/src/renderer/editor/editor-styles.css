@@ -262,7 +262,65 @@
   }
 }
 
-.ProseMirror :is(img, .file-card).ProseMirror-selectednode {
+/* A web image the viewer has not asked to load yet: what it shows and where from, and the button that fetches it. */
+.ProseMirror .web-image:not(.loaded) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
+  min-height: 52px;
+  padding: 8px 8px 8px 12px;
+  white-space: normal;
+  color: var(--tx-3);
+  background: var(--bg-2);
+  border: 1px dashed var(--bg-5);
+  border-radius: 10px;
+}
+
+.ProseMirror .web-image-icon {
+  display: flex;
+}
+
+.ProseMirror .web-image-label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ProseMirror :is(.web-image-alt, .web-image-host) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ProseMirror .web-image-alt {
+  font-weight: 500;
+  color: var(--tx);
+}
+
+.ProseMirror .web-image-host {
+  font-size: 12px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .web-image-load {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tx);
+  background: var(--bg-3);
+  border: 1px solid var(--bg-4);
+  border-radius: 7px;
+}
+
+.ProseMirror .web-image-load:hover {
+  background: var(--bg-4);
+}
+
+.ProseMirror :is(img, .file-card, .web-image:not(.loaded)).ProseMirror-selectednode,
+.ProseMirror .web-image.loaded.ProseMirror-selectednode > img {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

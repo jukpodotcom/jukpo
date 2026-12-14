@@ -1,8 +1,10 @@
 // A Desktop Note editor in a test DOM, with every Block, menu, paste, and find a Note has, and a clipboard to paste
 // through as a writer would. Test files that use it mock `svelte` and `Icon.svelte`, which a test DOM cannot mount.
 import { Editor, type JSONContent } from "@tiptap/core";
+import { Collaboration } from "@tiptap/extension-collaboration";
 import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 import { afterEach, vi } from "vitest";
+import * as Y from "yjs";
 import type { NoteSummary } from "../../bridge";
 import { textBlocks } from "./blocks";
 import { FindInNote } from "./find-in-note";
@@ -18,6 +20,7 @@ export const spaceId = "6f1d2b9e-3c4a-4d5e-8f6a-7b8c9d0e1f2a";
 const editors: Editor[] = [];
 afterEach(() => {
   for (const editor of editors.splice(0)) {
+    if (editor.isDestroyed) continue;
     editor.view.dom.parentElement?.remove();
     editor.destroy();
   }
@@ -57,6 +60,37 @@ export function noteEditor(
   links: Partial<Pick<NoteLinkOptions, "createPage" | "open">> = {},
   media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">> = {},
 ) {
+  return buildEditor({ type: "doc", content }, notes, links, media);
+}
+
+/**
+ * Two Devices' editors of one Note holding `content`, their Yjs documents passing each change to the other at once.
+ * `mine` edits the Note as `noteEditor`'s does, with `links` and `media`; `theirs` stands in for the other Device.
+ */
+export function sharedNoteEditors(
+  content: JSONContent[],
+  links: Partial<Pick<NoteLinkOptions, "createPage" | "open">> = {},
+  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">> = {},
+) {
+  const [myDoc, theirDoc] = [new Y.Doc(), new Y.Doc()];
+  const relay = (from: Y.Doc, to: Y.Doc) =>
+    from.on("update", (update: Uint8Array, origin: unknown) => {
+      if (origin !== relay) Y.applyUpdate(to, update, relay);
+    });
+  relay(myDoc, theirDoc);
+  relay(theirDoc, myDoc);
+  const mine = buildEditor(myDoc.getXmlFragment("body"), [], links, media).editor;
+  const theirs = buildEditor(theirDoc.getXmlFragment("body"), [], {}, {}).editor;
+  mine.commands.setContent({ type: "doc", content });
+  return { mine, theirs };
+}
+
+function buildEditor(
+  body: JSONContent | Y.XmlFragment,
+  notes: readonly NoteSummary[],
+  links: Partial<Pick<NoteLinkOptions, "createPage" | "open">>,
+  media: Partial<Pick<MediaOptions, "attachments" | "watchNotes">>,
+) {
   let menu: OpenMenu | undefined;
   const shown = (next: OpenMenu | undefined) => {
     menu = next;
@@ -73,8 +107,9 @@ export function noteEditor(
       FindInNote,
       SlashMenu.configure({ render: menuRender("slash", shown) }),
       MentionMenu.configure({ sources: () => ({ notes, self: "self" }), render: menuRender("mention", shown) }),
+      ...(body instanceof Y.XmlFragment ? [Collaboration.configure({ fragment: body })] : []),
     ],
-    content: { type: "doc", content },
+    ...(body instanceof Y.XmlFragment ? {} : { content: body }),
   });
   editors.push(editor);
   return { editor, menu: () => menu };

@@ -4,12 +4,12 @@
 import { noteLinkTypes } from "@jukpo/core/note-doc";
 import { isUuid } from "@jukpo/core/protocol";
 import { Extension, mergeAttributes, Node, type NodeViewRendererProps } from "@tiptap/core";
-import type { Transaction } from "@tiptap/pm/state";
 import { mount, unmount } from "svelte";
 import type { NoteSummary } from "../../bridge";
 import { openModeForEvent, type OpenMode } from "../tabs";
 import { noteDisplayTitle } from "../tree";
 import Icon from "../workspace/Icon.svelte";
+import { pinPosition } from "./pins";
 
 export type NoteLinkOptions = {
   /** The Space whose Notes this editor links, the only one a pasted link may point into. */
@@ -140,25 +140,23 @@ function mention(options: NoteLinkOptions) {
           ({ tr, dispatch }) => {
             if (dispatch === undefined) return true;
             const { editor } = this;
-            // The link goes where "/page" was picked, followed through every edit made while the Note is created.
-            let at = tr.selection.from;
-            const follow = (event: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
-              for (const each of [event.transaction, ...event.appendedTransactions]) {
-                if (each !== tr) at = each.mapping.map(at);
-              }
-            };
-            editor.on("transaction", follow);
+            // The link goes where "/page" was picked, found again after every edit made while the Note is created; a
+            // line deleted meanwhile gets no link. `tr` has not applied yet, so the spot is pinned as it was before.
+            const pin = pinPosition(editor, tr.mapping.invert().map(tr.selection.from, -1));
             options
               .createPage()
-              .finally(() => editor.off("transaction", follow))
+              .finally(() => pin.release())
               .then((id) => {
                 if (id === undefined || editor.isDestroyed || !editor.isEditable) return;
+                const at = pin.at();
                 // The writer's cursor stays where they left it, which may be elsewhere by now.
-                editor.commands.insertContentAt(
-                  at,
-                  { type: this.name, attrs: { note: id } },
-                  { updateSelection: false },
-                );
+                if (at !== undefined) {
+                  editor.commands.insertContentAt(
+                    at,
+                    { type: this.name, attrs: { note: id } },
+                    { updateSelection: false },
+                  );
+                }
                 options.open(id, "current");
               }, options.onerror);
             return true;

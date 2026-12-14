@@ -8,7 +8,9 @@ import {
   type NewUserBody,
   type UserKeys,
 } from "@jukpo/core";
+import { attachmentBlockTypes, emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect } from "vitest";
+import type { AttachmentSummary, NewAttachment } from "../app/src/bridge";
 import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
 import type { AttachmentStore, HttpClient } from "../app/src/client/ports";
 import { createSessionVault } from "../app/src/client/sessions";
@@ -147,6 +149,21 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal | null | undefine
   });
 }
 
+/** Adds `file` to the Note and saves a body showing it, as the editor does once the file's Block lands. */
+async function attach(device: Device, noteId: string, file: NewAttachment): Promise<AttachmentSummary> {
+  const { workspace, accountId, spaceId } = device;
+  const added = await workspace.attachments.add(accountId, spaceId, noteId, file);
+  const doc = new NoteDoc((await workspace.loadNote(spaceId, noteId))?.state ?? emptyNoteState);
+  let update: Uint8Array = new Uint8Array();
+  doc.onEdit((edit) => {
+    update = edit;
+  });
+  doc.blocks = [...doc.blocks, { type: attachmentBlockTypes.image, attrs: { attachment: added.id } }];
+  doc.destroy();
+  await workspace.saveNoteUpdate(accountId, spaceId, noteId, update);
+  return added;
+}
+
 const photo = () => ({ name: "beach 🌅.png", mime: "image/png", data: new Uint8Array(randomBytes(300_000)) });
 
 describe("Attachment sync against a real Server", () => {
@@ -174,7 +191,7 @@ describe("Attachment sync against a real Server", () => {
       expect(phone.spaceId).toBe(spaceId);
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Trip");
       const file = photo();
-      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, file);
+      const added = await attach(laptop, note.id, file);
       expect(added).toMatchObject({ spaceId, name: file.name, mime: "image/png", size: 300_000 });
       expect(added.state).toBe("pending-upload");
       expect(await laptop.store.attachments.refCount(spaceId, added.id)).toBe(1);
@@ -222,6 +239,33 @@ describe("Attachment sync against a real Server", () => {
     }
   });
 
+  test("never uploads a file no saved body shows, as when its Note closed before the Block landed", async ({
+    server,
+  }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    let puts = 0;
+    const laptop = await createDevice(user, async (url, init) => {
+      if (isAttachmentRequest(url, init.method, "PUT")) puts++;
+      return toServer(url, init);
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Closed early");
+      const abandoned = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      await laptop.sync.syncNow(accountId);
+      expect(await laptop.store.attachments.refCount(spaceId, abandoned.id)).toBe(0);
+
+      // The upload run that the next shown file starts takes every eligible file, oldest first.
+      const shown = await attach(laptop, note.id, photo());
+      await waitFor(async () => (await laptop.store.attachments.get(spaceId, shown.id))?.state === "ready");
+      expect(puts).toBe(1);
+      expect((await laptop.store.attachments.get(spaceId, abandoned.id))?.state).toBe("pending-upload");
+    } finally {
+      await laptop.stop();
+    }
+  });
+
   test("refuses tampered Attachment bytes from the Server and keeps none of them (E8)", async ({ server }) => {
     const user = await setUpUser(server);
     const toServer = fetchToServer(server);
@@ -236,7 +280,7 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Receipts");
-      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id))?.state === "remote");
 
       expect(await phone.sync.downloadAttachment(phone.accountId, spaceId, added.id)).toEqual({
@@ -273,7 +317,7 @@ describe("Attachment sync against a real Server", () => {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Keys");
       requests.length = 0;
-      const once = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const once = await attach(laptop, note.id, photo());
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, once.id))?.state === "ready");
       const puts = requests.filter((request) => request === "PUT attachment");
       expect(puts).toHaveLength(2);
@@ -283,7 +327,7 @@ describe("Attachment sync against a real Server", () => {
       // A second old-key in a row is reported rather than retried forever.
       refuseOldKey = 2;
       requests.length = 0;
-      const stuck = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const stuck = await attach(laptop, note.id, photo());
       await waitFor(async () => requests.filter((request) => request === "PUT attachment").length === 2);
       await sleep(100);
       expect(requests.filter((request) => request === "PUT attachment")).toHaveLength(2);
@@ -310,7 +354,7 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Flaky");
-      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
       expect(puts).toBe(1);
 
@@ -335,6 +379,9 @@ describe("Attachment sync against a real Server", () => {
       await expect(laptop.workspace.attachments.add(accountId, spaceId, note.id, huge)).rejects.toThrow(RangeError);
       await expect(laptop.workspace.attachments.add("someone-else", spaceId, note.id, photo())).rejects.toThrow(
         "not signed in",
+      );
+      await expect(laptop.workspace.attachments.add(accountId, spaceId, crypto.randomUUID(), photo())).rejects.toThrow(
+        "no longer exists",
       );
       await expect(laptop.workspace.attachments.read(crypto.randomUUID(), crypto.randomUUID())).rejects.toThrow(
         "does not have access",
@@ -364,9 +411,9 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Queue");
-      const lost = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const lost = await attach(laptop, note.id, photo());
       await waitFor(async () => puts === 1);
-      const queued = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const queued = await attach(laptop, note.id, photo());
       firstPut.resolve();
 
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, queued.id))?.state === "ready");
@@ -402,9 +449,9 @@ describe("Attachment sync against a real Server", () => {
       try {
         const { spaceId, accountId } = laptop;
         const note = await laptop.workspace.createNote(accountId, spaceId, null, "Mixed");
-        const refused = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+        const refused = await attach(laptop, note.id, photo());
         await waitFor(async () => puts === 1);
-        const valid = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+        const valid = await attach(laptop, note.id, photo());
         firstPut.resolve();
 
         await waitFor(async () => (await laptop.store.attachments.get(spaceId, valid.id))?.state === "ready");
@@ -440,7 +487,7 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Stopped");
-      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id))?.state === "remote");
 
       holdWrites = true;
@@ -480,7 +527,7 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Again");
-      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const added = await attach(laptop, note.id, photo());
       await waitFor(async () => signals.length === 1);
 
       laptop.workspace.stopAccount(origin, user.username);
@@ -517,7 +564,7 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       const note = await laptop.workspace.createNote(accountId, spaceId, null, "Private");
-      const added = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
+      const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
 
       holdReads = true;

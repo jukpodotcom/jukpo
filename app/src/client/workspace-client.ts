@@ -146,12 +146,10 @@ export function createWorkspaceClient({
           accountId,
           spaceId,
           id,
-          noteId,
           name: file.name,
           mime: file.mime,
           size: file.data.length,
         });
-        sync.notifyAttachmentAdded(accountId, spaceId);
         return toAttachmentSummary(stored);
       } catch (error) {
         await files.remove(spaceId, id);
@@ -431,6 +429,7 @@ export function createWorkspaceClient({
       if (update.length === 0) throw new RangeError("A note update cannot be empty.");
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
+      if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
       if (saved.titleChanged || saved.restored || saved.linksChanged) {
         emitEvent({ kind: "space-changed", spaceId });
       }
