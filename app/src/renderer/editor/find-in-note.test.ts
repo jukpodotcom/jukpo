@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { findIn } from "./find-in-note";
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { findIn, foundIn, showFound } from "./find-in-note";
+import { noteEditor, noteSummary } from "./test-editor";
+
+vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
+vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
 
 describe("findIn", () => {
   it("finds every match in order, ignoring case", () => {
@@ -32,5 +37,40 @@ describe("findIn", () => {
 
   it("finds nothing for no words", () => {
     expect(findIn("anything", "")).toEqual([]);
+  });
+});
+
+describe("finding in a Note", () => {
+  it("finds a Note link by the title it shows, in order with the text around it", () => {
+    const { editor } = noteEditor(
+      [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Lisbon first, then " },
+            { type: "noteMention", attrs: { note: "trip" } },
+            { type: "text", text: " and lisbon again" },
+          ],
+        },
+      ],
+      [noteSummary("trip", "Trip to Lisbon")],
+    );
+    showFound(editor.view, "lisbon", 1);
+    expect(foundIn(editor.state)).toEqual([
+      { from: 1, to: 7 },
+      { from: 20, to: 21 },
+      { from: 26, to: 32 },
+    ]);
+    const link = editor.view.dom.querySelector('[data-type="note-mention"]');
+    expect(link?.classList.contains("current")).toBe(true);
+  });
+
+  it("skips a Note link whose title does not hold the words", () => {
+    const { editor } = noteEditor(
+      [{ type: "paragraph", content: [{ type: "noteMention", attrs: { note: "trip" } }] }],
+      [noteSummary("trip", "Packing list")],
+    );
+    showFound(editor.view, "lisbon", 0);
+    expect(foundIn(editor.state)).toEqual([]);
   });
 });

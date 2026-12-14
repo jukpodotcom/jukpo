@@ -215,13 +215,13 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
 
   const history = {
     get canBack() {
-      return canGoBack(currentHistory);
+      return canGoBack(currentHistory, openNoteId);
     },
     get canForward() {
       return canGoForward(currentHistory);
     },
     back(): void {
-      travel(goBack);
+      travel((history) => goBack(history, openNoteId));
     },
     forward(): void {
       travel(goForward);

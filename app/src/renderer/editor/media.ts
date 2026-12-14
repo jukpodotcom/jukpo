@@ -5,6 +5,7 @@ import { Extension, mergeAttributes, Node, type Editor, type JSONContent } from 
 import { Image } from "@tiptap/extension-image";
 import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
 import { ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
+import { isUuid } from "@jukpo/core/protocol";
 import { mount, unmount } from "svelte";
 import type { AttachmentsBridge } from "../../bridge";
 import { isSafeOpenExtension } from "../../safe-extensions";
@@ -36,6 +37,13 @@ declare module "@tiptap/core" {
 
 const isAttachmentId = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
+// Copied HTML names the Space its Attachment lives in, so a paste keeps an Attachment only from this Note's own Space.
+// Anything else, such as a page from the web or a Note in another Space, could name an Attachment this Space lacks.
+function pastedAttachment(element: HTMLElement, spaceId: string): string | null {
+  const attachment = element.getAttribute("data-attachment");
+  return isUuid(attachment) && element.getAttribute("data-space") === spaceId ? attachment : null;
+}
+
 /** A size as people read it, such as "2.4 MB" or "180 kB". */
 function formatFileSize(bytes: number): string {
   const megabytes = bytes / 1024 / 1024;
@@ -49,9 +57,10 @@ function formatFileSize(bytes: number): string {
 }
 
 function noteImage(options: MediaOptions) {
+  const { spaceId } = options.note;
   return Image.extend({
     addAttributes: () => ({
-      attachment: { default: null, parseHTML: (element: HTMLElement) => element.getAttribute("data-attachment") },
+      attachment: { default: null, parseHTML: (element: HTMLElement) => pastedAttachment(element, spaceId) },
       src: {
         default: null,
         parseHTML: (element: HTMLElement) => parseImageLink(element.getAttribute("src") ?? "") ?? null,
@@ -59,10 +68,13 @@ function noteImage(options: MediaOptions) {
       alt: { default: null },
     }),
     parseHTML: () => [
-      { tag: "img[data-attachment]" },
+      {
+        tag: "img[data-attachment]",
+        getAttrs: (element) => (pastedAttachment(element, spaceId) === null ? false : null),
+      },
       { tag: "img[src]", getAttrs: (element) => (parseImageLink(element.getAttribute("src") ?? "") ? null : false) },
     ],
-    // Copies keep the Attachment ID and drop any page-local URL.
+    // Copies keep the Attachment ID and its Space and drop any page-local URL.
     renderHTML: ({ node }) => {
       const attachment: unknown = node.attrs.attachment;
       const src = parseImageLink(String(node.attrs.src ?? ""));
@@ -70,7 +82,7 @@ function noteImage(options: MediaOptions) {
       return [
         "img",
         mergeAttributes(
-          isAttachmentId(attachment) ? { "data-attachment": attachment } : {},
+          isAttachmentId(attachment) ? { "data-attachment": attachment, "data-space": spaceId } : {},
           src === undefined ? {} : { src },
           typeof alt === "string" ? { alt } : {},
         ),
@@ -163,8 +175,11 @@ function fileCard(options: MediaOptions) {
     addAttributes: () => ({
       attachment: {
         default: "",
-        parseHTML: (el: HTMLElement) => el.getAttribute("data-attachment") ?? "",
-        renderHTML: (attributes: Record<string, unknown>) => ({ "data-attachment": attributes.attachment }),
+        parseHTML: (el: HTMLElement) => pastedAttachment(el, note.spaceId) ?? "",
+        renderHTML: (attributes: Record<string, unknown>) => ({
+          "data-attachment": attributes.attachment,
+          "data-space": note.spaceId,
+        }),
       },
       name: {
         default: "",
@@ -183,7 +198,9 @@ function fileCard(options: MediaOptions) {
       },
     }),
 
-    parseHTML: () => [{ tag: 'div[data-type="file"]' }],
+    parseHTML: () => [
+      { tag: 'div[data-type="file"]', getAttrs: (el) => (pastedAttachment(el, note.spaceId) === null ? false : null) },
+    ],
     renderHTML: ({ node, HTMLAttributes }) => [
       "div",
       mergeAttributes(HTMLAttributes, { "data-type": "file" }),

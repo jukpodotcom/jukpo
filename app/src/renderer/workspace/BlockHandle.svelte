@@ -7,7 +7,7 @@
   import type { Editor } from "@tiptap/core";
   import { DragHandlePlugin, normalizeNestedOptions } from "@tiptap/extension-drag-handle";
   import { TextSelection } from "@tiptap/pm/state";
-  import { currentTextStyle, textStyles, turnInto, type TextStyle } from "../editor/slash-menu";
+  import { currentTextStyle, textStylesAt, turnInto, type TextStyle } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
   let { editor }: { editor: Editor } = $props();
@@ -17,7 +17,13 @@
 
   // Where the Block under the pointer starts, or -1 for none.
   let pointed = -1;
-  let menu = $state.raw<{ pos: number; holdsText: boolean; current: TextStyle; at: { x: number; y: number } }>();
+  let menu = $state.raw<{
+    pos: number;
+    holdsText: boolean;
+    current: TextStyle;
+    styles: readonly TextStyle[];
+    at: { x: number; y: number };
+  }>();
   let turning = $state(false);
 
   // The handle stays beside its Block while the menu is open, rather than following the pointer into the menu.
@@ -37,7 +43,8 @@
       editor.view.dispatch(tr.setSelection(TextSelection.near(doc.resolve(pos + 1))));
     }
     const { left, bottom } = grip.getBoundingClientRect();
-    show({ pos, holdsText, current: currentTextStyle(editor), at: { x: left, y: bottom + 4 } });
+    const current = currentTextStyle(editor);
+    show({ pos, holdsText, current, styles: textStylesAt(editor), at: { x: left, y: bottom + 4 } });
   }
 
   function close(): void {
@@ -177,7 +184,7 @@
 </div>
 
 {#if menu !== undefined}
-  {@const { pos, holdsText, current } = menu}
+  {@const { pos, holdsText, current, styles } = menu}
   <div class="block-menu" role="menu" aria-label="Block options" {@attach placeMenu}>
     {#if holdsText}
       <button
@@ -193,7 +200,7 @@
       </button>
       {#if turning}
         <div class="styles" role="menu" aria-label="Turn into">
-          {#each textStyles as style (style.label)}
+          {#each styles as style (style.label)}
             <button
               type="button"
               role="menuitemradio"

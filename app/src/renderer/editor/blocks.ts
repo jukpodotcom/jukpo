@@ -1,14 +1,15 @@
 // The text-level Blocks and marks every Note can hold, beyond StarterKit's: Callouts, resizable Tables, to-dos typed as
 // Markdown, highlights, web links, and a trailing line after the last Block. Hides how each keeps its look inside the
-// strict Content-Security-Policy, which refuses inline `style` attributes.
+// strict Content-Security-Policy, which refuses inline `style` attributes, and how boxes are kept from nesting.
+import { attachmentBlockTypes } from "@jukpo/core/note-doc";
 import { Extension, InputRule, isNodeActive, mergeAttributes, Node, type Extensions } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { Highlight as TiptapHighlight } from "@tiptap/extension-highlight";
 import { Link } from "@tiptap/extension-link";
-import { Table, TableKit } from "@tiptap/extension-table";
+import { Table, TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
-import { Fragment } from "@tiptap/pm/model";
+import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { columnResizing, columnResizingPluginKey } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
@@ -24,13 +25,22 @@ declare module "@tiptap/core" {
   }
 }
 
+// Boxes never nest, whether typed, pasted, dropped, or turned into: a table cell holds neither a Table nor a Callout,
+// and a Callout holds no Callout. The schema says so for what a cell or Callout holds itself, and `UnnestedBoxes` for
+// a box a quote or list inside it would carry.
+const unboxedBlocks =
+  "paragraph | heading | bulletList | orderedList | taskList | blockquote | codeBlock | horizontalRule";
+const mediaBlocks = `${attachmentBlockTypes.image} | ${attachmentBlockTypes.file}`;
+const cellContent = `(${unboxedBlocks} | ${mediaBlocks})+`;
+const calloutContent = `(${unboxedBlocks} | ${mediaBlocks} | table)+`;
+
 /** The icons a Callout offers in its picker. */
 export const calloutIcons = ["💡", "📌", "⚠️", "❗", "✅", "ℹ️", "🔥", "📝", "❤️", "🎉"] as const;
 
 const Callout = Node.create({
   name: "callout",
   group: "block",
-  content: "block+",
+  content: calloutContent,
   defining: true,
 
   addAttributes() {
@@ -269,6 +279,57 @@ const WebLink = Extension.create<WebLinkOptions>({
   },
 });
 
+// Whether `node` is a box that cannot sit inside `ancestors`: anything boxed in a Table, or a Callout in a Callout.
+function nestedBox(node: ProseMirrorNode, ancestors: readonly string[]): boolean {
+  if (node.type.name === "table") return ancestors.includes("table");
+  if (node.type.name === "callout") return ancestors.includes("table") || ancestors.includes("callout");
+  return false;
+}
+
+// What a box holds, without the box: a Callout's Blocks, or every cell's Blocks of a Table in reading order.
+function unboxedContent(box: ProseMirrorNode): Fragment {
+  if (box.type.name !== "table") return box.content;
+  const blocks: ProseMirrorNode[] = [];
+  box.forEach((row) => row.forEach((cell) => cell.forEach((block) => blocks.push(block))));
+  return Fragment.from(blocks);
+}
+
+// `tr` with every box nested inside another replaced by what it held, or null when none is.
+function withUnnestedBoxes(tr: Transaction): Transaction | null {
+  let changed = false;
+  // Each pass unboxes the outermost nested boxes; what they held may bring another, so passes go on until none is left.
+  for (;;) {
+    const nested: { pos: number; node: ProseMirrorNode }[] = [];
+    const walk = (parent: ProseMirrorNode, start: number, ancestors: readonly string[]) => {
+      parent.forEach((node, offset) => {
+        const pos = start + offset;
+        if (nestedBox(node, ancestors)) nested.push({ pos, node });
+        else if (!node.isTextblock && !node.isLeaf) walk(node, pos + 1, [...ancestors, node.type.name]);
+      });
+    };
+    walk(tr.doc, 0, []);
+    if (nested.length === 0) return changed ? tr : null;
+    for (const { pos, node } of nested.toReversed()) tr.replaceWith(pos, pos + node.nodeSize, unboxedContent(node));
+    changed = true;
+  }
+}
+
+// Catches a box that slips past the schema inside a quote or list, such as a Callout the paste parser wraps in a quote
+// to fit a table cell. It follows only the writer's own edits, as `LastLine` does.
+const UnnestedBoxes = Extension.create({
+  name: "unnestedBoxes",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        appendTransaction: (transactions, _before, state) => {
+          const edited = transactions.some((tr) => tr.docChanged && !isChangeOrigin(tr));
+          return edited ? withUnnestedBoxes(state.tr) : null;
+        },
+      }),
+    ];
+  },
+});
+
 // `tr` with an empty paragraph after the Note's last Block, or null when the last Block already is one.
 function withLastLine(tr: Transaction): Transaction | null {
   const { doc } = tr;
@@ -324,8 +385,11 @@ export function textBlocks(openLink: (url: string) => void): Extensions {
     TaskList,
     ToDo.configure({ nested: true }),
     Callout,
-    TableKit.configure({ table: false }),
+    TableKit.configure({ table: false, tableCell: false, tableHeader: false }),
+    TableCell.extend({ content: cellContent }),
+    TableHeader.extend({ content: cellContent }),
     ResizableTable.configure({ resizable: true, cellMinWidth: 60 }),
+    UnnestedBoxes,
     Highlight,
     WebLink.configure({ open: openLink }),
     LastLine,

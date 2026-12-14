@@ -12,25 +12,28 @@ import {
 } from "./nav-history";
 
 const viewed = (...noteIds: string[]): NavHistory => noteIds.reduce(pushHistory, emptyHistory());
+// Back from the Note the history is on, as a tab showing it goes.
+const stepBack = (history: NavHistory): NavHistory => goBack(history, currentEntry(history));
+const canStepBack = (history: NavHistory): boolean => canGoBack(history, currentEntry(history));
 
 describe("nav history", () => {
   it("starts with nowhere to go", () => {
     const history = emptyHistory();
     expect(currentEntry(history)).toBeUndefined();
-    expect(canGoBack(history)).toBe(false);
+    expect(canStepBack(history)).toBe(false);
     expect(canGoForward(history)).toBe(false);
-    expect(goBack(history)).toBe(history);
+    expect(stepBack(history)).toBe(history);
     expect(goForward(history)).toBe(history);
   });
 
   it("goes back and forward through the Notes viewed", () => {
     const history = viewed("a", "b", "c");
     expect(currentEntry(history)).toBe("c");
-    const back = goBack(history);
+    const back = stepBack(history);
     expect(currentEntry(back)).toBe("b");
     expect(canGoForward(back)).toBe(true);
-    expect(currentEntry(goBack(back))).toBe("a");
-    expect(canGoBack(goBack(back))).toBe(false);
+    expect(currentEntry(stepBack(back))).toBe("a");
+    expect(canStepBack(stepBack(back))).toBe(false);
     expect(currentEntry(goForward(back))).toBe("c");
     expect(canGoForward(goForward(back))).toBe(false);
   });
@@ -39,12 +42,12 @@ describe("nav history", () => {
     const history = viewed("a", "b");
     expect(pushHistory(history, "b")).toBe(history);
     // Landing on a Note by going back records nothing new.
-    const back = goBack(history);
+    const back = stepBack(history);
     expect(pushHistory(back, "a")).toBe(back);
   });
 
   it("drops what Forward held once another Note is viewed", () => {
-    const history = pushHistory(goBack(viewed("a", "b", "c")), "d");
+    const history = pushHistory(stepBack(viewed("a", "b", "c")), "d");
     expect(history.entries).toEqual(["a", "b", "d"]);
     expect(canGoForward(history)).toBe(false);
   });
@@ -57,16 +60,16 @@ describe("nav history", () => {
   });
 
   it("forgets deleted Notes, staying on the same Note", () => {
-    const history = goBack(viewed("a", "b", "c", "d"));
+    const history = stepBack(viewed("a", "b", "c", "d"));
     const pruned = pruneHistory(history, new Set(["a", "c", "d"]));
     expect(pruned.entries).toEqual(["a", "c", "d"]);
     expect(currentEntry(pruned)).toBe("c");
   });
 
   it("moves to the nearest earlier Note when the one showing is deleted", () => {
-    const history = goBack(viewed("a", "b", "c"));
+    const history = stepBack(viewed("a", "b", "c"));
     expect(currentEntry(pruneHistory(history, new Set(["a", "c"])))).toBe("a");
-    const first = goBack(goBack(viewed("a", "b", "c")));
+    const first = stepBack(stepBack(viewed("a", "b", "c")));
     expect(currentEntry(pruneHistory(first, new Set(["b", "c"])))).toBe("b");
     expect(pruneHistory(first, new Set())).toEqual(emptyHistory());
   });
@@ -80,5 +83,13 @@ describe("nav history", () => {
   it("returns the same history when nothing is missing", () => {
     const history = viewed("a", "b");
     expect(pruneHistory(history, new Set(["a", "b", "z"]))).toBe(history);
+  });
+
+  it("reopens the Note viewed last on Back from a blank tab", () => {
+    const history = viewed("a", "b");
+    expect(canGoBack(history, undefined)).toBe(true);
+    expect(currentEntry(goBack(history, undefined))).toBe("b");
+    expect(canGoBack(viewed("a"), undefined)).toBe(true);
+    expect(canGoBack(emptyHistory(), undefined)).toBe(false);
   });
 });

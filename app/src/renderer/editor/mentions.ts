@@ -81,9 +81,10 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
         char: "[[",
         items: (query) => matchMentions(query, sources()),
         command: ({ editor, range, props }) => {
-          const max = editor.state.doc.content.size;
-          const after = editor.state.doc.textBetween(range.to, Math.min(range.to + 2, max));
-          const to = after === "]]" ? range.to + 2 : after.startsWith(" ") ? range.to + 1 : range.to;
+          // Only text right after the query is consumed, never a Note link or line break that follows it.
+          const next = editor.state.doc.resolve(range.to).nodeAfter;
+          const after = next?.isText === true ? (next.text ?? "") : "";
+          const to = after.startsWith("]]") ? range.to + 2 : after.startsWith(" ") ? range.to + 1 : range.to;
           editor
             .chain()
             .focus()

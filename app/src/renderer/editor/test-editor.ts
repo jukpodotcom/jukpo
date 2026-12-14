@@ -1,0 +1,121 @@
+// A Desktop Note editor in a test DOM, with every Block, menu, paste, and find a Note has, and a clipboard to paste
+// through as a writer would. Test files that use it mock `svelte` and `Icon.svelte`, which a test DOM cannot mount.
+import { Editor, type JSONContent } from "@tiptap/core";
+import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
+import { afterEach, vi } from "vitest";
+import type { NoteSummary } from "../../bridge";
+import { textBlocks } from "./blocks";
+import { FindInNote } from "./find-in-note";
+import { MarkdownPaste } from "./markdown-paste";
+import { Media } from "./media";
+import { MentionMenu } from "./mentions";
+import { NoteLinks } from "./note-links";
+import { SlashMenu } from "./slash-menu";
+
+export const spaceId = "6f1d2b9e-3c4a-4d5e-8f6a-7b8c9d0e1f2a";
+
+// Each editor goes with its test, so nothing it schedules runs once the test DOM is gone.
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.view.dom.parentElement?.remove();
+    editor.destroy();
+  }
+});
+
+/** The "/" or "[[" menu showing, if any. */
+export type OpenMenu = { name: "slash" | "mention"; labels: string[]; pick: (label: string) => void };
+
+/** A Note summary titled `title`, for the editor's link titles and "[[" menu. */
+export function noteSummary(id: string, title: string): NoteSummary {
+  return { id, spaceId, parentId: null, title, icon: null, createdAt: null, updatedAt: 1 };
+}
+
+function menuRender<Item extends { label: string }>(
+  name: OpenMenu["name"],
+  shown: (menu: OpenMenu | undefined) => void,
+): SuggestionOptions<Item>["render"] {
+  const show = (props: SuggestionProps<Item>) =>
+    shown({
+      name,
+      labels: props.items.map((item) => item.label),
+      pick: (label) => {
+        const item = props.items.find((each) => each.label === label);
+        if (item !== undefined) props.command(item);
+      },
+    });
+  return () => ({ onStart: show, onUpdate: show, onExit: () => shown(undefined) });
+}
+
+/** An editor holding `content`, editing the Note "self" in a Space with `notes`. */
+export function noteEditor(content: JSONContent[], notes: readonly NoteSummary[] = []) {
+  let menu: OpenMenu | undefined;
+  const shown = (next: OpenMenu | undefined) => {
+    menu = next;
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  const editor = new Editor({
+    element,
+    extensions: [
+      ...textBlocks(() => {}),
+      NoteLinks.configure({ notes: () => notes }),
+      Media.configure({ note: { accountId: "account", spaceId, noteId: "self" } }),
+      MarkdownPaste,
+      FindInNote,
+      SlashMenu.configure({ render: menuRender("slash", shown) }),
+      MentionMenu.configure({ sources: () => ({ notes, self: "self" }), render: menuRender("mention", shown) }),
+    ],
+    content: { type: "doc", content },
+  });
+  editors.push(editor);
+  return { editor, menu: () => menu };
+}
+
+// A test DOM has no clipboard events, so pastes carry a stand-in that holds text as a browser's would.
+class TestDataTransfer {
+  readonly files: File[] = [];
+  readonly #data = new Map<string, string>();
+  get types(): string[] {
+    return [...this.#data.keys()];
+  }
+  getData(type: string): string {
+    return this.#data.get(type) ?? "";
+  }
+  setData(type: string, value: string): void {
+    this.#data.set(type, value);
+  }
+}
+
+class TestClipboardEvent extends Event {
+  readonly clipboardData: DataTransfer | null;
+  constructor(type: string, init?: ClipboardEventInit) {
+    super(type);
+    this.clipboardData = init?.clipboardData ?? null;
+  }
+}
+
+vi.stubGlobal("DataTransfer", TestDataTransfer);
+vi.stubGlobal("ClipboardEvent", TestClipboardEvent);
+
+/** Pastes `text`, and `html` beside it when given, at `editor`'s selection. */
+export function paste(editor: Editor, text: string, html?: string): void {
+  const data = new DataTransfer();
+  data.setData("text/plain", text);
+  if (html !== undefined) data.setData("text/html", html);
+  const event = new ClipboardEvent("paste", { clipboardData: data });
+  if (html === undefined) editor.view.pasteText(text, event);
+  else editor.view.pasteHTML(html, event);
+}
+
+/** The position just past the first `words` in `editor`'s body. */
+export function after(editor: Editor, words: string): number {
+  let found: number | undefined;
+  editor.state.doc.descendants((node, pos) => {
+    const index = node.isText ? (node.text ?? "").indexOf(words) : -1;
+    if (found === undefined && index >= 0) found = pos + index + words.length;
+    return found === undefined;
+  });
+  if (found === undefined) throw new Error(`No "${words}" in the body.`);
+  return found;
+}

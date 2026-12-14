@@ -1,11 +1,12 @@
 <!--
   Floating toolbar above the Table holding the cursor, so the line under the Table stays clickable: add or delete rows
   and columns, toggle the header row, or delete the Table. It shows only while the editor, or this bar, has focus inside
-  a Table.
+  a Table, and steps aside for the selection bar while text in a cell is selected.
 -->
 <script lang="ts">
   import { findParentNode, type Editor } from "@tiptap/core";
   import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
+  import { formatsSelection } from "./BubbleMenuBar.svelte";
   import Icon from "./Icon.svelte";
 
   let { editor }: { editor: Editor } = $props();
@@ -34,6 +35,7 @@
           !owner.isDestroyed &&
           owner.isEditable &&
           owner.isActive("table") &&
+          !formatsSelection(owner) &&
           (view.hasFocus() || element.contains(document.activeElement)),
         getReferencedVirtualElement: () => {
           const found = holdingTable(owner.state.selection);

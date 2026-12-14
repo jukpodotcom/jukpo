@@ -2,12 +2,26 @@
   Floating bar over selected text: turn its Blocks into another style, toggle marks and highlights, and add, open, or
   remove a web link. It shows only for a text selection outside code blocks and table cell selections.
 -->
-<script lang="ts">
+<script lang="ts" module>
   import type { Editor } from "@tiptap/core";
-  import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
   import { CellSelection } from "@tiptap/pm/tables";
+
+  /** Whether `editor`'s selection is text this bar formats, so other bars over it step aside while it shows. */
+  export function formatsSelection(editor: Editor): boolean {
+    const { selection, doc } = editor.state;
+    return (
+      !selection.empty &&
+      !(selection instanceof CellSelection) &&
+      doc.textBetween(selection.from, selection.to).length > 0 &&
+      !editor.isActive("codeBlock")
+    );
+  }
+</script>
+
+<script lang="ts">
+  import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
   import { isWebAddress } from "../../bridge";
-  import { currentTextStyle, defaultTextStyle, textStyles, turnInto } from "../editor/slash-menu";
+  import { currentTextStyle, defaultTextStyle, textStyles, textStylesAt, turnInto } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
   let { editor, onopenlink }: { editor: Editor; onopenlink: (url: string) => void } = $props();
@@ -25,6 +39,7 @@
 
   let active = $state.raw<ReadonlySet<string>>(new Set());
   let style = $state.raw(defaultTextStyle);
+  let styles = $state.raw(textStyles);
   let panel = $state<Panel | undefined>();
   let address = $state("");
   let linkField = $state<HTMLInputElement>();
@@ -61,13 +76,10 @@
         editor: owner,
         element,
         updateDelay: 100,
-        shouldShow: ({ view, state, from, to }) =>
+        shouldShow: ({ view }) =>
           !owner.isDestroyed &&
           owner.isEditable &&
-          !state.selection.empty &&
-          !(state.selection instanceof CellSelection) &&
-          state.doc.textBetween(from, to).length > 0 &&
-          !owner.isActive("codeBlock") &&
+          formatsSelection(owner) &&
           (view.hasFocus() || element.contains(document.activeElement)),
         options: {
           placement: "top-start",
@@ -84,6 +96,7 @@
         if (owner.isDestroyed) return;
         active = new Set([...marks.map((mark) => mark.name), "link"].filter((name) => owner.isActive(name)));
         style = currentTextStyle(owner);
+        styles = textStylesAt(owner);
       });
     owner.on("transaction", refresh);
     return () => {
@@ -142,7 +155,7 @@
 
   {#if panel === "style"}
     <div class="panel menu" role="menu" aria-label="Turn into">
-      {#each textStyles as option (option.label)}
+      {#each styles as option (option.label)}
         <button
           type="button"
           role="menuitemradio"

@@ -1,6 +1,6 @@
 // Finds words in the open Note's body. Matches are drawn as decorations, which sit over the document without becoming
 // part of it, so finding never changes a Note, syncs nothing, and leaves nothing to undo.
-import { Extension } from "@tiptap/core";
+import { Extension, getTextSerializersFromSchema, type TextSerializer } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
@@ -16,15 +16,31 @@ export function findIn(text: string, words: string): Found[] {
   return Array.from(text.matchAll(pattern), ({ index, 0: match }) => ({ from: index, to: index + match.length }));
 }
 
+type TextSerializers = Readonly<Record<string, TextSerializer>>;
+
 // Each Block is searched as one run of text, so a match can cross from plain into bold words. Anything inline that
-// is not text, such as an @name, stands in as characters no one types, so offsets into the run are positions too.
-function findInBody(doc: Node, words: string): Found[] {
+// is not text, such as a Note link, stands in as characters no one types, so offsets into the run are positions too;
+// it matches whole when the text it shows, such as the linked Note's title, holds the words.
+function findInBody(doc: Node, words: string, serializers: TextSerializers): Found[] {
   const found: Found[] = [];
+  if (words === "") return found;
   doc.descendants((node, at) => {
     if (!node.isTextblock) return true;
+    const start = at + 1;
+    const inBlock: Found[] = [];
     let text = "";
-    node.forEach((child) => (text += child.text ?? "￼".repeat(child.nodeSize)));
-    for (const { from, to } of findIn(text, words)) found.push({ from: at + 1 + from, to: at + 1 + to });
+    node.forEach((child, offset, index) => {
+      if (child.isText) {
+        text += child.text ?? "";
+        return;
+      }
+      text += "￼".repeat(child.nodeSize);
+      const range = { from: start + offset, to: start + offset + child.nodeSize };
+      const shown = serializers[child.type.name]?.({ node: child, pos: range.from, parent: node, index, range });
+      if (shown !== undefined && findIn(shown, words).length > 0) inBlock.push(range);
+    });
+    for (const { from, to } of findIn(text, words)) inBlock.push({ from: start + from, to: start + to });
+    found.push(...inBlock.toSorted((a, b) => a.from - b.from));
     return false;
   });
   return found;
@@ -34,8 +50,8 @@ type Finding = { words: string; current: number; found: Found[]; drawn: Decorati
 
 const key = new PluginKey<Finding>("findInNote");
 
-function draw(doc: Node, words: string, current: number): Finding {
-  const found = findInBody(doc, words);
+function draw(doc: Node, words: string, current: number, serializers: TextSerializers): Finding {
+  const found = findInBody(doc, words, serializers);
   const marks = found.map(({ from, to }, index) =>
     Decoration.inline(from, to, { class: index === current ? "found current" : "found" }),
   );
@@ -46,17 +62,19 @@ function draw(doc: Node, words: string, current: number): Finding {
 export const FindInNote = Extension.create({
   name: "findInNote",
   addProseMirrorPlugins() {
+    const serializers = getTextSerializersFromSchema(this.editor.schema);
     return [
       new Plugin<Finding>({
         key,
         state: {
-          init: (_, { doc }) => draw(doc, "", -1),
+          init: (_, { doc }) => draw(doc, "", -1, serializers),
           apply: (transaction, finding) => {
             const asked: Pick<Finding, "words" | "current"> | undefined = transaction.getMeta(key);
             if (asked && (asked.words !== finding.words || asked.current !== finding.current)) {
-              return draw(transaction.doc, asked.words, asked.current);
+              return draw(transaction.doc, asked.words, asked.current, serializers);
             }
-            return transaction.docChanged ? draw(transaction.doc, finding.words, finding.current) : finding;
+            if (!transaction.docChanged) return finding;
+            return draw(transaction.doc, finding.words, finding.current, serializers);
           },
         },
         props: { decorations: (state) => key.getState(state)?.drawn },

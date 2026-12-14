@@ -1,9 +1,11 @@
 // Pastes GitHub-flavored Markdown as the Blocks it describes, so a README or a chat answer arrives as headings, lists,
 // tables, code, and Callouts rather than as "#" and "|" characters. Plain text with no Markdown in it, and any paste
-// that brings its own HTML, keeps the editor's ordinary paste. Hides the Markdown parser and how its tree maps to Blocks.
+// that brings its own HTML, keeps the editor's ordinary paste. Hides the Markdown parser, how its tree maps to Blocks,
+// and how those Blocks fit where they are pasted.
 import { Extension, type JSONContent } from "@tiptap/core";
+import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import type { Nodes, PhrasingContent, RootContent } from "mdast";
+import type { List, ListItem, Nodes, PhrasingContent, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -27,10 +29,11 @@ const code: Mark = { type: "code" };
 const highlight: Mark = { type: "highlight" };
 
 /**
- * The Blocks `markdown` describes, or undefined when it holds no Markdown beyond paragraphs of text, so pasting
- * ordinary text keeps the editor's own paste. Raw HTML and HTML comments are dropped; links keep only `https:`.
+ * The Blocks `markdown` describes, fitted to the cursor `at` when given, or undefined when it holds no Markdown beyond
+ * paragraphs of text, so ordinary text keeps the editor's own paste. Raw HTML is dropped, links keep only `https:`, a
+ * lone paragraph gives only its words to the line it lands in, and a Block the place cannot hold gives up its box.
  */
-export function markdownToContent(markdown: string): JSONContent[] | undefined {
+export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
   const tree = fromMarkdown(markdown, {
     // Indented code is off, since pasted prose and code indent lines that were never meant as code blocks.
     extensions: [gfm({ singleTilde: false }), { disable: { null: ["codeIndented"] } }],
@@ -42,7 +45,42 @@ export function markdownToContent(markdown: string): JSONContent[] | undefined {
     if (node.type === "definition") links.set(node.identifier, node.url);
   });
   const blocks = new Converter(links).blocks(tree.children);
-  return blocks.length > 0 ? blocks : undefined;
+  if (blocks.length === 0) return undefined;
+  if (at === undefined) return blocks;
+  const [only] = blocks;
+  if (blocks.length === 1 && only?.type === "paragraph" && only.content !== undefined && at.parent.isTextblock) {
+    return only.content;
+  }
+  return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
+}
+
+// `blocks` as `parent` can hold them: any Block it cannot hold anywhere is replaced by its own content, fitted alike.
+function fitted(blocks: readonly JSONContent[], parent: NodeType): JSONContent[] {
+  const holds = reachableTypes(parent.contentMatch);
+  return blocks.flatMap((block) => {
+    const type = parent.schema.nodes[block.type ?? ""];
+    if (type === undefined) return [block];
+    if (!holds.has(type)) return fitted(block.content ?? [], parent);
+    if (type.isTextblock || block.content === undefined) return [block];
+    return [{ ...block, content: fitted(block.content, type) }];
+  });
+}
+
+function reachableTypes(start: ContentMatch): Set<NodeType> {
+  const types = new Set<NodeType>();
+  const seen = new Set([start]);
+  const queue = [start];
+  for (let match = queue.pop(); match !== undefined; match = queue.pop()) {
+    for (let index = 0; index < match.edgeCount; index++) {
+      const { type, next } = match.edge(index);
+      types.add(type);
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return types;
 }
 
 function visit(node: Nodes, see: (node: Nodes) => void): void {
@@ -72,9 +110,6 @@ function isBareAddress(node: Nodes, markdown: string): boolean {
 }
 
 class Converter {
-  // Inside <kbd>…</kbd>, text shows as inline code.
-  private inKbd = false;
-
   constructor(private readonly links: ReadonlyMap<string, string>) {}
 
   blocks(nodes: readonly RootContent[]): JSONContent[] {
@@ -93,17 +128,8 @@ class Converter {
         return [{ type: "codeBlock", attrs: { language: node.lang ?? null }, content: text(node.value, []) }];
       case "blockquote":
         return [this.quote(node.children)];
-      case "list": {
-        const toDos = node.children.length > 0 && node.children.every((item) => typeof item.checked === "boolean");
-        const items = node.children.map((item) => ({
-          type: toDos ? "taskItem" : "listItem",
-          ...(toDos ? { attrs: { checked: item.checked === true } } : {}),
-          content: startingWithParagraph(this.blocks(item.children)),
-        }));
-        if (toDos) return [{ type: "taskList", content: items }];
-        if (node.ordered === true) return [{ type: "orderedList", attrs: { start: node.start ?? 1 }, content: items }];
-        return [{ type: "bulletList", content: items }];
-      }
+      case "list":
+        return this.list(node);
       case "table": {
         const width = Math.max(...node.children.map((row) => row.children.length));
         const rows = node.children.map((row, index) => {
@@ -125,6 +151,25 @@ class Converter {
       default:
         return this.textblock({ type: "paragraph" }, [node]);
     }
+  }
+
+  // A list, split where to-dos and plain items meet, so every to-do keeps its box and every item its place.
+  private list(node: List): JSONContent[] {
+    const lists: JSONContent[] = [];
+    let start = node.start ?? 1;
+    for (const run of runsOf(node.children)) {
+      const toDos = isToDo(run[0]);
+      const items = run.map((item) => ({
+        type: toDos ? "taskItem" : "listItem",
+        ...(toDos ? { attrs: { checked: item.checked === true } } : {}),
+        content: startingWithParagraph(this.blocks(item.children)),
+      }));
+      if (toDos) lists.push({ type: "taskList", content: items });
+      else if (node.ordered === true) lists.push({ type: "orderedList", attrs: { start }, content: items });
+      else lists.push({ type: "bulletList", content: items });
+      start += run.length;
+    }
+    return lists;
   }
 
   // A quote, or the Callout a GitHub alert such as "> [!TIP]" asks for.
@@ -165,7 +210,7 @@ class Converter {
   private inline(node: RootContent, marks: readonly Mark[]): JSONContent[] {
     switch (node.type) {
       case "text":
-        return this.inKbd ? text(node.value, [code]) : highlightedText(node.value.replace(/\n/g, " "), marks);
+        return highlightedText(node.value.replace(/\n/g, " "), marks);
       case "inlineCode":
         return text(node.value, [code]);
       case "strong":
@@ -186,17 +231,22 @@ class Converter {
         return image(this.links.get(node.identifier) ?? "", node.alt);
       case "footnoteReference":
         return text(`[^${node.label ?? node.identifier}]`, marks);
-      case "html":
-        if (/^<kbd\b[^>]*>$/i.test(node.value)) this.inKbd = true;
-        else if (/^<\/kbd\s*>$/i.test(node.value)) this.inKbd = false;
-        return [];
       default:
         return "children" in node ? this.inlines(node.children, marks) : [];
     }
   }
 
+  // Between <kbd> and </kbd>, words show as inline code; a <kbd> left open ends with the run of words it is in.
   private inlines(nodes: readonly RootContent[], marks: readonly Mark[]): JSONContent[] {
-    return nodes.flatMap((node) => this.inline(node, marks));
+    let inKbd = false;
+    return nodes.flatMap((node) => {
+      if (node.type === "html") {
+        if (/^<kbd\b[^>]*>$/i.test(node.value)) inKbd = true;
+        else if (/^<\/kbd\s*>$/i.test(node.value)) inKbd = false;
+        return [];
+      }
+      return inKbd ? text(plainText(node), [code]) : this.inline(node, marks);
+    });
   }
 
   // Only an `https:` link stays a link; any other shows its words alone.
@@ -204,6 +254,24 @@ class Converter {
     const link = isWebAddress(url) ? [{ type: "link", attrs: { href: url } }] : [];
     return this.inlines(children, [...marks, ...link]);
   }
+}
+
+const isToDo = (item: ListItem | undefined): boolean => typeof item?.checked === "boolean";
+
+// `items` cut into runs of to-dos and runs of plain items, in order.
+function runsOf(items: readonly ListItem[]): ListItem[][] {
+  const runs: ListItem[][] = [];
+  for (const item of items) {
+    const run = runs.at(-1);
+    if (run !== undefined && isToDo(run[0]) === isToDo(item)) run.push(item);
+    else runs.push([item]);
+  }
+  return runs;
+}
+
+function plainText(node: Nodes): string {
+  if ("value" in node) return node.value;
+  return "children" in node ? node.children.map(plainText).join("") : "";
 }
 
 // `line` ending in `piece`, which joins the text before it when both carry the same marks, as ProseMirror keeps text.
@@ -257,7 +325,7 @@ export const MarkdownPaste = Extension.create({
             }
             // Code editors such as VS Code put their own colored HTML beside the text, which is still the Markdown.
             if (data.types.includes("text/html") && !data.types.includes("vscode-editor-data")) return false;
-            const content = markdownToContent(data.getData("text/plain"));
+            const content = markdownToContent(data.getData("text/plain"), view.state.selection.$from);
             return content !== undefined && editor.commands.insertContent(content);
           },
         },

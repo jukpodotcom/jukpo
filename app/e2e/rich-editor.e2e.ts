@@ -85,6 +85,15 @@ async function paste(page: Page, data: Record<string, string>): Promise<void> {
   }, data);
 }
 
+// Copies the selection in the Note body as the system clipboard would receive it, by type.
+async function copy(page: Page): Promise<Record<string, string>> {
+  return bodyOf(page).evaluate((body) => {
+    const clipboardData = new DataTransfer();
+    body.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }));
+    return { "text/html": clipboardData.getData("text/html"), "text/plain": clipboardData.getData("text/plain") };
+  });
+}
+
 /** A 2 × 2 red PNG. */
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==",
@@ -325,6 +334,14 @@ test.describe("Desktop rich Note editor", () => {
       await expect(forward).toBeDisabled();
       await back.click();
       await expect(title).toHaveValue("First");
+
+      // From a blank tab, which shows no Back button, the shortcut shows the Note viewed last again, not the one before.
+      await sidebarOf(page).getByRole("button", { name: "Third", exact: true }).click();
+      await expect(title).toHaveValue("Third");
+      await page.getByRole("button", { name: "New tab" }).click();
+      await expect(title).toBeHidden();
+      await page.keyboard.press("ControlOrMeta+[");
+      await expect(title).toHaveValue("Third");
     });
   });
 
@@ -513,6 +530,137 @@ test.describe("Desktop rich Note editor", () => {
       await grip.click();
       await menu.getByRole("menuitem", { name: "Delete" }).click();
       await expect(lines).toHaveText(["Post the letter", "Post the letter", "Water the plants"]);
+    });
+  });
+
+  test("keeps the menus out of code, boxes out of Tables, and the Table bar clear of the selection bar", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Snippets");
+      const body = bodyOf(page);
+
+      await slash(page, "code", "Code block");
+      await page.keyboard.type("a / b [[c");
+      await expect(page.getByRole("listbox", { name: "Insert block" })).toHaveCount(0);
+      await expect(page.getByRole("listbox", { name: "Link note" })).toHaveCount(0);
+      await expect(body.locator("pre code")).toHaveText("a / b [[c");
+
+      await lastLine(page);
+      await slash(page, "table", "Table");
+      await page.keyboard.type("Day");
+      const tableMenu = page.getByRole("toolbar", { name: "Table" });
+      await expect(tableMenu).toBeVisible();
+
+      // Selecting text in the first row shows the selection bar alone, which offers no Callout inside a Table.
+      await selectWord(page, "Day");
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+      await expect(bubble).toBeVisible();
+      await expect(tableMenu).toBeHidden();
+      await bubble.getByRole("button", { name: "Turn into" }).click();
+      await expect(bubble.getByRole("menuitemradio", { name: "Quote" })).toBeVisible();
+      await expect(bubble.getByRole("menuitemradio", { name: "Callout" })).toHaveCount(0);
+      await page.keyboard.press("ArrowRight");
+      await expect(bubble).toBeHidden();
+      await expect(tableMenu).toBeVisible();
+
+      const boxed = body.locator("table [data-type='callout'], table table");
+      await paste(page, { "text/plain": "> [!TIP]\n> Bring water" });
+      await paste(page, {
+        "text/html": '<p>a</p><div data-type="callout"><p>Pack light</p></div><p>b</p>',
+        "text/plain": "a\nPack light\nb",
+      });
+      await expect(body.locator("table")).toContainText("Bring water");
+      await expect(body.locator("table")).toContainText("Pack light");
+      await expect(boxed).toHaveCount(0);
+      await paste(page, { "text/html": "<table><tr><td><p>Inner</p></td></tr></table>", "text/plain": "Inner" });
+      await expect(body.locator("table")).toContainText("Inner");
+      await expect(body.locator("table")).toHaveCount(1);
+      await expect(boxed).toHaveCount(0);
+    });
+  });
+
+  test("pastes Markdown into the line it lands in, keeps every to-do, and only this Space's Attachments", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Pasting");
+      const body = bodyOf(page);
+      await page.keyboard.type("Hello there friend");
+      await selectWord(page, "there");
+      await expect(page.getByRole("toolbar", { name: "Selection formatting" })).toBeVisible();
+      await paste(page, { "text/plain": "**world**" });
+      const firstLine = body.locator(":scope > p").first();
+      await expect(firstLine).toHaveText("Hello world friend");
+      await expect(firstLine.locator("strong")).toHaveText("world");
+
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+      await expect(bubble).toBeHidden();
+      await selectWord(page, "friend");
+      await expect(bubble).toBeVisible();
+      await paste(page, { "text/plain": "- [x] Passport\n- Charger\n- [ ] Adapter" });
+      await expect(body.locator('ul[data-type="taskList"] > li')).toHaveCount(2);
+      await expect(body.locator('ul[data-type="taskList"] > li[data-checked="true"] > div')).toHaveText("Passport");
+      await expect(body.locator('ul[data-type="taskList"] > li[data-checked="false"] > div')).toHaveText("Adapter");
+      await expect(body.locator("ul:not([data-type]) > li")).toHaveText("Charger");
+
+      await lastLine(page);
+      await upload(page, "Image", { name: "ridge.png", mimeType: "image/png", buffer: png });
+      const images = body.getByRole("img", { name: "ridge" });
+      await expect(images).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
+      await images.click();
+      const copied = await copy(page);
+      expect(copied["text/html"]).toMatch(/data-attachment="[\da-f-]{36}"/);
+      expect(copied["text/html"]).toContain("data-space=");
+
+      // Within the Space, a copied picture pastes whole; one naming no real Attachment never arrives.
+      await lastLine(page);
+      await paste(page, copied);
+      await expect(images).toHaveCount(2);
+      await expect(images.nth(1)).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
+      await lastLine(page);
+      const forged = copied["text/html"]?.replace(/data-attachment="[^"]*"/, 'data-attachment="../../secret"') ?? "";
+      await paste(page, { "text/html": forged, "text/plain": "" });
+      await expect(images).toHaveCount(2);
+
+      // Another Space holds none of this one's Attachments, so the picture stays behind.
+      await page.getByRole("button", { name: "New space" }).click();
+      await page.getByLabel("Space name").fill("Research");
+      await page.getByRole("button", { name: "Create space" }).click();
+      await expect(page.getByRole("button", { name: "Research", exact: true })).toBeVisible();
+      await newNote(page, "Elsewhere");
+      await page.keyboard.type("Copied here");
+      await paste(page, copied);
+      await expect(bodyOf(page)).toContainText("Copied here");
+      await expect(bodyOf(page).getByRole("img")).toHaveCount(0);
+    });
+  });
+
+  test("finds Note link titles and scrolls to the first match of new words", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Packing list");
+      await newNote(page, "Trip plan");
+      await page.keyboard.type("Check ");
+      await linkNote(page, "pack", "Packing list");
+      for (let line = 0; line < 60; line++) await page.keyboard.press("Enter");
+      await page.keyboard.type("The packing needle");
+      const body = bodyOf(page);
+      const surface = page.locator(".note-surface");
+
+      await surface.evaluate((scrolled) => scrolled.scrollTo({ top: 0 }));
+      await expect.poll(() => surface.evaluate((scrolled) => scrolled.scrollTop)).toBe(0);
+      await page.getByLabel("Note title").click();
+      await page.keyboard.press("ControlOrMeta+f");
+      const find = page.getByRole("search", { name: "Find in note" });
+      await find.getByRole("textbox", { name: "Find in note" }).fill("needle");
+      await expect(find.getByRole("status")).toHaveText("1 of 1");
+      await expect(body.locator(".found.current")).toHaveText("needle");
+      await expect.poll(() => surface.evaluate((scrolled) => scrolled.scrollTop)).toBeGreaterThan(0);
+
+      await find.getByRole("textbox", { name: "Find in note" }).fill("packing");
+      await expect(find.getByRole("status")).toHaveText("1 of 2");
+      await expect(body.locator('[data-type="note-mention"].found.current')).toHaveText("Packing list");
+      await expect(body.locator(".found").nth(1)).toHaveText("packing");
     });
   });
 });

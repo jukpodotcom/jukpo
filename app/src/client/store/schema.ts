@@ -1,5 +1,6 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
-import type { SqlDriver, SqlRow } from "../ports";
+import { NoteDoc } from "@jukpo/core/note-doc";
+import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 
 export const STORE_SCHEMA_VERSION = 3;
 
@@ -175,8 +176,39 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
         await tx.execute(statement);
       }
     }
+    if (version < 3) await indexNoteReferencesTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
+}
+
+// Notes stored before version 3 had no link index, and before version 2 no Attachment index, so both are read from
+// each Note's body once, as every later save keeps them.
+async function indexNoteReferencesTx(tx: SqlConnection): Promise<void> {
+  const rows = await tx.query(`select space_id, id, state from notes where erased = 0 and state is not null`);
+  for (const row of rows) {
+    const spaceId = stringCol(row, "space_id");
+    const noteId = stringCol(row, "id");
+    const doc = new NoteDoc(bytesCol(row, "state"));
+    try {
+      for (const target of doc.linkedNotes) {
+        if (target === noteId) continue;
+        await tx.execute(`insert or ignore into note_links (space_id, from_note_id, to_note_id) values (?, ?, ?)`, [
+          spaceId,
+          noteId,
+          target,
+        ]);
+      }
+      for (const attachment of doc.referencedAttachments) {
+        await tx.execute(`insert or ignore into note_attachments (space_id, note_id, attachment_id) values (?, ?, ?)`, [
+          spaceId,
+          noteId,
+          attachment,
+        ]);
+      }
+    } finally {
+      doc.destroy();
+    }
+  }
 }
 
 export function stringCol(row: SqlRow, column: string): string {

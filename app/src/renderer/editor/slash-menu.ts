@@ -5,6 +5,9 @@ import { PluginKey } from "@tiptap/pm/state";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import { typedMenu } from "./typed-menu";
 
+/** A box a Block can sit in; boxes never nest, except a Table inside a Callout. */
+type Box = "callout" | "table";
+
 /** A style the Block holding the cursor can take; `icon` names a Lucide icon. */
 export type TextStyle = {
   label: string;
@@ -12,6 +15,8 @@ export type TextStyle = {
   keywords: string;
   apply: (chain: ChainedCommands) => ChainedCommands;
   isActive: (editor: Editor) => boolean;
+  /** The box this style wraps the Blocks in, if any. */
+  box?: Box;
 };
 
 /** One row of the "/" menu. */
@@ -21,8 +26,8 @@ export type SlashItem = {
   section: "Basic blocks" | "Insert" | "Media";
   keywords: string;
   insert: (chain: ChainedCommands) => ChainedCommands;
-  /** Left out of the menu inside a table cell, where a Callout or Table would nest a box in a box. */
-  outsideTablesOnly?: boolean;
+  /** The box this row adds, which the menu leaves out where it cannot go. */
+  box?: Box;
 };
 
 export const defaultTextStyle: TextStyle = {
@@ -81,6 +86,7 @@ const callout: TextStyle = {
   keywords: "tip note warning info box emoji",
   apply: (chain) => chain.setCallout(),
   isActive: (editor) => editor.isActive("callout"),
+  box: "callout",
 };
 
 const codeBlock: TextStyle = {
@@ -117,8 +123,23 @@ export function currentTextStyle(editor: Editor): TextStyle {
   return stylePrecedence.find((style) => style.isActive(editor)) ?? paragraph;
 }
 
-/** Turns the selected Blocks into `style`, first lifting them out of any list, quote, or Callout they were in. */
+// Whether `box` can go at the cursor: nothing boxed goes in a table cell, and a Callout never goes in a Callout.
+function boxFits(editor: Pick<Editor, "isActive">, box: Box | undefined): boolean {
+  if (box === undefined) return true;
+  return !editor.isActive("table") && !(box === "callout" && editor.isActive("callout"));
+}
+
+/** The styles the selected Blocks can be turned into where they are. */
+export function textStylesAt(editor: Pick<Editor, "isActive">): TextStyle[] {
+  return textStyles.filter((style) => boxFits(editor, style.box));
+}
+
+/**
+ * Turns the selected Blocks into `style`, first lifting them out of any list, quote, or Callout they were in. A style
+ * that cannot go where the Blocks are changes nothing.
+ */
 export function turnInto(editor: Editor, style: TextStyle): void {
+  if (!boxFits(editor, style.box)) return;
   style.apply(editor.chain().focus().clearNodes()).run();
 }
 
@@ -129,7 +150,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Basic blocks",
     keywords: style.keywords,
     insert: style.apply,
-    outsideTablesOnly: style === callout,
+    box: style.box,
   })),
   {
     label: "Table",
@@ -137,7 +158,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Insert",
     keywords: "grid rows columns",
     insert: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
-    outsideTablesOnly: true,
+    box: "table",
   },
   {
     label: "Divider",
@@ -179,9 +200,8 @@ const slashItems: readonly SlashItem[] = [
 /** The "/" menu rows that fit at `editor`'s cursor and whose label or keywords contain every word of `query`. */
 export function matchSlashItems(query: string, editor: Pick<Editor, "isActive">): SlashItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const inTable = editor.isActive("table");
   return slashItems.filter((item) => {
-    if (inTable && item.outsideTablesOnly === true) return false;
+    if (!boxFits(editor, item.box)) return false;
     const haystack = `${item.label} ${item.keywords}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });

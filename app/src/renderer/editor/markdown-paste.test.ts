@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
 import { markdownToContent } from "./markdown-paste";
+import { after, noteEditor, paste } from "./test-editor";
+
+vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
+vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
 
 const paragraph = (...content: object[]) => ({ type: "paragraph", content });
 const text = (value: string, ...marks: string[]) => ({
@@ -99,6 +104,25 @@ describe("markdownToContent", () => {
     ]);
   });
 
+  it("keeps every to-do's box in a list mixing to-dos and bullets, in order", () => {
+    const toDo = (checked: boolean, words: string) => ({
+      type: "taskItem",
+      attrs: { checked },
+      content: [paragraph(text(words))],
+    });
+    const bullet = (words: string) => ({ type: "listItem", content: [paragraph(text(words))] });
+    expect(markdownToContent("- [x] done\n- plain\n- [ ] open\n- [ ] later")).toEqual([
+      { type: "taskList", content: [toDo(true, "done")] },
+      { type: "bulletList", content: [bullet("plain")] },
+      { type: "taskList", content: [toDo(false, "open"), toDo(false, "later")] },
+    ]);
+    expect(markdownToContent("3. one\n4. [x] two\n5. three")).toEqual([
+      { type: "orderedList", attrs: { start: 3 }, content: [bullet("one")] },
+      { type: "taskList", content: [toDo(true, "two")] },
+      { type: "orderedList", attrs: { start: 5 }, content: [bullet("three")] },
+    ]);
+  });
+
   it("makes fenced code blocks with their language", () => {
     expect(markdownToContent("```bash\nnpm run verify\n```\n\n~~~\nplain\n~~~")).toEqual([
       { type: "codeBlock", attrs: { language: "bash" }, content: [text("npm run verify")] },
@@ -164,5 +188,32 @@ describe("markdownToContent", () => {
       { type: "heading", attrs: { level: 1 }, content: [text("Keys")] },
       paragraph(text("Press "), text("Ctrl", "code"), text(" and H2O")),
     ]);
+  });
+
+  it("ends a key left open with the line it is in", () => {
+    expect(markdownToContent("# Keys\n\nPress <kbd>Ctrl\n\nThen **save** it")).toEqual([
+      { type: "heading", attrs: { level: 1 }, content: [text("Keys")] },
+      paragraph(text("Press "), text("Ctrl", "code")),
+      paragraph(text("Then "), text("save", "bold"), text(" it")),
+    ]);
+  });
+});
+
+describe("pasting Markdown", () => {
+  const line = (words: string) => ({ type: "paragraph", content: [{ type: "text", text: words }] });
+
+  it("puts a lone line's words into the line it lands in, without splitting it", () => {
+    const { editor } = noteEditor([line("Hello  there")]);
+    editor.commands.setTextSelection(after(editor, "Hello "));
+    paste(editor, "**world**");
+    expect(editor.getJSON().content).toEqual([paragraph(text("Hello "), text("world", "bold"), text(" there"))]);
+  });
+
+  it("still pastes several Blocks as Blocks", () => {
+    const { editor } = noteEditor([line("Hello")]);
+    editor.commands.setTextSelection(after(editor, "Hello"));
+    paste(editor, "# Title\n\n**world**");
+    const types = editor.getJSON().content?.map((block) => block.type);
+    expect(types).toContain("heading");
   });
 });

@@ -368,10 +368,15 @@
 
   $effect(() => {
     const view = editor?.view;
-    const words = find ?? "";
+    const words = find;
     const index = current;
+    if (view === undefined) return;
     // Untracked: the transaction this dispatches updates state the editor's own listeners read.
-    if (view !== undefined) untrack(() => showFound(view, words, index));
+    untrack(() => {
+      showFound(view, words ?? "", index);
+      // The dispatch has drawn the current match, so whenever the find bar moves to another it is scrolled to.
+      if (words !== undefined) view.dom.querySelector(".found.current")?.scrollIntoView({ block: "center" });
+    });
   });
 
   /** Opens the find bar with a short selection in it, or selects its words when it is already open. */
@@ -379,7 +384,6 @@
     if (find === undefined) {
       find = selectedWords();
       chosen = 0;
-      reveal();
     }
     void tick().then(() => findBar?.select());
   }
@@ -396,20 +400,12 @@
   function findWords(words: string): void {
     find = words;
     chosen = 0;
-    reveal();
   }
 
   function step(by: 1 | -1): void {
     const total = bodyFound.length;
     if (total === 0) return;
     chosen = (current + by + total) % total;
-    reveal();
-  }
-
-  function reveal(): void {
-    void tick().then(() => {
-      editor?.view.dom.querySelector(".found.current")?.scrollIntoView({ block: "center" });
-    });
   }
 
   // Closing selects the current match, so typing carries on from it.

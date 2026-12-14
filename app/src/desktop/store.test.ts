@@ -449,4 +449,43 @@ describe("shared domain SQLite store", () => {
       await store.close();
     }
   });
+
+  it("indexes the links and Attachments of Notes stored before version 3 when it upgrades", async () => {
+    const driver = createDesktopSqlDriver(":memory:");
+    const store = await openStore(driver);
+    try {
+      const alex = await store.accounts.upsert(makeAccount("https://notes.example", "alex"));
+      const spaceId = randomUUID();
+      await store.spaces.create({ id: spaceId, accountId: alex.id, serverOrigin: "https://notes.example", name: "P" });
+      const [trip, packing] = await Promise.all(
+        ["Trip", "Packing"].map((title) => store.notes.create(alex.id, spaceId, { title, now: 10 })),
+      );
+      if (trip === undefined || packing === undefined) throw new Error("Notes missing.");
+      const attachment = randomUUID();
+      const picture: BlockJson = { type: "image", attrs: { attachment, src: null, alt: null } };
+      await saveBody(store, alex.id, spaceId, trip.id, [mentionOf(packing.id), mentionOf(trip.id), picture], 100);
+      const indexed = async () => ({
+        links: await driver.query(`select from_note_id, to_note_id from note_links where space_id = ?`, [spaceId]),
+        attachments: await driver.query(`select note_id, attachment_id from note_attachments where space_id = ?`, [
+          spaceId,
+        ]),
+      });
+      const current = await indexed();
+
+      // A version 2 store had no link index, and one written before version 2 kept no Attachment index either.
+      await driver.execute(`drop table note_links`);
+      await driver.execute(`delete from note_attachments`);
+      await driver.execute(`pragma user_version = 2`);
+      await openStore(driver);
+
+      expect(await indexed()).toEqual(current);
+      expect(current).toEqual({
+        links: [{ from_note_id: trip.id, to_note_id: packing.id }],
+        attachments: [{ note_id: trip.id, attachment_id: attachment }],
+      });
+      expect((await store.notes.linkedFrom(spaceId, packing.id)).map((note) => note.title)).toEqual(["Trip"]);
+    } finally {
+      await store.close();
+    }
+  });
 });
