@@ -257,18 +257,30 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await expect(sortMenu).toBeHidden();
 
         await sortBtn.click();
+        await expect(sortMenu.getByRole("menuitemradio")).toHaveText([
+          "Name (A to Z)",
+          "Name (Z to A)",
+          "Modified time (new to old)",
+          "Modified time (old to new)",
+          "Created time (new to old)",
+          "Created time (old to new)",
+        ]);
         await expect(sortMenu.getByRole("menuitemradio", { name: "Name (A to Z)" })).toHaveAttribute(
           "aria-checked",
           "true",
         );
+        const rootNoteNames = () => sidebar.locator(".tree > ul > li > .row.note .name").allInnerTexts();
+        const ascOrder = await rootNoteNames();
         await sortMenu.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
         await expect(sortMenu).toBeHidden();
+        await expect.poll(rootNoteNames).toEqual([...ascOrder].reverse());
         await sortBtn.click();
         await expect(sortMenu.getByRole("menuitemradio", { name: "Name (Z to A)" })).toHaveAttribute(
           "aria-checked",
           "true",
         );
         await sortMenu.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();
+        await expect.poll(rootNoteNames).toEqual(ascOrder);
 
         // Unified + menu also toggles closed on a second click.
         const newBtn = sidebar.getByRole("button", { name: "New", exact: true });

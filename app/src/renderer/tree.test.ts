@@ -85,6 +85,24 @@ describe("tree", () => {
     const byUpdatedNotesAsc = buildTree([], notes, "updated-asc");
     expect(byUpdatedNotesAsc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n2", "n3", "n1"]);
 
+    // A folder's modified time reflects its newest descendant page, even when the folder itself is older.
+    const nestedFolders = [
+      folder("old", "Old", null, 100),
+      folder("child", "Child", "old", 100),
+      folder("new", "New", null, 300),
+    ];
+    const nestedNotes = [note("deep", "Deep", "child", 600, 100)];
+    expect(
+      buildTree(nestedFolders, nestedNotes, "updated-desc").map((node) =>
+        node.kind === "folder" ? node.folder.id : "",
+      ),
+    ).toEqual(["old", "new"]);
+    expect(
+      buildTree(nestedFolders, nestedNotes, "created-desc").map((node) =>
+        node.kind === "folder" ? node.folder.id : "",
+      ),
+    ).toEqual(["new", "old"]);
+
     const byCreatedDesc = buildTree(folders, notes, "created-desc");
     expect(byCreatedDesc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
       "f2",

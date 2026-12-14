@@ -94,7 +94,8 @@ export type SpaceSummary = {
   updatedAt: number;
 };
 
-export type ConnectionState = "connected" | "connecting" | "offline" | "unauthorized" | "outdated" | "disabled";
+export type ConnectionState =
+  "connected" | "connecting" | "offline" | "unauthorized" | "app-too-old" | "server-too-old" | "disabled" | "deleted";
 
 export type AccountCatalog = {
   accountId: string;

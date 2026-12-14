@@ -20,11 +20,13 @@
     label,
     at,
     actions,
+    trigger,
     onclose,
   }: {
     label: string;
     at: { x: number; y: number; edge?: "right" };
     actions: readonly MenuAction[];
+    trigger?: HTMLElement;
     onclose: () => void;
   } = $props();
 
@@ -53,7 +55,9 @@
 
 <svelte:window
   onpointerdown={(event) => {
-    if (menuEl !== undefined && !event.composedPath().includes(menuEl)) onclose();
+    const path = event.composedPath();
+    if (trigger !== undefined && path.includes(trigger)) return;
+    if (menuEl !== undefined && !path.includes(menuEl)) onclose();
   }}
   onkeydown={(event) => {
     if (event.key === "Escape") {
@@ -70,7 +74,10 @@
   aria-label={label}
   tabindex="-1"
   onfocusout={(event) => {
-    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) onclose();
+    if (event.relatedTarget instanceof Node) {
+      if (trigger !== undefined && trigger.contains(event.relatedTarget)) return;
+      if (!event.currentTarget.contains(event.relatedTarget)) onclose();
+    }
   }}
   style:left="{place.left}px"
   style:top="{place.top}px"
@@ -155,6 +162,10 @@
     color: var(--tx);
     background: var(--bg-3);
     outline: none;
+  }
+
+  .item.checked {
+    color: var(--tx);
   }
 
   .item.destructive {

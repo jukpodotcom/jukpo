@@ -1,7 +1,7 @@
 <!-- Resizable Space sidebar with Space title header, quiet Search trigger, NoteTree, and compact account footer. -->
 <script lang="ts">
   import type { Account, ConnectionState, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
-  import { roleLabels } from "../format";
+  import { describeConnection, roleLabels } from "../format";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
   import { tooltip } from "../tooltip.svelte";
@@ -12,7 +12,7 @@
 
   let {
     account,
-    connection = "connecting",
+    connection,
     space,
     width,
     folders,
@@ -36,7 +36,7 @@
     onsearch,
   }: {
     account: Account;
-    connection?: ConnectionState;
+    connection: ConnectionState;
     space: SpaceSummary;
     width: number;
     folders: readonly FolderSummary[];
@@ -70,19 +70,7 @@
   let stopResize: (() => void) | undefined;
 
   const canEdit = $derived(space.role === "owner" || space.role === "editor");
-  const connectionLabel = $derived(
-    connection === "connected"
-      ? `Connected to ${account.serverName}`
-      : connection === "connecting"
-        ? `Connecting to ${account.serverName}…`
-        : connection === "unauthorized"
-          ? `Session expired — sign in again to sync`
-          : connection === "outdated"
-            ? `Update required — this app version is too old to sync`
-            : connection === "disabled"
-              ? `Account disabled on ${account.serverName}`
-              : `Offline — changes will sync when reconnected`,
-  );
+  const connectionInfo = $derived(describeConnection(connection, account.serverName));
 
   $effect(() => () => {
     stopResize?.();
@@ -184,10 +172,10 @@
     <span
       class="status-hit"
       role="status"
-      aria-label={connectionLabel}
-      {@attach tooltip(() => ({ label: connectionLabel, side: "top" }))}
+      aria-label={connectionInfo.statusLabel}
+      {@attach tooltip(() => ({ label: connectionInfo.statusLabel, side: "top" }))}
     >
-      <span class="status-dot {connection}" aria-hidden="true"></span>
+      <span class="status-dot {connectionInfo.tone}" aria-hidden="true"></span>
     </span>
     <button
       type="button"
@@ -387,14 +375,11 @@
     background: var(--moss-text);
   }
 
-  .status-dot.connecting {
+  .status-dot.pending {
     background: var(--accent);
   }
 
-  .status-dot.offline,
-  .status-dot.unauthorized,
-  .status-dot.outdated,
-  .status-dot.disabled {
+  .status-dot.error {
     background: var(--ember-text);
   }
 

@@ -52,7 +52,7 @@
     top?: Snippet;
   } = $props();
 
-  const SORT_STORAGE_KEY = "jukpo:note-sort";
+  const SORT_STORAGE_KEY = "jukpo.note-sort.v1";
 
   function loadSort(): NoteSort {
     try {
@@ -83,7 +83,13 @@
   });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
   let menu = $state<
-    | { kind?: "add" | "sort"; label: string; at: { x: number; y: number; edge?: "right" }; actions: MenuAction[] }
+    | {
+        kind?: "add" | "sort";
+        label: string;
+        at: { x: number; y: number; edge?: "right" };
+        trigger?: HTMLElement;
+        actions: MenuAction[];
+      }
     | undefined
   >(undefined);
 
@@ -269,11 +275,13 @@
       menu = undefined;
       return;
     }
-    const { right, bottom } = event.currentTarget.getBoundingClientRect();
+    const trigger = event.currentTarget;
+    const { right, bottom } = trigger.getBoundingClientRect();
     menu = {
       kind: "add",
       label: "New",
       at: { x: right, y: bottom + 4, edge: "right" },
+      trigger,
       actions: [
         { label: "New page", icon: "compose", run: () => startNewNote(createTargetId) },
         { label: "New folder", icon: "folder-plus", run: () => startNewFolder(createTargetId) },
@@ -286,11 +294,13 @@
       menu = undefined;
       return;
     }
-    const { right, bottom } = event.currentTarget.getBoundingClientRect();
+    const trigger = event.currentTarget;
+    const { right, bottom } = trigger.getBoundingClientRect();
     menu = {
       kind: "sort",
       label: "Sort pages",
       at: { x: right, y: bottom + 4, edge: "right" },
+      trigger,
       actions: noteSortOptions.map((option) => ({
         label: option.label,
         checked: sort === option.value,
@@ -311,15 +321,6 @@
       aria-haspopup="menu"
       aria-expanded={menu?.kind === "add"}
       {@attach tooltip("New")}
-      onpointerdown={(event) => {
-        if (menu?.kind === "add") {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
-      onmousedown={(event) => {
-        if (menu?.kind === "add") event.preventDefault();
-      }}
       onclick={openAddMenu}
     >
       <Icon name="plus" />
@@ -334,16 +335,7 @@
       aria-label="Sort pages"
       aria-haspopup="menu"
       aria-expanded={menu?.kind === "sort"}
-      {@attach tooltip(() => ({ label: `Sort: ${sortLabel}` }))}
-      onpointerdown={(event) => {
-        if (menu?.kind === "sort") {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
-      onmousedown={(event) => {
-        if (menu?.kind === "sort") event.preventDefault();
-      }}
+      {@attach tooltip(() => `Sort: ${sortLabel}`)}
       onclick={openSortMenu}
     >
       <Icon name="sort" />
@@ -566,7 +558,13 @@
 {/snippet}
 
 {#if menu !== undefined}
-  <ContextMenu label={menu.label} at={menu.at} actions={menu.actions} onclose={() => (menu = undefined)} />
+  <ContextMenu
+    label={menu.label}
+    at={menu.at}
+    trigger={menu.trigger}
+    actions={menu.actions}
+    onclose={() => (menu = undefined)}
+  />
 {/if}
 
 <style>

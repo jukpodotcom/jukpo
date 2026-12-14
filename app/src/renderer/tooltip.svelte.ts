@@ -39,19 +39,20 @@ function cancelPending(): void {
   pendingOwner = undefined;
 }
 
-function show(owner: HTMLElement, next: ActiveTooltip): void {
+function show(owner: HTMLElement, build: () => ActiveTooltip): void {
   cancelPending();
   if (current !== undefined || Date.now() < warmUntil) {
     currentOwner = owner;
-    current = next;
+    current = build();
     return;
   }
   pendingOwner = owner;
   timer = window.setTimeout(() => {
     timer = undefined;
     pendingOwner = undefined;
+    if (!owner.isConnected || owner.matches(":disabled")) return;
     currentOwner = owner;
-    current = next;
+    current = build();
   }, TOOLTIP_SHOW_DELAY_MS);
 }
 
@@ -71,22 +72,20 @@ export function clearTooltip(): void {
   if (current !== undefined) current = undefined;
 }
 
-export function tooltip(spec: string | TooltipSpec | (() => TooltipSpec)): Attachment<HTMLElement> {
+export function tooltip(spec: string | TooltipSpec | (() => string | TooltipSpec)): Attachment<HTMLElement> {
   return (node) => {
     const resolve = (): { label: string; keys?: string; side: TooltipSide } => {
       const value = typeof spec === "function" ? spec() : spec;
       const resolved = typeof value === "string" ? { label: value } : value;
       return { label: resolved.label, keys: resolved.keys, side: resolved.side ?? "top" };
     };
+    const build = (): ActiveTooltip => {
+      const { label, keys, side } = resolve();
+      return { label, keys, side, rect: node.getBoundingClientRect() };
+    };
     const open = () => {
       if (node.matches(":disabled")) return;
-      const { label, keys, side } = resolve();
-      show(node, {
-        label,
-        keys,
-        side,
-        rect: node.getBoundingClientRect(),
-      });
+      show(node, build);
     };
     const onEnter = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;

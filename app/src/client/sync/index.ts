@@ -206,8 +206,18 @@ export function createSyncEngine({
         },
         onDisconnect: () => setConnection(entry, "offline"),
         onFatalRefusal: (refusal, status) => {
-          setConnection(entry, status === 426 ? "outdated" : status === 403 ? "disabled" : "unauthorized");
-          onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`));
+          const next: ConnectionState =
+            refusal === "server-too-old"
+              ? "server-too-old"
+              : refusal === "app-too-old" || status === 426
+                ? "app-too-old"
+                : refusal === "deleted"
+                  ? "deleted"
+                  : refusal === "disabled" || status === 403
+                    ? "disabled"
+                    : "unauthorized";
+          setConnection(entry, next);
+          if (!entry.stopped) onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`));
         },
       });
       const entry: FollowedAccount = {

@@ -62,6 +62,7 @@ export function createEventsFollower({
       if (response.status === 401 || response.status === 403 || response.status === 426) {
         const status = response.status;
         const json: unknown = await response.json().catch(() => undefined);
+        if (stopped) return;
         const refusal = parseRefusal(json);
         const fallback = status === 401 ? "logged-out" : status === 426 ? "app-too-old" : "disabled";
         onFatalRefusal?.(refusal?.error ?? fallback, status);
@@ -69,6 +70,7 @@ export function createEventsFollower({
       }
       if (!response.ok || !response.body) {
         await response.body?.cancel().catch(() => {});
+        if (stopped) return;
         hadFailure = true;
         onDisconnect?.();
         scheduleReconnect();

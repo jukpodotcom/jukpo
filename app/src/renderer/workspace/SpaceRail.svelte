@@ -62,7 +62,10 @@
 
   function showTip(next: Tip): void {
     if (dragged !== undefined || draggedAccount !== undefined) return;
-    if (tipTimer !== undefined) window.clearTimeout(tipTimer);
+    if (tipTimer !== undefined) {
+      window.clearTimeout(tipTimer);
+      tipTimer = undefined;
+    }
     tipOwner = next.owner;
     if (tip !== undefined || Date.now() < warmUntil) {
       tip = next;

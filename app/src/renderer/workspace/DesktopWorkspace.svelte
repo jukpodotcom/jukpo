@@ -1,8 +1,16 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
-  import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
+  import { SvelteMap } from "svelte/reactivity";
+  import {
+    CLOSE_FLUSH_BUDGET_MS,
+    type Account,
+    type Bridge,
+    type ConnectionState,
+    type SpaceSummary,
+    type TreeItem,
+  } from "../../bridge";
+  import { describeConnection } from "../format";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
   import type { OpenMode } from "../tabs";
@@ -57,7 +65,7 @@
   let noteEditor = $state<NoteEditor>();
   let flushingSearch = 0;
   let navSeq = 0;
-  const dismissedConnectionAlerts = new SvelteSet<string>();
+  const dismissedConnectionAlerts = new SvelteMap<string, ConnectionState>();
 
   const mac = document.documentElement.dataset.platform === "mac";
   const modKey = mac ? "⌘" : "Ctrl+";
@@ -66,31 +74,17 @@
   const connectionAlert = $derived.by(() => {
     const entry = workspace.active?.entry;
     if (entry === undefined) return undefined;
-    if (
-      entry.connection !== "offline" &&
-      entry.connection !== "unauthorized" &&
-      entry.connection !== "outdated" &&
-      entry.connection !== "disabled"
-    ) {
-      return undefined;
-    }
-    const key = `${entry.accountId}:${entry.connection}`;
-    if (dismissedConnectionAlerts.has(key)) return undefined;
-    return {
-      key,
-      kind: entry.connection,
-      serverName: entry.account.serverName,
-    };
+    const banner = describeConnection(entry.connection, entry.account.serverName).banner;
+    if (banner === undefined) return undefined;
+    if (dismissedConnectionAlerts.get(entry.accountId) === entry.connection) return undefined;
+    return { accountId: entry.accountId, state: entry.connection, ...banner };
   });
 
   // Re-arm the connection banner for an Account once it reconnects so future disconnects notify again.
   $effect(() => {
     for (const entry of catalog.entries) {
       if (entry.connection === "connected") {
-        dismissedConnectionAlerts.delete(`${entry.accountId}:offline`);
-        dismissedConnectionAlerts.delete(`${entry.accountId}:unauthorized`);
-        dismissedConnectionAlerts.delete(`${entry.accountId}:outdated`);
-        dismissedConnectionAlerts.delete(`${entry.accountId}:disabled`);
+        dismissedConnectionAlerts.delete(entry.accountId);
       }
     }
   });
@@ -333,23 +327,17 @@
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
   {:else if connectionAlert !== undefined}
-    <div class="floating-alert" class:offline-alert={connectionAlert.kind === "offline"} role="status">
-      <span>
-        {#if connectionAlert.kind === "unauthorized"}
-          Session expired on {connectionAlert.serverName} — sign in again to sync.
-        {:else if connectionAlert.kind === "outdated"}
-          Update required — this app version is too old to sync with {connectionAlert.serverName}.
-        {:else if connectionAlert.kind === "disabled"}
-          Your account is disabled on {connectionAlert.serverName}.
-        {:else}
-          Offline — unable to reach {connectionAlert.serverName}. Changes will sync when reconnected.
-        {/if}
-      </span>
+    <div class="floating-alert" class:offline-alert={connectionAlert.severity === "offline"} role="status">
+      <span>{connectionAlert.message}</span>
       <span class="alert-actions">
-        {#if connectionAlert.kind === "unauthorized"}
+        {#if connectionAlert.showAccounts}
           <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
         {/if}
-        <button type="button" class="inline-action" onclick={() => dismissedConnectionAlerts.add(connectionAlert.key)}>
+        <button
+          type="button"
+          class="inline-action"
+          onclick={() => dismissedConnectionAlerts.set(connectionAlert.accountId, connectionAlert.state)}
+        >
           Dismiss
         </button>
       </span>
@@ -857,6 +845,10 @@
     color: var(--tx);
     background: var(--bg-3);
     border: 1px solid var(--bg-4);
+  }
+
+  .floating-alert.offline-alert .inline-action:hover {
+    background: var(--bg-4);
   }
 
   .alert-actions {
