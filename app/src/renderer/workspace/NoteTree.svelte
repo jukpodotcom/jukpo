@@ -1,5 +1,6 @@
 <!-- Hierarchical drag-and-drop Folders and Notes tree with guide lines, hover tools, sorting, and inline naming. -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { openModeForEvent, type OpenMode } from "../tabs";
@@ -11,6 +12,7 @@
     folders,
     notes,
     openNoteId,
+    overviewOpen = false,
     canEdit,
     onopen,
     oncreatenote,
@@ -19,10 +21,12 @@
     onpickicon,
     onmove,
     ondelete,
+    top,
   }: {
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNoteId: string | undefined;
+    overviewOpen?: boolean;
     canEdit: boolean;
     onopen: (noteId: string, mode: OpenMode) => void;
     oncreatenote: (parentId: string | null) => void;
@@ -31,6 +35,7 @@
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
+    top?: Snippet;
   } = $props();
 
   const sortLabels: Record<NoteSort, string> = {
@@ -43,6 +48,10 @@
   const collapsed = new SvelteSet<string>();
   let pickedFolderId = $state<string | null>(null);
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
+
+  $effect(() => {
+    if (overviewOpen) pickedFolderId = null;
+  });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
   let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
 
@@ -257,6 +266,10 @@
     </button>
   {/if}
 </div>
+
+{#if top !== undefined}
+  {@render top()}
+{/if}
 
 <div
   class="tree"
@@ -555,7 +568,12 @@
 
   .row.open {
     color: var(--tx);
+    font-weight: 500;
     background: var(--bg-4);
+  }
+
+  .row.open :global(svg) {
+    color: var(--accent-text);
   }
 
   .row.selected {

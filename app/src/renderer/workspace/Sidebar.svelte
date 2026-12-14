@@ -1,11 +1,12 @@
-<!-- Resizable Space sidebar with a search button header, NoteTree, and Space footer menu. -->
+<!-- Resizable Space sidebar with Space title header, quiet Search trigger, NoteTree, and compact account footer. -->
 <script lang="ts">
-  import type { Account, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import type { Account, FolderSummary, NoteSummary, SpaceRole, SpaceSummary, TreeItem } from "../../bridge";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import NoteTree from "./NoteTree.svelte";
+  import SpaceTile from "./SpaceTile.svelte";
 
   let {
     account,
@@ -14,8 +15,10 @@
     folders,
     notes,
     openNoteId,
+    overviewOpen = false,
     onresize,
     onhide,
+    onoverview,
     onopen,
     oncreatenote,
     oncreatefolder,
@@ -32,8 +35,10 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNoteId: string | undefined;
+    overviewOpen?: boolean;
     onresize: (width: number) => void;
     onhide: () => void;
+    onoverview: () => void;
     onopen: (noteId: string, mode: OpenMode) => void;
     oncreatenote: (parentId: string | null) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
@@ -46,6 +51,7 @@
   } = $props();
 
   const searchKeys = document.documentElement.dataset.platform === "mac" ? "⌘K" : "Ctrl+K";
+  const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
 
   let menu = $state<{ label: string; at: { x: number; y: number; edge?: "right" }; actions: MenuAction[] } | undefined>(
     undefined,
@@ -93,29 +99,30 @@
 </script>
 
 <nav class="sidebar" aria-label="Space sidebar" style:width="{width}px">
-  <div class="body">
-    <header class="window-drag">
-      <button
-        type="button"
-        class="search"
-        aria-label="Search pages"
-        aria-keyshortcuts={searchKeys === "⌘K" ? "Meta+K" : "Control+K"}
-        title="Search pages ({searchKeys})"
-        onclick={onsearch}
-      >
-        <Icon name="search" />
-        <span class="search-text">Search</span>
-        <kbd>{searchKeys}</kbd>
-      </button>
-      <button type="button" class="icon" aria-label="Hide sidebar" title="Hide sidebar" onclick={onhide}>
-        <Icon name="sidebar" />
-      </button>
-    </header>
+  <header class="window-drag">
+    <button
+      type="button"
+      class="search"
+      aria-label="Search pages"
+      aria-keyshortcuts={searchKeys === "⌘K" ? "Meta+K" : "Control+K"}
+      title="Search pages ({searchKeys})"
+      onclick={onsearch}
+    >
+      <Icon name="search" />
+      <span class="search-text">Search…</span>
+      <kbd>{searchKeys}</kbd>
+    </button>
+    <button type="button" class="icon hide-btn" aria-label="Hide sidebar" title="Hide sidebar" onclick={onhide}>
+      <Icon name="sidebar" />
+    </button>
+  </header>
 
+  <div class="tree-wrap">
     <NoteTree
       {folders}
       {notes}
       {openNoteId}
+      {overviewOpen}
       {canEdit}
       {onopen}
       {oncreatenote}
@@ -124,17 +131,33 @@
       {onpickicon}
       {onmove}
       {ondelete}
-    />
+    >
+      {#snippet top()}
+        <button
+          type="button"
+          class="space-home"
+          class:active={overviewOpen}
+          aria-label="Open {space.name} overview"
+          aria-current={overviewOpen ? "page" : undefined}
+          title="Open {space.name} overview"
+          onclick={onoverview}
+        >
+          <SpaceTile name={space.name} color={space.color} icon={space.icon} size={18} />
+          <span class="space-home-name">{space.name}</span>
+        </button>
+      {/snippet}
+    </NoteTree>
   </div>
 
   <footer>
-    <div class="here">
-      <span class="space-name">{space.name}</span>
-      <span class="who">{account.displayName} · {account.serverName}</span>
+    <span class="status-dot" aria-hidden="true"></span>
+    <div class="who">
+      <span class="who-name">{account.displayName}</span>
+      <span class="who-meta">{account.serverName} · {roleLabels[space.role]}</span>
     </div>
     {#if space.role === "owner"}
       <button type="button" class="icon" aria-label="Space options" title="Space options" onclick={openSpaceOptions}>
-        <Icon name="more" />
+        <Icon name="settings" />
       </button>
     {/if}
   </footer>
@@ -174,43 +197,23 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 0 8px 8px;
     background: var(--bg-2);
   }
 
-  .body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-    padding-bottom: 8px;
-  }
-
   header {
-    position: relative;
     display: grid;
     grid-template-columns: 1fr auto;
-    align-items: end;
-    gap: 4px;
+    align-items: center;
+    gap: 6px;
     height: var(--tab-row);
+    padding: 0 8px;
   }
 
   :global(:root[data-platform="mac"]) header {
     grid-template-rows: var(--tab-row) auto;
-    row-gap: 8px;
+    row-gap: 4px;
     height: auto;
-  }
-
-  :global(:root[data-platform="mac"]) header::after {
-    content: "";
-    position: absolute;
-    top: calc(var(--tab-row) - 1px);
-    right: 0;
-    left: -8px;
-    height: 1px;
-    background: var(--bg-4);
-    pointer-events: none;
+    padding-bottom: 4px;
   }
 
   :global(:root[data-platform="mac"]) .search {
@@ -218,7 +221,7 @@
     grid-column: 1 / -1;
   }
 
-  :global(:root[data-platform="mac"]) header .icon {
+  :global(:root[data-platform="mac"]) .hide-btn {
     grid-row: 1;
     grid-column: 2;
     align-self: center;
@@ -228,8 +231,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    width: 100%;
     min-width: 0;
-    height: 30px;
+    height: 28px;
     padding: 0 6px 0 8px;
     color: var(--tx-4);
     text-align: left;
@@ -237,6 +241,7 @@
     border-radius: 6px;
     font-size: 13px;
     user-select: none;
+    -webkit-app-region: no-drag;
   }
 
   .search:hover {
@@ -259,8 +264,45 @@
     font-size: 11px;
     color: var(--tx-4);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
     border-radius: 4px;
+  }
+
+  .space-home {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    height: 30px;
+    margin-bottom: 2px;
+    padding: 0 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tx);
+    text-align: left;
+    background: none;
+    border-radius: 6px;
+  }
+
+  .space-home:hover {
+    background: var(--bg-3);
+  }
+
+  .space-home.active {
+    background: var(--bg-4);
+  }
+
+  .space-home-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tree-wrap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px 8px 8px;
   }
 
   .icon {
@@ -282,36 +324,46 @@
 
   footer {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 4px;
-    padding: 8px 0 0 8px;
-    border-top: 1px solid var(--bg-4);
+    gap: 8px;
+    height: 36px;
+    margin-bottom: 8px;
+    padding: 0 8px 0 12px;
   }
 
-  .here {
+  .status-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--moss-text);
+  }
+
+  .who {
     display: flex;
     flex: 1;
     flex-direction: column;
+    gap: 1px;
     min-width: 0;
     line-height: 1.25;
   }
 
-  .space-name,
-  .who {
+  .who-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--tx-2);
   }
 
-  .space-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--tx);
-  }
-
-  .who {
+  .who-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 11px;
-    color: var(--tx-3);
+    color: var(--tx-4);
   }
 
   .edge {

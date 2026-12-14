@@ -7,6 +7,7 @@
   let {
     tabs,
     noteInfo,
+    inactive = false,
     onselect,
     onclose,
     oncloseothers,
@@ -15,6 +16,7 @@
   }: {
     tabs: TabStrip;
     noteInfo: (noteId: string) => { title: string; icon: string | null };
+    inactive?: boolean;
     onselect: (index: number) => void;
     onclose: (index: number) => void;
     oncloseothers: (index: number) => void;
@@ -88,9 +90,10 @@
       {@const noteId = tabNoteId(tab)}
       {@const info = noteId === null ? undefined : noteInfo(noteId)}
       {@const label = info?.title ?? "New tab"}
+      {@const selected = !inactive && index === tabs.active}
       <div
         class="tab"
-        class:active={index === tabs.active}
+        class:active={selected}
         role="presentation"
         draggable="true"
         ondragstart={(event) => {
@@ -115,7 +118,7 @@
           type="button"
           class="tab-btn"
           role="tab"
-          aria-selected={index === tabs.active}
+          aria-selected={selected}
           title={label}
           onclick={() => onselect(index)}
           onauxclick={(event) => {
