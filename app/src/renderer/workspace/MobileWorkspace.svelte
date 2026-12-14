@@ -13,6 +13,7 @@
   } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
+  import { createSpaceSearch } from "../space-search";
   import { ancestorsOf, isDescendant } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
@@ -59,23 +60,17 @@
   const workspace = createWorkspaceController(bridge, catalog);
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
+  // svelte-ignore state_referenced_locally
+  const spaceSearch = createSpaceSearch(bridge.workspace, openNotes);
 
   let pane = $state.raw<Pane>({ kind: "spaces" });
   let sheet = $state.raw<Sheet | undefined>(undefined);
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
-  let showSearch = $state(false);
+  let searchSpaceId = $state<string | undefined>(undefined);
   let searchPanel = $state<SearchPanel | undefined>(undefined);
-  let flushingSearch = 0;
   let keyboardInset = $state(0);
-
-  const activeSpaceId = $derived(workspace.active?.space.id);
-
-  $effect(() => {
-    void activeSpaceId;
-    showSearch = false;
-  });
 
   const view = $derived.by((): View => {
     const active = workspace.active;
@@ -100,8 +95,7 @@
       } else if (event.kind === "space-changed") {
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
-          // A save flushed right before `bridge.workspace.search` will already be visible to that search.
-          if (flushingSearch === 0) searchPanel?.refresh();
+          if (!spaceSearch.flushing) searchPanel?.refresh();
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
@@ -308,7 +302,7 @@
       onspaceoptions={active.space.role === "owner"
         ? () => showSpaceOptions(active.entry.accountId, active.space)
         : undefined}
-      onsearch={() => (showSearch = true)}
+      onsearch={() => (searchSpaceId = active.space.id)}
     />
   {:else}
     {@const { active, note } = view}
@@ -335,28 +329,19 @@
     {/key}
   {/if}
 
-  {#if showSearch && workspace.active !== undefined}
-    {@const spaceId = workspace.active.space.id}
+  {#if searchSpaceId !== undefined && workspace.active?.space.id === searchSpaceId}
+    {@const spaceId = searchSpaceId}
     <SearchPanel
       bind:this={searchPanel}
       layout="mobile"
-      search={async (query) => {
-        flushingSearch++;
-        try {
-          await openNotes.flushAll();
-        } finally {
-          flushingSearch--;
-        }
-        return bridge.workspace.search(spaceId, query);
-      }}
+      search={(query) => spaceSearch.search(spaceId, query)}
       onopen={(noteId) => {
-        showSearch = false;
+        searchSpaceId = undefined;
         const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
-        if (target !== undefined) {
-          pane = { kind: "note", noteId, folderId: target.parentId };
-        }
+        const fallbackFolderId = pane.kind === "contents" ? pane.folderId : null;
+        pane = { kind: "note", noteId, folderId: target?.parentId ?? fallbackFolderId };
       }}
-      onclose={() => (showSearch = false)}
+      onclose={() => (searchSpaceId = undefined)}
     />
   {/if}
 
@@ -430,7 +415,7 @@
     top: calc(env(safe-area-inset-top) + 56px);
     right: max(16px, env(safe-area-inset-right));
     left: max(16px, env(safe-area-inset-left));
-    z-index: 30;
+    z-index: 60;
     display: flex;
     align-items: center;
     gap: 10px;

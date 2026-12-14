@@ -1,7 +1,7 @@
 <!--
-  Search over one Space's Pages: recent Pages on a blank query, ranked matches with marked words otherwise. Desktop
-  renders a keyboard-first modal dialog; Mobile renders a full-screen touch pane. Only the answer to the latest query
-  shows, however the answers arrive.
+  Search over one Space's Pages as a Desktop modal dialog or Mobile full-screen touch pane, showing recent Pages on a
+  blank query and ranked matches with marked words otherwise. Only the answer to the latest query shows, however the
+  answers arrive.
 -->
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
@@ -22,7 +22,7 @@
     layout?: "desktop" | "mobile";
     placeholder?: string;
     emptySpaceText?: string;
-    /** Called once at most; the opener moves focus to the Page. */
+    /** Called once at most when the user chooses a Page. */
     onopen: (noteId: string, mode: OpenMode) => void;
     /** Called on Escape, Cancel, or a click outside, after focus returns to where it was before the panel opened. */
     onclose: () => void;
@@ -54,7 +54,8 @@
   const recent = $derived((answered ?? query).trim() === "");
   const heading = $derived(recent ? "Recent pages" : "Pages");
   const listed = $derived(results.length > 0);
-  // Rows left from an earlier query or pre-refresh snapshot stay on screen until the new answer comes, but must not open.
+  const showSelection = $derived(layout === "desktop" || keyboardNav);
+  // Rows from an earlier query or pre-refresh answer stay shown until the new answer arrives, but must not open.
   const stale = $derived(query !== answered || answeredVersion !== version);
 
   $effect(() => {
@@ -73,7 +74,7 @@
   });
 
   $effect(() => {
-    if (layout === "desktop" || keyboardNav) {
+    if (showSelection) {
       document.getElementById(optionId(selected))?.scrollIntoView({ block: "nearest" });
     }
   });
@@ -82,24 +83,28 @@
   function ask(current: string): Promise<readonly SearchResult[]> {
     const requestVersion = version;
     if (asking?.query === current && asking.version === requestVersion) return asking.answer;
-    const entry = {
+    const entry: { query: string; version: number; answer: Promise<readonly SearchResult[]> } = {
       query: current,
       version: requestVersion,
-      answer: search(current).catch((): readonly SearchResult[] => []),
+      answer: Promise.resolve([]),
     };
+    entry.answer = search(current)
+      .catch((): readonly SearchResult[] => [])
+      .then((found) => {
+        if (asking === entry) {
+          asking = undefined;
+          const kept = answered === current ? results[selected]?.noteId : undefined;
+          results = found;
+          answered = current;
+          answeredVersion = requestVersion;
+          selected = Math.max(
+            0,
+            found.findIndex((result) => result.noteId === kept),
+          );
+        }
+        return found;
+      });
     asking = entry;
-    void entry.answer.then((found) => {
-      if (asking !== entry) return;
-      asking = undefined;
-      const kept = answered === current ? results[selected]?.noteId : undefined;
-      results = found;
-      answered = current;
-      answeredVersion = requestVersion;
-      selected = Math.max(
-        0,
-        found.findIndex((result) => result.noteId === kept),
-      );
-    });
     return entry.answer;
   }
 
@@ -118,18 +123,23 @@
     onopen(result.noteId, mode);
   }
 
-  // Enter opens what the typed query finds, never a row left from an earlier one, waiting for its answer if needed;
-  // closing the panel, typing on, or the Pages changing meanwhile drops it.
-  async function openChosen(mode: OpenMode): Promise<void> {
+  // Opens what the current query finds, never a row left from an earlier query, waiting for an in-flight search or
+  // refresh if needed; closing the panel, typing on, or another change meanwhile drops it.
+  async function openChosen(mode: OpenMode, noteId?: string): Promise<void> {
     if (!stale) {
-      open(results[selected], mode);
+      const target = noteId !== undefined ? results.find((result) => result.noteId === noteId) : results[selected];
+      open(target, mode);
       return;
     }
+    if (noteId !== undefined && query !== answered) return;
     clearTimeout(typingTimer);
     const current = query;
     const asked = version;
     const found = await ask(current);
-    if (query === current && version === asked) open(found[0], mode);
+    if (query === current && version === asked) {
+      const target = noteId !== undefined ? found.find((result) => result.noteId === noteId) : results[selected];
+      open(target, mode);
+    }
   }
 
   function cancel(): void {
@@ -159,19 +169,22 @@
         if (stops.length > 0) {
           const current = document.activeElement instanceof HTMLElement ? stops.indexOf(document.activeElement) : -1;
           const step = event.shiftKey ? -1 : 1;
-          const next =
-            current === -1 ? (event.shiftKey ? stops.length - 1 : 0) : (current + step + stops.length) % stops.length;
-          stops[next]?.focus();
+          const from = current === -1 && event.shiftKey ? 0 : current;
+          stops[(from + step + stops.length) % stops.length]?.focus();
         }
       }
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
       if (results.length > 0) {
-        keyboardNav = true;
-        selected = (selected + step + results.length) % results.length;
+        if (!showSelection) {
+          keyboardNav = true;
+          selected = step > 0 ? 0 : results.length - 1;
+        } else {
+          selected = (selected + step + results.length) % results.length;
+        }
       }
-    } else if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+    } else if (event.key === "Enter" && !(inside && event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       void openChosen(event.metaKey || event.ctrlKey ? "new-tab" : "current");
     } else if (!inside) {
@@ -223,12 +236,12 @@
           bind:this={input}
           bind:value={query}
           type="text"
-          enterkeyhint="search"
+          enterkeyhint="go"
           role="combobox"
           aria-label="Search pages"
           aria-expanded={listed}
           aria-controls={listed ? "search-results" : undefined}
-          aria-activedescendant={listed ? optionId(selected) : undefined}
+          aria-activedescendant={listed && showSelection ? optionId(selected) : undefined}
           aria-autocomplete="list"
           {placeholder}
           autocomplete="off"
@@ -263,16 +276,16 @@
             <li
               id={optionId(index)}
               role="option"
-              aria-selected={index === selected}
-              class:selected={(layout === "desktop" || keyboardNav) && index === selected}
+              aria-selected={showSelection && index === selected}
+              class:selected={showSelection && index === selected}
               onpointermove={() => {
                 if (layout === "desktop") selected = index;
               }}
               onclick={(event) => {
-                if (!stale) open(result, layout === "desktop" ? openModeForEvent(event) : "current");
+                void openChosen(layout === "desktop" ? openModeForEvent(event) : "current", result.noteId);
               }}
               onauxclick={(event) => {
-                if (layout === "desktop" && event.button === 1 && !stale) open(result, "new-tab");
+                if (layout === "desktop" && event.button === 1) void openChosen("new-tab", result.noteId);
               }}
             >
               <span class="icon"><Icon name="note" icon={result.icon} /></span>

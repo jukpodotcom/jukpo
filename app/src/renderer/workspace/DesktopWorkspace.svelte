@@ -13,6 +13,7 @@
   import { describeConnection } from "../format";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
+  import { createSpaceSearch } from "../space-search";
   import type { OpenMode } from "../tabs";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import { createWorkspaceController } from "../workspace.svelte";
@@ -48,6 +49,8 @@
   const workspace = createWorkspaceController(bridge, catalog);
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
+  // svelte-ignore state_referenced_locally
+  const spaceSearch = createSpaceSearch(bridge.workspace, openNotes);
 
   type OverviewTarget = { kind: "home" } | { kind: "space" } | { kind: "folder"; folderId: string };
 
@@ -63,7 +66,6 @@
   let homeVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
   let noteEditor = $state<NoteEditor>();
-  let flushingSearch = 0;
   let navSeq = 0;
   const dismissedConnectionAlerts = new SvelteMap<string, ConnectionState>();
 
@@ -132,8 +134,7 @@
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
           tasksVersion++;
-          // A save flushed right before `bridge.workspace.search` will already be visible to that search.
-          if (flushingSearch === 0) searchPanel?.refresh();
+          if (!spaceSearch.flushing) searchPanel?.refresh();
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
@@ -688,16 +689,7 @@
     bind:this={searchPanel}
     placeholder={scopedFolder !== undefined ? `Search pages in ${scopedFolder.name}…` : "Search pages…"}
     emptySpaceText={scopedFolder !== undefined ? "No pages in this folder yet" : "No pages in this space yet"}
-    search={async (query) => {
-      // Saves the open Page's latest edits first, so search reads what is on screen.
-      flushingSearch++;
-      try {
-        await openNotes.flushAll();
-      } finally {
-        flushingSearch--;
-      }
-      return bridge.workspace.search(spaceId, query, undefined, scopedFolder?.id);
-    }}
+    search={(query) => spaceSearch.search(spaceId, query, scopedFolder?.id)}
     onopen={(noteId, mode) => {
       showSearch = false;
       searchFolderId = undefined;

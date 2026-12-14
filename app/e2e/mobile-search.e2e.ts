@@ -165,12 +165,23 @@ test.describe("Mobile search", () => {
         await expect(panel.getByRole("listbox", { name: "Recent pages", exact: true })).toBeVisible();
         await expect(resultTitles(page)).toHaveCount(3);
 
-        // ArrowDown highlights the selected row on Mobile before Enter opens it.
+        // ArrowDown highlights the selected row on Mobile and Enter opens that chosen Page.
+        await fieldOf(page).fill("pack");
+        await expect(resultTitles(page)).toHaveText(["Packing list", "Trip plan"]);
+        await expect(panel.getByRole("option").first()).toHaveAttribute("aria-selected", "false");
+        await page.keyboard.press("ArrowDown");
+        await expect(panel.getByRole("option").first()).toHaveClass(/selected/);
         await page.keyboard.press("ArrowDown");
         await expect(panel.getByRole("option").nth(1)).toHaveClass(/selected/);
         await expect(panel.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+        await page.keyboard.press("Enter");
+        await expect(panel).toBeHidden();
+        await expect(page.getByLabel("Page title")).toHaveValue("Trip plan");
+        await expect(page.getByRole("button", { name: "Back to Fieldwork" })).toBeVisible();
 
-        // Tapping a root result opens it with Back leading to Personal.
+        // Tapping a root result from inside Fieldwork opens it with Back leading to Personal.
+        await page.getByRole("button", { name: "Back to Fieldwork" }).tap();
+        await page.getByRole("button", { name: "Search pages" }).tap();
         await fieldOf(page).fill("crampons");
         await expect(resultTitles(page)).toHaveText(["Packing list"]);
         await panel.getByRole("option").first().tap();
@@ -242,6 +253,22 @@ test.describe("Mobile search", () => {
 
         await fieldOf(phoneB.page).fill("minutes");
         await expect(resultTitles(phoneB.page)).toHaveText(["Shared minutes"]);
+
+        // Selecting row 2 survives a live refresh from another Device and Enter still opens that row.
+        await createPage(phoneA.page, "Minutes checklist", "Checklist items", "Personal");
+        await expect(resultTitles(phoneB.page)).toHaveCount(2);
+        const secondTitle = (await resultTitles(phoneB.page).nth(1).textContent())?.trim() ?? "";
+        await phoneB.page.keyboard.press("ArrowDown");
+        await phoneB.page.keyboard.press("ArrowDown");
+        await expect(panelOf(phoneB.page).getByRole("option", { name: new RegExp(secondTitle) })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        await createPage(phoneA.page, "Unrelated note", "Other topic", "Personal");
+        await expect(resultTitles(phoneB.page)).toHaveCount(2);
+        await phoneB.page.keyboard.press("Enter");
+        await expect(panelOf(phoneB.page)).toBeHidden();
+        await expect(phoneB.page.getByLabel("Page title")).toHaveValue(secondTitle);
 
         expect(phoneA.errors).toEqual([]);
         expect(phoneB.errors).toEqual([]);
