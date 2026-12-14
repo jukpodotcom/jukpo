@@ -31,6 +31,15 @@
   const searchKeys = document.documentElement.dataset.platform === "mac" ? "⌘K" : "Ctrl+K";
   const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
 
+  let now = $state(Date.now());
+
+  $effect(() => {
+    const timer = window.setInterval(() => {
+      now = Date.now();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  });
+
   const recentNotes = $derived([...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6));
   const rootFolders = $derived(
     folders.filter((folder) => folder.parentId === null).sort((a, b) => a.name.localeCompare(b.name)),
@@ -56,8 +65,8 @@
       .length;
   }
 
-  function formatEdited(timestamp: number): string {
-    const deltaSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  function formatEdited(timestamp: number, current: number): string {
+    const deltaSeconds = Math.max(0, Math.floor((current - timestamp) / 1000));
     if (deltaSeconds < 60) return "Just now";
     const minutes = Math.floor(deltaSeconds / 60);
     if (minutes < 60) return `${minutes}m ago`;
@@ -147,7 +156,7 @@
                     <span class="page-path">{path}</span>
                   {/if}
                 </span>
-                <span class="page-time">{formatEdited(note.updatedAt)}</span>
+                <span class="page-time">{formatEdited(note.updatedAt, now)}</span>
               </button>
             </li>
           {/each}
@@ -187,7 +196,7 @@
                 <span class="page-main">
                   <span class="page-title">{noteDisplayTitle(note.title)}</span>
                 </span>
-                <span class="page-time">{formatEdited(note.updatedAt)}</span>
+                <span class="page-time">{formatEdited(note.updatedAt, now)}</span>
               </button>
             </li>
           {/each}
@@ -406,7 +415,7 @@
 
   .folder-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
     gap: 8px;
     margin: 0;
     padding: 0;
@@ -417,6 +426,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
     padding: 10px 12px;
     background: var(--bg-2);
     border: 1px solid var(--bg-4);

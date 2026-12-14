@@ -112,6 +112,23 @@
     catalog.clearError();
   }
 
+  async function createNoteAndShow(parentId: string | null): Promise<void> {
+    showOverview = false;
+    await workspace.items.createNote(parentId);
+    showOverview = false;
+  }
+
+  function stepBack(): void {
+    if (showOverview && workspace.tabs.openNote !== undefined) {
+      showOverview = false;
+      return;
+    }
+    if (workspace.history.canBack) {
+      showOverview = false;
+      workspace.history.back();
+    }
+  }
+
   // Cmd/Ctrl+[ and ] go Back and Forward even while writing, since no text field uses them; Alt+Left and Right move
   // the cursor by word in text, so they go Back and Forward only outside it.
   function historyStep(event: KeyboardEvent, inText: boolean): "back" | "forward" | undefined {
@@ -140,9 +157,8 @@
     const step = historyStep(event, inText);
     if (step !== undefined && workspace.active !== undefined) {
       event.preventDefault();
-      if (step === "back" && workspace.history.canBack) {
-        showOverview = false;
-        workspace.history.back();
+      if (step === "back") {
+        stepBack();
       } else if (step === "forward" && workspace.history.canForward) {
         showOverview = false;
         workspace.history.forward();
@@ -173,9 +189,14 @@
       event.preventDefault();
       showOverview = false;
       workspace.tabs.add();
-    } else if (lower === "w" && workspace.items.notes.length > 0) {
-      event.preventDefault();
-      workspace.tabs.close(workspace.tabs.strip.active);
+    } else if (lower === "w") {
+      if (showOverview) {
+        event.preventDefault();
+        showOverview = false;
+      } else if (workspace.items.notes.length > 0) {
+        event.preventDefault();
+        workspace.tabs.close(workspace.tabs.strip.active);
+      }
     }
   }
 </script>
@@ -212,8 +233,7 @@
           workspace.tabs.open(noteId, mode);
         }}
         oncreatenote={(parentId) => {
-          showOverview = false;
-          void workspace.items.createNote(parentId);
+          void createNoteAndShow(parentId);
         }}
         oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
         onrenamefolder={(folderId, name) => void workspace.items.renameFolder(folderId, name)}
@@ -247,12 +267,19 @@
           <TabBar
             tabs={workspace.tabs.strip}
             {noteInfo}
+            inactive={showOverview}
             onselect={(index) => {
               showOverview = false;
               workspace.tabs.select(index);
             }}
-            onclose={(index) => workspace.tabs.close(index)}
-            oncloseothers={(index) => workspace.tabs.closeOthers(index)}
+            onclose={(index) => {
+              if (index === workspace.tabs.strip.active) showOverview = false;
+              workspace.tabs.close(index);
+            }}
+            oncloseothers={(index) => {
+              showOverview = false;
+              workspace.tabs.closeOthers(index);
+            }}
             onadd={() => {
               showOverview = false;
               workspace.tabs.add();
@@ -262,7 +289,7 @@
         {/if}
       </div>
 
-      <div class="sheet" class:joined={hasNotes && workspace.sidebar.open}>
+      <div class="sheet" class:joined={hasNotes && workspace.sidebar.open && !showOverview}>
         {#if catalog.error !== undefined || workspace.actionError !== undefined}
           <div class="floating-alert" role="alert">
             <span>{workspace.actionError ?? catalog.error}</span>
@@ -276,11 +303,8 @@
               type="button"
               aria-label="Back"
               title="Back"
-              disabled={!workspace.history.canBack}
-              onclick={() => {
-                showOverview = false;
-                workspace.history.back();
-              }}
+              disabled={!workspace.history.canBack && !(showOverview && workspace.tabs.openNote !== undefined)}
+              onclick={stepBack}
             >
               <Icon name="note" icon="chevron-left" />
             </button>
@@ -332,8 +356,7 @@
                   workspace.tabs.open(noteId, mode);
                 }}
                 oncreatenote={(parentId) => {
-                  showOverview = false;
-                  void workspace.items.createNote(parentId);
+                  void createNoteAndShow(parentId);
                 }}
                 onsearch={() => (showSearch = true)}
                 oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}

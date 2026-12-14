@@ -12,6 +12,7 @@
     folders,
     notes,
     openNoteId,
+    overviewOpen = false,
     canEdit,
     onopen,
     oncreatenote,
@@ -25,6 +26,7 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNoteId: string | undefined;
+    overviewOpen?: boolean;
     canEdit: boolean;
     onopen: (noteId: string, mode: OpenMode) => void;
     oncreatenote: (parentId: string | null) => void;
@@ -46,6 +48,10 @@
   const collapsed = new SvelteSet<string>();
   let pickedFolderId = $state<string | null>(null);
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
+
+  $effect(() => {
+    if (overviewOpen) pickedFolderId = null;
+  });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
   let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
 

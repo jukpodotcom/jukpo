@@ -122,6 +122,7 @@
       {folders}
       {notes}
       {openNoteId}
+      {overviewOpen}
       {canEdit}
       {onopen}
       {oncreatenote}

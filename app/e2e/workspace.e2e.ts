@@ -83,13 +83,32 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await noteBtn.dragTo(folderBtn);
         await expect(page.locator(".crumb-row")).toContainText("Fieldwork");
 
-        // Open Space overview from the sidebar header, verify recent pages and folders, then open the page from it.
+        // Open Space overview while a folder is selected: clears folder selection, dims TabBar, and supports Back & Ctrl+W.
+        await folderBtn.click();
         await sidebar.getByRole("button", { name: "Open Personal overview" }).click();
         const overview = page.getByRole("article", { name: "Personal overview" });
         await expect(overview).toBeVisible();
         await expect(overview.getByRole("heading", { name: "Personal", exact: true })).toBeVisible();
         await expect(overview.getByRole("heading", { name: "Recent pages" })).toBeVisible();
         await expect(overview.getByRole("heading", { name: "Folders" })).toBeVisible();
+        await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveCount(0);
+        await expect(sidebar.locator(".row.selected")).toHaveCount(0);
+
+        // Ctrl+W dismisses Space overview without closing the background page tab.
+        await page.keyboard.press("ControlOrMeta+w");
+        await expect(overview).toBeHidden();
+        await expect(page.getByRole("tab", { name: "Untitled" })).toBeVisible();
+
+        // Back from Space overview returns to the page you opened it from.
+        await page.locator(".crumb-row").getByRole("button", { name: "Open Personal overview" }).click();
+        await expect(overview).toBeVisible();
+        await page.getByRole("button", { name: "Back", exact: true }).click();
+        await expect(overview).toBeHidden();
+        await expect(page.getByLabel("Page title")).toBeVisible();
+
+        // Opening a page directly from Space overview closes overview and shows the editor.
+        await sidebar.getByRole("button", { name: "Open Personal overview" }).click();
+        await expect(overview).toBeVisible();
         await overview.getByRole("button", { name: /Untitled/ }).click();
         await expect(overview).toBeHidden();
         await expect(page.getByLabel("Page title")).toBeVisible();
