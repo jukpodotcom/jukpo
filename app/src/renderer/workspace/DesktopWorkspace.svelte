@@ -1,6 +1,6 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
@@ -41,6 +41,16 @@
   );
   let showAccounts = $state(false);
   let showSearch = $state(false);
+  let searchPanel = $state<SearchPanel>();
+  let noteEditor = $state<NoteEditor>();
+
+  const activeSpaceId = $derived(workspace.active?.space.id);
+
+  // Search answers for one Space, so it closes when another Space, or none, becomes active.
+  $effect(() => {
+    void activeSpaceId;
+    showSearch = false;
+  });
 
   const flatSpaces = $derived(
     catalog.entries.flatMap((entry) => entry.spaces.map((space) => ({ accountId: entry.accountId, space }))),
@@ -58,6 +68,7 @@
       } else if (event.kind === "space-changed") {
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
+          searchPanel?.refresh();
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
@@ -272,6 +283,7 @@
             <article class="note-sheet">
               {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
                 <NoteEditor
+                  bind:this={noteEditor}
                   notes={openNotes}
                   {bridge}
                   accountId={active.entry.accountId}
@@ -349,6 +361,7 @@
 {#if showSearch && workspace.active !== undefined}
   {@const spaceId = workspace.active.space.id}
   <SearchPanel
+    bind:this={searchPanel}
     search={async (query) => {
       // Saves the open Page's latest edits first, so search reads what is on screen.
       await openNotes.flushAll();
@@ -357,6 +370,7 @@
     onopen={(noteId, mode) => {
       showSearch = false;
       workspace.tabs.open(noteId, mode);
+      void tick().then(() => noteEditor?.focusBody());
     }}
     onclose={() => (showSearch = false)}
   />

@@ -224,6 +224,123 @@ describe.each(engines)("Page search on $name", (engine) => {
     }
   });
 
+  it("drops a linked Page's title from the Pages that link to it while it is in the Trash", async () => {
+    const space = await open();
+    try {
+      const trip = await writePage(space, { title: "Alpine trip", now: 100 });
+      await writePage(space, { title: "Journal", blocks: [mention(trip, "Planning the ")], now: 50 });
+      const search = async (query: string) => titles(await space.store.search.query(space.spaceId, query, 20));
+      expect(await search("alpine")).toEqual(["Alpine trip", "Journal"]);
+
+      await space.store.notes.delete(space.accountId, space.spaceId, trip);
+      expect(await search("alpine")).toEqual([]);
+      const [journal] = await space.store.search.query(space.spaceId, "planning", 20);
+      expect(plain(journal?.snippet ?? [])).not.toContain("Alpine");
+
+      await space.store.notes.restore(space.accountId, space.spaceId, trip);
+      expect(await search("alpine")).toEqual(["Alpine trip", "Journal"]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("folds accents only where they are accents, matching Greek, Cyrillic, Hangul, kana, and Devanagari", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Άλφα" });
+      await writePage(space, { title: "ΟΣ" });
+      await writePage(space, { title: "Forest", blocks: [paragraph("Ёлка stands")] });
+      await writePage(space, { title: "한글" });
+      await writePage(space, { title: "がっこう" });
+      await writePage(space, { title: "कला" });
+      await writePage(space, { title: "किला" });
+      const search = async (query: string) => space.store.search.query(space.spaceId, query, 20);
+
+      for (const query of ["αλφα", "ΑΛΦΑ", "Άλφα", "άλ"]) {
+        const found = await search(query);
+        expect(titles(found), query).toEqual(["Άλφα"]);
+        expect(marked(found[0]?.title ?? []), query).toEqual(["Άλφα"]);
+      }
+      for (const query of ["οσ", "ος", "ΟΣ"]) {
+        const found = await search(query);
+        expect(titles(found), query).toEqual(["ΟΣ"]);
+        expect(marked(found[0]?.title ?? []), query).toEqual(["ΟΣ"]);
+      }
+      for (const query of ["елка", "ЁЛКА", "ёлка"]) {
+        const found = await search(query);
+        expect(titles(found), query).toEqual(["Forest"]);
+        expect(marked(found[0]?.snippet ?? []), query).toEqual(["Ёлка"]);
+      }
+      expect(await search("하")).toEqual([]);
+      expect(titles(await search("한"))).toEqual(["한글"]);
+      expect(await search("か")).toEqual([]);
+      expect(titles(await search("が"))).toEqual(["がっこう"]);
+      expect(await search("कु")).toEqual([]);
+      expect(titles(await search("कि"))).toEqual(["किला"]);
+      expect(new Set(titles(await search("क")))).toEqual(new Set(["कला", "किला"]));
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("ranks a long title match above a body that repeats the word", async () => {
+    const space = await open();
+    try {
+      const longTitle = `${"Notes from the field season about rocks and ".repeat(2)}more words still on basalt`;
+      expect(longTitle.split(" ")).toHaveLength(21);
+      await writePage(space, { title: longTitle, blocks: [paragraph("Nothing here.")], now: 100 });
+      await writePage(space, { title: "Rocks", blocks: [paragraph("basalt basalt basalt basalt")], now: 300 });
+
+      expect(titles(await space.store.search.query(space.spaceId, "basalt", 20))).toEqual([longTitle, "Rocks"]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("keeps every word of a long query, and matches nothing past 500 characters", async () => {
+    const space = await open();
+    try {
+      const words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa";
+      await writePage(space, { title: "Alphabet", blocks: [paragraph(words)] });
+      await writePage(space, { title: "Café", blocks: [paragraph("A short note")] });
+      const search = async (query: string) => titles(await space.store.search.query(space.spaceId, query, 20));
+
+      expect(await search(words)).toEqual(["Alphabet"]);
+      expect(await search(`${words} quebec`)).toEqual([]);
+      expect(await search(`${words} alpha`)).toEqual(["Alphabet"]);
+
+      const variants = "cafe café CAFÉ Café cafè CAFÈ cafë CAFË cafê CAFÊ cafē CAFĒ cafĕ CAFĔ cafė CAFĖ";
+      expect(variants.split(" ")).toHaveLength(16);
+      expect(await search(variants)).toEqual(["Café"]);
+      expect(await search(`${variants} short`)).toEqual(["Café"]);
+      expect(await search(`${variants} zebra`)).toEqual([]);
+
+      // Cutting the 501-character query to 500 would leave "br", which "bravo" matches.
+      const fits = `${"alpha ".repeat(83)}br`;
+      expect(fits).toHaveLength(500);
+      expect(await search(fits)).toEqual(["Alphabet"]);
+      expect(await search(`${fits}a`)).toEqual([]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("finds a Page with a blank title by the word it is listed under", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "", blocks: [paragraph("Loose thoughts")] });
+      await writePage(space, { title: "Untitled plan" });
+      await writePage(space, { title: "Other" });
+
+      const found = await space.store.search.query(space.spaceId, "untitled", 20);
+      expect(new Set(titles(found))).toEqual(new Set(["", "Untitled plan"]));
+      expect(found.find((result) => plain(result.title) === "")?.title).toEqual([]);
+      expect(titles(await space.store.search.query(space.spaceId, "untitled loose", 20))).toEqual([""]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
   it("keeps each Space's Pages to that Space", async () => {
     const space = await open();
     try {
@@ -281,6 +398,41 @@ describe.each(engines)("Page search on $name", (engine) => {
       const titleOnly = await space.store.search.query(space.spaceId, "quartz", 20);
       expect(titles(titleOnly)).toEqual(["Quartz", "Long"]);
       expect(plain(titleOnly[0]?.snippet ?? [])).toBe("Opening line. · Second line.");
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("never cuts a character in half, nor marks a word cut at the snippet's start, and marks long words", async () => {
+    const space = await open();
+    try {
+      for (const lead of ["", "x", "xy", "xyz"]) {
+        const body = `${lead}${"😀".repeat(40)}.quartz!${"😀".repeat(120)}`;
+        await writePage(space, { title: `Emoji ${lead.length}`, blocks: [paragraph(body)] });
+      }
+      const emoji = await space.store.search.query(space.spaceId, "quartz", 20);
+      expect(emoji).toHaveLength(4);
+      for (const result of emoji) {
+        expect(plain(result.snippet).isWellFormed()).toBe(true);
+        expect(marked(result.snippet)).toEqual(["quartz"]);
+      }
+
+      // The window opens inside a word that only contains the term; only the real match is marked.
+      await writePage(space, {
+        title: "Cut",
+        blocks: [paragraph(`${"x".repeat(30)}lichen${"x".repeat(41)}-lichen and more`)],
+      });
+      const [cut] = await space.store.search.query(space.spaceId, "lichen", 20);
+      expect(cut?.snippet[0]).toEqual({ text: "…", match: false });
+      expect(plain(cut?.snippet ?? [])).toMatch(/^…lichenx/);
+      expect(marked(cut?.snippet ?? [])).toEqual(["lichen"]);
+
+      const token = `basalt${"q".repeat(184)}`;
+      await writePage(space, { title: "Token", blocks: [paragraph(`Start ${token} end`)] });
+      const [long] = await space.store.search.query(space.spaceId, "basalt", 20);
+      const [shown] = marked(long?.snippet ?? []);
+      expect(shown?.startsWith("basaltqqq")).toBe(true);
+      expect(token.startsWith(shown ?? "-")).toBe(true);
     } finally {
       await space.store.close();
     }

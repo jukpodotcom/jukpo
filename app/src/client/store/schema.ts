@@ -159,8 +159,8 @@ const v3Statements: readonly string[] = [
   `create index if not exists note_links_target_idx on note_links (space_id, to_note_id)`,
 ];
 
-// Each Page's title and searchable body text, which `search.ts` keeps and, where the engine has FTS5, indexes in
-// `notes_fts`. The integer key gives FTS5 a rowid that VACUUM keeps.
+// Each Page's title and searchable body text as shown, and as search compares them, which `search.ts` keeps and, where
+// the engine has FTS5, indexes in `notes_fts`. The integer key gives FTS5 a rowid that VACUUM keeps.
 const v4Statements: readonly string[] = [
   `create table if not exists note_search (
     id integer primary key,
@@ -168,6 +168,8 @@ const v4Statements: readonly string[] = [
     note_id text not null,
     title text not null,
     body text not null,
+    title_folded text not null,
+    body_folded text not null,
     unique (space_id, note_id),
     foreign key (space_id, note_id) references notes (space_id, id) on delete cascade
   ) strict`,

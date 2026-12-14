@@ -70,7 +70,6 @@ export type WorkspaceClient = WorkspaceBridge & {
 
 const defaultSearchLimit = 20;
 const maxSearchLimit = 50;
-const maxQueryLength = 500;
 
 const accountKey = (origin: string, username: string): string => `${origin}\n${username}`;
 
@@ -397,8 +396,8 @@ export function createWorkspaceClient({
 
     async search(spaceId: string, query: string, limit = defaultSearchLimit): Promise<SearchResult[]> {
       await requireSpaceAccess(spaceId);
-      const clamped = Math.min(Math.max(Math.trunc(limit), 1), maxSearchLimit);
-      const results = await store.search.query(spaceId, query.slice(0, maxQueryLength), clamped);
+      const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultSearchLimit;
+      const results = await store.search.query(spaceId, query, Math.min(Math.max(wanted, 1), maxSearchLimit));
       await requireSpaceAccess(spaceId);
       return results;
     },

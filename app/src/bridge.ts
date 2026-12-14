@@ -128,6 +128,9 @@ export type NoteSnapshot = {
   updatedAt: number;
 };
 
+/** What a Page with a blank title is called wherever it is listed, so search finds it by that word too. */
+export const untitledPageTitle = "Untitled";
+
 /** Text split into the runs a search matched and the runs around them, so a view marks matches without HTML. */
 export type HighlightedText = readonly { readonly text: string; readonly match: boolean }[];
 

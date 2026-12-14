@@ -14,59 +14,70 @@
     onclose,
   }: {
     search: (query: string) => Promise<readonly SearchResult[]>;
+    /** Called once at most; the opener moves focus to the Page. */
     onopen: (noteId: string, mode: OpenMode) => void;
+    /** Called on Escape or a click outside, after focus went back to where it was before the panel opened. */
     onclose: () => void;
   } = $props();
 
   const typingPauseMs = 80;
   const mac = document.documentElement.dataset.platform === "mac";
+  const previous = document.activeElement;
 
   let query = $state("");
   let results = $state.raw<readonly SearchResult[]>([]);
   /** The query `results` answer, undefined until the first answer arrives. */
   let answered = $state<string | undefined>(undefined);
   let selected = $state(0);
+  let panel = $state<HTMLDivElement | undefined>(undefined);
   let input = $state<HTMLInputElement | undefined>(undefined);
-  let asked = 0;
+  /** The latest search asked for; only its answer shows. */
+  let asking: { query: string; answer: Promise<readonly SearchResult[]> } | undefined;
+  let typingTimer: ReturnType<typeof setTimeout> | undefined;
+  let opened = false;
 
   const recent = $derived((answered ?? query).trim() === "");
   const heading = $derived(recent ? "Recent pages" : "Pages");
+  const listed = $derived(results.length > 0);
 
   $effect(() => {
     const current = query;
-    const ask = ++asked;
-    const timer = setTimeout(
-      () => {
-        search(current).then(
-          (found) => {
-            if (ask !== asked) return;
-            results = found;
-            answered = current;
-            selected = 0;
-          },
-          () => {
-            if (ask !== asked) return;
-            results = [];
-            answered = current;
-          },
-        );
-      },
-      current.trim() === "" ? 0 : typingPauseMs,
-    );
-    return () => clearTimeout(timer);
+    typingTimer = setTimeout(() => void ask(current), current.trim() === "" ? 0 : typingPauseMs);
+    return () => clearTimeout(typingTimer);
   });
 
   $effect(() => {
-    const previous = document.activeElement;
     input?.focus();
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-    };
   });
 
   $effect(() => {
     document.getElementById(optionId(selected))?.scrollIntoView({ block: "nearest" });
   });
+
+  /** Answers `current`, joining a search for it that is still running; a selected Page stays selected if listed. */
+  function ask(current: string): Promise<readonly SearchResult[]> {
+    if (asking?.query === current) return asking.answer;
+    const entry = { query: current, answer: search(current).catch((): readonly SearchResult[] => []) };
+    asking = entry;
+    void entry.answer.then((found) => {
+      if (asking !== entry) return;
+      asking = undefined;
+      const kept = answered === current ? results[selected]?.noteId : undefined;
+      results = found;
+      answered = current;
+      selected = Math.max(
+        0,
+        found.findIndex((result) => result.noteId === kept),
+      );
+    });
+    return entry.answer;
+  }
+
+  /** Asks the shown query again, as the Space's Pages changed. */
+  export function refresh(): void {
+    asking = undefined;
+    void ask(query);
+  }
 
   const optionId = (index: number): string => `search-result-${index}`;
 
@@ -75,22 +86,52 @@
   }
 
   function open(result: SearchResult | undefined, mode: OpenMode): void {
-    if (result !== undefined) onopen(result.noteId, mode);
+    if (result === undefined || opened) return;
+    opened = true;
+    onopen(result.noteId, mode);
   }
 
+  // Enter opens what the typed query finds, never a row left from an earlier one, waiting for its answer if needed.
+  async function openChosen(mode: OpenMode): Promise<void> {
+    if (query === answered) {
+      open(results[selected], mode);
+      return;
+    }
+    clearTimeout(typingTimer);
+    const current = query;
+    const found = await ask(current);
+    if (query === current) open(found[0], mode);
+  }
+
+  function cancel(): void {
+    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    onclose();
+  }
+
+  // On the window, so the panel keeps every key while open wherever focus is, and shortcuts behind it stay still.
   function handleKeydown(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    const inside = event.target instanceof Node && panel?.contains(event.target) === true;
     if (event.key === "Escape") {
       event.preventDefault();
-      onclose();
+      cancel();
+    } else if (event.key === "Tab") {
+      // The query field is the panel's only stop.
+      event.preventDefault();
+      input?.focus();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (results.length === 0) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      selected = (selected + step + results.length) % results.length;
-    } else if (event.key === "Enter" && !event.isComposing) {
+      if (results.length > 0) selected = (selected + step + results.length) % results.length;
+    } else if (event.key === "Enter") {
       event.preventDefault();
-      open(results[selected], event.metaKey || event.ctrlKey ? "new-tab" : "current");
+      void openChosen(event.metaKey || event.ctrlKey ? "new-tab" : "current");
+    } else if (!inside) {
+      input?.focus();
+    } else {
+      return;
     }
+    event.stopPropagation();
   }
 </script>
 
@@ -100,16 +141,18 @@
   {/each}
 {/snippet}
 
+<svelte:window onkeydowncapture={handleKeydown} />
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={onclose}>
+<div class="backdrop" onclick={cancel}>
   <div
+    bind:this={panel}
     class="panel"
     role="dialog"
     aria-modal="true"
     aria-label="Search pages"
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
-    onkeydown={handleKeydown}
   >
     <div class="query">
       <Icon name="search" />
@@ -119,9 +162,9 @@
         type="text"
         role="combobox"
         aria-label="Search pages"
-        aria-expanded="true"
-        aria-controls="search-results"
-        aria-activedescendant={results.length > 0 ? optionId(selected) : undefined}
+        aria-expanded={listed}
+        aria-controls={listed ? "search-results" : undefined}
+        aria-activedescendant={listed ? optionId(selected) : undefined}
         aria-autocomplete="list"
         placeholder="Search pages…"
         autocomplete="off"

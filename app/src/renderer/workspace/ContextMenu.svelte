@@ -58,11 +58,15 @@
   }}
 />
 
+<!-- Focus moving elsewhere, as when a shortcut opens search, closes the menu; a window losing focus does not. -->
 <div
   class="menu"
   role="menu"
   aria-label={label}
   tabindex="-1"
+  onfocusout={(event) => {
+    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) onclose();
+  }}
   style:left="{place.left}px"
   style:top="{place.top}px"
   bind:this={menuEl}

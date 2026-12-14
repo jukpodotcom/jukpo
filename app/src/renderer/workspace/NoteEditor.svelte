@@ -264,6 +264,10 @@
   // The "/" or "[[" menu that is open, if any, as the popup draws it.
   let suggestion = $state.raw<{ label: string; items: PopupItem[]; anchor: PopupAnchor | null }>();
   let popup = $state<SuggestionPopup>();
+  // Set while a dialog, such as search, holds the focus the body gave up.
+  let behindDialog = $state(false);
+  const isInDialog = (target: EventTarget | null): boolean =>
+    target instanceof Element && target.closest("dialog, [role='dialog']") !== null;
 
   function suggestionRender<Item extends { label: string; section: string; icon: string | null }>(
     label: string,
@@ -396,6 +400,7 @@
           },
         });
         editor = created;
+        if (focusWanted) created.view.focus();
         setTitle = (title) => {
           doc.title = title;
         };
@@ -416,6 +421,14 @@
       close?.();
     };
   });
+
+  let focusWanted = false;
+
+  /** Puts the cursor in the body, now or as soon as the Note opens. */
+  export function focusBody(): void {
+    focusWanted = editor === undefined;
+    editor?.view.focus();
+  }
 
   // The find bar's words, or undefined while it is closed, and which of the body's matches is current.
   let find = $state<string | undefined>();
@@ -613,7 +626,12 @@
       />
     </div>
 
-    <div class="body" bind:this={bodyHost}></div>
+    <div
+      class="body"
+      bind:this={bodyHost}
+      onfocusin={() => (behindDialog = false)}
+      onfocusout={(event) => (behindDialog = isInDialog(event.relatedTarget))}
+    ></div>
 
     <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
   </div>
@@ -632,8 +650,8 @@
   <BubbleMenuBar {editor} onopenlink={openLink} />
 {/if}
 
-<!-- While finding or in a sheet/dialog, a menu left open in the Note must not sit behind it or take a tap. -->
-{#if suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined}
+<!-- While finding, in a sheet, or in any dialog, a menu left open in the Note must not sit behind it or take a tap. -->
+{#if suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined && !behindDialog}
   <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
 {/if}
 

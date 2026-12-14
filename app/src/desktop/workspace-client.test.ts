@@ -312,6 +312,8 @@ describe("createWorkspaceClient", () => {
       expect(await workspace.search(space.id, "survey")).toHaveLength(20);
       expect(await workspace.search(space.id, "survey", 500)).toHaveLength(50);
       expect(await workspace.search(space.id, "", 0)).toHaveLength(1);
+      expect(await workspace.search(space.id, "survey", Number.NaN)).toHaveLength(20);
+      expect(await workspace.search(space.id, "survey", Number.POSITIVE_INFINITY)).toHaveLength(20);
 
       await expect(workspace.search("other-space", "survey")).rejects.toThrow("access");
       await vault.take("http://127.0.0.1:4100", "ada");
