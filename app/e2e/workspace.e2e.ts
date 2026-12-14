@@ -188,6 +188,55 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await page.getByRole("button", { name: "Save" }).click();
         await expect(page.getByRole("button", { name: "Personal", exact: true })).toHaveText("GG");
 
+        // Home overview shows Space cards across Spaces and recent pages filterable by editor.
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        const home = page.getByRole("article", { name: "Home" });
+        await expect(home).toBeVisible();
+        await expect(home.getByRole("button", { name: /^Personal/ })).toBeVisible();
+        await expect(home.getByRole("button", { name: /^Research/ })).toBeVisible();
+        await expect(home.getByRole("button", { name: /README/ }).first()).toBeVisible();
+        await home.getByRole("tab", { name: "Edited by me" }).click();
+        await expect(home.getByRole("button", { name: /README/ }).first()).toBeVisible();
+        await home.getByRole("tab", { name: "Edited by others" }).click();
+        await expect(home.getByText("No pages edited by others yet.")).toBeVisible();
+        await home.getByRole("tab", { name: "All" }).click();
+        await home
+          .getByRole("button", { name: /README/ })
+          .first()
+          .click();
+        await expect(home).toBeHidden();
+        await expect(page.getByLabel("Page title")).toHaveValue("README");
+
+        // Escape and Cmd/Ctrl+K both dismiss Home cleanly.
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(home).toBeHidden();
+
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await page.keyboard.press("ControlOrMeta+k");
+        await expect(home).toBeHidden();
+        await page.keyboard.press("Escape");
+        await expect(home).toBeHidden();
+
+        // Clicking a Space card in Home enters that Space's overview, and clicking a recent Page switches Spaces.
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await home.getByRole("button", { name: /^Research/ }).click();
+        await expect(home).toBeHidden();
+        await expect(page.getByRole("article", { name: "Research overview" })).toBeVisible();
+
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await home
+          .getByRole("button", { name: /README/ })
+          .first()
+          .click();
+        await expect(home).toBeHidden();
+        await expect(page.getByLabel("Page title")).toHaveValue("README");
+        await expect(sidebar.getByRole("button", { name: "Open Personal overview" })).toBeVisible();
+
         // Unmounting a hovered control during the 120ms tooltip delay must not leave an orphan tooltip.
         await page.getByRole("button", { name: "Hide sidebar" }).hover();
         await page.keyboard.press("ControlOrMeta+b");

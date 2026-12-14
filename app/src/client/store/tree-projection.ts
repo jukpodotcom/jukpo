@@ -43,6 +43,7 @@ export async function applyRemoteTreeUpdateTx(
   spaceId: string,
   update: Uint8Array,
   now: number,
+  authorId?: string,
 ): Promise<TreeView> {
   const spaceRows = await tx.query(`select tree_state from spaces where id = ?`, [spaceId]);
   const spaceRow = spaceRows[0];
@@ -55,7 +56,7 @@ export async function applyRemoteTreeUpdateTx(
     const nextState = tree.state;
     const view = tree.view(noteStates);
     await tx.execute(`update spaces set tree_state = ?, updated_at = ? where id = ?`, [nextState, now, spaceId]);
-    await projectTreeViewTx(tx, spaceId, view, now);
+    await projectTreeViewTx(tx, spaceId, view, now, authorId);
     return view;
   } finally {
     tree.destroy();
@@ -98,6 +99,7 @@ export async function projectTreeViewTx(
   spaceId: string,
   view: TreeView,
   now: number,
+  authorId?: string,
 ): Promise<void> {
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   for (const folder of view.folders) {
@@ -114,9 +116,9 @@ export async function projectTreeViewTx(
     const stored = existing[0];
     if (stored === undefined) {
       await tx.execute(
-        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
-         values (?, ?, null, '', ?, ?, ?, ?, ?, 0)`,
-        [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt],
+        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+         values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?)`,
+        [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null],
       );
       await indexBlankPageTx(tx, spaceId, note.id);
     } else {
@@ -136,13 +138,14 @@ export async function projectTreeViewTx(
     const existing = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, erasedId]);
     if (existing[0] !== undefined && boolCol(existing[0], "erased")) continue;
     await tx.execute(
-      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
-       values (?, ?, null, '', null, null, null, ?, ?, 1)
+      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+       values (?, ?, null, '', null, null, null, ?, ?, 1, null)
        on conflict (space_id, id) do update set
          state = null,
          title = '',
          deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
          erased = 1,
+         last_edited_by = null,
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );

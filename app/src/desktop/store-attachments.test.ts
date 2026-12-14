@@ -4,6 +4,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
 import type { AttachmentStub } from "@jukpo/core/record";
+import { emptyTreeState, SpaceTree } from "@jukpo/core/space-tree";
+import { parseEncryptionKey, parseSigningKey } from "@jukpo/core/user-keys";
 import { afterEach, describe, expect, it } from "vitest";
 import { openStore, STORE_SCHEMA_VERSION, type Store } from "../client/store";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -89,7 +91,7 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(5);
+      expect(STORE_SCHEMA_VERSION).toBe(6);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
@@ -192,6 +194,202 @@ describe("attachments store", () => {
       expect(await driver.query("select note_id from note_tasks where space_id = ?", [spaceId])).toEqual([]);
     } finally {
       await store.close();
+    }
+  });
+
+  it("tracks last_edited_by across local edits, remote edits, and v5 -> v6 solo-Space backfill", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { accountId, spaceId } = await seed(first);
+    const localNote = await first.notes.create(accountId, spaceId, { title: "Local page" });
+    const remoteNote = await first.notes.create(accountId, spaceId, { title: "Remote page" });
+    const erasedNote = await first.notes.create(accountId, spaceId, { title: "Erased page" });
+    await first.notes.markErased(spaceId, erasedNote.id);
+
+    const collaboratorId = randomUUID();
+    const signingKey = parseSigningKey(new Uint8Array(32).fill(1));
+    const encryptionKey = parseEncryptionKey(new Uint8Array(32).fill(2));
+    if (!signingKey || !encryptionKey) throw new Error("expected valid test keys");
+    await first.knownUsers.pin({
+      serverOrigin: "https://notes.example",
+      userId: collaboratorId,
+      username: "grace",
+      displayName: "Grace Hopper",
+      signingKey,
+      encryptionKey,
+    });
+    const remoteEdit = bodyUpdate(remoteNote.state, [
+      { type: "paragraph", content: [{ type: "text", text: "Collaborator edit" }] },
+    ]);
+    const editTime = Date.now() + 10;
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, remoteEdit, editTime, collaboratorId);
+    // A redundant checkpoint at a later time preserves updated_at and last_edited_by.
+    const afterRemote = await first.notes.get(spaceId, remoteNote.id);
+    await first.notes.applyRemoteNoteUpdate(
+      spaceId,
+      remoteNote.id,
+      afterRemote?.state ?? emptyNoteState,
+      editTime + 5000,
+      randomUUID(),
+      "checkpoint",
+    );
+
+    const recent = await first.notes.recentAcrossSpaces([accountId], 20);
+    expect(
+      recent.map((page) => ({
+        id: page.noteId,
+        editedBy: page.editedBy,
+        editorName: page.editorName,
+        updatedAt: page.updatedAt,
+      })),
+    ).toEqual([
+      { id: remoteNote.id, editedBy: "other", editorName: "Grace Hopper", updatedAt: editTime },
+      { id: localNote.id, editedBy: "you", editorName: null, updatedAt: localNote.updatedAt },
+    ]);
+
+    // An echoed "change" record whose bytes are already merged still converges to the authoritative server timestamp/author.
+    const ownerRow = await first.accounts.get(accountId);
+    const echoTime = editTime + 20;
+    await first.notes.applyRemoteNoteUpdate(
+      spaceId,
+      remoteNote.id,
+      afterRemote?.state ?? emptyNoteState,
+      echoTime,
+      ownerRow?.userId,
+      "change",
+    );
+    expect((await first.notes.recentAcrossSpaces([accountId], 1))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "you",
+      updatedAt: echoTime,
+    });
+
+    // A collaborator with a blank displayName falls back to username; an unknown collaborator resolves to null;
+    // saving a local edit flips attribution back to "you".
+    const usernameOnlyId = randomUUID();
+    await first.knownUsers.pin({
+      serverOrigin: "https://notes.example",
+      userId: usernameOnlyId,
+      username: "ada",
+      displayName: "   ",
+      signingKey,
+      encryptionKey,
+    });
+    const secondEdit = bodyUpdate(afterRemote?.state ?? emptyNoteState, [
+      { type: "paragraph", content: [{ type: "text", text: "Second edit" }] },
+    ]);
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, secondEdit, echoTime + 10, usernameOnlyId);
+    expect((await first.notes.recentAcrossSpaces([accountId], 1, "other"))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "other",
+      editorName: "ada",
+    });
+    const afterSecond = await first.notes.get(spaceId, remoteNote.id);
+    const unpinnedEdit = bodyUpdate(afterSecond?.state ?? emptyNoteState, [
+      { type: "paragraph", content: [{ type: "text", text: "Unpinned collaborator edit" }] },
+    ]);
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, unpinnedEdit, echoTime + 15, randomUUID());
+    expect((await first.notes.recentAcrossSpaces([accountId], 1, "other"))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "other",
+      editorName: null,
+    });
+    const afterUnpinned = await first.notes.get(spaceId, remoteNote.id);
+    const localReply = bodyUpdate(afterUnpinned?.state ?? emptyNoteState, [
+      { type: "paragraph", content: [{ type: "text", text: "Local reply" }] },
+    ]);
+    await first.notes.saveLocalUpdate(accountId, spaceId, remoteNote.id, localReply, echoTime + 20);
+    expect((await first.notes.recentAcrossSpaces([accountId], 1))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "you",
+      editorName: null,
+    });
+
+    // Remote tree changes attribute newly projected blank Pages to `authorId`, while tree checkpoints leave them unknown.
+    const blankChangeId = randomUUID();
+    const blankCheckpointId = randomUUID();
+    const remoteTree = new SpaceTree(emptyTreeState);
+    try {
+      const changeDelta = remoteTree.edit(
+        { type: "addNote", id: blankChangeId, parent: null, at: echoTime + 22 },
+        () => undefined,
+      );
+      await first.notes.applyRemoteTreeUpdate(spaceId, changeDelta ?? new Uint8Array(), echoTime + 22, collaboratorId);
+      const checkpointDelta = remoteTree.edit(
+        { type: "addNote", id: blankCheckpointId, parent: null, at: echoTime + 24 },
+        () => undefined,
+      );
+      await first.notes.applyRemoteTreeUpdate(spaceId, checkpointDelta ?? new Uint8Array(), echoTime + 24);
+    } finally {
+      remoteTree.destroy();
+    }
+    const stubRows = (await first.notes.recentAcrossSpaces([accountId], 10)).filter(
+      (page) => page.noteId === blankChangeId || page.noteId === blankCheckpointId,
+    );
+    expect(stubRows.map((page) => ({ id: page.noteId, editedBy: page.editedBy, editorName: page.editorName }))).toEqual(
+      [
+        { id: blankCheckpointId, editedBy: "unknown", editorName: null },
+        { id: blankChangeId, editedBy: "other", editorName: "Grace Hopper" },
+      ],
+    );
+
+    // Filtering by editor applies before limit, so older collaborator edits stay visible behind newer local pages.
+    const collabOnly = await first.notes.create(accountId, spaceId, { title: "Collab page", now: echoTime + 30 });
+    const collabDelta = bodyUpdate(collabOnly.state, [
+      { type: "paragraph", content: [{ type: "text", text: "From Grace" }] },
+    ]);
+    await first.notes.applyRemoteNoteUpdate(spaceId, collabOnly.id, collabDelta, echoTime + 40, collaboratorId);
+    for (let i = 0; i < 3; i++) {
+      await first.notes.create(accountId, spaceId, { title: `Newer ${i}`, now: echoTime + 100 + i });
+    }
+    const othersOnly = await first.notes.recentAcrossSpaces([accountId], 2, "other");
+    expect(othersOnly.map((page) => page.noteId)).toEqual([collabOnly.id, blankChangeId]);
+
+    // Two local accounts sharing one Space deduplicate to the editing account ("you"), and v5 -> v6 skips shared Spaces.
+    const secondAccountId = await addAccount(first, "bob");
+    const sharedSpaceId = randomUUID();
+    await first.spaces.create({
+      id: sharedSpaceId,
+      accountId,
+      serverOrigin: "https://notes.example",
+      name: "Shared",
+      role: "owner",
+    });
+    await first.spaces.attachAccount(secondAccountId, sharedSpaceId, "editor");
+    const sharedNote = await first.notes.create(secondAccountId, sharedSpaceId, {
+      title: "Shared note",
+      now: echoTime + 200,
+    });
+    expect(await first.notes.recentAcrossSpaces([accountId, secondAccountId], 1, "you")).toMatchObject([
+      { noteId: sharedNote.id, accountId: secondAccountId, editedBy: "you" },
+    ]);
+    expect(
+      (await first.notes.recentAcrossSpaces([accountId, secondAccountId], 20, "other")).some(
+        (page) => page.noteId === sharedNote.id,
+      ),
+    ).toBe(false);
+    await first.close();
+
+    // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Spaces but skips shared Spaces.
+    const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("update notes set last_edited_by = null");
+    await downgrade.execute("pragma user_version = 5");
+    await downgrade.close();
+
+    const reopened = await openStore(createDesktopSqlDriver(file));
+    try {
+      const soloPages = (await reopened.notes.recentAcrossSpaces([accountId], 20)).filter(
+        (page) => page.spaceId === spaceId,
+      );
+      expect(soloPages.every((page) => page.editedBy === "you")).toBe(true);
+      const sharedPages = (await reopened.notes.recentAcrossSpaces([accountId, secondAccountId], 20)).filter(
+        (page) => page.spaceId === sharedSpaceId,
+      );
+      expect(sharedPages.map((page) => page.editedBy)).toEqual(["unknown"]);
+    } finally {
+      await reopened.close();
     }
   });
 

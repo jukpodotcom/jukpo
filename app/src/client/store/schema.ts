@@ -5,7 +5,7 @@ import { indexNoteReferencesTx } from "./note-references";
 import { indexAllNoteTasksTx } from "./note-tasks";
 import { createSearchIndexTx } from "./search";
 
-export const STORE_SCHEMA_VERSION = 5;
+export const STORE_SCHEMA_VERSION = 6;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -189,6 +189,12 @@ const v5Statements: readonly string[] = [
   ) strict`,
 ];
 
+// Schema v6 adds `notes_active_updated_idx` for cross-Space recent Pages (the `last_edited_by` column and solo-Space
+// backfill run conditionally in `initializeStoreSchema` below so re-running v5 -> v6 stays idempotent).
+const v6Statements: readonly string[] = [
+  `create index if not exists notes_active_updated_idx on notes (updated_at desc, space_id, id) where deleted_at is null and erased = 0`,
+];
+
 /** Statements that move the schema from version `index` to `index + 1`. */
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
@@ -196,6 +202,7 @@ const migrations: readonly (readonly string[])[] = [
   v3Statements,
   v4Statements,
   v5Statements,
+  v6Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -217,6 +224,26 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     if (version < 3) await indexAllNoteReferencesTx(tx);
     if (version < 4) await createSearchIndexTx(tx);
     if (version < 5) await indexAllNoteTasksTx(tx);
+    if (version < 6) {
+      const columns = await tx.query(`pragma table_info(notes)`);
+      if (!columns.some((col) => stringCol(col, "name") === "last_edited_by")) {
+        await tx.execute(`alter table notes add column last_edited_by text`);
+      }
+      await tx.execute(
+        `update notes
+         set last_edited_by = (
+           select a.user_id
+           from account_spaces asp
+           join accounts a on a.id = asp.account_id
+           where asp.space_id = notes.space_id and asp.role = 'owner' and asp.removed_at is null
+           limit 1
+         )
+         where erased = 0
+           and last_edited_by is null
+           and (select count(*) from membership m where m.space_id = notes.space_id) <= 1
+           and (select count(*) from account_spaces s where s.space_id = notes.space_id and s.removed_at is null) = 1`,
+      );
+    }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }
