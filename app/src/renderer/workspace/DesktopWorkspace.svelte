@@ -102,6 +102,7 @@
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
+        if (workspace.active?.space.id === event.spaceId) tasksVersion++;
       }
     });
     const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
@@ -181,7 +182,12 @@
       showSearch = true;
       return;
     }
-    const inText = target !== null && target.closest("input, textarea, select, [contenteditable]") !== null;
+    const inText =
+      target !== null &&
+      (target.isContentEditable ||
+        target.closest("textarea, select") !== null ||
+        (target instanceof HTMLInputElement &&
+          !["checkbox", "radio", "button", "submit", "reset"].includes(target.type)));
     const step = historyStep(event, inText);
     if (step !== undefined && workspace.active !== undefined) {
       event.preventDefault();
@@ -322,7 +328,10 @@
         {/if}
       </div>
 
-      <div class="sheet" class:joined={hasNotes && workspace.sidebar.open && !showOverview}>
+      <div
+        class="sheet"
+        class:joined={hasNotes && workspace.sidebar.open && !showOverview && workspace.tabs.strip.active === 0}
+      >
         {#if catalog.error !== undefined || workspace.actionError !== undefined}
           <div class="floating-alert" role="alert">
             <span>{workspace.actionError ?? catalog.error}</span>
@@ -527,6 +536,7 @@
   <SearchPanel
     bind:this={searchPanel}
     placeholder={scopedFolder !== undefined ? `Search pages in ${scopedFolder.name}…` : "Search pages…"}
+    emptySpaceText={scopedFolder !== undefined ? "No pages in this folder yet" : "No pages in this space yet"}
     search={async (query) => {
       // Saves the open Page's latest edits first, so search reads what is on screen.
       flushingSearch++;
@@ -535,17 +545,7 @@
       } finally {
         flushingSearch--;
       }
-      if (scopedFolder === undefined) return bridge.workspace.search(spaceId, query);
-      const allowedIds = new Set(
-        workspace.items.notes
-          .filter(
-            (note) =>
-              note.parentId !== null && ancestorsOf(workspace.items.folders, note.parentId).includes(scopedFolder.id),
-          )
-          .map((note) => note.id),
-      );
-      const results = await bridge.workspace.search(spaceId, query, 50);
-      return results.filter((result) => allowedIds.has(result.noteId));
+      return bridge.workspace.search(spaceId, query, undefined, scopedFolder?.id);
     }}
     onopen={(noteId, mode) => {
       showSearch = false;

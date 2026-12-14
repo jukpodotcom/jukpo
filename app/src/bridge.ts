@@ -211,7 +211,7 @@ export type WorkspaceBridge = {
    * Pages in the Space, neither deleted nor erased, holding every word of `query` as a word prefix, title matches
    * first; a blank `query` gives the most recently updated. Any text is a valid query; `limit` defaults to 20.
    */
-  search(spaceId: string, query: string, limit?: number): Promise<SearchResult[]>;
+  search(spaceId: string, query: string, limit?: number, folderId?: string): Promise<SearchResult[]>;
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
   createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;

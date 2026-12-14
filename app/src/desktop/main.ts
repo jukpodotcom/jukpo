@@ -129,11 +129,12 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
       linkedFrom: (spaceId, noteId) =>
         bridge.workspace.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
       listTasks: (spaceId) => bridge.workspace.listTasks(parse(spaceId, isNonEmptyString)),
-      search: (spaceId, query, limit) =>
+      search: (spaceId, query, limit, folderId) =>
         bridge.workspace.search(
           parse(spaceId, isNonEmptyString),
           parse(query, isString),
           parse(limit, isOptionalPositiveInteger),
+          parse(folderId, isOptionalNonEmptyString),
         ),
       createFolder: (accountId, spaceId, parentId, name) =>
         bridge.workspace.createFolder(
@@ -233,6 +234,8 @@ function parse<T>(value: unknown, guard: (candidate: unknown) => candidate is T)
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
+const isOptionalNonEmptyString = (value: unknown): value is string | undefined =>
+  value === undefined || isNonEmptyString(value);
 const isValidUsername = (value: unknown): value is string => typeof value === "string" && isUsername(value);
 const isValidInviteToken = (value: unknown): value is string => typeof value === "string" && isInviteToken(value);
 

@@ -3,6 +3,7 @@ import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { enqueueChangeTx } from "./outbox";
+import { dropNoteTasksTx, reindexTaskLinksTx } from "./note-tasks";
 import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
 import { boolCol, bytesCol, nullableBytesCol, nullableNumberCol, numberCol, stringCol } from "./schema";
 
@@ -128,6 +129,7 @@ export async function projectTreeViewTx(
     }
   }
   await reindexLinksToPagesTx(tx, spaceId, trashChanged);
+  await reindexTaskLinksTx(tx, spaceId, trashChanged);
 
   for (const erasedId of view.erasedNotes) {
     await tx.execute(
@@ -141,6 +143,7 @@ export async function projectTreeViewTx(
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );
+    await dropNoteTasksTx(tx, spaceId, erasedId);
     await forgetPageTx(tx, spaceId, erasedId);
   }
 }

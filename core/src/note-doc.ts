@@ -109,21 +109,39 @@ export class NoteDoc {
   }
 
   /** All to-do items in this Note in document order, including nested subtasks. */
-  get tasks(): NoteTask[] {
+  tasks(titleOf?: (noteId: string) => string | undefined): NoteTask[] {
     return collectTaskElements(this.body).map((item, index) => ({
       index,
-      text: taskItemText(item),
+      text: taskItemText(item, titleOf),
       checked: isTaskChecked(item),
     }));
   }
 
   /**
    * Sets the `checked` state of the `index`-th to-do item in document order.
-   * Returns true if the item existed and its checked state changed.
+   * When `expectedText` is given, verifies the item matches it (falling back to a unique matching item with the
+   * opposite checked state if concurrent edits shifted indices) so a stale index never toggles the wrong task.
+   * Returns true if a matching item existed and its checked state changed.
    */
-  setTaskChecked(index: number, checked: boolean): boolean {
+  setTaskChecked(
+    index: number,
+    checked: boolean,
+    options?: { expectedText?: string; titleOf?: (noteId: string) => string | undefined },
+  ): boolean {
     if (!Number.isInteger(index) || index < 0) return false;
-    const item = collectTaskElements(this.body)[index];
+    const items = collectTaskElements(this.body);
+    const expectedText = options?.expectedText;
+    let item = items[index];
+    if (expectedText !== undefined) {
+      if (item === undefined || taskItemText(item, options?.titleOf) !== expectedText) {
+        const candidates = items.filter(
+          (candidate) =>
+            taskItemText(candidate, options?.titleOf) === expectedText && isTaskChecked(candidate) !== checked,
+        );
+        if (candidates.length !== 1) return false;
+        item = candidates[0];
+      }
+    }
     if (item === undefined) return false;
     if (isTaskChecked(item) === checked) return false;
     const attributes: Y.XmlElement<Record<string, NonNullable<unknown>>> = item;
@@ -267,18 +285,22 @@ function isTaskChecked(item: Y.XmlElement): boolean {
   return value === true || value === "true";
 }
 
-function taskItemText(node: Y.XmlElement): string {
-  return ownText(node).replace(/\s+/g, " ").trim().normalize("NFC");
+function taskItemText(node: Y.XmlElement, titleOf?: (noteId: string) => string | undefined): string {
+  return ownText(node, titleOf).replace(/\s+/g, " ").trim().normalize("NFC");
 }
 
-function ownText(node: Y.XmlElement): string {
+function ownText(node: Y.XmlElement, titleOf?: (noteId: string) => string | undefined): string {
   return node
     .toArray()
     .map((child) => {
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
       if (nestedListNames.has(child.nodeName)) return "";
-      return ` ${ownText(child)} `;
+      if (linkNames.has(child.nodeName)) {
+        const id: unknown = child.getAttribute("note");
+        return typeof id === "string" ? ` ${titleOf?.(id) ?? ""} ` : " ";
+      }
+      return ` ${ownText(child, titleOf)} `;
     })
     .join("");
 }

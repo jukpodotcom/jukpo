@@ -179,19 +179,47 @@ describe("NoteDoc", () => {
       },
     ];
 
-    expect(synced.tasks).toEqual([
+    expect(synced.tasks()).toEqual([
       { index: 0, text: "Pack gear", checked: false },
       { index: 1, text: "Passport", checked: true },
       { index: 2, text: "Charge batteries", checked: false },
     ]);
 
-    expect(note.setTaskChecked(0, true)).toBe(true);
-    expect(note.setTaskChecked(0, true)).toBe(false);
+    expect(note.setTaskChecked(0, true, { expectedText: "Pack gear" })).toBe(true);
+    expect(note.setTaskChecked(0, true, { expectedText: "Pack gear" })).toBe(false);
     expect(note.setTaskChecked(99, true)).toBe(false);
-    expect(synced.tasks).toEqual([
+    // A shifted index with expectedText finds the unique matching task instead of mutating the wrong one.
+    expect(note.setTaskChecked(0, true, { expectedText: "Charge batteries" })).toBe(true);
+    expect(synced.tasks()).toEqual([
       { index: 0, text: "Pack gear", checked: true },
       { index: 1, text: "Passport", checked: true },
-      { index: 2, text: "Charge batteries", checked: false },
+      { index: 2, text: "Charge batteries", checked: true },
+    ]);
+
+    // Inline Page links inside tasks resolve via titleOf.
+    note.blocks = [
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Review " },
+                  { type: noteLinkTypes.mention, attrs: { note: trip } },
+                  { type: "text", text: " today" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(note.tasks((id) => (id === trip ? "Budget" : undefined))).toEqual([
+      { index: 0, text: "Review Budget today", checked: false },
     ]);
 
     note.destroy();

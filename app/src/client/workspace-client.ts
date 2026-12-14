@@ -402,10 +402,15 @@ export function createWorkspaceClient({
       return tasks;
     },
 
-    async search(spaceId: string, query: string, limit = defaultSearchLimit): Promise<SearchResult[]> {
+    async search(
+      spaceId: string,
+      query: string,
+      limit = defaultSearchLimit,
+      folderId?: string,
+    ): Promise<SearchResult[]> {
       await requireSpaceAccess(spaceId);
       const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultSearchLimit;
-      const results = await store.search.query(spaceId, query, Math.min(Math.max(wanted, 1), maxSearchLimit));
+      const results = await store.search.query(spaceId, query, Math.min(Math.max(wanted, 1), maxSearchLimit), folderId);
       await requireSpaceAccess(spaceId);
       return results;
     },
@@ -460,7 +465,7 @@ export function createWorkspaceClient({
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
       if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
-      if (saved.titleChanged || saved.restored || saved.linksChanged || saved.tasksChanged) {
+      if (saved.titleChanged || saved.restored || saved.linksChanged) {
         emitEvent({ kind: "space-changed", spaceId });
       }
       if (saved.restored) {

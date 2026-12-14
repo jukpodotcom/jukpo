@@ -600,4 +600,25 @@ describe.each(engines)("Page search on $name", (engine) => {
       await space.store.close();
     }
   });
+
+  it("scopes search and recent pages to a folder subtree before applying the result limit", async () => {
+    const space = await openSpace(engine.driver(":memory:"));
+    try {
+      const folder = await space.store.folders.create(space.accountId, space.spaceId, { name: "Fieldwork" });
+      const nested = await space.store.folders.create(space.accountId, space.spaceId, {
+        parentId: folder.id,
+        name: "Samples",
+      });
+      await writePage(space, { parentId: nested.id, title: "Target", blocks: [paragraph("budget notes")] });
+      for (let i = 0; i < 5; i++) {
+        await writePage(space, { title: `Budget ${i}`, blocks: [paragraph("budget")] });
+      }
+
+      expect(titles(await space.store.search.query(space.spaceId, "budget", 2, folder.id))).toEqual(["Target"]);
+      expect(titles(await space.store.search.query(space.spaceId, "", 2, folder.id))).toEqual(["Target"]);
+      expect(titles(await space.store.search.query(space.spaceId, "budget", 2, "missing-folder"))).toEqual([]);
+    } finally {
+      await space.store.close();
+    }
+  });
 });

@@ -12,11 +12,13 @@
   let {
     search,
     placeholder = "Search pages…",
+    emptySpaceText = "No pages in this space yet",
     onopen,
     onclose,
   }: {
     search: (query: string) => Promise<readonly SearchResult[]>;
     placeholder?: string;
+    emptySpaceText?: string;
     /** Called once at most; the opener moves focus to the Page. */
     onopen: (noteId: string, mode: OpenMode) => void;
     /** Called on Escape or a click outside, after focus went back to where it was before the panel opened. */
@@ -202,7 +204,7 @@
 
     <div class="body">
       {#if answered !== undefined && results.length === 0}
-        <p class="empty" role="status">{recent ? "No pages in this space yet" : "No matching pages"}</p>
+        <p class="empty" role="status">{recent ? emptySpaceText : "No matching pages"}</p>
       {:else}
         <h2 id="search-heading">{heading}</h2>
         <ul id="search-results" role="listbox" aria-labelledby="search-heading" aria-busy={stale}>

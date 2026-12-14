@@ -3,7 +3,7 @@
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
-import { dropNoteTasksTx, listSpaceTasks, storeNoteTasksTx, type StoredTask } from "./note-tasks";
+import { dropNoteTasksTx, listSpaceTasks, reindexTaskLinksTx, storeNoteTasksTx, type StoredTask } from "./note-tasks";
 import { enqueueChangeTx } from "./outbox";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
@@ -183,6 +183,9 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           ]);
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
           tasksChanged = await storeNoteTasksTx(tx, spaceId, noteId, doc);
+          if (doc.title !== stringCol(noteRow, "title")) {
+            await reindexTaskLinksTx(tx, spaceId, [noteId]);
+          }
           await indexPageTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
@@ -237,6 +240,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             }
             await storeNoteReferencesTx(tx, spaceId, noteId, doc);
             await storeNoteTasksTx(tx, spaceId, noteId, doc);
+            await reindexTaskLinksTx(tx, spaceId, [noteId]);
             await indexPageTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();

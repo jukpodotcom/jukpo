@@ -56,7 +56,7 @@ const bridge: Bridge = {
     loadNote: (spaceId, noteId) => invoke("workspace", "loadNote", spaceId, noteId),
     linkedFrom: (spaceId, noteId) => invoke("workspace", "linkedFrom", spaceId, noteId),
     listTasks: (spaceId) => invoke("workspace", "listTasks", spaceId),
-    search: (spaceId, query, limit) => invoke("workspace", "search", spaceId, query, limit),
+    search: (spaceId, query, limit, folderId) => invoke("workspace", "search", spaceId, query, limit, folderId),
     createFolder: (accountId, spaceId, parentId, name) =>
       invoke("workspace", "createFolder", accountId, spaceId, parentId, name),
     renameFolder: (accountId, spaceId, folderId, name) =>

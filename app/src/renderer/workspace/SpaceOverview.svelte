@@ -84,7 +84,7 @@
       return;
     }
     const measure = () => {
-      readmeOverflows = el.scrollHeight > README_CLAMP_PX + 24;
+      readmeOverflows = el.scrollHeight > README_CLAMP_PX;
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -103,8 +103,10 @@
     const targetSpaceId = space.id;
     void tasksVersion;
     let stale = false;
-    bridge.workspace
-      .listTasks(targetSpaceId)
+    void openNotes
+      .flushAll()
+      .catch(() => undefined)
+      .then(() => bridge.workspace.listTasks(targetSpaceId))
       .then((loaded) => {
         if (!stale) spaceTasks = loaded;
       })
@@ -179,11 +181,15 @@
     const nextChecked = !task.checked;
     togglingKeys.add(key);
     spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: nextChecked } : item));
+    const titleOf = (noteId: string): string | undefined => {
+      const target = noteById.get(noteId);
+      return target === undefined ? undefined : noteDisplayTitle(target.title);
+    };
     try {
       const handle = await openNotes.acquire(accountId, space.id, task.noteId);
       if (handle !== undefined) {
         try {
-          handle.doc.setTaskChecked(task.index, nextChecked);
+          handle.doc.setTaskChecked(task.index, nextChecked, { expectedText: task.text, titleOf });
         } finally {
           handle.release();
         }
@@ -351,7 +357,18 @@
             {canEdit ? "Edit" : "Open"}
           </button>
         </div>
-        <div class="readme-body" class:clamped={readmeOverflows && !readmeExpanded} bind:this={readmeBodyEl}>
+        <div
+          class="readme-body"
+          class:clamped={readmeOverflows && !readmeExpanded}
+          bind:this={readmeBodyEl}
+          onfocusin={(event) => {
+            if (!readmeOverflows || readmeExpanded || readmeBodyEl === undefined) return;
+            if (!(event.target instanceof Element)) return;
+            if (event.target.getBoundingClientRect().bottom > readmeBodyEl.getBoundingClientRect().bottom) {
+              readmeExpanded = true;
+            }
+          }}
+        >
           {#key `${accountId}:${space.id}:${readme.id}`}
             <NoteEditor
               layout="embed"
@@ -687,7 +704,7 @@
 
   .readme-body.clamped {
     max-height: 320px;
-    overflow: hidden;
+    overflow: clip;
     mask-image: linear-gradient(to bottom, #000 72%, transparent);
   }
 

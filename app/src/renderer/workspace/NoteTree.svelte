@@ -69,7 +69,14 @@
     pickedFolderId !== null && folders.some((folder) => folder.id === pickedFolderId) ? pickedFolderId : null,
   );
   const tree = $derived(buildTree(folders, notes, sort));
-  const createTargetId = $derived(selectedFolderId ?? notes.find((note) => note.id === openNoteId)?.parentId ?? null);
+  const createTargetId = $derived(
+    openFolderId ?? selectedFolderId ?? notes.find((note) => note.id === openNoteId)?.parentId ?? null,
+  );
+
+  function toggleCollapsed(folderId: string): void {
+    if (collapsed.has(folderId)) collapsed.delete(folderId);
+    else collapsed.add(folderId);
+  }
 
   function clearExpandTimer(): void {
     if (expandTimer !== undefined) {
@@ -367,19 +374,26 @@
           {:else}
             <button
               type="button"
-              class="row"
+              class="chevron-btn"
+              aria-label={expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
+              aria-expanded={expanded}
+              onclick={() => toggleCollapsed(folder.id)}
+            >
+              <span class="chevron" class:expanded><Icon name="chevron" /></span>
+            </button>
+            <button
+              type="button"
+              class="row folder"
               class:open={openFolderId === folder.id}
               class:selected={!overviewOpen && selectedFolderId === folder.id}
               class:drop-target={dropTarget === folder.id}
-              aria-expanded={expanded}
               aria-current={openFolderId === folder.id ? "page" : undefined}
               draggable={canEdit}
               ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id }, folder.name)}
               ondragend={handleDragEnd}
               onclick={() => {
-                if (openFolderId === folder.id || onopenfolder === undefined) {
-                  if (collapsed.has(folder.id)) collapsed.delete(folder.id);
-                  else collapsed.add(folder.id);
+                if (onopenfolder === undefined) {
+                  toggleCollapsed(folder.id);
                 } else {
                   collapsed.delete(folder.id);
                   onopenfolder(folder.id);
@@ -399,7 +413,6 @@
                 menu = { label: folder.name, at: { x: event.clientX, y: event.clientY }, actions };
               }}
             >
-              <span class="chevron" class:expanded><Icon name="chevron" /></span>
               <Icon name="folder" icon={folder.icon} />
               <span class="name">{folder.name}</span>
             </button>
@@ -570,8 +583,32 @@
     border-radius: 6px;
   }
 
+  .row.folder {
+    padding-left: calc(28px + var(--depth) * 16px);
+  }
+
   .row.note {
     padding-left: calc(30px + var(--depth) * 16px);
+  }
+
+  .chevron-btn {
+    position: absolute;
+    top: 4px;
+    left: calc(6px + var(--depth) * 16px);
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    color: var(--tx-4);
+    background: none;
+    border-radius: 4px;
+  }
+
+  .chevron-btn:hover {
+    color: var(--tx);
+    background: color-mix(in srgb, var(--tx) 8%, transparent);
   }
 
   .row:hover {

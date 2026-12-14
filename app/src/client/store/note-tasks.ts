@@ -18,7 +18,8 @@ export async function storeNoteTasksTx(
   noteId: string,
   doc: NoteDoc,
 ): Promise<boolean> {
-  const next = doc.tasks;
+  const titleOf = await liveTitlesTx(tx, spaceId);
+  const next = doc.tasks(titleOf);
   const rows = await tx.query(
     `select position, text, checked from note_tasks where space_id = ? and note_id = ? order by position asc`,
     [spaceId, noteId],
@@ -49,6 +50,43 @@ export async function storeNoteTasksTx(
     ]);
   }
   return true;
+}
+
+/** Re-indexes tasks for Pages that link to any of `targetIds` (e.g. after a linked Page was renamed or trashed). */
+export async function reindexTaskLinksTx(
+  tx: SqlConnection,
+  spaceId: string,
+  targetIds: readonly string[],
+): Promise<void> {
+  if (targetIds.length === 0) return;
+  const placeholders = targetIds.map(() => "?").join(", ");
+  const rows = await tx.query(
+    `select distinct n.id, n.state
+     from note_links l
+     join notes n on n.space_id = l.space_id and n.id = l.from_note_id
+     where l.space_id = ? and l.to_note_id in (${placeholders}) and n.erased = 0 and n.state is not null`,
+    [spaceId, ...targetIds],
+  );
+  for (const row of rows) {
+    const doc = new NoteDoc(bytesCol(row, "state"));
+    try {
+      await storeNoteTasksTx(tx, spaceId, stringCol(row, "id"), doc);
+    } finally {
+      doc.destroy();
+    }
+  }
+}
+
+async function liveTitlesTx(tx: SqlConnection, spaceId: string): Promise<(noteId: string) => string | undefined> {
+  const rows = await tx.query(`select id, title from notes where space_id = ? and deleted_at is null and erased = 0`, [
+    spaceId,
+  ]);
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    const raw = stringCol(row, "title").trim();
+    map.set(stringCol(row, "id"), raw.length > 0 ? raw : "Untitled");
+  }
+  return (noteId) => map.get(noteId);
 }
 
 /** Removes all indexed tasks for an erased Note. */
