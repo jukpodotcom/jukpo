@@ -19,6 +19,7 @@
     notes: readonly NoteSummary[];
     /** The Note being edited, which the sheet leaves out. */
     self: string;
+    /** Closes the sheet and focuses `editor` again, within the tap, so the soft keyboard stays up. */
     onclose: () => void;
   } = $props();
 
@@ -29,10 +30,8 @@
     node.focus();
   }
 
-  // Focuses the editor within the tap, so the soft keyboard comes back for typing on after the link.
   function link(noteId: string): void {
     onclose();
-    editor.view.focus();
     editor.chain().focus().insertNoteLink(noteId).run();
   }
 </script>

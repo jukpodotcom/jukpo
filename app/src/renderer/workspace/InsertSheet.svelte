@@ -9,7 +9,14 @@
   import BottomSheet from "./BottomSheet.svelte";
   import Icon from "./Icon.svelte";
 
-  let { editor, onclose }: { editor: Editor; onclose: () => void } = $props();
+  let {
+    editor,
+    onclose,
+  }: {
+    editor: Editor;
+    /** Closes the sheet and focuses `editor` again, within the tap, so the soft keyboard stays up. */
+    onclose: () => void;
+  } = $props();
 
   // The cursor stays put while the sheet is open, so what fits there is read once.
   const items = untrack(() => insertableBlocks(editor));
@@ -17,7 +24,6 @@
   // Synchronous with the tap, so the soft keyboard and any file picker the Block asks for may still open.
   function insert(item: SlashItem): void {
     onclose();
-    editor.view.focus();
     item.insert(editor.chain().focus()).run();
   }
 </script>

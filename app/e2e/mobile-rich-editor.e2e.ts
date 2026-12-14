@@ -7,8 +7,12 @@ const password = "mobile-rich-123";
 
 type MobileDevice = { page: Page; errors: string[] };
 
-async function openDevice(browser: Browser, origin: string): Promise<MobileDevice> {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+/** How the phone is driven: a touch screen, or a mouse, as the Mobile bundle in a desktop browser is. */
+type Pointer = "touch" | "mouse";
+
+async function openDevice(browser: Browser, origin: string, pointer: Pointer): Promise<MobileDevice> {
+  const touch = pointer === "touch";
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -37,12 +41,16 @@ async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
 }
 
 /** Runs `test` on a fresh phone signed in to a fresh Server, inside the Personal Space, and expects no page errors. */
-async function onPhone(startServer: () => Promise<RunningServer>, run: (page: Page) => Promise<void>): Promise<void> {
+async function onPhone(
+  startServer: () => Promise<RunningServer>,
+  run: (page: Page) => Promise<void>,
+  pointer: Pointer = "touch",
+): Promise<void> {
   const server = await startServer();
   const bundle = await startMobileBundleServer();
   const browser = await chromium.launch();
   try {
-    const { page, errors } = await openDevice(browser, bundle.origin);
+    const { page, errors } = await openDevice(browser, bundle.origin, pointer);
     await setUpAdmin(page, server);
     await run(page);
     expect(errors).toEqual([]);
@@ -146,6 +154,45 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
       .map((element) => element.className),
   );
   expect(overflowing).toEqual([]);
+}
+
+/**
+ * Waits until the browser's SQLite fallback stops saving. jeep-sqlite replaces its stored copy by deleting it and then
+ * writing it, so a reload between the two, such as one a save started while the page hid, loses every local change.
+ */
+async function waitForLocalSaves(page: Page): Promise<void> {
+  let previous: number | null = null;
+  await expect
+    .poll(
+      async () => {
+        const stored = await page.evaluate(storedDatabaseDigest);
+        const settled = stored !== null && stored === previous;
+        previous = stored;
+        return settled;
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
+}
+
+// Runs in the page: a digest of the database jeep-sqlite keeps in IndexedDB, or null while none is stored.
+function storedDatabaseDigest(): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open("jeepSqliteStore");
+    opening.onerror = () => reject(opening.error ?? new Error("jeepSqliteStore did not open"));
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction("databases").objectStore("databases").get("jukpoSQLite.db");
+      reading.onerror = () => reject(reading.error ?? new Error("The database could not be read"));
+      reading.onsuccess = () => {
+        opening.result.close();
+        const stored: unknown = reading.result;
+        if (!(stored instanceof Uint8Array)) return resolve(null);
+        let digest = stored.length;
+        for (const byte of stored) digest = (digest * 31 + byte) % 2_147_483_647;
+        resolve(digest);
+      };
+    };
+  });
 }
 
 /** A 2 × 2 red PNG. */
@@ -362,6 +409,7 @@ test.describe("Mobile rich Note editor", () => {
       await expectTouchSized(card.getByRole("button", { name: "Save a copy of notes.txt" }));
       await expectNoHorizontalOverflow(page);
 
+      await waitForLocalSaves(page);
       await page.reload();
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
       await page.getByRole("button", { name: /^Personal/ }).click();
@@ -464,6 +512,26 @@ test.describe("Mobile rich Note editor", () => {
       expect(saveBox.x).toBeGreaterThanOrEqual(cellBox.x);
       expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(cellBox.x + cellBox.width);
       await expectNoHorizontalOverflow(page);
+
+      // Six columns would leave each narrower than the button; the column keeps its room and the Table scrolls instead.
+      const tableBar = page.getByRole("toolbar", { name: "Table" });
+      for (let column = 0; column < 3; column++) {
+        await tableBar.getByRole("button", { name: "Add column right", exact: true }).tap();
+      }
+      await expect(body.locator("table tr").first().locator("th")).toHaveCount(6);
+      await expectTouchSized(cellSave);
+      const edges = await cellSave.evaluate((button) => {
+        const card = button.closest(".file-card");
+        if (card === null) throw new Error("The save button is not in a file card");
+        const save = button.getBoundingClientRect();
+        const shown = card.getBoundingClientRect();
+        const rightEdge = document.elementFromPoint(save.right - 1, save.top + save.height / 2);
+        return { saveRight: save.right, cardRight: shown.right, tapsRightEdge: button.contains(rightEdge) };
+      });
+      expect(edges.saveRight).toBeLessThanOrEqual(edges.cardRight);
+      expect(edges.tapsRightEdge).toBe(true);
+      await expectTappable(cellSave);
+      await expectNoHorizontalOverflow(page);
     });
   });
 
@@ -520,7 +588,89 @@ test.describe("Mobile rich Note editor", () => {
     });
   });
 
-  test("disables linking inside a code block", async ({ startServer }) => {
+  test("hides the / menu while a wide Table scrolls its cell out of view", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Wide table");
+      await insert(page, "Table");
+      const tableBar = page.getByRole("toolbar", { name: "Table" });
+      for (let column = 0; column < 5; column++) {
+        await tableBar.getByRole("button", { name: "Add column right", exact: true }).tap();
+      }
+      const firstHeader = bodyOf(page).locator("table th").first();
+      await expect(bodyOf(page).locator("table tr").first().locator("th")).toHaveCount(8);
+      await page.keyboard.type("/");
+      const menu = page.getByRole("listbox", { name: "Insert block" });
+      await expect(menu).toBeVisible();
+
+      // Scrolled just past the "/", the Table clips it while it is still on screen, so the menu goes and leaves the
+      // keys alone; scrolled back, the menu returns.
+      const wrapper = bodyOf(page).locator(".tableWrapper");
+      const clipped = await wrapper.evaluate((area) => {
+        const typed = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
+        if (typed === undefined) throw new Error("No cursor in the Table");
+        area.scrollTo({ left: typed.right - area.getBoundingClientRect().left + 6 });
+        return document.getSelection()?.getRangeAt(0).getBoundingClientRect().right ?? -1;
+      });
+      expect(clipped).toBeGreaterThan(0);
+      await expect(menu).toBeHidden();
+      await wrapper.evaluate((area) => area.scrollTo({ left: 0 }));
+      await expect(menu).toBeVisible();
+      await wrapper.evaluate((area) => area.scrollTo({ left: area.scrollWidth }));
+      await expect(menu).toBeHidden();
+      await page.keyboard.press("Enter");
+      await expect(firstHeader.locator("p")).toHaveText(["/", ""]);
+      await expectNoHorizontalOverflow(page);
+    });
+  });
+
+  test("keeps typing at the cursor after a sheet is cancelled", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Draft");
+      await page.keyboard.type("Continue ");
+
+      await tool(page, "Insert");
+      const insertSheet = page.getByRole("dialog", { name: "Insert block" });
+      await insertSheet.getByRole("button", { name: "Cancel" }).tap();
+      await expect(insertSheet).toBeHidden();
+      await page.keyboard.type("writing");
+
+      await tool(page, "Link note");
+      const linkSheet = page.getByRole("dialog", { name: "Link note" });
+      await expect(linkSheet).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(linkSheet).toBeHidden();
+      await page.keyboard.type(" here");
+
+      await tool(page, "Link");
+      const webSheet = page.getByRole("dialog", { name: "Web link" });
+      await expect(webSheet).toBeVisible();
+      await page.touchscreen.tap(195, 40);
+      await expect(webSheet).toBeHidden();
+      await page.keyboard.type(" today");
+
+      await expect(bodyOf(page)).toHaveText("Continue writing here today");
+    });
+  });
+
+  test("keeps the find bar touch-sized in the Mobile layout under a mouse", async ({ startServer }) => {
+    await onPhone(
+      startServer,
+      async (page) => {
+        await newNote(page, "Orchard");
+        await page.keyboard.type("Apple trees and apple pie.");
+        await page.getByRole("button", { name: "Find in note" }).click();
+        const find = page.getByRole("search", { name: "Find in note" });
+        const field = find.getByRole("textbox", { name: "Find in note" });
+        await field.fill("apple");
+        await expect(find.getByRole("status")).toHaveText("1 of 2");
+        await expectTouchSized(find.getByRole("button"));
+        expect((await boxOf(field)).height).toBeGreaterThanOrEqual(44);
+      },
+      "mouse",
+    );
+  });
+
+  test("disables linking, and adding a Page, inside a code block", async ({ startServer }) => {
     await onPhone(startServer, async (page) => {
       await newNote(page, "Snippets");
       await page.keyboard.type("Intro");
@@ -535,6 +685,16 @@ test.describe("Mobile rich Note editor", () => {
       await expect(bodyOf(page).locator("pre")).toContainText("const answer = 42;");
       await expect(linkNote).toBeDisabled();
       await expect(webLink).toBeDisabled();
+
+      // A Page's link cannot go in the code's plain text either, so the insert sheet leaves it out.
+      await tool(page, "Insert");
+      const sheet = page.getByRole("dialog", { name: "Insert block" });
+      await expect(sheet.getByRole("menuitem", { name: "Divider" })).toBeVisible();
+      await expect(sheet.getByRole("menuitem", { name: "Page" })).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Cancel" }).tap();
+      await expect(sheet).toBeHidden();
+      await page.keyboard.type(" // done");
+      await expect(bodyOf(page).locator("pre")).toContainText("const answer = 42; // done");
 
       await bodyOf(page).locator("p").first().tap();
       await expect(linkNote).toBeEnabled();

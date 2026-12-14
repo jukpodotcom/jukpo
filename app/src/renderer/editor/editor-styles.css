@@ -391,7 +391,12 @@
   background: var(--bg-4);
 }
 
-/* A Table cell can be narrower than the row, so the name takes a line of its own and the rest wraps under it. */
+/* A Table cell can be narrower than the row, so the name takes a line of its own and the rest wraps under it. A Table
+   holding a file card widens its columns to fit the icon and save button, never the name, and scrolls sideways. */
+.ProseMirror table:has(.file-card) {
+  table-layout: auto;
+}
+
 .ProseMirror :is(td, th) .file-row {
   flex-wrap: wrap;
   gap: 4px 8px;
@@ -401,6 +406,7 @@
 .ProseMirror :is(td, th) .file-name {
   flex: 1 0 100%;
   order: -1;
+  contain: inline-size;
 }
 
 .ProseMirror .file-card .file-preview {

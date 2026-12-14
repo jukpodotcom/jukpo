@@ -85,3 +85,17 @@ describe("a pinned spot", () => {
     expect(pin.at()).toBeUndefined();
   });
 });
+
+describe("a pin in a new Note, whose first line Yjs does not hold until the first edit", () => {
+  it("finds the spot and its line again, through the edit that stores them", () => {
+    const { mine } = sharedNoteEditors([]);
+    const spot = pinPosition(mine, 1);
+    const block = pinBlock(mine, 0);
+    expect(spot.at()).toBe(1);
+    expect(block.at()).toBe(0);
+
+    mine.commands.insertContentAt(0, line("zero"));
+    expect(textAt(mine, block.at())).toBe("");
+    expect(spot.at()).toBe(blockAt(mine, "zero") + blockSize(mine, "zero") + 1);
+  });
+});

@@ -95,6 +95,12 @@
     return true;
   };
 
+  // However a sheet closes, typing carries on at the cursor it opened from; synchronous, so the soft keyboard stays up.
+  function closeSheet(): void {
+    sheet = undefined;
+    editor?.view.focus();
+  }
+
   // A code block holds plain text, so neither kind of link can go in one.
   const linkable = (editor: Editor): boolean => !editor.isActive("codeBlock");
 
@@ -263,14 +269,19 @@
     label: string,
   ): SuggestionOptions<Item>["render"] {
     const show = (props: SuggestionProps<Item>) => {
-      const typed = props.clientRect;
+      const caret = props.clientRect;
+      const editorDom = props.editor.view.dom;
       suggestion = {
         label,
         // Live, so the popup follows the typed character as the Note scrolls.
         anchor:
-          typed === null || typed === undefined
+          caret === null || caret === undefined
             ? null
-            : { getBoundingClientRect: () => typed() ?? new DOMRect(), contextElement: props.editor.view.dom },
+            : {
+                getBoundingClientRect: () => caret() ?? new DOMRect(),
+                typed: props.decorationNode ?? editorDom,
+                editor: editorDom,
+              },
         items: props.items.map((item) => ({
           label: item.label,
           section: item.section,
@@ -566,6 +577,7 @@
     onwords={findWords}
     onstep={step}
     onclose={closeFind}
+    {layout}
   />
 {/snippet}
 
@@ -625,13 +637,12 @@
 {/if}
 
 {#if editor !== undefined && sheet !== undefined}
-  {@const onclose = () => (sheet = undefined)}
   {#if sheet === "insert"}
-    <InsertSheet {editor} {onclose} />
+    <InsertSheet {editor} onclose={closeSheet} />
   {:else if sheet === "note link"}
-    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} {onclose} />
+    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} onclose={closeSheet} />
   {:else}
-    <WebLinkSheet {editor} onopenlink={openLink} {onclose} />
+    <WebLinkSheet {editor} onopenlink={openLink} onclose={closeSheet} />
   {/if}
 {/if}
 

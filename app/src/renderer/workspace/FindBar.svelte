@@ -1,7 +1,7 @@
 <!--
   Bar for finding words in the open Note: the words, which match is current out of how many, and buttons to step
   through them. Enter steps forward, Shift+Enter back, and Escape closes. It fills the width its container gives it,
-  with touch-sized buttons on a touch screen.
+  with touch-sized buttons in the mobile layout, whatever the pointer.
 -->
 <script lang="ts">
   import Icon from "./Icon.svelte";
@@ -13,6 +13,7 @@
     onwords,
     onstep,
     onclose,
+    layout,
   }: {
     words: string;
     /** Index of the current match, from 0, among `total`. */
@@ -21,6 +22,7 @@
     onwords: (words: string) => void;
     onstep: (by: 1 | -1) => void;
     onclose: () => void;
+    layout: "desktop" | "mobile";
   } = $props();
 
   let input = $state<HTMLInputElement>();
@@ -39,7 +41,7 @@
   }
 </script>
 
-<div class="find" role="search" aria-label="Find in note">
+<div class="find {layout}" role="search" aria-label="Find in note">
   <Icon name="search" />
   <input
     bind:this={input}
@@ -166,48 +168,46 @@
     opacity: 0.4;
   }
 
-  @media (pointer: coarse) {
-    .find {
-      min-height: 52px;
-      padding: 4px 2px 4px 12px;
-      border-radius: 12px;
-    }
+  .find.mobile {
+    min-height: 52px;
+    padding: 4px 2px 4px 12px;
+    border-radius: 12px;
+  }
 
-    /* The field gives up width to the count and buttons, never they to it. */
-    input[type="text"] {
-      flex: 1;
-      width: 0;
-      height: 44px;
-      min-height: 44px;
-      font-size: 16px;
-      border-radius: 8px;
-    }
+  /* The field gives up width to the count and buttons, never they to it. */
+  .mobile input[type="text"] {
+    flex: 1;
+    width: 0;
+    height: 44px;
+    min-height: 44px;
+    font-size: 16px;
+    border-radius: 8px;
+  }
 
-    .count {
-      min-width: 0;
-      padding: 0 4px 0 8px;
-      font-size: 13px;
-    }
+  .mobile .count {
+    min-width: 0;
+    padding: 0 4px 0 8px;
+    font-size: 13px;
+  }
 
-    button {
-      width: 44px;
-      height: 44px;
-      border-radius: 8px;
-      -webkit-tap-highlight-color: transparent;
-    }
+  .mobile button {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-    button :global(svg) {
-      width: 18px;
-      height: 18px;
-    }
+  .mobile button :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
 
-    button:hover:not(:disabled) {
-      background: none;
-    }
+  .mobile button:hover:not(:disabled) {
+    background: none;
+  }
 
-    button:active:not(:disabled) {
-      color: var(--tx);
-      background: var(--bg-3);
-    }
+  .mobile button:active:not(:disabled) {
+    color: var(--tx);
+    background: var(--bg-3);
   }
 </style>

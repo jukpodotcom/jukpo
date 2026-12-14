@@ -1,21 +1,22 @@
 <!--
   Floating list for the "/" and "[[" menus, anchored at the typed character. Owns which row is selected and how arrow
   keys, Enter, and clicks pick one; the editor forwards its keys through `keydown` while the menu is open. It stays
-  inside the part of the editor that is in view, and hides while the typed character is scrolled out of it.
+  inside the part of the editor that is in view, and hides while the typed character is scrolled out of view, even
+  sideways inside a wide Table.
 -->
 <script lang="ts" module>
   /** One pickable row; consecutive rows with the same `section` share a heading. */
   export type PopupItem = { label: string; section: string; icon: string | null; run: () => void };
 
   /**
-   * Where the typed character is now, and an element inside the editor whose scrolling and clipping ancestors bound
-   * the popup, such as a mobile Note's scroll area, which ends at its bottom toolbar.
+   * Where the typed character is now and the element holding it, which can scroll out of view inside the editor; and
+   * the editor, whose clipping ancestors bound the popup, such as a mobile Note's scroll area ending at its toolbar.
    */
-  export type PopupAnchor = { getBoundingClientRect: () => DOMRect; contextElement: Element };
+  export type PopupAnchor = { getBoundingClientRect: () => DOMRect; typed: Element; editor: Element };
 </script>
 
 <script lang="ts">
-  import { autoUpdate, computePosition, flip, hide, offset, shift, size } from "@floating-ui/dom";
+  import { autoUpdate, computePosition, flip, getOverflowAncestors, hide, offset, shift, size } from "@floating-ui/dom";
   import Icon from "./Icon.svelte";
 
   let { label, items, anchor }: { label: string; items: readonly PopupItem[]; anchor: PopupAnchor | null } = $props();
@@ -39,13 +40,17 @@
     selected = 0;
   });
 
-  // `altBoundary` measures the popup against the anchor's clipping ancestors rather than its own, the viewport.
+  // `altBoundary` measures the popup against the editor's clipping ancestors rather than its own, the viewport. The
+  // typed character's own scrolling ancestors, such as a wide Table's, also move it and can clip it out of view.
   $effect(() => {
     const floating = popup;
     const reference = anchor;
     if (floating === undefined || reference === null) return;
+    const caret = { getBoundingClientRect: reference.getBoundingClientRect, contextElement: reference.editor };
+    const typed = { getBoundingClientRect: reference.getBoundingClientRect, contextElement: reference.typed };
     const place = (): void => {
-      void computePosition(reference, floating, {
+      const clips = getOverflowAncestors(reference.typed).filter((clip) => clip instanceof Element);
+      void computePosition(caret, floating, {
         placement: "bottom-start",
         strategy: "fixed",
         middleware: [
@@ -59,7 +64,7 @@
               elements.floating.style.maxHeight = `${Math.max(0, Math.min(360, availableHeight))}px`;
             },
           }),
-          hide(),
+          hide({ boundary: clips }),
         ],
       }).then(({ x, y, middlewareData }) => {
         floating.style.left = `${x}px`;
@@ -67,7 +72,7 @@
         outOfView = middlewareData.hide?.referenceHidden ?? false;
       });
     };
-    return autoUpdate(reference, floating, place);
+    return autoUpdate(typed, floating, place);
   });
 
   $effect(() => {

@@ -11,6 +11,7 @@ type Place = { isActive: (name: string) => boolean };
 const inBody: Place = { isActive: () => false };
 const inTable: Place = { isActive: (name) => name === "table" };
 const inCallout: Place = { isActive: (name) => name === "callout" };
+const inCodeBlock: Place = { isActive: (name) => name === "codeBlock" };
 const labels = (query: string, at: Place = inBody) => matchSlashItems(query, at).map((item) => item.label);
 
 describe("matchSlashItems", () => {
@@ -106,5 +107,9 @@ describe("insertableBlocks", () => {
 
   it("offers no Callout or Table inside a table cell", () => {
     expect(insertable(inTable)).toEqual(["Divider", "Page", "Image", "Image link", "File"]);
+  });
+
+  it("offers no Page inside a code block, whose plain text cannot hold its link", () => {
+    expect(insertable(inCodeBlock)).toEqual(["Callout", "Table", "Divider", "Image", "Image link", "File"]);
   });
 });

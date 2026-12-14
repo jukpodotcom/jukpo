@@ -28,6 +28,8 @@ export type SlashItem = {
   insert: (chain: ChainedCommands) => ChainedCommands;
   /** The box this row adds, which the menu leaves out where it cannot go. */
   box?: Box;
+  /** Set on a row that adds inline content, such as a link, which a code block's plain text cannot hold. */
+  inline?: true;
 };
 
 export const defaultTextStyle: TextStyle = {
@@ -173,6 +175,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Insert",
     keywords: "subpage new note link",
     insert: (chain) => chain.addPage(),
+    inline: true,
   },
   {
     label: "Image",
@@ -201,7 +204,7 @@ const slashItems: readonly SlashItem[] = [
 export function matchSlashItems(query: string, editor: Pick<Editor, "isActive">): SlashItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return slashItems.filter((item) => {
-    if (!boxFits(editor, item.box)) return false;
+    if (!boxFits(editor, item.box) || (item.inline && editor.isActive("codeBlock"))) return false;
     const haystack = `${item.label} ${item.keywords}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });

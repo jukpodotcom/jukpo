@@ -8,8 +8,16 @@
   import { isWebAddress } from "../../bridge";
   import BottomSheet from "./BottomSheet.svelte";
 
-  let { editor, onopenlink, onclose }: { editor: Editor; onopenlink: (url: string) => void; onclose: () => void } =
-    $props();
+  let {
+    editor,
+    onopenlink,
+    onclose,
+  }: {
+    editor: Editor;
+    onopenlink: (url: string) => void;
+    /** Closes the sheet and focuses `editor` again, within the tap, so the soft keyboard stays up. */
+    onclose: () => void;
+  } = $props();
 
   // The cursor stays put while the sheet is open, so the link there is read once.
   const linked = untrack(() => editor.isActive("link"));
@@ -27,7 +35,6 @@
     event.preventDefault();
     if (!valid) return;
     onclose();
-    editor.view.focus();
     const chain = editor.chain().focus();
     if (editor.state.selection.empty && !linked) {
       chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
@@ -38,7 +45,6 @@
 
   function remove(): void {
     onclose();
-    editor.view.focus();
     editor.chain().focus().extendMarkRange("link").unsetLink().run();
   }
 </script>
