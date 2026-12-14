@@ -111,7 +111,7 @@
   function folderActions(folder: FolderSummary): MenuAction[] {
     if (!canEdit) return [];
     return [
-      { label: "New note", icon: "compose", run: () => startNewNote(folder.id) },
+      { label: "New page", icon: "compose", run: () => startNewNote(folder.id) },
       { label: "New folder", icon: "folder-plus", run: () => startNewFolder(folder.id) },
       { label: "Rename", icon: "rename", run: () => (renaming = { folderId: folder.id, name: folder.name }) },
       {
@@ -222,13 +222,13 @@
 </script>
 
 <div class="section">
-  <span>Notes</span>
+  <span>Pages</span>
   {#if canEdit}
     <button
       type="button"
       class="icon"
-      aria-label="New note"
-      title="New note"
+      aria-label="New page"
+      title="New page"
       onclick={() => startNewNote(createTargetId)}
     >
       <Icon name="compose" />
@@ -249,7 +249,7 @@
     <button
       type="button"
       class="icon"
-      aria-label="Sort notes ({sortLabels[sort]})"
+      aria-label="Sort pages ({sortLabels[sort]})"
       title="Sort: {sortLabels[sort]}"
       onclick={cycleSort}
     >
@@ -262,7 +262,7 @@
   class="tree"
   class:drop-top={dropTarget === null}
   role="group"
-  aria-label="Folders and notes"
+  aria-label="Folders and pages"
   ondragover={(event) => handleDragOver(event, null)}
   ondragleave={(event) => {
     const into = event.relatedTarget;
@@ -277,10 +277,10 @@
       {#if canEdit}
         <button type="button" class="first new-note" onclick={() => startNewNote(null)}>
           <Icon name="plus" />
-          <span>Write your first note</span>
+          <span>Write your first page</span>
         </button>
       {:else}
-        <p>No notes in this space yet.</p>
+        <p>No pages in this space yet.</p>
       {/if}
     </div>
   {:else}
@@ -382,8 +382,8 @@
               <span class="hover-tools">
                 <button
                   type="button"
-                  aria-label="New note in {folder.name}"
-                  title="New note"
+                  aria-label="New page in {folder.name}"
+                  title="New page"
                   onclick={() => startNewNote(folder.id)}
                 >
                   <Icon name="plus" />

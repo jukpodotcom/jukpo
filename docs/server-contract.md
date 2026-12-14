@@ -34,7 +34,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **E7** The Server stores each User's 32-byte X25519 encryption and Ed25519 signing public keys.
 - **E8** The author of every record signs it, and the Server verifies and stores the signature with the record.
 - **E10** The App and the Server share one record and membership format in `core/`. The Server stores and relays each record verbatim.
-- **E12** The signed header of every record names its Space, document (`tree`, `name`, or a Note UUID), record ID, key number, author, and the last Space record number the Device had read (`read`). The Server refuses fresh records with `read >= number`.
+- **E12** The signed header of every record names its Space, document (`tree`, `name`, or a Page UUID), record ID, key number, author, and the last Space record number the Device had read (`read`). The Server refuses fresh records with `read >= number`.
 
 ## Users and sessions
 
@@ -87,7 +87,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N5** Only the Owner and Editors can write (`POST /spaces/{id}/records`). The Server refuses writes from Readers with `read-only` and non-Members with `not-a-member`.
 - **N6** The Server keeps each Space's history and is the authority for record order.
 - **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`.
-- **N14** Devices generate random UUID v4 IDs for Spaces, Notes, and records. Record IDs are globally unique across Spaces and kinds.
+- **N14** Devices generate random UUID v4 IDs for Spaces, Pages, and records. Record IDs are globally unique across Spaces and kinds.
 - **N15** The Server numbers each Space's records `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
 - **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number.

@@ -61,7 +61,7 @@ async function chooseOption(page: Page, itemName: string, action: string): Promi
 }
 
 test.describe("Mobile workspace navigation shell", () => {
-  test("navigates Spaces, Folders, and Notes with touch actions and keeps them across reload", async ({
+  test("navigates Spaces, Folders, and Pages with touch actions and keeps them across reload", async ({
     startServer,
   }) => {
     const server = await startServer();
@@ -94,14 +94,14 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Folder path" })).toContainText("Personal");
 
-      await page.getByRole("button", { name: "New note" }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("");
-      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Personal");
-      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Projects");
+      await page.getByRole("button", { name: "New page" }).click();
+      await expect(page.getByLabel("Page title")).toHaveValue("");
+      await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Personal");
+      await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Projects");
       await assertNoHorizontalOverflow(page);
 
       // Note view: pick an icon, then go back to the folder.
-      await page.getByRole("button", { name: "Change note icon" }).click();
+      await page.getByRole("button", { name: "Change page icon" }).click();
       await expect(page.getByRole("dialog", { name: "Change icon" })).toBeVisible();
       await page.getByRole("combobox", { name: "Search icons" }).fill("rocket");
       await page.getByRole("option", { name: "Rocket" }).first().click();
@@ -140,7 +140,7 @@ test.describe("Mobile workspace navigation shell", () => {
 
       // Spaces list reflects counts; create a second space and edit its Look.
       await page.getByRole("button", { name: "Back to Spaces" }).click();
-      await expect(personal).toContainText("1 note · 1 folder");
+      await expect(personal).toContainText("1 page · 1 folder");
       await page.getByRole("button", { name: "New space" }).click();
       await nameIt(page, "New space", "Research", "Create space");
       await expect(page.getByRole("heading", { level: 1, name: "Research" })).toBeVisible();
@@ -173,12 +173,12 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
       await expect(spaceNames).toHaveText(["Research", "Personal"]);
       await expect(research).toContainText("RX");
-      await expect(personal).toContainText("1 note · 1 folder");
+      await expect(personal).toContainText("1 page · 1 folder");
       await personal.click();
       await expect(page.getByRole("button", { name: /^Fieldwork/ })).toBeVisible();
       await page.getByRole("button", { name: "Untitled", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("");
-      await expect(page.getByRole("navigation", { name: "Note path" })).not.toContainText("Fieldwork");
+      await expect(page.getByLabel("Page title")).toHaveValue("");
+      await expect(page.getByRole("navigation", { name: "Page path" })).not.toContainText("Fieldwork");
       await page.getByRole("button", { name: "Back to Personal" }).click();
       await page.getByRole("button", { name: "Back to Spaces" }).click();
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();

@@ -105,7 +105,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, id],
         );
         const saved = rows[0];
-        if (!saved) throw new Error(`Note missing after create: ${id}`);
+        if (!saved) throw new Error(`Page missing after create: ${id}`);
         return toStoredNote(saved);
       });
     },
@@ -157,8 +157,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId],
         );
         const noteRow = noteRows[0];
-        if (!noteRow) throw new Error("That note no longer exists.");
-        if (boolCol(noteRow, "erased")) throw new Error("That note no longer exists; it was erased.");
+        if (!noteRow) throw new Error("That page no longer exists.");
+        if (boolCol(noteRow, "erased")) throw new Error("That page no longer exists; it was erased.");
 
         const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
         let references: ReferenceChanges;
@@ -186,7 +186,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId],
         );
         const updated = rows[0];
-        if (!updated) throw new Error(`Note missing after update: ${noteId}`);
+        if (!updated) throw new Error(`Page missing after update: ${noteId}`);
         const saved = toStoredNote(updated);
         return {
           ...saved,
@@ -235,7 +235,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId],
         );
         const saved = savedRows[0];
-        if (!saved) throw new Error(`Note missing after remote update: ${noteId}`);
+        if (!saved) throw new Error(`Page missing after remote update: ${noteId}`);
         return toStoredNote(saved);
       });
     },

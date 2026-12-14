@@ -188,11 +188,11 @@
     <div class="empty">
       <p>Nothing in {title} yet.</p>
       {#if canEdit}
-        <p class="hint">Add a note or a folder below.</p>
+        <p class="hint">Add a page or a folder below.</p>
       {/if}
     </div>
   {:else}
-    <ul class="list" aria-label="Folders and notes in {title}">
+    <ul class="list" aria-label="Folders and pages in {title}">
       {#each nodes as node (node.kind === "folder" ? `f:${node.folder.id}` : `n:${node.note.id}`)}
         {@const name = node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title)}
         {@const icon = node.kind === "folder" ? node.folder.icon : node.note.icon}
@@ -271,7 +271,7 @@
     </button>
     <button type="button" class="primary" onclick={oncreatenote}>
       <Icon name="compose" />
-      <span>New note</span>
+      <span>New page</span>
     </button>
   </footer>
 {/if}

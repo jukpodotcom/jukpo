@@ -223,7 +223,7 @@
           </div>
         {/if}
 
-        <nav class="crumb-row" aria-label="Note path">
+        <nav class="crumb-row" aria-label="Page path">
           <div class="history">
             <button
               type="button"
@@ -280,7 +280,7 @@
                       <button
                         type="button"
                         class="note-icon-btn"
-                        aria-label="Change note icon"
+                        aria-label="Change page icon"
                         title="Change icon"
                         onclick={(event) => {
                           const { left, bottom } = event.currentTarget.getBoundingClientRect();
@@ -310,15 +310,15 @@
               {#if canEdit}
                 <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
                   <Icon name="compose" />
-                  <span>New note</span>
+                  <span>New page</span>
                 </button>
               {/if}
             {:else}
-              <p>Pick a note from the sidebar, or start a new one.</p>
+              <p>Pick a page from the sidebar, or start a new one.</p>
               {#if canEdit}
                 <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
                   <Icon name="compose" />
-                  <span>New note</span>
+                  <span>New page</span>
                 </button>
               {/if}
             {/if}

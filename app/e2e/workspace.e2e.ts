@@ -21,7 +21,7 @@ async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
 }
 
 test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () => {
-  test("manages spaces, looks, folders, notes, drag-and-drop, icons, tabs, and persistence across restart", async ({
+  test("manages spaces, looks, folders, pages, drag-and-drop, icons, tabs, and persistence across restart", async ({
     startServer,
   }) => {
     const server = await startServer();
@@ -42,12 +42,12 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeVisible();
 
         const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
-        await sidebar.getByRole("button", { name: "New note" }).click();
+        await sidebar.getByRole("button", { name: "New page" }).click();
         await expect(page.getByRole("tab", { name: "Untitled" })).toBeVisible();
         await expect(page.locator(".crumb-row")).toContainText("Projects");
 
         // Pick an icon for the active note via the IconPicker popover.
-        await page.getByRole("button", { name: "Change note icon" }).click();
+        await page.getByRole("button", { name: "Change page icon" }).click();
         await expect(page.getByRole("dialog", { name: "Change icon" })).toBeVisible();
         await page.getByRole("combobox", { name: "Search icons" }).fill("rocket");
         await page.getByRole("option", { name: "Rocket" }).first().click();

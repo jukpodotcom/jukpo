@@ -284,7 +284,7 @@ describe("createOpenNotes", () => {
       if (handle === undefined) throw new Error("Expected the Note to open");
 
       handle.doc.title = "Orphaned";
-      fake.saves[0]?.done.reject(new Error("Error invoking remote method: That note no longer exists."));
+      fake.saves[0]?.done.reject(new Error("Error invoking remote method: That page no longer exists."));
       await vi.advanceTimersByTimeAsync(60_000);
       await notes.flushAll({ retryBudgetMs: 2_000 });
 

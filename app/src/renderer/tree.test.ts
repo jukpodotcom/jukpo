@@ -93,8 +93,8 @@ describe("tree", () => {
 
   it("summarizes note and folder counts", () => {
     expect(contentsSummary(0, 0)).toBe("Empty");
-    expect(contentsSummary(1, 0)).toBe("1 note");
-    expect(contentsSummary(0, 2)).toBe("0 notes · 2 folders");
-    expect(contentsSummary(3, 1)).toBe("3 notes · 1 folder");
+    expect(contentsSummary(1, 0)).toBe("1 page");
+    expect(contentsSummary(0, 2)).toBe("0 pages · 2 folders");
+    expect(contentsSummary(3, 1)).toBe("3 pages · 1 folder");
   });
 });

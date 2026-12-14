@@ -173,7 +173,7 @@ const slashItems: readonly SlashItem[] = [
     label: "Page",
     icon: "file-plus",
     section: "Insert",
-    keywords: "subpage new note link",
+    keywords: "subpage new page link",
     insert: (chain) => chain.addPage(),
     inline: true,
   },

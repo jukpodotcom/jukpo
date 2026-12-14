@@ -140,7 +140,7 @@ export function folderContents(tree: readonly TreeNode[], folderId: string | nul
 /** Describes how many Notes and Folders a Space or Folder holds, for list subtitles. */
 export function contentsSummary(noteCount: number, folderCount: number): string {
   if (noteCount === 0 && folderCount === 0) return "Empty";
-  const parts = [`${noteCount} ${noteCount === 1 ? "note" : "notes"}`];
+  const parts = [`${noteCount} ${noteCount === 1 ? "page" : "pages"}`];
   if (folderCount > 0) parts.push(`${folderCount} ${folderCount === 1 ? "folder" : "folders"}`);
   return parts.join(" · ");
 }

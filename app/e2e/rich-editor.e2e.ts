@@ -25,14 +25,14 @@ async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
 }
 
 const sidebarOf = (page: Page): Locator => page.getByRole("navigation", { name: "Space sidebar" });
-const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Note body" });
+const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Page body" });
 
 /** Creates a Note, names it, and leaves the cursor at the start of its body. */
 async function newNote(page: Page, title: string): Promise<void> {
-  await sidebarOf(page).getByRole("button", { name: "New note" }).click();
-  await page.getByLabel("Note title").fill(title);
+  await sidebarOf(page).getByRole("button", { name: "New page" }).click();
+  await page.getByLabel("Page title").fill(title);
   await expect(page.getByRole("tab", { name: title })).toBeVisible();
-  await page.getByLabel("Note title").press("Enter");
+  await page.getByLabel("Page title").press("Enter");
 }
 
 /** Types "/" and `query`, then picks `option` from the menu that opens. */
@@ -47,7 +47,7 @@ async function slash(page: Page, query: string, option: string): Promise<void> {
 /** Types "[[" and `query`, then picks `option` with Enter, as a writer would without leaving the keyboard. */
 async function linkNote(page: Page, query: string, option: string): Promise<void> {
   await page.keyboard.type(`[[${query}`);
-  const menu = page.getByRole("listbox", { name: "Link note" });
+  const menu = page.getByRole("listbox", { name: "Link page" });
   await expect(menu.getByRole("option", { name: option, exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(menu).toBeHidden();
@@ -141,7 +141,7 @@ async function withApp(server: () => Promise<RunningServer>, run: (app: Launched
   }
 }
 
-test.describe("Desktop rich Note editor", () => {
+test.describe("Desktop rich Page editor", () => {
   test("adds Callouts, resizable Tables, Dividers, and Pages from the slash menu", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "Trip plan");
@@ -179,18 +179,18 @@ test.describe("Desktop rich Note editor", () => {
       await lastLine(page);
       await slash(page, "page", "Page");
       // The new Page opens in this tab, ready to be named.
-      await expect(page.getByLabel("Note title")).toHaveValue("");
-      await page.getByLabel("Note title").fill("Packing list");
+      await expect(page.getByLabel("Page title")).toHaveValue("");
+      await page.getByLabel("Page title").fill("Packing list");
       await expect(page.getByRole("tab", { name: "Packing list" })).toBeVisible();
 
       await sidebarOf(page).getByRole("button", { name: "Trip plan", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
+      await expect(page.getByLabel("Page title")).toHaveValue("Trip plan");
       const pageLink = bodyOf(page).locator('[data-type="note-mention"]').getByRole("button", { name: "Packing list" });
       await expect(pageLink).toBeVisible();
       await expect(bodyOf(page).locator('[data-type="callout"]')).toContainText("Remember the passports");
       await expect(bodyOf(page).locator("table tr")).toHaveCount(4);
       await pageLink.click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+      await expect(page.getByLabel("Page title")).toHaveValue("Packing list");
     });
   });
 
@@ -297,11 +297,11 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
-  test("goes Back and Forward between the Notes viewed", async ({ startServer }) => {
+  test("goes Back and Forward between the Pages viewed", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "First");
       await newNote(page, "Second");
-      const title = page.getByLabel("Note title");
+      const title = page.getByLabel("Page title");
       const back = page.getByRole("button", { name: "Back", exact: true });
       const forward = page.getByRole("button", { name: "Forward", exact: true });
       await expect(forward).toBeDisabled();
@@ -362,7 +362,7 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
-  test("links Notes with [[ and lists the linking Note under Linked from", async ({ startServer }) => {
+  test("links Pages with [[ and lists the linking Page under Linked from", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "Packing list");
       await page.keyboard.type("Sunscreen");
@@ -376,16 +376,16 @@ test.describe("Desktop rich Note editor", () => {
       await expect(body.locator('[data-type="note-mention"]')).toHaveText("Packing list");
 
       await sidebarOf(page).getByRole("button", { name: "Packing list", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+      await expect(page.getByLabel("Page title")).toHaveValue("Packing list");
       const linkedFrom = page.getByRole("region", { name: "Linked from" });
       await expect(linkedFrom.getByRole("button", { name: /Trip plan/ })).toBeVisible();
       await linkedFrom.getByRole("button", { name: /Trip plan/ }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
+      await expect(page.getByLabel("Page title")).toHaveValue("Trip plan");
       await expect(page.getByRole("region", { name: "Linked from" })).toBeHidden();
     });
   });
 
-  test("pastes a Note link as a link only in its own Space, and as its title elsewhere", async ({ startServer }) => {
+  test("pastes a Page link as a link only in its own Space, and as its title elsewhere", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "Packing list");
       await newNote(page, "Trip plan");
@@ -416,7 +416,7 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
-  test("keeps the Turn into menus inside the window at the bottom of a Note", async ({ startServer }) => {
+  test("keeps the Turn into menus inside the window at the bottom of a Page", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "Long note");
       await page.keyboard.type("Top line");
@@ -519,7 +519,7 @@ test.describe("Desktop rich Note editor", () => {
       // Reopening the Note asks for nothing either.
       await page.getByRole("button", { name: "Close Web pictures" }).click();
       await sidebarOf(page).getByRole("button", { name: "Web pictures", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Web pictures");
+      await expect(page.getByLabel("Page title")).toHaveValue("Web pictures");
       await expect(placeholder).toBeVisible();
       await expect(body.locator("img")).toHaveCount(0);
       expect(fetched).toEqual([]);
@@ -567,7 +567,7 @@ test.describe("Desktop rich Note editor", () => {
         // Reopening reads the Note back from the Device, so its media must have been kept by reference.
         await page.getByRole("button", { name: "Close Field photos" }).click();
         await sidebarOf(page).getByRole("button", { name: "Field photos", exact: true }).click();
-        await expect(page.getByLabel("Note title")).toHaveValue("Field photos");
+        await expect(page.getByLabel("Page title")).toHaveValue("Field photos");
         await expect(image).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
         await expect(card.getByRole("img", { name: "First page of report.pdf" })).toBeVisible();
       });
@@ -576,7 +576,7 @@ test.describe("Desktop rich Note editor", () => {
     }
   });
 
-  test("finds words in a Note with Ctrl/Cmd+F and steps between matches", async ({ startServer }) => {
+  test("finds words in a Page with Ctrl/Cmd+F and steps between matches", async ({ startServer }) => {
     await withApp(startServer, async ({ page, electron }) => {
       await newNote(page, "Orchard");
       await page.keyboard.type("Apple trees, pear trees, and one old apple tree.");
@@ -585,9 +585,9 @@ test.describe("Desktop rich Note editor", () => {
       for (let line = 0; line < 40; line++) await page.keyboard.press("Enter");
       const body = bodyOf(page);
 
-      await page.getByLabel("Note title").click();
+      await page.getByLabel("Page title").click();
       await page.keyboard.press("ControlOrMeta+f");
-      const find = page.getByRole("search", { name: "Find in note" });
+      const find = page.getByRole("search", { name: "Find in page" });
       await expect(find).toBeVisible();
 
       // The bar stands clear below the formatting toolbar, at the top of the Note and once it scrolls.
@@ -611,7 +611,7 @@ test.describe("Desktop rich Note editor", () => {
         .poll(() => page.locator(".note-surface").evaluate((surface) => surface.scrollTop))
         .toBeGreaterThan(0);
       await expectClearOfToolbar();
-      await find.getByRole("textbox", { name: "Find in note" }).fill("apple");
+      await find.getByRole("textbox", { name: "Find in page" }).fill("apple");
       await expect(find.getByRole("status")).toHaveText("1 of 3");
       await expect(body.locator(".found")).toHaveCount(3);
       await expect(body.locator(".found.current")).toHaveText("Apple");
@@ -625,18 +625,18 @@ test.describe("Desktop rich Note editor", () => {
       await find.getByRole("button", { name: "Previous match" }).click();
       await expect(find.getByRole("status")).toHaveText("3 of 3");
 
-      await find.getByRole("textbox", { name: "Find in note" }).fill("plum");
+      await find.getByRole("textbox", { name: "Find in page" }).fill("plum");
       await expect(find.getByRole("status")).toHaveText("No matches");
       await expect(body.locator(".found")).toHaveCount(0);
 
-      await find.getByRole("textbox", { name: "Find in note" }).press("Escape");
+      await find.getByRole("textbox", { name: "Find in page" }).press("Escape");
       await expect(find).toBeHidden();
       await expect(body.locator(".found")).toHaveCount(0);
 
       await body.getByText("Pick every apple.").click();
       await page.keyboard.press("ControlOrMeta+f");
       await expect(find).toBeVisible();
-      await find.getByRole("textbox", { name: "Find in note" }).fill("trees");
+      await find.getByRole("textbox", { name: "Find in page" }).fill("trees");
       await expect(find.getByRole("status")).toHaveText("1 of 2");
 
       // In a narrow window the bar shrinks its field to fit the Note rather than running off its left edge.
@@ -644,7 +644,7 @@ test.describe("Desktop rich Note editor", () => {
         for (const window of BrowserWindow.getAllWindows()) window.setSize(640, 720);
       });
       await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(640);
-      const field = find.getByRole("textbox", { name: "Find in note" });
+      const field = find.getByRole("textbox", { name: "Find in page" });
       const sheet = await page.locator(".note-sheet").boundingBox();
       const findBox = await find.boundingBox();
       const fieldBox = await field.boundingBox();
@@ -733,7 +733,7 @@ test.describe("Desktop rich Note editor", () => {
       // Reopening reads the Note back from the Device, so both changes must have been saved, not only drawn.
       await page.getByRole("button", { name: "Close Packing" }).click();
       await sidebarOf(page).getByRole("button", { name: "Packing", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Packing");
+      await expect(page.getByLabel("Page title")).toHaveValue("Packing");
       await expect(lines).toHaveText(["Post the letter", "Water the plants", "Buy bread"]);
       await expect.poll(() => widthOf(firstHeader)).toBeCloseTo(resized, 0);
     });
@@ -749,7 +749,7 @@ test.describe("Desktop rich Note editor", () => {
       await slash(page, "code", "Code block");
       await page.keyboard.type("a / b [[c");
       await expect(page.getByRole("listbox", { name: "Insert block" })).toHaveCount(0);
-      await expect(page.getByRole("listbox", { name: "Link note" })).toHaveCount(0);
+      await expect(page.getByRole("listbox", { name: "Link page" })).toHaveCount(0);
       await expect(body.locator("pre code")).toHaveText("a / b [[c");
 
       await lastLine(page);
@@ -842,7 +842,7 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
-  test("finds Note link titles and scrolls to the first match of new words", async ({ startServer }) => {
+  test("finds Page link titles and scrolls to the first match of new words", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "Packing list");
       await newNote(page, "Trip plan");
@@ -855,15 +855,15 @@ test.describe("Desktop rich Note editor", () => {
 
       await surface.evaluate((scrolled) => scrolled.scrollTo({ top: 0 }));
       await expect.poll(() => surface.evaluate((scrolled) => scrolled.scrollTop)).toBe(0);
-      await page.getByLabel("Note title").click();
+      await page.getByLabel("Page title").click();
       await page.keyboard.press("ControlOrMeta+f");
-      const find = page.getByRole("search", { name: "Find in note" });
-      await find.getByRole("textbox", { name: "Find in note" }).fill("needle");
+      const find = page.getByRole("search", { name: "Find in page" });
+      await find.getByRole("textbox", { name: "Find in page" }).fill("needle");
       await expect(find.getByRole("status")).toHaveText("1 of 1");
       await expect(body.locator(".found.current")).toHaveText("needle");
       await expect.poll(() => surface.evaluate((scrolled) => scrolled.scrollTop)).toBeGreaterThan(0);
 
-      await find.getByRole("textbox", { name: "Find in note" }).fill("packing");
+      await find.getByRole("textbox", { name: "Find in page" }).fill("packing");
       await expect(find.getByRole("status")).toHaveText("1 of 2");
       await expect(body.locator('[data-type="note-mention"].found.current')).toHaveText("Packing list");
       await expect(body.locator(".found").nth(1)).toHaveText("packing");
@@ -879,8 +879,8 @@ test.describe("Desktop rich Note editor", () => {
       const body = bodyOf(page);
 
       await page.keyboard.press("ControlOrMeta+f");
-      const find = page.getByRole("search", { name: "Find in note" });
-      await find.getByRole("textbox", { name: "Find in note" }).fill("ridge");
+      const find = page.getByRole("search", { name: "Find in page" });
+      await find.getByRole("textbox", { name: "Find in page" }).fill("ridge");
       await expect(find.getByRole("status")).toHaveText("1 of 2");
       await find.getByRole("button", { name: "Next match" }).click();
       await expect(find.getByRole("status")).toHaveText("2 of 2");
@@ -901,7 +901,7 @@ test.describe("Desktop rich Note editor", () => {
       await expect(typing).toBeInViewport();
 
       // The Image link dialog keeps Ctrl/Cmd+F to itself, rather than opening the bar behind it.
-      await find.getByRole("textbox", { name: "Find in note" }).press("Escape");
+      await find.getByRole("textbox", { name: "Find in page" }).press("Escape");
       await expect(find).toBeHidden();
       await page.keyboard.press("ControlOrMeta+End");
       await page.keyboard.press("Enter");

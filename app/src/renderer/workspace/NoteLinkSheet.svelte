@@ -36,11 +36,11 @@
   }
 </script>
 
-<BottomSheet label="Link note" {onclose}>
+<BottomSheet label="Link page" {onclose}>
   <input
     type="search"
-    aria-label="Search notes"
-    placeholder="Search notes"
+    aria-label="Search pages"
+    placeholder="Search pages"
     spellcheck="false"
     autocomplete="off"
     enterkeyhint="go"
@@ -53,7 +53,7 @@
       link(first.noteId);
     }}
   />
-  <ul class="rows" aria-label="Notes">
+  <ul class="rows" aria-label="Pages">
     {#each matches as match (match.noteId)}
       <li>
         <button type="button" onclick={() => link(match.noteId)}>
@@ -62,7 +62,7 @@
         </button>
       </li>
     {:else}
-      <li class="none">{query.trim() === "" ? "No other notes in this space" : "No matching notes"}</li>
+      <li class="none">{query.trim() === "" ? "No other pages in this space" : "No matching pages"}</li>
     {/each}
   </ul>
 </BottomSheet>

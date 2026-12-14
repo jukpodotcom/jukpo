@@ -36,7 +36,7 @@ declare module "@tiptap/core" {
 
 /** How a link names a Note; undefined means the Note was deleted. */
 export function linkTitle(note: NoteSummary | undefined): string {
-  return note === undefined ? "Deleted note" : noteDisplayTitle(note.title);
+  return note === undefined ? "Deleted page" : noteDisplayTitle(note.title);
 }
 
 const noteAttribute = {
@@ -176,7 +176,7 @@ export const NoteLinks = Extension.create<NoteLinkOptions>({
       notes: () => [],
       watchNotes: () => () => {},
       open: () => {},
-      createPage: () => Promise.reject(new Error("No way to create a Note")),
+      createPage: () => Promise.reject(new Error("No way to create a page")),
       onerror: () => {},
     };
   },

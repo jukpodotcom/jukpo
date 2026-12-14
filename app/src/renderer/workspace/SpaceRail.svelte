@@ -80,7 +80,7 @@
       detail:
         catalog.length > 1
           ? `${entry.account.displayName} · ${entry.account.serverName}`
-          : `${space.noteCount} ${space.noteCount === 1 ? "note" : "notes"}`,
+          : `${space.noteCount} ${space.noteCount === 1 ? "page" : "pages"}`,
       keys: place >= 0 && place < 9 ? `${command}${place + 1}` : undefined,
       y: rect.top + rect.height / 2,
     };
