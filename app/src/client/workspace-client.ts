@@ -9,6 +9,7 @@ import type {
   NoteSnapshot,
   NoteSummary,
   RecentPage,
+  RecentPageFilter,
   SearchResult,
   SpaceContents,
   SpaceLook,
@@ -403,11 +404,13 @@ export function createWorkspaceClient({
       return tasks;
     },
 
-    async recentPages(limit = 30): Promise<RecentPage[]> {
+    async recentPages(limit = 30, filter: RecentPageFilter = "all"): Promise<RecentPage[]> {
       await syncAccounts();
       const wanted = Number.isFinite(limit) ? Math.trunc(limit) : 30;
       const bounded = Math.min(Math.max(wanted, 1), 100);
-      return store.notes.recentAcrossSpaces([...followed.values()], bounded);
+      const pages = await store.notes.recentAcrossSpaces([...followed.values()], bounded, filter);
+      const activeAccountIds = new Set(followed.values());
+      return pages.filter((page) => activeAccountIds.has(page.accountId));
     },
 
     async search(

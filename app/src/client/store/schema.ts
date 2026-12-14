@@ -239,7 +239,8 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
          )
          where erased = 0
            and last_edited_by is null
-           and (select count(*) from membership m where m.space_id = notes.space_id) <= 1`,
+           and (select count(*) from membership m where m.space_id = notes.space_id) <= 1
+           and (select count(*) from account_spaces s where s.space_id = notes.space_id and s.removed_at is null) = 1`,
       );
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);

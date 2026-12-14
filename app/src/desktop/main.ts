@@ -26,6 +26,7 @@ import {
   isNullableItemIcon,
   isOptionalNonEmptyString,
   isOptionalPositiveInteger,
+  isOptionalRecentPageFilter,
   isOptionalSpaceLook,
   isOptionalString,
   isOrigin,
@@ -130,7 +131,11 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
       linkedFrom: (spaceId, noteId) =>
         bridge.workspace.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
       listTasks: (spaceId) => bridge.workspace.listTasks(parse(spaceId, isNonEmptyString)),
-      recentPages: (limit) => bridge.workspace.recentPages(parse(limit, isOptionalPositiveInteger)),
+      recentPages: (limit, filter) =>
+        bridge.workspace.recentPages(
+          parse(limit, isOptionalPositiveInteger),
+          parse(filter, isOptionalRecentPageFilter),
+        ),
       search: (spaceId, query, limit, folderId) =>
         bridge.workspace.search(
           parse(spaceId, isNonEmptyString),

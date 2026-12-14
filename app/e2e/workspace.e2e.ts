@@ -207,6 +207,19 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await expect(home).toBeHidden();
         await expect(page.getByLabel("Page title")).toHaveValue("README");
 
+        // Escape and Cmd/Ctrl+K both dismiss Home cleanly.
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(home).toBeHidden();
+
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await page.keyboard.press("ControlOrMeta+k");
+        await expect(home).toBeHidden();
+        await page.keyboard.press("Escape");
+        await expect(home).toBeHidden();
+
         // Unmounting a hovered control during the 120ms tooltip delay must not leave an orphan tooltip.
         await page.getByRole("button", { name: "Hide sidebar" }).hover();
         await page.keyboard.press("ControlOrMeta+b");

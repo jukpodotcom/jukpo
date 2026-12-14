@@ -1,7 +1,7 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
 // Every write that changes a Note's body also replaces its materialized links, Attachment references, tasks, and search entry.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
-import type { RecentPage, RecentPageEditor } from "../../bridge";
+import type { RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
@@ -47,7 +47,7 @@ export type NotesStore = {
   /** To-do items across all non-deleted, non-erased Pages in the Space. */
   tasks(spaceId: string): Promise<StoredTask[]>;
   /** Most recently updated Pages across all Spaces held by `accountIds`, deduplicated per Page. */
-  recentAcrossSpaces(accountIds: readonly string[], limit: number): Promise<RecentPage[]>;
+  recentAcrossSpaces(accountIds: readonly string[], limit: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
   saveLocalUpdate(
     accountId: string,
     spaceId: string,
@@ -62,7 +62,7 @@ export type NotesStore = {
     now?: number,
     authorId?: string,
   ): Promise<StoredNote>;
-  applyRemoteTreeUpdate(spaceId: string, update: Uint8Array, now?: number): Promise<void>;
+  applyRemoteTreeUpdate(spaceId: string, update: Uint8Array, now?: number, authorId?: string): Promise<void>;
   move(accountId: string, spaceId: string, noteId: string, parentId: string | null, now?: number): Promise<boolean>;
   setIcon(accountId: string, spaceId: string, noteId: string, icon: string | null, now?: number): Promise<boolean>;
   delete(accountId: string, spaceId: string, noteId: string, now?: number): Promise<boolean>;
@@ -163,7 +163,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return listSpaceTasks(driver, spaceId);
     },
 
-    async recentAcrossSpaces(accountIds, limit) {
+    async recentAcrossSpaces(accountIds, limit, filter = "all") {
       if (accountIds.length === 0 || limit <= 0) return [];
       const placeholders = accountIds.map(() => "?").join(", ");
       const rows = await driver.query(
@@ -202,6 +202,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         const accountUserId = stringCol(row, "account_user_id");
         const editedBy: RecentPageEditor =
           lastEditedBy === null ? "unknown" : lastEditedBy === accountUserId ? "you" : "other";
+        if (filter !== "all" && editedBy !== filter) continue;
         const displayName = nullableStringCol(row, "editor_display_name")?.trim() ?? "";
         const username = nullableStringCol(row, "editor_username")?.trim() ?? "";
         const editorName = editedBy === "other" ? displayName || username || null : null;
@@ -280,13 +281,15 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async applyRemoteNoteUpdate(spaceId, noteId, update, now = Date.now(), authorId) {
       return driver.transaction(async (tx) => {
-        const rows = await tx.query(`select state, title, erased from notes where space_id = ? and id = ?`, [
-          spaceId,
-          noteId,
-        ]);
+        const rows = await tx.query(
+          `select state, title, erased, last_edited_by from notes where space_id = ? and id = ?`,
+          [spaceId, noteId],
+        );
         const existing = rows[0];
         if (!existing || !boolCol(existing, "erased")) {
-          const doc = new NoteDoc((existing && nullableBytesCol(existing, "state")) ?? emptyNoteState);
+          const prevState = existing ? nullableBytesCol(existing, "state") : null;
+          const doc = new NoteDoc(prevState ?? emptyNoteState);
+          let changed = true;
           try {
             doc.apply(update);
             const nextState = doc.state;
@@ -298,22 +301,34 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  values (?, ?, ?, ?, null, null, ?, ?, null, 0, ?)`,
                 [spaceId, noteId, nextState, title, now, now, editor],
               );
+            } else if (prevState !== null && bytesEqual(prevState, nextState)) {
+              // Redundant checkpoints or replays leave the Page's content identical, so preserve updated_at and editor.
+              changed = false;
+              if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
+                await tx.execute(`update notes set last_edited_by = ? where space_id = ? and id = ?`, [
+                  editor,
+                  spaceId,
+                  noteId,
+                ]);
+              }
             } else {
               await tx.execute(
                 `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`,
                 [nextState, title, now, editor, spaceId, noteId],
               );
             }
-            await storeNoteReferencesTx(tx, spaceId, noteId, doc);
-            await storeNoteTasksTx(tx, spaceId, noteId, doc);
-            if (!existing || title !== stringCol(existing, "title")) {
-              await reindexTaskLinksTx(tx, spaceId, [noteId]);
+            if (changed) {
+              await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+              await storeNoteTasksTx(tx, spaceId, noteId, doc);
+              if (!existing || title !== stringCol(existing, "title")) {
+                await reindexTaskLinksTx(tx, spaceId, [noteId]);
+              }
+              await indexPageTx(tx, spaceId, noteId, doc);
             }
-            await indexPageTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
           }
-          await reprojectTreeTx(tx, spaceId, now);
+          if (changed) await reprojectTreeTx(tx, spaceId, now);
         }
 
         const savedRows = await tx.query(
@@ -327,8 +342,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       });
     },
 
-    async applyRemoteTreeUpdate(spaceId, update, now = Date.now()) {
-      await driver.transaction((tx) => applyRemoteTreeUpdateTx(tx, spaceId, update, now));
+    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId) {
+      await driver.transaction((tx) => applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId));
     },
 
     async move(accountId, spaceId, noteId, parentId, now = Date.now()) {
@@ -411,4 +426,12 @@ function toStoredNote(row: SqlRow): StoredNote {
     ...toStoredNoteSummary(row),
     state: nullableBytesCol(row, "state") ?? emptyNoteState,
   };
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
 }

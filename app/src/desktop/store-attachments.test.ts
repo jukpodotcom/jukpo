@@ -219,13 +219,40 @@ describe("attachments store", () => {
       signingKey,
       encryptionKey,
     });
-    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, emptyNoteState, Date.now() + 10, collaboratorId);
+    const remoteEdit = bodyUpdate(remoteNote.state, [
+      { type: "paragraph", content: [{ type: "text", text: "Collaborator edit" }] },
+    ]);
+    const editTime = Date.now() + 10;
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, remoteEdit, editTime, collaboratorId);
+    // A redundant checkpoint at a later time preserves updated_at and last_edited_by.
+    const afterRemote = await first.notes.get(spaceId, remoteNote.id);
+    await first.notes.applyRemoteNoteUpdate(
+      spaceId,
+      remoteNote.id,
+      afterRemote?.state ?? emptyNoteState,
+      editTime + 5000,
+      randomUUID(),
+    );
 
     const recent = await first.notes.recentAcrossSpaces([accountId], 20);
-    expect(recent.map((page) => ({ id: page.noteId, editedBy: page.editedBy, editorName: page.editorName }))).toEqual([
-      { id: remoteNote.id, editedBy: "other", editorName: "Grace Hopper" },
-      { id: localNote.id, editedBy: "you", editorName: null },
+    expect(
+      recent.map((page) => ({
+        id: page.noteId,
+        editedBy: page.editedBy,
+        editorName: page.editorName,
+        updatedAt: page.updatedAt,
+      })),
+    ).toEqual([
+      { id: remoteNote.id, editedBy: "other", editorName: "Grace Hopper", updatedAt: editTime },
+      { id: localNote.id, editedBy: "you", editorName: null, updatedAt: localNote.updatedAt },
     ]);
+
+    // Filtering by editor applies before limit, so older collaborator edits stay visible behind newer local pages.
+    for (let i = 0; i < 3; i++) {
+      await first.notes.create(accountId, spaceId, { title: `Newer ${i}`, now: editTime + 100 + i });
+    }
+    const othersOnly = await first.notes.recentAcrossSpaces([accountId], 2, "other");
+    expect(othersOnly.map((page) => page.noteId)).toEqual([remoteNote.id]);
     await first.close();
 
     // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Pages.
@@ -237,10 +264,7 @@ describe("attachments store", () => {
     const reopened = await openStore(createDesktopSqlDriver(file));
     try {
       const backfilled = await reopened.notes.recentAcrossSpaces([accountId], 20);
-      expect(backfilled.map((page) => ({ id: page.noteId, editedBy: page.editedBy }))).toEqual([
-        { id: remoteNote.id, editedBy: "you" },
-        { id: localNote.id, editedBy: "you" },
-      ]);
+      expect(backfilled.every((page) => page.editedBy === "you")).toBe(true);
     } finally {
       await reopened.close();
     }

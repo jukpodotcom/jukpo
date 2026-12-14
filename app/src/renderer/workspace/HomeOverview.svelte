@@ -1,14 +1,12 @@
 <!-- Home overview pseudo-page: cards of all Spaces across signed-in Accounts and recent Pages filterable by last editor. -->
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { AccountCatalog, Bridge, RecentPage, SpaceRole } from "../../bridge";
+  import type { AccountCatalog, Bridge, RecentPage, RecentPageFilter, SpaceRole } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
   import SpaceTile from "./SpaceTile.svelte";
-
-  type EditorFilter = "all" | "you" | "other";
 
   let {
     catalog,
@@ -31,7 +29,7 @@
   const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
 
   let now = $state(Date.now());
-  let filter = $state<EditorFilter>("all");
+  let filter = $state<RecentPageFilter>("all");
   let recent = $state.raw<readonly RecentPage[]>([]);
   let loaded = $state(false);
   let loadSeq = 0;
@@ -52,11 +50,12 @@
   $effect(() => {
     void refreshVersion;
     void catalog;
+    const activeFilter = filter;
     const seq = ++loadSeq;
     void openNotes
       .flushAll()
       .catch(() => undefined)
-      .then(() => bridge.workspace.recentPages(40))
+      .then(() => bridge.workspace.recentPages(40, activeFilter))
       .then((pages) => {
         if (!unmounted && seq === loadSeq) {
           recent = pages;
@@ -82,14 +81,6 @@
   );
 
   const totalPages = $derived(allSpaces.reduce((sum, item) => sum + item.space.noteCount, 0));
-
-  const filteredRecent = $derived(
-    filter === "all"
-      ? recent
-      : filter === "you"
-        ? recent.filter((page) => page.editedBy === "you")
-        : recent.filter((page) => page.editedBy === "other"),
-  );
 
   function formatEdited(timestamp: number, current: number): string {
     const deltaSeconds = Math.max(0, Math.floor((current - timestamp) / 1000));
@@ -190,7 +181,7 @@
       </div>
     </div>
 
-    {#if loaded && filteredRecent.length === 0}
+    {#if loaded && recent.length === 0}
       <p class="empty-msg">
         {#if filter === "you"}
           No pages edited by you yet.
@@ -202,7 +193,7 @@
       </p>
     {:else}
       <ul class="page-list">
-        {#each filteredRecent as item (`${item.spaceId}:${item.noteId}`)}
+        {#each recent as item (`${item.spaceId}:${item.noteId}`)}
           <li>
             <button
               type="button"

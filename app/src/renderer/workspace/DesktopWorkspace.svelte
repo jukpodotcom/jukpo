@@ -1,6 +1,6 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
@@ -51,9 +51,11 @@
   let searchFolderId = $state<string | undefined>(undefined);
   let overview = $state.raw<OverviewTarget | undefined>(undefined);
   let tasksVersion = $state(0);
+  let homeVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
   let noteEditor = $state<NoteEditor>();
   let flushingSearch = 0;
+  let navSeq = 0;
 
   const mac = document.documentElement.dataset.platform === "mac";
   const modKey = mac ? "⌘" : "Ctrl+";
@@ -67,14 +69,12 @@
   });
   const showOverview = $derived(overview !== undefined);
 
-  // Search and folder overviews belong to one Space, so they reset when another Space, or none, becomes active.
+  // Search and overviews reset when another Space, or none, becomes active.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
     searchFolderId = undefined;
-    untrack(() => {
-      if (overview?.kind === "folder") overview = undefined;
-    });
+    overview = undefined;
   });
 
   // If the folder currently shown in overview is deleted, fall back cleanly to the Space overview.
@@ -98,6 +98,7 @@
           workspace.spaces.ensureInitial();
         });
       } else if (event.kind === "space-changed") {
+        homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
           tasksVersion++;
@@ -106,6 +107,7 @@
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
+        homeVersion++;
         if (workspace.active?.space.id === event.spaceId) tasksVersion++;
       }
     });
@@ -141,17 +143,30 @@
     catalog.clearError();
   }
 
+  async function openSpaceCard(accountId: string, spaceId: string): Promise<void> {
+    const seq = ++navSeq;
+    if (workspace.active?.space.id !== spaceId || workspace.active?.entry.accountId !== accountId) {
+      await workspace.spaces.enter(accountId, spaceId);
+      await tick();
+    }
+    if (seq === navSeq && workspace.active?.space.id === spaceId) {
+      overview = { kind: "space" };
+    }
+  }
+
   async function openRecentPage(accountId: string, spaceId: string, noteId: string, mode: OpenMode): Promise<void> {
+    const seq = ++navSeq;
     overview = undefined;
     if (workspace.active?.space.id !== spaceId || workspace.active?.entry.accountId !== accountId) {
       await workspace.spaces.enter(accountId, spaceId);
     }
-    if (workspace.active?.space.id === spaceId) {
+    if (seq === navSeq && workspace.active?.space.id === spaceId) {
       workspace.tabs.open(noteId, mode);
     }
   }
 
   async function createNoteAndShow(parentId: string | null, title?: string): Promise<void> {
+    navSeq++;
     overview = undefined;
     const created = await workspace.items.createNote(parentId, title);
     overview = undefined;
@@ -161,6 +176,7 @@
   }
 
   function stepBack(): void {
+    navSeq++;
     if (showOverview && workspace.tabs.openNote !== undefined) {
       overview = undefined;
       return;
@@ -192,6 +208,8 @@
     const plainMod = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     if (plainMod && event.key.toLowerCase() === "k" && workspace.active !== undefined) {
       event.preventDefault();
+      navSeq++;
+      overview = undefined;
       searchFolderId = undefined;
       showSearch = true;
       return;
@@ -214,6 +232,14 @@
       return;
     }
     if (inText) return;
+    if (event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      if (overview?.kind === "home") {
+        event.preventDefault();
+        navSeq++;
+        overview = undefined;
+      }
+      return;
+    }
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey) return;
 
@@ -222,28 +248,39 @@
       const target = flatSpaces[index];
       if (target !== undefined) {
         event.preventDefault();
+        navSeq++;
         overview = undefined;
         void workspace.spaces.enter(target.accountId, target.space.id);
       }
       return;
     }
 
+    const lower = event.key.toLowerCase();
+    if (lower === "w" && overview?.kind === "home") {
+      event.preventDefault();
+      navSeq++;
+      overview = undefined;
+      return;
+    }
+
     if (workspace.active === undefined) return;
 
-    const lower = event.key.toLowerCase();
     if (lower === "b") {
       event.preventDefault();
       workspace.sidebar.open = !workspace.sidebar.open;
     } else if (lower === "t" && workspace.items.notes.length > 0) {
       event.preventDefault();
+      navSeq++;
       overview = undefined;
       workspace.tabs.add();
     } else if (lower === "w") {
       if (showOverview) {
         event.preventDefault();
+        navSeq++;
         overview = undefined;
       } else if (workspace.items.notes.length > 0) {
         event.preventDefault();
+        navSeq++;
         workspace.tabs.close(workspace.tabs.strip.active);
       }
     }
@@ -258,12 +295,20 @@
     activeAccountId={workspace.active?.entry.accountId}
     activeSpaceId={workspace.active?.space.id}
     homeActive={overview?.kind === "home"}
-    onhome={() => (overview = { kind: "home" })}
+    onhome={() => {
+      navSeq++;
+      overview = { kind: "home" };
+    }}
     onenter={(accountId, spaceId) => {
+      navSeq++;
       overview = undefined;
       void workspace.spaces.enter(accountId, spaceId);
     }}
-    oncreatespace={(accountId, name) => void workspace.spaces.create(accountId, name)}
+    oncreatespace={(accountId, name) => {
+      navSeq++;
+      overview = undefined;
+      void workspace.spaces.create(accountId, name);
+    }}
     oneditspace={(accountId, space) => (lookTarget = { accountId, space })}
     onaccounts={() => (showAccounts = true)}
   />
@@ -282,9 +327,16 @@
         overviewOpen={overview?.kind === "space" || overview?.kind === "folder"}
         onresize={(px) => workspace.sidebar.resize(px)}
         onhide={() => (workspace.sidebar.open = false)}
-        onoverview={() => (overview = { kind: "space" })}
-        onopenfolder={(folderId) => (overview = { kind: "folder", folderId })}
+        onoverview={() => {
+          navSeq++;
+          overview = { kind: "space" };
+        }}
+        onopenfolder={(folderId) => {
+          navSeq++;
+          overview = { kind: "folder", folderId };
+        }}
         onopen={(noteId, mode) => {
+          navSeq++;
           overview = undefined;
           workspace.tabs.open(noteId, mode);
         }}
@@ -298,6 +350,8 @@
         ondelete={(item) => void workspace.items.remove(item)}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
         onsearch={() => {
+          navSeq++;
+          overview = undefined;
           searchFolderId = undefined;
           showSearch = true;
         }}
@@ -445,10 +499,9 @@
                   catalog={catalog.entries}
                   {openNotes}
                   {bridge}
-                  refreshVersion={tasksVersion}
+                  refreshVersion={homeVersion}
                   onopenspace={(accountId, spaceId) => {
-                    overview = { kind: "space" };
-                    void workspace.spaces.enter(accountId, spaceId);
+                    void openSpaceCard(accountId, spaceId);
                   }}
                   onopenpage={(accountId, spaceId, noteId, mode) => {
                     void openRecentPage(accountId, spaceId, noteId, mode);
@@ -477,7 +530,9 @@
                   }}
                   oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
                   onsearch={() => {
+                    navSeq++;
                     searchFolderId = activeOverviewFolder?.id;
+                    overview = undefined;
                     showSearch = true;
                   }}
                   oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
@@ -556,6 +611,30 @@
             {/if}
           </div>
         {/if}
+      </div>
+    {:else if overview?.kind === "home"}
+      <div class="top window-drag"></div>
+      <div class="sheet">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <span class="crumb current">Home</span>
+        </nav>
+        <div class="note-surface">
+          <div class="note-sheet">
+            <HomeOverview
+              catalog={catalog.entries}
+              {openNotes}
+              {bridge}
+              refreshVersion={homeVersion}
+              onopenspace={(accountId, spaceId) => {
+                void openSpaceCard(accountId, spaceId);
+              }}
+              onopenpage={(accountId, spaceId, noteId, mode) => {
+                void openRecentPage(accountId, spaceId, noteId, mode);
+              }}
+              onerror={(error) => workspace.reportError(error)}
+            />
+          </div>
+        </div>
       </div>
     {:else}
       <div class="top window-drag"></div>
