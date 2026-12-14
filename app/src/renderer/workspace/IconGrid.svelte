@@ -182,18 +182,17 @@
     grid-template-columns: 1fr 1fr;
     gap: 2px;
     padding: 2px;
-    background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 8px;
+    background: var(--bg-3);
+    border-radius: 6px;
   }
 
   .tab-btn {
-    padding: 4px 10px;
-    font-size: 12px;
+    padding: 3px 8px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .tab-btn:hover:not(.active) {
@@ -202,8 +201,7 @@
 
   .tab-btn.active {
     color: var(--tx);
-    background: var(--bg);
-    box-shadow: inset 0 0 0 1px var(--bg-4);
+    background: var(--bg-4);
   }
 
   .controls {
@@ -228,23 +226,27 @@
 
   .controls input {
     width: 100%;
-    padding: 6px 10px 6px 29px;
-    font-size: 12.5px;
+    padding: 5px 8px 5px 27px;
+    font-size: 12px;
+    background: var(--bg-3);
+    border-radius: 6px;
+  }
+
+  .grid-wrap.embedded .controls input {
     background: var(--bg-2);
-    border-radius: 7px;
   }
 
   .cells {
     display: grid;
     grid-template-columns: repeat(8, 1fr);
-    gap: 3px;
+    gap: 2px;
     max-height: 204px;
     overflow-y: auto;
     padding: 2px;
   }
 
   .grid-wrap.embedded .cells {
-    max-height: 152px;
+    max-height: 148px;
   }
 
   .cell {
@@ -255,20 +257,18 @@
     padding: 0;
     color: var(--tx-2);
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: 5px;
   }
 
   .cell.active,
   .cell:hover {
     color: var(--tx);
-    background: var(--bg-3);
+    background: color-mix(in srgb, var(--tx) 8%, transparent);
   }
 
   .cell.selected {
-    color: var(--tx);
-    background: var(--bg-3);
-    border-color: var(--bg-5);
+    color: var(--accent-text);
+    background: var(--accent-tint);
   }
 
   .empty {

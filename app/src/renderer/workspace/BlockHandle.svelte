@@ -10,6 +10,7 @@
   import { untrack } from "svelte";
   import { pinBlock, type Pin } from "../editor/pins";
   import { currentTextStyle, textStylesAt, turnInto, type TextStyle } from "../editor/slash-menu";
+  import { tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -220,7 +221,7 @@
     class="grip"
     tabindex="-1"
     aria-label="Drag to move, click for block options"
-    title="Drag to move, click for options"
+    {@attach tooltip("Drag to move, click for options")}
     aria-haspopup="menu"
     aria-expanded={menu !== undefined}
     onclick={(event) => {
@@ -309,14 +310,13 @@
     z-index: 40;
     display: flex;
     flex-direction: column;
-    min-width: 200px;
+    min-width: 180px;
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     padding: 4px;
-    background: var(--bg);
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
-    border-radius: 10px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 8px;
   }
 
   .styles {
@@ -330,25 +330,25 @@
   .block-menu button {
     display: flex;
     align-items: center;
-    gap: 9px;
-    height: 30px;
+    gap: 8px;
+    height: 28px;
     padding: 0 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tx-2);
     text-align: left;
     background: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .block-menu button :global(svg) {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     color: var(--tx-3);
   }
 
   .block-menu button:hover {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   .block-menu .destructive:hover,

@@ -166,6 +166,15 @@ test.describe("Desktop collaborative Page editor", () => {
       await expect(code.locator(".hljs-type")).toHaveText("int");
       await expect(code.locator(".hljs-number")).toHaveText("0");
       await expect(picker).toHaveValue("cpp");
+      await expect(picker.locator('option[value="python-repl"]')).toHaveCount(0);
+
+      // Clicking Copy must not steal editor focus, so immediate Ctrl/Cmd+Z undoes the last edit.
+      await page.waitForTimeout(600);
+      await page.keyboard.type("!");
+      await expect(code).toHaveText("int total = 0;!");
+      await page.getByRole("button", { name: "Copy code" }).click();
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(code).toHaveText("int total = 0;");
 
       await picker.selectOption("plaintext");
       await expect(code.locator("[class^='hljs-']")).toHaveCount(0);

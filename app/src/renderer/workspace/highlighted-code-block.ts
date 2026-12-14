@@ -7,7 +7,7 @@ import type { NodeView } from "@tiptap/pm/view";
 import { common, createLowlight } from "lowlight";
 
 const lowlight = createLowlight(common);
-const languageIds = lowlight.listLanguages();
+const languageIds = lowlight.listLanguages().filter((id) => id !== "python-repl");
 const aliasIds = new Map<string, string | undefined>();
 
 export const HighlightedCodeBlock = CodeBlockLowlight.extend({
@@ -26,21 +26,55 @@ export const HighlightedCodeBlock = CodeBlockLowlight.extend({
 function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, classPrefix: string): NodeView {
   const dom = document.createElement("div");
   dom.className = "code-block-wrap";
+
+  const header = document.createElement("div");
+  header.className = "code-block-header";
+  header.contentEditable = "false";
+
+  const pickerWrap = document.createElement("div");
+  pickerWrap.className = "code-lang-wrap";
+
   const picker = document.createElement("select");
   picker.className = "code-lang";
-  picker.contentEditable = "false";
   picker.setAttribute("aria-label", "Code language");
   picker.append(
     new Option("Auto-detect", ""),
     ...languageIds.map((id) => new Option(id === "plaintext" ? "Plain text" : id, id)),
   );
   const unknownLanguage = new Option();
+
+  const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  chevron.setAttribute("class", "code-lang-chevron");
+  chevron.setAttribute("viewBox", "0 0 16 16");
+  chevron.setAttribute("fill", "none");
+  chevron.setAttribute("aria-hidden", "true");
+  const chevronPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  chevronPath.setAttribute("d", "M4.5 6.5L8 10l3.5-3.5");
+  chevronPath.setAttribute("stroke", "currentColor");
+  chevronPath.setAttribute("stroke-width", "1.4");
+  chevronPath.setAttribute("stroke-linecap", "round");
+  chevronPath.setAttribute("stroke-linejoin", "round");
+  chevron.append(chevronPath);
+  pickerWrap.append(picker, chevron);
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "code-copy";
+  copyBtn.setAttribute("aria-label", "Copy code");
+
+  const copyLabel = document.createElement("span");
+  copyLabel.textContent = "Copy";
+  copyBtn.append(createCopyIcon(false), copyLabel);
+
+  header.append(pickerWrap, copyBtn);
+
   const pre = document.createElement("pre");
   const code = document.createElement("code");
   pre.append(code);
-  dom.append(picker, pre);
+  dom.append(header, pre);
 
   let shown = node;
+  let copiedTimer: number | undefined;
   const show = (): void => {
     const language = languageOf(shown);
     const id = language === "" ? "" : languageIdOf(language);
@@ -56,6 +90,7 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
   };
   const showEditable = (): void => {
     picker.disabled = !editor.isEditable;
+    chevron.style.display = editor.isEditable ? "" : "none";
   };
   show();
   showEditable();
@@ -69,6 +104,30 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
     editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...shown.attrs, language }));
   });
 
+  copyBtn.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
+
+  copyBtn.addEventListener("click", () => {
+    const clipboard = navigator.clipboard;
+    if (typeof clipboard?.writeText !== "function") return;
+    void clipboard
+      .writeText(shown.textContent)
+      .then(() => {
+        copyBtn.classList.add("copied");
+        copyBtn.replaceChildren(createCopyIcon(true), copyLabel);
+        copyLabel.textContent = "Copied";
+        if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
+        copiedTimer = window.setTimeout(() => {
+          copyBtn.classList.remove("copied");
+          copyBtn.replaceChildren(createCopyIcon(false), copyLabel);
+          copyLabel.textContent = "Copy";
+          copiedTimer = undefined;
+        }, 1600);
+      })
+      .catch(() => undefined);
+  });
+
   return {
     dom,
     contentDOM: code,
@@ -78,12 +137,47 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
       show();
       return true;
     },
-    stopEvent: (event) => event.target instanceof Node && picker.contains(event.target),
-    ignoreMutation: (mutation) => mutation.type !== "selection" && picker.contains(mutation.target),
+    stopEvent: (event) => event.target instanceof Node && header.contains(event.target),
+    ignoreMutation: (mutation) => mutation.type !== "selection" && header.contains(mutation.target),
     destroy() {
       editor.off("update", showEditable);
+      if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
     },
   };
+}
+
+function createCopyIcon(checked: boolean): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  if (checked) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M3.5 8.5l3 3 6-7");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.6");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+  } else {
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "5");
+    rect.setAttribute("y", "4.5");
+    rect.setAttribute("width", "7.5");
+    rect.setAttribute("height", "9");
+    rect.setAttribute("rx", "1.5");
+    rect.setAttribute("stroke", "currentColor");
+    rect.setAttribute("stroke-width", "1.35");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M3.5 11V3.5A1.5 1.5 0 0 1 5 2h5.5");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.35");
+    path.setAttribute("stroke-linecap", "round");
+    svg.append(rect, path);
+  }
+  return svg;
 }
 
 function languageOf(node: ProseMirrorNode): string {

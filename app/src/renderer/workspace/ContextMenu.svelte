@@ -92,15 +92,14 @@
   .menu {
     position: fixed;
     z-index: 40;
-    min-width: 184px;
-    padding: 5px;
-    background: var(--bg);
+    min-width: 168px;
+    padding: 4px;
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
-    border-radius: 10px;
-    box-shadow: var(--shadow);
+    border-radius: 8px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
 
   .menu:focus {
@@ -110,14 +109,14 @@
   .item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     width: 100%;
-    padding: 7px 10px;
-    font-size: 13px;
+    padding: 5px 8px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--tx-2);
     background: transparent;
-    border-radius: 7px;
+    border-radius: 5px;
     text-align: left;
   }
 

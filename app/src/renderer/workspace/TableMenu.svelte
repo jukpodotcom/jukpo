@@ -7,6 +7,7 @@
   import { findParentNode, type Editor } from "@tiptap/core";
   import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
   import { formatsSelection } from "./BubbleMenuBar.svelte";
+  import { tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
   let { editor }: { editor: Editor } = $props();
@@ -61,7 +62,7 @@
   {@attach mount}
 >
   {#each actions as action (action.label)}
-    <button type="button" aria-label={action.label} title={action.label} onclick={action.run}>
+    <button type="button" aria-label={action.label} {@attach tooltip(action.label)} onclick={action.run}>
       <Icon name="note" icon={action.icon} />
       <span>{action.label}</span>
     </button>
@@ -71,7 +72,7 @@
     type="button"
     class="destructive"
     aria-label="Delete table"
-    title="Delete table"
+    {@attach tooltip("Delete table")}
     onclick={() => editor.chain().focus().deleteTable().run()}
   >
     <Icon name="trash" />
@@ -92,10 +93,9 @@
     max-width: 100%;
     padding: 3px;
     visibility: hidden;
-    background: var(--bg);
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
-    border-radius: 9px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 8px;
   }
 
   button {
@@ -103,12 +103,12 @@
     align-items: center;
     gap: 5px;
     height: 26px;
-    padding: 0 8px;
+    padding: 0 7px;
     font-size: 12px;
     color: var(--tx-2);
     white-space: nowrap;
     background: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   button :global(svg) {
@@ -119,7 +119,7 @@
 
   button:hover {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   .destructive:hover,

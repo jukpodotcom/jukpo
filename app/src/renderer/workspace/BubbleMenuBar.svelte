@@ -22,6 +22,7 @@
   import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
   import { isWebAddress } from "../../bridge";
   import { currentTextStyle, defaultTextStyle, textStyles, textStylesAt, turnInto } from "../editor/slash-menu";
+  import { tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
   let { editor, onopenlink }: { editor: Editor; onopenlink: (url: string) => void } = $props();
@@ -140,7 +141,7 @@
       <button
         type="button"
         aria-label={mark.label}
-        title={mark.label}
+        {@attach tooltip(mark.label)}
         aria-pressed={active.has(mark.name)}
         onclick={() => editor.chain().focus().toggleMark(mark.name).run()}
       >
@@ -150,7 +151,7 @@
     <button
       type="button"
       aria-label="Link"
-      title="Link"
+      {@attach tooltip("Link")}
       aria-pressed={active.has("link")}
       aria-expanded={panel === "link"}
       onclick={() => toggle("link")}
@@ -202,13 +203,13 @@
           }
         }}
       />
-      <button type="submit" aria-label="Apply link" title="Apply link" disabled={!validAddress}>
+      <button type="submit" aria-label="Apply link" {@attach tooltip("Apply link")} disabled={!validAddress}>
         <Icon name="check" />
       </button>
       <button
         type="button"
         aria-label="Open link"
-        title="Open link"
+        {@attach tooltip("Open link")}
         disabled={!validAddress}
         onclick={() => onopenlink(address.trim())}
       >
@@ -217,7 +218,7 @@
       <button
         type="button"
         aria-label="Remove link"
-        title="Remove link"
+        {@attach tooltip("Remove link")}
         disabled={!active.has("link")}
         onclick={removeLink}
       >
@@ -237,10 +238,9 @@
     max-width: 420px;
     padding: 3px;
     visibility: hidden;
-    background: var(--bg);
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
-    border-radius: 9px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 8px;
   }
 
   .row,
@@ -253,7 +253,7 @@
   .panel {
     margin-top: 3px;
     padding-top: 3px;
-    border-top: 1px solid var(--bg-3);
+    border-top: 1px solid var(--bg-4);
   }
 
   .menu {
@@ -268,23 +268,23 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-width: 28px;
-    height: 28px;
+    min-width: 26px;
+    height: 26px;
     padding: 0 6px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tx-2);
     background: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   button :global(svg) {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
   }
 
   button:hover:not(:disabled) {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   button:disabled {

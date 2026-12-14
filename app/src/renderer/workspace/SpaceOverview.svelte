@@ -28,7 +28,6 @@
     oneditspace: () => void;
   } = $props();
 
-  const searchKeys = document.documentElement.dataset.platform === "mac" ? "⌘K" : "Ctrl+K";
   const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
 
   let now = $state(Date.now());
@@ -122,7 +121,6 @@
   <button type="button" class="search-bar" aria-label="Search in {space.name}" onclick={onsearch}>
     <Icon name="search" />
     <span class="search-placeholder">Search pages in {space.name}…</span>
-    <kbd>{searchKeys}</kbd>
   </button>
 
   {#if notes.length === 0 && folders.length === 0}
@@ -267,15 +265,14 @@
   .action {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 12px;
-    font-size: 13px;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 7px;
+    border-radius: 6px;
   }
 
   .action:hover {
@@ -284,9 +281,9 @@
   }
 
   .primary-action {
+    font-weight: 600;
     color: var(--on-accent);
     background: var(--accent);
-    border-color: transparent;
   }
 
   .primary-action:hover {
@@ -297,21 +294,20 @@
   .search-bar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    height: 40px;
+    height: 36px;
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tx-4);
     text-align: left;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 9px;
+    border-radius: 8px;
   }
 
   .search-bar:hover {
     color: var(--tx-3);
-    border-color: var(--bg-5);
+    background: var(--bg-3);
   }
 
   .search-placeholder {
@@ -320,17 +316,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  kbd {
-    flex: none;
-    padding: 2px 6px;
-    font-family: inherit;
-    font-size: 11px;
-    color: var(--tx-4);
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 5px;
   }
 
   .block {
@@ -427,9 +412,8 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    padding: 10px 12px;
+    padding: 9px 11px;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
     border-radius: 8px;
   }
 

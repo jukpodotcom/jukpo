@@ -47,13 +47,12 @@
   .swatch {
     display: grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     color: var(--on-accent);
     background: var(--accent);
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 12%, transparent);
     transition: transform 100ms ease;
   }
 

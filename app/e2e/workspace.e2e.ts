@@ -141,6 +141,21 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await page.getByRole("button", { name: "Save" }).click();
         await expect(page.getByRole("button", { name: "Personal", exact: true })).toHaveText("GG");
 
+        // Unmounting a hovered control during the 120ms tooltip delay must not leave an orphan tooltip.
+        await page.getByRole("button", { name: "Hide sidebar" }).hover();
+        await page.keyboard.press("ControlOrMeta+b");
+        await expect(sidebar).toBeHidden();
+        await page.waitForTimeout(200);
+        await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+        await page.keyboard.press("ControlOrMeta+b");
+        await expect(sidebar).toBeVisible();
+
+        // Scrolling an inner overflow container (non-bubbling scroll event) must clear an active tooltip.
+        await sidebar.getByRole("button", { name: "New page" }).hover();
+        await expect(page.locator('[role="tooltip"]')).toHaveCount(1);
+        await sidebar.locator(".tree").dispatchEvent("scroll");
+        await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+
         expect(device.errors).toEqual([]);
       } finally {
         await device.close({ keepUserData: true });

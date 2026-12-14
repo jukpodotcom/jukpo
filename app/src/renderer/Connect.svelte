@@ -433,14 +433,14 @@
   .header-back {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 6px 10px;
-    margin-right: -6px;
-    font-size: 12.5px;
+    gap: 4px;
+    padding: 4px 8px;
+    margin-right: -4px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
-    border-radius: 8px;
+    border-radius: 6px;
   }
 
   .header-back:hover:not(:disabled) {
@@ -451,26 +451,23 @@
   .paste-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 10px;
-    font-size: 12px;
+    gap: 4px;
+    padding: 2px 7px;
+    font-size: 11.5px;
     font-weight: 500;
-    color: var(--tx-2);
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 999px;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 5px;
   }
 
   .paste-pill:hover:not(:disabled) {
     color: var(--tx);
-    background: var(--bg-3);
-    border-color: var(--bg-5);
+    background: var(--bg-4);
   }
 
   .paste-pill.pasted {
     color: var(--tx);
-    background: var(--bg-3);
-    border-color: var(--bg-5);
+    background: var(--bg-4);
   }
 
   .server-input-wrap {
@@ -481,12 +478,17 @@
 
   .server-icon {
     position: absolute;
-    left: 12px;
+    left: 9px;
     display: grid;
     place-items: center;
-    color: var(--tx-3);
+    color: var(--tx-4);
     pointer-events: none;
     transition: color 140ms ease;
+  }
+
+  .server-icon svg {
+    width: 14px;
+    height: 14px;
   }
 
   .server-icon.ready {
@@ -498,39 +500,39 @@
   }
 
   .address-input {
-    padding-left: 38px;
-    padding-right: 36px;
+    padding-left: 30px;
+    padding-right: 30px;
   }
 
   .clear-btn {
     position: absolute;
-    right: 8px;
+    right: 5px;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     color: var(--tx-3);
     background: transparent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .clear-btn:hover {
     color: var(--tx);
-    background: var(--bg-3);
+    background: var(--bg-4);
   }
 
   .parsed-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-top: 4px;
+    gap: 8px;
+    margin-top: 2px;
     min-width: 0;
   }
 
   .parsed-host {
-    font-size: 12.5px;
+    font-size: 11.5px;
     color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -540,21 +542,20 @@
   .status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 2px 10px;
-    font-size: 11.5px;
+    gap: 5px;
+    padding: 2px 7px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--tx-2);
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 999px;
+    background: var(--bg-3);
+    border-radius: 5px;
     white-space: nowrap;
     flex: none;
   }
 
   .status-dot {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--moss-text);
   }
@@ -564,14 +565,14 @@
   }
 
   .error-card {
-    margin: 0 0 16px;
-    padding: 12px 14px;
-    gap: 10px;
+    margin: 0 0 12px;
+    padding: 8px 10px;
+    gap: 8px;
   }
 
   .error-icon {
     flex: none;
-    margin-top: 2px;
+    margin-top: 1px;
   }
 
   .error-copy {
@@ -582,18 +583,18 @@
   }
 
   .error-copy strong {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
   }
 
   .error-copy span {
-    font-size: 12px;
+    font-size: 11.5px;
     opacity: 0.9;
   }
 
   .connect-cta {
-    padding: 12px 18px;
-    font-size: 14.5px;
+    padding: 6px 12px;
+    font-size: 12.5px;
   }
 
   .spinner {
@@ -634,14 +635,13 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 3px 10px;
-    margin-bottom: 10px;
-    font-size: 11.5px;
+    padding: 2px 7px;
+    margin-bottom: 8px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--tx-2);
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 999px;
+    background: var(--bg-3);
+    border-radius: 5px;
   }
 
   .verified-pill svg {
@@ -651,37 +651,35 @@
   .server-card {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px 14px;
-    margin-bottom: 16px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 12px;
+    gap: 10px;
+    padding: 9px 11px;
+    margin-bottom: 12px;
+    background: var(--bg-3);
+    border-radius: 7px;
   }
 
   .server-avatar {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    font-size: 14px;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--tx);
-    background: var(--bg-3);
-    border: 1px solid var(--bg-4);
+    background: var(--bg-4);
     flex: none;
   }
 
   .server-meta {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
   }
 
   .server-meta strong {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--tx);
     overflow: hidden;
@@ -690,7 +688,7 @@
   }
 
   .server-meta .mono {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;

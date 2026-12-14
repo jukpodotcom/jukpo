@@ -105,13 +105,7 @@
     onclick={(event) => event.stopPropagation()}
   >
     <header class="head">
-      <div class="head-left">
-        <h2>Edit space</h2>
-        <span class="preview-pill">
-          <SpaceTile name={previewName} {color} {icon} size={16} />
-          <span class="pill-name">{previewName}</span>
-        </span>
-      </div>
+      <h2>Edit space</h2>
       <button type="button" class="close-btn" aria-label="Close" onclick={onclose}>
         <Icon name="close" />
       </button>
@@ -119,13 +113,14 @@
 
     <form class="form" onsubmit={submit}>
       <div class="body">
-        <div class="identity">
-          <SpaceTile name={previewName} {color} {icon} size={38} />
-          <div class="name-field">
-            <label for="edit-space-name">Space name</label>
+        <div class="section">
+          <label class="section-label" for="edit-space-name">Space name</label>
+          <div class="identity">
+            <SpaceTile name={previewName} {color} {icon} size={32} />
             <!-- svelte-ignore a11y_autofocus -->
             <input
               id="edit-space-name"
+              class="name-input"
               type="text"
               autofocus
               autocomplete="off"
@@ -244,18 +239,17 @@
     display: grid;
     place-items: center;
     padding-bottom: var(--keyboard-inset, 0px);
-    background: rgb(16 14 12 / 0.55);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .dialog {
     display: flex;
     flex-direction: column;
-    width: min(376px, 100% - 32px);
+    width: min(344px, 100% - 32px);
     max-height: calc(100dvh - 32px - var(--keyboard-inset, 0px));
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 14px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 10px;
     overflow: hidden;
   }
 
@@ -269,42 +263,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--bg-4);
+    gap: 8px;
+    padding: 12px 14px 2px;
     flex: none;
   }
 
-  .head-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-
   .head h2 {
-    font-size: 14.5px;
+    font-size: 14px;
     font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .preview-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    max-width: 160px;
-    padding: 2px 7px 2px 3px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 7px;
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--tx-2);
-  }
-
-  .pill-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -313,6 +279,7 @@
     place-items: center;
     width: 24px;
     height: 24px;
+    margin-right: -4px;
     padding: 0;
     color: var(--tx-3);
     background: none;
@@ -328,43 +295,37 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 12px 14px;
+    padding: 10px 14px 12px;
     overflow-y: auto;
     min-height: 0;
   }
 
   .identity {
     display: flex;
-    align-items: flex-end;
-    gap: 10px;
+    align-items: center;
+    gap: 8px;
   }
 
-  .name-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .name-field label,
   .section-label {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--tx-3);
   }
 
-  .name-field input {
-    padding: 7px 10px;
-    font-size: 13.5px;
+  .name-input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
     font-weight: 500;
-    border-radius: 8px;
+    border-radius: 6px;
   }
 
   .section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
   .section-row {
@@ -375,26 +336,25 @@
   }
 
   .color-name {
-    font-size: 12px;
-    color: var(--tx-3);
+    font-size: 11.5px;
+    color: var(--tx-4);
   }
 
   .segmented {
     display: inline-flex;
     padding: 2px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 8px;
+    background: var(--bg-3);
+    border-radius: 6px;
     gap: 2px;
   }
 
   .seg-btn {
-    padding: 3px 9px;
-    font-size: 12px;
+    padding: 2px 8px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .seg-btn:hover:not(.active) {
@@ -403,62 +363,59 @@
 
   .seg-btn.active {
     color: var(--tx);
-    background: var(--bg-3);
-    box-shadow: inset 0 0 0 1px var(--bg-4);
+    background: var(--bg-4);
   }
 
   .badge-panel {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 9px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 10px;
+    gap: 6px;
+    padding: 8px;
+    background: var(--bg-3);
+    border-radius: 8px;
   }
 
   .monogram-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     padding: 2px;
   }
 
   .monogram-head {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: 8px;
   }
 
   .monogram-glyph {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     flex: none;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 14px;
+    font-size: 12.5px;
     color: var(--tx-3);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 7px;
+    border-radius: 6px;
   }
 
   .monogram-copy {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
 
   .monogram-copy strong {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--tx);
   }
 
   .monogram-copy p {
     margin: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.4;
     color: var(--tx-3);
   }
@@ -471,17 +428,18 @@
 
   .monogram-input {
     flex: 1;
-    padding: 6px 10px;
-    font-size: 13px;
+    padding: 5px 8px;
+    font-size: 12.5px;
     font-weight: 500;
     background: var(--bg-2);
-    border-radius: 7px;
+    border-radius: 6px;
   }
 
   .auto-btn {
-    padding: 6px 10px;
+    padding: 5px 9px;
     font-size: 12px;
-    border-radius: 7px;
+    background: var(--bg-2);
+    border-radius: 6px;
     flex: none;
   }
 
@@ -489,22 +447,25 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
-    border-top: 1px solid var(--bg-4);
+    gap: 8px;
+    padding: 4px 14px 12px;
     flex: none;
   }
 
   .foot :global(button) {
-    padding: 6px 12px;
-    font-size: 12.5px;
-    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 12px;
+    border-radius: 6px;
   }
 
   .foot-right {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .reset-btn {
+    margin-left: -10px;
   }
 
   .reset-btn:disabled {

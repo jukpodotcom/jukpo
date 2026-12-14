@@ -5,6 +5,7 @@
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle, type NoteSort, type TreeNode } from "../tree";
+  import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -237,7 +238,7 @@
       type="button"
       class="icon"
       aria-label="New page"
-      title="New page"
+      {@attach tooltip("New page")}
       onclick={() => startNewNote(createTargetId)}
     >
       <Icon name="compose" />
@@ -246,7 +247,7 @@
       type="button"
       class="icon"
       aria-label="New folder"
-      title="New folder"
+      {@attach tooltip("New folder")}
       onclick={() => startNewFolder(createTargetId)}
     >
       <Icon name="folder-plus" />
@@ -259,7 +260,7 @@
       type="button"
       class="icon"
       aria-label="Sort pages ({sortLabels[sort]})"
-      title="Sort: {sortLabels[sort]}"
+      {@attach tooltip(`Sort: ${sortLabels[sort]}`)}
       onclick={cycleSort}
     >
       <Icon name="sort" />
@@ -396,7 +397,7 @@
                 <button
                   type="button"
                   aria-label="New page in {folder.name}"
-                  title="New page"
+                  {@attach tooltip("New page")}
                   onclick={() => startNewNote(folder.id)}
                 >
                   <Icon name="plus" />
@@ -404,7 +405,7 @@
                 <button
                   type="button"
                   aria-label="Options for {folder.name}"
-                  title="More"
+                  {@attach tooltip("More")}
                   onclick={(event) => {
                     const { left, bottom } = event.currentTarget.getBoundingClientRect();
                     menu = { label: folder.name, at: { x: left, y: bottom + 4 }, actions: folderActions(folder) };
@@ -453,7 +454,7 @@
             <button
               type="button"
               aria-label="Options for {title}"
-              title="More"
+              {@attach tooltip("More")}
               onclick={(event) => {
                 const { left, bottom } = event.currentTarget.getBoundingClientRect();
                 menu = { label: title, at: { x: left, y: bottom + 4 }, actions: noteActions(note) };

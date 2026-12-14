@@ -237,20 +237,19 @@
     z-index: 50;
     display: grid;
     place-items: center;
-    background: rgb(16 14 12 / 0.55);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .dialog {
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    width: min(560px, 100% - 32px);
+    gap: 12px;
+    width: min(480px, 100% - 32px);
     max-height: calc(100dvh - 48px);
-    padding: 22px 24px;
+    padding: 14px 16px;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 16px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 10px;
     overflow: hidden;
   }
 
@@ -258,26 +257,27 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
     flex: none;
   }
 
   .head h2 {
-    font-size: 18px;
+    font-size: 14px;
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 
   .close-btn {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
+    margin-right: -4px;
     padding: 0;
     color: var(--tx-3);
     background: transparent;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
   }
 
   .close-btn:hover {
@@ -288,7 +288,7 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -297,44 +297,42 @@
   .list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .account-card {
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 12px;
+    background: var(--bg-3);
+    border-radius: 8px;
     overflow: hidden;
   }
 
   .card-main {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
+    gap: 10px;
+    padding: 10px 12px;
   }
 
   .avatar {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    font-size: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--tx);
-    background: var(--bg-3);
-    border: 1px solid var(--bg-4);
+    background: var(--bg-4);
     flex: none;
   }
 
   .meta {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
     flex: 1;
   }
@@ -342,13 +340,13 @@
   .name-row {
     display: flex;
     align-items: baseline;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
   }
 
   .name-row strong {
     color: var(--tx);
-    font-size: 14.5px;
+    font-size: 13px;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -356,8 +354,8 @@
   }
 
   .handle {
-    font-size: 12.5px;
-    color: var(--tx-3);
+    font-size: 11.5px;
+    color: var(--tx-4);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -366,9 +364,9 @@
   .server-row {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
-    font-size: 12.5px;
+    font-size: 11.5px;
     color: var(--tx-3);
   }
 
@@ -385,15 +383,15 @@
   }
 
   .host {
-    font-size: 12px;
-    color: var(--tx-3);
+    font-size: 11px;
+    color: var(--tx-4);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .role-admin {
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--accent-text);
     flex: none;
@@ -402,92 +400,86 @@
   .row-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     flex: none;
   }
 
   .invite-btn {
-    padding: 7px 14px;
-    font-size: 13px;
+    padding: 4px 10px;
+    font-size: 12px;
     font-weight: 500;
-    color: var(--tx);
+    color: var(--tx-2);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 9px;
+    border-radius: 6px;
   }
 
-  .invite-btn:hover:not(:disabled) {
-    background: var(--bg-3);
-    border-color: var(--bg-5);
-  }
-
+  .invite-btn:hover:not(:disabled),
   .invite-btn.active {
     color: var(--tx);
-    background: var(--bg-3);
-    border-color: var(--bg-5);
+    background: var(--bg-4);
   }
 
   .logout-btn {
-    padding: 7px 10px;
-    font-size: 13px;
+    padding: 4px 8px;
+    font-size: 12px;
     color: var(--tx-3);
   }
 
   .logout-btn:hover:not(:disabled) {
     color: var(--tx);
+    background: var(--bg-4);
   }
 
   .invite-drawer {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px 16px;
-    border-top: 1px solid var(--bg-4);
+    gap: 6px;
+    padding: 0 12px 10px;
   }
 
   .invite-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
   }
 
   .invite-title {
-    font-size: 12.5px;
+    font-size: 11.5px;
     color: var(--tx-3);
   }
 
   .invite-controls {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex: none;
   }
 
   .drawer-action {
     padding: 0;
-    font-size: 12.5px;
+    font-size: 11.5px;
     color: var(--tx-3);
   }
 
   .drawer-action:hover:not(:disabled) {
     color: var(--tx);
+    background: transparent;
   }
 
   .invite-box {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 5px 5px 12px;
+    gap: 6px;
+    padding: 4px 4px 4px 9px;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 10px;
+    border-radius: 6px;
   }
 
   .invite-code {
     flex: 1;
     min-width: 0;
-    font-size: 12.5px;
+    font-size: 11.5px;
     color: var(--tx-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -497,13 +489,12 @@
 
   .copy-btn {
     flex: none;
-    padding: 5px 12px;
-    font-size: 12.5px;
+    padding: 3px 9px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--tx);
     background: var(--bg-3);
-    border: 1px solid var(--bg-4);
-    border-radius: 7px;
+    border-radius: 5px;
   }
 
   .copy-btn:hover {
@@ -518,10 +509,10 @@
   }
 
   .add-btn {
-    padding: 9px 16px;
-    font-size: 13.5px;
+    padding: 5px 11px;
+    font-size: 12px;
     font-weight: 600;
-    border-radius: 10px;
+    border-radius: 6px;
   }
 
   @media (max-width: 520px) {

@@ -162,7 +162,10 @@ test.describe("Mobile collaborative Page editor", () => {
       await writeRichBody(page);
       await expectRichBody(page);
       const picker = page.getByLabel("Code language");
+      const copyButton = page.getByRole("button", { name: "Copy code" });
       await expect(picker).toHaveValue("cpp");
+      expect((await picker.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect((await copyButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       await picker.selectOption("python");
       await expect(bodyOf(page).locator("pre code .hljs-built_in")).toHaveText("int");
 

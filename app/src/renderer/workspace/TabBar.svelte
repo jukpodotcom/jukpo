@@ -1,6 +1,7 @@
 <!-- Curved browser-style tab strip above the floating paper sheet, with drag-to-reorder and context menu. -->
 <script lang="ts">
   import { tabNoteId, type TabStrip } from "../tabs";
+  import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -25,6 +26,7 @@
   } = $props();
 
   const tabMime = "application/x-jukpo-tab";
+  const newTabKeys = document.documentElement.dataset.platform === "mac" ? "⌘T" : "Ctrl+T";
 
   let dragging = $state<number | undefined>(undefined);
   let dropGap = $state<number | undefined>(undefined);
@@ -140,7 +142,13 @@
     {/each}
   </div>
 
-  <button type="button" class="add" aria-label="New tab" title="New tab" onclick={onadd}>
+  <button
+    type="button"
+    class="add"
+    aria-label="New tab"
+    {@attach tooltip({ label: "New tab", keys: newTabKeys, side: "bottom" })}
+    onclick={onadd}
+  >
     <Icon name="plus" />
   </button>
 </div>
@@ -169,8 +177,7 @@
     align-items: flex-end;
     gap: 2px;
     min-width: 0;
-    margin-bottom: -1px;
-    padding: 0 8px 1px 0;
+    padding: 0 8px 0 0;
     overflow-x: auto;
     scrollbar-width: none;
     scroll-padding-inline: 8px;
@@ -191,8 +198,6 @@
     padding-right: 6px;
     color: var(--tx-3);
     background: var(--bg-3);
-    border: 1px solid transparent;
-    border-bottom: 0;
     border-radius: 8px 8px 0 0;
   }
 
@@ -203,11 +208,9 @@
 
   .tab.active {
     z-index: 1;
-    margin-bottom: -1px;
-    height: 31px;
+    height: 30px;
     color: var(--tx);
     background: var(--bg);
-    border-color: var(--bg-4);
   }
 
   .tab.active::before,
@@ -217,13 +220,11 @@
     bottom: 0;
     width: 8px;
     height: 8px;
-    border-bottom: 1px solid var(--bg-4);
     pointer-events: none;
   }
 
   .tab.active::before {
     left: -8px;
-    border-right: 1px solid var(--bg-4);
     border-bottom-right-radius: 8px;
     box-shadow: 4px 4px 0 4px var(--bg);
   }
@@ -234,7 +235,6 @@
 
   .tab.active::after {
     right: -8px;
-    border-left: 1px solid var(--bg-4);
     border-bottom-left-radius: 8px;
     box-shadow: -4px 4px 0 4px var(--bg);
   }

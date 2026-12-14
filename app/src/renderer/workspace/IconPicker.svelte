@@ -77,27 +77,26 @@
     position: fixed;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     max-width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px);
     overflow-y: auto;
-    padding: 10px;
-    background: var(--bg);
+    padding: 8px;
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
-    border-radius: 12px;
-    box-shadow: var(--shadow);
+    border-radius: 8px;
   }
 
   .reset {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 10px;
-    font-size: 13px;
+    gap: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--tx-2);
     background: transparent;
-    border-radius: 7px;
+    border-radius: 6px;
   }
 
   .reset:hover {

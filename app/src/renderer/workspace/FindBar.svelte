@@ -4,6 +4,7 @@
   with touch-sized buttons in the mobile layout, whatever the pointer.
 -->
 <script lang="ts">
+  import { tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -61,7 +62,7 @@
   <button
     type="button"
     aria-label="Previous match"
-    title="Previous match"
+    {@attach tooltip({ label: "Previous match", side: "bottom" })}
     disabled={total === 0}
     onmousedown={(event) => event.preventDefault()}
     onclick={() => onstep(-1)}
@@ -71,7 +72,7 @@
   <button
     type="button"
     aria-label="Next match"
-    title="Next match"
+    {@attach tooltip({ label: "Next match", side: "bottom" })}
     disabled={total === 0}
     onmousedown={(event) => event.preventDefault()}
     onclick={() => onstep(1)}
@@ -81,7 +82,7 @@
   <button
     type="button"
     aria-label="Close find"
-    title="Close"
+    {@attach tooltip({ label: "Close", keys: "Esc", side: "bottom" })}
     onmousedown={(event) => event.preventDefault()}
     onclick={onclose}
   >
@@ -98,13 +99,11 @@
     width: fit-content;
     max-width: 100%;
     min-width: 0;
-    min-height: 36px;
-    padding: 4px 4px 4px 10px;
+    min-height: 34px;
+    padding: 3px 4px 3px 8px;
     color: var(--tx-3);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 9px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 8px;
   }
 
   .find > :global(svg),
@@ -120,11 +119,11 @@
     height: 26px;
     margin-left: 4px;
     padding: 0 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tx);
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 6px;
+    background: var(--bg-3);
+    border: 1px solid transparent;
+    border-radius: 5px;
     outline: none;
   }
 
@@ -158,7 +157,7 @@
 
   button:hover:not(:disabled) {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   button:disabled {
