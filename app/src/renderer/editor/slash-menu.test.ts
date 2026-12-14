@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { lucideIconOf } from "../icon-catalog";
-import { matchSlashItems, textStyles, textStylesAt, turnInto } from "./slash-menu";
+import { insertableBlocks, matchSlashItems, textStyles, textStylesAt, turnInto } from "./slash-menu";
 import { after, noteEditor } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
@@ -94,5 +94,17 @@ describe("turning Blocks into another style", () => {
     if (callout === undefined) throw new Error("No Callout style.");
     turnInto(editor, callout);
     expect(editor.getJSON()).toEqual(before);
+  });
+});
+
+describe("insertableBlocks", () => {
+  const insertable = (at: Place) => insertableBlocks(at).map((item) => item.label);
+
+  it("offers the Blocks the formatting toolbar cannot add, in menu order", () => {
+    expect(insertable(inBody)).toEqual(["Callout", "Table", "Divider", "Page", "Image", "Image link", "File"]);
+  });
+
+  it("offers no Callout or Table inside a table cell", () => {
+    expect(insertable(inTable)).toEqual(["Divider", "Page", "Image", "Image link", "File"]);
   });
 });

@@ -307,6 +307,113 @@ test.describe("Auth screenshots", () => {
     }
   });
 
+  test("captures the Mobile rich editor in light and dark mode", async ({ startServer }) => {
+    const server = await startServer();
+    const bundle = await startMobileBundleServer();
+    try {
+      const browser = await chromium.launch();
+      try {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        const errors: string[] = [];
+        try {
+          const page = await context.newPage();
+          page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+          page.on("console", (message) => {
+            if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+          });
+          const dir = path.join(outDir, "mobile", "workspace");
+          const body = page.getByRole("textbox", { name: "Note body" });
+          const tool = (label: string) =>
+            page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: label, exact: true }).tap();
+          const insert = async (block: string) => {
+            await tool("Insert");
+            await page.getByRole("dialog", { name: "Insert block" }).getByRole("menuitem", { name: block }).tap();
+          };
+          const linkNote = async (query: string, title: string) => {
+            await tool("Link note");
+            const sheet = page.getByRole("dialog", { name: "Link note" });
+            await sheet.getByRole("searchbox").fill(query);
+            await sheet.getByRole("button", { name: title }).tap();
+          };
+          const lastLine = () => body.locator(":scope > p").last().tap();
+          const back = () => page.getByRole("button", { name: "Back to Personal" }).click();
+
+          await page.goto(bundle.origin);
+          await setUpFieldNotes(page, server);
+          await page.getByRole("button", { name: /^Personal/ }).click();
+          await page.getByRole("button", { name: "New note" }).click();
+          await page.getByLabel("Note title").fill("Base camp");
+          await back();
+          await page.getByRole("button", { name: "New note" }).click();
+          await page.getByLabel("Note title").fill("Expedition brief");
+          await page.getByLabel("Note title").press("Enter");
+
+          await page.keyboard.type("Supplies are staged at ");
+          await linkNote("base", "Base camp");
+          await page.keyboard.type("for the north ridge.");
+          await page.keyboard.press("Enter");
+          await insert("Callout");
+          await page.keyboard.type("Turn back if the cloud base drops below the ridge line.");
+          await lastLine();
+          await insert("Table");
+          const cells = ["Day", "Route", "Distance", "1", "Valley trail", "9 km", "2", "North ridge", "6 km"];
+          for (const [index, cell] of cells.entries()) {
+            if (index > 0) await page.keyboard.press("Tab");
+            await page.keyboard.type(cell);
+          }
+          await lastLine();
+          const fileChooser = page.waitForEvent("filechooser");
+          await insert("File");
+          await (
+            await fileChooser
+          ).setFiles({ name: "permit.txt", mimeType: "text/plain", buffer: Buffer.from("Permit 2207") });
+          await expect(body.getByRole("button", { name: "Open permit.txt" })).toBeVisible();
+
+          await back();
+          await page.getByRole("button", { name: "Base camp", exact: true }).click();
+          await page.getByLabel("Note title").press("Enter");
+          await page.keyboard.type("Stock the tents before ");
+          await linkNote("exped", "Expedition brief");
+          await back();
+          await page.getByRole("button", { name: "Expedition brief", exact: true }).click();
+          await expect(
+            page.getByRole("region", { name: "Linked from" }).getByRole("button", { name: /Base camp/ }),
+          ).toBeVisible();
+
+          await body.locator("table td").filter({ hasText: "North ridge" }).tap();
+          await expect(page.getByRole("toolbar", { name: "Table" })).toBeVisible();
+          await captureThemes(page, dir, "09-rich-editor");
+
+          // At the line's start, clear of the Note link in it.
+          await body
+            .locator(":scope > p")
+            .first()
+            .tap({ position: { x: 2, y: 10 } });
+          await tool("Insert");
+          await expect(page.getByRole("dialog", { name: "Insert block" })).toBeVisible();
+          await captureThemes(page, dir, "10-insert-sheet");
+          await page.getByRole("button", { name: "Cancel" }).tap();
+
+          await page.getByRole("button", { name: "Find in note" }).tap();
+          await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
+          await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 3");
+          await captureThemes(page, dir, "11-find-bar");
+          expect(errors).toEqual([]);
+        } finally {
+          await context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await bundle.stop();
+    }
+  });
+
   test("captures Mobile onboarding and auth screens in light and dark mode", async ({ startServer }) => {
     const server = await startServer();
     const bundle = await startMobileBundleServer();

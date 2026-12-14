@@ -1,6 +1,7 @@
 <!--
-  Floating bar for finding words in the open Note: the words, which match is current out of how many, and buttons to
-  step through them. Enter steps forward, Shift+Enter back, and Escape closes.
+  Bar for finding words in the open Note: the words, which match is current out of how many, and buttons to step
+  through them. Enter steps forward, Shift+Enter back, and Escape closes. It fills the width its container gives it,
+  with touch-sized buttons on a touch screen.
 -->
 <script lang="ts">
   import Icon from "./Icon.svelte";
@@ -89,11 +90,13 @@
 <style>
   .find {
     display: flex;
+    flex: 1 1 auto;
     align-items: center;
     gap: 2px;
     box-sizing: border-box;
     width: fit-content;
     max-width: 100%;
+    min-width: 0;
     min-height: 36px;
     padding: 4px 4px 4px 10px;
     color: var(--tx-3);
@@ -159,5 +162,47 @@
 
   button:disabled {
     opacity: 0.4;
+  }
+
+  @media (pointer: coarse) {
+    .find {
+      min-height: 52px;
+      padding: 4px 2px 4px 12px;
+      border-radius: 12px;
+    }
+
+    input[type="text"] {
+      height: 40px;
+      min-height: 40px;
+      font-size: 16px;
+      border-radius: 8px;
+    }
+
+    .count {
+      min-width: 0;
+      padding: 0 4px 0 8px;
+      font-size: 13px;
+    }
+
+    button {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button :global(svg) {
+      width: 18px;
+      height: 18px;
+    }
+
+    button:hover:not(:disabled) {
+      background: none;
+    }
+
+    button:active:not(:disabled) {
+      color: var(--tx);
+      background: var(--bg-3);
+    }
   }
 </style>

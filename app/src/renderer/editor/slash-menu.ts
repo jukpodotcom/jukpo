@@ -207,6 +207,14 @@ export function matchSlashItems(query: string, editor: Pick<Editor, "isActive">)
   });
 }
 
+/**
+ * The "/" menu rows that add a Block rather than restyle text, for a touch insert sheet beside a formatting toolbar:
+ * Callout, then the Insert and Media rows, each only where it fits at `editor`'s cursor.
+ */
+export function insertableBlocks(editor: Pick<Editor, "isActive">): SlashItem[] {
+  return matchSlashItems("", editor).filter((item) => item.section !== "Basic blocks" || item.label === callout.label);
+}
+
 type SlashMenuOptions = { render: SuggestionOptions<SlashItem>["render"] };
 
 /** Opens on "/" and shows its matches through `render`; a pick replaces the "/" and the words after it. */

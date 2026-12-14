@@ -1,8 +1,8 @@
 <!--
   Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Both layouts
-  hold the same Block schema, so a Note syncs between Devices intact; Desktop adds the "/" and "[[" menus, selection,
-  table, and block menus, find-in-note, and backlinks. The mobile layout scrolls its own content and pins the
-  formatting toolbar to the bottom, above `--keyboard-inset` when set.
+  hold the same Block schema, "/" and "[[" menus, find-in-note, and backlinks, so a Note syncs between Devices intact.
+  Desktop adds floating selection, table, and block menus; the mobile layout scrolls its own content and pins a touch
+  toolbar, with sheets for inserting Blocks and links, to the bottom, above `--keyboard-inset` when set.
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
@@ -26,10 +26,14 @@
   import BubbleMenuBar from "./BubbleMenuBar.svelte";
   import FindBar from "./FindBar.svelte";
   import Icon from "./Icon.svelte";
+  import InsertSheet from "./InsertSheet.svelte";
   import LinkedFrom from "./LinkedFrom.svelte";
   import MediaLinkDialog from "./MediaLinkDialog.svelte";
+  import MobileTableBar from "./MobileTableBar.svelte";
+  import NoteLinkSheet from "./NoteLinkSheet.svelte";
   import SuggestionPopup, { type PopupItem } from "./SuggestionPopup.svelte";
   import TableMenu from "./TableMenu.svelte";
+  import WebLinkSheet from "./WebLinkSheet.svelte";
 
   let {
     notes,
@@ -80,80 +84,100 @@
 
   const headingLevels = [1, 2, 3, 4, 5, 6] as const;
 
-  const toolGroups: Tool[][] = [
-    [
-      {
-        label: "Undo",
-        icon: "undo2",
-        run: (editor) => editor.chain().focus().undo().run(),
-        enabled: (editor) => editor.can().undo(),
-      },
-      {
-        label: "Redo",
-        icon: "redo2",
-        run: (editor) => editor.chain().focus().redo().run(),
-        enabled: (editor) => editor.can().redo(),
-      },
-    ],
-    [
-      {
-        label: "Bold",
-        icon: "bold",
-        run: (editor) => editor.chain().focus().toggleBold().run(),
-        active: (editor) => editor.isActive("bold"),
-      },
-      {
-        label: "Italic",
-        icon: "italic",
-        run: (editor) => editor.chain().focus().toggleItalic().run(),
-        active: (editor) => editor.isActive("italic"),
-      },
-      {
-        label: "Strikethrough",
-        icon: "strikethrough",
-        run: (editor) => editor.chain().focus().toggleStrike().run(),
-        active: (editor) => editor.isActive("strike"),
-      },
-      {
-        label: "Inline code",
-        icon: "code",
-        run: (editor) => editor.chain().focus().toggleCode().run(),
-        active: (editor) => editor.isActive("code"),
-      },
-    ],
-    [
-      {
-        label: "Bullet list",
-        icon: "list",
-        run: (editor) => editor.chain().focus().toggleBulletList().run(),
-        active: (editor) => editor.isActive("bulletList"),
-      },
-      {
-        label: "Numbered list",
-        icon: "list-ordered",
-        run: (editor) => editor.chain().focus().toggleOrderedList().run(),
-        active: (editor) => editor.isActive("orderedList"),
-      },
-      {
-        label: "Checklist",
-        icon: "list-todo",
-        run: (editor) => editor.chain().focus().toggleTaskList().run(),
-        active: (editor) => editor.isActive("taskList"),
-      },
-      {
-        label: "Quote",
-        icon: "quote",
-        run: (editor) => editor.chain().focus().toggleBlockquote().run(),
-        active: (editor) => editor.isActive("blockquote"),
-      },
-      {
-        label: "Code block",
-        icon: "square-code",
-        run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
-        active: (editor) => editor.isActive("codeBlock"),
-      },
-    ],
+  /** A run of toolbar buttons, or the text style picker; dividers separate each from the next. */
+  type ToolGroup = readonly Tool[] | "text style";
+
+  // The mobile toolbar opens one of these sheets in place of Desktop's menus.
+  let sheet = $state<"insert" | "note link" | "web link">();
+
+  const opens = (opened: NonNullable<typeof sheet>) => (): boolean => {
+    sheet = opened;
+    return true;
+  };
+
+  const history: Tool[] = [
+    {
+      label: "Undo",
+      icon: "undo2",
+      run: (editor) => editor.chain().focus().undo().run(),
+      enabled: (editor) => editor.can().undo(),
+    },
+    {
+      label: "Redo",
+      icon: "redo2",
+      run: (editor) => editor.chain().focus().redo().run(),
+      enabled: (editor) => editor.can().redo(),
+    },
   ];
+
+  const mark = (label: string, icon: string, name: string): Tool => ({
+    label,
+    icon,
+    run: (editor) => editor.chain().focus().toggleMark(name).run(),
+    active: (editor) => editor.isActive(name),
+  });
+
+  const bold = mark("Bold", "bold", "bold");
+  const italic = mark("Italic", "italic", "italic");
+  const strike = mark("Strikethrough", "strikethrough", "strike");
+  const code = mark("Inline code", "code", "code");
+
+  const blocks: Tool[] = [
+    {
+      label: "Bullet list",
+      icon: "list",
+      run: (editor) => editor.chain().focus().toggleBulletList().run(),
+      active: (editor) => editor.isActive("bulletList"),
+    },
+    {
+      label: "Numbered list",
+      icon: "list-ordered",
+      run: (editor) => editor.chain().focus().toggleOrderedList().run(),
+      active: (editor) => editor.isActive("orderedList"),
+    },
+    {
+      label: "Checklist",
+      icon: "list-todo",
+      run: (editor) => editor.chain().focus().toggleTaskList().run(),
+      active: (editor) => editor.isActive("taskList"),
+    },
+    {
+      label: "Quote",
+      icon: "quote",
+      run: (editor) => editor.chain().focus().toggleBlockquote().run(),
+      active: (editor) => editor.isActive("blockquote"),
+    },
+    {
+      label: "Code block",
+      icon: "square-code",
+      run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
+      active: (editor) => editor.isActive("codeBlock"),
+    },
+  ];
+
+  // Desktop styles a selection from its bubble menu; touch has no such menu, so its toolbar holds those marks too.
+  const toolGroups: readonly ToolGroup[] = $derived(
+    layout === "desktop"
+      ? [history, "text style", [bold, italic, strike, code], blocks]
+      : [
+          [
+            { label: "Insert", icon: "plus", run: opens("insert") },
+            { label: "Link note", icon: "file-symlink", run: opens("note link") },
+          ],
+          history,
+          "text style",
+          [
+            bold,
+            italic,
+            mark("Underline", "underline", "underline"),
+            strike,
+            code,
+            mark("Highlight", "highlighter", "highlight"),
+            { label: "Link", icon: "link", run: opens("web link"), active: (editor) => editor.isActive("link") },
+          ],
+          blocks,
+        ],
+  );
 
   let titleField = $state<HTMLInputElement>();
   let bodyHost = $state<HTMLDivElement>();
@@ -187,12 +211,19 @@
     void revision;
     const current = editor;
     return toolGroups.map((group) =>
-      group.map((tool) => ({
-        tool,
-        active: current !== undefined && (tool.active?.(current) ?? false),
-        enabled: current !== undefined && (tool.enabled?.(current) ?? true),
-      })),
+      group === "text style"
+        ? group
+        : group.map((tool) => ({
+            tool,
+            active: current !== undefined && (tool.active?.(current) ?? false),
+            enabled: current !== undefined && (tool.enabled?.(current) ?? true),
+          })),
     );
+  });
+
+  const inTable = $derived.by(() => {
+    void revision;
+    return editor?.isActive("table") ?? false;
   });
 
   // Link titles redraw whenever the Space's Notes change, such as a renamed Note, and so do the matches they hold.
@@ -285,16 +316,6 @@
         };
         doc.titleText.observe(showTitle);
 
-        const desktop = layout === "desktop";
-        const menus = desktop
-          ? [
-              SlashMenu.configure({ render: suggestionRender("Insert block") }),
-              MentionMenu.configure({
-                sources: () => ({ notes: spaceNotes, self: openedId }),
-                render: suggestionRender("Link note"),
-              }),
-            ]
-          : [];
         const created = new Editor({
           element: bodyHost,
           editable: canEdit,
@@ -318,9 +339,17 @@
             }),
             MarkdownPaste,
             FindInNote,
-            ...menus,
+            SlashMenu.configure({ render: suggestionRender("Insert block") }),
+            MentionMenu.configure({
+              sources: () => ({ notes: spaceNotes, self: openedId }),
+              render: suggestionRender("Link note"),
+            }),
             Placeholder.configure({
-              placeholder: canEdit ? (desktop ? "Type / for blocks, or [[ to link a note" : "Start writing…") : "",
+              placeholder: canEdit
+                ? layout === "desktop"
+                  ? "Type / for blocks, or [[ to link a note"
+                  : "Start writing…"
+                : "",
             }),
             Collaboration.configure({ fragment: doc.body }),
           ],
@@ -389,7 +418,7 @@
   });
 
   /** Opens the find bar with a short selection in it, or selects its words when it is already open. */
-  function openFind(): void {
+  export function openFind(): void {
     if (find === undefined) {
       find = selectedWords();
       chosen = 0;
@@ -429,7 +458,7 @@
   }
 
   function handleWindowKeydown(event: KeyboardEvent): void {
-    if (layout !== "desktop" || editor === undefined) return;
+    if (editor === undefined) return;
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
     // A dialog, such as the image link one, keeps its own keys; the bar would open unseen behind it.
@@ -477,7 +506,7 @@
   <div class="toolbar" role="toolbar" aria-label="Formatting">
     {#each toolState as group, groupIndex (groupIndex)}
       {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
-      {#if groupIndex === 1}
+      {#if group === "text style"}
         <select
           class="heading-select"
           class:active={headingLevel !== "0"}
@@ -492,27 +521,39 @@
             <option value={String(level)}>Heading {level}</option>
           {/each}
         </select>
-        <span class="divider" aria-hidden="true"></span>
+      {:else}
+        {#each group as { tool, active, enabled } (tool.label)}
+          <button
+            type="button"
+            class="tool"
+            class:active
+            aria-label={tool.label}
+            aria-pressed={tool.active === undefined ? undefined : active}
+            title={tool.label}
+            disabled={!enabled}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => {
+              if (editor !== undefined) tool.run(editor);
+            }}
+          >
+            <Icon name="note" icon={tool.icon} />
+          </button>
+        {/each}
       {/if}
-      {#each group as { tool, active, enabled } (tool.label)}
-        <button
-          type="button"
-          class="tool"
-          class:active
-          aria-label={tool.label}
-          aria-pressed={tool.active === undefined ? undefined : active}
-          title={tool.label}
-          disabled={!enabled}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={() => {
-            if (editor !== undefined) tool.run(editor);
-          }}
-        >
-          <Icon name="note" icon={tool.icon} />
-        </button>
-      {/each}
     {/each}
   </div>
+{/snippet}
+
+{#snippet findInNote(words: string)}
+  <FindBar
+    bind:this={findBar}
+    {words}
+    {current}
+    total={bodyFound.length}
+    onwords={findWords}
+    onstep={step}
+    onclose={closeFind}
+  />
 {/snippet}
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -521,20 +562,10 @@
   {#if layout === "desktop"}
     <div class="top-bar">
       {#if canEdit}{@render toolbar()}{/if}
-      {#if find !== undefined}
-        <div class="find-anchor">
-          <FindBar
-            bind:this={findBar}
-            words={find}
-            {current}
-            total={bodyFound.length}
-            onwords={findWords}
-            onstep={step}
-            onclose={closeFind}
-          />
-        </div>
-      {/if}
+      {#if find !== undefined}<div class="find-anchor">{@render findInNote(find)}</div>{/if}
     </div>
+  {:else if find !== undefined}
+    <div class="find-strip">{@render findInNote(find)}</div>
   {/if}
 
   <div class="editor-scroll">
@@ -558,12 +589,13 @@
 
     <div class="body" bind:this={bodyHost}></div>
 
-    {#if layout === "desktop"}
-      <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
-    {/if}
+    <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
   </div>
 
-  {#if canEdit && layout === "mobile"}{@render toolbar()}{/if}
+  {#if canEdit && layout === "mobile"}
+    {#if editor !== undefined && inTable}<MobileTableBar {editor} />{/if}
+    {@render toolbar()}
+  {/if}
 </div>
 
 {#if editor !== undefined && layout === "desktop"}
@@ -576,6 +608,17 @@
 
 {#if suggestion !== undefined}
   <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
+{/if}
+
+{#if editor !== undefined && sheet !== undefined}
+  {@const onclose = () => (sheet = undefined)}
+  {#if sheet === "insert"}
+    <InsertSheet {editor} {onclose} />
+  {:else if sheet === "note link"}
+    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} {onclose} />
+  {:else}
+    <WebLinkSheet {editor} onopenlink={openLink} {onclose} />
+  {/if}
 {/if}
 
 {#if asking !== undefined}
@@ -623,6 +666,13 @@
 
   .find-anchor > :global(*) {
     pointer-events: auto;
+  }
+
+  /* Spans the screen under the back bar, above the scrolling Note, so it never covers the title. */
+  .find-strip {
+    display: flex;
+    flex: none;
+    padding: 4px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
   }
 
   .body {
@@ -703,11 +753,18 @@
     height: 15px;
   }
 
+  /* Pressing shows in place of the browser's tap highlight, which outlives the press in a screenshot. */
   .mobile .tool {
     flex: none;
     min-width: 40px;
     min-height: 44px;
     border-radius: 8px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile .tool:active:not(:disabled) {
+    color: var(--tx);
+    background: var(--bg-3);
   }
 
   .mobile .tool :global(svg) {

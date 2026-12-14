@@ -169,4 +169,20 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  @media (pointer: coarse) {
+    .popup {
+      width: min(300px, calc(100vw - 16px));
+    }
+
+    button {
+      min-height: 44px;
+      font-size: 15px;
+    }
+
+    .icon {
+      width: 30px;
+      height: 30px;
+    }
+  }
 </style>

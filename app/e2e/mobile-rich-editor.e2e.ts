@@ -1,0 +1,402 @@
+import { chromium, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { startMobileBundleServer } from "./mobile-server";
+import { test, type RunningServer } from "./real-server";
+import { confirmRecoveryKey } from "./recovery";
+
+const password = "mobile-rich-123";
+
+type MobileDevice = { page: Page; errors: string[] };
+
+async function openDevice(browser: Browser, origin: string): Promise<MobileDevice> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+  });
+  await page.goto(origin);
+  return { page, errors };
+}
+
+async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
+  await page.getByLabel("Server address or invite link").fill(server.origin);
+  await page.getByRole("button", { name: "Connect to Server" }).click();
+  await page.getByLabel("Setup code").fill(server.setupCode);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Server name").fill("Pocket Notes");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Username").fill("ada");
+  await page.getByLabel("Display name (optional)").fill("Ada");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password").fill(password);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await confirmRecoveryKey(page);
+  await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+  await page.getByRole("button", { name: /^Personal/ }).click();
+}
+
+/** Runs `test` on a fresh phone signed in to a fresh Server, inside the Personal Space, and expects no page errors. */
+async function onPhone(startServer: () => Promise<RunningServer>, run: (page: Page) => Promise<void>): Promise<void> {
+  const server = await startServer();
+  const bundle = await startMobileBundleServer();
+  const browser = await chromium.launch();
+  try {
+    const { page, errors } = await openDevice(browser, bundle.origin);
+    await setUpAdmin(page, server);
+    await run(page);
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+    await bundle.stop();
+  }
+}
+
+const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Note body" });
+const toolbarOf = (page: Page): Locator => page.getByRole("toolbar", { name: "Formatting" });
+
+/** Creates a Note in the Space or Folder on screen, names it, and leaves the cursor at the start of its body. */
+async function newNote(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: "New note" }).click();
+  await page.getByLabel("Note title").fill(title);
+  await expect(page.getByRole("navigation", { name: "Note path" })).toContainText(title);
+  await page.getByLabel("Note title").press("Enter");
+}
+
+async function backToPersonal(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Back to Personal" }).click();
+  await expect(page.getByRole("button", { name: "New note" })).toBeVisible();
+}
+
+async function openNote(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: title, exact: true }).click();
+  await expect(page.getByLabel("Note title")).toHaveValue(title);
+}
+
+async function tool(page: Page, label: string): Promise<void> {
+  await toolbarOf(page).getByRole("button", { name: label, exact: true }).tap();
+}
+
+/** Opens the toolbar's insert sheet and taps `block` in it. */
+async function insert(page: Page, block: string): Promise<void> {
+  await tool(page, "Insert");
+  const sheet = page.getByRole("dialog", { name: "Insert block" });
+  await sheet.getByRole("menuitem", { name: block, exact: true }).tap();
+  await expect(sheet).toBeHidden();
+}
+
+// Puts the cursor in the empty line every body keeps after its last Block.
+async function lastLine(page: Page): Promise<void> {
+  await bodyOf(page).locator(":scope > p").last().tap();
+}
+
+// Selects `word` in the Note body the way a long press would, since ProseMirror follows the page's selection.
+async function selectWord(page: Page, word: string): Promise<void> {
+  await bodyOf(page).evaluate((body, word) => {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+      const at = text.textContent?.indexOf(word) ?? -1;
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + word.length);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+      return;
+    }
+    throw new Error(`No "${word}" in the Note body`);
+  }, word);
+}
+
+async function expectTouchSized(controls: Locator): Promise<void> {
+  const boxes = await Promise.all((await controls.all()).map((control) => control.boundingBox()));
+  expect(boxes.length).toBeGreaterThan(0);
+  for (const box of boxes) {
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+  }
+}
+
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const overflowing = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll(".editor-scroll")]
+      .filter((element) => element.scrollWidth > element.clientWidth)
+      .map((element) => element.className),
+  );
+  expect(overflowing).toEqual([]);
+}
+
+/** A 2 × 2 red PNG. */
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test.describe("Mobile rich Note editor", () => {
+  test("adds Callouts, Tables, Dividers, and Pages from the touch insert sheet", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Trip plan");
+      const body = bodyOf(page);
+
+      await insert(page, "Callout");
+      await page.keyboard.type("Remember the passports");
+      const callout = body.locator('[data-type="callout"]');
+      await expect(callout).toContainText("Remember the passports");
+      const calloutIcon = callout.getByRole("button", { name: "Change callout icon" });
+      await expect(calloutIcon).toHaveText("💡");
+      await calloutIcon.tap();
+      const icons = page.getByRole("menu", { name: "Callout icons" });
+      await expectTouchSized(icons.getByRole("menuitem"));
+      await icons.getByRole("menuitem", { name: "⚠️" }).tap();
+      await expect(calloutIcon).toHaveText("⚠️");
+
+      await lastLine(page);
+      await insert(page, "Table");
+      const table = body.locator("table");
+      const rows = table.locator("tr");
+      await expect(rows).toHaveCount(3);
+      await page.keyboard.type("Day");
+      const tableBar = page.getByRole("toolbar", { name: "Table" });
+      await expect(tableBar).toBeVisible();
+      await expectTouchSized(tableBar.getByRole("button"));
+
+      // Inside a Table, the insert sheet offers no Callout or Table to nest in a cell.
+      await tool(page, "Insert");
+      const sheet = page.getByRole("dialog", { name: "Insert block" });
+      await expect(sheet.getByRole("menuitem", { name: "Divider" })).toBeVisible();
+      await expect(sheet.getByRole("menuitem", { name: "Callout" })).toHaveCount(0);
+      await expect(sheet.getByRole("menuitem", { name: "Table" })).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Cancel" }).tap();
+      await expect(sheet).toBeHidden();
+
+      // Each action works on the row or column holding the cursor, which stays in the cell it was in.
+      const tableAction = (label: string) => tableBar.getByRole("button", { name: label, exact: true }).tap();
+      await table.locator("th").nth(1).tap();
+      await tableAction("Add column left");
+      await tableAction("Add column right");
+      await expect(rows.first().locator("th")).toHaveCount(5);
+      await tableAction("Delete column");
+      await expect(rows.first().locator("th")).toHaveCount(4);
+      await table.locator("td").first().tap();
+      await tableAction("Add row above");
+      await tableAction("Add row below");
+      await expect(rows).toHaveCount(5);
+      await tableAction("Delete row");
+      await expect(rows).toHaveCount(4);
+      await expect(table.locator("th").first()).toHaveText("Day");
+      await tableAction("Toggle header row");
+      await expect(table.locator("th")).toHaveCount(0);
+      await tableAction("Toggle header row");
+      await expect(rows.first().locator("th")).toHaveCount(4);
+      await expectNoHorizontalOverflow(page);
+
+      await lastLine(page);
+      await expect(tableBar).toBeHidden();
+      await insert(page, "Divider");
+      await expect(body.locator("hr")).toHaveCount(1);
+
+      // A keyboard's "/" still opens the menu, and a tap picks from it.
+      await lastLine(page);
+      await page.keyboard.type("/quo");
+      const slashMenu = page.getByRole("listbox", { name: "Insert block" });
+      await slashMenu.getByRole("option", { name: "Quote", exact: true }).tap();
+      await expect(slashMenu).toBeHidden();
+      await page.keyboard.type("Pack light");
+      await expect(body.locator("blockquote")).toHaveText("Pack light");
+
+      await lastLine(page);
+      await insert(page, "Page");
+      // The new Page opens in place, ready to be named.
+      await expect(page.getByLabel("Note title")).toHaveValue("");
+      await page.getByLabel("Note title").fill("Packing list");
+      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Packing list");
+
+      await backToPersonal(page);
+      await openNote(page, "Trip plan");
+      const pageLink = bodyOf(page).locator('[data-type="note-mention"]').getByRole("button", { name: "Packing list" });
+      await expect(pageLink).toBeVisible();
+      await expect(bodyOf(page).locator('[data-type="callout"]')).toContainText("Remember the passports");
+      await expect(bodyOf(page).locator("table tr")).toHaveCount(4);
+      await pageLink.tap();
+      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+    });
+  });
+
+  test("links a Note from the Link note sheet and lists the linking Note under Linked from", async ({
+    startServer,
+  }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Packing list");
+      await page.keyboard.type("Sunscreen");
+      await backToPersonal(page);
+      await newNote(page, "Trip plan");
+
+      await page.keyboard.type("Check ");
+      await tool(page, "Link note");
+      const sheet = page.getByRole("dialog", { name: "Link note" });
+      await expect(sheet.getByRole("button", { name: "Trip plan" })).toHaveCount(0);
+      await sheet.getByRole("searchbox", { name: "Search notes" }).fill("pack");
+      await expectTouchSized(sheet.getByRole("button", { name: "Packing list" }));
+      await sheet.getByRole("button", { name: "Packing list" }).tap();
+      await expect(sheet).toBeHidden();
+      await page.keyboard.type("before leaving, and ");
+
+      // A keyboard's "[[" still opens the Note menu.
+      await page.keyboard.type("[[pack");
+      const menu = page.getByRole("listbox", { name: "Link note" });
+      await menu.getByRole("option", { name: "Packing list", exact: true }).tap();
+      await expect(menu).toBeHidden();
+
+      const mentions = bodyOf(page).locator('[data-type="note-mention"]');
+      await expect(mentions).toHaveText(["Packing list", "Packing list"]);
+      await expect(bodyOf(page)).toContainText("Check Packing list before leaving, and Packing list");
+
+      await mentions.first().getByRole("button").tap();
+      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+      const linkedFrom = page.getByRole("region", { name: "Linked from" });
+      const linking = linkedFrom.getByRole("button", { name: /Trip plan/ });
+      await expect(linking).toBeVisible();
+      const box = await linking.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await linking.tap();
+      await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
+      await expect(page.getByRole("region", { name: "Linked from" })).toBeHidden();
+    });
+  });
+
+  test("underlines, highlights, and links words from the touch toolbar", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Reading list");
+      await page.keyboard.type("Read this essay soon");
+      const body = bodyOf(page);
+
+      await selectWord(page, "Read");
+      await tool(page, "Underline");
+      await expect(body.locator("u")).toHaveText("Read");
+
+      await selectWord(page, "soon");
+      await tool(page, "Highlight");
+      await expect(body.locator("mark")).toHaveText("soon");
+      await expect(body.locator("mark")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(toolbarOf(page).getByRole("button", { name: "Highlight" })).toHaveAttribute("aria-pressed", "true");
+
+      await selectWord(page, "essay");
+      await tool(page, "Link");
+      const sheet = page.getByRole("dialog", { name: "Web link" });
+      await expect(sheet.getByRole("button", { name: "Remove" })).toBeDisabled();
+      await sheet.getByLabel("Link address").fill("essay");
+      await expect(sheet.getByRole("button", { name: "Apply" })).toBeDisabled();
+      await sheet.getByLabel("Link address").fill("https://example.com/essay");
+      await sheet.getByRole("button", { name: "Apply" }).tap();
+      await expect(sheet).toBeHidden();
+      await expect(body.locator('a[href="https://example.com/essay"]')).toHaveText("essay");
+
+      // With nothing selected, the address goes in as linked text.
+      await body.locator("p").first().tap();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" at ");
+      await tool(page, "Link");
+      await sheet.getByLabel("Link address").fill("https://example.com/more");
+      await sheet.getByLabel("Link address").press("Enter");
+      await expect(body.locator('a[href="https://example.com/more"]')).toHaveText("https://example.com/more");
+
+      await selectWord(page, "essay");
+      await expect(toolbarOf(page).getByRole("button", { name: "Link", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await tool(page, "Link");
+      await expect(sheet.getByLabel("Link address")).toHaveValue("https://example.com/essay");
+      await sheet.getByRole("button", { name: "Remove" }).tap();
+      await expect(body.locator('a[href="https://example.com/essay"]')).toHaveCount(0);
+      await expect(body.locator("a")).toHaveCount(1);
+    });
+  });
+
+  test("uploads an image and a file and keeps them across a reload", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Field photos");
+      const body = bodyOf(page);
+
+      const imageChooser = page.waitForEvent("filechooser");
+      await insert(page, "Image");
+      await (await imageChooser).setFiles({ name: "ridge.png", mimeType: "image/png", buffer: png });
+      const image = body.getByRole("img", { name: "ridge" });
+      await expect(image).toHaveAttribute("src", /^blob:/);
+      await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(2);
+
+      await lastLine(page);
+      const fileChooser = page.waitForEvent("filechooser");
+      await insert(page, "File");
+      await (
+        await fileChooser
+      ).setFiles({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Ridge notes"),
+      });
+      const card = body.locator('[data-type="file"]');
+      await expect(card.getByRole("button", { name: "Open notes.txt" })).toBeVisible();
+      await expectTouchSized(card.getByRole("button", { name: "Save a copy of notes.txt" }));
+      await expectNoHorizontalOverflow(page);
+
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+      await page.getByRole("button", { name: /^Personal/ }).click();
+      await openNote(page, "Field photos");
+      await expect(image).toHaveAttribute("src", /^blob:/);
+      await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(2);
+      await expect(card.getByRole("button", { name: "Open notes.txt" })).toBeVisible();
+    });
+  });
+
+  test("finds words in a Note from the search button and steps between matches", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Orchard");
+      await page.keyboard.type("Apple trees, pear trees, and one old apple tree.");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Pick every apple.");
+      for (let line = 0; line < 30; line++) await page.keyboard.press("Enter");
+      const body = bodyOf(page);
+
+      await page.getByRole("button", { name: "Find in note" }).tap();
+      const find = page.getByRole("search", { name: "Find in note" });
+      await expect(find).toBeVisible();
+      await expect(find.getByRole("textbox", { name: "Find in note" })).toBeFocused();
+      await expectTouchSized(find.getByRole("button"));
+
+      // The bar spans the screen between the back bar and the Note, covering neither.
+      const findBox = await find.boundingBox();
+      const backBox = await page.getByRole("button", { name: "Back to Personal" }).boundingBox();
+      const noteBox = await page.locator(".editor-scroll").boundingBox();
+      if (findBox === null || backBox === null || noteBox === null) throw new Error("A bar is not shown");
+      expect(findBox.y).toBeGreaterThanOrEqual(backBox.y + backBox.height);
+      expect(noteBox.y).toBeGreaterThanOrEqual(findBox.y + findBox.height);
+      expect(findBox.width).toBeGreaterThan(340);
+      expect(findBox.x + findBox.width).toBeLessThanOrEqual(390);
+
+      await find.getByRole("textbox", { name: "Find in note" }).fill("apple");
+      await expect(find.getByRole("status")).toHaveText("1 of 3");
+      await expect(body.locator(".found")).toHaveCount(3);
+      await expect(body.locator(".found.current")).toHaveText("Apple");
+      await find.getByRole("button", { name: "Next match" }).tap();
+      await expect(find.getByRole("status")).toHaveText("2 of 3");
+      await expect(body.locator(".found").nth(1)).toHaveClass(/current/);
+      await find.getByRole("button", { name: "Previous match" }).tap();
+      await find.getByRole("button", { name: "Previous match" }).tap();
+      await expect(find.getByRole("status")).toHaveText("3 of 3");
+
+      await find.getByRole("button", { name: "Close find" }).tap();
+      await expect(find).toBeHidden();
+      await expect(body.locator(".found")).toHaveCount(0);
+
+      // A hardware keyboard's Ctrl/Cmd+F opens it too.
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(find).toBeVisible();
+      await find.getByRole("textbox", { name: "Find in note" }).fill("trees");
+      await expect(find.getByRole("status")).toHaveText("1 of 2");
+      await page.keyboard.press("Escape");
+      await expect(find).toBeHidden();
+    });
+  });
+});
