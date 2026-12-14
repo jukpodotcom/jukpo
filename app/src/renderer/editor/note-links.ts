@@ -1,5 +1,5 @@
-// Links from a Note to other Notes in its Space: a page Block on a line of its own, or a mention inside a sentence.
-// A link stores only the linked Note's ID and draws that Note's current title and icon, so renames show everywhere.
+// Inline links from a Note to other Notes in its Space (`[[...]]`). Each link stores only the target Note's ID and
+// draws that Note's current title and icon, so renames show everywhere.
 import { noteLinkTypes } from "@jukpo/core/note-doc";
 import { Extension, mergeAttributes, Node, type NodeViewRendererProps } from "@tiptap/core";
 import { mount, unmount } from "svelte";
@@ -23,7 +23,7 @@ export type NoteLinkOptions = {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     noteLinks: {
-      /** Creates a new Note beside this one, links to it here as a page Block, and opens it. */
+      /** Creates a new Note beside this one, links to it inline, and opens it. */
       addPage: () => ReturnType;
     };
   }
@@ -46,11 +46,10 @@ function linkedNote(options: NoteLinkOptions, id: unknown): NoteSummary | undefi
   return typeof id === "string" ? options.notes().find((note) => note.id === id) : undefined;
 }
 
-// The clickable title both kinds of link draw, inside a `tag` of their own.
-function linkView(options: NoteLinkOptions, tag: "div" | "span", type: string) {
+function linkView(options: NoteLinkOptions) {
   return ({ node }: NodeViewRendererProps) => {
-    const dom = document.createElement(tag);
-    dom.dataset.type = type;
+    const dom = document.createElement("span");
+    dom.dataset.type = "note-mention";
     const link = document.createElement("button");
     link.type = "button";
     link.className = "note-link";
@@ -104,18 +103,18 @@ function linkView(options: NoteLinkOptions, tag: "div" | "span", type: string) {
   };
 }
 
-function pageLink(options: NoteLinkOptions) {
+function mention(options: NoteLinkOptions) {
   return Node.create({
-    name: noteLinkTypes.block,
-    group: "block",
+    name: noteLinkTypes.mention,
+    group: "inline",
+    inline: true,
     atom: true,
     selectable: true,
-    draggable: true,
     addAttributes: () => noteAttribute,
-    parseHTML: () => [{ tag: 'div[data-type="note-link"]' }],
-    renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-type": "note-link" })],
+    parseHTML: () => [{ tag: 'span[data-type="note-mention"]' }],
+    renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-type": "note-mention" })],
     renderText: ({ node }) => linkTitle(linkedNote(options, node.attrs.note)),
-    addNodeView: () => linkView(options, "div", "note-link"),
+    addNodeView: () => linkView(options),
 
     addCommands() {
       return {
@@ -136,22 +135,7 @@ function pageLink(options: NoteLinkOptions) {
   });
 }
 
-function mention(options: NoteLinkOptions) {
-  return Node.create({
-    name: noteLinkTypes.mention,
-    group: "inline",
-    inline: true,
-    atom: true,
-    selectable: true,
-    addAttributes: () => noteAttribute,
-    parseHTML: () => [{ tag: 'span[data-type="note-mention"]' }],
-    renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-type": "note-mention" })],
-    renderText: ({ node }) => linkTitle(linkedNote(options, node.attrs.note)),
-    addNodeView: () => linkView(options, "span", "note-mention"),
-  });
-}
-
-/** Both kinds of link to a Note: the `noteLink` Block and the inline `noteMention` that the "@" menu inserts. */
+/** Inline Note link (`noteMention`) inserted by the "[[" menu and "/page". */
 export const NoteLinks = Extension.create<NoteLinkOptions>({
   name: "noteLinks",
 
@@ -166,6 +150,6 @@ export const NoteLinks = Extension.create<NoteLinkOptions>({
   },
 
   addExtensions() {
-    return [pageLink(this.options), mention(this.options)];
+    return [mention(this.options)];
   },
 });

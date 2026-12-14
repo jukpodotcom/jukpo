@@ -1,6 +1,6 @@
 <!-- Mobile Note pane: the shared Note editor in its mobile layout, under a back bar and the Note's path. -->
 <script lang="ts">
-  import type { Bridge, FolderSummary, NoteSummary, Person, SpaceSummary } from "../../bridge";
+  import type { Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
@@ -14,7 +14,6 @@
     space,
     folders,
     spaceNotes,
-    people,
     note,
     canEdit,
     back,
@@ -30,7 +29,6 @@
     space: SpaceSummary;
     folders: readonly FolderSummary[];
     spaceNotes: readonly NoteSummary[];
-    people: readonly Person[];
     note: NoteSummary;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
@@ -60,7 +58,6 @@
   noteId={note.id}
   {spaceNotes}
   spaceFolders={folders}
-  {people}
   {canEdit}
   {ontitle}
   {onerror}

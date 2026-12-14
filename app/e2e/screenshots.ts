@@ -235,12 +235,9 @@ test.describe("Auth screenshots", () => {
       await page.getByLabel("Note title").fill("Expedition brief");
       await page.getByLabel("Note title").press("Enter");
 
-      await page.keyboard.type("Led by ");
-      await pick("Mention", "@ada", "Ada Lovelace");
-      await page.keyboard.type("with supplies staged at ");
-      await pick("Mention", "@base", "Base camp");
-      await page.keyboard.type("from ");
-      await pick("Mention", "@tomorrow", "Tomorrow");
+      await page.keyboard.type("Supplies are staged at ");
+      await pick("Link note", "[[base", "Base camp");
+      await page.keyboard.type("for the north ridge.");
       await pick("Insert block", "\n/callout", "Callout");
       await page.keyboard.type("Turn back if the cloud base drops below the ridge line.");
       await lastLine();
@@ -256,7 +253,7 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByLabel("Note title")).toHaveValue("Base camp");
       await page.getByLabel("Note title").press("Enter");
       await page.keyboard.type("Stock the tents before ");
-      await pick("Mention", "@exped", "Expedition brief");
+      await pick("Link note", "[[exped", "Expedition brief");
 
       await sidebar.getByRole("button", { name: "Expedition brief", exact: true }).click();
       await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
@@ -272,15 +269,12 @@ test.describe("Auth screenshots", () => {
         .dblclick({ position: { x: 8, y: 10 } });
       const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
       await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
-      await expect(page.getByRole("menu", { name: "Highlight color" })).toBeVisible();
-      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-highlight-colors");
-      await page.getByRole("menu", { name: "Highlight color" }).getByRole("menuitem", { name: "Teal" }).click();
 
       await lastLine();
       await page.keyboard.press("ControlOrMeta+f");
       await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
       await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 2");
-      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "07-find-bar");
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-find-bar");
 
       expect(app.errors).toEqual([]);
     } finally {

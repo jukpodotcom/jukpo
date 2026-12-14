@@ -24,7 +24,7 @@ const alertMarker = /^\[!(note|tip|warning|important|caution)\][ \t]*\n?/i;
 const highlighted = /==(?=\S)(.+?)(?<=\S)==/g;
 
 const code: Mark = { type: "code" };
-const highlight: Mark = { type: "highlight", attrs: { color: "amber" } };
+const highlight: Mark = { type: "highlight" };
 
 /**
  * The Blocks `markdown` describes, or undefined when it holds no Markdown beyond paragraphs of text, so pasting

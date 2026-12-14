@@ -266,7 +266,6 @@
                   noteId={note.id}
                   spaceNotes={workspace.items.notes}
                   spaceFolders={workspace.items.folders}
-                  people={workspace.people}
                   {canEdit}
                   ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
                   onerror={(error) => workspace.reportError(error)}

@@ -1,6 +1,6 @@
 // The text-level Blocks and marks every Note can hold, beyond StarterKit's: Callouts, resizable Tables, to-dos typed as
-// Markdown, colored highlights, web links, and a trailing line after the last Block. Hides how each keeps its look
-// inside the strict Content-Security-Policy, which refuses inline `style` attributes.
+// Markdown, highlights, web links, and a trailing line after the last Block. Hides how each keeps its look inside the
+// strict Content-Security-Policy, which refuses inline `style` attributes.
 import { Extension, InputRule, isNodeActive, mergeAttributes, Node, type Extensions } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { Highlight as TiptapHighlight } from "@tiptap/extension-highlight";
@@ -12,7 +12,7 @@ import { Fragment } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { columnResizing, columnResizingPluginKey } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
-import { isWebAddress, spaceColors, type SpaceColor } from "../../bridge";
+import { isWebAddress } from "../../bridge";
 import { HighlightedCodeBlock } from "../workspace/highlighted-code-block";
 
 declare module "@tiptap/core" {
@@ -210,35 +210,7 @@ const ToDo = TaskItem.extend({
   },
 });
 
-/** Highlight colors by stored name, the Flynt accents; editor-styles.css paints each, so no inline style is written. */
-export const highlightColors: readonly SpaceColor[] = spaceColors;
-
-// Names the first highlights were stored under, before they took the Flynt accents.
-const legacyHighlightColors: Readonly<Record<string, SpaceColor>> = {
-  yellow: "amber",
-  green: "fern",
-  blue: "delft",
-  pink: "rose",
-  purple: "iris",
-};
-
-// The stored color a Note or a paste names, or amber for one jukpo does not paint.
-function highlightColor(value: unknown): SpaceColor {
-  if (typeof value !== "string") return "amber";
-  return highlightColors.find((color) => color === value) ?? legacyHighlightColors[value] ?? "amber";
-}
-
-const Highlight = TiptapHighlight.extend({
-  addAttributes() {
-    return {
-      color: {
-        default: "amber",
-        parseHTML: (element: HTMLElement) => highlightColor(element.getAttribute("data-color")),
-        renderHTML: (attributes: Record<string, unknown>) => ({ "data-color": highlightColor(attributes.color) }),
-      },
-    };
-  },
-}).configure({ multicolor: true });
+const Highlight = TiptapHighlight.configure({ multicolor: false });
 
 /** The `https:` link under `pos`, if any. */
 function linkAt(doc: Transaction["doc"], pos: number): string | undefined {

@@ -55,7 +55,7 @@ describe("markdownToContent", () => {
         text(" "),
         text("c", "code"),
         text(" "),
-        { type: "text", text: "h", marks: [{ type: "highlight", attrs: { color: "amber" } }] },
+        { type: "text", text: "h", marks: [{ type: "highlight" }] },
       ),
     ]);
   });

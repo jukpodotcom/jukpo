@@ -1,55 +1,10 @@
 /* How the rich Blocks look in a Note body: callouts, tables, media, links, mentions, highlights, and find matches. */
 
-/* Highlights take the Flynt accent tints from theme.css, so each reads in light and dark alike. */
-:root {
-  --highlight-amber: light-dark(#f3e9c8, #43360e);
-  --highlight-clay: light-dark(#f0dacc, #3f2412);
-  --highlight-rose: light-dark(#f2cad4, #41101d);
-  --highlight-plum: light-dark(#eecddf, #3d142a);
-  --highlight-iris: light-dark(#d7cdee, #21143d);
-  --highlight-delft: light-dark(#cfdfed, #162a3b);
-  --highlight-teal: light-dark(#d1ebe9, #183936);
-  --highlight-fern: light-dark(#d7ebd1, #213918);
-  --highlight-moss: light-dark(#e5edcf, #323b16);
-}
-
 .ProseMirror mark {
   padding: 0 1px;
   color: inherit;
-  background: var(--highlight-amber);
+  background: var(--accent-tint);
   border-radius: 3px;
-}
-
-.ProseMirror mark[data-color="clay"] {
-  background: var(--highlight-clay);
-}
-
-.ProseMirror mark[data-color="rose"] {
-  background: var(--highlight-rose);
-}
-
-.ProseMirror mark[data-color="plum"] {
-  background: var(--highlight-plum);
-}
-
-.ProseMirror mark[data-color="iris"] {
-  background: var(--highlight-iris);
-}
-
-.ProseMirror mark[data-color="delft"] {
-  background: var(--highlight-delft);
-}
-
-.ProseMirror mark[data-color="teal"] {
-  background: var(--highlight-teal);
-}
-
-.ProseMirror mark[data-color="fern"] {
-  background: var(--highlight-fern);
-}
-
-.ProseMirror mark[data-color="moss"] {
-  background: var(--highlight-moss);
 }
 
 .ProseMirror u {
@@ -224,7 +179,7 @@
   cursor: col-resize;
 }
 
-/* Links to other Notes: a page Block on its own line, or a mention inside a sentence. */
+/* Inline links to other Notes (`[[...]]`). */
 .ProseMirror .note-link {
   display: inline-flex;
   align-items: center;
@@ -237,11 +192,6 @@
   vertical-align: bottom;
   background: none;
   border-radius: 6px;
-}
-
-.ProseMirror [data-type="note-link"] .note-link {
-  margin-left: -4px;
-  font-weight: 500;
 }
 
 .ProseMirror .note-link span {
@@ -283,16 +233,6 @@
 .ProseMirror .ProseMirror-selectednode .note-link,
 .ProseMirror .ProseMirror-selectednode.note-link {
   background: var(--accent-tint);
-}
-
-/* @name and @date stand apart from the sentence around them. */
-.ProseMirror [data-type="person-mention"],
-.ProseMirror [data-type="date-mention"] {
-  padding: 0 3px;
-  font-weight: 500;
-  color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent-tint) 60%, transparent);
-  border-radius: 4px;
 }
 
 /* Images fill the line's width at most, keeping their shape. */

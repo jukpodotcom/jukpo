@@ -304,7 +304,6 @@
         space={active.space}
         folders={workspace.items.folders}
         spaceNotes={workspace.items.notes}
-        people={workspace.people}
         {note}
         {canEdit}
         back={backTo(active, note.parentId)}

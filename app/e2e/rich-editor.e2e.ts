@@ -44,10 +44,10 @@ async function slash(page: Page, query: string, option: string): Promise<void> {
   await expect(menu).toBeHidden();
 }
 
-/** Types "@" and `query`, then picks `option` with Enter, as a writer would without leaving the keyboard. */
-async function mention(page: Page, query: string, option: string): Promise<void> {
-  await page.keyboard.type(`@${query}`);
-  const menu = page.getByRole("listbox", { name: "Mention" });
+/** Types "[[" and `query`, then picks `option` with Enter, as a writer would without leaving the keyboard. */
+async function linkNote(page: Page, query: string, option: string): Promise<void> {
+  await page.keyboard.type(`[[${query}`);
+  const menu = page.getByRole("listbox", { name: "Link note" });
   await expect(menu.getByRole("option", { name: option, exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(menu).toBeHidden();
@@ -176,7 +176,7 @@ test.describe("Desktop rich Note editor", () => {
 
       await sidebarOf(page).getByRole("button", { name: "Trip plan", exact: true }).click();
       await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
-      const pageLink = bodyOf(page).locator('[data-type="note-link"]').getByRole("button", { name: "Packing list" });
+      const pageLink = bodyOf(page).locator('[data-type="note-mention"]').getByRole("button", { name: "Packing list" });
       await expect(pageLink).toBeVisible();
       await expect(bodyOf(page).locator('[data-type="callout"]')).toContainText("Remember the passports");
       await expect(bodyOf(page).locator("table tr")).toHaveCount(4);
@@ -328,32 +328,18 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
-  test("mentions people, Notes, and dates, and lists the mentioning Note under Linked from", async ({
-    startServer,
-  }) => {
+  test("links Notes with [[ and lists the linking Note under Linked from", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "Packing list");
       await page.keyboard.type("Sunscreen");
       await newNote(page, "Trip plan");
 
-      await page.keyboard.type("Ask ");
-      await mention(page, "ada", "Ada Lovelace");
-      await page.keyboard.type("to check ");
-      await mention(page, "pack", "Packing list");
-      await page.keyboard.type("by ");
-      await mention(page, "tomorrow", "Tomorrow");
+      await page.keyboard.type("Check ");
+      await linkNote(page, "pack", "Packing list");
+      await page.keyboard.type("before leaving");
 
       const body = bodyOf(page);
-      await expect(body.locator('[data-type="person-mention"]')).toHaveText("@Ada Lovelace");
       await expect(body.locator('[data-type="note-mention"]')).toHaveText("Packing list");
-      const tomorrow = await page.evaluate(() => {
-        const day = new Date();
-        day.setDate(day.getDate() + 1);
-        const pad = (value: number) => String(value).padStart(2, "0");
-        return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-      });
-      await expect(body.locator('[data-type="date-mention"]')).toHaveAttribute("data-date", tomorrow);
-      await expect(body.locator('[data-type="date-mention"]')).toHaveText(/^@\w+ \d{1,2}, \d{4}$/);
 
       await sidebarOf(page).getByRole("button", { name: "Packing list", exact: true }).click();
       await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
@@ -381,27 +367,12 @@ test.describe("Desktop rich Note editor", () => {
       await selectWord(page, "soon");
       await expect(bubble.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "false");
       await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
-      const colors = page.getByRole("menu", { name: "Highlight color" });
-      await expect(colors.getByRole("menuitem")).toHaveText([
-        "Amber",
-        "Clay",
-        "Rose",
-        "Plum",
-        "Iris",
-        "Delft",
-        "Teal",
-        "Fern",
-        "Moss",
-        "Remove highlight",
-      ]);
-      await colors.getByRole("menuitem", { name: "Teal" }).click();
-      await expect(body.locator('mark[data-color="teal"]')).toHaveText("soon");
-      await expect(body.locator('mark[data-color="teal"]')).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-
-      await selectWord(page, "this");
-      await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
-      await colors.getByRole("menuitem", { name: "Rose" }).click();
-      await expect(body.locator('mark[data-color="rose"]')).toHaveText("this");
+      await expect(body.locator("mark")).toHaveText("soon");
+      await expect(body.locator("mark")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(bubble.getByRole("button", { name: "Highlight", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
 
       await selectWord(page, "essay");
       await bubble.getByRole("button", { name: "Link", exact: true }).click();

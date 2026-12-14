@@ -1,13 +1,12 @@
 <!--
-  Floating bar over selected text: turn its Blocks into another style, toggle marks, pick a highlight color, and add,
-  open, or remove a web link. It shows only for a text selection outside code blocks and table cell selections.
+  Floating bar over selected text: turn its Blocks into another style, toggle marks and highlights, and add, open, or
+  remove a web link. It shows only for a text selection outside code blocks and table cell selections.
 -->
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
   import { CellSelection } from "@tiptap/pm/tables";
   import { isWebAddress } from "../../bridge";
-  import { highlightColors } from "../editor/blocks";
   import { currentTextStyle, defaultTextStyle, textStyles, turnInto } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
@@ -19,9 +18,10 @@
     { name: "underline", label: "Underline", icon: "underline" },
     { name: "strike", label: "Strikethrough", icon: "strikethrough" },
     { name: "code", label: "Inline code", icon: "code" },
+    { name: "highlight", label: "Highlight", icon: "highlighter" },
   ] as const;
 
-  type Panel = "style" | "highlight" | "link";
+  type Panel = "style" | "link";
 
   let active = $state.raw<ReadonlySet<string>>(new Set());
   let style = $state.raw(defaultTextStyle);
@@ -82,9 +82,7 @@
     const refresh = () =>
       queueMicrotask(() => {
         if (owner.isDestroyed) return;
-        active = new Set(
-          [...marks.map((mark) => mark.name), "highlight", "link"].filter((name) => owner.isActive(name)),
-        );
+        active = new Set([...marks.map((mark) => mark.name), "link"].filter((name) => owner.isActive(name)));
         style = currentTextStyle(owner);
       });
     owner.on("transaction", refresh);
@@ -132,17 +130,6 @@
     {/each}
     <button
       type="button"
-      aria-label="Highlight"
-      title="Highlight"
-      aria-haspopup="menu"
-      aria-pressed={active.has("highlight")}
-      aria-expanded={panel === "highlight"}
-      onclick={() => toggle("highlight")}
-    >
-      <Icon name="note" icon="highlighter" />
-    </button>
-    <button
-      type="button"
       aria-label="Link"
       title="Link"
       aria-pressed={active.has("link")}
@@ -170,36 +157,6 @@
           {#if option === style}<Icon name="check" />{/if}
         </button>
       {/each}
-    </div>
-  {:else if panel === "highlight"}
-    <div class="panel swatches" role="menu" aria-label="Highlight color">
-      {#each highlightColors as color (color)}
-        <button
-          type="button"
-          role="menuitem"
-          class="swatch"
-          data-color={color}
-          onclick={() => {
-            editor.chain().focus().setHighlight({ color }).run();
-            panel = undefined;
-          }}
-        >
-          <span class="dot" aria-hidden="true"></span>
-          {color.charAt(0).toUpperCase() + color.slice(1)}
-        </button>
-      {/each}
-      <button
-        type="button"
-        role="menuitem"
-        class="remove"
-        onclick={() => {
-          editor.chain().focus().unsetHighlight().run();
-          panel = undefined;
-        }}
-      >
-        <Icon name="close" />
-        Remove highlight
-      </button>
     </div>
   {:else if panel === "link"}
     <form
@@ -340,66 +297,6 @@
   .grow {
     flex: 1;
     text-align: left;
-  }
-
-  .swatches {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2px;
-  }
-
-  .swatches button {
-    justify-content: flex-start;
-    padding: 0 8px;
-  }
-
-  .swatches .remove {
-    grid-column: 1 / -1;
-    color: var(--tx-3);
-  }
-
-  .dot {
-    flex: none;
-    width: 14px;
-    height: 14px;
-    border: 1px solid var(--bg-4);
-    border-radius: 50%;
-  }
-
-  .swatch[data-color="amber"] .dot {
-    background: var(--highlight-amber);
-  }
-
-  .swatch[data-color="clay"] .dot {
-    background: var(--highlight-clay);
-  }
-
-  .swatch[data-color="rose"] .dot {
-    background: var(--highlight-rose);
-  }
-
-  .swatch[data-color="plum"] .dot {
-    background: var(--highlight-plum);
-  }
-
-  .swatch[data-color="iris"] .dot {
-    background: var(--highlight-iris);
-  }
-
-  .swatch[data-color="delft"] .dot {
-    background: var(--highlight-delft);
-  }
-
-  .swatch[data-color="teal"] .dot {
-    background: var(--highlight-teal);
-  }
-
-  .swatch[data-color="fern"] .dot {
-    background: var(--highlight-fern);
-  }
-
-  .swatch[data-color="moss"] .dot {
-    background: var(--highlight-moss);
   }
 
   .link input {

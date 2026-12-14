@@ -1,6 +1,6 @@
 <!--
   Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Both layouts
-  hold the same Block schema, so a Note syncs between Devices intact; Desktop adds the "/" and "@" menus, selection,
+  hold the same Block schema, so a Note syncs between Devices intact; Desktop adds the "/" and "[[" menus, selection,
   table, and block menus, find-in-note, and backlinks. The mobile layout scrolls its own content and pins the
   formatting toolbar to the bottom, above `--keyboard-inset` when set.
 -->
@@ -10,13 +10,13 @@
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
-  import type { Bridge, FolderSummary, NoteSummary, Person } from "../../bridge";
+  import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
   import "../editor/editor-styles.css";
   import { FindInNote, foundIn, showFound, type Found } from "../editor/find-in-note";
   import { MarkdownPaste } from "../editor/markdown-paste";
   import { Media } from "../editor/media";
-  import { MentionMenu, Mentions } from "../editor/mentions";
+  import { MentionMenu } from "../editor/mentions";
   import { NoteLinks } from "../editor/note-links";
   import { sanitizePastedHtml } from "../editor/sanitize";
   import { SlashMenu } from "../editor/slash-menu";
@@ -39,7 +39,6 @@
     noteId,
     spaceNotes,
     spaceFolders,
-    people,
     canEdit,
     ontitle,
     onerror,
@@ -54,11 +53,9 @@
     accountId: string;
     spaceId: string;
     noteId: string;
-    /** The Space's Notes, for link titles, the "@" menu, and backlinks. */
+    /** The Space's Notes, for link titles, the "[[" menu, and backlinks. */
     spaceNotes: readonly NoteSummary[];
     spaceFolders: readonly FolderSummary[];
-    /** People who may read the Space, for "@" mentions. */
-    people: readonly Person[];
     canEdit: boolean;
     /** Receives the live title on every local or remote change, then null once the editor closes. */
     ontitle: (noteId: string, title: string | null) => void;
@@ -198,11 +195,10 @@
     );
   });
 
-  // Link titles and @names redraw whenever the Space's Notes or people change, such as a renamed Note.
+  // Link titles redraw whenever the Space's Notes change, such as a renamed Note.
   let redraws: (() => void)[] = [];
   $effect(() => {
     void spaceNotes;
-    void people;
     untrack(() => {
       for (const redraw of redraws) redraw();
     });
@@ -293,8 +289,8 @@
           ? [
               SlashMenu.configure({ render: suggestionRender("Insert block") }),
               MentionMenu.configure({
-                sources: () => ({ people, notes: spaceNotes, self: openedId, today: new Date() }),
-                render: suggestionRender("Mention"),
+                sources: () => ({ notes: spaceNotes, self: openedId }),
+                render: suggestionRender("Link note"),
               }),
             ]
           : [];
@@ -311,7 +307,6 @@
               createPage: () => oncreatepage(),
               onerror: (error) => onerror(error),
             }),
-            Mentions.configure({ people: () => people, watchPeople: watch }),
             Media.configure({
               attachments: bridge.attachments,
               note: { accountId, spaceId, noteId: openedId },
@@ -322,7 +317,7 @@
             FindInNote,
             ...menus,
             Placeholder.configure({
-              placeholder: canEdit ? (desktop ? "Type / for blocks, or @ to mention" : "Start writing…") : "",
+              placeholder: canEdit ? (desktop ? "Type / for blocks, or [[ to link a note" : "Start writing…") : "",
             }),
             Collaboration.configure({ fragment: doc.body }),
           ],
