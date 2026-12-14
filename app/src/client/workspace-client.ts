@@ -20,7 +20,14 @@ import type {
 import { normalizeSpaceColor } from "../space-look";
 import type { AttachmentStore } from "./ports";
 import type { SessionVault } from "./sessions";
-import type { AccountSpaceSummary, StoredAttachment, StoredFolder, StoredNoteSummary, Store } from "./store";
+import type {
+  AccountSpaceSummary,
+  DroppedFiles,
+  StoredAttachment,
+  StoredFolder,
+  StoredNoteSummary,
+  Store,
+} from "./store";
 import type { DownloadResult, SyncEngine } from "./sync";
 
 export type WorkspaceClientDeps = {
@@ -29,6 +36,8 @@ export type WorkspaceClientDeps = {
   vault: SessionVault;
   sync: SyncEngine;
   emitEvent: (event: WorkspaceEvent) => void;
+  /** Called before a Space's Attachment files are deleted, so a shell can delete what it derived from them. */
+  onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
 };
 
 /** An Attachment held on this Device, with its decrypted bytes. */
@@ -44,6 +53,12 @@ export type ClientAttachments = {
 
 export type WorkspaceClient = WorkspaceBridge & {
   attachments: ClientAttachments;
+  /** Deletes the Account's local copy of the Space, and the Space's files once no Account on this Device holds it. */
+  forgetSpace(accountId: string, spaceId: string): Promise<void>;
+  /** Deletes the Account from this Device with its pending uploads and every Space only it held. */
+  forgetAccount(accountId: string): Promise<void>;
+  /** Deletes Attachment files left by Spaces SQLite no longer has, such as after a crash mid-removal. */
+  sweepOrphanSpaces(): Promise<void>;
   stopAccount(origin: string, username: string): void;
   stopAll(): void;
 };
@@ -56,6 +71,7 @@ export function createWorkspaceClient({
   vault,
   sync,
   emitEvent,
+  onSpaceRemoved,
 }: WorkspaceClientDeps): WorkspaceClient {
   const followed = new Map<string, string>();
   const pendingFollows = new Map<string, Promise<string | undefined>>();
@@ -106,6 +122,17 @@ export function createWorkspaceClient({
     throw new Error("This account does not have access to that space.");
   }
 
+  async function removeSpaceFiles(spaceId: string): Promise<void> {
+    await onSpaceRemoved?.(spaceId);
+    await files.removeSpace(spaceId);
+  }
+
+  /** Runs after the SQLite change commits, so a crash leaves only files for the startup sweep, never rows. */
+  async function deleteDroppedFiles(dropped: DroppedFiles): Promise<void> {
+    for (const spaceId of dropped.spaceIds) await removeSpaceFiles(spaceId);
+    for (const file of dropped.attachments) await files.remove(file.spaceId, file.id);
+  }
+
   const attachments: ClientAttachments = {
     async add(accountId, spaceId, noteId, file) {
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
@@ -116,6 +143,7 @@ export function createWorkspaceClient({
       await files.write(spaceId, id, file.data);
       try {
         const stored = await store.attachments.recordLocal({
+          accountId,
           spaceId,
           id,
           noteId,
@@ -206,13 +234,8 @@ export function createWorkspaceClient({
     const activeAccounts = await vault.list();
     const activeKeys = new Set(activeAccounts.map((account) => accountKey(account.serverAddress, account.username)));
 
-    for (const [key, accountId] of followed.entries()) {
-      if (!activeKeys.has(key)) {
-        bumpGeneration(key);
-        pendingFollows.delete(key);
-        sync.stop(accountId);
-        followed.delete(key);
-      }
+    for (const key of [...followed.keys()]) {
+      if (!activeKeys.has(key)) stopFollowing(key);
     }
 
     for (const account of activeAccounts) {
@@ -221,8 +244,7 @@ export function createWorkspaceClient({
     return activeAccounts;
   }
 
-  function stopAccount(origin: string, username: string): void {
-    const key = accountKey(origin, username);
+  function stopFollowing(key: string): void {
     bumpGeneration(key);
     pendingFollows.delete(key);
     const accountId = followed.get(key);
@@ -234,7 +256,28 @@ export function createWorkspaceClient({
 
   return {
     attachments,
-    stopAccount,
+
+    async forgetSpace(accountId, spaceId) {
+      await deleteDroppedFiles(await store.spaces.detachAccount(accountId, spaceId));
+      emitEvent({ kind: "catalog-changed" });
+    },
+
+    async forgetAccount(accountId) {
+      for (const [key, id] of [...followed]) {
+        if (id === accountId) stopFollowing(key);
+      }
+      await deleteDroppedFiles(await store.accounts.remove(accountId));
+      emitEvent({ kind: "catalog-changed" });
+    },
+
+    async sweepOrphanSpaces() {
+      const known = new Set(await store.spaces.listIds());
+      for (const spaceId of await files.listSpaces()) {
+        if (!known.has(spaceId)) await removeSpaceFiles(spaceId);
+      }
+    },
+
+    stopAccount: (origin, username) => stopFollowing(accountKey(origin, username)),
     stopAll() {
       closed = true;
       for (const key of followed.keys()) {

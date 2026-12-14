@@ -347,12 +347,14 @@ if (!app.requestSingleInstanceLock()) {
         }
       };
 
+      const preview = createPdfPreview({ rootDir: attachmentsDir, pageUrl: new URL("pdf-thumb.html", pageUrl).href });
       const client = await createAppClient({
         secrets,
         sql,
         attachments: createDesktopAttachmentStore(attachmentsDir),
         fetch: (url, init) => net.fetch(url, init),
         onWorkspaceEvent: sendEvent,
+        onSpaceRemoved: (spaceId) => preview.removeSpace(spaceId),
       });
       const settleRenderer = guardClose(window);
       shutdown = async () => {
@@ -362,7 +364,7 @@ if (!app.requestSingleInstanceLock()) {
 
       const attachments = await createDesktopAttachments({
         client: client.attachments,
-        preview: createPdfPreview({ rootDir: attachmentsDir, pageUrl: new URL("pdf-thumb.html", pageUrl).href }),
+        preview,
         openedDir: path.join(userData, "opened"),
         window,
       });

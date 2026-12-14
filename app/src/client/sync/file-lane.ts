@@ -18,11 +18,11 @@ export type DownloadResult =
   | { ok: false; status: number; refusal?: RefusalCode; rejected?: OpenRecordFailure | "corrupt-attachment" };
 
 export type FileLane = {
-  /** Starts uploading the Space's pending Attachments unless an upload run is already going. */
+  /** Starts uploading the Account's pending Attachments in the Space unless an upload run is already going. */
   scheduleUpload(account: SyncAccountContext, spaceId: string): void;
   /**
-   * Uploads the Space's pending Attachments, one run per Space at a time. An Attachment the Server refuses on its
-   * own merits (too large, malformed) goes to `onError` and is skipped for the rest of the run.
+   * Uploads the Account's pending Attachments in the Space, one run per Space at a time. An Attachment the Server
+   * refuses on its own merits (too large, malformed) goes to `onError` and is skipped for the rest of the run.
    */
   flushUploads(account: SyncAccountContext, spaceId: string): Promise<UploadResult>;
   /** Resolves once the Attachment's verified, decrypted bytes are in the AttachmentStore. */
@@ -159,7 +159,7 @@ export function createFileLane(
     let count = 0;
     for (;;) {
       if (signal.aborted) return cancelled;
-      const pending = await store.attachments.listPendingUploads(spaceId);
+      const pending = await store.attachments.listPendingUploads(account.accountId, spaceId);
       const next = pending.find((upload) => !refused.has(upload.id));
       if (next === undefined) return { ok: true, uploaded: count };
       const data = await files.read(spaceId, next.id);

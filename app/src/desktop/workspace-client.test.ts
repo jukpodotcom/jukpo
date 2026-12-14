@@ -2,6 +2,7 @@ import { newUserKeys } from "@jukpo/core";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
+import { createAppClient } from "../client/app-client";
 import { createMemoryAttachmentStore } from "../client/memory-attachment-store";
 import type { HttpClient } from "../client/ports";
 import type { Session, SessionVault } from "../client/sessions";
@@ -58,12 +59,17 @@ async function makeHarness() {
   };
 
   const events: WorkspaceEvent[] = [];
+  const files = createMemoryAttachmentStore();
+  const removedSpaces: string[] = [];
   const workspace = createWorkspaceClient({
     store,
-    attachments: createMemoryAttachmentStore(),
+    attachments: files,
     vault,
     sync,
     emitEvent: (event) => events.push(event),
+    onSpaceRemoved: (spaceId) => {
+      removedSpaces.push(spaceId);
+    },
   });
 
   return {
@@ -75,6 +81,8 @@ async function makeHarness() {
     followed,
     stopped,
     notified,
+    files,
+    removedSpaces,
   };
 }
 
@@ -393,6 +401,86 @@ describe("createWorkspaceClient", () => {
       expect(stopped).toEqual([]);
     } finally {
       await store.close();
+    }
+  });
+});
+
+describe("local Attachment files", () => {
+  const photo = { name: "a.png", mime: "image/png", data: Uint8Array.of(1, 2, 3) };
+
+  it("deletes the files of Spaces and pending uploads that forgetting an Account's Spaces drops", async () => {
+    const { store, workspace, files, removedSpaces, stopped } = await makeHarness();
+    try {
+      const accountId = (await workspace.catalog())[0]?.accountId ?? "";
+      const solo = await workspace.createSpace(accountId, "Solo");
+      const team = await workspace.createSpace(accountId, "Team");
+      const other = await store.accounts.upsert({
+        id: crypto.randomUUID(),
+        serverOrigin: "http://127.0.0.1:4100",
+        serverName: "Studio",
+        userId: "user-2",
+        username: "sam",
+        displayName: "Sam",
+        role: "user",
+      });
+      await store.spaces.attachAccount(other.id, team.id, "editor");
+      const soloNote = await workspace.createNote(accountId, solo.id, null, "Mine");
+      const teamNote = await workspace.createNote(accountId, team.id, null, "Ours");
+      const soloFile = await workspace.attachments.add(accountId, solo.id, soloNote.id, photo);
+      const pending = await workspace.attachments.add(accountId, team.id, teamNote.id, photo);
+      const uploaded = await workspace.attachments.add(accountId, team.id, teamNote.id, photo);
+      await store.attachments.markUploaded(team.id, uploaded.id, 1);
+
+      await workspace.forgetSpace(accountId, team.id);
+      expect(await files.has(team.id, pending.id)).toBe(false);
+      expect(await files.has(team.id, uploaded.id)).toBe(true);
+      expect(removedSpaces).toEqual([]);
+
+      await workspace.forgetAccount(accountId);
+      expect(stopped).toEqual([accountId]);
+      expect(removedSpaces).toEqual([solo.id]);
+      expect(await store.spaces.listIds()).toEqual([team.id]);
+      expect(await files.has(solo.id, soloFile.id)).toBe(false);
+      expect(await files.listSpaces()).toEqual([team.id]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("sweeps Space folders SQLite no longer has at startup and keeps the others", async () => {
+    const sql = createDesktopSqlDriver(":memory:");
+    const seeded = await openStore(sql);
+    const account = await seeded.accounts.upsert({
+      id: crypto.randomUUID(),
+      serverOrigin: "http://127.0.0.1:4100",
+      serverName: "Studio",
+      userId: "user-1",
+      username: "ada",
+      displayName: "Ada",
+      role: "user",
+    });
+    const kept = crypto.randomUUID();
+    const orphan = crypto.randomUUID();
+    await seeded.spaces.create({ id: kept, accountId: account.id, serverOrigin: account.serverOrigin, name: "Kept" });
+    const files = createMemoryAttachmentStore();
+    await files.write(kept, crypto.randomUUID(), Uint8Array.of(1));
+    await files.write(orphan, crypto.randomUUID(), Uint8Array.of(2));
+    const removedSpaces: string[] = [];
+
+    const client = await createAppClient({
+      secrets: { read: async () => undefined, write: async () => {} },
+      sql,
+      attachments: files,
+      fetch: async () => Response.json({}, { status: 500 }),
+      onSpaceRemoved: (spaceId) => {
+        removedSpaces.push(spaceId);
+      },
+    });
+    try {
+      expect(removedSpaces).toEqual([orphan]);
+      expect(await files.listSpaces()).toEqual([kept]);
+    } finally {
+      await client.close();
     }
   });
 });

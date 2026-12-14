@@ -33,6 +33,18 @@ function fakeFilesystem(options: { blobReads?: boolean } = {}) {
       if (!files.has(keyOf(path, directory))) throw new Error("File does not exist");
       return { type: "file", size: 0, ctime: 0, mtime: 0, uri: path, name: path };
     },
+    async readdir({ path, directory }) {
+      const prefix = `${keyOf(path, directory)}/`;
+      const names = new Set(
+        [...files.keys()]
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length).split("/")[0] ?? ""),
+      );
+      if (names.size === 0) throw new Error("Folder does not exist");
+      return {
+        files: [...names].map((name) => ({ name, type: "directory" as const, size: 0, ctime: 0, mtime: 0, uri: name })),
+      };
+    },
     async rename({ from, to, directory }) {
       const data = files.get(keyOf(from, directory));
       if (data === undefined || files.has(keyOf(to, directory))) throw new Error("Cannot rename");
@@ -88,5 +100,15 @@ describe("mobile attachment store", () => {
 
     expect(await store.read(space, id)).toEqual(Uint8Array.of(3));
     expect([...files.keys()]).toEqual([`attachments/${space}/${id}`]);
+  });
+
+  it("lists the Spaces that have files, and none before any file is written", async () => {
+    const { fs } = fakeFilesystem();
+    const store = createMobileAttachmentStore(fs);
+    expect(await store.listSpaces()).toEqual([]);
+    const [first, second] = [randomUUID(), randomUUID()];
+    await store.write(first, randomUUID(), Uint8Array.of(1));
+    await store.write(second, randomUUID(), Uint8Array.of(2));
+    expect((await store.listSpaces()).sort()).toEqual([first, second].sort());
   });
 });

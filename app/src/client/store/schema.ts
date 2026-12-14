@@ -110,12 +110,14 @@ const v1Statements: readonly string[] = [
 ];
 
 // Attachment metadata, and which Notes reference each Attachment so unreferenced ones are found without a scan.
+// Only a pending upload names an Account: the one that added it and alone may upload it, as with outbox rows.
 // `note_attachments` has no foreign key to `attachments` because a Note update can name an Attachment before its
 // stub arrives.
 const v2Statements: readonly string[] = [
   `create table if not exists attachments (
     space_id text not null references spaces (id) on delete cascade,
     id text not null,
+    account_id text references accounts (id) on delete cascade,
     name text,
     mime text,
     size integer,
@@ -123,10 +125,11 @@ const v2Statements: readonly string[] = [
     record_id text not null,
     record_number integer,
     created_at integer not null,
-    primary key (space_id, id)
+    primary key (space_id, id),
+    check ((state = 'pending-upload') = (account_id is not null))
   ) strict`,
 
-  `create index if not exists attachments_space_state_idx on attachments (space_id, state)`,
+  `create index if not exists attachments_account_space_state_idx on attachments (account_id, space_id, state)`,
 
   `create table if not exists note_attachments (
     space_id text not null,

@@ -23,6 +23,7 @@
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
     "@jukpo/core": "*",
     "@scure/bip39": "^2.5.0",
     "@tiptap/core": "^3.35.2",

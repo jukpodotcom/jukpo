@@ -16,7 +16,7 @@ import {
   type RefusalCode,
   type SpacesAnswer,
 } from "@jukpo/core";
-import { ATTACHMENT_HEADERS, type NumberedAttachment } from "@jukpo/core/attachment";
+import { ATTACHMENT_HEADERS, ATTACHMENT_MAX_BYTES, type NumberedAttachment } from "@jukpo/core/attachment";
 import { parseNumberedEntry, type NumberedMembershipEntry, type WireMembershipEntry } from "@jukpo/core/membership";
 import { parsePageItem, type PageItem, type SealedRecord, type WireRecord } from "@jukpo/core/record";
 import type { HttpClient } from "../ports";
@@ -158,7 +158,8 @@ export function createSyncHttp(fetch: HttpClient): SyncHttp {
         const refusal = parseRefusal(json);
         return { ok: false, status: res.status, ...(refusal ? { refusal: refusal.error } : {}) };
       }
-      const sealed = new Uint8Array(await res.arrayBuffer());
+      const sealed = await readAttachmentBody(res);
+      if (sealed === undefined) return { ok: false, status: res.status };
       const record = parseAttachmentHeaders(res.headers, spaceId, attachmentId, sealed);
       return record ? { ok: true, data: record } : { ok: false, status: res.status };
     },
@@ -242,3 +243,33 @@ function countOf(raw: string | null): number | undefined {
 
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** Reads at most `ATTACHMENT_MAX_BYTES`, so a Server sending more cannot make the App buffer it; undefined if over. */
+async function readAttachmentBody(res: Response): Promise<Uint8Array | undefined> {
+  const declared = Number(res.headers.get("content-length") ?? "0");
+  if (declared > ATTACHMENT_MAX_BYTES) {
+    await res.body?.cancel().catch(() => undefined);
+    return undefined;
+  }
+  if (res.body === null) return new Uint8Array();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.length;
+    if (received > ATTACHMENT_MAX_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
+}

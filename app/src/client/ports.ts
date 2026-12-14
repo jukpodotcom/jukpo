@@ -34,4 +34,6 @@ export interface AttachmentStore {
   has(spaceId: string, attachmentId: string): Promise<boolean>;
   remove(spaceId: string, attachmentId: string): Promise<void>;
   removeSpace(spaceId: string): Promise<void>;
+  /** Spaces that have files on this Device, so files outliving their Space in SQLite can be swept. */
+  listSpaces(): Promise<string[]>;
 }

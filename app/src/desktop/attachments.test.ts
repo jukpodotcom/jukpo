@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { BrowserWindow } from "electron";
@@ -9,6 +9,21 @@ import { pdfThumbnailUrl } from "./file-protocol";
 import type { PdfPreview } from "./pdf-preview";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, dialog: {}, shell: {} }));
+
+/** Paths whose removal, or their folders' removal, fails the way Windows refuses to delete a file held open. */
+const heldOpen = vi.hoisted(() => new Set<string>());
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...real,
+    rm: async (target: string, options?: { recursive?: boolean; force?: boolean }) => {
+      const holds = [...heldOpen].some((held) => held === target || held.startsWith(`${target}/`));
+      if (holds) throw Object.assign(new Error(`EBUSY: resource busy, rm '${target}'`), { code: "EBUSY" });
+      return real.rm(target, options);
+    },
+  };
+});
 
 const png = Uint8Array.of(137, 80, 78, 71);
 
@@ -28,6 +43,7 @@ async function desktopAttachments(name: string, mime: string) {
       return png;
     },
     cached: async () => png,
+    removeSpace: async () => {},
   };
   const { bridge } = await createDesktopAttachments({ client, preview, openedDir, window: new BrowserWindow() });
   return { bridge, rendered, openedDir };
@@ -57,5 +73,44 @@ describe("desktop PDF thumbnails", () => {
     dirs.push(openedDir);
     expect(await bridge.pdfThumbnailUrl(crypto.randomUUID(), crypto.randomUUID())).toBeNull();
     expect(rendered).toEqual([]);
+  });
+});
+
+describe("desktop opened copies", () => {
+  afterEach(() => {
+    heldOpen.clear();
+  });
+
+  it("starts even when a viewer still holds an earlier copy open, and removes every other copy", async () => {
+    const openedDir = await mkdtemp(path.join(tmpdir(), "jukpo-opened-"));
+    try {
+      const [held, free] = [path.join(openedDir, "held"), path.join(openedDir, "free")];
+      await mkdir(held);
+      await mkdir(free);
+      await writeFile(path.join(held, "scan.pdf"), "x");
+      await writeFile(path.join(free, "photo.png"), "y");
+      heldOpen.add(held);
+
+      const client: ClientAttachments = {
+        add: async () => {
+          throw new Error("Not used");
+        },
+        get: async () => undefined,
+        read: async () => {
+          throw new Error("Not used");
+        },
+      };
+      const preview: PdfPreview = {
+        thumbnail: async () => undefined,
+        cached: async () => undefined,
+        removeSpace: async () => {},
+      };
+      await createDesktopAttachments({ client, preview, openedDir, window: new BrowserWindow() });
+
+      expect(await readdir(openedDir)).toEqual(["held"]);
+    } finally {
+      heldOpen.clear();
+      await rm(openedDir, { recursive: true, force: true });
+    }
   });
 });

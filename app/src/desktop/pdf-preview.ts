@@ -11,6 +11,8 @@ export type PdfPreview = {
   thumbnail(spaceId: string, attachmentId: string, pdf: Uint8Array): Promise<Uint8Array | undefined>;
   /** Resolves a thumbnail rendered earlier, without rendering. */
   cached(spaceId: string, attachmentId: string): Promise<Uint8Array | undefined>;
+  /** Deletes every cached thumbnail of the Space. */
+  removeSpace(spaceId: string): Promise<void>;
 };
 
 export type PdfPreviewOptions = {
@@ -31,9 +33,13 @@ export function createPdfPreview({ rootDir, pageUrl, timeoutMs = 20_000 }: PdfPr
   let queue: Promise<unknown> = Promise.resolve();
   const isolated = lockDownSession(new URL(".", pageUrl).href);
 
+  const spaceDir = (spaceId: string): string => {
+    if (!isUuid(spaceId)) throw new RangeError("Expected a Space UUID.");
+    return path.join(thumbsDir, spaceId);
+  };
   const fileOf = (spaceId: string, attachmentId: string): string => {
-    if (!isUuid(spaceId) || !isUuid(attachmentId)) throw new RangeError("Expected Space and Attachment UUIDs.");
-    return path.join(thumbsDir, spaceId, `${attachmentId}.png`);
+    if (!isUuid(attachmentId)) throw new RangeError("Expected an Attachment UUID.");
+    return path.join(spaceDir(spaceId), `${attachmentId}.png`);
   };
 
   async function cached(spaceId: string, attachmentId: string): Promise<Uint8Array | undefined> {
@@ -60,6 +66,10 @@ export function createPdfPreview({ rootDir, pageUrl, timeoutMs = 20_000 }: PdfPr
 
   return {
     cached,
+
+    async removeSpace(spaceId) {
+      await rm(spaceDir(spaceId), { recursive: true, force: true });
+    },
 
     async thumbnail(spaceId, attachmentId, pdf) {
       const existing = await cached(spaceId, attachmentId);

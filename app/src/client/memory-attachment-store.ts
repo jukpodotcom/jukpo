@@ -21,5 +21,8 @@ export function createMemoryAttachmentStore(): AttachmentStore {
     async removeSpace(spaceId) {
       spaces.delete(spaceId);
     },
+    async listSpaces() {
+      return [...spaces.keys()];
+    },
   };
 }

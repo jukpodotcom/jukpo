@@ -12,16 +12,21 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-async function seed(store: Store): Promise<{ accountId: string; spaceId: string }> {
+async function addAccount(store: Store, username: string): Promise<string> {
   const account = await store.accounts.upsert({
     id: randomUUID(),
     serverOrigin: "https://notes.example",
     serverName: "The House",
     userId: randomUUID(),
-    username: "alex",
-    displayName: "Alex",
+    username,
+    displayName: username,
     role: "user",
   });
+  return account.id;
+}
+
+async function seed(store: Store): Promise<{ accountId: string; spaceId: string }> {
+  const account = { id: await addAccount(store, "alex") };
   const spaceId = randomUUID();
   await store.spaces.create({
     id: spaceId,
@@ -70,6 +75,7 @@ describe("attachments store", () => {
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({
+        accountId,
         spaceId,
         id: attachmentId,
         noteId: note.id,
@@ -91,6 +97,7 @@ describe("attachments store", () => {
       const first = randomUUID();
       const second = randomUUID();
       const stored = await store.attachments.recordLocal({
+        accountId,
         spaceId,
         id: first,
         noteId: note.id,
@@ -101,6 +108,7 @@ describe("attachments store", () => {
       });
       expect(stored).toMatchObject({ id: first, name: "photo.png", state: "pending-upload", recordNumber: null });
       await store.attachments.recordLocal({
+        accountId,
         spaceId,
         id: second,
         noteId: note.id,
@@ -110,12 +118,15 @@ describe("attachments store", () => {
         now: 200,
       });
 
-      expect((await store.attachments.listPendingUploads(spaceId)).map((item) => item.id)).toEqual([first, second]);
+      expect((await store.attachments.listPendingUploads(accountId, spaceId)).map((item) => item.id)).toEqual([
+        first,
+        second,
+      ]);
       expect(await store.attachments.refCount(spaceId, first)).toBe(1);
 
       await store.attachments.markUploaded(spaceId, first, 7);
       expect(await store.attachments.get(spaceId, first)).toMatchObject({ state: "ready", recordNumber: 7 });
-      expect((await store.attachments.listPendingUploads(spaceId)).map((item) => item.id)).toEqual([second]);
+      expect((await store.attachments.listPendingUploads(accountId, spaceId)).map((item) => item.id)).toEqual([second]);
       // A stub echoed back for an Attachment this Device already holds never downgrades it.
       await store.attachments.recordRemoteStub(spaceId, stubFor(spaceId, first, 9));
       expect(await store.attachments.get(spaceId, first)).toMatchObject({ state: "ready", recordNumber: 7 });
@@ -127,7 +138,7 @@ describe("attachments store", () => {
       const ownStub = { ...stubFor(spaceId, second, 11), id: pendingSecond?.recordId ?? "" };
       await store.attachments.recordRemoteStub(spaceId, ownStub);
       expect(await store.attachments.get(spaceId, second)).toMatchObject({ state: "ready", recordNumber: 11 });
-      expect(await store.attachments.listPendingUploads(spaceId)).toEqual([]);
+      expect(await store.attachments.listPendingUploads(accountId, spaceId)).toEqual([]);
     } finally {
       await store.close();
     }
@@ -136,10 +147,10 @@ describe("attachments store", () => {
   it("refuses a local Attachment for a Note that does not exist, leaving no row behind", async () => {
     const store = await openStore(createDesktopSqlDriver(":memory:"));
     try {
-      const { spaceId } = await seed(store);
+      const { accountId, spaceId } = await seed(store);
       const id = randomUUID();
       await expect(
-        store.attachments.recordLocal({ spaceId, id, noteId: randomUUID(), name: "a", mime: "b", size: 1 }),
+        store.attachments.recordLocal({ accountId, spaceId, id, noteId: randomUUID(), name: "a", mime: "b", size: 1 }),
       ).rejects.toThrow();
       expect(await store.attachments.get(spaceId, id)).toBeUndefined();
     } finally {
@@ -150,7 +161,7 @@ describe("attachments store", () => {
   it("records remote stubs without bytes and fills them in when downloaded", async () => {
     const store = await openStore(createDesktopSqlDriver(":memory:"));
     try {
-      const { spaceId } = await seed(store);
+      const { accountId, spaceId } = await seed(store);
       const id = randomUUID();
       const stub = stubFor(spaceId, id, 4);
       await store.attachments.recordRemoteStub(spaceId, stub);
@@ -166,7 +177,7 @@ describe("attachments store", () => {
         recordNumber: 4,
         createdAt: stub.at,
       });
-      expect(await store.attachments.listPendingUploads(spaceId)).toEqual([]);
+      expect(await store.attachments.listPendingUploads(accountId, spaceId)).toEqual([]);
 
       const downloaded = await store.attachments.markDownloaded(spaceId, id, {
         recordId: stub.id,
@@ -236,10 +247,68 @@ describe("attachments store", () => {
       const { accountId, spaceId } = await seed(store);
       const note = await store.notes.create(accountId, spaceId, { title: "Gone" });
       const id = randomUUID();
-      await store.attachments.recordLocal({ spaceId, id, noteId: note.id, name: "a", mime: "b", size: 1 });
+      await store.attachments.recordLocal({ accountId, spaceId, id, noteId: note.id, name: "a", mime: "b", size: 1 });
       await driver.execute("delete from notes where space_id = ? and id = ?", [spaceId, note.id]);
       expect(await store.attachments.refCount(spaceId, id)).toBe(0);
       expect((await store.attachments.listUnreferenced(spaceId)).map((item) => item.id)).toEqual([id]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("keeps a pending upload to the Account that added it and drops it when that Account leaves", async () => {
+    const store = await openStore(createDesktopSqlDriver(":memory:"));
+    try {
+      const { accountId: alex, spaceId } = await seed(store);
+      const sam = await addAccount(store, "sam");
+      await store.spaces.attachAccount(sam, spaceId, "editor");
+      const note = await store.notes.create(alex, spaceId, { title: "Shared" });
+      const [alexFile, samFile] = [randomUUID(), randomUUID()];
+      const local = { spaceId, noteId: note.id, name: "a", mime: "b", size: 1 };
+      await store.attachments.recordLocal({ ...local, accountId: alex, id: alexFile, now: 1 });
+      await store.attachments.recordLocal({ ...local, accountId: sam, id: samFile, now: 2 });
+
+      expect((await store.attachments.listPendingUploads(alex, spaceId)).map((item) => item.id)).toEqual([alexFile]);
+      expect((await store.attachments.listPendingUploads(sam, spaceId)).map((item) => item.id)).toEqual([samFile]);
+
+      expect(await store.spaces.detachAccount(alex, spaceId)).toEqual({
+        spaceIds: [],
+        attachments: [{ spaceId, id: alexFile }],
+      });
+      expect(await store.attachments.get(spaceId, alexFile)).toBeUndefined();
+      expect((await store.attachments.listPendingUploads(sam, spaceId)).map((item) => item.id)).toEqual([samFile]);
+
+      expect(await store.spaces.detachAccount(sam, spaceId)).toEqual({ spaceIds: [spaceId], attachments: [] });
+      expect(await store.spaces.listIds()).toEqual([]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("names the Spaces and pending uploads removing an Account drops, keeping uploaded Attachments", async () => {
+    const store = await openStore(createDesktopSqlDriver(":memory:"));
+    try {
+      const { accountId: alex, spaceId: own } = await seed(store);
+      const sam = await addAccount(store, "sam");
+      const shared = randomUUID();
+      await store.spaces.create({ id: shared, accountId: sam, serverOrigin: "https://notes.example", name: "Team" });
+      await store.spaces.attachAccount(alex, shared, "editor");
+      const ownNote = await store.notes.create(alex, own, { title: "Mine" });
+      const sharedNote = await store.notes.create(alex, shared, { title: "Ours" });
+      const [inOwn, pending, uploaded] = [randomUUID(), randomUUID(), randomUUID()];
+      const local = { accountId: alex, name: "a", mime: "b", size: 1 };
+      await store.attachments.recordLocal({ ...local, spaceId: own, noteId: ownNote.id, id: inOwn });
+      await store.attachments.recordLocal({ ...local, spaceId: shared, noteId: sharedNote.id, id: pending });
+      await store.attachments.recordLocal({ ...local, spaceId: shared, noteId: sharedNote.id, id: uploaded });
+      await store.attachments.markUploaded(shared, uploaded, 3);
+
+      expect(await store.accounts.remove(alex)).toEqual({
+        spaceIds: [own],
+        attachments: [{ spaceId: shared, id: pending }],
+      });
+      expect(await store.attachments.get(shared, pending)).toBeUndefined();
+      expect(await store.attachments.get(shared, uploaded)).toMatchObject({ state: "ready", recordNumber: 3 });
+      expect(await store.spaces.listIds()).toEqual([shared]);
     } finally {
       await store.close();
     }

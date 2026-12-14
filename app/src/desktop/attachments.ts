@@ -1,7 +1,7 @@
 // Desktop AttachmentsBridge: renders through `jukpo-file://`, opens only safe file types in the OS, and saves copies.
 // Hides temporary copies for the OS viewer and the PDF thumbnail cache behind the shared Bridge contract.
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { dialog, shell, type BrowserWindow } from "electron";
 import type { AttachmentsBridge } from "../bridge";
@@ -19,7 +19,7 @@ export type DesktopAttachments = {
 export type DesktopAttachmentsDeps = {
   client: ClientAttachments;
   preview: PdfPreview;
-  /** Holds copies handed to the OS viewer; emptied here at startup, since a viewer may still hold one at quit. */
+  /** Holds copies handed to the OS viewer; emptied here at startup of every copy no viewer still holds open. */
   openedDir: string;
   window: BrowserWindow;
 };
@@ -30,7 +30,11 @@ export async function createDesktopAttachments({
   openedDir,
   window,
 }: DesktopAttachmentsDeps): Promise<DesktopAttachments> {
-  await rm(openedDir, { recursive: true, force: true });
+  const staleCopies = await readdir(openedDir).catch(() => []);
+  // On Windows a viewer still holding a copy makes removing it fail, so that copy waits for a later start.
+  await Promise.all(
+    staleCopies.map((copy) => rm(path.join(openedDir, copy), { recursive: true, force: true }).catch(() => undefined)),
+  );
 
   const isPdf = (attachment: LocalAttachment): boolean =>
     safeInlineMime(attachment.mime) === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf");

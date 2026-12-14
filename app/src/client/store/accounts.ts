@@ -1,5 +1,6 @@
 // Local Account metadata persistence (server identity, display name, sync timestamps, deletion lease).
 import type { SqlDriver, SqlRow } from "../ports";
+import { toAttachmentFile, type DroppedFiles } from "./attachments";
 import { nullableNumberCol, nullableStringCol, stringCol } from "./schema";
 
 export type StoredAccountRole = "admin" | "user";
@@ -36,7 +37,11 @@ export type AccountsStore = {
     id: string,
     update: { serverName?: string; serverHistory?: string | null; lastSyncedAt?: number; deletedUntil?: string | null },
   ): Promise<void>;
-  remove(id: string): Promise<void>;
+  /**
+   * Deletes the Account with its unsent changes and pending uploads, and every local Space no other Account holds.
+   * The caller deletes the files the result names.
+   */
+  remove(id: string): Promise<DroppedFiles>;
 };
 
 export function createAccountsStore(driver: SqlDriver): AccountsStore {
@@ -108,12 +113,19 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
     },
 
     async remove(id) {
-      await driver.transaction(async (tx) => {
+      return driver.transaction(async (tx): Promise<DroppedFiles> => {
+        const pending = await tx.query(`select space_id, id from attachments where account_id = ?`, [id]);
         await tx.execute(`delete from accounts where id = ?`, [id]);
-        // Drop local Space copies no longer referenced by any Account on this Device.
+        const orphaned = await tx.query(
+          `select id from spaces where not exists (select 1 from account_spaces where space_id = spaces.id)`,
+        );
+        const spaceIds = orphaned.map((row) => stringCol(row, "id"));
         await tx.execute(
           `delete from spaces where not exists (select 1 from account_spaces where space_id = spaces.id)`,
         );
+        const dropped = new Set(spaceIds);
+        const attachments = pending.map(toAttachmentFile).filter((file) => !dropped.has(file.spaceId));
+        return { spaceIds, attachments };
       });
     },
   };

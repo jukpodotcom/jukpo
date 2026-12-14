@@ -6,16 +6,17 @@ import type { AttachmentStore } from "../client/ports";
 
 export type FilesystemLike = Pick<
   FilesystemPlugin,
-  "writeFile" | "readFile" | "deleteFile" | "rmdir" | "stat" | "rename"
+  "writeFile" | "readFile" | "deleteFile" | "rmdir" | "stat" | "rename" | "readdir"
 >;
 
 const directory = Directory.Data;
+const rootPath = "attachments";
 
 /** Only UUID path segments reach the file system, so no ID can climb out of the attachments folder. */
 export function createMobileAttachmentStore(fs: FilesystemLike = Filesystem): AttachmentStore {
   const spaceDir = (spaceId: string): string => {
     if (!isUuid(spaceId)) throw new RangeError("Expected a Space UUID.");
-    return `attachments/${spaceId}`;
+    return `${rootPath}/${spaceId}`;
   };
   const fileOf = (spaceId: string, attachmentId: string): string => {
     if (!isUuid(attachmentId)) throw new RangeError("Expected an Attachment UUID.");
@@ -80,6 +81,11 @@ export function createMobileAttachmentStore(fs: FilesystemLike = Filesystem): At
 
     async removeSpace(spaceId) {
       await fs.rmdir({ path: spaceDir(spaceId), directory, recursive: true }).catch(() => {});
+    },
+
+    async listSpaces() {
+      const listed = await fs.readdir({ path: rootPath, directory }).catch(() => ({ files: [] }));
+      return listed.files.filter((file) => file.type === "directory" && isUuid(file.name)).map((file) => file.name);
     },
   };
 }

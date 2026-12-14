@@ -339,7 +339,7 @@ describe("Attachment sync against a real Server", () => {
       await expect(laptop.workspace.attachments.read(crypto.randomUUID(), crypto.randomUUID())).rejects.toThrow(
         "does not have access",
       );
-      expect(await laptop.store.attachments.listPendingUploads(spaceId)).toEqual([]);
+      expect(await laptop.store.attachments.listPendingUploads(laptop.accountId, spaceId)).toEqual([]);
     } finally {
       await laptop.stop();
     }

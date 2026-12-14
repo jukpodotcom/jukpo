@@ -51,8 +51,8 @@ describe("file lane runs", () => {
         ...store,
         attachments: {
           ...store.attachments,
-          async listPendingUploads(id) {
-            const pending = await store.attachments.listPendingUploads(id);
+          async listPendingUploads(accountId, id) {
+            const pending = await store.attachments.listPendingUploads(accountId, id);
             const run = first;
             first = undefined;
             if (run !== undefined) {
@@ -103,5 +103,69 @@ describe("file lane runs", () => {
     expect(handedOut).toHaveLength(depths.length);
     expect(handedOut.some(({ settled }) => settled)).toBe(true);
     expect(handedOut.filter(({ settled, same }) => settled && same)).toEqual([]);
+  });
+
+  it("uploads a pending Attachment only through the Account that added it", async () => {
+    const alex = account;
+    const sam = { ...account, accountId: crypto.randomUUID(), userId: crypto.randomUUID(), keys: await newUserKeys() };
+    for (const context of [alex, sam]) {
+      await store.accounts.upsert({
+        id: context.accountId,
+        serverOrigin: context.serverOrigin,
+        serverName: "The House",
+        userId: context.userId,
+        username: context.accountId,
+        displayName: context.accountId,
+        role: "user",
+      });
+    }
+    await store.spaces.create({
+      id: spaceId,
+      accountId: alex.accountId,
+      serverOrigin: alex.serverOrigin,
+      name: "Team",
+    });
+    await store.spaces.attachAccount(sam.accountId, spaceId, "editor");
+    const note = await store.notes.create(alex.accountId, spaceId, { title: "Ours" });
+    const files = createMemoryAttachmentStore();
+    const attachmentId = crypto.randomUUID();
+    await files.write(spaceId, attachmentId, Uint8Array.of(1, 2, 3));
+    await store.attachments.recordLocal({
+      accountId: alex.accountId,
+      spaceId,
+      id: attachmentId,
+      noteId: note.id,
+      name: "a.png",
+      mime: "image/png",
+      size: 3,
+    });
+    const readsFor: string[] = [];
+    const putsBy: string[] = [];
+    const lane = createFileLane(
+      store,
+      {
+        ...files,
+        async read(space, id) {
+          readsFor.push(id);
+          return files.read(space, id);
+        },
+      },
+      {
+        ...http,
+        async putAttachment(_origin, token) {
+          putsBy.push(token);
+          return { ok: false, status: 500 };
+        },
+      },
+    );
+
+    expect(await lane.flushUploads(sam, spaceId)).toEqual({ ok: true, uploaded: 0 });
+    expect(readsFor).toEqual([]);
+    expect(putsBy).toEqual([]);
+    expect(await store.attachments.get(spaceId, attachmentId)).toMatchObject({ state: "pending-upload" });
+
+    // Alex has no Space keys here, so the upload stops before sealing, but only after picking the Attachment up.
+    expect(await lane.flushUploads(alex, spaceId)).toEqual({ ok: false, status: 409 });
+    expect(readsFor).toEqual([attachmentId]);
   });
 });

@@ -39,7 +39,9 @@ export async function openStore(driver: SqlDriver): Promise<Store> {
 
 export type { AccountsStore, StoredAccount, StoredAccountRole, UpsertAccountInput } from "./accounts";
 export type {
+  AttachmentFile,
   AttachmentsStore,
+  DroppedFiles,
   DownloadedAttachmentInput,
   LocalAttachmentInput,
   PendingUpload,

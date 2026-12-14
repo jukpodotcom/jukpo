@@ -1,7 +1,7 @@
 // Desktop AttachmentStore: decrypted Attachment bytes as files at `<rootDir>/<spaceId>/<attachmentId>`.
 // Hides path building and crash-safe writes: a file only appears whole, from a synced temp file renamed into place.
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isUuid } from "@jukpo/core";
 import type { AttachmentStore } from "../client/ports";
@@ -21,7 +21,7 @@ export function createDesktopAttachmentStore(rootDir: string): AttachmentStore {
     async write(spaceId, attachmentId, bytes) {
       const target = fileOf(spaceId, attachmentId);
       const dir = path.dirname(target);
-      await mkdir(dir, { recursive: true });
+      const created = await mkdir(dir, { recursive: true });
       const temp = path.join(dir, `.tmp-${randomUUID()}`);
       try {
         const handle = await open(temp, "wx");
@@ -37,6 +37,8 @@ export function createDesktopAttachmentStore(rootDir: string): AttachmentStore {
         throw error;
       }
       await syncDirectory(dir);
+      // A new Space folder's own entry must be durable too, or a crash could lose the folder with the file in it.
+      if (created !== undefined) await syncDirectory(rootDir);
     },
 
     async read(spaceId, attachmentId) {
@@ -63,6 +65,16 @@ export function createDesktopAttachmentStore(rootDir: string): AttachmentStore {
 
     async removeSpace(spaceId) {
       await rm(spaceDir(spaceId), { recursive: true, force: true });
+    },
+
+    async listSpaces() {
+      try {
+        const entries = await readdir(rootDir, { withFileTypes: true });
+        return entries.filter((entry) => entry.isDirectory() && isUuid(entry.name)).map((entry) => entry.name);
+      } catch (error) {
+        if (isMissing(error)) return [];
+        throw error;
+      }
     },
   };
 }
