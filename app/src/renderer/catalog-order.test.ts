@@ -25,6 +25,7 @@ const entry = (accountId: string, serverName: string): AccountCatalog => ({
     displayName: "Ada",
     role: "admin",
   },
+  connection: "connected",
   spaces: [],
 });
 

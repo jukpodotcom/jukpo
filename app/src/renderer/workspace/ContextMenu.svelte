@@ -4,7 +4,9 @@
 
   export type MenuAction = {
     label: string;
-    icon: UiIconName;
+    icon?: UiIconName;
+    checked?: boolean;
+    dividerBefore?: boolean;
     destructive?: boolean;
     run: (at: { x: number; y: number }) => void;
   };
@@ -18,11 +20,13 @@
     label,
     at,
     actions,
+    trigger,
     onclose,
   }: {
     label: string;
     at: { x: number; y: number; edge?: "right" };
     actions: readonly MenuAction[];
+    trigger?: HTMLElement;
     onclose: () => void;
   } = $props();
 
@@ -51,7 +55,9 @@
 
 <svelte:window
   onpointerdown={(event) => {
-    if (menuEl !== undefined && !event.composedPath().includes(menuEl)) onclose();
+    const path = event.composedPath();
+    if (trigger !== undefined && path.includes(trigger)) return;
+    if (menuEl !== undefined && !path.includes(menuEl)) onclose();
   }}
   onkeydown={(event) => {
     if (event.key === "Escape") {
@@ -68,22 +74,35 @@
   aria-label={label}
   tabindex="-1"
   onfocusout={(event) => {
-    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) onclose();
+    if (event.relatedTarget instanceof Node) {
+      if (trigger !== undefined && trigger.contains(event.relatedTarget)) return;
+      if (!event.currentTarget.contains(event.relatedTarget)) onclose();
+    }
   }}
   style:left="{place.left}px"
   style:top="{place.top}px"
   bind:this={menuEl}
 >
   {#each actions as action (action.label)}
+    {#if action.dividerBefore === true}
+      <div class="divider" role="separator"></div>
+    {/if}
     <button
       type="button"
-      role="menuitem"
+      role={action.checked !== undefined ? "menuitemradio" : "menuitem"}
+      aria-checked={action.checked !== undefined ? action.checked : undefined}
       class="item"
+      class:checked={action.checked === true}
       class:destructive={action.destructive === true}
       onclick={() => choose(action)}
     >
-      <Icon name={action.icon} />
-      <span>{action.label}</span>
+      {#if action.icon !== undefined}
+        <Icon name={action.icon} />
+      {/if}
+      <span class="label">{action.label}</span>
+      {#if action.checked === true}
+        <span class="check" aria-hidden="true"><Icon name="check" /></span>
+      {/if}
     </button>
   {/each}
 </div>
@@ -106,10 +125,16 @@
     outline: none;
   }
 
+  .divider {
+    height: 1px;
+    margin: 4px -4px;
+    background: var(--bg-4);
+  }
+
   .item {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     width: 100%;
     padding: 5px 8px;
     font-size: 12.5px;
@@ -118,6 +143,18 @@
     background: transparent;
     border-radius: 5px;
     text-align: left;
+    white-space: nowrap;
+  }
+
+  .label {
+    flex: 1 1 auto;
+  }
+
+  .check {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 12px;
+    color: var(--tx);
   }
 
   .item:hover,
@@ -125,6 +162,10 @@
     color: var(--tx);
     background: var(--bg-3);
     outline: none;
+  }
+
+  .item.checked {
+    color: var(--tx);
   }
 
   .item.destructive {

@@ -35,14 +35,16 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         // Personal space is bootstrapped automatically.
         await expect(page.getByRole("button", { name: "Personal", exact: true })).toBeVisible();
 
-        // Create a folder and a note inside it.
-        await page.getByRole("button", { name: "New folder" }).click();
+        // Create a folder and a note inside it via the unified + menu.
+        const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+        await sidebar.getByRole("button", { name: "New", exact: true }).click();
+        await page.getByRole("menuitem", { name: "New folder" }).click();
         await page.getByLabel("Folder name").fill("Projects");
         await page.getByLabel("Folder name").press("Enter");
         await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeVisible();
 
-        const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
-        await sidebar.getByRole("button", { name: "New page" }).click();
+        await sidebar.getByRole("button", { name: "New", exact: true }).click();
+        await page.getByRole("menuitem", { name: "New page" }).click();
         await expect(page.getByRole("tab", { name: "Untitled" })).toBeVisible();
         await expect(page.locator(".crumb-row")).toContainText("Projects");
 
@@ -237,17 +239,64 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await expect(page.getByLabel("Page title")).toHaveValue("README");
         await expect(sidebar.getByRole("button", { name: "Open Personal overview" })).toBeVisible();
 
-        // Unmounting a hovered control during the 120ms tooltip delay must not leave an orphan tooltip.
+        // Unmounting a hovered control during the tooltip delay must not leave an orphan tooltip.
         await page.getByRole("button", { name: "Hide sidebar" }).hover();
         await page.keyboard.press("ControlOrMeta+b");
         await expect(sidebar).toBeHidden();
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(550);
         await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
         await page.keyboard.press("ControlOrMeta+b");
         await expect(sidebar).toBeVisible();
 
+        // Sort menu toggles open/closed cleanly, shows all six options with the active checkmark, and reorders the tree.
+        const sortBtn = sidebar.getByRole("button", { name: "Sort pages", exact: true });
+        await sortBtn.click();
+        const sortMenu = page.getByRole("menu", { name: "Sort pages" });
+        await expect(sortMenu).toBeVisible();
+        await sortBtn.click();
+        await expect(sortMenu).toBeHidden();
+
+        await sortBtn.click();
+        await expect(sortMenu.getByRole("menuitemradio")).toHaveText([
+          "Name (A to Z)",
+          "Name (Z to A)",
+          "Modified time (new to old)",
+          "Modified time (old to new)",
+          "Created time (new to old)",
+          "Created time (old to new)",
+        ]);
+        await expect(sortMenu.getByRole("menuitemradio", { name: "Name (A to Z)" })).toHaveAttribute(
+          "aria-checked",
+          "true",
+        );
+        const fieldworkNoteNames = () => sidebar.locator(".tree .inside-folder > li > .row.note .name").allInnerTexts();
+        await expect.poll(fieldworkNoteNames).toEqual(["README", "Untitled"]);
+        await sortMenu.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
+        await expect(sortMenu).toBeHidden();
+        await expect.poll(fieldworkNoteNames).toEqual(["Untitled", "README"]);
+        await sortBtn.click();
+        await expect(sortMenu.getByRole("menuitemradio", { name: "Name (Z to A)" })).toHaveAttribute(
+          "aria-checked",
+          "true",
+        );
+        await sortMenu.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();
+        await expect.poll(fieldworkNoteNames).toEqual(["README", "Untitled"]);
+
+        // Unified + menu also toggles closed on a second click.
+        const newBtn = sidebar.getByRole("button", { name: "New", exact: true });
+        await newBtn.click();
+        await expect(page.getByRole("menu", { name: "New" })).toBeVisible();
+        await newBtn.click();
+        await expect(page.getByRole("menu", { name: "New" })).toBeHidden();
+
+        // Server connection dot reflects live /events status and reveals its label on hover.
+        const statusDot = sidebar.getByRole("status", { name: "Connected to Studio" });
+        await expect(statusDot).toBeVisible();
+        await statusDot.hover();
+        await expect(page.getByRole("tooltip")).toHaveText("Connected to Studio");
+
         // Scrolling an inner overflow container (non-bubbling scroll event) must clear an active tooltip.
-        await sidebar.getByRole("button", { name: "New page" }).hover();
+        await sidebar.getByRole("button", { name: "New", exact: true }).hover();
         await expect(page.locator('[role="tooltip"]')).toHaveCount(1);
         await sidebar.locator(".tree").dispatchEvent("scroll");
         await expect(page.locator('[role="tooltip"]')).toHaveCount(0);

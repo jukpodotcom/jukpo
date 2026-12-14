@@ -4,7 +4,16 @@
   import { SvelteSet } from "svelte/reactivity";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { openModeForEvent, type OpenMode } from "../tabs";
-  import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle, type NoteSort, type TreeNode } from "../tree";
+  import {
+    ancestorsOf,
+    buildTree,
+    isDescendant,
+    isNoteSort,
+    noteDisplayTitle,
+    noteSortOptions,
+    type NoteSort,
+    type TreeNode,
+  } from "../tree";
   import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -43,13 +52,28 @@
     top?: Snippet;
   } = $props();
 
-  const sortLabels: Record<NoteSort, string> = {
-    name: "Name",
-    updated: "Last edited",
-    created: "Created",
-  };
+  const SORT_STORAGE_KEY = "jukpo.note-sort.v1";
 
-  let sort = $state<NoteSort>("name");
+  function loadSort(): NoteSort {
+    try {
+      const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
+      return isNoteSort(saved) ? saved : "name-asc";
+    } catch {
+      return "name-asc";
+    }
+  }
+
+  function chooseSort(next: NoteSort): void {
+    sort = next;
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, next);
+    } catch {
+      // Storage unavailable; keep sort in memory.
+    }
+  }
+
+  let sort = $state<NoteSort>(loadSort());
+  const sortLabel = $derived(noteSortOptions.find((option) => option.value === sort)?.label ?? "Name (A to Z)");
   const collapsed = new SvelteSet<string>();
   let pickedFolderId = $state<string | null>(null);
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
@@ -58,7 +82,16 @@
     if ((overviewOpen && openFolderId === undefined) || openNoteId !== undefined) pickedFolderId = null;
   });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
-  let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
+  let menu = $state<
+    | {
+        kind?: "add" | "sort";
+        label: string;
+        at: { x: number; y: number; edge?: "right" };
+        trigger?: HTMLElement;
+        actions: MenuAction[];
+      }
+    | undefined
+  >(undefined);
 
   let dragging = $state.raw<TreeItem | undefined>(undefined);
   let dropTarget = $state<string | null | undefined>(undefined);
@@ -237,8 +270,44 @@
     clearExpandTimer();
   }
 
-  function cycleSort(): void {
-    sort = sort === "name" ? "updated" : sort === "updated" ? "created" : "name";
+  function openAddMenu(event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
+    if (menu?.kind === "add") {
+      menu = undefined;
+      return;
+    }
+    const trigger = event.currentTarget;
+    const { right, bottom } = trigger.getBoundingClientRect();
+    menu = {
+      kind: "add",
+      label: "New",
+      at: { x: right, y: bottom + 4, edge: "right" },
+      trigger,
+      actions: [
+        { label: "New page", icon: "compose", run: () => startNewNote(createTargetId) },
+        { label: "New folder", icon: "folder-plus", run: () => startNewFolder(createTargetId) },
+      ],
+    };
+  }
+
+  function openSortMenu(event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
+    if (menu?.kind === "sort") {
+      menu = undefined;
+      return;
+    }
+    const trigger = event.currentTarget;
+    const { right, bottom } = trigger.getBoundingClientRect();
+    menu = {
+      kind: "sort",
+      label: "Sort pages",
+      at: { x: right, y: bottom + 4, edge: "right" },
+      trigger,
+      actions: noteSortOptions.map((option) => ({
+        label: option.label,
+        checked: sort === option.value,
+        dividerBefore: option.dividerBefore,
+        run: () => chooseSort(option.value),
+      })),
+    };
   }
 </script>
 
@@ -248,31 +317,26 @@
     <button
       type="button"
       class="icon"
-      aria-label="New page"
-      {@attach tooltip("New page")}
-      onclick={() => startNewNote(createTargetId)}
+      aria-label="New"
+      aria-haspopup="menu"
+      aria-expanded={menu?.kind === "add"}
+      {@attach tooltip("New")}
+      onclick={openAddMenu}
     >
-      <Icon name="compose" />
-    </button>
-    <button
-      type="button"
-      class="icon"
-      aria-label="New folder"
-      {@attach tooltip("New folder")}
-      onclick={() => startNewFolder(createTargetId)}
-    >
-      <Icon name="folder-plus" />
+      <Icon name="plus" />
     </button>
   {:else}
     <span class="view-only">View only</span>
   {/if}
-  {#if notes.length > 1}
+  {#if notes.length > 1 || folders.length > 1}
     <button
       type="button"
       class="icon"
-      aria-label="Sort pages ({sortLabels[sort]})"
-      {@attach tooltip(`Sort: ${sortLabels[sort]}`)}
-      onclick={cycleSort}
+      aria-label="Sort pages"
+      aria-haspopup="menu"
+      aria-expanded={menu?.kind === "sort"}
+      {@attach tooltip(() => `Sort: ${sortLabel}`)}
+      onclick={openSortMenu}
     >
       <Icon name="sort" />
     </button>
@@ -494,7 +558,13 @@
 {/snippet}
 
 {#if menu !== undefined}
-  <ContextMenu label={menu.label} at={menu.at} actions={menu.actions} onclose={() => (menu = undefined)} />
+  <ContextMenu
+    label={menu.label}
+    at={menu.at}
+    trigger={menu.trigger}
+    actions={menu.actions}
+    onclose={() => (menu = undefined)}
+  />
 {/if}
 
 <style>

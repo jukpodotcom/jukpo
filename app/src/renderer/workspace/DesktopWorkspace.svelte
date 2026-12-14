@@ -1,7 +1,16 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
+  import { SvelteMap } from "svelte/reactivity";
+  import {
+    CLOSE_FLUSH_BUDGET_MS,
+    type Account,
+    type Bridge,
+    type ConnectionState,
+    type SpaceSummary,
+    type TreeItem,
+  } from "../../bridge";
+  import { describeConnection } from "../format";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
   import type { OpenMode } from "../tabs";
@@ -56,11 +65,29 @@
   let noteEditor = $state<NoteEditor>();
   let flushingSearch = 0;
   let navSeq = 0;
+  const dismissedConnectionAlerts = new SvelteMap<string, ConnectionState>();
 
   const mac = document.documentElement.dataset.platform === "mac";
   const modKey = mac ? "⌘" : "Ctrl+";
 
   const activeSpaceId = $derived(workspace.active?.space.id);
+  const connectionAlert = $derived.by(() => {
+    const entry = workspace.active?.entry;
+    if (entry === undefined) return undefined;
+    const banner = describeConnection(entry.connection, entry.account.serverName).banner;
+    if (banner === undefined) return undefined;
+    if (dismissedConnectionAlerts.get(entry.accountId) === entry.connection) return undefined;
+    return { accountId: entry.accountId, state: entry.connection, ...banner };
+  });
+
+  // Re-arm the connection banner for an Account once it reconnects so future disconnects notify again.
+  $effect(() => {
+    for (const entry of catalog.entries) {
+      if (entry.connection === "connected") {
+        dismissedConnectionAlerts.delete(entry.accountId);
+      }
+    }
+  });
   const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
   const activeOverviewFolder = $derived.by(() => {
     if (overview?.kind !== "folder") return undefined;
@@ -299,6 +326,22 @@
       <span>{workspace.actionError ?? catalog.error}</span>
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
+  {:else if connectionAlert !== undefined}
+    <div class="floating-alert" class:offline-alert={connectionAlert.severity === "offline"} role="status">
+      <span>{connectionAlert.message}</span>
+      <span class="alert-actions">
+        {#if connectionAlert.showAccounts}
+          <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
+        {/if}
+        <button
+          type="button"
+          class="inline-action"
+          onclick={() => dismissedConnectionAlerts.set(connectionAlert.accountId, connectionAlert.state)}
+        >
+          Dismiss
+        </button>
+      </span>
+    </div>
   {/if}
 {/snippet}
 
@@ -342,6 +385,7 @@
     {#key `${active.entry.accountId}:${active.space.id}`}
       <Sidebar
         account={active.entry.account}
+        connection={active.entry.connection}
         space={active.space}
         width={workspace.sidebar.width}
         folders={workspace.items.folders}
@@ -366,6 +410,7 @@
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
         ondelete={(item) => void workspace.items.remove(item)}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+        onaccounts={() => (showAccounts = true)}
         onsearch={() => {
           setOverview(undefined);
           searchFolderId = undefined;
@@ -794,6 +839,23 @@
     background: var(--ember-tint);
     border-radius: 8px;
     box-shadow: var(--dialog-shadow);
+  }
+
+  .floating-alert.offline-alert {
+    color: var(--tx);
+    background: var(--bg-3);
+    border: 1px solid var(--bg-4);
+  }
+
+  .floating-alert.offline-alert .inline-action:hover {
+    background: var(--bg-4);
+  }
+
+  .alert-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
   }
 
   .note-surface {

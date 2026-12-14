@@ -51,6 +51,9 @@ export async function createAppClient({
     onNoteUpdated: (_accountId, spaceId, noteId, update) => {
       emit({ kind: "note-updated", spaceId, noteId, update });
     },
+    onConnectionChange: () => {
+      emit({ kind: "catalog-changed" });
+    },
     onError: onSyncError,
   });
   const auth = createAuthClient({ secrets, fetch, vault });

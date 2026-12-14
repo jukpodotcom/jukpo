@@ -12,7 +12,8 @@ export type EventsFollowerOptions = {
   onEvent: (event: SpaceEvent) => void;
   onConnect?: () => void;
   onReconnect: () => void;
-  onFatalRefusal?: (refusal: string) => void;
+  onDisconnect?: () => void;
+  onFatalRefusal?: (refusal: string, status: 401 | 403 | 426) => void;
 };
 
 export type EventsFollower = {
@@ -26,6 +27,7 @@ export function createEventsFollower({
   onEvent,
   onConnect,
   onReconnect,
+  onDisconnect,
   onFatalRefusal,
 }: EventsFollowerOptions): EventsFollower {
   let stopped = false;
@@ -58,15 +60,19 @@ export function createEventsFollower({
         return;
       }
       if (response.status === 401 || response.status === 403 || response.status === 426) {
+        const status = response.status;
         const json: unknown = await response.json().catch(() => undefined);
+        if (stopped) return;
         const refusal = parseRefusal(json);
-        const fallback = response.status === 401 ? "logged-out" : response.status === 426 ? "app-too-old" : "disabled";
-        onFatalRefusal?.(refusal?.error ?? fallback);
+        const fallback = status === 401 ? "logged-out" : status === 426 ? "app-too-old" : "disabled";
+        onFatalRefusal?.(refusal?.error ?? fallback, status);
         return;
       }
       if (!response.ok || !response.body) {
         await response.body?.cancel().catch(() => {});
+        if (stopped) return;
         hadFailure = true;
+        onDisconnect?.();
         scheduleReconnect();
         return;
       }
@@ -114,7 +120,10 @@ export function createEventsFollower({
       if (activeAbort === controller) activeAbort = undefined;
     }
 
-    if (!stopped) scheduleReconnect();
+    if (!stopped) {
+      onDisconnect?.();
+      scheduleReconnect();
+    }
   }
 
   return {

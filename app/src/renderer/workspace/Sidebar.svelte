@@ -1,7 +1,7 @@
 <!-- Resizable Space sidebar with Space title header, quiet Search trigger, NoteTree, and compact account footer. -->
 <script lang="ts">
-  import type { Account, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
-  import { roleLabels } from "../format";
+  import type { Account, ConnectionState, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import { describeConnection, roleLabels } from "../format";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
   import { tooltip } from "../tooltip.svelte";
@@ -12,6 +12,7 @@
 
   let {
     account,
+    connection,
     space,
     width,
     folders,
@@ -31,9 +32,11 @@
     onmove,
     ondelete,
     oneditspace,
+    onaccounts,
     onsearch,
   }: {
     account: Account;
+    connection: ConnectionState;
     space: SpaceSummary;
     width: number;
     folders: readonly FolderSummary[];
@@ -53,6 +56,7 @@
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
     oneditspace: () => void;
+    onaccounts: () => void;
     onsearch: () => void;
   } = $props();
 
@@ -66,6 +70,7 @@
   let stopResize: (() => void) | undefined;
 
   const canEdit = $derived(space.role === "owner" || space.role === "editor");
+  const connectionInfo = $derived(describeConnection(connection, account.serverName));
 
   $effect(() => () => {
     stopResize?.();
@@ -164,11 +169,24 @@
   </div>
 
   <footer>
-    <span class="status-dot" aria-hidden="true"></span>
-    <div class="who">
+    <span
+      class="status-hit"
+      role="status"
+      aria-label={connectionInfo.statusLabel}
+      {@attach tooltip(() => ({ label: connectionInfo.statusLabel, side: "top" }))}
+    >
+      <span class="status-dot {connectionInfo.tone}" aria-hidden="true"></span>
+    </span>
+    <button
+      type="button"
+      class="who"
+      aria-label="Account ({account.displayName})"
+      {@attach tooltip("Accounts")}
+      onclick={onaccounts}
+    >
       <span class="who-name">{account.displayName}</span>
       <span class="who-meta">{account.serverName} · {roleLabels[space.role]}</span>
-    </div>
+    </button>
     {#if space.role === "owner"}
       <button
         type="button"
@@ -336,30 +354,61 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     height: 36px;
     margin-bottom: 8px;
-    padding: 0 8px 0 12px;
+    padding: 0 8px 0 8px;
+  }
+
+  .status-hit {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
   }
 
   .status-dot {
-    flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--moss-text);
   }
 
+  .status-dot.pending {
+    background: var(--accent);
+  }
+
+  .status-dot.error {
+    background: var(--ember-text);
+  }
+
   .who {
     display: flex;
     flex: 1;
     flex-direction: column;
+    align-items: flex-start;
     gap: 1px;
     min-width: 0;
+    overflow: hidden;
+    padding: 3px 6px;
+    margin-left: -2px;
     line-height: 1.25;
+    text-align: left;
+    background: transparent;
+    border-radius: 6px;
+  }
+
+  .who:hover {
+    background: var(--bg-3);
+  }
+
+  .who:hover .who-name {
+    color: var(--tx);
   }
 
   .who-name {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -369,6 +418,7 @@
   }
 
   .who-meta {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
+  import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import SpaceTile from "./SpaceTile.svelte";
@@ -28,7 +29,7 @@
     onaccounts: () => void;
   } = $props();
 
-  type Tip = { name: string; detail?: string; keys?: string; y: number };
+  type Tip = { name: string; detail?: string; keys?: string; y: number; owner: HTMLElement };
 
   const mac = document.documentElement.dataset.platform === "mac";
   const command = mac ? "⌘" : "Ctrl+";
@@ -45,6 +46,7 @@
   let dropAccountAt = $state<{ accountId: string; pos: "before" | "after" } | undefined>(undefined);
 
   let tip = $state.raw<Tip | undefined>(undefined);
+  let tipOwner: HTMLElement | undefined;
   let tipTimer: number | undefined;
   let warmUntil = 0;
 
@@ -52,27 +54,50 @@
     if (tipTimer !== undefined) window.clearTimeout(tipTimer);
   });
 
+  // Clear any pending or visible tooltip if its Space tile unmounted (e.g. account sign-out or Space removal).
+  $effect(() => {
+    void catalog;
+    if (tipOwner !== undefined && !tipOwner.isConnected) clearTip();
+  });
+
   function showTip(next: Tip): void {
     if (dragged !== undefined || draggedAccount !== undefined) return;
-    if (tipTimer !== undefined) window.clearTimeout(tipTimer);
+    if (tipTimer !== undefined) {
+      window.clearTimeout(tipTimer);
+      tipTimer = undefined;
+    }
+    tipOwner = next.owner;
     if (tip !== undefined || Date.now() < warmUntil) {
       tip = next;
       return;
     }
     tipTimer = window.setTimeout(() => {
+      tipTimer = undefined;
+      if (!next.owner.isConnected) {
+        tipOwner = undefined;
+        return;
+      }
       tip = next;
-    }, 120);
+    }, TOOLTIP_SHOW_DELAY_MS);
   }
 
   function hideTip(): void {
-    if (tipTimer !== undefined) window.clearTimeout(tipTimer);
+    if (tipTimer !== undefined) {
+      window.clearTimeout(tipTimer);
+      tipTimer = undefined;
+    }
     if (tip !== undefined) warmUntil = Date.now() + 80;
+    tipOwner = undefined;
     tip = undefined;
   }
 
   function clearTip(): void {
-    if (tipTimer !== undefined) window.clearTimeout(tipTimer);
+    if (tipTimer !== undefined) {
+      window.clearTimeout(tipTimer);
+      tipTimer = undefined;
+    }
     warmUntil = 0;
+    tipOwner = undefined;
     tip = undefined;
   }
 
@@ -87,12 +112,13 @@
           : `${space.noteCount} ${space.noteCount === 1 ? "page" : "pages"}`,
       keys: place >= 0 && place < 9 ? `${command}${place + 1}` : undefined,
       y: rect.top + rect.height / 2,
+      owner: target,
     };
   }
 
   function tipForAction(name: string, target: HTMLElement): Tip {
     const rect = target.getBoundingClientRect();
-    return { name, y: rect.top + rect.height / 2 };
+    return { name, y: rect.top + rect.height / 2, owner: target };
   }
 
   function openSpaceMenu(entry: AccountCatalog, space: SpaceSummary, event: MouseEvent): void {

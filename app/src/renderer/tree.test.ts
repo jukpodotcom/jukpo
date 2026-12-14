@@ -7,16 +7,17 @@ import {
   findReadme,
   folderContents,
   isDescendant,
+  isNoteSort,
   noteDisplayTitle,
 } from "./tree";
 
-const folder = (id: string, name: string, parentId: string | null = null): FolderSummary => ({
+const folder = (id: string, name: string, parentId: string | null = null, createdAt = 100): FolderSummary => ({
   id,
   spaceId: "s1",
   parentId,
   name,
   icon: null,
-  createdAt: 100,
+  createdAt,
 });
 
 const note = (
@@ -36,19 +37,19 @@ const note = (
 });
 
 describe("tree", () => {
-  it("nests folders alphabetically before notes and respects note sort modes", () => {
-    const folders = [folder("f2", "Zebra"), folder("f1", "Alpha"), folder("f3", "Nested", "f1")];
+  it("nests folders before notes and respects all six sort orders", () => {
+    const folders = [folder("f2", "Zebra", null, 300), folder("f1", "Alpha", null, 100), folder("f3", "Nested", "f1")];
     const notes = [
       note("n1", "Bravo", null, 300, 100),
       note("n2", "", null, 100, 500),
       note("n3", "Alpha Note", "f1", 200, 200),
     ];
 
-    const byName = buildTree(folders, notes, "name");
+    const byNameAsc = buildTree(folders, notes, "name-asc");
     expect(
-      byName.map((node) => (node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title))),
+      byNameAsc.map((node) => (node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title))),
     ).toEqual(["Alpha", "Zebra", "Bravo", "Untitled"]);
-    const alpha = byName[0];
+    const alpha = byNameAsc[0];
     expect(alpha?.kind).toBe("folder");
     if (alpha?.kind === "folder") {
       expect(alpha.children.map((node) => (node.kind === "folder" ? node.folder.name : node.note.title))).toEqual([
@@ -57,11 +58,71 @@ describe("tree", () => {
       ]);
     }
 
-    const byUpdated = buildTree([], notes, "updated");
-    expect(byUpdated.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n1", "n3", "n2"]);
+    const byNameDesc = buildTree(folders, notes, "name-desc");
+    expect(
+      byNameDesc.map((node) => (node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title))),
+    ).toEqual(["Zebra", "Alpha", "Untitled", "Bravo"]);
 
-    const byCreated = buildTree([], notes, "created");
-    expect(byCreated.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n2", "n3", "n1"]);
+    const byUpdatedDesc = buildTree(folders, notes, "updated-desc");
+    expect(byUpdatedDesc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
+      "f2",
+      "f1",
+      "n1",
+      "n2",
+    ]);
+
+    const byUpdatedAsc = buildTree(folders, notes, "updated-asc");
+    expect(byUpdatedAsc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
+      "f1",
+      "f2",
+      "n2",
+      "n1",
+    ]);
+
+    const byUpdatedNotesDesc = buildTree([], notes, "updated-desc");
+    expect(byUpdatedNotesDesc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n1", "n3", "n2"]);
+
+    const byUpdatedNotesAsc = buildTree([], notes, "updated-asc");
+    expect(byUpdatedNotesAsc.map((node) => (node.kind === "note" ? node.note.id : ""))).toEqual(["n2", "n3", "n1"]);
+
+    // A folder's modified time reflects its newest descendant page, even when the folder itself is older.
+    const nestedFolders = [
+      folder("old", "Old", null, 100),
+      folder("child", "Child", "old", 100),
+      folder("new", "New", null, 300),
+    ];
+    const nestedNotes = [note("deep", "Deep", "child", 600, 100)];
+    expect(
+      buildTree(nestedFolders, nestedNotes, "updated-desc").map((node) =>
+        node.kind === "folder" ? node.folder.id : "",
+      ),
+    ).toEqual(["old", "new"]);
+    expect(
+      buildTree(nestedFolders, nestedNotes, "created-desc").map((node) =>
+        node.kind === "folder" ? node.folder.id : "",
+      ),
+    ).toEqual(["new", "old"]);
+
+    const byCreatedDesc = buildTree(folders, notes, "created-desc");
+    expect(byCreatedDesc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
+      "f2",
+      "f1",
+      "n2",
+      "n1",
+    ]);
+
+    const byCreatedAsc = buildTree(folders, notes, "created-asc");
+    expect(byCreatedAsc.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
+      "f1",
+      "f2",
+      "n1",
+      "n2",
+    ]);
+
+    expect(isNoteSort("name-asc")).toBe(true);
+    expect(isNoteSort("created-desc")).toBe(true);
+    expect(isNoteSort("name")).toBe(false);
+    expect(isNoteSort(null)).toBe(false);
   });
 
   it("hoists orphaned items and guards against folder cycles", () => {
@@ -72,7 +133,7 @@ describe("tree", () => {
     expect(isDescendant(folders, "f3", "f1")).toBe(false);
     expect(isDescendant(folders, null, "f1")).toBe(false);
 
-    const tree = buildTree(folders, notes, "name");
+    const tree = buildTree(folders, notes, "name-asc");
     expect(tree.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id))).toEqual([
       "f1",
       "f2",
@@ -89,7 +150,7 @@ describe("tree", () => {
 
   it("finds one folder's contents anywhere in the tree", () => {
     const folders = [folder("f1", "Root"), folder("f2", "Mid", "f1"), folder("f3", "Side")];
-    const tree = buildTree(folders, [note("n1", "Deep", "f2"), note("n2", "Top")], "name");
+    const tree = buildTree(folders, [note("n1", "Deep", "f2"), note("n2", "Top")], "name-asc");
     const ids = (nodes: ReturnType<typeof folderContents>) =>
       nodes?.map((node) => (node.kind === "folder" ? node.folder.id : node.note.id));
 

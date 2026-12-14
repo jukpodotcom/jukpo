@@ -17,6 +17,8 @@ export type ActiveTooltip = {
   rect: DOMRect;
 };
 
+export const TOOLTIP_SHOW_DELAY_MS = 450;
+
 let current = $state.raw<ActiveTooltip | undefined>(undefined);
 let currentOwner: HTMLElement | undefined;
 let pendingOwner: HTMLElement | undefined;
@@ -37,20 +39,21 @@ function cancelPending(): void {
   pendingOwner = undefined;
 }
 
-function show(owner: HTMLElement, next: ActiveTooltip): void {
+function show(owner: HTMLElement, build: () => ActiveTooltip): void {
   cancelPending();
   if (current !== undefined || Date.now() < warmUntil) {
     currentOwner = owner;
-    current = next;
+    current = build();
     return;
   }
   pendingOwner = owner;
   timer = window.setTimeout(() => {
     timer = undefined;
     pendingOwner = undefined;
+    if (!owner.isConnected || owner.matches(":disabled")) return;
     currentOwner = owner;
-    current = next;
-  }, 120);
+    current = build();
+  }, TOOLTIP_SHOW_DELAY_MS);
 }
 
 function hide(owner: HTMLElement): void {
@@ -69,18 +72,20 @@ export function clearTooltip(): void {
   if (current !== undefined) current = undefined;
 }
 
-export function tooltip(spec: string | TooltipSpec): Attachment<HTMLElement> {
+export function tooltip(spec: string | TooltipSpec | (() => string | TooltipSpec)): Attachment<HTMLElement> {
   return (node) => {
-    const resolved = typeof spec === "string" ? { label: spec } : spec;
-    const side = resolved.side ?? "top";
+    const resolve = (): { label: string; keys?: string; side: TooltipSide } => {
+      const value = typeof spec === "function" ? spec() : spec;
+      const resolved = typeof value === "string" ? { label: value } : value;
+      return { label: resolved.label, keys: resolved.keys, side: resolved.side ?? "top" };
+    };
+    const build = (): ActiveTooltip => {
+      const { label, keys, side } = resolve();
+      return { label, keys, side, rect: node.getBoundingClientRect() };
+    };
     const open = () => {
       if (node.matches(":disabled")) return;
-      show(node, {
-        label: resolved.label,
-        keys: resolved.keys,
-        side,
-        rect: node.getBoundingClientRect(),
-      });
+      show(node, build);
     };
     const onEnter = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
@@ -98,6 +103,13 @@ export function tooltip(spec: string | TooltipSpec): Attachment<HTMLElement> {
         if (currentOwner === node || pendingOwner === node) clearTooltip();
       });
     };
+    $effect(() => {
+      if (typeof spec !== "function") return;
+      const { label, keys, side } = resolve();
+      if (untrack(() => currentOwner) === node && untrack(() => current) !== undefined) {
+        current = { label, keys, side, rect: node.getBoundingClientRect() };
+      }
+    });
     node.addEventListener("pointerenter", onEnter);
     node.addEventListener("pointerleave", onLeave);
     node.addEventListener("focus", onFocus);

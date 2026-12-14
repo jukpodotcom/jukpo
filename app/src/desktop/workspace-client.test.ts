@@ -45,6 +45,7 @@ async function makeHarness() {
     follow: vi.fn(async (ctx: SyncAccountContext) => {
       followed.push(ctx);
     }),
+    connectionState: vi.fn(() => "connected" as const),
     syncNow: vi.fn(async () => {}),
     notifyLocalEdit: vi.fn((accountId: string, spaceId: string) => {
       notified.push({ accountId, spaceId });

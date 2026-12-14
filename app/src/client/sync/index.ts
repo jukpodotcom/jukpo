@@ -1,6 +1,7 @@
 // Shared decomposed sync engine coordinating /events, debounced outbox pushing, paginated pulling, checkpoints,
 // bootstrap, and the separate Attachment file lane.
 import type { SpaceEvent } from "@jukpo/core";
+import type { ConnectionState } from "../../bridge";
 import type { AttachmentStore, HttpClient } from "../ports";
 import type { Store } from "../store";
 import { bootstrapPersonalSpace, uploadLocalSpace } from "./bootstrap";
@@ -18,11 +19,13 @@ export type SyncEngineOptions = {
   now?: () => number;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
+  onConnectionChange?: (accountId: string, state: ConnectionState) => void;
   onError?: (accountId: string, error: unknown) => void;
 };
 
 export type SyncEngine = {
   follow(account: SyncAccountContext): Promise<void>;
+  connectionState(accountId: string): ConnectionState;
   syncNow(accountId: string): Promise<void>;
   notifyLocalEdit(accountId: string, spaceId: string): void;
   flushSpace(accountId: string, spaceId: string): Promise<PushResult>;
@@ -39,6 +42,7 @@ type FollowedAccount = {
   queue: Promise<void>;
   stopped: boolean;
   needsInitialSync: boolean;
+  connection: ConnectionState;
 };
 
 export function createSyncEngine({
@@ -48,6 +52,7 @@ export function createSyncEngine({
   now = () => Date.now(),
   onSpaceUpdated,
   onNoteUpdated,
+  onConnectionChange,
   onError,
 }: SyncEngineOptions): SyncEngine {
   const http = createSyncHttp(fetch);
@@ -68,6 +73,12 @@ export function createSyncEngine({
   const pusher = createOutboxPusher(store, http, laneCallbacks);
   const fileLane = createFileLane(store, attachments, http, laneCallbacks);
   const accounts = new Map<string, FollowedAccount>();
+
+  const setConnection = (entry: FollowedAccount, next: ConnectionState): void => {
+    if (entry.stopped || entry.connection === next) return;
+    entry.connection = next;
+    onConnectionChange?.(entry.context.accountId, next);
+  };
 
   const enqueueAccount = (entry: FollowedAccount, work: () => Promise<void>): Promise<void> => {
     const run = entry.queue.then(
@@ -185,10 +196,29 @@ export function createSyncEngine({
         http,
         account,
         onEvent: (event) => void enqueueAccount(entry, () => handleEvent(entry, event)),
-        onConnect: () =>
-          void enqueueAccount(entry, () => (entry.needsInitialSync ? syncAccount(entry) : Promise.resolve())),
-        onReconnect: () => void enqueueAccount(entry, () => syncAccount(entry)),
-        onFatalRefusal: (refusal) => onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`)),
+        onConnect: () => {
+          setConnection(entry, "connected");
+          void enqueueAccount(entry, () => (entry.needsInitialSync ? syncAccount(entry) : Promise.resolve()));
+        },
+        onReconnect: () => {
+          setConnection(entry, "connected");
+          void enqueueAccount(entry, () => syncAccount(entry));
+        },
+        onDisconnect: () => setConnection(entry, "offline"),
+        onFatalRefusal: (refusal, status) => {
+          const next: ConnectionState =
+            refusal === "server-too-old"
+              ? "server-too-old"
+              : refusal === "app-too-old" || status === 426
+                ? "app-too-old"
+                : refusal === "deleted"
+                  ? "deleted"
+                  : refusal === "disabled" || status === 403
+                    ? "disabled"
+                    : "unauthorized";
+          setConnection(entry, next);
+          if (!entry.stopped) onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`));
+        },
       });
       const entry: FollowedAccount = {
         context: account,
@@ -196,11 +226,16 @@ export function createSyncEngine({
         queue: Promise.resolve(),
         stopped: false,
         needsInitialSync: true,
+        connection: "connecting",
       };
       accounts.set(account.accountId, entry);
       // Subscribe before the initial snapshot so events emitted during catch-up queue behind syncAccount.
       entry.follower.start();
       await enqueueAccount(entry, () => syncAccount(entry));
+    },
+
+    connectionState(accountId) {
+      return accounts.get(accountId)?.connection ?? "offline";
     },
 
     syncNow(accountId) {

@@ -36,7 +36,8 @@ const sidebarOf = (page: Page): Locator => page.getByRole("navigation", { name: 
 const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Page body" });
 
 async function newNote(page: Page, title: string): Promise<void> {
-  await sidebarOf(page).getByRole("button", { name: "New page" }).click();
+  await sidebarOf(page).getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New page" }).click();
   await page.getByLabel("Page title").fill(title);
   await expect(page.getByRole("tab", { name: title })).toBeVisible();
 }
