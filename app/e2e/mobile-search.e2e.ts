@@ -264,8 +264,12 @@ test.describe("Mobile search", () => {
           "aria-selected",
           "true",
         );
-        await createPage(phoneA.page, "Unrelated note", "Other topic", "Personal");
-        await expect(resultTitles(phoneB.page)).toHaveCount(2);
+        await createPage(phoneA.page, "Minutes extra", "Extra minutes", "Personal");
+        await expect(resultTitles(phoneB.page)).toHaveCount(3);
+        await expect(panelOf(phoneB.page).getByRole("option", { name: new RegExp(secondTitle) })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
         await phoneB.page.keyboard.press("Enter");
         await expect(panelOf(phoneB.page)).toBeHidden();
         await expect(phoneB.page.getByLabel("Page title")).toHaveValue(secondTitle);

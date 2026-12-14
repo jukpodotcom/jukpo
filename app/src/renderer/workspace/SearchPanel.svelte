@@ -123,8 +123,8 @@
     onopen(result.noteId, mode);
   }
 
-  // Opens what the current query finds, never a row left from an earlier query, waiting for an in-flight search or
-  // refresh if needed; closing the panel, typing on, or another change meanwhile drops it.
+  // Opens what the current query finds, never a row left from an earlier query, waiting for any in-flight search or
+  // refresh to settle; closing the panel or typing a new query drops it.
   async function openChosen(mode: OpenMode, noteId?: string): Promise<void> {
     if (!stale) {
       const target = noteId !== undefined ? results.find((result) => result.noteId === noteId) : results[selected];
@@ -134,11 +134,15 @@
     if (noteId !== undefined && query !== answered) return;
     clearTimeout(typingTimer);
     const current = query;
-    const asked = version;
-    const found = await ask(current);
-    if (query === current && version === asked) {
-      const target = noteId !== undefined ? found.find((result) => result.noteId === noteId) : results[selected];
-      open(target, mode);
+    while (!closed && query === current) {
+      const asked = version;
+      await ask(current);
+      if (closed || query !== current) return;
+      if (version === asked) {
+        const target = noteId !== undefined ? results.find((result) => result.noteId === noteId) : results[selected];
+        open(target, mode);
+        return;
+      }
     }
   }
 

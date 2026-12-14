@@ -5,8 +5,8 @@ import type { OpenNotes } from "./open-notes";
 export type SpaceSearch = {
   /** Flushes pending open-Note edits, then searches `spaceId` (optionally scoped to `folderId`). */
   search(spaceId: string, query: string, folderId?: string): Promise<readonly SearchResult[]>;
-  /** True while a pre-search flush is running, so callers can skip self-triggered `space-changed` refreshes. */
-  readonly flushing: boolean;
+  /** Refreshes `panel` unless a pre-search flush is currently running. */
+  refreshIfIdle(panel: { refresh(): void } | undefined): void;
 };
 
 export function createSpaceSearch(
@@ -25,8 +25,8 @@ export function createSpaceSearch(
       }
       return workspace.search(spaceId, query, undefined, folderId);
     },
-    get flushing(): boolean {
-      return flushingCount > 0;
+    refreshIfIdle(panel: { refresh(): void } | undefined): void {
+      if (flushingCount === 0) panel?.refresh();
     },
   };
 }

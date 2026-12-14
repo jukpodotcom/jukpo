@@ -134,7 +134,7 @@
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
           tasksVersion++;
-          if (!spaceSearch.flushing) searchPanel?.refresh();
+          spaceSearch.refreshIfIdle(searchPanel);
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);

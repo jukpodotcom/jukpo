@@ -95,7 +95,7 @@
       } else if (event.kind === "space-changed") {
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
-          if (!spaceSearch.flushing) searchPanel?.refresh();
+          spaceSearch.refreshIfIdle(searchPanel);
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
@@ -139,6 +139,7 @@
   }
 
   function enterSpace(accountId: string, spaceId: string): void {
+    searchSpaceId = undefined;
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
   }
@@ -156,7 +157,10 @@
         const before = workspace.active?.space.id;
         await workspace.spaces.create(entry.accountId, name);
         const after = workspace.active?.space.id;
-        if (after !== undefined && after !== before) pane = { kind: "contents", folderId: null };
+        if (after !== undefined && after !== before) {
+          searchSpaceId = undefined;
+          pane = { kind: "contents", folderId: null };
+        }
       },
     });
   }
@@ -339,7 +343,7 @@
         searchSpaceId = undefined;
         const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
         const fallbackFolderId = pane.kind === "contents" ? pane.folderId : null;
-        pane = { kind: "note", noteId, folderId: target?.parentId ?? fallbackFolderId };
+        pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : fallbackFolderId };
       }}
       onclose={() => (searchSpaceId = undefined)}
     />
