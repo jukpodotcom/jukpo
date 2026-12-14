@@ -22,6 +22,7 @@
   import { SlashMenu } from "../editor/slash-menu";
   import type { OpenNotes } from "../open-notes";
   import type { OpenMode } from "../tabs";
+  import { tooltip } from "../tooltip.svelte";
   import BlockHandle from "./BlockHandle.svelte";
   import BubbleMenuBar from "./BubbleMenuBar.svelte";
   import FindBar from "./FindBar.svelte";
@@ -551,7 +552,7 @@
           class="heading-select"
           class:active={headingLevel !== "0"}
           aria-label="Text style"
-          title="Text style"
+          {@attach tooltip({ label: "Text style", side: "bottom" })}
           value={headingLevel}
           disabled={editor === undefined}
           onchange={(event) => applyHeading(event.currentTarget.value)}
@@ -569,7 +570,7 @@
             class:active
             aria-label={tool.label}
             aria-pressed={tool.active === undefined ? undefined : active}
-            title={tool.label}
+            {@attach tooltip({ label: tool.label, side: "bottom" })}
             disabled={!enabled}
             onmousedown={(event) => event.preventDefault()}
             onclick={() => {
@@ -741,18 +742,17 @@
     gap: 2px;
     width: fit-content;
     margin: 0 auto;
-    padding: 3px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 9px;
-    box-shadow: var(--shadow);
+    padding: 3px 4px;
+    background: var(--bg-2);
+    border-radius: 8px;
   }
 
   .divider {
     width: 1px;
-    height: 16px;
+    height: 14px;
     margin: 0 3px;
     background: var(--bg-4);
+    opacity: 0.7;
   }
 
   .mobile .toolbar {
@@ -780,18 +780,18 @@
   .tool {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     color: var(--tx-3);
     background: none;
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .tool :global(svg) {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
   }
 
   /* Pressing shows in place of the browser's tap highlight, which outlives the press in a screenshot. */
@@ -815,7 +815,7 @@
 
   .desktop .tool:hover:not(:disabled) {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   .tool.active {
@@ -829,17 +829,66 @@
 
   .heading-select {
     flex: none;
-    height: 28px;
-    padding: 0 6px;
+    height: 26px;
+    padding: 0 8px;
     font: inherit;
     font-size: 12px;
     font-weight: 500;
     color: var(--tx-2);
     background: none;
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
     outline: none;
     cursor: pointer;
+    align-items: center;
+    gap: 4px;
+  }
+
+  @supports (appearance: base-select) {
+    .heading-select,
+    .heading-select::picker(select) {
+      appearance: base-select;
+    }
+
+    .heading-select::picker-icon {
+      font-size: 10px;
+      color: var(--tx-4);
+    }
+
+    .heading-select::picker(select) {
+      margin-top: 4px;
+      padding: 4px;
+      background: var(--bg-2);
+      border: 1px solid var(--bg-4);
+      border-radius: 8px;
+      box-shadow: none;
+      color: var(--tx);
+    }
+
+    .heading-select option {
+      padding: 5px 8px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      color: var(--tx-2);
+      background: transparent;
+      gap: 6px;
+    }
+
+    .heading-select option:hover {
+      color: var(--tx);
+      background: var(--bg-3);
+    }
+
+    .heading-select option:checked {
+      color: var(--accent-text);
+      background: var(--accent-tint);
+      font-weight: 500;
+    }
+
+    .heading-select option::checkmark {
+      font-size: 11px;
+      color: var(--accent-text);
+    }
   }
 
   .mobile .heading-select {
@@ -852,7 +901,7 @@
   .desktop .heading-select:hover:not(:disabled),
   .heading-select:focus-visible {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   .heading-select.active {
@@ -1037,56 +1086,158 @@
 
   .body :global(.ProseMirror .code-block-wrap) {
     position: relative;
+    overflow: hidden;
+    background: var(--bg-2);
+    border-radius: 8px;
+  }
+
+  .body :global(.ProseMirror .code-block-header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px 4px 8px;
+    background: color-mix(in srgb, var(--tx) 4%, var(--bg-2));
+    user-select: none;
+  }
+
+  .body :global(.ProseMirror .code-lang-wrap) {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-width: 60%;
   }
 
   .body :global(.ProseMirror .code-lang) {
-    position: absolute;
-    top: 4px;
-    right: 6px;
-    z-index: 1;
-    max-width: 40%;
-    height: 20px;
-    padding: 0 6px;
+    appearance: none;
+    field-sizing: content;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 20px 0 6px;
     font-family: var(--mono);
     font-size: 11px;
-    text-align: right;
-    text-align-last: right;
+    font-weight: 500;
     color: var(--tx-3);
-    background: var(--bg-2);
-    border: 1px solid transparent;
+    background: transparent;
+    border: none;
     border-radius: 5px;
     outline: none;
     cursor: pointer;
+    align-items: center;
+  }
+
+  @supports (appearance: base-select) {
+    .body :global(.ProseMirror .code-lang),
+    .body :global(.ProseMirror .code-lang::picker(select)) {
+      appearance: base-select;
+    }
+
+    .body :global(.ProseMirror .code-lang::picker-icon) {
+      display: none;
+    }
+
+    .body :global(.ProseMirror .code-lang::picker(select)) {
+      margin-top: 4px;
+      padding: 4px;
+      min-width: 148px;
+      max-height: 240px;
+      overflow-y: auto;
+      background: var(--bg-2);
+      border: 1px solid var(--bg-4);
+      border-radius: 8px;
+      box-shadow: none;
+      color: var(--tx);
+    }
+
+    .body :global(.ProseMirror .code-lang option) {
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--tx-2);
+      background: transparent;
+      gap: 6px;
+    }
+
+    .body :global(.ProseMirror .code-lang option:hover) {
+      color: var(--tx);
+      background: var(--bg-3);
+    }
+
+    .body :global(.ProseMirror .code-lang option:checked) {
+      color: var(--accent-text);
+      background: var(--accent-tint);
+      font-weight: 500;
+    }
+
+    .body :global(.ProseMirror .code-lang option::checkmark) {
+      font-size: 10px;
+      color: var(--accent-text);
+    }
   }
 
   .body :global(.ProseMirror .code-lang option) {
-    text-align: left;
+    color: var(--tx);
+    background: var(--bg-2);
   }
 
   .body :global(.ProseMirror .code-lang:hover:not(:disabled)),
   .body :global(.ProseMirror .code-lang:focus-visible) {
     color: var(--tx);
     background: var(--bg-3);
-    border-color: var(--bg-4);
   }
 
   .body :global(.ProseMirror .code-lang:disabled) {
-    appearance: none;
+    padding-right: 6px;
     cursor: default;
+  }
+
+  .body :global(.ProseMirror .code-lang-chevron) {
+    position: absolute;
+    right: 5px;
+    width: 12px;
+    height: 12px;
+    color: var(--tx-4);
+    pointer-events: none;
+  }
+
+  .body :global(.ProseMirror .code-copy) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 7px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .body :global(.ProseMirror .code-copy:hover) {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .body :global(.ProseMirror .code-copy.copied) {
+    color: var(--moss-text);
   }
 
   .body :global(.ProseMirror pre) {
     margin: 0;
-    padding: 22px 14px 12px;
+    padding: 12px 14px;
     overflow-x: auto;
     font-family: var(--mono);
     font-size: 13px;
     line-height: 1.55;
     white-space: pre-wrap;
     color: var(--tx);
-    background: var(--bg-2);
-    border: 1px solid var(--bg-3);
-    border-radius: 8px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
   }
 
   .body :global(.ProseMirror pre code) {

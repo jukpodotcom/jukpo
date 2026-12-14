@@ -129,14 +129,13 @@
     top: 0;
     left: 0;
     z-index: 40;
-    width: 260px;
+    width: 248px;
     max-height: 360px;
     padding: 4px;
     overflow-y: auto;
-    background: var(--bg);
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
-    border-radius: 10px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 8px;
   }
 
   .out-of-view {
@@ -144,7 +143,7 @@
   }
 
   .heading {
-    margin: 6px 8px 2px;
+    margin: 5px 8px 2px;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -153,21 +152,21 @@
 
   .none {
     margin: 6px 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tx-4);
   }
 
   button {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
     padding: 5px 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tx-2);
     text-align: left;
     background: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   button[aria-selected="true"] {
@@ -179,12 +178,11 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     color: var(--tx-3);
-    background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 6px;
+    background: var(--bg-3);
+    border-radius: 5px;
   }
 
   .label {

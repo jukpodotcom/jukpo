@@ -30,14 +30,14 @@
 
   .progress {
     display: flex;
-    gap: 6px;
-    margin: 12px 0 20px;
+    gap: 4px;
+    margin: 10px 0 14px;
   }
 
   .segment {
     flex: 1;
-    height: 4px;
-    border-radius: 2px;
+    height: 2px;
+    border-radius: 1px;
     background: var(--bg-4);
   }
 

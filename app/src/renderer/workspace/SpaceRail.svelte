@@ -673,13 +673,12 @@
     flex-direction: column;
     gap: 1px;
     padding: 5px 9px;
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.3;
     color: var(--bg);
     white-space: nowrap;
     background: var(--tx);
     border-radius: 6px;
-    box-shadow: var(--dialog-shadow);
     transform: translateY(-50%);
     pointer-events: none;
   }
@@ -711,37 +710,37 @@
     z-index: 50;
     display: grid;
     place-items: center;
-    background: rgb(16 14 12 / 0.42);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .modal-card {
-    width: min(380px, 100% - 32px);
-    padding: 20px 22px;
+    width: min(344px, 100% - 32px);
+    padding: 16px 18px;
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 14px;
-    box-shadow: var(--dialog-shadow);
+    border-radius: 10px;
   }
 
   .modal-card h2 {
-    font-size: 18px;
-    margin-bottom: 14px;
+    font-size: 14px;
+    margin-bottom: 12px;
   }
 
   .modal-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: 6px;
     margin-top: 8px;
   }
 
   .account-select {
     width: 100%;
-    padding: 9px 12px;
+    padding: 6px 10px;
     font: inherit;
+    font-size: 13px;
     color: var(--tx);
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 10px;
+    background: var(--bg-3);
+    border: 1px solid transparent;
+    border-radius: 6px;
   }
 </style>

@@ -6,6 +6,7 @@
   import { createOpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import { createWorkspaceController } from "../workspace.svelte";
+  import { tooltip } from "../tooltip.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
   import Icon from "./Icon.svelte";
@@ -16,6 +17,7 @@
   import SpaceOverview from "./SpaceOverview.svelte";
   import SpaceRail from "./SpaceRail.svelte";
   import TabBar from "./TabBar.svelte";
+  import Tooltip from "./Tooltip.svelte";
 
   let {
     bridge,
@@ -46,6 +48,9 @@
   let searchPanel = $state<SearchPanel>();
   let noteEditor = $state<NoteEditor>();
   let flushingSearch = 0;
+
+  const mac = document.documentElement.dataset.platform === "mac";
+  const modKey = mac ? "⌘" : "Ctrl+";
 
   const activeSpaceId = $derived(workspace.active?.space.id);
   const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
@@ -257,7 +262,7 @@
             type="button"
             class="show"
             aria-label="Show sidebar"
-            title="Show sidebar"
+            {@attach tooltip({ label: "Show sidebar", keys: `${modKey}B`, side: "bottom" })}
             onclick={() => (workspace.sidebar.open = true)}
           >
             <Icon name="sidebar" />
@@ -302,7 +307,7 @@
             <button
               type="button"
               aria-label="Back"
-              title="Back"
+              {@attach tooltip({ label: "Back", keys: `${modKey}[`, side: "bottom" })}
               disabled={!workspace.history.canBack && !(showOverview && workspace.tabs.openNote !== undefined)}
               onclick={stepBack}
             >
@@ -311,7 +316,7 @@
             <button
               type="button"
               aria-label="Forward"
-              title="Forward"
+              {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
               disabled={!workspace.history.canForward}
               onclick={() => {
                 showOverview = false;
@@ -390,7 +395,7 @@
                         type="button"
                         class="note-icon-btn"
                         aria-label="Change page icon"
-                        title="Change icon"
+                        {@attach tooltip("Change icon")}
                         onclick={(event) => {
                           const { left, bottom } = event.currentTarget.getBoundingClientRect();
                           iconTarget = {
@@ -508,6 +513,8 @@
   />
 {/if}
 
+<Tooltip />
+
 <style>
   .app {
     display: grid;
@@ -571,9 +578,7 @@
     min-height: 0;
     overflow: hidden;
     background: var(--bg);
-    border: 1px solid var(--bg-4);
     border-radius: 10px;
-    box-shadow: var(--shadow);
   }
 
   .sheet.joined {
@@ -735,15 +740,14 @@
 
   .new-note-btn {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
-    padding: 8px 14px;
-    font-size: 13px;
+    padding: 6px 12px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 8px;
+    border-radius: 6px;
   }
 
   .new-note-btn:hover {

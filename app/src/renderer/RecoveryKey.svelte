@@ -167,13 +167,13 @@
   .words {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px 12px;
+    gap: 5px 10px;
     list-style: none;
-    padding: 14px 16px;
-    margin: 0 0 14px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 0 0 10px;
+    font-size: 12px;
+    background: var(--bg-3);
+    border-radius: 6px;
     color: var(--tx);
   }
 
@@ -185,13 +185,13 @@
   .copy-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
   }
 
   .confirm-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: 8px;
   }
 
   @media (max-width: 520px) {

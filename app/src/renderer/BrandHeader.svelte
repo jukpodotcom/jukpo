@@ -30,29 +30,29 @@
 
     <!-- Shared coordinate space so the ink line spawns from the exact pixel of the nib tip. -->
     {#key runId}
-      <svg class="nib-canvas" viewBox="0 0 400 54" preserveAspectRatio="xMinYMid slice" fill="none" aria-hidden="true">
+      <svg class="nib-canvas" viewBox="0 0 324 38" preserveAspectRatio="xMinYMid slice" fill="none" aria-hidden="true">
         <defs>
-          <linearGradient id={`ink-grad-${runId}`} x1="0" y1="0" x2="400" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="var(--nib-gold)" stop-opacity="0.95" />
-            <stop offset="72%" stop-color="var(--nib-gold)" stop-opacity="0.7" />
-            <stop offset="100%" stop-color="var(--nib-gold)" stop-opacity="0.12" />
+          <linearGradient id={`ink-grad-${runId}`} x1="0" y1="0" x2="324" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--nib-gold)" stop-opacity="0.9" />
+            <stop offset="72%" stop-color="var(--nib-gold)" stop-opacity="0.6" />
+            <stop offset="100%" stop-color="var(--nib-gold)" stop-opacity="0.1" />
           </linearGradient>
         </defs>
 
         <path
           class="ink-line"
-          d="M 20 50 L 398 50"
+          d="M 14 35 L 322 35"
           pathLength="1"
           stroke={`url(#ink-grad-${runId})`}
-          stroke-width="1.6"
+          stroke-width="1.3"
           stroke-linecap="round"
         />
 
         <!-- Fountain pen nib: tip in local coords is (0, 42); offset (0, -42) puts tip at local (0, 0) -->
         <g class="nib-mover">
           <g class="nib-pose">
-            <g transform="scale(0.24) translate(0, -42)">
-              <Nib strokeWidth={6.4} holeRadius={7.5} slitWidth={6} />
+            <g transform="scale(0.17) translate(0, -42)">
+              <Nib strokeWidth={7} holeRadius={7.5} slitWidth={6} />
             </g>
           </g>
         </g>
@@ -63,40 +63,39 @@
 
 <style>
   .brand-header {
-    margin-bottom: 18px;
+    margin-bottom: 14px;
   }
 
   .brand-stage {
     position: relative;
-    height: 54px;
+    height: 38px;
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 9px;
   }
 
   .brand-tile-btn {
     position: relative;
     z-index: 2;
-    width: 40px;
-    height: 40px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     background: transparent;
-    border-radius: 10px;
+    border-radius: 7px;
     flex-shrink: 0;
   }
 
   .brand-tile-frame {
     display: block;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    transition: border-color 140ms ease;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--bg-3);
+    transition: background-color 140ms ease;
   }
 
   .brand-tile-btn:hover .brand-tile-frame {
-    border-color: var(--nib-gold);
+    background: var(--bg-4);
   }
 
   @media (max-width: 520px) {
@@ -108,11 +107,11 @@
   .brand-text {
     position: relative;
     z-index: 1;
-    height: 40px;
+    height: 28px;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    line-height: 1.25;
+    line-height: 1.2;
     animation: text-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) 760ms both;
   }
 
@@ -120,7 +119,7 @@
     position: relative;
     z-index: 4;
     margin-left: auto;
-    height: 40px;
+    height: 28px;
     display: flex;
     align-items: center;
   }
@@ -129,7 +128,7 @@
     position: absolute;
     inset: 0;
     width: 100%;
-    height: 54px;
+    height: 38px;
     overflow: hidden;
     pointer-events: none;
     z-index: 3;
@@ -144,7 +143,7 @@
   }
 
   .nib-mover {
-    transform: translate(15px, 29px);
+    transform: translate(10px, 20px);
     animation: nib-path 1360ms cubic-bezier(0.32, 0, 0.24, 1) 140ms both;
   }
 
@@ -167,22 +166,22 @@
       opacity: 1;
     }
     to {
-      opacity: 0.65;
+      opacity: 0.55;
     }
   }
 
   @keyframes nib-path {
     0% {
-      transform: translate(20px, 50px);
+      transform: translate(14px, 35px);
     }
     60.3% {
-      transform: translate(398px, 50px);
+      transform: translate(322px, 35px);
     }
     70% {
-      transform: translate(392px, 34px);
+      transform: translate(316px, 24px);
     }
     100% {
-      transform: translate(15px, 29px);
+      transform: translate(10px, 20px);
     }
   }
 
@@ -225,7 +224,7 @@
 
     .nib-mover {
       animation: none;
-      transform: translate(15px, 29px);
+      transform: translate(10px, 20px);
     }
 
     .nib-pose {

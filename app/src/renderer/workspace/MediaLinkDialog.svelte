@@ -65,36 +65,36 @@
 
 <style>
   .dialog {
-    width: min(420px, calc(100vw - 32px));
+    width: min(380px, calc(100vw - 32px));
     margin: 18vh auto auto;
     padding: 0;
     color: var(--tx);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 14px;
-    box-shadow: var(--dialog-shadow);
+    border: none;
+    border-radius: 10px;
   }
 
   .dialog::backdrop {
-    background: rgb(16 14 12 / 0.35);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .dialog-body {
-    padding: 20px;
+    padding: 16px 18px;
   }
 
   h2 {
-    margin-bottom: 14px;
-    font-size: 17px;
+    margin-bottom: 12px;
+    font-size: 14px;
   }
 
   .field {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
 
   .buttons {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: 6px;
   }
 </style>

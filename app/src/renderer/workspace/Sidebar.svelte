@@ -3,6 +3,7 @@
   import type { Account, FolderSummary, NoteSummary, SpaceRole, SpaceSummary, TreeItem } from "../../bridge";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
+  import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import NoteTree from "./NoteTree.svelte";
@@ -50,7 +51,9 @@
     onsearch: () => void;
   } = $props();
 
-  const searchKeys = document.documentElement.dataset.platform === "mac" ? "⌘K" : "Ctrl+K";
+  const mac = document.documentElement.dataset.platform === "mac";
+  const searchKeys = mac ? "⌘K" : "Ctrl+K";
+  const sidebarKeys = mac ? "⌘B" : "Ctrl+B";
   const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
 
   let menu = $state<{ label: string; at: { x: number; y: number; edge?: "right" }; actions: MenuAction[] } | undefined>(
@@ -105,14 +108,19 @@
       class="search"
       aria-label="Search pages"
       aria-keyshortcuts={searchKeys === "⌘K" ? "Meta+K" : "Control+K"}
-      title="Search pages ({searchKeys})"
+      {@attach tooltip({ label: "Search pages", keys: searchKeys, side: "bottom" })}
       onclick={onsearch}
     >
       <Icon name="search" />
       <span class="search-text">Search…</span>
-      <kbd>{searchKeys}</kbd>
     </button>
-    <button type="button" class="icon hide-btn" aria-label="Hide sidebar" title="Hide sidebar" onclick={onhide}>
+    <button
+      type="button"
+      class="icon hide-btn"
+      aria-label="Hide sidebar"
+      {@attach tooltip({ label: "Hide sidebar", keys: sidebarKeys, side: "bottom" })}
+      onclick={onhide}
+    >
       <Icon name="sidebar" />
     </button>
   </header>
@@ -139,7 +147,7 @@
           class:active={overviewOpen}
           aria-label="Open {space.name} overview"
           aria-current={overviewOpen ? "page" : undefined}
-          title="Open {space.name} overview"
+          {@attach tooltip({ label: `${space.name} overview`, side: "right" })}
           onclick={onoverview}
         >
           <SpaceTile name={space.name} color={space.color} icon={space.icon} size={18} />
@@ -156,7 +164,13 @@
       <span class="who-meta">{account.serverName} · {roleLabels[space.role]}</span>
     </div>
     {#if space.role === "owner"}
-      <button type="button" class="icon" aria-label="Space options" title="Space options" onclick={openSpaceOptions}>
+      <button
+        type="button"
+        class="icon"
+        aria-label="Space options"
+        {@attach tooltip("Space options")}
+        onclick={openSpaceOptions}
+      >
         <Icon name="settings" />
       </button>
     {/if}
@@ -255,16 +269,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  kbd {
-    flex: none;
-    padding: 1px 5px;
-    font-family: inherit;
-    font-size: 11px;
-    color: var(--tx-4);
-    background: var(--bg-2);
-    border-radius: 4px;
   }
 
   .space-home {
