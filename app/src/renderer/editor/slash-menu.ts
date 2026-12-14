@@ -23,13 +23,15 @@ export type SlashItem = {
   insert: (chain: ChainedCommands) => ChainedCommands;
 };
 
-const paragraph: TextStyle = {
+export const defaultTextStyle: TextStyle = {
   label: "Text",
   icon: "pilcrow",
   keywords: "paragraph plain",
   apply: (chain) => chain.setParagraph(),
   isActive: (editor) => editor.isActive("paragraph"),
 };
+
+const paragraph = defaultTextStyle;
 
 const headings = ([1, 2, 3] as const).map((level): TextStyle => ({
   label: `Heading ${level}`,
@@ -39,58 +41,78 @@ const headings = ([1, 2, 3] as const).map((level): TextStyle => ({
   isActive: (editor) => editor.isActive("heading", { level }),
 }));
 
-// Ordered so a list item inside a Callout reads as its list: the first style that matches wins.
+const bulletList: TextStyle = {
+  label: "Bullet list",
+  icon: "list",
+  keywords: "ul unordered bulleted",
+  apply: (chain) => chain.toggleBulletList(),
+  isActive: (editor) => editor.isActive("bulletList"),
+};
+
+const orderedList: TextStyle = {
+  label: "Numbered list",
+  icon: "list-ordered",
+  keywords: "ol ordered number",
+  apply: (chain) => chain.toggleOrderedList(),
+  isActive: (editor) => editor.isActive("orderedList"),
+};
+
+const checklist: TextStyle = {
+  label: "Checklist",
+  icon: "list-todo",
+  keywords: "todo to-do task checkbox",
+  apply: (chain) => chain.toggleTaskList(),
+  isActive: (editor) => editor.isActive("taskList"),
+};
+
+const blockquote: TextStyle = {
+  label: "Quote",
+  icon: "quote",
+  keywords: "blockquote citation",
+  apply: (chain) => chain.toggleBlockquote(),
+  isActive: (editor) => editor.isActive("blockquote"),
+};
+
+const callout: TextStyle = {
+  label: "Callout",
+  icon: "lightbulb",
+  keywords: "tip note warning info box emoji",
+  apply: (chain) => chain.setCallout(),
+  isActive: (editor) => editor.isActive("callout"),
+};
+
+const codeBlock: TextStyle = {
+  label: "Code block",
+  icon: "square-code",
+  keywords: "code pre snippet",
+  apply: (chain) => chain.toggleCodeBlock(),
+  isActive: (editor) => editor.isActive("codeBlock"),
+};
+
 export const textStyles: readonly TextStyle[] = [
   paragraph,
   ...headings,
-  {
-    label: "Bullet list",
-    icon: "list",
-    keywords: "ul unordered bulleted",
-    apply: (chain) => chain.toggleBulletList(),
-    isActive: (editor) => editor.isActive("bulletList"),
-  },
-  {
-    label: "Numbered list",
-    icon: "list-ordered",
-    keywords: "ol ordered number",
-    apply: (chain) => chain.toggleOrderedList(),
-    isActive: (editor) => editor.isActive("orderedList"),
-  },
-  {
-    label: "Checklist",
-    icon: "list-todo",
-    keywords: "todo to-do task checkbox",
-    apply: (chain) => chain.toggleTaskList(),
-    isActive: (editor) => editor.isActive("taskList"),
-  },
-  {
-    label: "Quote",
-    icon: "quote",
-    keywords: "blockquote citation",
-    apply: (chain) => chain.toggleBlockquote(),
-    isActive: (editor) => editor.isActive("blockquote"),
-  },
-  {
-    label: "Callout",
-    icon: "lightbulb",
-    keywords: "tip note warning info box emoji",
-    apply: (chain) => chain.setCallout(),
-    isActive: (editor) => editor.isActive("callout"),
-  },
-  {
-    label: "Code block",
-    icon: "square-code",
-    keywords: "code pre snippet",
-    apply: (chain) => chain.toggleCodeBlock(),
-    isActive: (editor) => editor.isActive("codeBlock"),
-  },
+  bulletList,
+  orderedList,
+  checklist,
+  blockquote,
+  callout,
+  codeBlock,
+];
+
+const stylePrecedence: readonly TextStyle[] = [
+  ...headings,
+  codeBlock,
+  checklist,
+  bulletList,
+  orderedList,
+  blockquote,
+  callout,
 ];
 
 /** The style of the Block holding the cursor; plain Text when none matches more closely. */
 export function currentTextStyle(editor: Editor): TextStyle {
-  const nested = textStyles.filter((style) => style !== paragraph);
-  return nested.find((style) => style.isActive(editor)) ?? paragraph;
+  return stylePrecedence.find((style) => style.isActive(editor)) ?? paragraph;
 }
 
 /** Turns the selected Blocks into `style`, first lifting them out of any list, quote, or Callout they were in. */

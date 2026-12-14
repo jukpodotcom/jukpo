@@ -8,7 +8,7 @@
   import { CellSelection } from "@tiptap/pm/tables";
   import { isWebAddress } from "../../bridge";
   import { highlightColors } from "../editor/blocks";
-  import { currentTextStyle, textStyles, turnInto } from "../editor/slash-menu";
+  import { currentTextStyle, defaultTextStyle, textStyles, turnInto } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
   let { editor, onopenlink }: { editor: Editor; onopenlink: (url: string) => void } = $props();
@@ -24,8 +24,7 @@
   type Panel = "style" | "highlight" | "link";
 
   let active = $state.raw<ReadonlySet<string>>(new Set());
-  // svelte-ignore state_referenced_locally
-  let style = $state.raw(currentTextStyle(editor));
+  let style = $state.raw(defaultTextStyle);
   let panel = $state<Panel | undefined>();
   let address = $state("");
   let linkField = $state<HTMLInputElement>();

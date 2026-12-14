@@ -30,6 +30,10 @@
   const valid = $derived(ask.accepts(link));
   const showProblem = $derived(link.trim() !== "" && !valid);
 
+  function openModal(node: HTMLDialogElement): void {
+    node.showModal();
+  }
+
   function focus(node: HTMLInputElement): void {
     node.focus();
   }
@@ -38,27 +42,19 @@
     event.preventDefault();
     if (valid) onanswer(link.trim());
   }
+
+  function handleDialogCancel(event: Event): void {
+    event.preventDefault();
+    onanswer(undefined);
+  }
+
+  function handleDialogClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) onanswer(undefined);
+  }
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onanswer(undefined);
-    }
-  }}
-/>
-
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={() => onanswer(undefined)}>
-  <div
-    class="dialog"
-    role="dialog"
-    aria-modal="true"
-    aria-label={ask.title}
-    tabindex="-1"
-    onclick={(event) => event.stopPropagation()}
-  >
+<dialog class="dialog" aria-label={ask.title} use:openModal oncancel={handleDialogCancel} onclick={handleDialogClick}>
+  <div class="dialog-body">
     <h2>{ask.title}</h2>
     <form onsubmit={submit} novalidate>
       <div class="field">
@@ -84,26 +80,26 @@
       </div>
     </form>
   </div>
-</div>
+</dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-items: start center;
-    padding-top: 18vh;
-    background: rgb(16 14 12 / 0.35);
-  }
-
   .dialog {
     width: min(420px, calc(100vw - 32px));
-    padding: 20px;
+    margin: 18vh auto auto;
+    padding: 0;
+    color: var(--tx);
     background: var(--bg-2);
     border: 1px solid var(--bg-4);
     border-radius: 14px;
     box-shadow: var(--dialog-shadow);
+  }
+
+  .dialog::backdrop {
+    background: rgb(16 14 12 / 0.35);
+  }
+
+  .dialog-body {
+    padding: 20px;
   }
 
   h2 {

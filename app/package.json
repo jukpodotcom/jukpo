@@ -5,7 +5,7 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev -- --user-data-dir=.dev-profile",
     "dev:mobile": "vite --config vite.mobile.config.ts",
     "preview:mobile": "vite preview --config vite.mobile.config.ts",
     "build": "electron-vite build",
