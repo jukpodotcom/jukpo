@@ -16,10 +16,12 @@
     folders,
     notes,
     openNoteId,
+    openFolderId,
     overviewOpen = false,
     onresize,
     onhide,
     onoverview,
+    onopenfolder,
     onopen,
     oncreatenote,
     oncreatefolder,
@@ -36,10 +38,12 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNoteId: string | undefined;
+    openFolderId?: string;
     overviewOpen?: boolean;
     onresize: (width: number) => void;
     onhide: () => void;
     onoverview: () => void;
+    onopenfolder: (folderId: string) => void;
     onopen: (noteId: string, mode: OpenMode) => void;
     oncreatenote: (parentId: string | null) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
@@ -130,9 +134,11 @@
       {folders}
       {notes}
       {openNoteId}
+      {openFolderId}
       {overviewOpen}
       {canEdit}
       {onopen}
+      {onopenfolder}
       {oncreatenote}
       {oncreatefolder}
       {onrenamefolder}
@@ -144,9 +150,9 @@
         <button
           type="button"
           class="space-home"
-          class:active={overviewOpen}
+          class:active={overviewOpen && openFolderId === undefined}
           aria-label="Open {space.name} overview"
-          aria-current={overviewOpen ? "page" : undefined}
+          aria-current={overviewOpen && openFolderId === undefined ? "page" : undefined}
           {@attach tooltip({ label: `${space.name} overview`, side: "right" })}
           onclick={onoverview}
         >

@@ -144,6 +144,88 @@ describe("NoteDoc", () => {
     empty.destroy();
   });
 
+  it("extracts to-do tasks in document order and toggles them by index across Yjs sync", () => {
+    const note = new NoteDoc(emptyNoteState);
+    const synced = new NoteDoc(emptyNoteState);
+    note.onUpdate((update) => synced.apply(update));
+
+    note.blocks = [
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Pack gear" }] },
+              {
+                type: "taskList",
+                content: [
+                  {
+                    type: "taskItem",
+                    attrs: { checked: true },
+                    content: [{ type: "paragraph", content: [{ type: "text", text: "Passport" }] }],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Charge batteries" }] }],
+          },
+        ],
+      },
+    ];
+
+    expect(synced.tasks()).toEqual([
+      { index: 0, text: "Pack gear", checked: false },
+      { index: 1, text: "Passport", checked: true },
+      { index: 2, text: "Charge batteries", checked: false },
+    ]);
+
+    expect(note.setTaskChecked(0, true, { expectedText: "Pack gear" })).toBe(true);
+    expect(note.setTaskChecked(0, true, { expectedText: "Pack gear" })).toBe(false);
+    expect(note.setTaskChecked(99, true)).toBe(false);
+    // A shifted index with expectedText finds the unique matching task instead of mutating the wrong one.
+    expect(note.setTaskChecked(0, true, { expectedText: "Charge batteries" })).toBe(true);
+    expect(synced.tasks()).toEqual([
+      { index: 0, text: "Pack gear", checked: true },
+      { index: 1, text: "Passport", checked: true },
+      { index: 2, text: "Charge batteries", checked: true },
+    ]);
+
+    // Inline Page links inside tasks resolve via titleOf.
+    note.blocks = [
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Review " },
+                  { type: noteLinkTypes.mention, attrs: { note: trip } },
+                  { type: "text", text: " today" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(note.tasks((id) => (id === trip ? "Budget" : undefined))).toEqual([
+      { index: 0, text: "Review Budget today", checked: false },
+    ]);
+
+    note.destroy();
+    synced.destroy();
+  });
+
   it("notifies onEdit only for local changes and onUpdate for both local and applied updates", () => {
     const here = new NoteDoc(emptyNoteState);
     const there = new NoteDoc(emptyNoteState);

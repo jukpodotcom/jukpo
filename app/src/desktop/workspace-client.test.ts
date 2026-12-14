@@ -286,6 +286,38 @@ describe("createWorkspaceClient", () => {
       doc.destroy();
 
       await expect(workspace.linkedFrom("other-space", target.id)).rejects.toThrow("access");
+
+      // Tasks list reflects saved to-do items and enforces Space access.
+      const taskDoc = new NoteDoc((await workspace.loadNote(space.id, target.id))?.state ?? new Uint8Array());
+      let taskDelta: Uint8Array | undefined;
+      taskDoc.onEdit((delta) => {
+        taskDelta = delta;
+      });
+      taskDoc.blocks = [
+        {
+          type: "taskList",
+          content: [
+            {
+              type: "taskItem",
+              attrs: { checked: false },
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Check gear" }] }],
+            },
+          ],
+        },
+      ];
+      taskDoc.destroy();
+      await workspace.saveNoteUpdate(accountId, space.id, target.id, taskDelta ?? new Uint8Array());
+      expect(await workspace.listTasks(space.id)).toEqual([
+        { noteId: target.id, index: 0, text: "Check gear", checked: false },
+      ]);
+      await expect(workspace.listTasks("other-space")).rejects.toThrow("access");
+
+      // Folder-scoped search returns only Pages inside that folder subtree and enforces Space access.
+      const folder = await workspace.createFolder(accountId, space.id, null, "Fieldwork");
+      const inFolder = await workspace.createNote(accountId, space.id, folder.id, "Fieldwork target");
+      const folderHits = await workspace.search(space.id, "target", undefined, folder.id);
+      expect(folderHits.map((hit) => hit.noteId)).toEqual([inFolder.id]);
+      await expect(workspace.search("other-space", "target", undefined, folder.id)).rejects.toThrow("access");
     } finally {
       await store.close();
     }

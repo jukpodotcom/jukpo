@@ -24,6 +24,7 @@ import {
   isNonEmptyString,
   isNullableId,
   isNullableItemIcon,
+  isOptionalNonEmptyString,
   isOptionalPositiveInteger,
   isOptionalSpaceLook,
   isOptionalString,
@@ -128,11 +129,13 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
         bridge.workspace.loadNote(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
       linkedFrom: (spaceId, noteId) =>
         bridge.workspace.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
-      search: (spaceId, query, limit) =>
+      listTasks: (spaceId) => bridge.workspace.listTasks(parse(spaceId, isNonEmptyString)),
+      search: (spaceId, query, limit, folderId) =>
         bridge.workspace.search(
           parse(spaceId, isNonEmptyString),
           parse(query, isString),
           parse(limit, isOptionalPositiveInteger),
+          parse(folderId, isOptionalNonEmptyString),
         ),
       createFolder: (accountId, spaceId, parentId, name) =>
         bridge.workspace.createFolder(

@@ -13,9 +13,11 @@
     folders,
     notes,
     openNoteId,
+    openFolderId,
     overviewOpen = false,
     canEdit,
     onopen,
+    onopenfolder,
     oncreatenote,
     oncreatefolder,
     onrenamefolder,
@@ -27,9 +29,11 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNoteId: string | undefined;
+    openFolderId?: string;
     overviewOpen?: boolean;
     canEdit: boolean;
     onopen: (noteId: string, mode: OpenMode) => void;
+    onopenfolder?: (folderId: string) => void;
     oncreatenote: (parentId: string | null) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
     onrenamefolder: (folderId: string, name: string) => void;
@@ -51,7 +55,7 @@
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
 
   $effect(() => {
-    if (overviewOpen) pickedFolderId = null;
+    if ((overviewOpen && openFolderId === undefined) || openNoteId !== undefined) pickedFolderId = null;
   });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
   let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
@@ -65,7 +69,14 @@
     pickedFolderId !== null && folders.some((folder) => folder.id === pickedFolderId) ? pickedFolderId : null,
   );
   const tree = $derived(buildTree(folders, notes, sort));
-  const createTargetId = $derived(selectedFolderId ?? notes.find((note) => note.id === openNoteId)?.parentId ?? null);
+  const createTargetId = $derived(
+    openFolderId ?? selectedFolderId ?? notes.find((note) => note.id === openNoteId)?.parentId ?? null,
+  );
+
+  function toggleCollapsed(folderId: string): void {
+    if (collapsed.has(folderId)) collapsed.delete(folderId);
+    else collapsed.add(folderId);
+  }
 
   function clearExpandTimer(): void {
     if (expandTimer !== undefined) {
@@ -363,16 +374,30 @@
           {:else}
             <button
               type="button"
-              class="row"
-              class:selected={selectedFolderId === folder.id}
-              class:drop-target={dropTarget === folder.id}
+              class="chevron-btn"
+              aria-label={expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
               aria-expanded={expanded}
+              onclick={() => toggleCollapsed(folder.id)}
+            >
+              <span class="chevron" class:expanded><Icon name="chevron" /></span>
+            </button>
+            <button
+              type="button"
+              class="row folder"
+              class:open={openFolderId === folder.id}
+              class:selected={!overviewOpen && selectedFolderId === folder.id}
+              class:drop-target={dropTarget === folder.id}
+              aria-current={openFolderId === folder.id ? "page" : undefined}
               draggable={canEdit}
               ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id }, folder.name)}
               ondragend={handleDragEnd}
               onclick={() => {
-                if (collapsed.has(folder.id)) collapsed.delete(folder.id);
-                else collapsed.add(folder.id);
+                if (onopenfolder === undefined) {
+                  toggleCollapsed(folder.id);
+                } else {
+                  collapsed.delete(folder.id);
+                  onopenfolder(folder.id);
+                }
                 pickedFolderId = folder.id;
               }}
               onkeydown={(event) => {
@@ -388,7 +413,6 @@
                 menu = { label: folder.name, at: { x: event.clientX, y: event.clientY }, actions };
               }}
             >
-              <span class="chevron" class:expanded><Icon name="chevron" /></span>
               <Icon name="folder" icon={folder.icon} />
               <span class="name">{folder.name}</span>
             </button>
@@ -559,8 +583,32 @@
     border-radius: 6px;
   }
 
+  .row.folder {
+    padding-left: calc(28px + var(--depth) * 16px);
+  }
+
   .row.note {
     padding-left: calc(30px + var(--depth) * 16px);
+  }
+
+  .chevron-btn {
+    position: absolute;
+    top: 4px;
+    left: calc(6px + var(--depth) * 16px);
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    color: var(--tx-4);
+    background: none;
+    border-radius: 4px;
+  }
+
+  .chevron-btn:hover {
+    color: var(--tx);
+    background: color-mix(in srgb, var(--tx) 8%, transparent);
   }
 
   .row:hover {

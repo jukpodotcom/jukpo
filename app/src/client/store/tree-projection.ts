@@ -3,6 +3,7 @@ import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { enqueueChangeTx } from "./outbox";
+import { reindexTaskLinksTx } from "./note-tasks";
 import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
 import { boolCol, bytesCol, nullableBytesCol, nullableNumberCol, numberCol, stringCol } from "./schema";
 
@@ -128,8 +129,12 @@ export async function projectTreeViewTx(
     }
   }
   await reindexLinksToPagesTx(tx, spaceId, trashChanged);
+  await reindexTaskLinksTx(tx, spaceId, trashChanged);
 
+  const newlyErased: string[] = [];
   for (const erasedId of view.erasedNotes) {
+    const existing = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, erasedId]);
+    if (existing[0] !== undefined && boolCol(existing[0], "erased")) continue;
     await tx.execute(
       `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
        values (?, ?, null, '', null, null, null, ?, ?, 1)
@@ -141,6 +146,9 @@ export async function projectTreeViewTx(
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );
+    await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
     await forgetPageTx(tx, spaceId, erasedId);
+    newlyErased.push(erasedId);
   }
+  await reindexTaskLinksTx(tx, spaceId, newlyErased);
 }

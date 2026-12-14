@@ -1,8 +1,8 @@
 <!--
-  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Both layouts
-  hold the same Block schema, "/" and "[[" menus, find-in-note, and backlinks, so a Note syncs between Devices intact.
-  Desktop adds floating selection, table, and block menus; the mobile layout scrolls its own content and pins a touch
-  toolbar, with sheets for inserting Blocks and links, to the bottom, above `--keyboard-inset` when set.
+  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Desktop and
+  mobile layouts hold the same Block schema, "/" and "[[" menus, find-in-note, and backlinks, so a Note syncs between
+  Devices intact; Desktop adds floating selection, table, and block menus, mobile scrolls its own content with a pinned
+  touch toolbar and sheets, and the read-only `embed` layout renders a live body-only preview (e.g. overview READMEs).
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
@@ -64,13 +64,13 @@
     spaceFolders: readonly FolderSummary[];
     canEdit: boolean;
     /** Receives the live title on every local or remote change, then null once the editor closes. */
-    ontitle: (noteId: string, title: string | null) => void;
+    ontitle?: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
     /** Opens a linked Note. */
     onopen: (noteId: string, mode: OpenMode) => void;
     /** Creates an empty Note beside this one, for a page Block, without opening it. */
-    oncreatepage: () => Promise<string | undefined>;
-    layout?: "desktop" | "mobile";
+    oncreatepage?: () => Promise<string | undefined>;
+    layout?: "desktop" | "mobile" | "embed";
     /** True while a dialog, such as search, covers the Note; menus open in it give way. */
     covered?: boolean;
     /** Scrolls with the title, above it. */
@@ -317,36 +317,50 @@
     asking = undefined;
   }
 
+  const isEmbed = $derived(layout === "embed");
+  const editable = $derived(canEdit && !isEmbed);
+
   onMount(() => {
     const openedId = noteId;
+    const embedded = layout === "embed";
     let closed = false;
     let close: (() => void) | undefined;
     notes.acquire(accountId, spaceId, openedId).then(
       (handle) => {
         if (handle === undefined) return;
-        if (closed || titleField === undefined || bodyHost === undefined) {
+        if (closed || bodyHost === undefined || (!embedded && titleField === undefined)) {
           handle.release();
           return;
         }
         const { doc } = handle;
-        const field = titleField;
-        field.value = doc.title;
-        ontitle(openedId, doc.title);
-        const showTitle = (event: { delta: { retain?: number; insert?: unknown; delete?: number }[] }): void => {
-          const title = doc.title;
-          if (field.value !== title) {
-            const start = mapThroughDelta(field.selectionStart, event.delta);
-            const end = mapThroughDelta(field.selectionEnd, event.delta);
-            field.value = title;
-            if (document.activeElement === field && start !== null && end !== null) field.setSelectionRange(start, end);
-          }
-          ontitle(openedId, title);
-        };
-        doc.titleText.observe(showTitle);
+        let stopTitle: (() => void) | undefined;
+        if (!embedded && titleField !== undefined) {
+          const field = titleField;
+          field.value = doc.title;
+          ontitle?.(openedId, doc.title);
+          const showTitle = (event: { delta: { retain?: number; insert?: unknown; delete?: number }[] }): void => {
+            const title = doc.title;
+            if (field.value !== title) {
+              const start = mapThroughDelta(field.selectionStart, event.delta);
+              const end = mapThroughDelta(field.selectionEnd, event.delta);
+              field.value = title;
+              if (document.activeElement === field && start !== null && end !== null) {
+                field.setSelectionRange(start, end);
+              }
+            }
+            ontitle?.(openedId, title);
+          };
+          doc.titleText.observe(showTitle);
+          stopTitle = () => {
+            doc.titleText.unobserve(showTitle);
+            ontitle?.(openedId, null);
+          };
+        }
 
+        const initialEditable = canEdit && !embedded;
         const created = new Editor({
           element: bodyHost,
-          editable: canEdit,
+          editable: initialEditable,
           injectCSS: false,
           extensions: [
             ...textBlocks(openLink),
@@ -355,7 +369,7 @@
               notes: () => spaceNotes,
               watchNotes: watch,
               open: (linked, mode) => onopen(linked, mode),
-              createPage: () => oncreatepage(),
+              createPage: () => oncreatepage?.() ?? Promise.resolve(undefined),
               onerror: (error) => onerror(error),
             }),
             Media.configure({
@@ -373,16 +387,20 @@
               render: suggestionRender("Link page"),
             }),
             Placeholder.configure({
-              placeholder: canEdit
+              placeholder: initialEditable
                 ? layout === "desktop"
                   ? "Type / for blocks, or [[ to link a page"
                   : "Start writing…"
-                : "",
+                : embedded
+                  ? "This page is empty."
+                  : "",
             }),
             Collaboration.configure({ fragment: doc.body }),
           ],
           editorProps: {
-            attributes: { "aria-label": "Page body", role: "textbox", "aria-multiline": "true" },
+            attributes: embedded
+              ? { "aria-label": "Page preview" }
+              : { "aria-label": "Page body", role: "textbox", "aria-multiline": "true" },
             transformPastedHTML: sanitizePastedHtml,
           },
           onTransaction: ({ transaction }) => {
@@ -402,16 +420,17 @@
         editor = created;
         if (focusWanted) {
           focusWanted = false;
-          if (!covered) created.view.focus();
+          if (!covered && !embedded) created.view.focus();
         }
-        setTitle = (title) => {
-          doc.title = title;
-        };
+        if (!embedded) {
+          setTitle = (title) => {
+            doc.title = title;
+          };
+        }
         close = () => {
           created.destroy();
-          doc.titleText.unobserve(showTitle);
+          stopTitle?.();
           handle.release();
-          ontitle(openedId, null);
         };
       },
       (error: unknown) => onerror(error),
@@ -498,7 +517,7 @@
   }
 
   function handleWindowKeydown(event: KeyboardEvent): void {
-    if (editor === undefined) return;
+    if (isEmbed || editor === undefined) return;
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
     // A dialog, such as the image link one, keeps its own keys; the bar would open unseen behind it.
@@ -508,8 +527,8 @@
   }
 
   $effect(() => {
-    editor?.setEditable(canEdit);
-    if (!canEdit) sheet = undefined;
+    editor?.setEditable(editable);
+    if (!editable) sheet = undefined;
   });
 
   function mapThroughDelta(
@@ -594,7 +613,7 @@
     onwords={findWords}
     onstep={step}
     onclose={closeFind}
-    {layout}
+    layout={layout === "mobile" ? "mobile" : "desktop"}
   />
 {/snippet}
 
@@ -603,45 +622,49 @@
 <div class="note-editor {layout}">
   {#if layout === "desktop"}
     <div class="top-bar">
-      {#if canEdit}{@render toolbar()}{/if}
+      {#if editable}{@render toolbar()}{/if}
       {#if find !== undefined}<div class="find-anchor">{@render findInNote(find)}</div>{/if}
     </div>
-  {:else if find !== undefined}
+  {:else if layout === "mobile" && find !== undefined}
     <div class="find-strip">{@render findInNote(find)}</div>
   {/if}
 
   <div class="editor-scroll">
     {@render header?.()}
 
-    <div class="note-heading">
-      {@render leading?.()}
-      <input
-        bind:this={titleField}
-        class="title"
-        type="text"
-        aria-label="Page title"
-        placeholder="Untitled"
-        spellcheck="false"
-        autocomplete="off"
-        readonly={!canEdit || setTitle === undefined}
-        oninput={(event) => setTitle?.(event.currentTarget.value)}
-        onkeydown={handleTitleKeydown}
-      />
-    </div>
+    {#if !isEmbed}
+      <div class="note-heading">
+        {@render leading?.()}
+        <input
+          bind:this={titleField}
+          class="title"
+          type="text"
+          aria-label="Page title"
+          placeholder="Untitled"
+          spellcheck="false"
+          autocomplete="off"
+          readonly={!editable || setTitle === undefined}
+          oninput={(event) => setTitle?.(event.currentTarget.value)}
+          onkeydown={handleTitleKeydown}
+        />
+      </div>
+    {/if}
 
     <div class="body" bind:this={bodyHost}></div>
 
-    <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
+    {#if !isEmbed}
+      <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
+    {/if}
   </div>
 
-  {#if canEdit && layout === "mobile"}
+  {#if editable && layout === "mobile"}
     {#if editor !== undefined && inTable}<MobileTableBar {editor} />{/if}
     {@render toolbar()}
   {/if}
 </div>
 
 {#if editor !== undefined && layout === "desktop"}
-  {#if canEdit}
+  {#if editable}
     <BlockHandle {editor} {covered} />
     <TableMenu {editor} />
   {/if}
@@ -649,11 +672,11 @@
 {/if}
 
 <!-- While finding, in a sheet, or in any dialog, a menu left open in the Note must not sit behind it or take a tap. -->
-{#if suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined && !covered}
+{#if !isEmbed && suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined && !covered}
   <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
 {/if}
 
-{#if canEdit && editor !== undefined && sheet !== undefined}
+{#if editable && editor !== undefined && sheet !== undefined}
   {#if sheet === "insert"}
     <InsertSheet {editor} onclose={closeSheet} />
   {:else if sheet === "note link"}
@@ -923,10 +946,10 @@
     width: 100%;
     padding: 0;
     font: inherit;
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: -0.025em;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
     color: var(--tx);
     background: none;
     border: none;
@@ -937,14 +960,14 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .mobile .title {
     flex: 1;
     min-width: 0;
-    font-size: 26px;
-    line-height: 1.2;
+    font-size: 22px;
+    line-height: 1.25;
   }
 
   .title::placeholder {
@@ -954,14 +977,50 @@
   .body :global(.ProseMirror) {
     position: relative;
     min-height: 240px;
-    font-size: 15px;
-    line-height: 1.65;
+    font-size: 13.5px;
+    line-height: 1.6;
     color: var(--tx-2);
     white-space: pre-wrap;
     white-space: break-spaces;
     word-wrap: break-word;
     font-variant-ligatures: none;
     outline: none;
+  }
+
+  .embed .body :global(.ProseMirror) {
+    min-height: 0;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .embed .body :global(.ProseMirror h1) {
+    font-size: 16px;
+  }
+
+  .embed .body :global(.ProseMirror h2) {
+    font-size: 14.5px;
+  }
+
+  .embed .body :global(.ProseMirror h3) {
+    font-size: 13.5px;
+  }
+
+  .embed .body :global(.ProseMirror > :first-child) {
+    margin-top: 0;
+  }
+
+  .embed .body :global(.ProseMirror > p:not(:only-child):last-child:has(> br.ProseMirror-trailingBreak:only-child)) {
+    display: none;
+  }
+
+  .embed .body :global(.ProseMirror code),
+  .embed .body :global(.ProseMirror .code-block-wrap),
+  .embed .body :global(.ProseMirror [data-type="callout"]) {
+    background: var(--bg-3);
+  }
+
+  .embed .body :global(.ProseMirror .code-block-header) {
+    background: color-mix(in srgb, var(--tx) 4%, var(--bg-3));
   }
 
   .body :global(.ProseMirror [contenteditable="false"]) {
@@ -995,28 +1054,28 @@
   }
 
   .body :global(.ProseMirror h1) {
-    font-size: 24px;
+    font-size: 19px;
   }
 
   .body :global(.ProseMirror h2) {
-    font-size: 20px;
+    font-size: 16px;
   }
 
   .body :global(.ProseMirror h3) {
-    font-size: 17px;
+    font-size: 14.5px;
   }
 
   .body :global(.ProseMirror h4) {
-    font-size: 15px;
+    font-size: 13.5px;
   }
 
   .body :global(.ProseMirror h5) {
-    font-size: 14px;
+    font-size: 12.5px;
     color: var(--tx-3);
   }
 
   .body :global(.ProseMirror h6) {
-    font-size: 13px;
+    font-size: 12px;
     color: var(--tx-3);
   }
 
@@ -1244,10 +1303,10 @@
 
   .body :global(.ProseMirror pre) {
     margin: 0;
-    padding: 12px 14px;
+    padding: 10px 12px;
     overflow-x: auto;
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.55;
     white-space: pre-wrap;
     color: var(--tx);

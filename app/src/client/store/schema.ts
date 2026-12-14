@@ -2,9 +2,10 @@
 import { NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
+import { indexAllNoteTasksTx } from "./note-tasks";
 import { createSearchIndexTx } from "./search";
 
-export const STORE_SCHEMA_VERSION = 4;
+export const STORE_SCHEMA_VERSION = 5;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -175,8 +176,27 @@ const v4Statements: readonly string[] = [
   ) strict`,
 ];
 
+// Each Page's to-do items in document order, so Space and Folder overviews aggregate checkboxes without decoding Yjs.
+const v5Statements: readonly string[] = [
+  `create table if not exists note_tasks (
+    space_id text not null,
+    note_id text not null,
+    position integer not null,
+    text text not null,
+    checked integer not null check (checked in (0, 1)),
+    primary key (space_id, note_id, position),
+    foreign key (space_id, note_id) references notes (space_id, id) on delete cascade
+  ) strict`,
+];
+
 /** Statements that move the schema from version `index` to `index + 1`. */
-const migrations: readonly (readonly string[])[] = [v1Statements, v2Statements, v3Statements, v4Statements];
+const migrations: readonly (readonly string[])[] = [
+  v1Statements,
+  v2Statements,
+  v3Statements,
+  v4Statements,
+  v5Statements,
+];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
   await driver.transaction(async (tx) => {
@@ -196,6 +216,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     }
     if (version < 3) await indexAllNoteReferencesTx(tx);
     if (version < 4) await createSearchIndexTx(tx);
+    if (version < 5) await indexAllNoteTasksTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }

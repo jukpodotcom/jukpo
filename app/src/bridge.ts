@@ -189,6 +189,13 @@ export type AccountsBridge = {
   revokeInvite(origin: string, username: string, token: string): Promise<void>;
 };
 
+export type SpaceTask = {
+  noteId: string;
+  index: number;
+  text: string;
+  checked: boolean;
+};
+
 export type WorkspaceBridge = {
   catalog(): Promise<AccountCatalog[]>;
   createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
@@ -198,11 +205,14 @@ export type WorkspaceBridge = {
   loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
   /** Notes that link to the Note and are neither deleted nor erased, most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
+  /** To-do items across all non-deleted, non-erased Pages in the Space. */
+  listTasks(spaceId: string): Promise<SpaceTask[]>;
   /**
-   * Pages in the Space, neither deleted nor erased, holding every word of `query` as a word prefix, title matches
-   * first; a blank `query` gives the most recently updated. Any text is a valid query; `limit` defaults to 20.
+   * Pages in the Space (or under `folderId` when set), neither deleted nor erased, holding every word of `query` as a
+   * word prefix, title matches first; a blank `query` gives the most recently updated. Any text is a valid query;
+   * `limit` defaults to 20.
    */
-  search(spaceId: string, query: string, limit?: number): Promise<SearchResult[]>;
+  search(spaceId: string, query: string, limit?: number, folderId?: string): Promise<SearchResult[]>;
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
   createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
@@ -326,6 +336,9 @@ export const isNullableId = (value: unknown): value is string | null =>
 
 export const isOptionalString = (value: unknown): value is string | undefined =>
   value === undefined || typeof value === "string";
+
+export const isOptionalNonEmptyString = (value: unknown): value is string | undefined =>
+  value === undefined || isNonEmptyString(value);
 
 export const isOptionalPositiveInteger = (value: unknown): value is number | undefined =>
   value === undefined || (typeof value === "number" && Number.isSafeInteger(value) && value > 0);

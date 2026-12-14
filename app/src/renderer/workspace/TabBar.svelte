@@ -194,11 +194,12 @@
     align-items: center;
     width: 180px;
     min-width: 120px;
-    height: 30px;
+    height: 26px;
+    margin-bottom: 4px;
     padding-right: 6px;
     color: var(--tx-3);
     background: var(--bg-3);
-    border-radius: 8px 8px 0 0;
+    border-radius: 7px;
   }
 
   .tab:hover:not(.active) {
@@ -209,8 +210,10 @@
   .tab.active {
     z-index: 1;
     height: 30px;
+    margin-bottom: 0;
     color: var(--tx);
     background: var(--bg);
+    border-radius: 8px 8px 0 0;
   }
 
   .tab.active::before,

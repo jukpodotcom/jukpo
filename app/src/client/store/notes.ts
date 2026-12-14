@@ -1,8 +1,9 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
-// Every write that changes a Note's body also replaces its materialized links, Attachment references, and search entry.
+// Every write that changes a Note's body also replaces its materialized links, Attachment references, tasks, and search entry.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
+import { dropNoteTasksTx, listSpaceTasks, reindexTaskLinksTx, storeNoteTasksTx, type StoredTask } from "./note-tasks";
 import { enqueueChangeTx } from "./outbox";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
@@ -41,6 +42,8 @@ export type NotesStore = {
   list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
   /** Notes in the Space, neither deleted nor erased, that link to `noteId`; most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
+  /** To-do items across all non-deleted, non-erased Pages in the Space. */
+  tasks(spaceId: string): Promise<StoredTask[]>;
   saveLocalUpdate(
     accountId: string,
     spaceId: string,
@@ -145,6 +148,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return rows.map(toStoredNoteSummary);
     },
 
+    async tasks(spaceId) {
+      return listSpaceTasks(driver, spaceId);
+    },
+
     async saveLocalUpdate(accountId, spaceId, noteId, delta, now = Date.now()) {
       return driver.transaction(async (tx) => {
         const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
@@ -172,6 +179,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             noteId,
           ]);
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+          await storeNoteTasksTx(tx, spaceId, noteId, doc);
+          if (doc.title !== stringCol(noteRow, "title")) {
+            await reindexTaskLinksTx(tx, spaceId, [noteId]);
+          }
           await indexPageTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
@@ -200,7 +211,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async applyRemoteNoteUpdate(spaceId, noteId, update, now = Date.now()) {
       return driver.transaction(async (tx) => {
-        const rows = await tx.query(`select state, erased from notes where space_id = ? and id = ?`, [spaceId, noteId]);
+        const rows = await tx.query(`select state, title, erased from notes where space_id = ? and id = ?`, [
+          spaceId,
+          noteId,
+        ]);
         const existing = rows[0];
         if (!existing || !boolCol(existing, "erased")) {
           const doc = new NoteDoc((existing && nullableBytesCol(existing, "state")) ?? emptyNoteState);
@@ -224,6 +238,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               ]);
             }
             await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+            await storeNoteTasksTx(tx, spaceId, noteId, doc);
+            if (!existing || title !== stringCol(existing, "title")) {
+              await reindexTaskLinksTx(tx, spaceId, [noteId]);
+            }
             await indexPageTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
@@ -294,6 +312,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId, now, now],
         );
         await dropNoteReferencesTx(tx, spaceId, noteId);
+        await dropNoteTasksTx(tx, spaceId, noteId);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },

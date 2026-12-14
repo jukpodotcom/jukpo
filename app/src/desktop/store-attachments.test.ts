@@ -80,6 +80,7 @@ describe("attachments store", () => {
     await first.close();
 
     const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_tasks");
     await downgrade.execute("drop table note_links");
     await downgrade.execute("drop table note_attachments");
     await downgrade.execute("drop table attachments");
@@ -88,7 +89,7 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(4);
+      expect(STORE_SCHEMA_VERSION).toBe(5);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
@@ -98,6 +99,97 @@ describe("attachments store", () => {
       const link: BlockJson = { type: noteLinkTypes.block, attrs: { note: note.id } };
       await store.notes.saveLocalUpdate(accountId, spaceId, linker.id, bodyUpdate(linker.state, [link]));
       expect((await store.notes.linkedFrom(spaceId, note.id)).map((item) => item.id)).toEqual([linker.id]);
+      const taskList: BlockJson = {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Buy film" }] }],
+          },
+          {
+            type: "taskItem",
+            attrs: { checked: true },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Pack tripod" }] }],
+          },
+        ],
+      };
+      await store.notes.saveLocalUpdate(accountId, spaceId, note.id, bodyUpdate(note.state, [taskList]));
+      expect(await store.notes.tasks(spaceId)).toEqual([
+        { noteId: note.id, index: 0, text: "Buy film", checked: false },
+        { noteId: note.id, index: 1, text: "Pack tripod", checked: true },
+      ]);
+      await store.notes.delete(accountId, spaceId, note.id);
+      expect(await store.notes.tasks(spaceId)).toEqual([]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("backfills pre-existing tasks on v4 to v5 migration and refreshes or drops task links on rename and erase", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { accountId, spaceId } = await seed(first);
+    const target = await first.notes.create(accountId, spaceId, { title: "Budget" });
+    const source = await first.notes.create(accountId, spaceId, { title: "Checklist" });
+    const taskList: BlockJson = {
+      type: "taskList",
+      content: [
+        {
+          type: "taskItem",
+          attrs: { checked: false },
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Review " },
+                { type: noteLinkTypes.mention, attrs: { note: target.id } },
+                { type: "text", text: " today" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    await first.notes.saveLocalUpdate(accountId, spaceId, source.id, bodyUpdate(source.state, [taskList]));
+    await first.close();
+
+    // Downgrade to schema v4 (dropping note_tasks) and verify v4 -> v5 backfill reconstructs tasks with linked titles.
+    const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_tasks");
+    await downgrade.execute("pragma user_version = 4");
+    await downgrade.close();
+
+    const driver = createDesktopSqlDriver(file);
+    const store = await openStore(driver);
+    try {
+      expect(await store.notes.tasks(spaceId)).toEqual([
+        { noteId: source.id, index: 0, text: "Review Budget today", checked: false },
+      ]);
+
+      // Renaming the linked Page updates the task label; erasing it removes its title from the linking Page's task.
+      const renamedDoc = new NoteDoc(target.state);
+      let renameDelta: Uint8Array | undefined;
+      renamedDoc.onEdit((delta) => {
+        renameDelta = delta;
+      });
+      renamedDoc.title = "Q4 Budget";
+      renamedDoc.destroy();
+      await store.notes.saveLocalUpdate(accountId, spaceId, target.id, renameDelta ?? new Uint8Array());
+      expect(await store.notes.tasks(spaceId)).toEqual([
+        { noteId: source.id, index: 0, text: "Review Q4 Budget today", checked: false },
+      ]);
+
+      await store.notes.markErased(spaceId, target.id);
+      expect(await store.notes.tasks(spaceId)).toEqual([
+        { noteId: source.id, index: 0, text: "Review today", checked: false },
+      ]);
+
+      // Erasing the source Page removes its rows from note_tasks on disk.
+      await store.notes.markErased(spaceId, source.id);
+      expect(await driver.query("select note_id from note_tasks where space_id = ?", [spaceId])).toEqual([]);
     } finally {
       await store.close();
     }

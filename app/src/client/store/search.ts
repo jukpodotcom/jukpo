@@ -8,11 +8,11 @@ import { nullableBytesCol, nullableStringCol, numberCol, stringCol } from "./sch
 
 export type SearchStore = {
   /**
-   * The Space's Pages, neither deleted nor erased, that hold every word of `query` as a word prefix, title matches
-   * first; a blank `query` gives the most recently updated ones. Any text is a valid query, though one longer than
-   * 500 characters matches nothing.
+   * The Space's Pages (or those under `folderId` when set), neither deleted nor erased, that hold every word of
+   * `query` as a word prefix, title matches first; a blank `query` gives the most recently updated ones. Any text is a
+   * valid query, though one longer than 500 characters matches nothing.
    */
-  query(spaceId: string, query: string, limit: number): Promise<SearchResult[]>;
+  query(spaceId: string, query: string, limit: number, folderId?: string): Promise<SearchResult[]>;
 };
 
 const maxQueryLength = 500;
@@ -115,13 +115,13 @@ export function createSearchStore(driver: SqlDriver): SearchStore {
   };
 
   return {
-    async query(spaceId, query, limit) {
-      if (query.trim() === "") return recentPages(driver, spaceId, limit);
+    async query(spaceId, query, limit, folderId) {
+      if (query.trim() === "") return recentPages(driver, spaceId, limit, folderId);
       if (query.length > maxQueryLength) return [];
       const terms = queryTerms(query);
       if (terms.length === 0) return [];
       const find = (await ftsReady()) ? ftsMatches : scanMatches;
-      const matches = await find(driver, spaceId, terms, limit);
+      const matches = await find(driver, spaceId, terms, limit, folderId);
       const folders = await folderPaths(driver, spaceId);
       return matches.map((row) => ({
         noteId: stringCol(row, "note_id"),
@@ -135,6 +135,25 @@ export function createSearchStore(driver: SqlDriver): SearchStore {
   };
 }
 
+const folderSubtreeCte = `with recursive subtree(id) as (
+  select id from folders where space_id = ? and id = ? and deleted_at is null
+  union
+  select f.id from folders f join subtree s on f.parent_id = s.id where f.space_id = ? and f.deleted_at is null
+)`;
+
+function folderScope(
+  spaceId: string,
+  folderId: string | undefined,
+  column: string,
+): { prefix: string; where: string; params: string[] } {
+  if (folderId === undefined) return { prefix: "", where: "", params: [] };
+  return {
+    prefix: `${folderSubtreeCte}\n`,
+    where: ` and ${column} in (select id from subtree)`,
+    params: [spaceId, folderId, spaceId],
+  };
+}
+
 // Each term is quoted, so FTS5 reads it as a plain word prefix and never as syntax such as NEAR, OR, or a column name.
 // A Page with any term in its title sorts first, so a long title never loses to a body that repeats the term.
 async function ftsMatches(
@@ -142,18 +161,20 @@ async function ftsMatches(
   spaceId: string,
   terms: readonly string[],
   limit: number,
+  folderId?: string,
 ): Promise<SqlRow[]> {
   const phrases = terms.map((term) => `"${term}"*`);
+  const scope = folderScope(spaceId, folderId, "n.parent_id");
   return driver.query(
-    `select s.note_id, s.title, s.body, n.icon, n.parent_id, n.updated_at
+    `${scope.prefix}select s.note_id, s.title, s.body, n.icon, n.parent_id, n.updated_at
      from notes_fts
      join note_search s on s.id = notes_fts.rowid
      join notes n on n.space_id = s.space_id and n.id = s.note_id
-     where notes_fts match ? and s.space_id = ? and n.deleted_at is null and n.erased = 0
+     where notes_fts match ? and s.space_id = ? and n.deleted_at is null and n.erased = 0${scope.where}
      order by s.id not in (select rowid from notes_fts where notes_fts match ?),
        bm25(notes_fts, ${titleWeight}, 1.0), n.updated_at desc, s.note_id
      limit ?`,
-    [phrases.join(" "), spaceId, `{title_folded} : (${phrases.join(" OR ")})`, limit],
+    [...scope.params, phrases.join(" "), spaceId, `{title_folded} : (${phrases.join(" OR ")})`, limit],
   );
 }
 
@@ -170,14 +191,16 @@ async function scanMatches(
   spaceId: string,
   terms: readonly string[],
   limit: number,
+  folderId?: string,
 ): Promise<SqlRow[]> {
+  const scope = folderScope(spaceId, folderId, "n.parent_id");
   const rows = await driver.query(
-    `select s.note_id, s.title, s.body, s.title_folded, s.body_folded, n.icon, n.parent_id, n.updated_at
+    `${scope.prefix}select s.note_id, s.title, s.body, s.title_folded, s.body_folded, n.icon, n.parent_id, n.updated_at
      from note_search s
      join notes n on n.space_id = s.space_id and n.id = s.note_id
-     where s.space_id = ? and n.deleted_at is null and n.erased = 0
+     where s.space_id = ? and n.deleted_at is null and n.erased = 0${scope.where}
      order by n.updated_at desc, s.note_id`,
-    [spaceId],
+    [...scope.params, spaceId],
   );
   const pages = rows.map((row) => {
     const title = stringCol(row, "title_folded").match(wordPattern) ?? [];
@@ -211,13 +234,19 @@ function prefixCount(words: readonly string[], term: string): number {
   return words.filter((word) => word.startsWith(term)).length;
 }
 
-async function recentPages(driver: SqlDriver, spaceId: string, limit: number): Promise<SearchResult[]> {
+async function recentPages(
+  driver: SqlDriver,
+  spaceId: string,
+  limit: number,
+  folderId?: string,
+): Promise<SearchResult[]> {
+  const scope = folderScope(spaceId, folderId, "parent_id");
   const rows = await driver.query(
-    `select id, title, icon, parent_id, updated_at from notes
-     where space_id = ? and deleted_at is null and erased = 0
+    `${scope.prefix}select id, title, icon, parent_id, updated_at from notes
+     where space_id = ? and deleted_at is null and erased = 0${scope.where}
      order by updated_at desc, id
      limit ?`,
-    [spaceId, limit],
+    [...scope.params, spaceId, limit],
   );
   const folders = await folderPaths(driver, spaceId);
   return rows.map((row) => ({

@@ -113,6 +113,53 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await expect(overview).toBeHidden();
         await expect(page.getByLabel("Page title")).toBeVisible();
 
+        // A top-level README page renders its body inside a styled README card on the Space overview.
+        await sidebar.getByRole("button", { name: "Open Personal overview" }).click();
+        await overview.getByRole("button", { name: "New page" }).click();
+        await page.getByLabel("Page title").fill("README");
+        await page.getByLabel("Page title").press("Enter");
+        await page.keyboard.type("Welcome to Personal space.");
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("[] Pack compass");
+        await sidebar.getByRole("button", { name: "Open Personal overview" }).click();
+        const readmeCard = overview.getByRole("region", { name: "README" });
+        await expect(readmeCard).toBeVisible();
+        await expect(readmeCard).toContainText("Welcome to Personal space.");
+
+        // Tasks from sub-pages accumulate in the Tasks section and can be checked off directly.
+        const taskCheck = overview.getByRole("checkbox", { name: "Pack compass", exact: true });
+        await expect(taskCheck).toBeVisible();
+        await expect(taskCheck).not.toBeChecked();
+        await taskCheck.click();
+        await expect(overview.getByText("All tasks completed.")).toBeVisible();
+        await overview.getByRole("button", { name: "Show 1 completed" }).click();
+        await expect(overview.getByRole("checkbox", { name: "Pack compass", exact: true })).toBeChecked();
+
+        // Clicking a folder card opens the Folder overview with its own scoped directory and breadcrumb.
+        await overview.getByRole("button", { name: /^Fieldwork/ }).click();
+        const folderOverview = page.getByRole("article", { name: "Fieldwork overview" });
+        await expect(folderOverview).toBeVisible();
+        await expect(folderOverview.getByRole("heading", { name: "Fieldwork", exact: true })).toBeVisible();
+        await expect(folderOverview.getByRole("button", { name: "Search in Fieldwork" })).toBeVisible();
+        // Flat folder with <= 6 pages skips the duplicate Recent pages section.
+        await expect(folderOverview.getByRole("heading", { name: "Recent pages" })).toHaveCount(0);
+        await expect(folderOverview.getByRole("region", { name: "README" })).toHaveCount(0);
+        await folderOverview.getByRole("button", { name: "New folder" }).click();
+        await folderOverview.getByLabel("New subfolder name").fill("Samples");
+        await folderOverview.getByLabel("New subfolder name").press("Enter");
+        await expect(folderOverview.getByRole("button", { name: /^Samples/ })).toBeVisible();
+        await folderOverview.getByRole("button", { name: "Add README" }).click();
+        await expect(page.getByLabel("Page title")).toHaveValue("README");
+        await page.locator(".crumb-row").getByRole("button", { name: "Open Fieldwork overview" }).click();
+        await expect(folderOverview.getByRole("region", { name: "README" })).toBeVisible();
+        await expect(folderOverview.getByRole("button", { name: "Add README" })).toHaveCount(0);
+        await page.locator(".crumb-row").getByRole("button", { name: "Open Personal overview" }).click();
+        await expect(readmeCard).toBeVisible();
+        await readmeCard.getByRole("button", { name: "Edit" }).click();
+        await expect(overview).toBeHidden();
+        await expect(page.getByLabel("Page title")).toHaveValue("README");
+        await expect(page.locator('ul[data-type="taskList"] > li')).toHaveAttribute("data-checked", "true");
+
         // Create a second space from SpaceRail and customize its Look.
         await page.getByRole("button", { name: "New space" }).click();
         await page.getByLabel("Space name").fill("Research");

@@ -14,6 +14,7 @@ import type {
   SpaceLookChange,
   SpaceRole,
   SpaceSummary,
+  SpaceTask,
   TreeItem,
   WorkspaceBridge,
   WorkspaceEvent,
@@ -394,10 +395,22 @@ export function createWorkspaceClient({
       return notes.map(toNoteSummary);
     },
 
-    async search(spaceId: string, query: string, limit = defaultSearchLimit): Promise<SearchResult[]> {
+    async listTasks(spaceId: string): Promise<SpaceTask[]> {
+      await requireSpaceAccess(spaceId);
+      const tasks = await store.notes.tasks(spaceId);
+      await requireSpaceAccess(spaceId);
+      return tasks;
+    },
+
+    async search(
+      spaceId: string,
+      query: string,
+      limit = defaultSearchLimit,
+      folderId?: string,
+    ): Promise<SearchResult[]> {
       await requireSpaceAccess(spaceId);
       const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultSearchLimit;
-      const results = await store.search.query(spaceId, query, Math.min(Math.max(wanted, 1), maxSearchLimit));
+      const results = await store.search.query(spaceId, query, Math.min(Math.max(wanted, 1), maxSearchLimit), folderId);
       await requireSpaceAccess(spaceId);
       return results;
     },
