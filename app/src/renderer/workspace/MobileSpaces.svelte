@@ -170,10 +170,10 @@
             ></span>
             <span class="who-label">{entry.account.displayName}</span>
           </span>
-          <span class="who-server">
-            {entry.account.serverName}{#if entry.connection !== "connected"}
-              · {status.statusLabel}{/if}
-          </span>
+          <span class="who-server">{entry.account.serverName}</span>
+          {#if entry.connection !== "connected"}
+            <span class="who-status {status.tone}">{status.statusLabel}</span>
+          {/if}
         </div>
         <button type="button" class="new-space" onclick={() => oncreatespace(entry)}>
           <Icon name="plus" />
@@ -336,6 +336,18 @@
   .who-server {
     font-size: 12px;
     color: var(--tx-4);
+  }
+
+  .who-status {
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--tx-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .who-status.error {
+    color: var(--ember-text);
   }
 
   .new-space {

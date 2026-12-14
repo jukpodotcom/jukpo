@@ -1,5 +1,7 @@
 <!-- Touch bottom sheet of actions for one Space, Folder, or Note, kept clear of the home indicator. -->
 <script lang="ts">
+  import { tick } from "svelte";
+  import { returnFocus } from "../focus-return";
   import type { MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -13,11 +15,23 @@
     onclose: () => void;
   } = $props();
 
+  const previous = document.activeElement;
   let sheetEl = $state<HTMLElement | undefined>(undefined);
 
   $effect(() => {
-    sheetEl?.focus();
+    if (sheetEl === undefined) return;
+    const preferred =
+      sheetEl.querySelector<HTMLElement>('.actions button[aria-checked="true"]') ??
+      sheetEl.querySelector<HTMLElement>(".actions button");
+    (preferred ?? sheetEl).focus();
   });
+
+  function cancel(): void {
+    onclose();
+    void tick().then(() => {
+      requestAnimationFrame(() => returnFocus(previous));
+    });
+  }
 
   function choose(action: MenuAction): void {
     const top = sheetEl?.getBoundingClientRect().top ?? 0;
@@ -27,7 +41,18 @@
   function trapFocus(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
-      onclose();
+      cancel();
+      return;
+    }
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && sheetEl !== undefined) {
+      const items = [...sheetEl.querySelectorAll<HTMLElement>(".actions button:not([disabled])")];
+      if (items.length > 0) {
+        event.preventDefault();
+        const active = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const from = active === -1 && step < 0 ? 0 : active;
+        items[(from + step + items.length) % items.length]?.focus();
+      }
       return;
     }
     if (event.key !== "Tab" || sheetEl === undefined) return;
@@ -62,7 +87,7 @@
 <svelte:window onkeydown={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={onclose}>
+<div class="backdrop" onclick={cancel}>
   <div
     bind:this={sheetEl}
     class="sheet"
@@ -94,7 +119,7 @@
         </button>
       {/each}
     </div>
-    <button type="button" class="cancel" onclick={onclose}>Cancel</button>
+    <button type="button" class="cancel" onclick={cancel}>Cancel</button>
   </div>
 </div>
 

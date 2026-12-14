@@ -411,7 +411,12 @@
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
   {:else if connectionAlert !== undefined}
-    <div class="banner" class:offline={connectionAlert.severity === "offline"} role="status" aria-live="polite">
+    <div
+      class="banner connection-banner"
+      class:offline={connectionAlert.severity === "offline"}
+      role="status"
+      aria-live="polite"
+    >
       <span>{connectionAlert.message}</span>
       {#if connectionAlert.showAccounts}
         <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
@@ -444,6 +449,7 @@
   {#if lookTarget !== undefined}
     {@const target = lookTarget}
     <EditSpaceDialog
+      layout="mobile"
       space={target.space}
       onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
       onclose={() => (lookTarget = undefined)}
@@ -453,6 +459,7 @@
   {#if iconTarget !== undefined}
     {@const target = iconTarget}
     <IconPicker
+      layout="mobile"
       kind={target.item.kind}
       current={target.current}
       onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
@@ -462,6 +469,7 @@
 
   {#if showAccounts}
     <AccountsDialog
+      layout="mobile"
       {bridge}
       {accounts}
       onadd={() => {
@@ -498,6 +506,10 @@
     background: var(--ember-tint);
     border-radius: 12px;
     box-shadow: var(--dialog-shadow);
+  }
+
+  .banner.connection-banner {
+    z-index: 30;
   }
 
   .banner span {

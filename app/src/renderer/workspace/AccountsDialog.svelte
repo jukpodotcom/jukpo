@@ -7,12 +7,14 @@
   let {
     bridge,
     accounts,
+    layout = "desktop",
     onadd,
     onaccountschange,
     onclose,
   }: {
     bridge: Bridge;
     accounts: readonly Account[];
+    layout?: "desktop" | "mobile";
     onadd: () => void;
     onaccountschange: (next: Account[]) => void;
     onclose: () => void;
@@ -126,10 +128,11 @@
 <svelte:window onkeydown={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={onclose}>
+<div class="backdrop" class:mobile={layout === "mobile"} onclick={onclose}>
   <div
     bind:this={dialogEl}
     class="dialog"
+    class:mobile={layout === "mobile"}
     role="dialog"
     aria-modal="true"
     aria-label="Accounts"
@@ -515,58 +518,56 @@
     border-radius: 6px;
   }
 
-  @media (max-width: 640px) {
-    .backdrop {
-      place-items: stretch;
-      background: var(--bg);
-      backdrop-filter: none;
-    }
+  .backdrop.mobile {
+    place-items: stretch;
+    background: var(--bg);
+    backdrop-filter: none;
+  }
 
-    .dialog {
-      gap: 0;
-      width: 100%;
-      height: calc(100dvh - var(--keyboard-inset, 0px));
-      max-height: none;
-      padding: 0;
-      background: var(--bg);
-      border-radius: 0;
-    }
+  .dialog.mobile {
+    gap: 0;
+    width: 100%;
+    height: calc(100dvh - var(--keyboard-inset, 0px));
+    max-height: none;
+    padding: 0;
+    background: var(--bg);
+    border-radius: 0;
+  }
 
-    .head {
-      min-height: calc(52px + env(safe-area-inset-top));
-      padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
-        max(16px, env(safe-area-inset-left));
-      border-bottom: 1px solid var(--bg-3);
-    }
+  .dialog.mobile .head {
+    min-height: calc(52px + env(safe-area-inset-top));
+    padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
+      max(16px, env(safe-area-inset-left));
+    border-bottom: 1px solid var(--bg-3);
+  }
 
-    .head h2 {
-      font-size: 17px;
-    }
+  .dialog.mobile .head h2 {
+    font-size: 17px;
+  }
 
-    .body {
-      padding: 14px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
-    }
+  .dialog.mobile .body {
+    padding: 14px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+  }
 
-    .foot {
-      padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
-        max(16px, env(safe-area-inset-left));
-      border-top: 1px solid var(--bg-3);
-    }
+  .dialog.mobile .foot {
+    padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    border-top: 1px solid var(--bg-3);
+  }
 
-    .add-btn {
-      width: 100%;
-      min-height: 44px;
-      font-size: 15px;
-    }
+  .dialog.mobile .add-btn {
+    width: 100%;
+    min-height: 44px;
+    font-size: 15px;
+  }
 
-    .card-main {
-      flex-wrap: wrap;
-    }
+  .dialog.mobile .card-main {
+    flex-wrap: wrap;
+  }
 
-    .row-actions {
-      flex-basis: 100%;
-      justify-content: flex-end;
-    }
+  .dialog.mobile .row-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 
   @media (pointer: coarse) {

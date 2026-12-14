@@ -17,10 +17,12 @@
 
   let {
     space,
+    layout = "desktop",
     onsave,
     onclose,
   }: {
     space: SpaceSummary;
+    layout?: "desktop" | "mobile";
     onsave: (change: SpaceLookChange) => void;
     onclose: () => void;
   } = $props();
@@ -95,9 +97,10 @@
 />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={onclose}>
+<div class="backdrop" class:mobile={layout === "mobile"} onclick={onclose}>
   <div
     class="dialog"
+    class:mobile={layout === "mobile"}
     role="dialog"
     aria-modal="true"
     aria-label="Edit {space.name}"
@@ -498,53 +501,51 @@
     }
   }
 
-  @media (max-width: 640px) {
-    .backdrop {
-      place-items: stretch;
-      padding-bottom: 0;
-      background: var(--bg);
-      backdrop-filter: none;
-    }
+  .backdrop.mobile {
+    place-items: stretch;
+    padding-bottom: 0;
+    background: var(--bg);
+    backdrop-filter: none;
+  }
 
-    .dialog {
-      width: 100%;
-      height: calc(100dvh - var(--keyboard-inset, 0px));
-      max-height: none;
-      background: var(--bg);
-      border-radius: 0;
-    }
+  .dialog.mobile {
+    width: 100%;
+    height: calc(100dvh - var(--keyboard-inset, 0px));
+    max-height: none;
+    background: var(--bg);
+    border-radius: 0;
+  }
 
-    .form {
-      flex: 1;
-    }
+  .dialog.mobile .form {
+    flex: 1;
+  }
 
-    .head {
-      min-height: calc(52px + env(safe-area-inset-top));
-      padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
-        max(16px, env(safe-area-inset-left));
-      border-bottom: 1px solid var(--bg-3);
-    }
+  .dialog.mobile .head {
+    min-height: calc(52px + env(safe-area-inset-top));
+    padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
+      max(16px, env(safe-area-inset-left));
+    border-bottom: 1px solid var(--bg-3);
+  }
 
-    .head h2 {
-      font-size: 17px;
-    }
+  .dialog.mobile .head h2 {
+    font-size: 17px;
+  }
 
-    .body {
-      flex: 1;
-      gap: 16px;
-      padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
-    }
+  .dialog.mobile .body {
+    flex: 1;
+    gap: 16px;
+    padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+  }
 
-    .name-input,
-    .monogram-input {
-      height: 44px;
-      font-size: 16px;
-    }
+  .dialog.mobile .name-input,
+  .dialog.mobile .monogram-input {
+    height: 44px;
+    font-size: 16px;
+  }
 
-    .foot {
-      padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
-        max(16px, env(safe-area-inset-left));
-      border-top: 1px solid var(--bg-3);
-    }
+  .dialog.mobile .foot {
+    padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    border-top: 1px solid var(--bg-3);
   }
 </style>

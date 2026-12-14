@@ -140,13 +140,20 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("menuitem", { name: "New folder" }).click();
       await nameIt(page, "New folder", "Scratch", "Create folder");
 
-      // Sort pages sheet reorders folders/pages and persists across reload.
+      // Sort pages sheet supports keyboard navigation, reorders folders/pages, and returns focus on Escape.
       const itemNames = page.locator("ul.list li.row .name");
+      const sortBtn = page.getByRole("button", { name: "Sort pages" });
       await expect(itemNames).toHaveText(["Fieldwork", "Scratch", "Untitled"]);
-      await page.getByRole("button", { name: "Sort pages" }).click();
+      await sortBtn.click();
+      await expect(page.getByRole("menuitemradio", { name: "Name (A to Z)" })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("menuitemradio", { name: "Name (Z to A)" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(sortBtn).toBeFocused();
+      await sortBtn.click();
       await page.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
       await expect(itemNames).toHaveText(["Scratch", "Fieldwork", "Untitled"]);
-      await page.getByRole("button", { name: "Sort pages" }).click();
+      await sortBtn.click();
       await expect(page.getByRole("menuitemradio", { name: "Name (Z to A)" })).toHaveAttribute("aria-checked", "true");
       await page.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();
       await expect(itemNames).toHaveText(["Fieldwork", "Scratch", "Untitled"]);
