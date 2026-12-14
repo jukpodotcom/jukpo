@@ -171,6 +171,10 @@ Complete the single-user editing, media, navigation, and workspace feature set.
   - Scope. Add `Cmd/Ctrl+\` split view, tab drag-to-split, resizable divider, live shared `NoteDoc` across both sides, and persistence of open tabs, split layout, and expanded folders across app restarts.
   - Depends on. S2.8a.
   - Done when. Split-view end-to-end tests pass, including typing on one side updating the same note on the other side and surviving app restart.
+- **S3.7. `core/` and `app/` Note properties and `note_properties` index.**
+  - Scope. Add `Y.Map("properties")` to `NoteDoc`, update `note_properties` in SQLite inside the `notes` transaction, and add the Note properties editor bar on Desktop and Mobile for text, number, checkbox, date, list, tags, and note links. See [ADR 0007](adr/0007-note-properties-and-obsidian-bases.md).
+  - Depends on. S3.3a, S3.3b.
+  - Done when. Yjs merge tests, SQLite projection tests, and Desktop and Mobile property-editing end-to-end tests pass.
 
 ## Slice 4. Collaboration, roles, rekeying, admin, and lease
 
@@ -218,9 +222,9 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Depends on. S2.8, S4.2.
   - Done when. Property tests for thinning idempotency and end-to-end tests for version diff and restore pass.
 - **S5.2. `app/` Markdown import and export plus print and PDF.**
-  - Scope. Implement lossless GFM Markdown export and import (single note, folder, or space with `attachments/`, Obsidian-compatible), print (`Cmd/Ctrl+P`), and `printToPDF` (locale Letter or A4).
-  - Depends on. S3.3, S3.2.
-  - Done when. Markdown round-trip unit tests and import, export, and print end-to-end suites pass.
+  - Scope. Implement lossless GFM Markdown export and import for a single note, folder, or space with `attachments/` and Obsidian-compatible YAML frontmatter for Note properties, plus print (`Cmd/Ctrl+P`) and `printToPDF` for Letter or A4.
+  - Depends on. S3.3, S3.2, S3.7.
+  - Done when. Markdown round-trip unit tests, including YAML frontmatter, and import, export, and print end-to-end suites pass.
 - **S5.3. `server/` and `app/` backups, restore, history recovery, and deploy.**
   - Scope. Implement the nightly backup scheduler with overlap lock and manifest checksums, `back-up` and `restore` CLI commands (with a live-connection guard and `server.history` rotation), cached backup timestamp outside `GET /people` transactions, client post-restore recovery replay, Docker Compose (localhost-bound by default), and Proxmox deploy scripts.
   - Depends on. S4.3, S5.1.
@@ -237,3 +241,39 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Scope. Port cold-start benchmarks (0 and 5,000 notes) and keystroke save latency benchmarks with explicit pass thresholds, and configure Desktop packaging alongside Capacitor iOS and Android release build pipelines.
   - Depends on. S5.4b.
   - Done when. Benchmarks produce repeatable numbers within budget, and Desktop plus Capacitor iOS and Android artifacts build cleanly.
+
+## Slice 6. Obsidian Bases and sandboxed interactive artifacts
+
+Add structured Note queries and views compatible with Obsidian Bases, plus zero-network sandboxed interactive widgets on Desktop and Mobile.
+
+### Decisions locked in
+
+- **Note properties and Obsidian Bases (S3.7, S6.1, and S6.2).** Store structured properties in each Note's `Y.Map("properties")`, update `note_properties` in local SQLite inside the `notes` write transaction, and run the `.base` YAML parser, filter AST, and deterministic formula evaluator in pure TypeScript inside `core/`. See [ADR 0007](adr/0007-note-properties-and-obsidian-bases.md).
+- **Sandboxed interactive artifacts (S6.3 and S6.4).** Run inline and Attachment-backed HTML, CSS, and JavaScript widgets inside `<iframe sandbox="allow-scripts">` with a zero-network CSP, backed on Desktop by an Electron `webRequest.onBeforeRequest` guard. Gate shared-Space widgets with click-to-run and connect them through a typed `postMessage` bridge. See [ADR 0008](adr/0008-sandboxed-interactive-artifacts.md).
+
+### Issues
+
+- **S6.1. `core/` and `app/` Obsidian `.base` parser, filter and formula evaluator, and SQLite query runner.**
+  - Scope. Implement the `.base` YAML parser, filter AST, and deterministic formula evaluator (`note.*`, `file.*`, `formula.*`, `this`, no `eval()`) in `core/`, plus the local SQLite query runner over `note_properties` in `app/src/client/`.
+  - Depends on. S3.7.
+  - Done when. Parser, filter, formula evaluator, and 5,000-Note SQLite query benchmark and unit tests pass.
+- **S6.2a. `app/` Desktop Base views, inline `base` blocks, two-way editing, and Markdown and PDF I/O.**
+  - Scope. Build Desktop Table, Cards, and List Base views, standalone `.base` items in `SpaceTree`, and inline `base` blocks in Tiptap with `this` host-Note context. Add two-way cell editing through `saveNoteUpdate`, `.base` Markdown import and export, and print and PDF rendering.
+  - Depends on. S6.1, S5.2.
+  - Done when. Desktop Base view, two-way editing, `this` context, Markdown round-trip, and print and PDF end-to-end tests pass.
+- **S6.2b. `app/` Mobile Base views and touch property editing.**
+  - Scope. Adapt Table, Cards, and List Base views and touch property editing for Mobile viewports.
+  - Depends on. S6.2a.
+  - Done when. Mobile viewport Base view and two-way property-editing end-to-end tests pass.
+- **S6.3a. `app/` Desktop sandboxed interactive artifacts.**
+  - Scope. Add inline Tiptap `artifact` nodes and Attachment-backed artifacts on Desktop using `<iframe sandbox="allow-scripts">`, a zero-network CSP, and an Electron `webRequest.onBeforeRequest` guard. Add the typed `postMessage` host bridge (auto-resize, theme and accent sync, size-capped Yjs state), click-to-run gating with **Stop** and **Reset** controls and a heartbeat watchdog, and Markdown, HTML, and PDF export.
+  - Depends on. S3.3a, S5.2.
+  - Done when. Sandbox isolation, zero-network enforcement, watchdog, click-to-run, and Markdown, HTML, and PDF export end-to-end tests pass on Desktop.
+- **S6.3b. `app/` Mobile sandboxed interactive artifacts.**
+  - Scope. Adapt sandboxed interactive artifacts (`iframe`, zero-network CSP, `postMessage` bridge, click-to-run gating, **Stop** and **Reset** controls, and watchdog) for Mobile WebViews.
+  - Depends on. S3.3b, S6.3a.
+  - Done when. Mobile viewport sandboxed artifact end-to-end tests pass.
+- **S6.4. `app/` Artifact-to-Base read-only data binding.**
+  - Scope. Expose live read-only Base query snapshots to artifacts over the typed `postMessage` bridge while `connect-src 'none'` prevents exfiltration. Optionally bake a static Base query snapshot into exported standalone `attachments/<name>.html` files.
+  - Depends on. S6.2a, S6.3a.
+  - Done when. Live Base-to-artifact reactivity tests and standalone HTML static-snapshot export tests pass.
