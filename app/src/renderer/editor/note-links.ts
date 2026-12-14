@@ -1,7 +1,10 @@
 // Inline links from a Note to other Notes in its Space (`[[...]]`). Each link stores only the target Note's ID and
-// draws that Note's current title and icon, so renames show everywhere.
+// draws that Note's current title and icon, so renames show everywhere. A copied link carries its Space and title, so
+// it pastes as a link only into its own Space, and as the title's words anywhere else.
 import { noteLinkTypes } from "@jukpo/core/note-doc";
+import { isUuid } from "@jukpo/core/protocol";
 import { Extension, mergeAttributes, Node, type NodeViewRendererProps } from "@tiptap/core";
+import type { Transaction } from "@tiptap/pm/state";
 import { mount, unmount } from "svelte";
 import type { NoteSummary } from "../../bridge";
 import { openModeForEvent, type OpenMode } from "../tabs";
@@ -9,6 +12,8 @@ import { noteDisplayTitle } from "../tree";
 import Icon from "../workspace/Icon.svelte";
 
 export type NoteLinkOptions = {
+  /** The Space whose Notes this editor links, the only one a pasted link may point into. */
+  spaceId: string;
   /** The Space's Notes as they are now. */
   notes: () => readonly NoteSummary[];
   /** Calls `redraw` whenever the Space's Notes may have changed; returns a way to stop. */
@@ -111,25 +116,53 @@ function mention(options: NoteLinkOptions) {
     atom: true,
     selectable: true,
     addAttributes: () => noteAttribute,
-    parseHTML: () => [{ tag: 'span[data-type="note-mention"]' }],
-    renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-type": "note-mention" })],
+    parseHTML: () => [
+      {
+        tag: 'span[data-type="note-mention"]',
+        getAttrs: (element: HTMLElement) =>
+          isUuid(element.getAttribute("data-note")) && element.getAttribute("data-space") === options.spaceId
+            ? null
+            : false,
+      },
+    ],
+    renderHTML: ({ node, HTMLAttributes }) => [
+      "span",
+      mergeAttributes(HTMLAttributes, { "data-type": "note-mention", "data-space": options.spaceId }),
+      linkTitle(linkedNote(options, node.attrs.note)),
+    ],
     renderText: ({ node }) => linkTitle(linkedNote(options, node.attrs.note)),
     addNodeView: () => linkView(options),
 
     addCommands() {
       return {
-        addPage: () => () => {
-          options.createPage().then((id) => {
-            if (id === undefined || this.editor.isDestroyed || !this.editor.isEditable) return;
-            this.editor
-              .chain()
-              .focus()
-              .insertContent({ type: this.name, attrs: { note: id } })
-              .run();
-            options.open(id, "current");
-          }, options.onerror);
-          return true;
-        },
+        addPage:
+          () =>
+          ({ tr, dispatch }) => {
+            if (dispatch === undefined) return true;
+            const { editor } = this;
+            // The link goes where "/page" was picked, followed through every edit made while the Note is created.
+            let at = tr.selection.from;
+            const follow = (event: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
+              for (const each of [event.transaction, ...event.appendedTransactions]) {
+                if (each !== tr) at = each.mapping.map(at);
+              }
+            };
+            editor.on("transaction", follow);
+            options
+              .createPage()
+              .finally(() => editor.off("transaction", follow))
+              .then((id) => {
+                if (id === undefined || editor.isDestroyed || !editor.isEditable) return;
+                // The writer's cursor stays where they left it, which may be elsewhere by now.
+                editor.commands.insertContentAt(
+                  at,
+                  { type: this.name, attrs: { note: id } },
+                  { updateSelection: false },
+                );
+                options.open(id, "current");
+              }, options.onerror);
+            return true;
+          },
       };
     },
   });
@@ -141,6 +174,7 @@ export const NoteLinks = Extension.create<NoteLinkOptions>({
 
   addOptions() {
     return {
+      spaceId: "",
       notes: () => [],
       watchNotes: () => () => {},
       open: () => {},

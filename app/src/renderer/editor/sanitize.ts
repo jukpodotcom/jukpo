@@ -7,5 +7,6 @@ const forbiddenTags = ["iframe", "object", "embed", "form", "input", "script", "
 /** `html` with every frame, script, form, event handler, and inline style removed; empty where no DOM can check it. */
 export function sanitizePastedHtml(html: string): string {
   if (!DOMPurify.isSupported) return "";
-  return DOMPurify.sanitize(html, { FORBID_TAGS: forbiddenTags, FORBID_ATTR: ["style"] });
+  // A Table's column widths travel in ProseMirror's own `colwidth`, never in a style.
+  return DOMPurify.sanitize(html, { FORBID_TAGS: forbiddenTags, FORBID_ATTR: ["style"], ADD_ATTR: ["colwidth"] });
 }

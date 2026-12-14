@@ -39,6 +39,7 @@ describe("boxes", () => {
     editor.commands.setTextSelection(after(editor, "cell"));
     paste(editor, "a tip b", boxedCallout);
     expect(count(editor, "callout")).toBe(0);
+    expect(count(editor, "blockquote")).toBe(0);
     expect(editor.state.doc.textContent).toContain("tip");
     // Pasted cells fill the cells they land on, as in a spreadsheet.
     paste(editor, "inner", "<table><tr><td><p>inner</p></td></tr></table>");
@@ -51,6 +52,36 @@ describe("boxes", () => {
     editor.commands.setTextSelection(after(editor, "outer"));
     paste(editor, "a tip b", boxedCallout);
     expect(count(editor, "callout")).toBe(1);
+    expect(count(editor, "blockquote")).toBe(0);
+    expect(editor.state.doc.textContent).toContain("tip");
+  });
+
+  it("keeps what a pasted Table's cells held in a box, without the box or a quote around it", () => {
+    const { editor } = noteEditor([line("x")]);
+    editor.commands.setTextSelection(after(editor, "x"));
+    paste(
+      editor,
+      "a tip b",
+      '<p>a</p><table><tr><td><div data-type="callout"><p>tip</p></div><table><tr><td><p>inner</p></td></tr>' +
+        "</table></td></tr></table><p>b</p>",
+    );
+    expect(count(editor, "table")).toBe(1);
+    expect(count(editor, "callout")).toBe(0);
+    expect(count(editor, "blockquote")).toBe(0);
+    expect(editor.state.doc.textContent).toContain("tip");
+    expect(editor.state.doc.textContent).toContain("inner");
+  });
+
+  it("keeps a quote the writer pasted around a box, without the box", () => {
+    const { editor } = noteEditor([callout(line("outer"))]);
+    editor.commands.setTextSelection(after(editor, "outer"));
+    paste(
+      editor,
+      "a said tip b",
+      '<p>a</p><blockquote><p>said</p><div data-type="callout"><p>tip</p></div></blockquote><p>b</p>',
+    );
+    expect(count(editor, "callout")).toBe(1);
+    expect(count(editor, "blockquote")).toBe(1);
     expect(editor.state.doc.textContent).toContain("tip");
   });
 

@@ -273,7 +273,7 @@ test.describe("Auth screenshots", () => {
       await lastLine();
       await page.keyboard.press("ControlOrMeta+f");
       await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
-      await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 2");
+      await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 3");
       await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-find-bar");
 
       expect(app.errors).toEqual([]);

@@ -9,7 +9,7 @@ import { FindInNote } from "./find-in-note";
 import { MarkdownPaste } from "./markdown-paste";
 import { Media } from "./media";
 import { MentionMenu } from "./mentions";
-import { NoteLinks } from "./note-links";
+import { NoteLinks, type NoteLinkOptions } from "./note-links";
 import { SlashMenu } from "./slash-menu";
 
 export const spaceId = "6f1d2b9e-3c4a-4d5e-8f6a-7b8c9d0e1f2a";
@@ -47,8 +47,12 @@ function menuRender<Item extends { label: string }>(
   return () => ({ onStart: show, onUpdate: show, onExit: () => shown(undefined) });
 }
 
-/** An editor holding `content`, editing the Note "self" in a Space with `notes`. */
-export function noteEditor(content: JSONContent[], notes: readonly NoteSummary[] = []) {
+/** An editor holding `content`, editing the Note "self" in a Space with `notes`, its links doing what `links` says. */
+export function noteEditor(
+  content: JSONContent[],
+  notes: readonly NoteSummary[] = [],
+  links: Partial<Pick<NoteLinkOptions, "createPage" | "open">> = {},
+) {
   let menu: OpenMenu | undefined;
   const shown = (next: OpenMenu | undefined) => {
     menu = next;
@@ -59,7 +63,7 @@ export function noteEditor(content: JSONContent[], notes: readonly NoteSummary[]
     element,
     extensions: [
       ...textBlocks(() => {}),
-      NoteLinks.configure({ notes: () => notes }),
+      NoteLinks.configure({ spaceId, notes: () => notes, ...links }),
       Media.configure({ note: { accountId: "account", spaceId, noteId: "self" } }),
       MarkdownPaste,
       FindInNote,

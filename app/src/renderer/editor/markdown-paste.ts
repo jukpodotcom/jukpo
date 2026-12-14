@@ -40,9 +40,10 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
     mdastExtensions: [gfmFromMarkdown()],
   });
   if (!hasMarkdown(tree, markdown)) return undefined;
+  // As in GitHub, the first definition of a label wins.
   const links = new Map<string, string>();
   visit(tree, (node) => {
-    if (node.type === "definition") links.set(node.identifier, node.url);
+    if (node.type === "definition" && !links.has(node.identifier)) links.set(node.identifier, node.url);
   });
   const blocks = new Converter(links).blocks(tree.children);
   if (blocks.length === 0) return undefined;
@@ -226,9 +227,9 @@ class Converter {
       case "linkReference":
         return this.linked(this.links.get(node.identifier) ?? "", node.children, marks);
       case "image":
-        return image(node.url, node.alt);
+        return image(node.url, node.alt, marks);
       case "imageReference":
-        return image(this.links.get(node.identifier) ?? "", node.alt);
+        return image(this.links.get(node.identifier) ?? "", node.alt, marks);
       case "footnoteReference":
         return text(`[^${node.label ?? node.identifier}]`, marks);
       default:
@@ -299,9 +300,10 @@ function highlightedText(value: string, marks: readonly Mark[]): JSONContent[] {
   return pieces;
 }
 
-function image(url: string, alt: string | null | undefined): JSONContent[] {
+// A picture only a web address can show; any other, such as one beside the Markdown file, keeps its alt text.
+function image(url: string, alt: string | null | undefined, marks: readonly Mark[]): JSONContent[] {
   const src = parseImageLink(url);
-  return src === undefined ? [] : [{ type: "image", attrs: { src, alt: alt ?? null } }];
+  return src === undefined ? text(alt ?? "", marks) : [{ type: "image", attrs: { src, alt: alt ?? null } }];
 }
 
 // List items, quotes, Callouts, and cells must open with a line of text, even an empty one.

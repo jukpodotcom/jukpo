@@ -144,10 +144,20 @@
     };
   }
 
+  // Below the grip, moved up as far as it must be to stay inside the window, whenever it grows or shrinks.
   function placeMenu(element: HTMLElement) {
     if (menu === undefined) return;
-    element.style.left = `${menu.at.x}px`;
-    element.style.top = `${menu.at.y}px`;
+    const { x, y } = menu.at;
+    const margin = 8;
+    element.style.left = `${x}px`;
+    const place = () => {
+      const lowest = window.innerHeight - margin - element.offsetHeight;
+      element.style.top = `${Math.max(margin, Math.min(y, lowest))}px`;
+    };
+    place();
+    const resized = new ResizeObserver(place);
+    resized.observe(element);
+    return () => resized.disconnect();
   }
 </script>
 
@@ -261,6 +271,8 @@
     display: flex;
     flex-direction: column;
     min-width: 200px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
     padding: 4px;
     background: var(--bg);
     border: 1px solid var(--bg-4);

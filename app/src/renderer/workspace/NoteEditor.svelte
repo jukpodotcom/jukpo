@@ -301,6 +301,7 @@
           extensions: [
             ...textBlocks(openLink),
             NoteLinks.configure({
+              spaceId,
               notes: () => spaceNotes,
               watchNotes: watch,
               open: (linked, mode) => onopen(linked, mode),
@@ -325,8 +326,10 @@
             attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
             transformPastedHTML: sanitizePastedHtml,
           },
-          onTransaction: () => {
+          onTransaction: ({ transaction }) => {
             if (closed) return;
+            // An edit moves the matches but never the view; only the writer's own finding scrolls.
+            if (transaction.docChanged) revealPending = false;
             // Untracked: menus register plugins from their own effects, which must not come to depend on this.
             untrack(() => revision++);
             // After the transaction, since the find effect below dispatches transactions of its own.
@@ -365,6 +368,8 @@
   let chosen = $state(0);
   let bodyFound = $state.raw<readonly Found[]>([]);
   const current = $derived(Math.min(chosen, bodyFound.length - 1));
+  // Set when the writer opens the bar, changes its words, or steps, and spent on the first match drawn after that.
+  let revealPending = false;
 
   $effect(() => {
     const view = editor?.view;
@@ -374,8 +379,10 @@
     // Untracked: the transaction this dispatches updates state the editor's own listeners read.
     untrack(() => {
       showFound(view, words ?? "", index);
-      // The dispatch has drawn the current match, so whenever the find bar moves to another it is scrolled to.
-      if (words !== undefined) view.dom.querySelector(".found.current")?.scrollIntoView({ block: "center" });
+      const shown = words === undefined ? null : view.dom.querySelector(".found.current");
+      if (!revealPending || shown === null) return;
+      revealPending = false;
+      shown.scrollIntoView({ block: "center" });
     });
   });
 
@@ -384,6 +391,7 @@
     if (find === undefined) {
       find = selectedWords();
       chosen = 0;
+      revealPending = true;
     }
     void tick().then(() => findBar?.select());
   }
@@ -400,12 +408,14 @@
   function findWords(words: string): void {
     find = words;
     chosen = 0;
+    revealPending = true;
   }
 
   function step(by: 1 | -1): void {
     const total = bodyFound.length;
     if (total === 0) return;
     chosen = (current + by + total) % total;
+    revealPending = true;
   }
 
   // Closing selects the current match, so typing carries on from it.
@@ -420,7 +430,8 @@
     if (layout !== "desktop" || editor === undefined) return;
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
-    if (event.target instanceof Element && event.target.closest("[role='dialog']") !== null) return;
+    // A dialog, such as the image link one, keeps its own keys; the bar would open unseen behind it.
+    if (event.target instanceof Element && event.target.closest("dialog, [role='dialog']") !== null) return;
     event.preventDefault();
     openFind();
   }

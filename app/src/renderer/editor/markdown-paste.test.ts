@@ -172,9 +172,31 @@ describe("markdownToContent", () => {
       paragraph(text(" here")),
     ]);
     expect(markdownToContent("[![A](https://example.com/a.png)](https://example.com)")).toEqual([image]);
-    expect(markdownToContent("# Title\n\n![A](file:///etc/passwd)")).toEqual([
+    expect(markdownToContent("# Title\n\n![](file:///etc/passwd)")).toEqual([
       { type: "heading", attrs: { level: 1 }, content: [text("Title")] },
       { type: "paragraph" },
+    ]);
+  });
+
+  it("keeps the alt text of an image no web address shows", () => {
+    expect(markdownToContent("# Deploy\n\nSee ![the **deploy** diagram](./deploy.png) below")).toEqual([
+      { type: "heading", attrs: { level: 1 }, content: [text("Deploy")] },
+      paragraph(text("See the deploy diagram below")),
+    ]);
+    expect(markdownToContent("# Secret\n\n**![passwd](file:///etc/passwd)**")).toEqual([
+      { type: "heading", attrs: { level: 1 }, content: [text("Secret")] },
+      paragraph(text("passwd", "bold")),
+    ]);
+  });
+
+  it("links a label to its first definition, as GitHub does", () => {
+    const pasted = "[docs][Ref]\n\n[ref]: https://example.com/first\n[REF]: https://example.com/second";
+    expect(markdownToContent(pasted)).toEqual([
+      paragraph({
+        type: "text",
+        text: "docs",
+        marks: [{ type: "link", attrs: { href: "https://example.com/first" } }],
+      }),
     ]);
   });
 

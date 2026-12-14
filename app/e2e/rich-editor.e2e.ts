@@ -342,6 +342,15 @@ test.describe("Desktop rich Note editor", () => {
       await expect(title).toBeHidden();
       await page.keyboard.press("ControlOrMeta+[");
       await expect(title).toHaveValue("Third");
+
+      // Forward from a blank tab at the end of the history has nowhere to go, so Back still shows the Note viewed last.
+      await page.getByRole("button", { name: "New tab", exact: true }).click();
+      await expect(title).toBeHidden();
+      await page.keyboard.press("ControlOrMeta+]");
+      await page.keyboard.press("Alt+ArrowRight");
+      await expect(title).toBeHidden();
+      await page.keyboard.press("ControlOrMeta+[");
+      await expect(title).toHaveValue("Third");
     });
   });
 
@@ -365,6 +374,84 @@ test.describe("Desktop rich Note editor", () => {
       await linkedFrom.getByRole("button", { name: /Trip plan/ }).click();
       await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
       await expect(page.getByRole("region", { name: "Linked from" })).toBeHidden();
+    });
+  });
+
+  test("pastes a Note link as a link only in its own Space, and as its title elsewhere", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Packing list");
+      await newNote(page, "Trip plan");
+      await page.keyboard.type("Check ");
+      await linkNote(page, "pack", "Packing list");
+      await page.keyboard.type("soon");
+      const links = bodyOf(page).locator('[data-type="note-mention"]');
+      await expect(links).toHaveCount(1);
+
+      await bodyOf(page).press("ControlOrMeta+a");
+      const copied = await copy(page);
+      expect(copied["text/html"]).toContain("data-space=");
+      expect(copied["text/html"]).toContain("Packing list");
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.press("Enter");
+      await paste(page, copied);
+      await expect(links).toHaveCount(2);
+
+      // Another Space holds no such Note, so the link arrives as the words it showed and links nothing.
+      await page.getByRole("button", { name: "New space" }).click();
+      await page.getByLabel("Space name").fill("Research");
+      await page.getByRole("button", { name: "Create space" }).click();
+      await expect(page.getByRole("button", { name: "Research", exact: true })).toBeVisible();
+      await newNote(page, "Elsewhere");
+      await paste(page, copied);
+      await expect(bodyOf(page)).toContainText("Check Packing list soon");
+      await expect(links).toHaveCount(0);
+    });
+  });
+
+  test("keeps the Turn into menus inside the window at the bottom of a Note", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Long note");
+      await page.keyboard.type("Top line");
+      for (let line = 0; line < 40; line++) await page.keyboard.press("Enter");
+      await page.keyboard.type("Bottom line");
+      const bottomLine = bodyOf(page).getByText("Bottom line");
+      // Just above the window's bottom edge, where a menu opening downward has no room.
+      await bottomLine.evaluate((line) => {
+        const surface = line.closest(".note-surface");
+        if (surface === null) throw new Error("The Note is not in a scrolling surface");
+        surface.scrollTop += line.getBoundingClientRect().bottom - (window.innerHeight - 40);
+      });
+      const windowHeight = await page.evaluate(() => window.innerHeight);
+      const expectInsideWindow = async (shown: Locator) => {
+        await expect
+          .poll(async () => {
+            const box = await shown.boundingBox();
+            return box !== null && box.y >= 0 && box.y + box.height <= windowHeight;
+          })
+          .toBe(true);
+      };
+
+      await bottomLine.hover();
+      const grip = page.getByRole("button", { name: "Drag to move, click for block options" });
+      await expect(grip).toBeVisible();
+      await grip.click();
+      const blockMenu = page.getByRole("menu", { name: "Block options" });
+      await blockMenu.getByRole("menuitem", { name: "Turn into" }).click();
+      await expect(blockMenu.getByRole("menuitemradio", { name: "Heading 2" })).toBeVisible();
+      await expectInsideWindow(blockMenu);
+      await expect(blockMenu.getByRole("menuitem", { name: "Duplicate" })).toBeInViewport({ ratio: 1 });
+      await expect(blockMenu.getByRole("menuitem", { name: "Delete" })).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(blockMenu).toBeHidden();
+
+      await selectWord(page, "Bottom");
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+      await expect(bubble).toBeVisible();
+      await bubble.getByRole("button", { name: "Turn into" }).click();
+      await expect(bubble.getByRole("menuitemradio", { name: "Heading 2" })).toBeVisible();
+      await expectInsideWindow(bubble);
+      await bubble.getByRole("menuitemradio", { name: "Heading 2" }).click();
+      await expect(bodyOf(page).locator("h2")).toHaveText("Bottom line");
     });
   });
 
@@ -661,6 +748,51 @@ test.describe("Desktop rich Note editor", () => {
       await expect(find.getByRole("status")).toHaveText("1 of 2");
       await expect(body.locator('[data-type="note-mention"].found.current')).toHaveText("Packing list");
       await expect(body.locator(".found").nth(1)).toHaveText("packing");
+    });
+  });
+
+  test("keeps the line being typed in view while the find bar is open", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Ridge log");
+      await page.keyboard.type("North ridge at dawn.");
+      for (let line = 0; line < 60; line++) await page.keyboard.press("Enter");
+      await page.keyboard.type("Back down the ridge");
+      const body = bodyOf(page);
+
+      await page.keyboard.press("ControlOrMeta+f");
+      const find = page.getByRole("search", { name: "Find in note" });
+      await find.getByRole("textbox", { name: "Find in note" }).fill("ridge");
+      await expect(find.getByRole("status")).toHaveText("1 of 2");
+      await find.getByRole("button", { name: "Next match" }).click();
+      await expect(find.getByRole("status")).toHaveText("2 of 2");
+      const typing = body.locator(":scope > p", { hasText: "Back down the" });
+      await expect(typing).toBeInViewport();
+
+      // Editing away the current match makes the first one current, without moving the Note away from the edit.
+      await typing.click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Shift+Home");
+      await expect(page.getByRole("toolbar", { name: "Selection formatting" })).toBeVisible();
+      await paste(page, { "text/plain": "Back down the hill" });
+      await expect(find.getByRole("status")).toHaveText("1 of 1");
+      await expect(typing).toHaveText("Back down the hill");
+      await expect(typing).toBeInViewport();
+      await page.keyboard.type(" and ridge");
+      await expect(find.getByRole("status")).toHaveText("2 of 2");
+      await expect(typing).toBeInViewport();
+
+      // The Image link dialog keeps Ctrl/Cmd+F to itself, rather than opening the bar behind it.
+      await find.getByRole("textbox", { name: "Find in note" }).press("Escape");
+      await expect(find).toBeHidden();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.press("Enter");
+      await slash(page, "link", "Image link");
+      const dialog = page.getByRole("dialog", { name: "Image link" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(find).toBeHidden();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
     });
   });
 });

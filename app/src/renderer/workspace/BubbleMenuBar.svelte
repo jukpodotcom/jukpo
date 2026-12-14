@@ -85,7 +85,7 @@
           placement: "top-start",
           offset: 8,
           flip: true,
-          shift: { padding: 8 },
+          shift: { padding: 8, crossAxis: true },
           onHide: () => (panel = undefined),
         },
       }),
@@ -99,7 +99,13 @@
         styles = textStylesAt(owner);
       });
     owner.on("transaction", refresh);
+    // The bar grows when a panel opens, so it is placed again, flipping or shifting to stay inside the window.
+    const resized = new ResizeObserver(() => {
+      if (!owner.isDestroyed) owner.view.dispatch(owner.state.tr.setMeta(key, "updatePosition"));
+    });
+    resized.observe(element);
     return () => {
+      resized.disconnect();
       owner.off("transaction", refresh);
       if (!owner.isDestroyed) owner.unregisterPlugin(key);
     };
@@ -253,6 +259,8 @@
   .menu {
     display: flex;
     flex-direction: column;
+    max-height: min(260px, calc(100vh - 120px));
+    overflow-y: auto;
   }
 
   button {

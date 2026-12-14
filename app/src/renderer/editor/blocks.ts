@@ -9,7 +9,7 @@ import { Link } from "@tiptap/extension-link";
 import { Table, TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
-import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { columnResizing, columnResizingPluginKey } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
@@ -314,8 +314,36 @@ function withUnnestedBoxes(tr: Transaction): Transaction | null {
   }
 }
 
-// Catches a box that slips past the schema inside a quote or list, such as a Callout the paste parser wraps in a quote
-// to fit a table cell. It follows only the writer's own edits, as `LastLine` does.
+// `content` placed inside `ancestors` with every box that cannot sit there replaced by what it held. ProseMirror fits
+// such a box by opening a quote around it and whatever follows, so a quote that opens with one is dropped as well.
+function unnestedContent(content: Fragment, ancestors: readonly string[]): Fragment {
+  const nodes: ProseMirrorNode[] = [];
+  const keep = (fragment: Fragment) => fragment.forEach((node) => nodes.push(node));
+  content.forEach((node) => {
+    const opening = node.firstChild;
+    if (node.type.name === "blockquote" && opening !== null && nestedBox(opening, ancestors)) {
+      keep(unnestedContent(node.content, ancestors));
+    } else if (nestedBox(node, ancestors)) {
+      keep(unnestedContent(unboxedContent(node), ancestors));
+    } else if (node.isTextblock || node.isLeaf) {
+      nodes.push(node);
+    } else {
+      nodes.push(node.copy(unnestedContent(node.content, [...ancestors, node.type.name])));
+    }
+  });
+  return Fragment.from(nodes);
+}
+
+// What a paste lands inside. A lone Table pasted into a Table fills its cells, as prosemirror-tables pastes it, so it
+// lands nowhere and only boxes inside its own cells give way.
+function pasteAncestors(slice: Slice, $from: ResolvedPos): string[] {
+  if (slice.content.childCount === 1 && slice.content.firstChild?.type.name === "table") return [];
+  return Array.from({ length: $from.depth }, (_, depth) => $from.node(depth + 1).type.name);
+}
+
+// Unboxes a pasted box before it lands, so no quote ProseMirror opened to fit it is left behind. `appendTransaction`
+// catches a box that slips past the schema some other way, such as a dropped one, following only the writer's own
+// edits, as `LastLine` does.
 const UnnestedBoxes = Extension.create({
   name: "unnestedBoxes",
   addProseMirrorPlugins() {
@@ -324,6 +352,14 @@ const UnnestedBoxes = Extension.create({
         appendTransaction: (transactions, _before, state) => {
           const edited = transactions.some((tr) => tr.docChanged && !isChangeOrigin(tr));
           return edited ? withUnnestedBoxes(state.tr) : null;
+        },
+        props: {
+          transformPasted: (slice, view) => {
+            const content = unnestedContent(slice.content, pasteAncestors(slice, view.state.selection.$from));
+            if (content.eq(slice.content)) return slice;
+            const open = Slice.maxOpen(content);
+            return new Slice(content, Math.min(slice.openStart, open.openStart), Math.min(slice.openEnd, open.openEnd));
+          },
         },
       }),
     ];

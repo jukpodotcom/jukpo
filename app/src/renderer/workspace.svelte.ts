@@ -224,6 +224,8 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       travel((history) => goBack(history, openNoteId));
     },
     forward(): void {
+      // A blank tab at the end of the history has nothing ahead, even though it could show the Note viewed last.
+      if (!canGoForward(currentHistory)) return;
       travel(goForward);
     },
   };

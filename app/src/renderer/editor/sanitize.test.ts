@@ -29,4 +29,12 @@ describe("sanitizePastedHtml", () => {
     );
     expect(cleaned).toBe('<p>Hi <a>there</a><img src="https://example.com/a.png"></p>');
   });
+
+  it("keeps a Table's column widths but not its styles", () => {
+    expect(
+      sanitizePastedHtml(
+        '<table><tbody><tr><td colwidth="180" style="width: 180px"><p>Day</p></td></tr></tbody></table>',
+      ),
+    ).toBe('<table><tbody><tr><td colwidth="180"><p>Day</p></td></tr></tbody></table>');
+  });
 });
