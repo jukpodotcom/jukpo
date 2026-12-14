@@ -440,7 +440,11 @@ async function addFiles(editor: Editor, options: MediaOptions, files: readonly F
         : { type: fileType, attrs: { attachment: added.id, name: file.name, mime, size: file.size } };
       const range = target.range();
       if (range === undefined || !insertBlock(editor, block, range)) {
-        await attachments.discard(note.spaceId, added.id);
+        try {
+          await attachments.discard(note.spaceId, added.id);
+        } catch {
+          // If the session or Space was torn down while staging, startup sweep or account cleanup handles it.
+        }
         return;
       }
       // The next file goes below this one, where `insertBlock` left the cursor.
@@ -510,25 +514,35 @@ export const Media = Extension.create<MediaOptions>({
           if (files.length === 0) refocus();
           return addFiles(editor, options, files, target);
         })
-        .catch(options.onerror);
+        .catch(options.onerror)
+        .finally(() => target.release());
       return true;
     };
     return {
-      addImage: () => () => pick("image/*"),
-      addFile: () => () => pick(""),
-      addImageLink: () => () => {
-        const target = pinSelection(editor);
-        options
-          .askImageLink()
-          .then((link) => {
-            const src = link === undefined ? undefined : parseImageLink(link);
-            const range = target.range();
-            if (src === undefined || range === undefined) refocus();
-            else insertBlock(editor, { type: "image", attrs: { src } }, range);
-          }, options.onerror)
-          .finally(() => target.release());
-        return true;
-      },
+      addImage:
+        () =>
+        ({ dispatch }) =>
+          dispatch === undefined ? true : pick("image/*"),
+      addFile:
+        () =>
+        ({ dispatch }) =>
+          dispatch === undefined ? true : pick(""),
+      addImageLink:
+        () =>
+        ({ dispatch }) => {
+          if (dispatch === undefined) return true;
+          const target = pinSelection(editor);
+          options
+            .askImageLink()
+            .then((link) => {
+              const src = link === undefined ? undefined : parseImageLink(link);
+              const range = target.range();
+              if (src === undefined || range === undefined) refocus();
+              else insertBlock(editor, { type: "image", attrs: { src } }, range);
+            }, options.onerror)
+            .finally(() => target.release());
+          return true;
+        },
     };
   },
 

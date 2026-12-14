@@ -22,7 +22,7 @@
   cursor: pointer;
 }
 
-/* The words typed after "/" or "@" while their menu is open. */
+/* The words typed after "/" or "[[" while their menu is open. */
 .ProseMirror .suggestion {
   padding: 0 2px;
   color: var(--accent-text);

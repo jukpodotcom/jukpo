@@ -109,7 +109,7 @@
   function handleKeydown(event: KeyboardEvent): void {
     if (showAccounts || lookTarget !== undefined || iconTarget !== undefined) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
-    if (target !== null && target.closest("[role='dialog']") !== null) return;
+    if (target !== null && target.closest("dialog, [role='dialog']") !== null) return;
     const inText = target !== null && target.closest("input, textarea, select, [contenteditable]") !== null;
     const step = historyStep(event, inText);
     if (step !== undefined && workspace.active !== undefined) {

@@ -145,7 +145,6 @@ function mention(options: NoteLinkOptions) {
             const pin = pinPosition(editor, tr.mapping.invert().map(tr.selection.from, -1));
             options
               .createPage()
-              .finally(() => pin.release())
               .then((id) => {
                 if (id === undefined || editor.isDestroyed || !editor.isEditable) return;
                 const at = pin.at();
@@ -158,7 +157,8 @@ function mention(options: NoteLinkOptions) {
                   );
                 }
                 options.open(id, "current");
-              }, options.onerror);
+              }, options.onerror)
+              .finally(() => pin.release());
             return true;
           },
       };

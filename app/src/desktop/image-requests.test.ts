@@ -64,14 +64,18 @@ describe("guardImageRequests", () => {
     expect(guarded(packaged).refuses(url)).toBe(true);
   });
 
-  it.each(["http://pictures.example.com/cat.png", "http://127.0.0.1:8080/admin", "https://10.0.0.1/cat.png"])(
-    "refuses a public image's redirect to %j, and the redirected request itself",
-    (location) => {
-      const { refuses, refusesRedirect } = guarded(packaged);
-      expect(refusesRedirect("https://pictures.example.com/cat.png", location)).toBe(true);
-      expect(refuses(location)).toBe(true);
-    },
-  );
+  it.each([
+    "http://pictures.example.com/cat.png",
+    "http://127.0.0.1:8080/admin",
+    "https://10.0.0.1/cat.png",
+    "file:///etc/passwd",
+    "data:image/svg+xml,<svg/>",
+    "jukpo-file://attachment/space-1/att-1",
+  ])("refuses a public image's redirect to %j, and the redirected request itself", (location) => {
+    const { refuses, refusesRedirect } = guarded(packaged);
+    expect(refusesRedirect("https://pictures.example.com/cat.png", location)).toBe(true);
+    expect(refuses(location)).toBe(true);
+  });
 
   it("follows a public image's redirect to another public https address, or a relative one", () => {
     const { refusesRedirect } = guarded(packaged);

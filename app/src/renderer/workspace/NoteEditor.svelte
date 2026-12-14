@@ -216,7 +216,7 @@
     bridge.web.open(url).catch(onerror);
   };
 
-  // The "/" or "@" menu that is open, if any, as the popup draws it.
+  // The "/" or "[[" menu that is open, if any, as the popup draws it.
   let suggestion = $state.raw<{ label: string; items: PopupItem[]; anchor: DOMRect | null }>();
   let popup = $state<SuggestionPopup>();
 

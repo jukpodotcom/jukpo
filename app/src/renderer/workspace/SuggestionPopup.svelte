@@ -1,5 +1,5 @@
 <!--
-  Floating list for the "/" and "@" menus, anchored at the typed character. Owns which row is selected and how arrow
+  Floating list for the "/" and "[[" menus, anchored at the typed character. Owns which row is selected and how arrow
   keys, Enter, and clicks pick one; the editor forwards its keys through `keydown` while the menu is open.
 -->
 <script lang="ts" module>

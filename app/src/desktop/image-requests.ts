@@ -24,9 +24,12 @@ const imageRequests: WebRequestFilter = { urls: ["http://*/*", "https://*/*"], t
  * address or `pageUrl`'s own origin, which is the dev server while developing and never matches a packaged page.
  */
 export function guardImageRequests(hooks: ImageRequestHooks, pageUrl: string): void {
-  const pageOrigin = new URL(pageUrl).origin;
+  const page = new URL(pageUrl);
+  // Packaged pages load from `file:`, whose WHATWG origin is `"null"` — never match opaque origins like `data:` or `jukpo-file:`.
+  const pageOrigin = page.protocol === "http:" || page.protocol === "https:" ? page.origin : undefined;
   const allowed = (url: string) =>
-    URL.canParse(url) && (new URL(url).origin === pageOrigin || publicImageUrl(url) !== undefined);
+    URL.canParse(url) &&
+    ((pageOrigin !== undefined && new URL(url).origin === pageOrigin) || publicImageUrl(url) !== undefined);
 
   // Chromium asks again before following each redirect; the Location check below refuses one before it is followed.
   hooks.onBeforeRequest(imageRequests, (details, callback) => callback({ cancel: !allowed(details.url) }));
