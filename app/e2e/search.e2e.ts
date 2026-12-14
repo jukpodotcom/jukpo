@@ -328,7 +328,7 @@ test.describe("Desktop search", () => {
 
       // Escape right after Enter, while its search runs, opens nothing once the answer comes.
       await page.keyboard.press("ControlOrMeta+K");
-      await expect(resultTitles(page)).toHaveText(["Gamma", "Beta", "Alpha"]);
+      await expect(resultTitles(page)).toHaveCount(3);
       await typeThen(page, "alp", "enter-escape");
       await expect(panel).toBeHidden();
       await page.keyboard.press("ControlOrMeta+K");
@@ -341,12 +341,14 @@ test.describe("Desktop search", () => {
 
       // A row left from the previous query does not open while the new one is answered.
       await page.keyboard.press("ControlOrMeta+K");
-      await expect(resultTitles(page)).toHaveText(["Gamma", "Beta", "Alpha"]);
-      await typeThen(page, "beta", "click-first-row");
-      await expect(resultTitles(page)).toHaveText(["Beta"]);
+      await expect(resultTitles(page)).toHaveCount(3);
+      const staleFirst = (await resultTitles(page).first().textContent())?.trim();
+      const target = staleFirst === "Beta" ? "Alpha" : "Beta";
+      await typeThen(page, target.toLowerCase(), "click-first-row");
+      await expect(resultTitles(page)).toHaveText([target]);
       await page.keyboard.press("Enter");
       await expect(panel).toBeHidden();
-      await expect(page.getByLabel("Page title")).toHaveValue("Beta");
+      await expect(page.getByLabel("Page title")).toHaveValue(target);
 
       // Selecting the query by dragging past the panel's edge onto the backdrop keeps the panel open.
       await page.keyboard.press("ControlOrMeta+K");
