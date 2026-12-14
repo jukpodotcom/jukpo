@@ -128,6 +128,7 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
         bridge.workspace.loadNote(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
       linkedFrom: (spaceId, noteId) =>
         bridge.workspace.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
+      listTasks: (spaceId) => bridge.workspace.listTasks(parse(spaceId, isNonEmptyString)),
       search: (spaceId, query, limit) =>
         bridge.workspace.search(
           parse(spaceId, isNonEmptyString),

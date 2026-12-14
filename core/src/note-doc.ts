@@ -27,6 +27,13 @@ export type BlockJson = {
   marks?: { type: string; attrs?: Record<string, unknown> }[];
 };
 
+/** One to-do checkbox item inside a Note, addressed by its 0-based document order. */
+export type NoteTask = {
+  index: number;
+  text: string;
+  checked: boolean;
+};
+
 const mergedOrigin = Symbol("merged");
 const overlappingMarkSuffix = /--[a-zA-Z0-9+/=]{8}$/;
 
@@ -99,6 +106,31 @@ export class NoteDoc {
   /** Distinct Attachment IDs shown by image or file Blocks anywhere inside this Note. */
   get referencedAttachments(): Set<string> {
     return new Set(referencedIds(this.body, attachmentNames, "attachment"));
+  }
+
+  /** All to-do items in this Note in document order, including nested subtasks. */
+  get tasks(): NoteTask[] {
+    return collectTaskElements(this.body).map((item, index) => ({
+      index,
+      text: taskItemText(item),
+      checked: isTaskChecked(item),
+    }));
+  }
+
+  /**
+   * Sets the `checked` state of the `index`-th to-do item in document order.
+   * Returns true if the item existed and its checked state changed.
+   */
+  setTaskChecked(index: number, checked: boolean): boolean {
+    if (!Number.isInteger(index) || index < 0) return false;
+    const item = collectTaskElements(this.body)[index];
+    if (item === undefined) return false;
+    if (isTaskChecked(item) === checked) return false;
+    const attributes: Y.XmlElement<Record<string, NonNullable<unknown>>> = item;
+    this.#doc.transact(() => {
+      attributes.setAttribute("checked", checked);
+    });
+    return true;
   }
 
   /** Full Yjs state encoded as a single update. */
@@ -216,6 +248,39 @@ function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: st
 function plainRuns(text: Y.XmlText): string {
   const delta: { insert: unknown }[] = text.toDelta();
   return delta.map(({ insert }) => (typeof insert === "string" ? insert : "")).join("");
+}
+
+const nestedListNames: ReadonlySet<string> = new Set(["taskList", "bulletList", "orderedList"]);
+
+function collectTaskElements(node: Y.XmlFragment | Y.XmlElement): Y.XmlElement[] {
+  const items: Y.XmlElement[] = [];
+  for (const child of node.toArray()) {
+    if (!(child instanceof Y.XmlElement)) continue;
+    if (child.nodeName === "taskItem") items.push(child);
+    items.push(...collectTaskElements(child));
+  }
+  return items;
+}
+
+function isTaskChecked(item: Y.XmlElement): boolean {
+  const value: unknown = item.getAttribute("checked");
+  return value === true || value === "true";
+}
+
+function taskItemText(node: Y.XmlElement): string {
+  return ownText(node).replace(/\s+/g, " ").trim().normalize("NFC");
+}
+
+function ownText(node: Y.XmlElement): string {
+  return node
+    .toArray()
+    .map((child) => {
+      if (child instanceof Y.XmlText) return plainRuns(child);
+      if (!(child instanceof Y.XmlElement)) return "";
+      if (nestedListNames.has(child.nodeName)) return "";
+      return ` ${ownText(child)} `;
+    })
+    .join("");
 }
 
 function referencedIds(node: Y.XmlFragment | Y.XmlElement, types: ReadonlySet<string>, attribute: string): string[] {

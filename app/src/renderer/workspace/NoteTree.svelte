@@ -13,9 +13,11 @@
     folders,
     notes,
     openNoteId,
+    openFolderId,
     overviewOpen = false,
     canEdit,
     onopen,
+    onopenfolder,
     oncreatenote,
     oncreatefolder,
     onrenamefolder,
@@ -27,9 +29,11 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNoteId: string | undefined;
+    openFolderId?: string;
     overviewOpen?: boolean;
     canEdit: boolean;
     onopen: (noteId: string, mode: OpenMode) => void;
+    onopenfolder?: (folderId: string) => void;
     oncreatenote: (parentId: string | null) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
     onrenamefolder: (folderId: string, name: string) => void;
@@ -51,7 +55,7 @@
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
 
   $effect(() => {
-    if (overviewOpen) pickedFolderId = null;
+    if (overviewOpen && openFolderId === undefined) pickedFolderId = null;
   });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
   let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
@@ -364,15 +368,22 @@
             <button
               type="button"
               class="row"
-              class:selected={selectedFolderId === folder.id}
+              class:open={openFolderId === folder.id}
+              class:selected={!overviewOpen && selectedFolderId === folder.id}
               class:drop-target={dropTarget === folder.id}
               aria-expanded={expanded}
+              aria-current={openFolderId === folder.id ? "page" : undefined}
               draggable={canEdit}
               ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id }, folder.name)}
               ondragend={handleDragEnd}
               onclick={() => {
-                if (collapsed.has(folder.id)) collapsed.delete(folder.id);
-                else collapsed.add(folder.id);
+                if (openFolderId === folder.id || onopenfolder === undefined) {
+                  if (collapsed.has(folder.id)) collapsed.delete(folder.id);
+                  else collapsed.add(folder.id);
+                } else {
+                  collapsed.delete(folder.id);
+                  onopenfolder(folder.id);
+                }
                 pickedFolderId = folder.id;
               }}
               onkeydown={(event) => {

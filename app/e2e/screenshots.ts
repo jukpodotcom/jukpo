@@ -236,6 +236,46 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByRole("article", { name: "Personal overview" })).toBeVisible();
       await captureThemes(page, dir, "11-space-overview");
 
+      // Create a top-level README page and a couple of tasks to capture the Space overview README + Tasks and Folder overview.
+      await page.getByRole("article", { name: "Personal overview" }).getByRole("button", { name: "New page" }).click();
+      await page.getByLabel("Page title").fill("README");
+      await page.getByLabel("Page title").press("Enter");
+      await page.keyboard.type("# Welcome to Personal");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Field notes, trip plans, and quick references live here.");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("- Check `Field Notes` for active logs");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Keep shared docs tidy before inviting collaborators");
+
+      await page
+        .getByRole("navigation", { name: "Space sidebar" })
+        .getByRole("button", { name: "Lichen field guide", exact: true })
+        .click();
+      await page.getByRole("textbox", { name: "Page body" }).click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("[] Photograph crustose specimens along north ridge");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("[] Log GPS coordinates for site B");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("[x] Calibrate hand lens");
+
+      await page
+        .getByRole("navigation", { name: "Space sidebar" })
+        .getByRole("button", { name: "Open Personal overview" })
+        .click();
+      await expect(page.getByRole("region", { name: "README" })).toBeVisible();
+      await expect(page.getByRole("checkbox", { name: "Log GPS coordinates for site B" })).toBeVisible();
+      await captureThemes(page, dir, "12-space-overview-readme");
+
+      await page
+        .getByRole("article", { name: "Personal overview" })
+        .getByRole("button", { name: /^Fieldwork/ })
+        .click();
+      await expect(page.getByRole("article", { name: "Fieldwork overview" })).toBeVisible();
+      await captureThemes(page, dir, "13-folder-overview");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

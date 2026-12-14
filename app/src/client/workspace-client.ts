@@ -14,6 +14,7 @@ import type {
   SpaceLookChange,
   SpaceRole,
   SpaceSummary,
+  SpaceTask,
   TreeItem,
   WorkspaceBridge,
   WorkspaceEvent,
@@ -394,6 +395,13 @@ export function createWorkspaceClient({
       return notes.map(toNoteSummary);
     },
 
+    async listTasks(spaceId: string): Promise<SpaceTask[]> {
+      await requireSpaceAccess(spaceId);
+      const tasks = await store.notes.tasks(spaceId);
+      await requireSpaceAccess(spaceId);
+      return tasks;
+    },
+
     async search(spaceId: string, query: string, limit = defaultSearchLimit): Promise<SearchResult[]> {
       await requireSpaceAccess(spaceId);
       const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultSearchLimit;
@@ -452,7 +460,7 @@ export function createWorkspaceClient({
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
       if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
-      if (saved.titleChanged || saved.restored || saved.linksChanged) {
+      if (saved.titleChanged || saved.restored || saved.linksChanged || saved.tasksChanged) {
         emitEvent({ kind: "space-changed", spaceId });
       }
       if (saved.restored) {

@@ -3,6 +3,7 @@
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
+import { dropNoteTasksTx, listSpaceTasks, storeNoteTasksTx, type StoredTask } from "./note-tasks";
 import { enqueueChangeTx } from "./outbox";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
@@ -29,6 +30,8 @@ export type SavedLocalNote = StoredNote & {
   titleChanged: boolean;
   /** True when the edit brought back a deleted Note, because an edit beats a delete. */
   restored: boolean;
+  /** True when the Note's to-do items or their checked states changed. */
+  tasksChanged: boolean;
 } & ReferenceChanges;
 
 export type NotesStore = {
@@ -41,6 +44,8 @@ export type NotesStore = {
   list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
   /** Notes in the Space, neither deleted nor erased, that link to `noteId`; most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
+  /** To-do items across all non-deleted, non-erased Pages in the Space. */
+  tasks(spaceId: string): Promise<StoredTask[]>;
   saveLocalUpdate(
     accountId: string,
     spaceId: string,
@@ -145,6 +150,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return rows.map(toStoredNoteSummary);
     },
 
+    async tasks(spaceId) {
+      return listSpaceTasks(driver, spaceId);
+    },
+
     async saveLocalUpdate(accountId, spaceId, noteId, delta, now = Date.now()) {
       return driver.transaction(async (tx) => {
         const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
@@ -162,6 +171,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
         const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
         let references: ReferenceChanges;
+        let tasksChanged: boolean;
         try {
           doc.apply(delta);
           await tx.execute(`update notes set state = ?, title = ?, updated_at = ? where space_id = ? and id = ?`, [
@@ -172,6 +182,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             noteId,
           ]);
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+          tasksChanged = await storeNoteTasksTx(tx, spaceId, noteId, doc);
           await indexPageTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
@@ -193,6 +204,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           ...saved,
           titleChanged: saved.title !== stringCol(noteRow, "title"),
           restored: nullableNumberCol(noteRow, "deleted_at") !== null && saved.deletedAt === null,
+          tasksChanged,
           ...references,
         };
       });
@@ -224,6 +236,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               ]);
             }
             await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+            await storeNoteTasksTx(tx, spaceId, noteId, doc);
             await indexPageTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
@@ -294,6 +307,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId, now, now],
         );
         await dropNoteReferencesTx(tx, spaceId, noteId);
+        await dropNoteTasksTx(tx, spaceId, noteId);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },

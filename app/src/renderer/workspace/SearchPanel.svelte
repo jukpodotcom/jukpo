@@ -11,10 +11,12 @@
 
   let {
     search,
+    placeholder = "Search pages…",
     onopen,
     onclose,
   }: {
     search: (query: string) => Promise<readonly SearchResult[]>;
+    placeholder?: string;
     /** Called once at most; the opener moves focus to the Page. */
     onopen: (noteId: string, mode: OpenMode) => void;
     /** Called on Escape or a click outside, after focus went back to where it was before the panel opened. */
@@ -192,7 +194,7 @@
         aria-controls={listed ? "search-results" : undefined}
         aria-activedescendant={listed ? optionId(selected) : undefined}
         aria-autocomplete="list"
-        placeholder="Search pages…"
+        {placeholder}
         autocomplete="off"
         spellcheck="false"
       />

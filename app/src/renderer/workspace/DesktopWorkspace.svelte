@@ -38,13 +38,17 @@
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
 
+  type OverviewTarget = { kind: "space" } | { kind: "folder"; folderId: string };
+
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
   let showAccounts = $state(false);
   let showSearch = $state(false);
-  let showOverview = $state(false);
+  let searchFolderId = $state<string | undefined>(undefined);
+  let overview = $state.raw<OverviewTarget | undefined>(undefined);
+  let tasksVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
   let noteEditor = $state<NoteEditor>();
   let flushingSearch = 0;
@@ -54,12 +58,26 @@
 
   const activeSpaceId = $derived(workspace.active?.space.id);
   const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
+  const activeOverviewFolder = $derived.by(() => {
+    if (overview?.kind !== "folder") return undefined;
+    const targetId = overview.folderId;
+    return workspace.items.folders.find((folder) => folder.id === targetId);
+  });
+  const showOverview = $derived(overview !== undefined);
 
   // Search and overview belong to one Space, so both reset when another Space, or none, becomes active.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
-    showOverview = false;
+    searchFolderId = undefined;
+    overview = undefined;
+  });
+
+  // If the folder currently shown in overview is deleted, fall back cleanly to the Space overview.
+  $effect(() => {
+    if (overview?.kind === "folder" && activeOverviewFolder === undefined) {
+      overview = { kind: "space" };
+    }
   });
 
   const flatSpaces = $derived(
@@ -78,6 +96,7 @@
       } else if (event.kind === "space-changed") {
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
+          tasksVersion++;
           // A save flushed right before `bridge.workspace.search` will already be visible to that search.
           if (flushingSearch === 0) searchPanel?.refresh();
         }
@@ -117,19 +136,22 @@
     catalog.clearError();
   }
 
-  async function createNoteAndShow(parentId: string | null): Promise<void> {
-    showOverview = false;
-    await workspace.items.createNote(parentId);
-    showOverview = false;
+  async function createNoteAndShow(parentId: string | null, title?: string): Promise<void> {
+    overview = undefined;
+    const created = await workspace.items.createNote(parentId, title);
+    overview = undefined;
+    if (created !== undefined && title !== undefined) {
+      void tick().then(() => noteEditor?.focusBody());
+    }
   }
 
   function stepBack(): void {
     if (showOverview && workspace.tabs.openNote !== undefined) {
-      showOverview = false;
+      overview = undefined;
       return;
     }
     if (workspace.history.canBack) {
-      showOverview = false;
+      overview = undefined;
       workspace.history.back();
     }
   }
@@ -155,6 +177,7 @@
     const plainMod = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     if (plainMod && event.key.toLowerCase() === "k" && workspace.active !== undefined) {
       event.preventDefault();
+      searchFolderId = undefined;
       showSearch = true;
       return;
     }
@@ -165,7 +188,7 @@
       if (step === "back") {
         stepBack();
       } else if (step === "forward" && workspace.history.canForward) {
-        showOverview = false;
+        overview = undefined;
         workspace.history.forward();
       }
       return;
@@ -192,12 +215,12 @@
       workspace.sidebar.open = !workspace.sidebar.open;
     } else if (lower === "t" && workspace.items.notes.length > 0) {
       event.preventDefault();
-      showOverview = false;
+      overview = undefined;
       workspace.tabs.add();
     } else if (lower === "w") {
       if (showOverview) {
         event.preventDefault();
-        showOverview = false;
+        overview = undefined;
       } else if (workspace.items.notes.length > 0) {
         event.preventDefault();
         workspace.tabs.close(workspace.tabs.strip.active);
@@ -229,12 +252,14 @@
         folders={workspace.items.folders}
         notes={workspace.items.notes}
         openNoteId={showOverview ? undefined : workspace.tabs.openNoteId}
+        openFolderId={activeOverviewFolder?.id}
         overviewOpen={showOverview}
         onresize={(px) => workspace.sidebar.resize(px)}
         onhide={() => (workspace.sidebar.open = false)}
-        onoverview={() => (showOverview = true)}
+        onoverview={() => (overview = { kind: "space" })}
+        onopenfolder={(folderId) => (overview = { kind: "folder", folderId })}
         onopen={(noteId, mode) => {
-          showOverview = false;
+          overview = undefined;
           workspace.tabs.open(noteId, mode);
         }}
         oncreatenote={(parentId) => {
@@ -246,7 +271,10 @@
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
         ondelete={(item) => void workspace.items.remove(item)}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
-        onsearch={() => (showSearch = true)}
+        onsearch={() => {
+          searchFolderId = undefined;
+          showSearch = true;
+        }}
       />
     {/key}
   {/if}
@@ -274,19 +302,19 @@
             {noteInfo}
             inactive={showOverview}
             onselect={(index) => {
-              showOverview = false;
+              overview = undefined;
               workspace.tabs.select(index);
             }}
             onclose={(index) => {
-              if (index === workspace.tabs.strip.active) showOverview = false;
+              if (index === workspace.tabs.strip.active) overview = undefined;
               workspace.tabs.close(index);
             }}
             oncloseothers={(index) => {
-              showOverview = false;
+              overview = undefined;
               workspace.tabs.closeOthers(index);
             }}
             onadd={() => {
-              showOverview = false;
+              overview = undefined;
               workspace.tabs.add();
             }}
             onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap)}
@@ -319,7 +347,7 @@
               {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
               disabled={!workspace.history.canForward}
               onclick={() => {
-                showOverview = false;
+                overview = undefined;
                 workspace.history.forward();
               }}
             >
@@ -327,20 +355,51 @@
             </button>
           </div>
           {#if showOverview}
-            <span class="crumb current">{active.space.name}</span>
+            {#if activeOverviewFolder !== undefined}
+              <button
+                type="button"
+                class="crumb crumb-btn"
+                aria-label="Open {active.space.name} overview"
+                onclick={() => (overview = { kind: "space" })}
+              >
+                {active.space.name}
+              </button>
+              {#each breadcrumbFor(activeOverviewFolder.parentId) as crumb (crumb.id)}
+                <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+                <button
+                  type="button"
+                  class="crumb crumb-btn"
+                  aria-label="Open {crumb.name} overview"
+                  onclick={() => (overview = { kind: "folder", folderId: crumb.id })}
+                >
+                  {crumb.name}
+                </button>
+              {/each}
+              <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+              <span class="crumb current">{activeOverviewFolder.name}</span>
+            {:else}
+              <span class="crumb current">{active.space.name}</span>
+            {/if}
           {:else if workspace.tabs.openNote !== undefined}
             {@const note = workspace.tabs.openNote}
             <button
               type="button"
               class="crumb crumb-btn"
               aria-label="Open {active.space.name} overview"
-              onclick={() => (showOverview = true)}
+              onclick={() => (overview = { kind: "space" })}
             >
               {active.space.name}
             </button>
             {#each breadcrumbFor(note.parentId) as crumb (crumb.id)}
               <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
-              <span class="crumb">{crumb.name}</span>
+              <button
+                type="button"
+                class="crumb crumb-btn"
+                aria-label="Open {crumb.name} overview"
+                onclick={() => (overview = { kind: "folder", folderId: crumb.id })}
+              >
+                {crumb.name}
+              </button>
             {/each}
             <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
             <span class="crumb current">{noteDisplayTitle(note.title)}</span>
@@ -351,20 +410,31 @@
           <div class="note-surface">
             <div class="note-sheet">
               <SpaceOverview
+                accountId={active.entry.accountId}
                 account={active.entry.account}
                 space={active.space}
+                folder={activeOverviewFolder}
                 folders={workspace.items.folders}
                 notes={workspace.items.notes}
+                {openNotes}
+                {bridge}
                 {canEdit}
+                {tasksVersion}
                 onopen={(noteId, mode) => {
-                  showOverview = false;
+                  overview = undefined;
                   workspace.tabs.open(noteId, mode);
                 }}
-                oncreatenote={(parentId) => {
-                  void createNoteAndShow(parentId);
+                onopenfolder={(folderId) => (overview = { kind: "folder", folderId })}
+                oncreatenote={(parentId, title) => {
+                  void createNoteAndShow(parentId, title);
                 }}
-                onsearch={() => (showSearch = true)}
+                oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
+                onsearch={() => {
+                  searchFolderId = activeOverviewFolder?.id;
+                  showSearch = true;
+                }}
                 oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+                onerror={(error) => workspace.reportError(error)}
               />
             </div>
           </div>
@@ -452,8 +522,11 @@
 
 {#if showSearch && workspace.active !== undefined}
   {@const spaceId = workspace.active.space.id}
+  {@const scopedFolder =
+    searchFolderId !== undefined ? workspace.items.folders.find((f) => f.id === searchFolderId) : undefined}
   <SearchPanel
     bind:this={searchPanel}
+    placeholder={scopedFolder !== undefined ? `Search pages in ${scopedFolder.name}…` : "Search pages…"}
     search={async (query) => {
       // Saves the open Page's latest edits first, so search reads what is on screen.
       flushingSearch++;
@@ -462,15 +535,29 @@
       } finally {
         flushingSearch--;
       }
-      return bridge.workspace.search(spaceId, query);
+      if (scopedFolder === undefined) return bridge.workspace.search(spaceId, query);
+      const allowedIds = new Set(
+        workspace.items.notes
+          .filter(
+            (note) =>
+              note.parentId !== null && ancestorsOf(workspace.items.folders, note.parentId).includes(scopedFolder.id),
+          )
+          .map((note) => note.id),
+      );
+      const results = await bridge.workspace.search(spaceId, query, 50);
+      return results.filter((result) => allowedIds.has(result.noteId));
     }}
     onopen={(noteId, mode) => {
       showSearch = false;
-      showOverview = false;
+      searchFolderId = undefined;
+      overview = undefined;
       workspace.tabs.open(noteId, mode);
       void tick().then(() => noteEditor?.focusBody());
     }}
-    onclose={() => (showSearch = false)}
+    onclose={() => {
+      showSearch = false;
+      searchFolderId = undefined;
+    }}
   />
 {/if}
 
@@ -697,24 +784,25 @@
   .note-icon-btn,
   .note-icon-static {
     position: absolute;
-    right: calc(100% + 10px);
-    top: 0;
+    right: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     color: var(--tx-3);
     background: transparent;
     border: none;
-    border-radius: 8px;
+    border-radius: 7px;
     flex: none;
   }
 
   .note-icon-btn :global(svg),
   .note-icon-static :global(svg) {
-    width: 26px;
-    height: 26px;
+    width: 20px;
+    height: 20px;
   }
 
   .note-icon-btn:hover {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { FolderSummary, NoteSummary } from "../bridge";
-import { ancestorsOf, buildTree, contentsSummary, folderContents, isDescendant, noteDisplayTitle } from "./tree";
+import {
+  ancestorsOf,
+  buildTree,
+  contentsSummary,
+  findReadme,
+  folderContents,
+  isDescendant,
+  noteDisplayTitle,
+} from "./tree";
 
 const folder = (id: string, name: string, parentId: string | null = null): FolderSummary => ({
   id,
@@ -96,5 +104,16 @@ describe("tree", () => {
     expect(contentsSummary(1, 0)).toBe("1 page");
     expect(contentsSummary(0, 2)).toBe("0 pages · 2 folders");
     expect(contentsSummary(3, 1)).toBe("3 pages · 1 folder");
+  });
+
+  it("finds a README page scoped to the Space root or a specific folder", () => {
+    expect(findReadme([note("n1", "README", "f1"), note("n2", "Notes", null)])).toBeUndefined();
+    expect(findReadme([note("n1", "README", "f1"), note("n2", "Notes", null)], "f1")?.id).toBe("n1");
+    expect(findReadme([note("n1", " readme.md ", null)])?.id).toBe("n1");
+    expect(
+      findReadme([note("n1", "readme", null, 500), note("n2", "README.md", null, 300), note("n3", "README", null, 100)])
+        ?.id,
+    ).toBe("n3");
+    expect(findReadme([note("n1", "readme", null, 100), note("n2", "Readme", null, 300)])?.id).toBe("n2");
   });
 });

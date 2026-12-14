@@ -80,6 +80,7 @@ describe("attachments store", () => {
     await first.close();
 
     const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_tasks");
     await downgrade.execute("drop table note_links");
     await downgrade.execute("drop table note_attachments");
     await downgrade.execute("drop table attachments");
@@ -88,7 +89,7 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(4);
+      expect(STORE_SCHEMA_VERSION).toBe(5);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
@@ -98,6 +99,29 @@ describe("attachments store", () => {
       const link: BlockJson = { type: noteLinkTypes.block, attrs: { note: note.id } };
       await store.notes.saveLocalUpdate(accountId, spaceId, linker.id, bodyUpdate(linker.state, [link]));
       expect((await store.notes.linkedFrom(spaceId, note.id)).map((item) => item.id)).toEqual([linker.id]);
+      const taskList: BlockJson = {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Buy film" }] }],
+          },
+          {
+            type: "taskItem",
+            attrs: { checked: true },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Pack tripod" }] }],
+          },
+        ],
+      };
+      const saved = await store.notes.saveLocalUpdate(accountId, spaceId, note.id, bodyUpdate(note.state, [taskList]));
+      expect(saved.tasksChanged).toBe(true);
+      expect(await store.notes.tasks(spaceId)).toEqual([
+        { noteId: note.id, index: 0, text: "Buy film", checked: false },
+        { noteId: note.id, index: 1, text: "Pack tripod", checked: true },
+      ]);
+      await store.notes.delete(accountId, spaceId, note.id);
+      expect(await store.notes.tasks(spaceId)).toEqual([]);
     } finally {
       await store.close();
     }

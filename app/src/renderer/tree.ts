@@ -144,3 +144,21 @@ export function contentsSummary(noteCount: number, folderCount: number): string 
   if (folderCount > 0) parts.push(`${folderCount} ${folderCount === 1 ? "folder" : "folders"}`);
   return parts.join(" · ");
 }
+
+const readmePattern = /^readme(\.md)?$/i;
+
+function readmeRank(title: string): number {
+  const trimmed = title.trim();
+  if (trimmed === "README") return 0;
+  if (trimmed === "README.md") return 1;
+  return 2;
+}
+
+/** Finds a Space root (`parentId = null`) or Folder's direct README Page (`README` or `README.md`, case-insensitive). */
+export function findReadme(notes: readonly NoteSummary[], parentId: string | null = null): NoteSummary | undefined {
+  const matches = notes.filter((note) => note.parentId === parentId && readmePattern.test(note.title.trim()));
+  if (matches.length === 0) return undefined;
+  return [...matches].sort(
+    (a, b) => readmeRank(a.title) - readmeRank(b.title) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id),
+  )[0];
+}
