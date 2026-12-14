@@ -58,6 +58,12 @@
     bind:this={popoverEl}
     onclick={(event) => event.stopPropagation()}
   >
+    <div class="picker-head">
+      <h2>Change icon</h2>
+      <button type="button" class="close-btn" aria-label="Close" onclick={onclose}>
+        <Icon name="close" />
+      </button>
+    </div>
     <IconGrid {current} onchoose={(icon) => pick(icon)} />
     <button type="button" class="reset" onclick={() => pick(null)}>
       <Icon name={kind} />
@@ -87,6 +93,22 @@
     border-radius: 8px;
   }
 
+  .picker-head {
+    display: none;
+  }
+
+  .close-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -10px;
+    padding: 0;
+    color: var(--tx-3);
+    background: transparent;
+    border-radius: 8px;
+  }
+
   .reset {
     display: flex;
     align-items: center;
@@ -107,6 +129,47 @@
   @media (pointer: coarse), (max-width: 520px) {
     .reset {
       min-height: 44px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .picker-backdrop {
+      background: var(--bg);
+    }
+
+    .picker {
+      inset: 0 !important;
+      width: 100%;
+      max-width: none;
+      height: calc(100dvh - var(--keyboard-inset, 0px));
+      max-height: none;
+      gap: 12px;
+      padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background: var(--bg);
+      border: none;
+      border-radius: 0;
+    }
+
+    .picker-head {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--bg-3);
+    }
+
+    .picker-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .reset {
+      margin-top: auto;
+      font-size: 15px;
     }
   }
 </style>

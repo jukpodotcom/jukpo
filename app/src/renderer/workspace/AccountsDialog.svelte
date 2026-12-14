@@ -515,9 +515,48 @@
     border-radius: 6px;
   }
 
-  @media (max-width: 520px) {
+  @media (max-width: 640px) {
+    .backdrop {
+      place-items: stretch;
+      background: var(--bg);
+      backdrop-filter: none;
+    }
+
     .dialog {
-      padding: 20px 18px;
+      gap: 0;
+      width: 100%;
+      height: calc(100dvh - var(--keyboard-inset, 0px));
+      max-height: none;
+      padding: 0;
+      background: var(--bg);
+      border-radius: 0;
+    }
+
+    .head {
+      min-height: calc(52px + env(safe-area-inset-top));
+      padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
+        max(16px, env(safe-area-inset-left));
+      border-bottom: 1px solid var(--bg-3);
+    }
+
+    .head h2 {
+      font-size: 17px;
+    }
+
+    .body {
+      padding: 14px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+    }
+
+    .foot {
+      padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      border-top: 1px solid var(--bg-3);
+    }
+
+    .add-btn {
+      width: 100%;
+      min-height: 44px;
+      font-size: 15px;
     }
 
     .card-main {

@@ -425,55 +425,54 @@
       </button>
     </div>
   {/if}
-</div>
+  {#if sheet?.kind === "actions"}
+    <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
+  {:else if sheet?.kind === "name"}
+    {@const request = sheet}
+    {#key request}
+      <NameSheet
+        title={request.title}
+        label={request.label}
+        confirm={request.confirm}
+        initial={request.initial}
+        onsubmit={request.submit}
+        onclose={() => (sheet = undefined)}
+      />
+    {/key}
+  {/if}
 
-{#if sheet?.kind === "actions"}
-  <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
-{:else if sheet?.kind === "name"}
-  {@const request = sheet}
-  {#key request}
-    <NameSheet
-      title={request.title}
-      label={request.label}
-      confirm={request.confirm}
-      initial={request.initial}
-      onsubmit={request.submit}
-      onclose={() => (sheet = undefined)}
+  {#if lookTarget !== undefined}
+    {@const target = lookTarget}
+    <EditSpaceDialog
+      space={target.space}
+      onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
+      onclose={() => (lookTarget = undefined)}
     />
-  {/key}
-{/if}
+  {/if}
 
-{#if lookTarget !== undefined}
-  {@const target = lookTarget}
-  <EditSpaceDialog
-    space={target.space}
-    onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
-    onclose={() => (lookTarget = undefined)}
-  />
-{/if}
+  {#if iconTarget !== undefined}
+    {@const target = iconTarget}
+    <IconPicker
+      kind={target.item.kind}
+      current={target.current}
+      onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
+      onclose={() => (iconTarget = undefined)}
+    />
+  {/if}
 
-{#if iconTarget !== undefined}
-  {@const target = iconTarget}
-  <IconPicker
-    kind={target.item.kind}
-    current={target.current}
-    onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
-    onclose={() => (iconTarget = undefined)}
-  />
-{/if}
-
-{#if showAccounts}
-  <AccountsDialog
-    {bridge}
-    {accounts}
-    onadd={() => {
-      showAccounts = false;
-      onadd();
-    }}
-    {onaccountschange}
-    onclose={() => (showAccounts = false)}
-  />
-{/if}
+  {#if showAccounts}
+    <AccountsDialog
+      {bridge}
+      {accounts}
+      onadd={() => {
+        showAccounts = false;
+        onadd();
+      }}
+      {onaccountschange}
+      onclose={() => (showAccounts = false)}
+    />
+  {/if}
+</div>
 
 <style>
   .mobile {

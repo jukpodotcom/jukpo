@@ -497,4 +497,54 @@
       padding: 8px 14px;
     }
   }
+
+  @media (max-width: 640px) {
+    .backdrop {
+      place-items: stretch;
+      padding-bottom: 0;
+      background: var(--bg);
+      backdrop-filter: none;
+    }
+
+    .dialog {
+      width: 100%;
+      height: calc(100dvh - var(--keyboard-inset, 0px));
+      max-height: none;
+      background: var(--bg);
+      border-radius: 0;
+    }
+
+    .form {
+      flex: 1;
+    }
+
+    .head {
+      min-height: calc(52px + env(safe-area-inset-top));
+      padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
+        max(16px, env(safe-area-inset-left));
+      border-bottom: 1px solid var(--bg-3);
+    }
+
+    .head h2 {
+      font-size: 17px;
+    }
+
+    .body {
+      flex: 1;
+      gap: 16px;
+      padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+    }
+
+    .name-input,
+    .monogram-input {
+      height: 44px;
+      font-size: 16px;
+    }
+
+    .foot {
+      padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      border-top: 1px solid var(--bg-3);
+    }
+  }
 </style>
