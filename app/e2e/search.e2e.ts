@@ -52,6 +52,7 @@ const fieldOf = (page: Page): Locator => panelOf(page).getByRole("combobox", { n
 async function newPage(page: Page, title: string, body = ""): Promise<void> {
   await sidebarOf(page).getByRole("button", { name: "New page" }).click();
   await page.getByLabel("Page title").fill(title);
+  await expect(sidebarOf(page).getByRole("button", { name: title, exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: title })).toBeVisible();
   await page.getByLabel("Page title").press("Enter");
   if (body !== "") await page.keyboard.type(body);

@@ -3,7 +3,7 @@
   all usable from the keyboard. Only the answer to the latest query shows, however the answers arrive.
 -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import type { HighlightedText, SearchResult } from "../../bridge";
   import { returnFocus } from "../focus-return";
   import { openModeForEvent, type OpenMode } from "../tabs";
@@ -117,8 +117,11 @@
   function cancel(): void {
     if (closed) return;
     closed = true;
-    returnFocus(previous);
     onclose();
+    // Wait for the backdrop to unmount and hover state to settle before returning focus to hover-revealed buttons.
+    void tick().then(() => {
+      requestAnimationFrame(() => returnFocus(previous));
+    });
   }
 
   // On the window, so the panel keeps every key while open wherever focus is, and shortcuts behind it stay still.
