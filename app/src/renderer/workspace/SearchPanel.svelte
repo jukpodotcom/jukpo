@@ -3,9 +3,10 @@
   all usable from the keyboard. Only the answer to the latest query shows, however the answers arrive.
 -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import type { HighlightedText, SearchResult } from "../../bridge";
+  import { returnFocus } from "../focus-return";
   import { openModeForEvent, type OpenMode } from "../tabs";
-  import { noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
 
   let {
@@ -34,11 +35,18 @@
   /** The latest search asked for; only its answer shows. */
   let asking: { query: string; answer: Promise<readonly SearchResult[]> } | undefined;
   let typingTimer: ReturnType<typeof setTimeout> | undefined;
-  let opened = false;
+  /** Set once the panel opened a Page or was cancelled; nothing opens after that. */
+  let closed = false;
+  /** Moves on each time the Space's Pages change, so an answer asked for before then no longer counts. */
+  let version = 0;
+  /** Whether the pointer went down on the backdrop itself, so only a click that also started there closes. */
+  let backdropDown = false;
 
   const recent = $derived((answered ?? query).trim() === "");
   const heading = $derived(recent ? "Recent pages" : "Pages");
   const listed = $derived(results.length > 0);
+  // Rows left from an earlier query stay on screen until the new answer comes, but must not open.
+  const stale = $derived(query !== answered);
 
   $effect(() => {
     const current = query;
@@ -48,6 +56,10 @@
 
   $effect(() => {
     input?.focus();
+  });
+
+  onDestroy(() => {
+    closed = true;
   });
 
   $effect(() => {
@@ -75,36 +87,37 @@
 
   /** Asks the shown query again, as the Space's Pages changed. */
   export function refresh(): void {
+    version += 1;
     asking = undefined;
     void ask(query);
   }
 
   const optionId = (index: number): string => `search-result-${index}`;
 
-  function plain(text: HighlightedText): string {
-    return text.map((part) => part.text).join("");
-  }
-
   function open(result: SearchResult | undefined, mode: OpenMode): void {
-    if (result === undefined || opened) return;
-    opened = true;
+    if (result === undefined || closed) return;
+    closed = true;
     onopen(result.noteId, mode);
   }
 
-  // Enter opens what the typed query finds, never a row left from an earlier one, waiting for its answer if needed.
+  // Enter opens what the typed query finds, never a row left from an earlier one, waiting for its answer if needed;
+  // closing the panel, typing on, or the Pages changing meanwhile drops it.
   async function openChosen(mode: OpenMode): Promise<void> {
-    if (query === answered) {
+    if (!stale) {
       open(results[selected], mode);
       return;
     }
     clearTimeout(typingTimer);
     const current = query;
+    const asked = version;
     const found = await ask(current);
-    if (query === current) open(found[0], mode);
+    if (query === current && version === asked) open(found[0], mode);
   }
 
   function cancel(): void {
-    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    if (closed) return;
+    closed = true;
+    returnFocus(previous);
     onclose();
   }
 
@@ -144,7 +157,15 @@
 <svelte:window onkeydowncapture={handleKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={cancel}>
+<div
+  class="backdrop"
+  onpointerdown={(event) => (backdropDown = event.target === event.currentTarget)}
+  onclick={(event) => {
+    if (backdropDown && event.target === event.currentTarget) cancel();
+    backdropDown = false;
+  }}
+>
+  <!-- A press anywhere in the panel but the query field leaves the focus in that field, ready for typing. -->
   <div
     bind:this={panel}
     class="panel"
@@ -152,7 +173,9 @@
     aria-modal="true"
     aria-label="Search pages"
     tabindex="-1"
-    onclick={(event) => event.stopPropagation()}
+    onmousedown={(event) => {
+      if (event.target !== input) event.preventDefault();
+    }}
   >
     <div class="query">
       <Icon name="search" />
@@ -177,25 +200,25 @@
         <p class="empty" role="status">{recent ? "No pages in this space yet" : "No matching pages"}</p>
       {:else}
         <h2 id="search-heading">{heading}</h2>
-        <ul id="search-results" role="listbox" aria-labelledby="search-heading">
+        <ul id="search-results" role="listbox" aria-labelledby="search-heading" aria-busy={stale}>
           {#each results as result, index (result.noteId)}
-            {@const title =
-              plain(result.title).trim() === "" ? [{ text: noteDisplayTitle(""), match: false }] : result.title}
             <li
               id={optionId(index)}
               role="option"
               aria-selected={index === selected}
               class:selected={index === selected}
               onpointermove={() => (selected = index)}
-              onclick={(event) => open(result, openModeForEvent(event))}
+              onclick={(event) => {
+                if (!stale) open(result, openModeForEvent(event));
+              }}
               onauxclick={(event) => {
-                if (event.button === 1) open(result, "new-tab");
+                if (event.button === 1 && !stale) open(result, "new-tab");
               }}
             >
               <span class="icon"><Icon name="note" icon={result.icon} /></span>
               <span class="text">
                 <span class="line">
-                  <span class="title">{@render marked(title)}</span>
+                  <span class="title">{@render marked(result.title)}</span>
                   {#if result.folderPath.length > 0}
                     <span class="path">{result.folderPath.join(" › ")}</span>
                   {/if}

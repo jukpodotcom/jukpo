@@ -1,10 +1,10 @@
 // The Page search index: the only reader and writer of `note_search` and, where the engine has FTS5, `notes_fts`.
 // Hides whether matching runs in FTS5 or in a scan; both match the same folded words, rank title matches first, and
 // return the same highlighted parts.
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import { untitledPageTitle, type HighlightedText, type SearchResult } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
-import { bytesCol, nullableStringCol, numberCol, stringCol } from "./schema";
+import { nullableBytesCol, nullableStringCol, numberCol, stringCol } from "./schema";
 
 export type SearchStore = {
   /**
@@ -23,6 +23,16 @@ export async function indexPageTx(tx: SqlConnection, spaceId: string, noteId: st
   await writeEntryTx(tx, spaceId, noteId, doc);
   if (before[0] === undefined || stringCol(before[0], "title") !== doc.title.normalize("NFC")) {
     await reindexLinksToPagesTx(tx, spaceId, [noteId]);
+  }
+}
+
+/** Indexes a Page the Space tree lists before its title and body arrive, under the word a blank title shows. */
+export async function indexBlankPageTx(tx: SqlConnection, spaceId: string, noteId: string): Promise<void> {
+  const doc = new NoteDoc(emptyNoteState);
+  try {
+    await indexPageTx(tx, spaceId, noteId, doc);
+  } finally {
+    doc.destroy();
   }
 }
 
@@ -64,13 +74,14 @@ export async function createSearchIndexTx(tx: SqlConnection): Promise<void> {
   if (option !== undefined && numberCol(option, "fts5") === 1) {
     for (const statement of ftsStatements) await tx.execute(statement);
   }
-  const rows = await tx.query(`select space_id, id, state from notes where erased = 0 and state is not null`);
+  const rows = await tx.query(`select space_id, id, state from notes where erased = 0`);
   for (const row of rows) await writeStoredEntryTx(tx, stringCol(row, "space_id"), row);
 }
 
 // An external-content table over the folded columns of `note_search`, kept in step by triggers, so SQLite alone keeps
-// the two in sync, including rows removed by a cascade when a Space goes. `foldText` already removed what should not
-// count, and the categories make marks part of a word, as `wordPattern` does, so FTS5 splits words as the scan does.
+// the two in sync, including rows removed by a cascade when a Space goes. The columns hold folded words joined by
+// spaces, so the tokenizer's older Unicode tables never join a newer symbol, such as an emoji, to a word; the
+// categories make marks part of a word, as `wordPattern` does.
 const ftsStatements: readonly string[] = [
   `create virtual table if not exists notes_fts using fts5(
     title_folded, body_folded, content = 'note_search', content_rowid = 'id',
@@ -110,7 +121,7 @@ export function createSearchStore(driver: SqlDriver): SearchStore {
       const folders = await folderPaths(driver, spaceId);
       return matches.map((row) => ({
         noteId: stringCol(row, "note_id"),
-        title: highlight(stringCol(row, "title"), terms),
+        title: highlight(shownTitle(stringCol(row, "title")), terms),
         icon: nullableStringCol(row, "icon"),
         folderPath: folders(nullableStringCol(row, "parent_id")),
         updatedAt: numberCol(row, "updated_at"),
@@ -144,7 +155,12 @@ async function ftsMatches(
 
 const titleWeight = 10;
 
-// Scores as `bm25` weighs columns, after putting Pages with any term in the title first.
+// The constants FTS5's `bm25` uses.
+const bm25K1 = 1.2;
+const bm25B = 0.75;
+
+// Scores as `bm25` does, with the same column weights, over the Space's Pages rather than every indexed Page, after
+// putting Pages with any term in the title first; so a word repeated in a Page counts for more on both engines.
 async function scanMatches(
   driver: SqlDriver,
   spaceId: string,
@@ -159,29 +175,36 @@ async function scanMatches(
      order by n.updated_at desc, s.note_id`,
     [spaceId],
   );
-  const scored: { row: SqlRow; inTitle: boolean; score: number }[] = [];
-  for (const row of rows) {
+  const pages = rows.map((row) => {
     const title = stringCol(row, "title_folded").match(wordPattern) ?? [];
     const body = stringCol(row, "body_folded").match(wordPattern) ?? [];
-    let found = true;
-    let anyInTitle = false;
+    const hits = terms.map((term) => ({ title: prefixCount(title, term), body: prefixCount(body, term) }));
+    return { row, length: title.length + body.length, hits };
+  });
+  const averageLength = pages.reduce((sum, page) => sum + page.length, 0) / Math.max(pages.length, 1);
+  const weights = terms.map((_, index) => {
+    const holding = pages.filter(({ hits }) => (hits[index]?.title ?? 0) + (hits[index]?.body ?? 0) > 0).length;
+    return Math.max(Math.log((pages.length - holding + 0.5) / (holding + 0.5)), 1e-6);
+  });
+  const scored: { row: SqlRow; inTitle: boolean; score: number }[] = [];
+  for (const { row, length, hits } of pages) {
+    if (!hits.every((hit) => hit.title + hit.body > 0)) continue;
+    const norm = bm25K1 * (1 - bm25B + (bm25B * length) / Math.max(averageLength, 1));
     let score = 0;
-    for (const term of terms) {
-      const inTitle = title.some((word) => word.startsWith(term));
-      const inBody = body.some((word) => word.startsWith(term));
-      if (!inTitle && !inBody) {
-        found = false;
-        break;
-      }
-      anyInTitle ||= inTitle;
-      score += (inTitle ? titleWeight : 0) + (inBody ? 1 : 0);
-    }
-    if (found) scored.push({ row, inTitle: anyInTitle, score });
+    hits.forEach((hit, index) => {
+      const frequency = titleWeight * hit.title + hit.body;
+      score += ((weights[index] ?? 0) * frequency * (bm25K1 + 1)) / (frequency + norm);
+    });
+    scored.push({ row, inTitle: hits.some((hit) => hit.title > 0), score });
   }
   return scored
     .sort((a, b) => Number(b.inTitle) - Number(a.inTitle) || b.score - a.score)
     .slice(0, limit)
     .map(({ row }) => row);
+}
+
+function prefixCount(words: readonly string[], term: string): number {
+  return words.filter((word) => word.startsWith(term)).length;
 }
 
 async function recentPages(driver: SqlDriver, spaceId: string, limit: number): Promise<SearchResult[]> {
@@ -195,7 +218,7 @@ async function recentPages(driver: SqlDriver, spaceId: string, limit: number): P
   const folders = await folderPaths(driver, spaceId);
   return rows.map((row) => ({
     noteId: stringCol(row, "id"),
-    title: highlight(stringCol(row, "title"), []),
+    title: highlight(shownTitle(stringCol(row, "title")), []),
     icon: nullableStringCol(row, "icon"),
     folderPath: folders(nullableStringCol(row, "parent_id")),
     updatedAt: numberCol(row, "updated_at"),
@@ -226,25 +249,28 @@ async function folderPaths(driver: SqlDriver, spaceId: string): Promise<(folderI
   };
 }
 
-// Leaves an unchanged entry alone, so FTS5 rewrites nothing when a save touched neither title nor body text. A blank
-// title is indexed as the word Pages show in its place, so searching for that word finds them.
+/** What a Page with `title` is listed as, so a blank title is found, and marked, by the word shown in its place. */
+function shownTitle(title: string): string {
+  return title.trim() === "" ? untitledPageTitle : title;
+}
+
+// Leaves an unchanged entry alone, so FTS5 rewrites nothing when a save touched neither title nor body text.
 async function writeEntryTx(tx: SqlConnection, spaceId: string, noteId: string, doc: NoteDoc): Promise<void> {
   const title = doc.title.normalize("NFC");
   const body = await bodyTextTx(tx, spaceId, doc);
-  const titleFolded = foldText(title.trim() === "" ? untitledPageTitle : title);
   await tx.execute(
     `insert into note_search (space_id, note_id, title, body, title_folded, body_folded) values (?, ?, ?, ?, ?, ?)
      on conflict (space_id, note_id) do update set
        title = excluded.title, body = excluded.body,
        title_folded = excluded.title_folded, body_folded = excluded.body_folded
      where note_search.title <> excluded.title or note_search.body <> excluded.body`,
-    [spaceId, noteId, title, body, titleFolded, foldText(body)],
+    [spaceId, noteId, title, body, foldedWords(shownTitle(title)).join(" "), foldedWords(body).join(" ")],
   );
 }
 
-/** Indexes a Page from its stored `id` and `state` columns. */
+/** Indexes a Page from its stored `id` and `state` columns, a missing state being a Page with nothing in it yet. */
 async function writeStoredEntryTx(tx: SqlConnection, spaceId: string, row: SqlRow): Promise<void> {
-  const doc = new NoteDoc(bytesCol(row, "state"));
+  const doc = new NoteDoc(nullableBytesCol(row, "state") ?? emptyNoteState);
   try {
     await writeEntryTx(tx, spaceId, stringCol(row, "id"), doc);
   } finally {
@@ -252,7 +278,8 @@ async function writeStoredEntryTx(tx: SqlConnection, spaceId: string, row: SqlRo
   }
 }
 
-// Only the titles of linked Pages out of the Trash count, as only those Pages can be found themselves.
+// Only the titles of linked Pages out of the Trash count, as only those Pages can be found themselves; a blank one
+// counts as the word it is shown as.
 async function bodyTextTx(tx: SqlConnection, spaceId: string, doc: NoteDoc): Promise<string> {
   const linked = [...doc.linkedNotes];
   if (linked.length === 0) return doc.searchText(() => undefined);
@@ -261,7 +288,7 @@ async function bodyTextTx(tx: SqlConnection, spaceId: string, doc: NoteDoc): Pro
      where space_id = ? and erased = 0 and deleted_at is null and id in (${linked.map(() => "?").join(", ")})`,
     [spaceId, ...linked],
   );
-  const titles = new Map(rows.map((row) => [stringCol(row, "id"), stringCol(row, "title")]));
+  const titles = new Map(rows.map((row) => [stringCol(row, "id"), shownTitle(stringCol(row, "title"))]));
   return doc.searchText((id) => titles.get(id));
 }
 
@@ -269,19 +296,44 @@ async function bodyTextTx(tx: SqlConnection, spaceId: string, doc: NoteDoc): Pro
 const wordPattern = /[\p{L}\p{M}\p{N}\p{Co}]+/gu;
 
 function queryTerms(query: string): string[] {
-  return [...new Set(foldText(query).match(wordPattern) ?? [])];
+  return [...new Set(foldedWords(query))];
+}
+
+function foldedWords(text: string): string[] {
+  return foldText(text).match(wordPattern) ?? [];
 }
 
 // Marks on Latin, Greek, and Cyrillic letters are accents; elsewhere, as on Hangul, kana, or Devanagari, a mark
 // changes the letter, so it stays.
 const accented = /([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{M}+/gu;
 
+// Lower-case letters that FTS5's tokenizer folds to another letter, as Unicode case folding does, and the final sigma.
+// The long s with a dot above loses its dot as an accent first, so the long s covers it.
+const caseFolds = new Map([
+  ["µ", "μ"],
+  ["ſ", "s"],
+  ["ς", "σ"],
+  ["ϐ", "β"],
+  ["ϑ", "θ"],
+  ["ϕ", "φ"],
+  ["ϖ", "π"],
+  ["ϰ", "κ"],
+  ["ϱ", "ρ"],
+  ["ϵ", "ε"],
+]);
+const caseFolded = new RegExp(`[${[...caseFolds.keys()].join("")}]`, "gu");
+
 /**
- * The form every search comparison uses, for the index, the scan, and highlighting alike: lower case, without accents
- * on Latin, Greek, or Cyrillic letters, with a single Greek sigma, and composed.
+ * The form every search comparison uses, for the index, the scan, and highlighting alike: case-folded, without accents
+ * on Latin, Greek, or Cyrillic letters, and composed.
  */
 function foldText(text: string): string {
-  return text.normalize("NFD").toLowerCase().replace(accented, "$1").replaceAll("ς", "σ").normalize("NFC");
+  return text
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(accented, "$1")
+    .replace(caseFolded, (letter) => caseFolds.get(letter) ?? letter)
+    .normalize("NFC");
 }
 
 type Span = { from: number; to: number };

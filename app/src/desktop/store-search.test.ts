@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
+import { emptyTreeState, SpaceTree } from "@jukpo/core/space-tree";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HighlightedText, SearchResult } from "../bridge";
 import type { SqlConnection, SqlDriver } from "../client/ports";
@@ -104,6 +105,18 @@ async function writePage(
     await store.notes.saveLocalUpdate(accountId, inSpace, created.id, update, page.now);
   }
   return created.id;
+}
+
+/** Lists a Page in the Space's tree as another Device does, before its title and body arrive. */
+async function syncBlankPage({ store, spaceId }: Space, id = randomUUID()): Promise<string> {
+  const remote = new SpaceTree(emptyTreeState, 4242);
+  try {
+    remote.edit({ type: "addNote", id, parent: null, at: 10 }, () => emptyNoteState);
+    await store.notes.applyRemoteTreeUpdate(spaceId, remote.state, 100);
+  } finally {
+    remote.destroy();
+  }
+  return id;
 }
 
 async function rename({ store, accountId, spaceId }: Space, noteId: string, title: string): Promise<void> {
@@ -333,9 +346,85 @@ describe.each(engines)("Page search on $name", (engine) => {
       await writePage(space, { title: "Other" });
 
       const found = await space.store.search.query(space.spaceId, "untitled", 20);
-      expect(new Set(titles(found))).toEqual(new Set(["", "Untitled plan"]));
-      expect(found.find((result) => plain(result.title) === "")?.title).toEqual([]);
-      expect(titles(await space.store.search.query(space.spaceId, "untitled loose", 20))).toEqual([""]);
+      expect(new Set(titles(found))).toEqual(new Set(["Untitled", "Untitled plan"]));
+      for (const result of found) expect(marked(result.title)).toEqual(["Untitled"]);
+      expect(titles(await space.store.search.query(space.spaceId, "untitled loose", 20))).toEqual(["Untitled"]);
+      expect(titles(await space.store.search.query(space.spaceId, "", 20))).toContain("Untitled");
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("finds a Page synced before its title, and the Pages that link to it, as Untitled until its title arrives", async () => {
+    const space = await open();
+    try {
+      const stub = randomUUID();
+      await writePage(space, { title: "Journal", blocks: [mention(stub, "See ")] });
+      expect(await space.store.search.query(space.spaceId, "untitled", 20)).toEqual([]);
+
+      await syncBlankPage(space, stub);
+      const found = await space.store.search.query(space.spaceId, "untitled", 20);
+      expect(titles(found)).toEqual(["Untitled", "Journal"]);
+      expect(marked(found[0]?.title ?? [])).toEqual(["Untitled"]);
+      expect(plain(found[1]?.snippet ?? [])).toBe("See Untitled");
+      expect(marked(found[1]?.snippet ?? [])).toEqual(["Untitled"]);
+
+      await space.store.notes.applyRemoteNoteUpdate(space.spaceId, stub, editOf(emptyNoteState, { title: "Moraine" }));
+      expect(await space.store.search.query(space.spaceId, "untitled", 20)).toEqual([]);
+      expect(titles(await space.store.search.query(space.spaceId, "moraine", 20))).toEqual(["Moraine", "Journal"]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("splits words at symbols newer than the engine and folds letters as FTS5 does, marking what it finds", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "🧪Lab notes", blocks: [paragraph("🥑avocado toast 🦄🤖🦀crab")] });
+      await writePage(space, {
+        title: "Budget",
+        blocks: [paragraph("₺250 rent, ₽80 and ₿1 for \u2066Dana\u2069today")],
+      });
+      await writePage(space, { title: "Sieve", blocks: [paragraph("10 µm mesh at ϑ angle")] });
+      await writePage(space, { title: "Old print", blocks: [paragraph("ſugar and ẛpice")] });
+      const search = (query: string) => space.store.search.query(space.spaceId, query, 20);
+
+      const expectations: [query: string, title: string, marks: string[]][] = [
+        ["lab", "🧪Lab notes", ["Lab"]],
+        ["avocado", "🧪Lab notes", ["avocado"]],
+        ["crab", "🧪Lab notes", ["crab"]],
+        ["250", "Budget", ["250"]],
+        ["80", "Budget", ["80"]],
+        ["dana today", "Budget", ["Dana", "today"]],
+        ["μm", "Sieve", ["µm"]],
+        ["µm", "Sieve", ["µm"]],
+        ["θ", "Sieve", ["ϑ"]],
+        ["sugar", "Old print", ["ſugar"]],
+        ["ſugar", "Old print", ["ſugar"]],
+        ["spice", "Old print", ["ẛpice"]],
+      ];
+      for (const [query, title, marks] of expectations) {
+        const found = await search(query);
+        expect(titles(found), query).toEqual([title]);
+        const [result] = found;
+        expect([...marked(result?.title ?? []), ...marked(result?.snippet ?? [])], query).toEqual(marks);
+      }
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("ranks a Page that repeats a word above one that holds it once", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Lichen lichen lichen", now: 100 });
+      await writePage(space, { title: "Recent lichen", now: 300 });
+
+      expect(titles(await space.store.search.query(space.spaceId, "lichen", 1))).toEqual(["Lichen lichen lichen"]);
+      expect(titles(await space.store.search.query(space.spaceId, "lichen", 20))).toEqual([
+        "Lichen lichen lichen",
+        "Recent lichen",
+      ]);
     } finally {
       await space.store.close();
     }
@@ -460,6 +549,7 @@ describe.each(engines)("Page search on $name", (engine) => {
     const first = await openSpace(engine.driver(file));
     const trip = await writePage(first, { title: "Alpine trip" });
     await writePage(first, { title: "Journal", blocks: [mention(trip, "Off on the "), paragraph("Pack crampons")] });
+    await syncBlankPage(first);
     await first.store.close();
 
     const downgrade = createDesktopSqlDriver(file);
@@ -479,6 +569,8 @@ describe.each(engines)("Page search on $name", (engine) => {
     try {
       expect(titles(await store.search.query(first.spaceId, "crampons", 20))).toEqual(["Journal"]);
       expect(titles(await store.search.query(first.spaceId, "alpine", 20))).toEqual(["Alpine trip", "Journal"]);
+      const [blank] = await store.search.query(first.spaceId, "untitled", 20);
+      expect(marked(blank?.title ?? [])).toEqual(["Untitled"]);
     } finally {
       await store.close();
     }

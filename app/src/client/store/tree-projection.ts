@@ -3,7 +3,7 @@ import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { enqueueChangeTx } from "./outbox";
-import { forgetPageTx, reindexLinksToPagesTx } from "./search";
+import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
 import { boolCol, bytesCol, nullableBytesCol, nullableNumberCol, numberCol, stringCol } from "./schema";
 
 export async function applyTreeEditTx(
@@ -117,6 +117,7 @@ export async function projectTreeViewTx(
          values (?, ?, null, '', ?, ?, ?, ?, ?, 0)`,
         [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt],
       );
+      await indexBlankPageTx(tx, spaceId, note.id);
     } else {
       await tx.execute(
         `update notes set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?

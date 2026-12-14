@@ -61,6 +61,25 @@ async function searchFor(page: Page, query: string): Promise<void> {
   await panelOf(page).getByRole("combobox", { name: "Search pages" }).fill(query);
 }
 
+/** Types `query` into the search field and, in the same task, before any answer can come, does `then`. */
+async function typeThen(page: Page, query: string, then: "enter-escape" | "click-first-row"): Promise<void> {
+  await fieldOf(page).evaluate(
+    (field, [query, then]) => {
+      if (!(field instanceof HTMLInputElement)) throw new Error("Expected the search field.");
+      field.value = query;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      if (then === "click-first-row") {
+        document.querySelector("[role='option']")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        return;
+      }
+      for (const key of ["Enter", "Escape"]) {
+        field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      }
+    },
+    [query, then] as const,
+  );
+}
+
 test.describe("Desktop search", () => {
   test("finds Pages by title, body, linked Page title, accents, and punctuation, title matches first", async ({
     startServer,
@@ -246,9 +265,11 @@ test.describe("Desktop search", () => {
       await expect(page.getByRole("search", { name: "Find in page" })).toBeHidden();
       await expect(sidebarOf(page)).toBeVisible();
 
-      // Escape closes the panel wherever focus is inside it, and the keys never reach the Page.
+      // A press elsewhere in the panel leaves the focus in the query field; Escape never reaches the Page.
       await panel.getByRole("heading", { name: "Recent pages" }).click();
-      await expect(fieldOf(page)).not.toBeFocused();
+      await expect(fieldOf(page)).toBeFocused();
+      await page.keyboard.type("alp");
+      await expect(fieldOf(page)).toHaveValue("alp");
       await page.keyboard.press("Escape");
       await expect(panel).toBeHidden();
       await expect(bodyOf(page)).toBeFocused();
@@ -266,6 +287,103 @@ test.describe("Desktop search", () => {
       await expect(page.getByRole("menu")).toBeHidden();
       await page.keyboard.press("Escape");
       await expect(panel).toBeHidden();
+      await expect(sidebarOf(page).getByRole("button", { name: "Options for Alpha" })).toBeFocused();
+    });
+  });
+
+  test("hides the link menu and closes block options whichever way search opens", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newPage(page, "Alpha", "First ");
+      await page.keyboard.type("[[");
+      const linkMenu = page.getByRole("listbox", { name: "Link page" });
+      await expect(linkMenu).toBeVisible();
+      await sidebarOf(page).getByRole("button", { name: "Search pages" }).click();
+      await expect(panelOf(page)).toBeVisible();
+      await expect(linkMenu).toBeHidden();
+      await page.keyboard.press("Escape");
+      await expect(panelOf(page)).toBeHidden();
+
+      await newPage(page, "Beta", "Block line");
+      await bodyOf(page).getByText("Block line").hover();
+      const grip = page.getByRole("button", { name: "Drag to move, click for block options" });
+      await expect(grip).toBeVisible();
+      await grip.click();
+      const blockMenu = page.getByRole("menu", { name: "Block options" });
+      await expect(blockMenu).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+K");
+      await expect(panelOf(page)).toBeVisible();
+      await expect(blockMenu).toBeHidden();
+    });
+  });
+
+  test("drops an Enter or a click the answer is still pending for, and stays open after a drag out", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newPage(page, "Alpha");
+      await newPage(page, "Beta");
+      await newPage(page, "Gamma");
+      const panel = panelOf(page);
+
+      // Escape right after Enter, while its search runs, opens nothing once the answer comes.
+      await page.keyboard.press("ControlOrMeta+K");
+      await expect(resultTitles(page)).toHaveText(["Gamma", "Beta", "Alpha"]);
+      await typeThen(page, "alp", "enter-escape");
+      await expect(panel).toBeHidden();
+      await page.keyboard.press("ControlOrMeta+K");
+      await searchFor(page, "alp");
+      await expect(resultTitles(page)).toHaveText(["Alpha"]);
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+      await expect(page.getByLabel("Page title")).toHaveValue("Gamma");
+      await expect(page.getByRole("tab")).toHaveCount(1);
+
+      // A row left from the previous query does not open while the new one is answered.
+      await page.keyboard.press("ControlOrMeta+K");
+      await expect(resultTitles(page)).toHaveText(["Gamma", "Beta", "Alpha"]);
+      await typeThen(page, "beta", "click-first-row");
+      await expect(resultTitles(page)).toHaveText(["Beta"]);
+      await page.keyboard.press("Enter");
+      await expect(panel).toBeHidden();
+      await expect(page.getByLabel("Page title")).toHaveValue("Beta");
+
+      // Selecting the query by dragging past the panel's edge onto the backdrop keeps the panel open.
+      await page.keyboard.press("ControlOrMeta+K");
+      await searchFor(page, "gamma");
+      const field = await fieldOf(page).boundingBox();
+      const box = await panel.boundingBox();
+      if (field === null || box === null) throw new Error("Expected the search panel on screen.");
+      const y = field.y + field.height / 2;
+      await page.mouse.move(field.x + field.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 40, y, { steps: 5 });
+      await page.mouse.up();
+      await expect(panel).toBeVisible();
+      await expect(fieldOf(page)).toBeFocused();
+      await page.mouse.click(8, 8);
+      await expect(panel).toBeHidden();
+    });
+  });
+
+  test("finds a Page with a blank title as Untitled, marked there and in the Pages that link to it", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newPage(page, "Draft");
+      await newPage(page, "Index", "See ");
+      await page.keyboard.type("[[draf");
+      await expect(page.getByRole("listbox", { name: "Link page" })).toBeVisible();
+      await page.keyboard.press("Enter");
+
+      await sidebarOf(page).getByRole("button", { name: "Draft", exact: true }).click();
+      await page.getByLabel("Page title").fill("");
+      await expect(page.getByRole("tab", { name: "Untitled" })).toBeVisible();
+
+      await page.keyboard.press("ControlOrMeta+K");
+      await searchFor(page, "untitled");
+      await expect(resultTitles(page)).toHaveText(["Untitled", "Index"]);
+      await expect(panelOf(page).getByRole("option").first().locator(".title mark")).toHaveText(["Untitled"]);
+      await expect(panelOf(page).getByRole("option").nth(1).locator(".snippet mark")).toHaveText(["Untitled"]);
     });
   });
 

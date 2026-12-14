@@ -45,6 +45,7 @@
   let noteEditor = $state<NoteEditor>();
 
   const activeSpaceId = $derived(workspace.active?.space.id);
+  const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
 
   // Search answers for one Space, so it closes when another Space, or none, becomes active.
   $effect(() => {
@@ -120,7 +121,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent): void {
-    if (showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined) return;
+    if (covered) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target !== null && target.closest("dialog, [role='dialog']") !== null) return;
     // Search opens even while writing, as Cmd/Ctrl+K means nothing in a text field.
@@ -284,6 +285,7 @@
               {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
                 <NoteEditor
                   bind:this={noteEditor}
+                  {covered}
                   notes={openNotes}
                   {bridge}
                   accountId={active.entry.accountId}
