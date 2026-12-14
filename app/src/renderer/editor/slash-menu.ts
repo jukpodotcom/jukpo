@@ -21,6 +21,8 @@ export type SlashItem = {
   section: "Basic blocks" | "Insert" | "Media";
   keywords: string;
   insert: (chain: ChainedCommands) => ChainedCommands;
+  /** Left out of the menu inside a table cell, where a Callout or Table would nest a box in a box. */
+  outsideTablesOnly?: boolean;
 };
 
 export const defaultTextStyle: TextStyle = {
@@ -33,7 +35,7 @@ export const defaultTextStyle: TextStyle = {
 
 const paragraph = defaultTextStyle;
 
-const headings = ([1, 2, 3] as const).map((level): TextStyle => ({
+const headings = ([1, 2, 3, 4, 5, 6] as const).map((level): TextStyle => ({
   label: `Heading ${level}`,
   icon: `heading${level}`,
   keywords: `h${level} title heading`,
@@ -127,6 +129,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Basic blocks",
     keywords: style.keywords,
     insert: style.apply,
+    outsideTablesOnly: style === callout,
   })),
   {
     label: "Table",
@@ -134,6 +137,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Insert",
     keywords: "grid rows columns",
     insert: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    outsideTablesOnly: true,
   },
   {
     label: "Divider",
@@ -164,13 +168,6 @@ const slashItems: readonly SlashItem[] = [
     insert: (chain) => chain.addImageLink(),
   },
   {
-    label: "Video",
-    icon: "video",
-    section: "Media",
-    keywords: "youtube vimeo embed movie clip",
-    insert: (chain) => chain.addVideo(),
-  },
-  {
     label: "File",
     icon: "paperclip",
     section: "Media",
@@ -179,10 +176,12 @@ const slashItems: readonly SlashItem[] = [
   },
 ];
 
-/** The "/" menu rows whose label or keywords contain every word of `query`, in menu order. */
-export function matchSlashItems(query: string): SlashItem[] {
+/** The "/" menu rows that fit at `editor`'s cursor and whose label or keywords contain every word of `query`. */
+export function matchSlashItems(query: string, editor: Pick<Editor, "isActive">): SlashItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const inTable = editor.isActive("table");
   return slashItems.filter((item) => {
+    if (inTable && item.outsideTablesOnly === true) return false;
     const haystack = `${item.label} ${item.keywords}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });

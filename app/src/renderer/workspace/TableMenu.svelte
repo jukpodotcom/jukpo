@@ -22,21 +22,22 @@
 
   function mount(element: HTMLElement) {
     const key = "tableMenu";
-    // The prop is gone by the time the Note closes and this cleans up, so the cleanup keeps its own reference.
+    // The prop is gone by the time the Note closes, while the plugin may still run, so both keep their own reference.
     const owner = editor;
     owner.registerPlugin(
       BubbleMenuPlugin({
         pluginKey: key,
-        editor,
+        editor: owner,
         element,
         updateDelay: 0,
         shouldShow: ({ view }) =>
-          editor.isEditable &&
-          editor.isActive("table") &&
+          !owner.isDestroyed &&
+          owner.isEditable &&
+          owner.isActive("table") &&
           (view.hasFocus() || element.contains(document.activeElement)),
         getReferencedVirtualElement: () => {
-          const found = holdingTable(editor.state.selection);
-          const shown = found === undefined ? null : editor.view.nodeDOM(found.pos);
+          const found = holdingTable(owner.state.selection);
+          const shown = found === undefined ? null : owner.view.nodeDOM(found.pos);
           return shown instanceof HTMLElement ? { getBoundingClientRect: () => shown.getBoundingClientRect() } : null;
         },
         options: { placement: "top-start", offset: 6, flip: true, shift: { padding: 8 } },

@@ -266,6 +266,22 @@ test.describe("Auth screenshots", () => {
       await body.locator(":scope > p").first().click();
       await captureThemes(page, path.join(outDir, "desktop", "workspace"), "05-rich-editor");
 
+      await body
+        .locator(":scope > p")
+        .first()
+        .dblclick({ position: { x: 8, y: 10 } });
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+      await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
+      await expect(page.getByRole("menu", { name: "Highlight color" })).toBeVisible();
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-highlight-colors");
+      await page.getByRole("menu", { name: "Highlight color" }).getByRole("menuitem", { name: "Teal" }).click();
+
+      await lastLine();
+      await page.keyboard.press("ControlOrMeta+f");
+      await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
+      await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 2");
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "07-find-bar");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

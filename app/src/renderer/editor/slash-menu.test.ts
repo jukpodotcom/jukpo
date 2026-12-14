@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { lucideIconOf } from "../icon-catalog";
 import { matchSlashItems, textStyles } from "./slash-menu";
 
-const labels = (query: string) => matchSlashItems(query).map((item) => item.label);
+type Place = { isActive: (name: string) => boolean };
+const inBody: Place = { isActive: () => false };
+const inTable: Place = { isActive: (name) => name === "table" };
+const labels = (query: string, at: Place = inBody) => matchSlashItems(query, at).map((item) => item.label);
 
 describe("matchSlashItems", () => {
   it("lists every block in menu order for no words", () => {
@@ -11,6 +14,9 @@ describe("matchSlashItems", () => {
       "Heading 1",
       "Heading 2",
       "Heading 3",
+      "Heading 4",
+      "Heading 5",
+      "Heading 6",
       "Bullet list",
       "Numbered list",
       "Checklist",
@@ -22,14 +28,24 @@ describe("matchSlashItems", () => {
       "Page",
       "Image",
       "Image link",
-      "Video",
       "File",
     ]);
   });
 
+  it("offers no Callout or Table inside a table cell", () => {
+    expect(labels("", inTable)).not.toContain("Callout");
+    expect(labels("", inTable)).not.toContain("Table");
+    expect(labels("call", inTable)).toEqual([]);
+    expect(labels("heading 6", inTable)).toEqual(["Heading 6"]);
+  });
+
+  it("no longer offers video embeds", () => {
+    expect(labels("video")).toEqual([]);
+    expect(labels("youtube")).toEqual([]);
+  });
+
   it("finds blocks by label or keyword, ignoring case", () => {
     expect(labels("CALL")).toEqual(["Callout"]);
-    expect(labels("youtube")).toEqual(["Video"]);
     expect(labels("hr")).toEqual(["Divider"]);
     expect(labels("todo")).toEqual(["Checklist"]);
   });
@@ -41,7 +57,7 @@ describe("matchSlashItems", () => {
   });
 
   it("draws every row and style with an icon the catalog knows", () => {
-    for (const item of matchSlashItems("")) expect(lucideIconOf(item.icon), item.label).toBeDefined();
+    for (const item of matchSlashItems("", inBody)) expect(lucideIconOf(item.icon), item.label).toBeDefined();
     for (const style of textStyles) expect(lucideIconOf(style.icon), style.label).toBeDefined();
   });
 });

@@ -13,6 +13,17 @@ import type {
 } from "../bridge";
 import type { CatalogStore } from "./catalog.svelte";
 import {
+  canGoBack,
+  canGoForward,
+  currentEntry,
+  emptyHistory,
+  goBack,
+  goForward,
+  pruneHistory,
+  pushHistory,
+  type NavHistory,
+} from "./nav-history";
+import {
   activeNoteId,
   addEmptyTab,
   closeOtherTabs,
@@ -57,6 +68,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   let notes = $state<NoteSummary[]>([]);
   let actionError = $state<string | undefined>(undefined);
   const tabsBySpace = new SvelteMap<string, TabStrip>();
+  const historyBySpace = new SvelteMap<string, NavHistory>();
   const liveTitles = new SvelteMap<string, string>();
   let spaceLoadVersion = 0;
 
@@ -90,9 +102,30 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const openNoteId = $derived(activeNoteId(currentTabs));
   const openNote = $derived(openNoteId === undefined ? undefined : shownNotes.find((note) => note.id === openNoteId));
 
+  const currentHistory = $derived.by((): NavHistory => {
+    if (active === undefined) return emptyHistory();
+    return historyBySpace.get(active.space.id) ?? emptyHistory();
+  });
+
+  // Every change of tabs records the Note it leaves showing, so Back returns to it whichever way it was opened.
   function updateTabs(spaceId: string, updater: (strip: TabStrip) => TabStrip): void {
-    const current = tabsBySpace.get(spaceId) ?? emptyTabs();
-    tabsBySpace.set(spaceId, updater(current));
+    const next = updater(tabsBySpace.get(spaceId) ?? emptyTabs());
+    tabsBySpace.set(spaceId, next);
+    const shown = activeNoteId(next);
+    if (shown !== undefined) {
+      historyBySpace.set(spaceId, pushHistory(historyBySpace.get(spaceId) ?? emptyHistory(), shown));
+    }
+  }
+
+  // Shows the Note `step` lands on in the current tab without recording it again.
+  function travel(step: (history: NavHistory) => NavHistory): void {
+    if (active === undefined) return;
+    const spaceId = active.space.id;
+    const next = step(historyBySpace.get(spaceId) ?? emptyHistory());
+    const noteId = currentEntry(next);
+    if (noteId === undefined) return;
+    historyBySpace.set(spaceId, next);
+    updateTabs(spaceId, (strip) => openTab(strip, noteId, "current"));
   }
 
   function updateActiveTabs(updater: (strip: TabStrip) => TabStrip): void {
@@ -109,6 +142,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       folders = contents.folders;
       notes = contents.notes;
       const validIds = new SvelteSet(contents.notes.map((note) => note.id));
+      historyBySpace.set(spaceId, pruneHistory(historyBySpace.get(spaceId) ?? emptyHistory(), validIds));
       updateTabs(spaceId, (strip) => pruneMissingNotes(strip, validIds));
     } catch (err: unknown) {
       if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
@@ -185,6 +219,21 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     move(fromIndex: number, toGap: number): void {
       updateActiveTabs((strip) => moveTab(strip, fromIndex, toGap));
+    },
+  };
+
+  const history = {
+    get canBack() {
+      return canGoBack(currentHistory);
+    },
+    get canForward() {
+      return canGoForward(currentHistory);
+    },
+    back(): void {
+      travel(goBack);
+    },
+    forward(): void {
+      travel(goForward);
     },
   };
 
@@ -303,6 +352,8 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     sidebar,
     tabs,
+    /** Back and Forward through the Notes viewed in the active Space. */
+    history,
     spaces,
     items,
   };

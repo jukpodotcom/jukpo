@@ -1,25 +1,22 @@
-// Pictures, videos, and other files in a Note: the image, video, and file Blocks, and every way they get in, by pasting
-// or dropping files, pasting a bare link on an empty line, or the "/" menu. A Note stores only an Attachment ID or a web
+// Pictures and other files in a Note: the image and file Blocks, and every way they get in, by pasting or dropping
+// files, pasting a bare image link on an empty line, or the "/" menu. A Note stores only an Attachment ID or a web
 // address, never a page-local URL, so the same Note renders on every Device; this module turns IDs into URLs.
 import { Extension, mergeAttributes, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
 import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
 import { ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
 import { mount, unmount } from "svelte";
-import { isWebAddress, type AttachmentsBridge } from "../../bridge";
+import type { AttachmentsBridge } from "../../bridge";
 import { isSafeOpenExtension } from "../../safe-extensions";
 import Icon from "../workspace/Icon.svelte";
-import { parseImageFileLink, parseImageLink, parseVideoLink } from "./embeds";
-
-/** What the "/" menu asks a link for. */
-export type LinkKind = "image" | "video";
+import { parseImageFileLink, parseImageLink } from "./embeds";
 
 export type MediaOptions = {
   attachments: AttachmentsBridge;
   /** The Note being edited, which keeps the files added to it. */
   note: { accountId: string; spaceId: string; noteId: string };
-  /** Asks for a link of `kind`; resolves undefined when the writer changes their mind. */
-  askLink: (kind: LinkKind) => Promise<string | undefined>;
+  /** Asks for a web image's link; resolves undefined when the writer changes their mind. */
+  askImageLink: () => Promise<string | undefined>;
   /** Hears why a file could not be added, opened, or saved, since the command that asked has already returned. */
   onerror: (error: unknown) => void;
 };
@@ -31,8 +28,6 @@ declare module "@tiptap/core" {
       addImage: () => ReturnType;
       /** Asks for a link to a web image and adds it here. */
       addImageLink: () => ReturnType;
-      /** Asks for a YouTube, Vimeo, or video file link and adds its player here. */
-      addVideo: () => ReturnType;
       /** Asks for files of any kind and adds each here: an image as a picture, anything else as a file card. */
       addFile: () => ReturnType;
     };
@@ -129,82 +124,6 @@ function noteImage(options: MediaOptions) {
       };
     },
   }).configure({ inline: false, allowBase64: false });
-}
-
-const videoType = "video";
-
-// Holds the link as given, so a player jukpo learns later can show links already in Notes.
-const VideoBlock = Node.create({
-  name: videoType,
-  group: "block",
-  atom: true,
-  selectable: true,
-  draggable: true,
-  addAttributes: () => ({
-    link: {
-      default: "",
-      parseHTML: (element: HTMLElement) => element.getAttribute("data-link") ?? "",
-      renderHTML: (attributes: Record<string, unknown>) => ({ "data-link": attributes.link }),
-    },
-  }),
-  parseHTML: () => [{ tag: 'div[data-type="video"]' }],
-  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-type": "video" })],
-  renderText: ({ node }) => String(node.attrs.link),
-  addNodeView:
-    () =>
-    ({ node, editor, getPos }) => {
-      const dom = document.createElement("div");
-      dom.dataset.type = "video";
-      dom.contentEditable = "false";
-      const link = String(node.attrs.link);
-      // Drawn for a Reader too, since a role can change with the Note open; editor-styles.css hides it from Readers.
-      const asLink = document.createElement("button");
-      asLink.type = "button";
-      asLink.className = "as-link";
-      asLink.textContent = "Show as link";
-      asLink.addEventListener("click", () => {
-        const pos = getPos();
-        if (pos !== undefined) showVideoAsLink(editor, { from: pos, to: pos + node.nodeSize }, link);
-      });
-      dom.append(asLink);
-      const text = document.createElement("span");
-      text.className = "video-link";
-      text.textContent = link;
-      dom.append(text);
-      const video = parseVideoLink(link);
-      if (video?.kind === "file") {
-        const player = document.createElement("video");
-        player.controls = true;
-        player.preload = "metadata";
-        player.src = video.src;
-        player.title = "Video";
-        dom.append(player);
-      } else if (video !== undefined) {
-        const frame = document.createElement("iframe");
-        frame.src = video.embed;
-        frame.title = video.kind === "youtube" ? "YouTube video" : "Vimeo video";
-        frame.allow = "fullscreen; picture-in-picture; encrypted-media";
-        frame.allowFullscreen = true;
-        frame.loading = "lazy";
-        dom.append(frame);
-      }
-      return {
-        dom,
-        stopEvent: (event: Event) =>
-          event.target instanceof HTMLMediaElement ||
-          (event.target instanceof Element && event.target.closest(".as-link") !== null),
-        ignoreMutation: () => true,
-        update: (updated) => updated.type === node.type && updated.attrs.link === node.attrs.link,
-      };
-    },
-});
-
-// The video's place becomes a line holding its link, with the cursor after it.
-function showVideoAsLink(editor: Editor, range: { from: number; to: number }, link: string): void {
-  if (!editor.isEditable) return;
-  const marks = isWebAddress(link) ? [{ type: "link", attrs: { href: link } }] : [];
-  const line = { type: "paragraph", content: [{ type: "text", text: link, marks }] };
-  editor.chain().focus().insertContentAt(range, line).run();
 }
 
 const fileType = "file";
@@ -403,14 +322,13 @@ function pickFiles(accept: string): Promise<File[]> {
   });
 }
 
-// The Block a bare link pasted on an empty line becomes; any other link stays text.
+// The Block a bare image link pasted on an empty line becomes; any other link stays text.
 function embedFor(text: string): JSONContent | undefined {
-  if (parseVideoLink(text) !== undefined) return { type: videoType, attrs: { link: text.trim() } };
   const src = parseImageFileLink(text);
   return src === undefined ? undefined : { type: "image", attrs: { src } };
 }
 
-/** The image, video, and file Blocks, the paste, drop, and "/" menu commands that add them. */
+/** The image and file Blocks, the paste, drop, and "/" menu commands that add them. */
 export const Media = Extension.create<MediaOptions>({
   name: "media",
 
@@ -425,13 +343,13 @@ export const Media = Extension.create<MediaOptions>({
         saveAs: () => Promise.reject(new Error("No way to save a file")),
       },
       note: { accountId: "", spaceId: "", noteId: "" },
-      askLink: () => Promise.resolve(undefined),
+      askImageLink: () => Promise.resolve(undefined),
       onerror: () => {},
     };
   },
 
   addExtensions() {
-    return [noteImage(this.options), VideoBlock, fileCard(this.options)];
+    return [noteImage(this.options), fileCard(this.options)];
   },
 
   addCommands() {
@@ -445,25 +363,18 @@ export const Media = Extension.create<MediaOptions>({
         .catch(options.onerror);
       return true;
     };
-    const insertAsked = (kind: LinkKind, block: (link: string) => JSONContent | undefined) => () => () => {
-      options.askLink(kind).then((link) => {
-        if (editor.isDestroyed) return;
-        const content = link === undefined ? undefined : block(link);
-        if (content === undefined) editor.commands.focus();
-        else insertBlock(editor, content);
-      }, options.onerror);
-      return true;
-    };
     return {
       addImage: () => () => pick("image/*"),
       addFile: () => () => pick(""),
-      addImageLink: insertAsked("image", (link) => {
-        const src = parseImageLink(link);
-        return src === undefined ? undefined : { type: "image", attrs: { src } };
-      }),
-      addVideo: insertAsked("video", (link) =>
-        parseVideoLink(link) === undefined ? undefined : { type: videoType, attrs: { link: link.trim() } },
-      ),
+      addImageLink: () => () => {
+        options.askImageLink().then((link) => {
+          if (editor.isDestroyed) return;
+          const src = link === undefined ? undefined : parseImageLink(link);
+          if (src === undefined) editor.commands.focus();
+          else insertBlock(editor, { type: "image", attrs: { src } });
+        }, options.onerror);
+        return true;
+      },
     };
   },
 

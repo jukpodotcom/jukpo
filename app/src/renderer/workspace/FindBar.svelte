@@ -92,22 +92,34 @@
     align-items: center;
     gap: 2px;
     width: fit-content;
+    min-height: 36px;
     padding: 4px 4px 4px 10px;
     color: var(--tx-3);
-    background: var(--bg);
+    background: var(--bg-2);
     border: 1px solid var(--bg-4);
     border-radius: 9px;
     box-shadow: var(--dialog-shadow);
   }
 
+  .find > :global(svg) {
+    flex: none;
+  }
+
   input[type="text"] {
     width: 180px;
-    padding: 3px 6px;
+    height: 26px;
+    margin-left: 4px;
+    padding: 0 8px;
     font-size: 13px;
     color: var(--tx);
-    background: none;
-    border: 0;
-    border-radius: 0;
+    background: var(--bg);
+    border: 1px solid var(--bg-4);
+    border-radius: 6px;
+    outline: none;
+  }
+
+  input[type="text"]:focus {
+    border-color: var(--accent);
   }
 
   .count {

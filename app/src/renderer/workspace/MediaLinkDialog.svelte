@@ -1,33 +1,14 @@
 <!--
-  Compact dialog asking for the link an image or video Block shows. It accepts only a link embeds.ts can show, saying
-  why while the link is not one; `onanswer` hears the link, or undefined however the dialog closes.
+  Compact dialog asking for the link an image Block shows. It accepts only a link embeds.ts can show, saying why while
+  the link is not one; `onanswer` hears the link, or undefined however the dialog closes.
 -->
 <script lang="ts">
-  import { parseImageLink, parseVideoLink } from "../editor/embeds";
-  import type { LinkKind } from "../editor/media";
+  import { parseImageLink } from "../editor/embeds";
 
-  let { kind, onanswer }: { kind: LinkKind; onanswer: (link: string | undefined) => void } = $props();
+  let { onanswer }: { onanswer: (link: string | undefined) => void } = $props();
 
-  const asks = {
-    image: {
-      title: "Image link",
-      label: "Image address",
-      hint: "A link to a picture on the web.",
-      problem: "That isn't a web address jukpo can show.",
-      accepts: (link: string) => parseImageLink(link) !== undefined,
-    },
-    video: {
-      title: "Video",
-      label: "Video address",
-      hint: "A YouTube or Vimeo link, or a link to an .mp4, .webm, or .ogg file.",
-      problem: "jukpo can't play that link.",
-      accepts: (link: string) => parseVideoLink(link) !== undefined,
-    },
-  };
-
-  const ask = $derived(asks[kind]);
   let link = $state("");
-  const valid = $derived(ask.accepts(link));
+  const valid = $derived(parseImageLink(link) !== undefined);
   const showProblem = $derived(link.trim() !== "" && !valid);
 
   function openModal(node: HTMLDialogElement): void {
@@ -53,12 +34,12 @@
   }
 </script>
 
-<dialog class="dialog" aria-label={ask.title} use:openModal oncancel={handleDialogCancel} onclick={handleDialogClick}>
+<dialog class="dialog" aria-label="Image link" use:openModal oncancel={handleDialogCancel} onclick={handleDialogClick}>
   <div class="dialog-body">
-    <h2>{ask.title}</h2>
+    <h2>Image link</h2>
     <form onsubmit={submit} novalidate>
       <div class="field">
-        <label for="media-link-input">{ask.label}</label>
+        <label for="media-link-input">Image address</label>
         <input
           id="media-link-input"
           type="url"
@@ -71,7 +52,7 @@
           bind:value={link}
         />
         <span id="media-link-hint" class={showProblem ? "problem" : "hint"}>
-          {showProblem ? ask.problem : ask.hint}
+          {showProblem ? "That isn't a web address jukpo can show." : "A link to a picture on the web."}
         </span>
       </div>
       <div class="buttons">

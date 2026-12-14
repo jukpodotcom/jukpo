@@ -76,6 +76,15 @@ async function selectWord(page: Page, word: string): Promise<void> {
   }, word);
 }
 
+// Pastes `data`, by type such as "text/plain" or "text/html", at the cursor in the Note body, as the system clipboard would.
+async function paste(page: Page, data: Record<string, string>): Promise<void> {
+  await bodyOf(page).evaluate((body, data) => {
+    const clipboardData = new DataTransfer();
+    for (const [type, value] of Object.entries(data)) clipboardData.setData(type, value);
+    body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, data);
+}
+
 /** A 2 × 2 red PNG. */
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==",
@@ -176,6 +185,149 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
+  test("offers Headings 4 to 6, keeps Callouts out of Tables, and steps out of Callouts", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Outline");
+      const body = bodyOf(page);
+      for (const level of [4, 5, 6]) {
+        await slash(page, `heading ${level}`, `Heading ${level}`);
+        await page.keyboard.type(`Level ${level}`);
+        await page.keyboard.press("Enter");
+      }
+      await expect(body.locator("h4")).toHaveText("Level 4");
+      await expect(body.locator("h5")).toHaveText("Level 5");
+      await expect(body.locator("h6")).toHaveText("Level 6");
+
+      // Enter on a Callout's empty last line leaves it for a plain line below.
+      await slash(page, "call", "Callout");
+      await page.keyboard.type("Inside");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Outside");
+      const callouts = body.locator('[data-type="callout"]');
+      await expect(callouts).toHaveCount(1);
+      await expect(callouts.locator(".callout-content > p")).toHaveText(["Inside"]);
+      await expect(body.locator(":scope > p", { hasText: "Outside" })).toHaveCount(1);
+
+      // Backspace at the start of a Callout, empty or not, turns its line back into plain text.
+      await page.keyboard.press("Enter");
+      await slash(page, "call", "Callout");
+      await expect(callouts).toHaveCount(2);
+      await page.keyboard.press("Backspace");
+      await expect(callouts).toHaveCount(1);
+      await slash(page, "call", "Callout");
+      await page.keyboard.type("Unwrapped");
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Backspace");
+      await expect(callouts).toHaveCount(1);
+      await expect(body.locator(":scope > p", { hasText: "Unwrapped" })).toHaveCount(1);
+
+      await lastLine(page);
+      await slash(page, "table", "Table");
+      const menu = page.getByRole("listbox", { name: "Insert block" });
+      await page.keyboard.type("/");
+      await expect(menu.getByRole("option", { name: "Heading 4", exact: true })).toBeVisible();
+      await expect(menu.getByRole("option", { name: "Callout", exact: true })).toHaveCount(0);
+      await expect(menu.getByRole("option", { name: "Table", exact: true })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(body.locator("table [data-type='callout'], table table")).toHaveCount(0);
+    });
+  });
+
+  test("strips frames from pasted HTML and pastes Markdown as Blocks", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Pasted");
+      const body = bodyOf(page);
+
+      // Inline handlers and styles are left to sanitize.test.ts: Chromium logs a blocked CSP report for any it parses.
+      await paste(page, {
+        "text/html":
+          '<p>Before</p><iframe src="https://example.com/embed" title="Sneaky">Fallback</iframe>' +
+          "<p>After</p><script>window.pasted = true</script>",
+        "text/plain": "Before\nAfter",
+      });
+      await expect(body.locator(":scope > p").first()).toHaveText("Before");
+      await expect(body.locator(":scope > p", { hasText: "After" })).toHaveCount(1);
+      await expect(page.locator("iframe")).toHaveCount(0);
+      await expect(body).not.toContainText("Fallback");
+      expect(await page.evaluate(() => "pasted" in window)).toBe(false);
+
+      await lastLine(page);
+      await paste(page, { "text/plain": "Just plain words" });
+      await expect(body.locator(":scope > p", { hasText: "Just plain words" })).toHaveCount(1);
+
+      await lastLine(page);
+      const markdown = [
+        "## Packing",
+        "",
+        "- [x] Passport",
+        "- [ ] Charger",
+        "",
+        "> [!TIP]",
+        "> Roll **clothes**.",
+        "",
+        "| Day | Place |",
+        "| --- | --- |",
+        "| 1 | Lisbon |",
+        "",
+        "```bash",
+        "echo hi",
+        "```",
+      ].join("\n");
+      await paste(page, { "text/plain": markdown });
+      await expect(body.locator("h2")).toHaveText("Packing");
+      await expect(body.locator('ul[data-type="taskList"] > li')).toHaveCount(2);
+      await expect(body.locator('ul[data-type="taskList"] > li[data-checked="true"] > div')).toHaveText("Passport");
+      const callout = body.locator('[data-type="callout"]');
+      await expect(callout.getByRole("button", { name: "Change callout icon" })).toHaveText("💡");
+      await expect(callout.locator("strong")).toHaveText("clothes");
+      await expect(body.locator("table th")).toHaveText(["Day", "Place"]);
+      await expect(body.locator("table td")).toHaveText(["1", "Lisbon"]);
+      await expect(body.locator("pre code")).toHaveText("echo hi");
+      await expect(body.getByLabel("Code language")).toHaveValue("bash");
+    });
+  });
+
+  test("goes Back and Forward between the Notes viewed", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "First");
+      await newNote(page, "Second");
+      const title = page.getByLabel("Note title");
+      const back = page.getByRole("button", { name: "Back", exact: true });
+      const forward = page.getByRole("button", { name: "Forward", exact: true });
+      await expect(forward).toBeDisabled();
+
+      await back.click();
+      await expect(title).toHaveValue("First");
+      await expect(back).toBeDisabled();
+      await forward.click();
+      await expect(title).toHaveValue("Second");
+      await expect(forward).toBeDisabled();
+
+      await bodyOf(page).click();
+      await page.keyboard.press("ControlOrMeta+[");
+      await expect(title).toHaveValue("First");
+      await bodyOf(page).click();
+      await page.keyboard.press("ControlOrMeta+]");
+      await expect(title).toHaveValue("Second");
+
+      // Outside text, Alt+Left and Right step too.
+      await page.locator(".crumb.current").click();
+      await page.keyboard.press("Alt+ArrowLeft");
+      await expect(title).toHaveValue("First");
+      await page.keyboard.press("Alt+ArrowRight");
+      await expect(title).toHaveValue("Second");
+
+      // Viewing another Note from the middle of the history drops what Forward held.
+      await back.click();
+      await expect(title).toHaveValue("First");
+      await newNote(page, "Third");
+      await expect(forward).toBeDisabled();
+      await back.click();
+      await expect(title).toHaveValue("First");
+    });
+  });
+
   test("mentions people, Notes, and dates, and lists the mentioning Note under Linked from", async ({
     startServer,
   }) => {
@@ -229,11 +381,27 @@ test.describe("Desktop rich Note editor", () => {
       await selectWord(page, "soon");
       await expect(bubble.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "false");
       await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
-      await page
-        .getByRole("menu", { name: "Highlight color" })
-        .getByRole("menuitem", { name: "Highlight green" })
-        .click();
-      await expect(body.locator('mark[data-color="green"]')).toHaveText("soon");
+      const colors = page.getByRole("menu", { name: "Highlight color" });
+      await expect(colors.getByRole("menuitem")).toHaveText([
+        "Amber",
+        "Clay",
+        "Rose",
+        "Plum",
+        "Iris",
+        "Delft",
+        "Teal",
+        "Fern",
+        "Moss",
+        "Remove highlight",
+      ]);
+      await colors.getByRole("menuitem", { name: "Teal" }).click();
+      await expect(body.locator('mark[data-color="teal"]')).toHaveText("soon");
+      await expect(body.locator('mark[data-color="teal"]')).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+      await selectWord(page, "this");
+      await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
+      await colors.getByRole("menuitem", { name: "Rose" }).click();
+      await expect(body.locator('mark[data-color="rose"]')).toHaveText("this");
 
       await selectWord(page, "essay");
       await bubble.getByRole("button", { name: "Link", exact: true }).click();
@@ -247,18 +415,13 @@ test.describe("Desktop rich Note editor", () => {
     });
   });
 
-  test("uploads images and files, embeds videos, and keeps them across a reopen", async ({ startServer }) => {
+  test("uploads images and files and keeps them across a reopen", async ({ startServer }) => {
     const saved = await mkdtemp(path.join(os.tmpdir(), "jukpo-saved-"));
     try {
       await withApp(startServer, async ({ page, electron }) => {
         const copy = path.join(saved, "report.pdf");
-        await electron.evaluate(({ dialog, session }, filePath) => {
+        await electron.evaluate(({ dialog }, filePath) => {
           dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
-          // Keep the test offline: the embed's address is what matters, not YouTube's player.
-          session.defaultSession.webRequest.onBeforeRequest(
-            { urls: ["https://www.youtube-nocookie.com/*"] },
-            (_details, callback) => callback({ cancel: true }),
-          );
         }, copy);
 
         await newNote(page, "Field photos");
@@ -283,26 +446,12 @@ test.describe("Desktop rich Note editor", () => {
           )
           .toBe("%PDF-");
 
-        await lastLine(page);
-        await slash(page, "video", "Video");
-        const dialog = page.getByRole("dialog", { name: "Video" });
-        await dialog.getByLabel("Video address").fill("https://youtu.be/aqz-KE-bpKQ");
-        await dialog.getByRole("button", { name: "Add" }).click();
-        await expect(dialog).toBeHidden();
-        const frame = body.locator('iframe[title="YouTube video"]');
-        await expect(frame).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ/);
-
         // Reopening reads the Note back from the Device, so its media must have been kept by reference.
         await page.getByRole("button", { name: "Close Field photos" }).click();
         await sidebarOf(page).getByRole("button", { name: "Field photos", exact: true }).click();
         await expect(page.getByLabel("Note title")).toHaveValue("Field photos");
         await expect(image).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
         await expect(card.getByRole("img", { name: "First page of report.pdf" })).toBeVisible();
-        await expect(frame).toHaveAttribute("src", /youtube-nocookie\.com\/embed\/aqz-KE-bpKQ/);
-
-        await body.locator('[data-type="video"]').getByRole("button", { name: "Show as link" }).click();
-        await expect(frame).toHaveCount(0);
-        await expect(body.locator('a[href="https://youtu.be/aqz-KE-bpKQ"]')).toHaveText("https://youtu.be/aqz-KE-bpKQ");
       });
     } finally {
       await rm(saved, { recursive: true, force: true });
@@ -315,12 +464,29 @@ test.describe("Desktop rich Note editor", () => {
       await page.keyboard.type("Apple trees, pear trees, and one old apple tree.");
       await page.keyboard.press("Enter");
       await page.keyboard.type("Pick every apple.");
+      for (let line = 0; line < 40; line++) await page.keyboard.press("Enter");
       const body = bodyOf(page);
 
       await page.getByLabel("Note title").click();
       await page.keyboard.press("ControlOrMeta+f");
       const find = page.getByRole("search", { name: "Find in note" });
       await expect(find).toBeVisible();
+
+      // The bar stands clear below the formatting toolbar, at the top of the Note and once it scrolls.
+      const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+      const expectClearOfToolbar = async () => {
+        const findBox = await find.boundingBox();
+        const toolbarBox = await toolbar.boundingBox();
+        if (findBox === null || toolbarBox === null) throw new Error("The find bar or the toolbar is not shown");
+        expect(findBox.height).toBeGreaterThanOrEqual(30);
+        expect(findBox.y).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height - 2);
+      };
+      await expectClearOfToolbar();
+      await page.locator(".note-surface").evaluate((surface) => surface.scrollTo({ top: surface.scrollHeight }));
+      await expect
+        .poll(() => page.locator(".note-surface").evaluate((surface) => surface.scrollTop))
+        .toBeGreaterThan(0);
+      await expectClearOfToolbar();
       await find.getByRole("textbox", { name: "Find in note" }).fill("apple");
       await expect(find.getByRole("status")).toHaveText("1 of 3");
       await expect(body.locator(".found")).toHaveCount(3);

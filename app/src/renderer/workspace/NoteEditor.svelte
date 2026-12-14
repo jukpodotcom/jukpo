@@ -14,9 +14,11 @@
   import { textBlocks } from "../editor/blocks";
   import "../editor/editor-styles.css";
   import { FindInNote, foundIn, showFound, type Found } from "../editor/find-in-note";
-  import { Media, type LinkKind } from "../editor/media";
+  import { MarkdownPaste } from "../editor/markdown-paste";
+  import { Media } from "../editor/media";
   import { MentionMenu, Mentions } from "../editor/mentions";
   import { NoteLinks } from "../editor/note-links";
+  import { sanitizePastedHtml } from "../editor/sanitize";
   import { SlashMenu } from "../editor/slash-menu";
   import type { OpenNotes } from "../open-notes";
   import type { OpenMode } from "../tabs";
@@ -246,12 +248,12 @@
     });
   }
 
-  // An image or video Block waiting for its link; it goes with this editor however the Note is left.
-  let asking = $state.raw<{ kind: LinkKind; answer: (link: string | undefined) => void }>();
+  // An image Block waiting for its link; it goes with this editor however the Note is left.
+  let asking = $state.raw<{ answer: (link: string | undefined) => void }>();
 
-  function askLink(kind: LinkKind): Promise<string | undefined> {
+  function askImageLink(): Promise<string | undefined> {
     answered(undefined);
-    return new Promise((answer) => (asking = { kind, answer }));
+    return new Promise((answer) => (asking = { answer }));
   }
 
   function answered(link: string | undefined): void {
@@ -313,9 +315,10 @@
             Media.configure({
               attachments: bridge.attachments,
               note: { accountId, spaceId, noteId: openedId },
-              askLink,
+              askImageLink,
               onerror: (error) => onerror(error),
             }),
+            MarkdownPaste,
             FindInNote,
             ...menus,
             Placeholder.configure({
@@ -325,6 +328,7 @@
           ],
           editorProps: {
             attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
+            transformPastedHTML: sanitizePastedHtml,
           },
           onTransaction: () => {
             if (closed) return;
@@ -510,19 +514,22 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div class="note-editor {layout}">
-  {#if canEdit && layout === "desktop"}{@render toolbar()}{/if}
-
-  {#if find !== undefined}
-    <div class="find-anchor">
-      <FindBar
-        bind:this={findBar}
-        words={find}
-        {current}
-        total={bodyFound.length}
-        onwords={findWords}
-        onstep={step}
-        onclose={closeFind}
-      />
+  {#if layout === "desktop"}
+    <div class="top-bar">
+      {#if canEdit}{@render toolbar()}{/if}
+      {#if find !== undefined}
+        <div class="find-anchor">
+          <FindBar
+            bind:this={findBar}
+            words={find}
+            {current}
+            total={bodyFound.length}
+            onwords={findWords}
+            onstep={step}
+            onclose={closeFind}
+          />
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -568,7 +575,7 @@
 {/if}
 
 {#if asking !== undefined}
-  <MediaLinkDialog kind={asking.kind} onanswer={answered} />
+  <MediaLinkDialog onanswer={answered} />
 {/if}
 
 <style>
@@ -581,17 +588,29 @@
     display: contents;
   }
 
-  .find-anchor {
+  /* Stays at the top while the Note scrolls; only its bars take clicks, so the text beside them stays reachable. */
+  .top-bar {
     position: sticky;
     top: 0;
     z-index: 3;
-    display: flex;
-    justify-content: flex-end;
-    height: 0;
+    pointer-events: none;
   }
 
-  .find-anchor > :global(*) {
-    margin-top: 4px;
+  .top-bar:has(.toolbar) {
+    margin-bottom: 24px;
+  }
+
+  .top-bar > :global(*) {
+    pointer-events: auto;
+  }
+
+  /* Hangs just below the toolbar, however many rows it wraps to, taking no room in the Note. */
+  .find-anchor {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    display: flex;
+    align-items: flex-start;
   }
 
   .body {
@@ -613,15 +632,12 @@
   }
 
   .toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 2px;
     width: fit-content;
-    margin: 0 auto 24px;
+    margin: 0 auto;
     padding: 3px;
     background: var(--bg);
     border: 1px solid var(--bg-4);

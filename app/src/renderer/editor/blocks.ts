@@ -1,7 +1,7 @@
 // The text-level Blocks and marks every Note can hold, beyond StarterKit's: Callouts, resizable Tables, to-dos typed as
 // Markdown, colored highlights, web links, and a trailing line after the last Block. Hides how each keeps its look
 // inside the strict Content-Security-Policy, which refuses inline `style` attributes.
-import { Extension, InputRule, mergeAttributes, Node, type Extensions } from "@tiptap/core";
+import { Extension, InputRule, isNodeActive, mergeAttributes, Node, type Extensions } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { Highlight as TiptapHighlight } from "@tiptap/extension-highlight";
 import { Link } from "@tiptap/extension-link";
@@ -9,16 +9,16 @@ import { Table, TableKit } from "@tiptap/extension-table";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import { Fragment } from "@tiptap/pm/model";
-import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { columnResizing, columnResizingPluginKey } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
-import { isWebAddress } from "../../bridge";
+import { isWebAddress, spaceColors, type SpaceColor } from "../../bridge";
 import { HighlightedCodeBlock } from "../workspace/highlighted-code-block";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     callout: {
-      /** Wraps the selected Blocks in a Callout. */
+      /** Wraps the selected Blocks in a Callout; refused inside a table or another Callout. */
       setCallout: () => ReturnType;
     };
   }
@@ -55,8 +55,32 @@ const Callout = Node.create({
     return {
       setCallout:
         () =>
-        ({ commands }) =>
-          commands.wrapIn(this.name),
+        ({ state, commands }) =>
+          !isNodeActive(state, "table") && !isNodeActive(state, this.name) && commands.wrapIn(this.name),
+    };
+  },
+
+  // Backspace at the start of a Callout, or Enter on its empty last line, steps out of it, as in a list.
+  addKeyboardShortcuts() {
+    const lineInCallout = (editor: { state: EditorState }) => {
+      const { selection } = editor.state;
+      const { $from } = selection;
+      if (!selection.empty || $from.depth < 2 || $from.node(-1).type !== this.type) return undefined;
+      return { $from, index: $from.index(-1), lines: $from.node(-1).childCount };
+    };
+    return {
+      Backspace: ({ editor }) => {
+        const line = lineInCallout(editor);
+        if (line === undefined || line.index !== 0 || line.$from.parentOffset !== 0) return false;
+        return editor.commands.lift(this.name);
+      },
+      Enter: ({ editor }) => {
+        const line = lineInCallout(editor);
+        if (line === undefined || line.index !== line.lines - 1) return false;
+        const { parent } = line.$from;
+        if (parent.type.name !== "paragraph" || parent.content.size > 0) return false;
+        return editor.commands.lift(this.name);
+      },
     };
   },
 
@@ -186,22 +210,31 @@ const ToDo = TaskItem.extend({
   },
 });
 
-/** Highlight colors by stored name; editor-styles.css paints each, so no inline style is ever written. */
-export const highlightColors = ["yellow", "green", "blue", "pink", "purple"] as const;
+/** Highlight colors by stored name, the Flynt accents; editor-styles.css paints each, so no inline style is written. */
+export const highlightColors: readonly SpaceColor[] = spaceColors;
 
-const isHighlightColor = (value: unknown): boolean => highlightColors.some((color) => color === value);
+// Names the first highlights were stored under, before they took the Flynt accents.
+const legacyHighlightColors: Readonly<Record<string, SpaceColor>> = {
+  yellow: "amber",
+  green: "fern",
+  blue: "delft",
+  pink: "rose",
+  purple: "iris",
+};
+
+// The stored color a Note or a paste names, or amber for one jukpo does not paint.
+function highlightColor(value: unknown): SpaceColor {
+  if (typeof value !== "string") return "amber";
+  return highlightColors.find((color) => color === value) ?? legacyHighlightColors[value] ?? "amber";
+}
 
 const Highlight = TiptapHighlight.extend({
   addAttributes() {
     return {
       color: {
-        default: "yellow",
-        parseHTML: (element: HTMLElement) => {
-          const color = element.getAttribute("data-color");
-          return isHighlightColor(color) ? color : "yellow";
-        },
-        renderHTML: (attributes: Record<string, unknown>) =>
-          isHighlightColor(attributes.color) ? { "data-color": attributes.color } : { "data-color": "yellow" },
+        default: "amber",
+        parseHTML: (element: HTMLElement) => highlightColor(element.getAttribute("data-color")),
+        renderHTML: (attributes: Record<string, unknown>) => ({ "data-color": highlightColor(attributes.color) }),
       },
     };
   },

@@ -53,20 +53,21 @@
 
   function mount(element: HTMLElement) {
     const key = "bubbleMenuBar";
-    // The prop is gone by the time the Note closes and this cleans up, so the cleanup keeps its own reference.
+    // The prop is gone by the time the Note closes, while the plugin may still run, so both keep their own reference.
     const owner = editor;
     owner.registerPlugin(
       BubbleMenuPlugin({
         pluginKey: key,
-        editor,
+        editor: owner,
         element,
         updateDelay: 100,
         shouldShow: ({ view, state, from, to }) =>
-          editor.isEditable &&
+          !owner.isDestroyed &&
+          owner.isEditable &&
           !state.selection.empty &&
           !(state.selection instanceof CellSelection) &&
           state.doc.textBetween(from, to).length > 0 &&
-          !editor.isActive("codeBlock") &&
+          !owner.isActive("codeBlock") &&
           (view.hasFocus() || element.contains(document.activeElement)),
         options: {
           placement: "top-start",
@@ -178,25 +179,26 @@
           role="menuitem"
           class="swatch"
           data-color={color}
-          aria-label="Highlight {color}"
-          title={color}
           onclick={() => {
             editor.chain().focus().setHighlight({ color }).run();
             panel = undefined;
           }}
-        ></button>
+        >
+          <span class="dot" aria-hidden="true"></span>
+          {color.charAt(0).toUpperCase() + color.slice(1)}
+        </button>
       {/each}
       <button
         type="button"
         role="menuitem"
-        aria-label="Remove highlight"
-        title="Remove highlight"
+        class="remove"
         onclick={() => {
           editor.chain().focus().unsetHighlight().run();
           panel = undefined;
         }}
       >
         <Icon name="close" />
+        Remove highlight
       </button>
     </div>
   {:else if panel === "link"}
@@ -266,7 +268,6 @@
   }
 
   .row,
-  .swatches,
   .link {
     display: flex;
     align-items: center;
@@ -341,34 +342,64 @@
     text-align: left;
   }
 
-  .swatch {
-    min-width: 22px;
-    width: 22px;
-    height: 22px;
-    margin: 3px;
-    padding: 0;
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+
+  .swatches button {
+    justify-content: flex-start;
+    padding: 0 8px;
+  }
+
+  .swatches .remove {
+    grid-column: 1 / -1;
+    color: var(--tx-3);
+  }
+
+  .dot {
+    flex: none;
+    width: 14px;
+    height: 14px;
     border: 1px solid var(--bg-4);
     border-radius: 50%;
   }
 
-  .swatch[data-color="yellow"] {
-    background: var(--highlight-yellow);
+  .swatch[data-color="amber"] .dot {
+    background: var(--highlight-amber);
   }
 
-  .swatch[data-color="green"] {
-    background: var(--highlight-green);
+  .swatch[data-color="clay"] .dot {
+    background: var(--highlight-clay);
   }
 
-  .swatch[data-color="blue"] {
-    background: var(--highlight-blue);
+  .swatch[data-color="rose"] .dot {
+    background: var(--highlight-rose);
   }
 
-  .swatch[data-color="pink"] {
-    background: var(--highlight-pink);
+  .swatch[data-color="plum"] .dot {
+    background: var(--highlight-plum);
   }
 
-  .swatch[data-color="purple"] {
-    background: var(--highlight-purple);
+  .swatch[data-color="iris"] .dot {
+    background: var(--highlight-iris);
+  }
+
+  .swatch[data-color="delft"] .dot {
+    background: var(--highlight-delft);
+  }
+
+  .swatch[data-color="teal"] .dot {
+    background: var(--highlight-teal);
+  }
+
+  .swatch[data-color="fern"] .dot {
+    background: var(--highlight-fern);
+  }
+
+  .swatch[data-color="moss"] .dot {
+    background: var(--highlight-moss);
   }
 
   .link input {
