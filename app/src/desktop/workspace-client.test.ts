@@ -1,7 +1,7 @@
 import { newUserKeys } from "@jukpo/core";
 import { NoteDoc, noteLinkTypes } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
-import type { Account, WorkspaceEvent } from "../bridge";
+import type { Account, SearchResult, WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
 import { createMemoryAttachmentStore } from "../client/memory-attachment-store";
 import type { HttpClient } from "../client/ports";
@@ -286,6 +286,39 @@ describe("createWorkspaceClient", () => {
       doc.destroy();
 
       await expect(workspace.linkedFrom("other-space", target.id)).rejects.toThrow("access");
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("searches only Spaces a signed-in Account holds, with a bounded number of results", async () => {
+    const { store, vault, workspace } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Research");
+      for (let index = 0; index < 60; index++) {
+        await workspace.createNote(accountId, space.id, null, `Survey ${index}`);
+      }
+      const plainTitle = (result: SearchResult | undefined) => result?.title.map((part) => part.text).join("");
+
+      const [found] = await workspace.search(space.id, "survey 7");
+      expect(plainTitle(found)).toBe("Survey 7");
+      expect(found?.title).toEqual([
+        { text: "Survey", match: true },
+        { text: " ", match: false },
+        { text: "7", match: true },
+      ]);
+      expect(await workspace.search(space.id, "survey")).toHaveLength(20);
+      expect(await workspace.search(space.id, "survey", 500)).toHaveLength(50);
+      expect(await workspace.search(space.id, "", 0)).toHaveLength(1);
+      expect(await workspace.search(space.id, "survey", Number.NaN)).toHaveLength(20);
+      expect(await workspace.search(space.id, "survey", Number.POSITIVE_INFINITY)).toHaveLength(20);
+
+      await expect(workspace.search("other-space", "survey")).rejects.toThrow("access");
+      await vault.take("http://127.0.0.1:4100", "ada");
+      workspace.stopAccount("http://127.0.0.1:4100", "ada");
+      await expect(workspace.search(space.id, "survey")).rejects.toThrow("access");
     } finally {
       await store.close();
     }

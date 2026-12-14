@@ -164,7 +164,9 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     get openNote() {
       return openNote;
     },
+    /** Opens a Note the active Space lists; any other ID, such as a Note deleted meanwhile, opens nothing. */
     open(noteId: string, mode: OpenMode = "current"): void {
+      if (!notes.some((note) => note.id === noteId)) return;
       updateActiveTabs((strip) => openTab(strip, noteId, mode));
     },
     select(index: number): void {

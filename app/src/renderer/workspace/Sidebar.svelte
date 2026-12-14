@@ -1,4 +1,4 @@
-<!-- Resizable Space sidebar with search pill header, NoteTree, and Space footer menu. -->
+<!-- Resizable Space sidebar with a search button header, NoteTree, and Space footer menu. -->
 <script lang="ts">
   import type { Account, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
   import type { OpenMode } from "../tabs";
@@ -24,6 +24,7 @@
     onmove,
     ondelete,
     oneditspace,
+    onsearch,
   }: {
     account: Account;
     space: SpaceSummary;
@@ -41,7 +42,10 @@
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
     oneditspace: () => void;
+    onsearch: () => void;
   } = $props();
+
+  const searchKeys = document.documentElement.dataset.platform === "mac" ? "⌘K" : "Ctrl+K";
 
   let menu = $state<{ label: string; at: { x: number; y: number; edge?: "right" }; actions: MenuAction[] } | undefined>(
     undefined,
@@ -91,10 +95,18 @@
 <nav class="sidebar" aria-label="Space sidebar" style:width="{width}px">
   <div class="body">
     <header class="window-drag">
-      <div class="search" aria-disabled="true" title="Search arrives in S3.4a">
+      <button
+        type="button"
+        class="search"
+        aria-label="Search pages"
+        aria-keyshortcuts={searchKeys === "⌘K" ? "Meta+K" : "Control+K"}
+        title="Search pages ({searchKeys})"
+        onclick={onsearch}
+      >
         <Icon name="search" />
-        <span class="search-text">Search in {space.name}…</span>
-      </div>
+        <span class="search-text">Search</span>
+        <kbd>{searchKeys}</kbd>
+      </button>
       <button type="button" class="icon" aria-label="Hide sidebar" title="Hide sidebar" onclick={onhide}>
         <Icon name="sidebar" />
       </button>
@@ -218,19 +230,37 @@
     gap: 6px;
     min-width: 0;
     height: 30px;
-    padding: 0 8px;
+    padding: 0 6px 0 8px;
     color: var(--tx-4);
+    text-align: left;
     background: var(--bg-3);
     border-radius: 6px;
     font-size: 13px;
     user-select: none;
   }
 
+  .search:hover {
+    color: var(--tx-3);
+    background: var(--bg-4);
+  }
+
   .search-text {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  kbd {
+    flex: none;
+    padding: 1px 5px;
+    font-family: inherit;
+    font-size: 11px;
+    color: var(--tx-4);
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 4px;
   }
 
   .icon {

@@ -88,7 +88,7 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(3);
+      expect(STORE_SCHEMA_VERSION).toBe(4);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
@@ -103,7 +103,7 @@ describe("attachments store", () => {
     }
   });
 
-  it("migrates a version 2 database to version 3 without touching its Attachments", async () => {
+  it("migrates a version 2 database to the current version without touching its Attachments", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
     dirs.push(dir);
     const file = path.join(dir, "jukpo.sqlite");

@@ -3,7 +3,8 @@ import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { enqueueChangeTx } from "./outbox";
-import { boolCol, bytesCol, nullableBytesCol, numberCol, stringCol } from "./schema";
+import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
+import { boolCol, bytesCol, nullableBytesCol, nullableNumberCol, numberCol, stringCol } from "./schema";
 
 export async function applyTreeEditTx(
   tx: SqlConnection,
@@ -106,22 +107,27 @@ export async function projectTreeViewTx(
     );
   }
 
+  const trashChanged: string[] = [];
   for (const note of view.notes) {
-    const existing = await tx.query(`select id from notes where space_id = ? and id = ?`, [spaceId, note.id]);
-    if (existing.length === 0) {
+    const existing = await tx.query(`select deleted_at from notes where space_id = ? and id = ?`, [spaceId, note.id]);
+    const stored = existing[0];
+    if (stored === undefined) {
       await tx.execute(
         `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
          values (?, ?, null, '', ?, ?, ?, ?, ?, 0)`,
         [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt],
       );
+      await indexBlankPageTx(tx, spaceId, note.id);
     } else {
       await tx.execute(
         `update notes set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?
          where space_id = ? and id = ?`,
         [note.parent, note.icon, note.createdAt, note.deletedAt, spaceId, note.id],
       );
+      if ((nullableNumberCol(stored, "deleted_at") === null) !== (note.deletedAt === null)) trashChanged.push(note.id);
     }
   }
+  await reindexLinksToPagesTx(tx, spaceId, trashChanged);
 
   for (const erasedId of view.erasedNotes) {
     await tx.execute(
@@ -135,5 +141,6 @@ export async function projectTreeViewTx(
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );
+    await forgetPageTx(tx, spaceId, erasedId);
   }
 }

@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import { rememberOpener } from "../focus-return";
   import Icon from "./Icon.svelte";
 
   let {
@@ -25,6 +26,7 @@
     onclose: () => void;
   } = $props();
 
+  const opener = document.activeElement;
   let menuEl = $state<HTMLElement | undefined>(undefined);
   let place = $state({ left: 0, top: 0 });
 
@@ -36,6 +38,7 @@
       left: Math.max(6, Math.min(rawLeft, window.innerWidth - width - 6)),
       top: Math.max(6, Math.min(at.y, window.innerHeight - height - 6)),
     };
+    rememberOpener(menuEl, opener);
     menuEl.focus();
   });
 
@@ -58,11 +61,15 @@
   }}
 />
 
+<!-- Focus moving elsewhere, as when a shortcut opens search, closes the menu; a window losing focus does not. -->
 <div
   class="menu"
   role="menu"
   aria-label={label}
   tabindex="-1"
+  onfocusout={(event) => {
+    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) onclose();
+  }}
   style:left="{place.left}px"
   style:top="{place.top}px"
   bind:this={menuEl}

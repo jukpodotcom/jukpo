@@ -7,11 +7,19 @@
   import type { Editor } from "@tiptap/core";
   import { DragHandlePlugin, normalizeNestedOptions } from "@tiptap/extension-drag-handle";
   import { TextSelection } from "@tiptap/pm/state";
+  import { untrack } from "svelte";
   import { pinBlock, type Pin } from "../editor/pins";
   import { currentTextStyle, textStylesAt, turnInto, type TextStyle } from "../editor/slash-menu";
   import Icon from "./Icon.svelte";
 
-  let { editor }: { editor: Editor } = $props();
+  let {
+    editor,
+    covered,
+  }: {
+    editor: Editor;
+    /** True while a dialog covers the Note; the menu closes rather than sit above it. */
+    covered: boolean;
+  } = $props();
 
   const lists = new Set(["bulletList", "orderedList", "taskList"]);
   const items = new Set(["listItem", "taskItem"]);
@@ -46,6 +54,13 @@
       owner.off("transaction", follow);
       menu?.pin.release();
     };
+  });
+
+  $effect(() => {
+    if (!covered) return;
+    untrack(() => {
+      if (menu !== undefined) show(undefined);
+    });
   });
 
   // The handle stays beside its Block while the menu is open, rather than following the pointer into the menu.

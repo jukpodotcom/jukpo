@@ -2,8 +2,9 @@
 import { NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
+import { createSearchIndexTx } from "./search";
 
-export const STORE_SCHEMA_VERSION = 3;
+export const STORE_SCHEMA_VERSION = 4;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -158,8 +159,24 @@ const v3Statements: readonly string[] = [
   `create index if not exists note_links_target_idx on note_links (space_id, to_note_id)`,
 ];
 
+// Each Page's title and searchable body text as shown, and as search compares them, which `search.ts` keeps and, where
+// the engine has FTS5, indexes in `notes_fts`. The integer key gives FTS5 a rowid that VACUUM keeps.
+const v4Statements: readonly string[] = [
+  `create table if not exists note_search (
+    id integer primary key,
+    space_id text not null,
+    note_id text not null,
+    title text not null,
+    body text not null,
+    title_folded text not null,
+    body_folded text not null,
+    unique (space_id, note_id),
+    foreign key (space_id, note_id) references notes (space_id, id) on delete cascade
+  ) strict`,
+];
+
 /** Statements that move the schema from version `index` to `index + 1`. */
-const migrations: readonly (readonly string[])[] = [v1Statements, v2Statements, v3Statements];
+const migrations: readonly (readonly string[])[] = [v1Statements, v2Statements, v3Statements, v4Statements];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
   await driver.transaction(async (tx) => {
@@ -178,6 +195,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
       }
     }
     if (version < 3) await indexAllNoteReferencesTx(tx);
+    if (version < 4) await createSearchIndexTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }

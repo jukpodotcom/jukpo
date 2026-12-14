@@ -1,9 +1,10 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
-// Every write that changes a Note's body also replaces its materialized links and Attachment references.
+// Every write that changes a Note's body also replaces its materialized links, Attachment references, and search entry.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
+import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
 
@@ -63,8 +64,6 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       const now = input.now ?? Date.now();
       const doc = new NoteDoc(emptyNoteState);
       let initialDelta: Uint8Array | undefined;
-      let state: Uint8Array;
-      let title: string;
       try {
         if (input.title) {
           doc.onEdit((delta) => {
@@ -72,42 +71,43 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           });
           doc.title = input.title;
         }
-        state = doc.state;
-        title = doc.title;
+        const state = doc.state;
+        const title = doc.title;
+
+        return await driver.transaction(async (tx) => {
+          const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
+          const spaceRow = spaceRows[0];
+          if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
+          const readTo = numberCol(spaceRow, "read_to");
+
+          await tx.execute(
+            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
+             values (?, ?, ?, ?, ?, null, ?, ?, null, 0)`,
+            [spaceId, id, state, title, input.parentId ?? null, now, now],
+          );
+          await indexPageTx(tx, spaceId, id, doc);
+          await applyTreeEditTx(
+            tx,
+            accountId,
+            spaceId,
+            { type: "addNote", id, parent: input.parentId ?? null, at: now },
+            now,
+          );
+          if (initialDelta !== undefined) {
+            await enqueueChangeTx(tx, accountId, spaceId, id, initialDelta, readTo, now);
+          }
+          const rows = await tx.query(
+            `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+             from notes where space_id = ? and id = ?`,
+            [spaceId, id],
+          );
+          const saved = rows[0];
+          if (!saved) throw new Error(`Page missing after create: ${id}`);
+          return toStoredNote(saved);
+        });
       } finally {
         doc.destroy();
       }
-
-      return driver.transaction(async (tx) => {
-        const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
-        const spaceRow = spaceRows[0];
-        if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
-        const readTo = numberCol(spaceRow, "read_to");
-
-        await tx.execute(
-          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
-           values (?, ?, ?, ?, ?, null, ?, ?, null, 0)`,
-          [spaceId, id, state, title, input.parentId ?? null, now, now],
-        );
-        await applyTreeEditTx(
-          tx,
-          accountId,
-          spaceId,
-          { type: "addNote", id, parent: input.parentId ?? null, at: now },
-          now,
-        );
-        if (initialDelta !== undefined) {
-          await enqueueChangeTx(tx, accountId, spaceId, id, initialDelta, readTo, now);
-        }
-        const rows = await tx.query(
-          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
-           from notes where space_id = ? and id = ?`,
-          [spaceId, id],
-        );
-        const saved = rows[0];
-        if (!saved) throw new Error(`Page missing after create: ${id}`);
-        return toStoredNote(saved);
-      });
     },
 
     async get(spaceId, noteId) {
@@ -172,6 +172,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             noteId,
           ]);
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+          await indexPageTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
         }
@@ -223,6 +224,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               ]);
             }
             await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+            await indexPageTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
           }
@@ -292,6 +294,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId, now, now],
         );
         await dropNoteReferencesTx(tx, spaceId, noteId);
+        await forgetPageTx(tx, spaceId, noteId);
       });
     },
   };

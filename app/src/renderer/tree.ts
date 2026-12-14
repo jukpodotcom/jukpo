@@ -1,5 +1,5 @@
 // Pure hierarchical tree builder, cycle guard, and note sorting for NoteTree.
-import type { FolderSummary, NoteSummary } from "../bridge";
+import { untitledPageTitle, type FolderSummary, type NoteSummary } from "../bridge";
 
 export type NoteSort = "name" | "updated" | "created";
 
@@ -20,7 +20,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 
 export function noteDisplayTitle(title: string): string {
   const trimmed = title.trim();
-  return trimmed.length > 0 ? trimmed : "Untitled";
+  return trimmed.length > 0 ? trimmed : untitledPageTitle;
 }
 
 export function isDescendant(

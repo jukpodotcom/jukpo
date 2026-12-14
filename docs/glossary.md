@@ -6,7 +6,7 @@ Jukpo is a local-first, end-to-end encrypted collaborative notes app synced thro
 
 **Page**:
 A titled document made of structured content blocks inside a **Space**.
-Code, wire, and storage identifiers keep the earlier `note` spelling (such as `NoteDoc`, the `SpaceTree` item kind `note`, the SQLite tables `notes`, `note_links`, and `note_attachments`, and the `noteMention` Yjs node), so existing local databases and synced documents stay readable.
+Code, wire, and storage identifiers keep the earlier `note` spelling (such as `NoteDoc`, the `SpaceTree` item kind `note`, the SQLite tables `notes`, `note_links`, `note_attachments`, and `note_search`, and the `noteMention` Yjs node), so existing local databases and synced documents stay readable.
 _Avoid_: note, document, file
 
 **Space**:

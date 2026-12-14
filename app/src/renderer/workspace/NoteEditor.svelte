@@ -49,6 +49,7 @@
     onopen,
     oncreatepage,
     layout = "desktop",
+    covered = false,
     header,
     leading,
   }: {
@@ -69,6 +70,8 @@
     /** Creates an empty Note beside this one, for a page Block, without opening it. */
     oncreatepage: () => Promise<string | undefined>;
     layout?: "desktop" | "mobile";
+    /** True while a dialog, such as search, covers the Note; menus open in it give way. */
+    covered?: boolean;
     /** Scrolls with the title, above it. */
     header?: Snippet;
     leading?: Snippet;
@@ -396,6 +399,10 @@
           },
         });
         editor = created;
+        if (focusWanted) {
+          focusWanted = false;
+          if (!covered) created.view.focus();
+        }
         setTitle = (title) => {
           doc.title = title;
         };
@@ -416,6 +423,14 @@
       close?.();
     };
   });
+
+  let focusWanted = false;
+
+  /** Puts the cursor in the body, now or as soon as the Note opens. */
+  export function focusBody(): void {
+    focusWanted = editor === undefined;
+    editor?.view.focus();
+  }
 
   // The find bar's words, or undefined while it is closed, and which of the body's matches is current.
   let find = $state<string | undefined>();
@@ -626,14 +641,14 @@
 
 {#if editor !== undefined && layout === "desktop"}
   {#if canEdit}
-    <BlockHandle {editor} />
+    <BlockHandle {editor} {covered} />
     <TableMenu {editor} />
   {/if}
   <BubbleMenuBar {editor} onopenlink={openLink} />
 {/if}
 
-<!-- While finding or in a sheet/dialog, a menu left open in the Note must not sit behind it or take a tap. -->
-{#if suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined}
+<!-- While finding, in a sheet, or in any dialog, a menu left open in the Note must not sit behind it or take a tap. -->
+{#if suggestion !== undefined && find === undefined && sheet === undefined && asking === undefined && !covered}
   <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
 {/if}
 
