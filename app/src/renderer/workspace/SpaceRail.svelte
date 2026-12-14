@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
+  import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import SpaceTile from "./SpaceTile.svelte";
@@ -61,7 +62,7 @@
     }
     tipTimer = window.setTimeout(() => {
       tip = next;
-    }, 120);
+    }, TOOLTIP_SHOW_DELAY_MS);
   }
 
   function hideTip(): void {

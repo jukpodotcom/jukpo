@@ -1,7 +1,24 @@
 // Pure hierarchical tree builder, cycle guard, and note sorting for NoteTree.
 import { untitledPageTitle, type FolderSummary, type NoteSummary } from "../bridge";
 
-export type NoteSort = "name" | "updated" | "created";
+export type NoteSort = "name-asc" | "name-desc" | "updated-desc" | "updated-asc" | "created-desc" | "created-asc";
+
+export const noteSortOptions: readonly {
+  readonly value: NoteSort;
+  readonly label: string;
+  readonly dividerBefore?: boolean;
+}[] = [
+  { value: "name-asc", label: "Name (A to Z)" },
+  { value: "name-desc", label: "Name (Z to A)" },
+  { value: "updated-desc", label: "Modified time (new to old)", dividerBefore: true },
+  { value: "updated-asc", label: "Modified time (old to new)" },
+  { value: "created-desc", label: "Created time (new to old)", dividerBefore: true },
+  { value: "created-asc", label: "Created time (old to new)" },
+];
+
+export function isNoteSort(value: unknown): value is NoteSort {
+  return typeof value === "string" && noteSortOptions.some((option) => option.value === value);
+}
 
 export type FolderTreeNode = {
   kind: "folder";
@@ -62,7 +79,7 @@ export function ancestorsOf(folders: readonly FolderSummary[], folderId: string 
 export function buildTree(
   folders: readonly FolderSummary[],
   notes: readonly NoteSummary[],
-  sort: NoteSort = "name",
+  sort: NoteSort = "name-asc",
 ): TreeNode[] {
   const folderById = new Map(folders.map((folder) => [folder.id, folder]));
   const foldersByParent = new Map<string | null, FolderSummary[]>();
@@ -87,22 +104,41 @@ export function buildTree(
   }
 
   const compareNotes = (a: NoteSummary, b: NoteSummary): number => {
-    if (sort === "updated") {
-      return b.updatedAt - a.updatedAt || collator.compare(noteDisplayTitle(a.title), noteDisplayTitle(b.title));
+    const titleA = noteDisplayTitle(a.title);
+    const titleB = noteDisplayTitle(b.title);
+    switch (sort) {
+      case "name-desc":
+        return collator.compare(titleB, titleA) || b.id.localeCompare(a.id);
+      case "updated-desc":
+        return b.updatedAt - a.updatedAt || collator.compare(titleA, titleB) || a.id.localeCompare(b.id);
+      case "updated-asc":
+        return a.updatedAt - b.updatedAt || collator.compare(titleA, titleB) || a.id.localeCompare(b.id);
+      case "created-desc":
+        return (b.createdAt ?? 0) - (a.createdAt ?? 0) || collator.compare(titleA, titleB) || a.id.localeCompare(b.id);
+      case "created-asc":
+        return (a.createdAt ?? 0) - (b.createdAt ?? 0) || collator.compare(titleA, titleB) || a.id.localeCompare(b.id);
+      case "name-asc":
+        return collator.compare(titleA, titleB) || a.id.localeCompare(b.id);
     }
-    if (sort === "created") {
-      return (
-        (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
-        collator.compare(noteDisplayTitle(a.title), noteDisplayTitle(b.title))
-      );
+  };
+
+  const compareFolders = (a: FolderSummary, b: FolderSummary): number => {
+    switch (sort) {
+      case "name-desc":
+        return collator.compare(b.name, a.name) || b.id.localeCompare(a.id);
+      case "created-desc":
+        return (b.createdAt ?? 0) - (a.createdAt ?? 0) || collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
+      case "created-asc":
+        return (a.createdAt ?? 0) - (b.createdAt ?? 0) || collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
+      case "name-asc":
+      case "updated-desc":
+      case "updated-asc":
+        return collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
     }
-    return collator.compare(noteDisplayTitle(a.title), noteDisplayTitle(b.title)) || a.id.localeCompare(b.id);
   };
 
   const buildLevel = (parentId: string | null, seen: ReadonlySet<string>): TreeNode[] => {
-    const childFolders = [...(foldersByParent.get(parentId) ?? [])].sort(
-      (a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id),
-    );
+    const childFolders = [...(foldersByParent.get(parentId) ?? [])].sort(compareFolders);
     const childNotes = [...(notesByParent.get(parentId) ?? [])].sort(compareNotes);
 
     const nodes: TreeNode[] = [];

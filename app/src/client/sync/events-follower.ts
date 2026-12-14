@@ -12,6 +12,7 @@ export type EventsFollowerOptions = {
   onEvent: (event: SpaceEvent) => void;
   onConnect?: () => void;
   onReconnect: () => void;
+  onDisconnect?: () => void;
   onFatalRefusal?: (refusal: string) => void;
 };
 
@@ -26,6 +27,7 @@ export function createEventsFollower({
   onEvent,
   onConnect,
   onReconnect,
+  onDisconnect,
   onFatalRefusal,
 }: EventsFollowerOptions): EventsFollower {
   let stopped = false;
@@ -67,6 +69,7 @@ export function createEventsFollower({
       if (!response.ok || !response.body) {
         await response.body?.cancel().catch(() => {});
         hadFailure = true;
+        onDisconnect?.();
         scheduleReconnect();
         return;
       }
@@ -114,7 +117,10 @@ export function createEventsFollower({
       if (activeAbort === controller) activeAbort = undefined;
     }
 
-    if (!stopped) scheduleReconnect();
+    if (!stopped) {
+      onDisconnect?.();
+      scheduleReconnect();
+    }
   }
 
   return {

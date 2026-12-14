@@ -17,6 +17,8 @@ export type ActiveTooltip = {
   rect: DOMRect;
 };
 
+export const TOOLTIP_SHOW_DELAY_MS = 450;
+
 let current = $state.raw<ActiveTooltip | undefined>(undefined);
 let currentOwner: HTMLElement | undefined;
 let pendingOwner: HTMLElement | undefined;
@@ -50,7 +52,7 @@ function show(owner: HTMLElement, next: ActiveTooltip): void {
     pendingOwner = undefined;
     currentOwner = owner;
     current = next;
-  }, 120);
+  }, TOOLTIP_SHOW_DELAY_MS);
 }
 
 function hide(owner: HTMLElement): void {

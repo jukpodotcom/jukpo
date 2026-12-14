@@ -317,6 +317,7 @@ export function createWorkspaceClient({
         result.push({
           accountId,
           account,
+          connection: sync.connectionState(accountId),
           spaces: spaces.map(toSpaceSummary),
         });
       }

@@ -173,11 +173,14 @@ test.describe("Auth screenshots", () => {
 
       await setUpFieldNotes(page, server);
 
-      await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-      await page.getByRole("button", { name: "New folder" }).click();
+      const sidebarNav = page.getByRole("navigation", { name: "Space sidebar" });
+      await expect(sidebarNav).toBeVisible();
+      await sidebarNav.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New folder" }).click();
       await page.getByLabel("Folder name").fill("Fieldwork");
       await page.getByLabel("Folder name").press("Enter");
-      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New page" }).click();
+      await sidebarNav.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
       await page.getByRole("button", { name: "Change page icon" }).click();
       await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
       await page.getByRole("option", { name: "Compass" }).first().click();
@@ -214,7 +217,8 @@ test.describe("Auth screenshots", () => {
         else document.documentElement.dataset.platform = value;
       }, platform);
 
-      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New page" }).click();
+      await sidebarNav.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
       await page.getByLabel("Page title").fill("Lichen field guide");
       await page.getByLabel("Page title").press("Enter");
       await page.keyboard.type("Crustose lichen grows flat on granite, while foliose lichen lifts at its edges.");
@@ -280,6 +284,17 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByRole("article", { name: "Home" })).toBeVisible();
       await captureThemes(page, dir, "14-home-overview");
 
+      await page.keyboard.press("Escape");
+      await sidebarNav.getByRole("button", { name: "Sort pages", exact: true }).click();
+      await expect(page.getByRole("menu", { name: "Sort pages" })).toBeVisible();
+      await captureThemes(page, dir, "15-sort-menu");
+      await page.keyboard.press("Escape");
+
+      await sidebarNav.getByRole("button", { name: "New", exact: true }).click();
+      await expect(page.getByRole("menu", { name: "New" })).toBeVisible();
+      await captureThemes(page, dir, "16-add-menu");
+      await page.keyboard.press("Escape");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();
@@ -300,9 +315,11 @@ test.describe("Auth screenshots", () => {
       const lastLine = () => body.locator(":scope > p").last().click();
 
       await setUpFieldNotes(page, server);
-      await sidebar.getByRole("button", { name: "New page" }).click();
+      await sidebar.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
       await page.getByLabel("Page title").fill("Base camp");
-      await sidebar.getByRole("button", { name: "New page" }).click();
+      await sidebar.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
       await page.getByLabel("Page title").fill("Expedition brief");
       await page.getByLabel("Page title").press("Enter");
 

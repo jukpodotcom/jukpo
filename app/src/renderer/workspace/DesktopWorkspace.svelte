@@ -1,6 +1,7 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
@@ -56,11 +57,34 @@
   let noteEditor = $state<NoteEditor>();
   let flushingSearch = 0;
   let navSeq = 0;
+  const dismissedConnectionAlerts = new SvelteSet<string>();
 
   const mac = document.documentElement.dataset.platform === "mac";
   const modKey = mac ? "⌘" : "Ctrl+";
 
   const activeSpaceId = $derived(workspace.active?.space.id);
+  const connectionAlert = $derived.by(() => {
+    const entry = workspace.active?.entry;
+    if (entry === undefined) return undefined;
+    if (entry.connection !== "offline" && entry.connection !== "unauthorized") return undefined;
+    const key = `${entry.accountId}:${entry.connection}`;
+    if (dismissedConnectionAlerts.has(key)) return undefined;
+    return {
+      key,
+      kind: entry.connection,
+      serverName: entry.account.serverName,
+    };
+  });
+
+  // Re-arm the connection banner for an Account once it reconnects so future disconnects notify again.
+  $effect(() => {
+    for (const entry of catalog.entries) {
+      if (entry.connection === "connected") {
+        dismissedConnectionAlerts.delete(`${entry.accountId}:offline`);
+        dismissedConnectionAlerts.delete(`${entry.accountId}:unauthorized`);
+      }
+    }
+  });
   const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
   const activeOverviewFolder = $derived.by(() => {
     if (overview?.kind !== "folder") return undefined;
@@ -299,6 +323,24 @@
       <span>{workspace.actionError ?? catalog.error}</span>
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
+  {:else if connectionAlert !== undefined}
+    <div class="floating-alert" class:offline-alert={connectionAlert.kind === "offline"} role="status">
+      <span>
+        {#if connectionAlert.kind === "unauthorized"}
+          Session expired on {connectionAlert.serverName} — sign in again to sync.
+        {:else}
+          Offline — unable to reach {connectionAlert.serverName}. Changes will sync when reconnected.
+        {/if}
+      </span>
+      <span class="alert-actions">
+        {#if connectionAlert.kind === "unauthorized"}
+          <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
+        {/if}
+        <button type="button" class="inline-action" onclick={() => dismissedConnectionAlerts.add(connectionAlert.key)}>
+          Dismiss
+        </button>
+      </span>
+    </div>
   {/if}
 {/snippet}
 
@@ -342,6 +384,7 @@
     {#key `${active.entry.accountId}:${active.space.id}`}
       <Sidebar
         account={active.entry.account}
+        connection={active.entry.connection}
         space={active.space}
         width={workspace.sidebar.width}
         folders={workspace.items.folders}
@@ -366,6 +409,7 @@
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
         ondelete={(item) => void workspace.items.remove(item)}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+        onaccounts={() => (showAccounts = true)}
         onsearch={() => {
           setOverview(undefined);
           searchFolderId = undefined;
@@ -794,6 +838,19 @@
     background: var(--ember-tint);
     border-radius: 8px;
     box-shadow: var(--dialog-shadow);
+  }
+
+  .floating-alert.offline-alert {
+    color: var(--tx);
+    background: var(--bg-3);
+    border: 1px solid var(--bg-4);
+  }
+
+  .alert-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
   }
 
   .note-surface {

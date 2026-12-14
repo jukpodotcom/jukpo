@@ -82,7 +82,9 @@
           class:destructive={action.destructive === true}
           onclick={() => choose(action)}
         >
-          <Icon name={action.icon} />
+          {#if action.icon !== undefined}
+            <Icon name={action.icon} />
+          {/if}
           <span>{action.label}</span>
         </button>
       {/each}
