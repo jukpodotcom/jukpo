@@ -215,6 +215,98 @@ test.describe("Auth screenshots", () => {
     }
   });
 
+  test("captures the Desktop rich editor in light and dark mode", async ({ startServer }) => {
+    const server = await startServer();
+    const app = await launchApp();
+    try {
+      const { page } = app;
+      const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+      const body = page.getByRole("textbox", { name: "Note body" });
+      const pick = async (menu: string, typed: string, option: string) => {
+        await page.keyboard.type(typed);
+        await page.getByRole("listbox", { name: menu }).getByRole("option", { name: option, exact: true }).click();
+      };
+      const lastLine = () => body.locator(":scope > p").last().click();
+
+      await setUpFieldNotes(page, server);
+      await sidebar.getByRole("button", { name: "New note" }).click();
+      await page.getByLabel("Note title").fill("Base camp");
+      await sidebar.getByRole("button", { name: "New note" }).click();
+      await page.getByLabel("Note title").fill("Expedition brief");
+      await page.getByLabel("Note title").press("Enter");
+
+      await page.keyboard.type("Supplies are staged at ");
+      await pick("Link note", "[[base", "Base camp");
+      await page.keyboard.type("for the north ridge.");
+      await pick("Insert block", "\n/callout", "Callout");
+      await page.keyboard.type("Turn back if the cloud base drops below the ridge line.");
+      await lastLine();
+      await pick("Insert block", "/table", "Table");
+      const cells = ["Day", "Route", "Distance", "1", "Valley trail", "9 km", "2", "North ridge", "6 km"];
+      for (const [index, cell] of cells.entries()) {
+        if (index > 0) await page.keyboard.press("Tab");
+        await page.keyboard.type(cell);
+      }
+      await lastLine();
+
+      await sidebar.getByRole("button", { name: "Base camp", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Base camp");
+      await page.getByLabel("Note title").press("Enter");
+      await page.keyboard.type("Stock the tents before ");
+      await pick("Link note", "[[exped", "Expedition brief");
+
+      await sidebar.getByRole("button", { name: "Expedition brief", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
+      await expect(
+        page.getByRole("region", { name: "Linked from" }).getByRole("button", { name: /Base camp/ }),
+      ).toBeVisible();
+      // Clicking into the body could land on the link to Base camp and open it, so the title takes the focus.
+      await page.getByLabel("Note title").focus();
+      await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
+      await expect(body.locator('[data-type="callout"]')).toContainText("Turn back if the cloud base drops");
+      await expect(body.locator("table td").filter({ hasText: "North ridge" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Linked from" })).toBeVisible();
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "05-rich-editor");
+
+      await body
+        .locator(":scope > p")
+        .first()
+        .dblclick({ position: { x: 8, y: 10 } });
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+      await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
+
+      await lastLine();
+      await page.keyboard.press("ControlOrMeta+f");
+      await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
+      await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 3");
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-find-bar");
+
+      const find = page.getByRole("search", { name: "Find in note" });
+      await find.getByRole("textbox").press("Escape");
+      await lastLine();
+      await pick("Insert block", "/link", "Image link");
+      await page.getByLabel("Image address").fill("https://pictures.example.com/north-ridge.jpg");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(body.locator(".web-image").getByRole("button", { name: "Load image" })).toBeVisible();
+      await body.locator(".web-image").scrollIntoViewIfNeeded();
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "07-web-image");
+
+      await app.electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(640, 720);
+      });
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(640);
+      await page.getByLabel("Note title").click();
+      await page.keyboard.press("ControlOrMeta+f");
+      await find.getByRole("textbox").fill("ridge");
+      await expect(find.getByRole("status")).toHaveText("1 of 3");
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "08-find-bar-narrow");
+
+      expect(app.errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
   test("captures Mobile onboarding and auth screens in light and dark mode", async ({ startServer }) => {
     const server = await startServer();
     const bundle = await startMobileBundleServer();

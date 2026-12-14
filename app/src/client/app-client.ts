@@ -56,7 +56,7 @@ export async function createAppClient({
   const auth = createAuthClient({ secrets, fetch, vault });
   const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved });
   // Runs before any sync can write files; a failed sweep only leaves orphan files for the next start.
-  await workspace.sweepOrphanSpaces().catch(() => undefined);
+  await workspace.sweepAbandoned().catch(() => undefined);
 
   const servers: ServersBridge = {
     ...auth.servers,

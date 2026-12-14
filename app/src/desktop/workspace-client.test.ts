@@ -1,5 +1,5 @@
 import { newUserKeys } from "@jukpo/core";
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { NoteDoc, noteLinkTypes } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
@@ -260,6 +260,37 @@ describe("createWorkspaceClient", () => {
     }
   });
 
+  it("reloads the Space when an edit changes a Note's links and lists the Notes linking back", async () => {
+    const { store, workspace, events } = await makeHarness();
+    try {
+      const [entry] = await workspace.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Research");
+      const target = await workspace.createNote(accountId, space.id, null, "Target");
+      const source = await workspace.createNote(accountId, space.id, null, "Source");
+      const doc = new NoteDoc((await workspace.loadNote(space.id, source.id))?.state ?? new Uint8Array());
+      const deltas: Uint8Array[] = [];
+      doc.onEdit((delta) => deltas.push(delta));
+      const link = { type: noteLinkTypes.block, attrs: { note: target.id } };
+
+      events.length = 0;
+      doc.blocks = [link];
+      await workspace.saveNoteUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
+      expect((await workspace.linkedFrom(space.id, target.id)).map((note) => note.title)).toEqual(["Source"]);
+
+      events.length = 0;
+      doc.blocks = [link, { type: "paragraph", content: [{ type: "text", text: "Same links" }] }];
+      await workspace.saveNoteUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
+      expect(events).toEqual([]);
+      doc.destroy();
+
+      await expect(workspace.linkedFrom("other-space", target.id)).rejects.toThrow("access");
+    } finally {
+      await store.close();
+    }
+  });
+
   it("reports an edit-beats-delete restore even when the delete lands just before the save", async () => {
     const { store, workspace, events } = await makeHarness();
     try {
@@ -444,6 +475,85 @@ describe("local Attachment files", () => {
       expect(await files.listSpaces()).toEqual([team.id]);
     } finally {
       await store.close();
+    }
+  });
+
+  it("discards a staged Attachment whose Block never landed, and never one a Note shows or that uploaded", async () => {
+    const { store, workspace, files } = await makeHarness();
+    try {
+      const accountId = (await workspace.catalog())[0]?.accountId ?? "";
+      const space = await workspace.createSpace(accountId, "Solo");
+      const note = await workspace.createNote(accountId, space.id, null, "Mine");
+      const abandoned = await workspace.attachments.add(accountId, space.id, note.id, photo);
+      const shown = await workspace.attachments.add(accountId, space.id, note.id, photo);
+      const uploaded = await workspace.attachments.add(accountId, space.id, note.id, photo);
+      await store.attachments.setNoteAttachments(space.id, note.id, [shown.id]);
+      await store.attachments.markUploaded(space.id, uploaded.id, 1);
+
+      for (const { id } of [abandoned, shown, uploaded]) await workspace.attachments.discard(space.id, id);
+
+      expect(await store.attachments.get(space.id, abandoned.id)).toBeUndefined();
+      expect(await files.has(space.id, abandoned.id)).toBe(false);
+      expect(await store.attachments.get(space.id, shown.id)).toMatchObject({ state: "pending-upload" });
+      expect(await files.has(space.id, shown.id)).toBe(true);
+      expect(await store.attachments.get(space.id, uploaded.id)).toMatchObject({ state: "ready" });
+      expect(await files.has(space.id, uploaded.id)).toBe(true);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("sweeps staged Attachments no saved Note shows at startup, keeping shown and uploaded ones", async () => {
+    const sql = createDesktopSqlDriver(":memory:");
+    const seeded = await openStore(sql);
+    const account = await seeded.accounts.upsert({
+      id: crypto.randomUUID(),
+      serverOrigin: "http://127.0.0.1:4100",
+      serverName: "Studio",
+      userId: "user-1",
+      username: "ada",
+      displayName: "Ada",
+      role: "user",
+    });
+    const spaceId = crypto.randomUUID();
+    await seeded.spaces.create({
+      id: spaceId,
+      accountId: account.id,
+      serverOrigin: account.serverOrigin,
+      name: "Kept",
+    });
+    const files = createMemoryAttachmentStore();
+    const [abandoned, shown, uploaded] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    for (const id of [abandoned, shown, uploaded]) {
+      await files.write(spaceId, id, Uint8Array.of(1));
+      await seeded.attachments.recordLocal({
+        accountId: account.id,
+        spaceId,
+        id,
+        name: "a.png",
+        mime: "image/png",
+        size: 1,
+      });
+    }
+    const note = await seeded.notes.create(account.id, spaceId, { title: "Mine" });
+    await seeded.attachments.setNoteAttachments(spaceId, note.id, [shown]);
+    await seeded.attachments.markUploaded(spaceId, uploaded, 1);
+
+    const client = await createAppClient({
+      secrets: { read: async () => undefined, write: async () => {} },
+      sql,
+      attachments: files,
+      fetch: async () => Response.json({}, { status: 500 }),
+    });
+    try {
+      expect(await seeded.attachments.get(spaceId, abandoned)).toBeUndefined();
+      expect(await files.has(spaceId, abandoned)).toBe(false);
+      expect(await seeded.attachments.get(spaceId, shown)).toMatchObject({ state: "pending-upload" });
+      expect(await files.has(spaceId, shown)).toBe(true);
+      expect(await seeded.attachments.get(spaceId, uploaded)).toMatchObject({ state: "ready" });
+      expect(await files.has(spaceId, uploaded)).toBe(true);
+    } finally {
+      await client.close();
     }
   });
 

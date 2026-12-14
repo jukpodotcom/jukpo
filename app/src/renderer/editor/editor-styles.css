@@ -1,0 +1,398 @@
+/* How the rich Blocks look in a Note body: callouts, tables, media, links, mentions, highlights, and find matches. */
+
+.ProseMirror mark {
+  padding: 0 1px;
+  color: inherit;
+  background: var(--accent-tint);
+  border-radius: 3px;
+}
+
+.ProseMirror u {
+  text-underline-offset: 2px;
+}
+
+.ProseMirror a[href] {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: text;
+}
+
+.ProseMirror:not([contenteditable="true"]) a[href] {
+  cursor: pointer;
+}
+
+/* The words typed after "/" or "[[" while their menu is open. */
+.ProseMirror .suggestion {
+  padding: 0 2px;
+  color: var(--accent-text);
+  background: var(--accent-tint);
+  border-radius: 4px;
+}
+
+/* Find matches sit over the text without changing it; the current one stands out. */
+.ProseMirror .found {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 2px;
+}
+
+.ProseMirror .found.current {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+/* Callout: its icon, then its Blocks, on a soft panel. */
+.ProseMirror [data-type="callout"] {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px 12px 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--bg-4);
+  border-radius: 10px;
+}
+
+.ProseMirror .callout-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+  background: none;
+  border-radius: 6px;
+}
+
+.ProseMirror[contenteditable="true"] .callout-icon:hover {
+  background: var(--bg-3);
+}
+
+.ProseMirror:not([contenteditable="true"]) .callout-icon {
+  cursor: default;
+}
+
+.ProseMirror .callout-content {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.ProseMirror .callout-content > * + * {
+  margin-top: 0.6em;
+}
+
+.ProseMirror .callout-picker {
+  position: absolute;
+  top: 44px;
+  left: 8px;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(5, 32px);
+  gap: 2px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--bg-4);
+  border-radius: 9px;
+  box-shadow: var(--dialog-shadow);
+}
+
+.ProseMirror .callout-picker[hidden] {
+  display: none;
+}
+
+.ProseMirror .callout-picker button {
+  height: 32px;
+  padding: 0;
+  font-size: 17px;
+  background: none;
+  border-radius: 6px;
+}
+
+.ProseMirror .callout-picker button:hover {
+  background: var(--bg-3);
+}
+
+/* Table: fills the Note's width, scrolls sideways once its columns outgrow it, and keeps room for the table bar. */
+.ProseMirror .tableWrapper {
+  margin: 4px 0;
+  overflow-x: auto;
+}
+
+.ProseMirror[contenteditable="true"] .tableWrapper {
+  padding-bottom: 4px;
+}
+
+.ProseMirror table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow: hidden;
+}
+
+.ProseMirror td,
+.ProseMirror th {
+  position: relative;
+  min-width: 60px;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid var(--bg-4);
+}
+
+.ProseMirror th {
+  font-weight: 600;
+  color: var(--tx);
+  background: var(--bg-2);
+}
+
+.ProseMirror td > * + *,
+.ProseMirror th > * + * {
+  margin-top: 0.4em;
+}
+
+.ProseMirror .selectedCell {
+  background: var(--accent-tint);
+}
+
+.ProseMirror .selectedCell::after {
+  position: absolute;
+  inset: -1px;
+  content: "";
+  pointer-events: none;
+  border: 1px solid var(--accent);
+}
+
+.ProseMirror .column-resize-handle {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  bottom: -1px;
+  z-index: 1;
+  width: 4px;
+  pointer-events: none;
+  background: var(--accent);
+}
+
+.ProseMirror.resize-cursor {
+  cursor: col-resize;
+}
+
+/* Inline links to other Notes (`[[...]]`). */
+.ProseMirror .note-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 6px 2px 4px;
+  font: inherit;
+  color: var(--tx);
+  text-align: left;
+  vertical-align: bottom;
+  background: none;
+  border-radius: 6px;
+}
+
+.ProseMirror .note-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--bg-5);
+  text-underline-offset: 3px;
+}
+
+.ProseMirror .note-link svg {
+  color: var(--tx-3);
+}
+
+.ProseMirror .note-link:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+
+.ProseMirror .note-link:disabled {
+  color: var(--tx-4);
+  cursor: default;
+}
+
+.ProseMirror .note-link:disabled span {
+  text-decoration: line-through;
+}
+
+.ProseMirror [data-type="note-mention"] .note-link {
+  gap: 3px;
+  padding: 0 3px 0 2px;
+}
+
+.ProseMirror [data-type="note-mention"] .note-link svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ProseMirror .ProseMirror-selectednode .note-link,
+.ProseMirror .ProseMirror-selectednode.note-link {
+  background: var(--accent-tint);
+}
+
+/* Images fill the line's width at most, keeping their shape. */
+.ProseMirror img:not(.ProseMirror-separator):not(.file-preview) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.ProseMirror img.arriving {
+  width: min(100%, 360px);
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(90deg, var(--bg-3), var(--bg-2), var(--bg-3)) 0 0 / 200% 100%;
+  animation: note-image-arriving 1.6s ease-in-out infinite;
+}
+
+@keyframes note-image-arriving {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ProseMirror img.arriving {
+    animation: none;
+  }
+}
+
+/* A web image the viewer has not asked to load yet: what it shows and where from, and the button that fetches it. */
+.ProseMirror .web-image:not(.loaded) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
+  min-height: 52px;
+  padding: 8px 8px 8px 12px;
+  white-space: normal;
+  color: var(--tx-3);
+  background: var(--bg-2);
+  border: 1px dashed var(--bg-5);
+  border-radius: 10px;
+}
+
+.ProseMirror .web-image-icon {
+  display: flex;
+}
+
+.ProseMirror .web-image-label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ProseMirror :is(.web-image-alt, .web-image-host) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ProseMirror .web-image-alt {
+  font-weight: 500;
+  color: var(--tx);
+}
+
+.ProseMirror .web-image-host {
+  font-size: 12px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .web-image-load {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tx);
+  background: var(--bg-3);
+  border: 1px solid var(--bg-4);
+  border-radius: 7px;
+}
+
+.ProseMirror .web-image-load:hover {
+  background: var(--bg-4);
+}
+
+.ProseMirror :is(img, .file-card, .web-image:not(.loaded)).ProseMirror-selectednode,
+.ProseMirror .web-image.loaded.ProseMirror-selectednode > img {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A file card: its icon, name, and size in a row, and for a PDF its first page under them. */
+.ProseMirror .file-card {
+  max-width: 480px;
+  overflow: hidden;
+  white-space: normal;
+  background: var(--bg-2);
+  border: 1px solid var(--bg-4);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.ProseMirror .file-card:hover {
+  border-color: var(--bg-5);
+}
+
+.ProseMirror .file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 8px 8px 12px;
+}
+
+.ProseMirror .file-icon {
+  display: flex;
+  color: var(--tx-3);
+}
+
+.ProseMirror .file-card.pdf .file-icon {
+  color: var(--ember-text);
+}
+
+.ProseMirror .file-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--tx);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ProseMirror .file-size {
+  flex: none;
+  font-size: 12px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .file-save {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  padding: 5px;
+  color: var(--tx-3);
+  background: none;
+  border-radius: 6px;
+}
+
+.ProseMirror .file-save:hover {
+  color: var(--tx);
+  background: var(--bg-4);
+}
+
+.ProseMirror .file-card .file-preview {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  object-position: top;
+  background: #fff;
+  border-top: 1px solid var(--bg-4);
+}

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
 import type { AttachmentStub } from "@jukpo/core/record";
 import { afterEach, describe, expect, it } from "vitest";
 import { openStore, STORE_SCHEMA_VERSION, type Store } from "../client/store";
@@ -53,8 +54,23 @@ function stubFor(spaceId: string, attachmentId: string, number: number): Attachm
   };
 }
 
+/** The Yjs update that turns `state` into a Note with exactly `blocks` as its body. */
+function bodyUpdate(state: Uint8Array, blocks: BlockJson[]): Uint8Array {
+  const doc = new NoteDoc(state);
+  let update: Uint8Array = new Uint8Array();
+  doc.onEdit((edit) => {
+    update = edit;
+  });
+  doc.blocks = blocks;
+  doc.destroy();
+  return update;
+}
+
+const imageOf = (attachment: string): BlockJson => ({ type: attachmentBlockTypes.image, attrs: { attachment } });
+const fileOf = (attachment: string): BlockJson => ({ type: attachmentBlockTypes.file, attrs: { attachment } });
+
 describe("attachments store", () => {
-  it("migrates a version 1 database to version 2 and keeps its Notes", async () => {
+  it("migrates a version 1 database to the current version and keeps its Notes", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
     dirs.push(dir);
     const file = path.join(dir, "jukpo.sqlite");
@@ -64,6 +80,7 @@ describe("attachments store", () => {
     await first.close();
 
     const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_links");
     await downgrade.execute("drop table note_attachments");
     await downgrade.execute("drop table attachments");
     await downgrade.execute("pragma user_version = 1");
@@ -71,25 +88,90 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(2);
+      expect(STORE_SCHEMA_VERSION).toBe(3);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
-      await store.attachments.recordLocal({
-        accountId,
-        spaceId,
-        id: attachmentId,
-        noteId: note.id,
-        name: "a",
-        mime: "b",
-        size: 1,
-      });
+      await store.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
+      await store.attachments.setNoteAttachments(spaceId, note.id, [attachmentId]);
       expect(await store.attachments.refCount(spaceId, attachmentId)).toBe(1);
+      const linker = await store.notes.create(accountId, spaceId, { title: "Linker" });
+      const link: BlockJson = { type: noteLinkTypes.block, attrs: { note: note.id } };
+      await store.notes.saveLocalUpdate(accountId, spaceId, linker.id, bodyUpdate(linker.state, [link]));
+      expect((await store.notes.linkedFrom(spaceId, note.id)).map((item) => item.id)).toEqual([linker.id]);
     } finally {
       await store.close();
     }
   });
 
-  it("records local Attachments as pending uploads with a Note reference, then marks them uploaded", async () => {
+  it("migrates a version 2 database to version 3 without touching its Attachments", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { accountId, spaceId } = await seed(first);
+    const note = await first.notes.create(accountId, spaceId, { title: "Kept" });
+    const attachmentId = randomUUID();
+    await first.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
+    await first.attachments.setNoteAttachments(spaceId, note.id, [attachmentId]);
+    await first.close();
+
+    const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("drop table note_links");
+    await downgrade.execute("pragma user_version = 2");
+    await downgrade.close();
+
+    const store = await openStore(createDesktopSqlDriver(file));
+    try {
+      expect(await store.attachments.refCount(spaceId, attachmentId)).toBe(1);
+      expect(await store.notes.linkedFrom(spaceId, note.id)).toEqual([]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("keeps a Note's Attachment references in step with its image and file Blocks", async () => {
+    const store = await openStore(createDesktopSqlDriver(":memory:"));
+    try {
+      const { accountId, spaceId } = await seed(store);
+      const note = await store.notes.create(accountId, spaceId, { title: "Trip" });
+      const [photo, scan, later] = [randomUUID(), randomUUID(), randomUUID()];
+      const refs = async () => Promise.all([photo, scan, later].map((id) => store.attachments.refCount(spaceId, id)));
+      const save = async (blocks: BlockJson[]) => {
+        const current = await store.notes.get(spaceId, note.id);
+        const update = bodyUpdate(current?.state ?? emptyNoteState, blocks);
+        return store.notes.saveLocalUpdate(accountId, spaceId, note.id, update);
+      };
+
+      // A local add is staged: nothing references it until a saved body shows it.
+      await store.attachments.recordLocal({ accountId, spaceId, id: photo, name: "a", mime: "b", size: 1 });
+      expect(await refs()).toEqual([0, 0, 0]);
+
+      const saved = await save([imageOf(photo), { type: "callout", content: [fileOf(scan), imageOf(photo)] }]);
+      expect(saved).toMatchObject({ linksChanged: false, attachmentsAdded: true });
+      expect(await refs()).toEqual([1, 1, 0]);
+
+      const dropped = await save([
+        { type: attachmentBlockTypes.image, attrs: { src: "https://example.com/web.png" } },
+        fileOf(scan),
+      ]);
+      expect(dropped.attachmentsAdded).toBe(false);
+      expect(await refs()).toEqual([0, 1, 0]);
+      expect((await store.attachments.listUnreferenced(spaceId)).map((item) => item.id)).toEqual([photo]);
+
+      // A remote edit can name an Attachment whose stub has not arrived yet.
+      const current = await store.notes.get(spaceId, note.id);
+      const remote = bodyUpdate(current?.state ?? emptyNoteState, [fileOf(scan), imageOf(later)]);
+      await store.notes.applyRemoteNoteUpdate(spaceId, note.id, remote);
+      expect(await refs()).toEqual([0, 1, 1]);
+
+      await store.notes.markErased(spaceId, note.id);
+      expect(await refs()).toEqual([0, 0, 0]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("offers a staged local Attachment for upload only once a Note shows it, then marks it uploaded", async () => {
     const store = await openStore(createDesktopSqlDriver(":memory:"));
     try {
       const { accountId, spaceId } = await seed(store);
@@ -100,7 +182,6 @@ describe("attachments store", () => {
         accountId,
         spaceId,
         id: first,
-        noteId: note.id,
         name: "photo.png",
         mime: "image/png",
         size: 3,
@@ -111,13 +192,15 @@ describe("attachments store", () => {
         accountId,
         spaceId,
         id: second,
-        noteId: note.id,
         name: "b.txt",
         mime: "text/plain",
         size: 1,
         now: 200,
       });
+      expect(await store.attachments.listPendingUploads(accountId, spaceId)).toEqual([]);
+      expect(await store.attachments.refCount(spaceId, first)).toBe(0);
 
+      await store.attachments.setNoteAttachments(spaceId, note.id, [second, first]);
       expect((await store.attachments.listPendingUploads(accountId, spaceId)).map((item) => item.id)).toEqual([
         first,
         second,
@@ -139,20 +222,6 @@ describe("attachments store", () => {
       await store.attachments.recordRemoteStub(spaceId, ownStub);
       expect(await store.attachments.get(spaceId, second)).toMatchObject({ state: "ready", recordNumber: 11 });
       expect(await store.attachments.listPendingUploads(accountId, spaceId)).toEqual([]);
-    } finally {
-      await store.close();
-    }
-  });
-
-  it("refuses a local Attachment for a Note that does not exist, leaving no row behind", async () => {
-    const store = await openStore(createDesktopSqlDriver(":memory:"));
-    try {
-      const { accountId, spaceId } = await seed(store);
-      const id = randomUUID();
-      await expect(
-        store.attachments.recordLocal({ accountId, spaceId, id, noteId: randomUUID(), name: "a", mime: "b", size: 1 }),
-      ).rejects.toThrow();
-      expect(await store.attachments.get(spaceId, id)).toBeUndefined();
     } finally {
       await store.close();
     }
@@ -247,7 +316,8 @@ describe("attachments store", () => {
       const { accountId, spaceId } = await seed(store);
       const note = await store.notes.create(accountId, spaceId, { title: "Gone" });
       const id = randomUUID();
-      await store.attachments.recordLocal({ accountId, spaceId, id, noteId: note.id, name: "a", mime: "b", size: 1 });
+      await store.attachments.recordLocal({ accountId, spaceId, id, name: "a", mime: "b", size: 1 });
+      await store.attachments.setNoteAttachments(spaceId, note.id, [id]);
       await driver.execute("delete from notes where space_id = ? and id = ?", [spaceId, note.id]);
       expect(await store.attachments.refCount(spaceId, id)).toBe(0);
       expect((await store.attachments.listUnreferenced(spaceId)).map((item) => item.id)).toEqual([id]);
@@ -264,9 +334,10 @@ describe("attachments store", () => {
       await store.spaces.attachAccount(sam, spaceId, "editor");
       const note = await store.notes.create(alex, spaceId, { title: "Shared" });
       const [alexFile, samFile] = [randomUUID(), randomUUID()];
-      const local = { spaceId, noteId: note.id, name: "a", mime: "b", size: 1 };
+      const local = { spaceId, name: "a", mime: "b", size: 1 };
       await store.attachments.recordLocal({ ...local, accountId: alex, id: alexFile, now: 1 });
       await store.attachments.recordLocal({ ...local, accountId: sam, id: samFile, now: 2 });
+      await store.attachments.setNoteAttachments(spaceId, note.id, [alexFile, samFile]);
 
       expect((await store.attachments.listPendingUploads(alex, spaceId)).map((item) => item.id)).toEqual([alexFile]);
       expect((await store.attachments.listPendingUploads(sam, spaceId)).map((item) => item.id)).toEqual([samFile]);
@@ -293,13 +364,11 @@ describe("attachments store", () => {
       const shared = randomUUID();
       await store.spaces.create({ id: shared, accountId: sam, serverOrigin: "https://notes.example", name: "Team" });
       await store.spaces.attachAccount(alex, shared, "editor");
-      const ownNote = await store.notes.create(alex, own, { title: "Mine" });
-      const sharedNote = await store.notes.create(alex, shared, { title: "Ours" });
       const [inOwn, pending, uploaded] = [randomUUID(), randomUUID(), randomUUID()];
       const local = { accountId: alex, name: "a", mime: "b", size: 1 };
-      await store.attachments.recordLocal({ ...local, spaceId: own, noteId: ownNote.id, id: inOwn });
-      await store.attachments.recordLocal({ ...local, spaceId: shared, noteId: sharedNote.id, id: pending });
-      await store.attachments.recordLocal({ ...local, spaceId: shared, noteId: sharedNote.id, id: uploaded });
+      await store.attachments.recordLocal({ ...local, spaceId: own, id: inOwn });
+      await store.attachments.recordLocal({ ...local, spaceId: shared, id: pending });
+      await store.attachments.recordLocal({ ...local, spaceId: shared, id: uploaded });
       await store.attachments.markUploaded(shared, uploaded, 3);
 
       expect(await store.accounts.remove(alex)).toEqual({

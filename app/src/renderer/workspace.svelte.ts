@@ -11,7 +11,9 @@ import type {
   TreeItem,
 } from "../bridge";
 import type { CatalogStore } from "./catalog.svelte";
+import { canGoBack, canGoForward, goBack, goForward } from "./nav-history";
 import {
+  activeHistory,
   activeNoteId,
   addEmptyTab,
   closeOtherTabs,
@@ -21,6 +23,7 @@ import {
   openTab,
   pruneMissingNotes,
   selectTab,
+  stepTabHistory,
   type OpenMode,
   type TabStrip,
 } from "./tabs";
@@ -81,9 +84,11 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const openNoteId = $derived(activeNoteId(currentTabs));
   const openNote = $derived(openNoteId === undefined ? undefined : shownNotes.find((note) => note.id === openNoteId));
 
+  const currentHistory = $derived(activeHistory(currentTabs));
+
   function updateTabs(spaceId: string, updater: (strip: TabStrip) => TabStrip): void {
-    const current = tabsBySpace.get(spaceId) ?? emptyTabs();
-    tabsBySpace.set(spaceId, updater(current));
+    const next = updater(tabsBySpace.get(spaceId) ?? emptyTabs());
+    tabsBySpace.set(spaceId, next);
   }
 
   function updateActiveTabs(updater: (strip: TabStrip) => TabStrip): void {
@@ -179,6 +184,21 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
   };
 
+  const history = {
+    get canBack() {
+      return canGoBack(currentHistory);
+    },
+    get canForward() {
+      return canGoForward(currentHistory);
+    },
+    back(): void {
+      updateActiveTabs((strip) => stepTabHistory(strip, goBack));
+    },
+    forward(): void {
+      updateActiveTabs((strip) => stepTabHistory(strip, goForward));
+    },
+  };
+
   const spaces = {
     enter: enterSpace,
     reload: loadSpaceContents,
@@ -235,14 +255,22 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       await runAction(() => bridge.workspace.renameFolder(entry.accountId, space.id, folderId, name));
       await loadSpaceContents(space.id);
     },
-    async createNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+    /** Creates a Note without opening it, resolving once the Space lists it; undefined after reporting a failure. */
+    async addNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
       if (active === undefined) return undefined;
       const { entry, space } = active;
       const created = await runAction(() => bridge.workspace.createNote(entry.accountId, space.id, parentId, title));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
         await catalog.refresh();
-        updateTabs(space.id, (strip) => openTab(strip, created.id, "current"));
+      }
+      return created;
+    },
+    async createNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+      const spaceId = active?.space.id;
+      const created = await items.addNote(parentId, title);
+      if (created !== undefined && spaceId !== undefined) {
+        updateTabs(spaceId, (strip) => openTab(strip, created.id, "current"));
       }
       return created;
     },
@@ -282,6 +310,8 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     sidebar,
     tabs,
+    /** Back and Forward through the Notes viewed in the active Space. */
+    history,
     spaces,
     items,
   };

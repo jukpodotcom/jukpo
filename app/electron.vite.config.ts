@@ -9,8 +9,7 @@ const desktopCsp = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data: jukpo-file:",
-  "media-src jukpo-file:",
+  "img-src 'self' data: blob: jukpo-file: https:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -20,8 +19,7 @@ const desktopDevCsp = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' ws://localhost:* ws://127.0.0.1:*",
-  "img-src 'self' data: jukpo-file:",
-  "media-src jukpo-file:",
+  "img-src 'self' data: blob: jukpo-file: https:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");

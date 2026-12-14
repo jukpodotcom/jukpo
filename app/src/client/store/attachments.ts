@@ -31,7 +31,6 @@ export type LocalAttachmentInput = {
   accountId: string;
   spaceId: string;
   id: string;
-  noteId: string;
   name: string;
   mime: string;
   size: number;
@@ -54,7 +53,10 @@ export type AttachmentFile = { spaceId: string; id: string };
 export type DroppedFiles = { spaceIds: string[]; attachments: AttachmentFile[] };
 
 export type AttachmentsStore = {
-  /** Records a new local Attachment as `pending-upload` and adds it to its Note's references in one transaction. */
+  /**
+   * Records a new local Attachment as `pending-upload`. It is staged: nothing references it, and it never uploads,
+   * until a saved Note body shows it.
+   */
   recordLocal(input: LocalAttachmentInput): Promise<StoredAttachment>;
   /**
    * Records a Space log stub as `remote`. A stub for this Device's own pending upload proves the Server filed it,
@@ -65,14 +67,26 @@ export type AttachmentsStore = {
   /** Marks verified, decrypted bytes as held locally, creating the row when no stub arrived first. */
   markDownloaded(spaceId: string, attachmentId: string, input: DownloadedAttachmentInput): Promise<StoredAttachment>;
   get(spaceId: string, attachmentId: string): Promise<StoredAttachment | undefined>;
-  /** The Account's pending uploads in the Space, in the order they were added. */
+  /** The Account's pending uploads in the Space that some Note's body shows, in the order they were added. */
   listPendingUploads(accountId: string, spaceId: string): Promise<PendingUpload[]>;
   /** Replaces the set of Attachments a Note references. */
   setNoteAttachments(spaceId: string, noteId: string, attachmentIds: readonly string[]): Promise<void>;
   refCount(spaceId: string, attachmentId: string): Promise<number>;
   listUnreferenced(spaceId: string): Promise<StoredAttachment[]>;
   remove(spaceId: string, attachmentId: string): Promise<void>;
+  /**
+   * Drops the Attachment's row if it is still staged, and only then, even while a Note save races it; resolves whether
+   * it did, so the caller deletes the file.
+   */
+  removeStaged(spaceId: string, attachmentId: string): Promise<boolean>;
+  /** Drops every staged Attachment's row, in every Space; the caller deletes the files the result names. */
+  removeAllStaged(): Promise<AttachmentFile[]>;
 };
+
+// A pending upload no saved Note body shows: it never uploads, and nothing can show it again once its Note closes.
+const staged = `state = 'pending-upload' and not exists (
+  select 1 from note_attachments n where n.space_id = attachments.space_id and n.attachment_id = attachments.id
+)`;
 
 const columns = "space_id, id, name, mime, size, state, record_id, record_number, created_at";
 
@@ -92,18 +106,11 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
   }
 
   return {
-    async recordLocal({ accountId, spaceId, id, noteId, name, mime, size, now = Date.now() }) {
-      await driver.transaction(async (tx) => {
-        await tx.execute(
-          `insert into attachments (account_id, ${columns}) values (?, ?, ?, ?, ?, ?, 'pending-upload', ?, null, ?)`,
-          [accountId, spaceId, id, name, mime, size, crypto.randomUUID(), now],
-        );
-        await tx.execute(`insert into note_attachments (space_id, note_id, attachment_id) values (?, ?, ?)`, [
-          spaceId,
-          noteId,
-          id,
-        ]);
-      });
+    async recordLocal({ accountId, spaceId, id, name, mime, size, now = Date.now() }) {
+      await driver.execute(
+        `insert into attachments (account_id, ${columns}) values (?, ?, ?, ?, ?, ?, 'pending-upload', ?, null, ?)`,
+        [accountId, spaceId, id, name, mime, size, crypto.randomUUID(), now],
+      );
       return getKnown(spaceId, id);
     },
 
@@ -155,9 +162,11 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
 
     async listPendingUploads(accountId, spaceId) {
       const rows = await driver.query(
-        `select ${columns} from attachments
-         where account_id = ? and space_id = ? and state = 'pending-upload'
-         order by created_at, id`,
+        `select ${columns} from attachments a
+         where a.account_id = ? and a.space_id = ? and a.state = 'pending-upload' and exists (
+           select 1 from note_attachments n where n.space_id = a.space_id and n.attachment_id = a.id
+         )
+         order by a.created_at, a.id`,
         [accountId, spaceId],
       );
       return rows.map(toPendingUpload);
@@ -196,6 +205,24 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
 
     async remove(spaceId, attachmentId) {
       await driver.execute(`delete from attachments where space_id = ? and id = ?`, [spaceId, attachmentId]);
+    },
+
+    async removeStaged(spaceId, attachmentId) {
+      return driver.transaction(async (tx) => {
+        const match = `from attachments where space_id = ? and id = ? and ${staged}`;
+        const found = await tx.query(`select 1 as ok ${match}`, [spaceId, attachmentId]);
+        if (found.length === 0) return false;
+        await tx.execute(`delete ${match}`, [spaceId, attachmentId]);
+        return true;
+      });
+    },
+
+    async removeAllStaged() {
+      return driver.transaction(async (tx) => {
+        const rows = await tx.query(`select space_id, id from attachments where ${staged}`);
+        await tx.execute(`delete from attachments where ${staged}`);
+        return rows.map(toAttachmentFile);
+      });
     },
   };
 }

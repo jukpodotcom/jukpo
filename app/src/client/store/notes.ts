@@ -1,6 +1,8 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
+// Every write that changes a Note's body also replaces its materialized links and Attachment references.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
+import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
@@ -26,7 +28,7 @@ export type SavedLocalNote = StoredNote & {
   titleChanged: boolean;
   /** True when the edit brought back a deleted Note, because an edit beats a delete. */
   restored: boolean;
-};
+} & ReferenceChanges;
 
 export type NotesStore = {
   create(
@@ -36,6 +38,8 @@ export type NotesStore = {
   ): Promise<StoredNote>;
   get(spaceId: string, noteId: string): Promise<StoredNote | undefined>;
   list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
+  /** Notes in the Space, neither deleted nor erased, that link to `noteId`; most recently updated first. */
+  linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
   saveLocalUpdate(
     accountId: string,
     spaceId: string,
@@ -129,6 +133,18 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return rows.map(toStoredNoteSummary);
     },
 
+    async linkedFrom(spaceId, noteId) {
+      const rows = await driver.query(
+        `select n.space_id, n.id, n.title, n.parent_id, n.icon, n.created_at, n.updated_at, n.deleted_at, n.erased
+         from note_links l
+         join notes n on n.space_id = l.space_id and n.id = l.from_note_id
+         where l.space_id = ? and l.to_note_id = ? and n.deleted_at is null and n.erased = 0
+         order by n.updated_at desc, n.id asc`,
+        [spaceId, noteId],
+      );
+      return rows.map(toStoredNoteSummary);
+    },
+
     async saveLocalUpdate(accountId, spaceId, noteId, delta, now = Date.now()) {
       return driver.transaction(async (tx) => {
         const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
@@ -145,6 +161,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         if (boolCol(noteRow, "erased")) throw new Error("That note no longer exists; it was erased.");
 
         const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
+        let references: ReferenceChanges;
         try {
           doc.apply(delta);
           await tx.execute(`update notes set state = ?, title = ?, updated_at = ? where space_id = ? and id = ?`, [
@@ -154,6 +171,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             spaceId,
             noteId,
           ]);
+          references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
         }
@@ -174,6 +192,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           ...saved,
           titleChanged: saved.title !== stringCol(noteRow, "title"),
           restored: nullableNumberCol(noteRow, "deleted_at") !== null && saved.deletedAt === null,
+          ...references,
         };
       });
     },
@@ -203,6 +222,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                 noteId,
               ]);
             }
+            await storeNoteReferencesTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
           }
@@ -259,17 +279,20 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     },
 
     async markErased(spaceId, noteId, now = Date.now()) {
-      await driver.execute(
-        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
-         values (?, ?, null, '', null, null, null, ?, ?, 1)
-         on conflict (space_id, id) do update set
-           state = null,
-           title = '',
-           deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
-           erased = 1,
-           updated_at = excluded.updated_at`,
-        [spaceId, noteId, now, now],
-      );
+      await driver.transaction(async (tx) => {
+        await tx.execute(
+          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
+           values (?, ?, null, '', null, null, null, ?, ?, 1)
+           on conflict (space_id, id) do update set
+             state = null,
+             title = '',
+             deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
+             erased = 1,
+             updated_at = excluded.updated_at`,
+          [spaceId, noteId, now, now],
+        );
+        await dropNoteReferencesTx(tx, spaceId, noteId);
+      });
     },
   };
 }

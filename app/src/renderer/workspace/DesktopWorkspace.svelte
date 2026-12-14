@@ -93,14 +93,32 @@
     catalog.clearError();
   }
 
+  // Cmd/Ctrl+[ and ] go Back and Forward even while writing, since no text field uses them; Alt+Left and Right move
+  // the cursor by word in text, so they go Back and Forward only outside it.
+  function historyStep(event: KeyboardEvent, inText: boolean): "back" | "forward" | undefined {
+    const mod = event.metaKey || event.ctrlKey;
+    if (event.shiftKey) return undefined;
+    if (mod && !event.altKey && event.key === "[") return "back";
+    if (mod && !event.altKey && event.key === "]") return "forward";
+    if (inText || mod || !event.altKey) return undefined;
+    if (event.key === "ArrowLeft") return "back";
+    if (event.key === "ArrowRight") return "forward";
+    return undefined;
+  }
+
   function handleKeydown(event: KeyboardEvent): void {
     if (showAccounts || lookTarget !== undefined || iconTarget !== undefined) return;
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("input, textarea, select, [contenteditable], [role='dialog']") !== null
-    ) {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target !== null && target.closest("dialog, [role='dialog']") !== null) return;
+    const inText = target !== null && target.closest("input, textarea, select, [contenteditable]") !== null;
+    const step = historyStep(event, inText);
+    if (step !== undefined && workspace.active !== undefined) {
+      event.preventDefault();
+      if (step === "back") workspace.history.back();
+      else workspace.history.forward();
       return;
     }
+    if (inText) return;
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey) return;
 
@@ -205,29 +223,57 @@
           </div>
         {/if}
 
-        {#if workspace.tabs.openNote !== undefined}
-          {@const note = workspace.tabs.openNote}
-          {@const crumbs = breadcrumbFor(note.parentId)}
-          <nav class="crumb-row" aria-label="Note path">
+        <nav class="crumb-row" aria-label="Note path">
+          <div class="history">
+            <button
+              type="button"
+              aria-label="Back"
+              title="Back"
+              disabled={!workspace.history.canBack}
+              onclick={() => workspace.history.back()}
+            >
+              <Icon name="note" icon="chevron-left" />
+            </button>
+            <button
+              type="button"
+              aria-label="Forward"
+              title="Forward"
+              disabled={!workspace.history.canForward}
+              onclick={() => workspace.history.forward()}
+            >
+              <Icon name="note" icon="chevron-right" />
+            </button>
+          </div>
+          {#if workspace.tabs.openNote !== undefined}
+            {@const note = workspace.tabs.openNote}
             <span class="crumb">{active.space.name}</span>
-            {#each crumbs as crumb (crumb.id)}
+            {#each breadcrumbFor(note.parentId) as crumb (crumb.id)}
               <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
               <span class="crumb">{crumb.name}</span>
             {/each}
             <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
             <span class="crumb current">{noteDisplayTitle(note.title)}</span>
-          </nav>
+          {/if}
+        </nav>
+
+        {#if workspace.tabs.openNote !== undefined}
+          {@const note = workspace.tabs.openNote}
           <div class="note-surface">
             <article class="note-sheet">
               {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
                 <NoteEditor
                   notes={openNotes}
+                  {bridge}
                   accountId={active.entry.accountId}
                   spaceId={active.space.id}
                   noteId={note.id}
+                  spaceNotes={workspace.items.notes}
+                  spaceFolders={workspace.items.folders}
                   {canEdit}
                   ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
                   onerror={(error) => workspace.reportError(error)}
+                  onopen={(noteId, mode) => workspace.tabs.open(noteId, mode)}
+                  oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
                 >
                   {#snippet leading()}
                     {#if canEdit}
@@ -385,6 +431,7 @@
 
   .sheet {
     position: relative;
+    container: sheet / inline-size;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -425,6 +472,14 @@
     padding: 16px 64px 40px;
   }
 
+  /* A narrow pane gives most of its margins to the Note, so the text and the find bar keep room; the left one still
+     holds the Note's icon. */
+  @container sheet (max-width: 560px) {
+    .note-surface {
+      padding-inline: 56px 20px;
+    }
+  }
+
   .note-sheet {
     max-width: 680px;
     margin: 0 auto;
@@ -439,6 +494,37 @@
     font-size: 12px;
     color: var(--tx-4);
     flex: none;
+  }
+
+  .history {
+    display: flex;
+    gap: 2px;
+    margin: -4px 6px -4px -6px;
+  }
+
+  .history button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .history button :global(svg) {
+    width: 15px;
+    height: 15px;
+  }
+
+  .history button:hover:not(:disabled) {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .history button:disabled {
+    opacity: 0.35;
   }
 
   .crumb.current {

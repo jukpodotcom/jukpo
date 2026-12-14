@@ -26,7 +26,7 @@ export type SyncEngine = {
   syncNow(accountId: string): Promise<void>;
   notifyLocalEdit(accountId: string, spaceId: string): void;
   flushSpace(accountId: string, spaceId: string): Promise<PushResult>;
-  /** Queues the Space's pending Attachments for upload without delaying Note sync. */
+  /** Queues the Space's pending Attachments that a Note shows for upload, without delaying Note sync. */
   notifyAttachmentAdded(accountId: string, spaceId: string): void;
   downloadAttachment(accountId: string, spaceId: string, attachmentId: string): Promise<DownloadResult>;
   stop(accountId: string): void;

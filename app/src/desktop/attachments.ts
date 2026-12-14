@@ -42,6 +42,7 @@ export async function createDesktopAttachments({
   const bridge: AttachmentsBridge = {
     add: (accountId, spaceId, noteId, file) => client.add(accountId, spaceId, noteId, file),
     get: (spaceId, attachmentId) => client.get(spaceId, attachmentId),
+    discard: (spaceId, attachmentId) => client.discard(spaceId, attachmentId),
 
     async url(spaceId, attachmentId) {
       await client.read(spaceId, attachmentId);

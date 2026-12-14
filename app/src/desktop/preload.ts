@@ -54,6 +54,7 @@ const bridge: Bridge = {
     updateSpaceLook: (accountId, spaceId, change) => invoke("workspace", "updateSpaceLook", accountId, spaceId, change),
     loadSpace: (spaceId) => invoke("workspace", "loadSpace", spaceId),
     loadNote: (spaceId, noteId) => invoke("workspace", "loadNote", spaceId, noteId),
+    linkedFrom: (spaceId, noteId) => invoke("workspace", "linkedFrom", spaceId, noteId),
     createFolder: (accountId, spaceId, parentId, name) =>
       invoke("workspace", "createFolder", accountId, spaceId, parentId, name),
     renameFolder: (accountId, spaceId, folderId, name) =>
@@ -74,6 +75,7 @@ const bridge: Bridge = {
     pdfThumbnailUrl: (spaceId, attachmentId) => invoke("attachments", "pdfThumbnailUrl", spaceId, attachmentId),
     open: (spaceId, attachmentId) => invoke("attachments", "open", spaceId, attachmentId),
     saveAs: (spaceId, attachmentId) => invoke("attachments", "saveAs", spaceId, attachmentId),
+    discard: (spaceId, attachmentId) => invoke("attachments", "discard", spaceId, attachmentId),
   },
   clipboard: {
     readText: () => invoke("clipboard", "readText"),

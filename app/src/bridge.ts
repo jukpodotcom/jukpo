@@ -178,6 +178,8 @@ export type WorkspaceBridge = {
   loadSpace(spaceId: string): Promise<SpaceContents>;
   /** Resolves undefined when the Note does not exist or has been erased. */
   loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
+  /** Notes that link to the Note and are neither deleted nor erased, most recently updated first. */
+  linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
   createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
@@ -213,7 +215,10 @@ export type OpenAttachmentResult = { kind: "opened" } | { kind: "blocked-unsafe-
 export type SaveAttachmentResult = { kind: "saved" } | { kind: "cancelled" };
 
 export type AttachmentsBridge = {
-  /** Stores a file with a Note and queues its upload; throws RangeError when it would exceed 50 MB once sealed. */
+  /**
+   * Stores a file for a Note; it uploads only once a saved body of the Note shows it, so a file whose Block never
+   * lands never leaves this Device. Throws RangeError when it would exceed 50 MB once sealed.
+   */
   add(accountId: string, spaceId: string, noteId: string, file: NewAttachment): Promise<AttachmentSummary>;
   /** Resolves undefined when this Device knows no such Attachment. */
   get(spaceId: string, attachmentId: string): Promise<AttachmentSummary | undefined>;
@@ -224,6 +229,11 @@ export type AttachmentsBridge = {
   /** Opens the Attachment in the operating system's viewer when its file type is on the safe allowlist. */
   open(spaceId: string, attachmentId: string): Promise<OpenAttachmentResult>;
   saveAs(spaceId: string, attachmentId: string): Promise<SaveAttachmentResult>;
+  /**
+   * Deletes an Attachment `add` stored whose Block never landed, such as when its Note closed first. One that a saved
+   * Note shows, or that already uploaded, is kept.
+   */
+  discard(spaceId: string, attachmentId: string): Promise<void>;
 };
 
 export type ClipboardBridge = {
