@@ -1,7 +1,7 @@
-// "[[" wikilink menu for inserting inline links to other Notes in the active Space.
+// "[[" wikilink menu and command for inserting inline links to other Notes in the active Space.
 // Ranks Notes by prefix, word-start, then substring match, and consumes any trailing "]]" after the selection.
 import { noteLinkTypes } from "@jukpo/core/note-doc";
-import { Extension } from "@tiptap/core";
+import { Extension, type JSONContent } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { NoteSummary } from "../../bridge";
@@ -23,7 +23,21 @@ export type MentionSources = {
   self: string;
 };
 
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    mentionMenu: {
+      /** Links to the Note `noteId` inline at the cursor, followed by a space to type on from. */
+      insertNoteLink: (noteId: string) => ReturnType;
+    };
+  }
+}
+
 const shownNotes = 8;
+
+const noteLink = (noteId: string): JSONContent[] => [
+  { type: noteLinkTypes.mention, attrs: { note: noteId } },
+  { type: "text", text: " " },
+];
 
 function ranked<T>(all: readonly T[], words: string, names: (item: T) => string[]): T[] {
   const rank = (item: T): number | undefined => {
@@ -61,7 +75,7 @@ type MentionMenuOptions = {
   render: SuggestionOptions<MentionItem>["render"];
 };
 
-/** Opens on "[[" and shows matching Notes through `render`; a pick inserts an inline `noteMention`. */
+/** Opens on "[[" and shows matching Notes through `render`; a pick, or `insertNoteLink`, inserts a `noteMention`. */
 export const MentionMenu = Extension.create<MentionMenuOptions>({
   name: "mentionMenu",
 
@@ -69,6 +83,15 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
     return {
       sources: () => ({ notes: [], self: "" }),
       render: undefined,
+    };
+  },
+
+  addCommands() {
+    return {
+      insertNoteLink:
+        (noteId) =>
+        ({ commands }) =>
+          commands.insertContent(noteLink(noteId)),
     };
   },
 
@@ -85,14 +108,7 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
           const next = editor.state.doc.resolve(range.to).nodeAfter;
           const after = next?.isText === true ? (next.text ?? "") : "";
           const to = after.startsWith("]]") ? range.to + 2 : after.startsWith(" ") ? range.to + 1 : range.to;
-          editor
-            .chain()
-            .focus()
-            .insertContentAt({ from: range.from, to }, [
-              { type: noteLinkTypes.mention, attrs: { note: props.noteId } },
-              { type: "text", text: " " },
-            ])
-            .run();
+          editor.chain().focus().insertContentAt({ from: range.from, to }, noteLink(props.noteId)).run();
         },
         render,
       }),

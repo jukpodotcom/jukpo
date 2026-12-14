@@ -595,8 +595,14 @@ test.describe("Desktop rich Note editor", () => {
       const expectClearOfToolbar = async () => {
         const findBox = await find.boundingBox();
         const toolbarBox = await toolbar.boundingBox();
-        if (findBox === null || toolbarBox === null) throw new Error("The find bar or the toolbar is not shown");
+        const sheetBox = await page.locator(".note-sheet").boundingBox();
+        if (findBox === null || toolbarBox === null || sheetBox === null) {
+          throw new Error("The find bar, toolbar, or Note sheet is not shown");
+        }
         expect(findBox.height).toBeGreaterThanOrEqual(30);
+        // Desktop keeps its compact floating pill instead of stretching across the Note sheet.
+        await expect(find).toHaveCSS("flex-grow", "0");
+        if (sheetBox.width > 450) expect(findBox.width).toBeLessThan(sheetBox.width);
         expect(findBox.y).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height - 2);
       };
       await expectClearOfToolbar();

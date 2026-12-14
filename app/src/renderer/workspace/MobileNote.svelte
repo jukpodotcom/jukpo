@@ -1,4 +1,4 @@
-<!-- Mobile Note pane: the shared Note editor in its mobile layout, under a back bar and the Note's path. -->
+<!-- Mobile Note pane: the shared Note editor in its mobile layout, under a back bar with find, and the Note's path. -->
 <script lang="ts">
   import type { Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
@@ -45,11 +45,18 @@
       folders.filter((folder) => folder.id === id).map((folder) => folder.name),
     ),
   ]);
+
+  let editor = $state<NoteEditor>();
 </script>
 
-<MobileBar {back} />
+<MobileBar {back}>
+  <button type="button" aria-label="Find in note" onclick={() => editor?.openFind()}>
+    <Icon name="search" />
+  </button>
+</MobileBar>
 
 <NoteEditor
+  bind:this={editor}
   layout="mobile"
   {notes}
   {bridge}

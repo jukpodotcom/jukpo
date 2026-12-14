@@ -83,6 +83,7 @@
     padding: 0;
     color: var(--tx-2);
     background: transparent;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .trailing :global(button:active) {

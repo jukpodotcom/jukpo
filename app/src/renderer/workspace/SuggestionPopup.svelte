@@ -1,20 +1,29 @@
 <!--
   Floating list for the "/" and "[[" menus, anchored at the typed character. Owns which row is selected and how arrow
-  keys, Enter, and clicks pick one; the editor forwards its keys through `keydown` while the menu is open.
+  keys, Enter, and clicks pick one; the editor forwards its keys through `keydown` while the menu is open. It stays
+  inside the part of the editor that is in view, and hides while the typed character is scrolled out of view, even
+  sideways inside a wide Table.
 -->
 <script lang="ts" module>
   /** One pickable row; consecutive rows with the same `section` share a heading. */
   export type PopupItem = { label: string; section: string; icon: string | null; run: () => void };
+
+  /**
+   * Where the typed character is now and the element holding it, which can scroll out of view inside the editor; and
+   * the editor, whose clipping ancestors bound the popup, such as a mobile Note's scroll area ending at its toolbar.
+   */
+  export type PopupAnchor = { getBoundingClientRect: () => DOMRect; typed: Element; editor: Element };
 </script>
 
 <script lang="ts">
-  import { computePosition, flip, offset, shift, size } from "@floating-ui/dom";
+  import { autoUpdate, computePosition, flip, getOverflowAncestors, hide, offset, shift, size } from "@floating-ui/dom";
   import Icon from "./Icon.svelte";
 
-  let { label, items, anchor }: { label: string; items: readonly PopupItem[]; anchor: DOMRect | null } = $props();
+  let { label, items, anchor }: { label: string; items: readonly PopupItem[]; anchor: PopupAnchor | null } = $props();
 
   let popup = $state<HTMLDivElement>();
   let selected = $state(0);
+  let outOfView = $state(false);
 
   const sections = $derived.by(() => {
     const grouped: { name: string; rows: { item: PopupItem; index: number }[] }[] = [];
@@ -31,29 +40,39 @@
     selected = 0;
   });
 
+  // `altBoundary` measures the popup against the editor's clipping ancestors rather than its own, the viewport. The
+  // typed character's own scrolling ancestors, such as a wide Table's, also move it and can clip it out of view.
   $effect(() => {
     const floating = popup;
-    const rect = anchor;
-    if (floating === undefined || rect === null) return;
-    const reference = { getBoundingClientRect: () => rect };
-    void computePosition(reference, floating, {
-      placement: "bottom-start",
-      strategy: "fixed",
-      middleware: [
-        offset(6),
-        flip({ padding: 8 }),
-        shift({ padding: 8 }),
-        size({
-          padding: 8,
-          apply({ availableHeight, elements }) {
-            elements.floating.style.maxHeight = `${Math.max(120, Math.min(360, availableHeight))}px`;
-          },
-        }),
-      ],
-    }).then(({ x, y }) => {
-      floating.style.left = `${x}px`;
-      floating.style.top = `${y}px`;
-    });
+    const reference = anchor;
+    if (floating === undefined || reference === null) return;
+    const caret = { getBoundingClientRect: reference.getBoundingClientRect, contextElement: reference.editor };
+    const typed = { getBoundingClientRect: reference.getBoundingClientRect, contextElement: reference.typed };
+    const place = (): void => {
+      const clips = getOverflowAncestors(reference.typed).filter((clip) => clip instanceof Element);
+      void computePosition(caret, floating, {
+        placement: "bottom-start",
+        strategy: "fixed",
+        middleware: [
+          offset(6),
+          flip({ padding: 8, altBoundary: true }),
+          shift({ padding: 8, altBoundary: true }),
+          size({
+            padding: 8,
+            altBoundary: true,
+            apply({ availableHeight, elements }) {
+              elements.floating.style.maxHeight = `${Math.max(0, Math.min(360, availableHeight))}px`;
+            },
+          }),
+          hide({ boundary: clips }),
+        ],
+      }).then(({ x, y, middlewareData }) => {
+        floating.style.left = `${x}px`;
+        floating.style.top = `${y}px`;
+        outOfView = middlewareData.hide?.referenceHidden ?? false;
+      });
+    };
+    return autoUpdate(typed, floating, place);
   });
 
   $effect(() => {
@@ -62,7 +81,7 @@
 
   /** Handles a key the editor received while the menu is open; true when the menu used it. */
   export function keydown(event: KeyboardEvent): boolean {
-    if (items.length === 0) return false;
+    if (outOfView || items.length === 0) return false;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const step = event.key === "ArrowDown" ? 1 : -1;
       selected = (selected + step + items.length) % items.length;
@@ -76,7 +95,7 @@
   }
 </script>
 
-<div class="popup" bind:this={popup}>
+<div class="popup" class:out-of-view={outOfView} bind:this={popup}>
   <div role="listbox" aria-label={label} tabindex="-1">
     {#if items.length === 0}
       <p class="none">No results</p>
@@ -118,6 +137,10 @@
     border: 1px solid var(--bg-4);
     border-radius: 10px;
     box-shadow: var(--dialog-shadow);
+  }
+
+  .out-of-view {
+    visibility: hidden;
   }
 
   .heading {
@@ -168,5 +191,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  @media (pointer: coarse) {
+    .popup {
+      width: min(300px, calc(100vw - 16px));
+    }
+
+    button {
+      min-height: 44px;
+      font-size: 15px;
+    }
+
+    .icon {
+      width: 30px;
+      height: 30px;
+    }
   }
 </style>

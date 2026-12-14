@@ -138,4 +138,31 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  @media (pointer: coarse) {
+    .linked-from {
+      margin-top: 32px;
+    }
+
+    h2 {
+      font-size: 13px;
+    }
+
+    button {
+      gap: 10px;
+      min-height: 44px;
+      font-size: 15px;
+      border-radius: 8px;
+    }
+
+    button:hover {
+      color: var(--tx-2);
+      background: none;
+    }
+
+    button:active {
+      color: var(--tx);
+      background: var(--bg-2);
+    }
+  }
 </style>

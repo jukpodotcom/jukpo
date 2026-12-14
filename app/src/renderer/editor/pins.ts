@@ -23,7 +23,7 @@ type TransactionEvent = { transaction: Transaction; appendedTransactions: Transa
 
 /** Pins the start of the Block at `pos` in `editor`'s current body. */
 export function pinBlock(editor: Editor, pos: number): Pin {
-  const binding = ySyncPluginKey.getState(editor.state)?.binding;
+  const binding = sharedBody(editor);
   const node = editor.state.doc.nodeAt(pos);
   if (node === null) return lostPin;
   return binding === undefined ? mappedPin(editor, pos, followBlock) : sharedBlockPin(editor, binding, node);
@@ -33,7 +33,7 @@ export function pinBlock(editor: Editor, pos: number): Pin {
 export function pinPosition(editor: Editor, pos: number): Pin {
   const $pos = editor.state.doc.resolve(pos);
   const line = $pos.parent.isTextblock && $pos.depth > 0 ? pinBlock(editor, $pos.before()) : undefined;
-  const binding = ySyncPluginKey.getState(editor.state)?.binding;
+  const binding = sharedBody(editor);
   const spot = binding === undefined ? mappedPin(editor, pos, followSpot) : sharedSpotPin(binding, pos);
   return {
     at: () => {
@@ -52,7 +52,14 @@ export function pinPosition(editor: Editor, pos: number): Pin {
 
 const lostPin: Pin = { at: () => undefined, release: () => {} };
 
-// Without a Yjs binding, as in tests of the editor alone, every edit is a local transaction ProseMirror maps exactly.
+// A new Note's first empty line is the editor's own until the first edit stores it, so Yjs cannot locate anything in
+// an empty body yet; its pins follow the edits made here instead.
+function sharedBody(editor: Editor): ProsemirrorBinding | undefined {
+  const binding = ySyncPluginKey.getState(editor.state)?.binding;
+  return binding !== undefined && binding.type.length > 0 ? binding : undefined;
+}
+
+// Without a shared body, as in tests of the editor alone, every edit is a local transaction ProseMirror maps exactly.
 function mappedPin(editor: Editor, pos: number, follow: (tr: Transaction, pos: number) => number | undefined): Pin {
   let at: number | undefined = pos;
   const onTransaction = ({ transaction, appendedTransactions }: TransactionEvent) => {
