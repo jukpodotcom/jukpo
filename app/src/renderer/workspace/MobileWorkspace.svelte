@@ -24,6 +24,7 @@
   import MobileSpaceContents from "./MobileSpaceContents.svelte";
   import MobileSpaces from "./MobileSpaces.svelte";
   import NameSheet from "./NameSheet.svelte";
+  import SearchPanel from "./SearchPanel.svelte";
 
   let {
     bridge,
@@ -64,7 +65,17 @@
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
+  let showSearch = $state(false);
+  let searchPanel = $state<SearchPanel | undefined>(undefined);
+  let flushingSearch = 0;
   let keyboardInset = $state(0);
+
+  const activeSpaceId = $derived(workspace.active?.space.id);
+
+  $effect(() => {
+    void activeSpaceId;
+    showSearch = false;
+  });
 
   const view = $derived.by((): View => {
     const active = workspace.active;
@@ -87,7 +98,11 @@
       if (event.kind === "catalog-changed") {
         void catalog.refresh();
       } else if (event.kind === "space-changed") {
-        if (workspace.active?.space.id === event.spaceId) void workspace.spaces.reload(event.spaceId);
+        if (workspace.active?.space.id === event.spaceId) {
+          void workspace.spaces.reload(event.spaceId);
+          // A save flushed right before `bridge.workspace.search` will already be visible to that search.
+          if (flushingSearch === 0) searchPanel?.refresh();
+        }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
@@ -293,6 +308,7 @@
       onspaceoptions={active.space.role === "owner"
         ? () => showSpaceOptions(active.entry.accountId, active.space)
         : undefined}
+      onsearch={() => (showSearch = true)}
     />
   {:else}
     {@const { active, note } = view}
@@ -317,6 +333,29 @@
         oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
       />
     {/key}
+  {/if}
+
+  {#if showSearch && workspace.active !== undefined}
+    {@const spaceId = workspace.active.space.id}
+    <SearchPanel
+      bind:this={searchPanel}
+      layout="mobile"
+      search={async (query) => {
+        flushingSearch++;
+        try {
+          await openNotes.flushAll();
+        } finally {
+          flushingSearch--;
+        }
+        return bridge.workspace.search(spaceId, query);
+      }}
+      onopen={(noteId) => {
+        showSearch = false;
+        const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
+        pane = { kind: "note", noteId, folderId: target?.parentId ?? null };
+      }}
+      onclose={() => (showSearch = false)}
+    />
   {/if}
 
   {#if catalog.error !== undefined || workspace.actionError !== undefined}
