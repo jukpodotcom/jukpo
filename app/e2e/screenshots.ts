@@ -35,8 +35,8 @@ async function setUpFieldNotes(page: Page, server: RunningServer): Promise<void>
 async function writeSurveyNote(page: Page): Promise<void> {
   const tool = (label: string) =>
     page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: label, exact: true }).click();
-  await page.getByLabel("Note title").fill("Ridge survey");
-  await page.getByLabel("Note title").press("Enter");
+  await page.getByLabel("Page title").fill("Ridge survey");
+  await page.getByLabel("Page title").press("Enter");
   await page.keyboard.type("Walk the north ridge at first light and log every ");
   await tool("Bold");
   await page.keyboard.type("lichen colony");
@@ -177,8 +177,8 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "New folder" }).click();
       await page.getByLabel("Folder name").fill("Fieldwork");
       await page.getByLabel("Folder name").press("Enter");
-      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New note" }).click();
-      await page.getByRole("button", { name: "Change note icon" }).click();
+      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New page" }).click();
+      await page.getByRole("button", { name: "Change page icon" }).click();
       await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
       await page.getByRole("option", { name: "Compass" }).first().click();
       await writeSurveyNote(page);
@@ -221,7 +221,7 @@ test.describe("Auth screenshots", () => {
     try {
       const { page } = app;
       const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
-      const body = page.getByRole("textbox", { name: "Note body" });
+      const body = page.getByRole("textbox", { name: "Page body" });
       const pick = async (menu: string, typed: string, option: string) => {
         await page.keyboard.type(typed);
         await page.getByRole("listbox", { name: menu }).getByRole("option", { name: option, exact: true }).click();
@@ -229,14 +229,14 @@ test.describe("Auth screenshots", () => {
       const lastLine = () => body.locator(":scope > p").last().click();
 
       await setUpFieldNotes(page, server);
-      await sidebar.getByRole("button", { name: "New note" }).click();
-      await page.getByLabel("Note title").fill("Base camp");
-      await sidebar.getByRole("button", { name: "New note" }).click();
-      await page.getByLabel("Note title").fill("Expedition brief");
-      await page.getByLabel("Note title").press("Enter");
+      await sidebar.getByRole("button", { name: "New page" }).click();
+      await page.getByLabel("Page title").fill("Base camp");
+      await sidebar.getByRole("button", { name: "New page" }).click();
+      await page.getByLabel("Page title").fill("Expedition brief");
+      await page.getByLabel("Page title").press("Enter");
 
       await page.keyboard.type("Supplies are staged at ");
-      await pick("Link note", "[[base", "Base camp");
+      await pick("Link page", "[[base", "Base camp");
       await page.keyboard.type("for the north ridge.");
       await pick("Insert block", "\n/callout", "Callout");
       await page.keyboard.type("Turn back if the cloud base drops below the ridge line.");
@@ -250,19 +250,19 @@ test.describe("Auth screenshots", () => {
       await lastLine();
 
       await sidebar.getByRole("button", { name: "Base camp", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Base camp");
-      await page.getByLabel("Note title").press("Enter");
+      await expect(page.getByLabel("Page title")).toHaveValue("Base camp");
+      await page.getByLabel("Page title").press("Enter");
       await page.keyboard.type("Stock the tents before ");
-      await pick("Link note", "[[exped", "Expedition brief");
+      await pick("Link page", "[[exped", "Expedition brief");
 
       await sidebar.getByRole("button", { name: "Expedition brief", exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
+      await expect(page.getByLabel("Page title")).toHaveValue("Expedition brief");
       await expect(
         page.getByRole("region", { name: "Linked from" }).getByRole("button", { name: /Base camp/ }),
       ).toBeVisible();
       // Clicking into the body could land on the link to Base camp and open it, so the title takes the focus.
-      await page.getByLabel("Note title").focus();
-      await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
+      await page.getByLabel("Page title").focus();
+      await expect(page.getByLabel("Page title")).toHaveValue("Expedition brief");
       await expect(body.locator('[data-type="callout"]')).toContainText("Turn back if the cloud base drops");
       await expect(body.locator("table td").filter({ hasText: "North ridge" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Linked from" })).toBeVisible();
@@ -277,11 +277,11 @@ test.describe("Auth screenshots", () => {
 
       await lastLine();
       await page.keyboard.press("ControlOrMeta+f");
-      await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
-      await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 3");
+      await page.getByRole("search", { name: "Find in page" }).getByRole("textbox").fill("ridge");
+      await expect(page.getByRole("search", { name: "Find in page" }).getByRole("status")).toHaveText("1 of 3");
       await captureThemes(page, path.join(outDir, "desktop", "workspace"), "06-find-bar");
 
-      const find = page.getByRole("search", { name: "Find in note" });
+      const find = page.getByRole("search", { name: "Find in page" });
       await find.getByRole("textbox").press("Escape");
       await lastLine();
       await pick("Insert block", "/link", "Image link");
@@ -295,7 +295,7 @@ test.describe("Auth screenshots", () => {
         for (const window of BrowserWindow.getAllWindows()) window.setSize(640, 720);
       });
       await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(640);
-      await page.getByLabel("Note title").click();
+      await page.getByLabel("Page title").click();
       await page.keyboard.press("ControlOrMeta+f");
       await find.getByRole("textbox").fill("ridge");
       await expect(find.getByRole("status")).toHaveText("1 of 3");
@@ -326,7 +326,7 @@ test.describe("Auth screenshots", () => {
             if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
           });
           const dir = path.join(outDir, "mobile", "workspace");
-          const body = page.getByRole("textbox", { name: "Note body" });
+          const body = page.getByRole("textbox", { name: "Page body" });
           const tool = (label: string) =>
             page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: label, exact: true }).tap();
           const insert = async (block: string) => {
@@ -334,8 +334,8 @@ test.describe("Auth screenshots", () => {
             await page.getByRole("dialog", { name: "Insert block" }).getByRole("menuitem", { name: block }).tap();
           };
           const linkNote = async (query: string, title: string) => {
-            await tool("Link note");
-            const sheet = page.getByRole("dialog", { name: "Link note" });
+            await tool("Link page");
+            const sheet = page.getByRole("dialog", { name: "Link page" });
             await sheet.getByRole("searchbox").fill(query);
             await sheet.getByRole("button", { name: title }).tap();
           };
@@ -345,12 +345,12 @@ test.describe("Auth screenshots", () => {
           await page.goto(bundle.origin);
           await setUpFieldNotes(page, server);
           await page.getByRole("button", { name: /^Personal/ }).click();
-          await page.getByRole("button", { name: "New note" }).click();
-          await page.getByLabel("Note title").fill("Base camp");
+          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByLabel("Page title").fill("Base camp");
           await back();
-          await page.getByRole("button", { name: "New note" }).click();
-          await page.getByLabel("Note title").fill("Expedition brief");
-          await page.getByLabel("Note title").press("Enter");
+          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByLabel("Page title").fill("Expedition brief");
+          await page.getByLabel("Page title").press("Enter");
 
           await page.keyboard.type("Supplies are staged at ");
           await linkNote("base", "Base camp");
@@ -375,7 +375,7 @@ test.describe("Auth screenshots", () => {
 
           await back();
           await page.getByRole("button", { name: "Base camp", exact: true }).click();
-          await page.getByLabel("Note title").press("Enter");
+          await page.getByLabel("Page title").press("Enter");
           await page.keyboard.type("Stock the tents before ");
           await linkNote("exped", "Expedition brief");
           await back();
@@ -398,9 +398,9 @@ test.describe("Auth screenshots", () => {
           await captureThemes(page, dir, "10-insert-sheet");
           await page.getByRole("button", { name: "Cancel" }).tap();
 
-          await page.getByRole("button", { name: "Find in note" }).tap();
-          await page.getByRole("search", { name: "Find in note" }).getByRole("textbox").fill("ridge");
-          await expect(page.getByRole("search", { name: "Find in note" }).getByRole("status")).toHaveText("1 of 3");
+          await page.getByRole("button", { name: "Find in page" }).tap();
+          await page.getByRole("search", { name: "Find in page" }).getByRole("textbox").fill("ridge");
+          await expect(page.getByRole("search", { name: "Find in page" }).getByRole("status")).toHaveText("1 of 3");
           await captureThemes(page, dir, "11-find-bar");
           expect(errors).toEqual([]);
         } finally {
@@ -473,18 +473,18 @@ test.describe("Auth screenshots", () => {
           await page.getByRole("button", { name: /^Personal/ }).click();
           await page.getByRole("button", { name: "New folder" }).click();
           await nameInSheet(page, "New folder", "Fieldwork", "Create folder");
-          await page.getByRole("button", { name: "New note" }).click();
-          await page.getByRole("button", { name: "Change note icon" }).click();
+          await page.getByRole("button", { name: "New page" }).click();
+          await page.getByRole("button", { name: "Change page icon" }).click();
           await page.getByRole("combobox", { name: "Search icons" }).fill("compass");
           await page.getByRole("option", { name: "Compass" }).first().click();
           await page.getByRole("button", { name: "Back to Personal" }).click();
           await page.getByRole("button", { name: /^Fieldwork/ }).click();
           await page.getByRole("button", { name: "New folder" }).click();
           await nameInSheet(page, "New folder", "Survey sites", "Create folder");
-          await page.getByRole("button", { name: "New note" }).click();
+          await page.getByRole("button", { name: "New page" }).click();
           await writeSurveyNote(page);
-          await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Ridge survey");
-          await captureThemes(page, dir, "04-note");
+          await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Ridge survey");
+          await captureThemes(page, dir, "04-page");
           await page.getByRole("button", { name: "Back to Fieldwork" }).click();
           await expect(page.getByRole("navigation", { name: "Folder path" })).toBeVisible();
           await captureThemes(page, dir, "03-folder");
@@ -514,7 +514,7 @@ test.describe("Auth screenshots", () => {
           await page.getByRole("button", { name: "Save" }).click();
           await page.getByRole("button", { name: "Back to Spaces" }).click();
           await expect(page.getByRole("button", { name: /^Research/ })).toBeVisible();
-          await expect(page.getByRole("button", { name: /^Personal/ })).toContainText("2 notes · 2 folders");
+          await expect(page.getByRole("button", { name: /^Personal/ })).toContainText("2 pages · 2 folders");
           await captureThemes(page, dir, "01-spaces");
 
           await page.getByRole("button", { name: "Accounts" }).click();

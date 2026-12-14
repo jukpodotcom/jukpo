@@ -192,7 +192,7 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
 
   return {
     async acquire(accountId, spaceId, noteId) {
-      if (closed) throw new Error("This workspace has closed its notes.");
+      if (closed) throw new Error("This workspace has closed its pages.");
       const entry = entryFor({ accountId, spaceId, noteId });
       entry.holders++;
       const doc = entry.state.kind === "ready" ? entry.state.doc : await openedDoc(entry);

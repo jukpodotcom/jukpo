@@ -45,20 +45,20 @@ async function logIn(page: Page, server: RunningServer): Promise<void> {
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
 }
 
-const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Note body" });
+const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Page body" });
 const toolbarOf = (page: Page): Locator => page.getByRole("toolbar", { name: "Formatting" });
 
 async function newNote(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: /^Personal/ }).click();
-  await page.getByRole("button", { name: "New note" }).click();
-  await page.getByLabel("Note title").fill(title);
-  await expect(page.getByRole("navigation", { name: "Note path" })).toContainText(title);
+  await page.getByRole("button", { name: "New page" }).click();
+  await page.getByLabel("Page title").fill(title);
+  await expect(page.getByRole("navigation", { name: "Page path" })).toContainText(title);
 }
 
 async function openNote(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: /^Personal/ }).click();
   await page.getByRole("button", { name: title, exact: true }).click();
-  await expect(page.getByLabel("Note title")).toHaveValue(title);
+  await expect(page.getByLabel("Page title")).toHaveValue(title);
 }
 
 async function format(page: Page, tool: string): Promise<void> {
@@ -77,7 +77,7 @@ async function lastLine(page: Page, text: string): Promise<void> {
 }
 
 async function writeRichBody(page: Page): Promise<void> {
-  await page.getByLabel("Note title").press("Enter");
+  await page.getByLabel("Page title").press("Enter");
   await line(page, "Opening paragraph");
   await page.getByRole("toolbar", { name: "Formatting" }).getByLabel("Text style").selectOption("2");
   await line(page, "Milestones");
@@ -135,8 +135,8 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflowing).toEqual([]);
 }
 
-test.describe("Mobile collaborative Note editor", () => {
-  test("edits a Note with the touch formatting toolbar, undo, and redo", async ({ startServer }) => {
+test.describe("Mobile collaborative Page editor", () => {
+  test("edits a Page with the touch formatting toolbar, undo, and redo", async ({ startServer }) => {
     const server = await startServer();
     const bundle = await startMobileBundleServer();
     const browser = await chromium.launch();
@@ -182,8 +182,8 @@ test.describe("Mobile collaborative Note editor", () => {
       await format(page, "Redo");
       await expect(undoable).toBeVisible();
 
-      await page.getByLabel("Note title").fill("Launch plan, a very long title that keeps going past the screen edge");
-      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("keeps going past");
+      await page.getByLabel("Page title").fill("Launch plan, a very long title that keeps going past the screen edge");
+      await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("keeps going past");
       await expectNoHorizontalOverflow(page);
 
       await page.getByRole("button", { name: "Back to Personal" }).click();
@@ -210,10 +210,10 @@ test.describe("Mobile collaborative Note editor", () => {
       await newNote(page, "Draft");
       await server.stop();
 
-      await page.getByLabel("Note title").fill("Offline field notes");
+      await page.getByLabel("Page title").fill("Offline field notes");
       await writeRichBody(page);
       await expectRichBody(page);
-      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Offline field notes");
+      await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Offline field notes");
 
       await page.reload();
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
@@ -229,7 +229,7 @@ test.describe("Mobile collaborative Note editor", () => {
     }
   });
 
-  test("co-edits one Note live on two Devices through the real Server", async ({ startServer }) => {
+  test("co-edits one Page live on two Devices through the real Server", async ({ startServer }) => {
     const server = await startServer();
     const bundle = await startMobileBundleServer();
     const browser = await chromium.launch();
@@ -237,7 +237,7 @@ test.describe("Mobile collaborative Note editor", () => {
       const phone = await openDevice(browser, bundle.origin);
       await setUpAdmin(phone.page, server);
       await newNote(phone.page, "Shared agenda");
-      await phone.page.getByLabel("Note title").press("Enter");
+      await phone.page.getByLabel("Page title").press("Enter");
       await phone.page.keyboard.type("Agenda from the phone");
 
       const tablet = await openDevice(browser, bundle.origin);
@@ -245,9 +245,9 @@ test.describe("Mobile collaborative Note editor", () => {
       await openNote(tablet.page, "Shared agenda");
       await expect(bodyOf(tablet.page)).toContainText("Agenda from the phone");
 
-      await phone.page.getByLabel("Note title").fill("Shared agenda v2");
-      await expect(tablet.page.getByLabel("Note title")).toHaveValue("Shared agenda v2");
-      await expect(tablet.page.getByRole("navigation", { name: "Note path" })).toContainText("Shared agenda v2");
+      await phone.page.getByLabel("Page title").fill("Shared agenda v2");
+      await expect(tablet.page.getByLabel("Page title")).toHaveValue("Shared agenda v2");
+      await expect(tablet.page.getByRole("navigation", { name: "Page path" })).toContainText("Shared agenda v2");
 
       await bodyOf(phone.page).tap();
       await phone.page.keyboard.press("ControlOrMeta+End");
@@ -260,8 +260,8 @@ test.describe("Mobile collaborative Note editor", () => {
       await tablet.page.keyboard.press("Enter");
       await tablet.page.keyboard.type("Reply from the tablet");
       await expect(bodyOf(phone.page)).toContainText("Reply from the tablet");
-      await tablet.page.getByLabel("Note title").fill("Shared agenda v3");
-      await expect(phone.page.getByLabel("Note title")).toHaveValue("Shared agenda v3");
+      await tablet.page.getByLabel("Page title").fill("Shared agenda v3");
+      await expect(phone.page.getByLabel("Page title")).toHaveValue("Shared agenda v3");
 
       const expected = ["Agenda from the phone", "Live from the phone", "Reply from the tablet"];
       await expect(bodyOf(phone.page).locator("p")).toHaveText(expected);

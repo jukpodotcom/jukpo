@@ -60,25 +60,25 @@ async function onPhone(
   }
 }
 
-const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Note body" });
+const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Page body" });
 const toolbarOf = (page: Page): Locator => page.getByRole("toolbar", { name: "Formatting" });
 
 /** Creates a Note in the Space or Folder on screen, names it, and leaves the cursor at the start of its body. */
 async function newNote(page: Page, title: string): Promise<void> {
-  await page.getByRole("button", { name: "New note" }).click();
-  await page.getByLabel("Note title").fill(title);
-  await expect(page.getByRole("navigation", { name: "Note path" })).toContainText(title);
-  await page.getByLabel("Note title").press("Enter");
+  await page.getByRole("button", { name: "New page" }).click();
+  await page.getByLabel("Page title").fill(title);
+  await expect(page.getByRole("navigation", { name: "Page path" })).toContainText(title);
+  await page.getByLabel("Page title").press("Enter");
 }
 
 async function backToPersonal(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Back to Personal" }).click();
-  await expect(page.getByRole("button", { name: "New note" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New page" })).toBeVisible();
 }
 
 async function openNote(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: title, exact: true }).click();
-  await expect(page.getByLabel("Note title")).toHaveValue(title);
+  await expect(page.getByLabel("Page title")).toHaveValue(title);
 }
 
 async function tool(page: Page, label: string): Promise<void> {
@@ -201,7 +201,7 @@ const png = Buffer.from(
   "base64",
 );
 
-test.describe("Mobile rich Note editor", () => {
+test.describe("Mobile rich Page editor", () => {
   test("adds Callouts, Tables, Dividers, and Pages from the touch insert sheet", async ({ startServer }) => {
     await onPhone(startServer, async (page) => {
       await newNote(page, "Trip plan");
@@ -276,9 +276,9 @@ test.describe("Mobile rich Note editor", () => {
       await lastLine(page);
       await insert(page, "Page");
       // The new Page opens in place, ready to be named.
-      await expect(page.getByLabel("Note title")).toHaveValue("");
-      await page.getByLabel("Note title").fill("Packing list");
-      await expect(page.getByRole("navigation", { name: "Note path" })).toContainText("Packing list");
+      await expect(page.getByLabel("Page title")).toHaveValue("");
+      await page.getByLabel("Page title").fill("Packing list");
+      await expect(page.getByRole("navigation", { name: "Page path" })).toContainText("Packing list");
 
       await backToPersonal(page);
       await openNote(page, "Trip plan");
@@ -287,11 +287,11 @@ test.describe("Mobile rich Note editor", () => {
       await expect(bodyOf(page).locator('[data-type="callout"]')).toContainText("Remember the passports");
       await expect(bodyOf(page).locator("table tr")).toHaveCount(4);
       await pageLink.tap();
-      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+      await expect(page.getByLabel("Page title")).toHaveValue("Packing list");
     });
   });
 
-  test("links a Note from the Link note sheet and lists the linking Note under Linked from", async ({
+  test("links a Page from the Link page sheet and lists the linking Page under Linked from", async ({
     startServer,
   }) => {
     await onPhone(startServer, async (page) => {
@@ -301,10 +301,10 @@ test.describe("Mobile rich Note editor", () => {
       await newNote(page, "Trip plan");
 
       await page.keyboard.type("Check ");
-      await tool(page, "Link note");
-      const sheet = page.getByRole("dialog", { name: "Link note" });
+      await tool(page, "Link page");
+      const sheet = page.getByRole("dialog", { name: "Link page" });
       await expect(sheet.getByRole("button", { name: "Trip plan" })).toHaveCount(0);
-      await sheet.getByRole("searchbox", { name: "Search notes" }).fill("pack");
+      await sheet.getByRole("searchbox", { name: "Search pages" }).fill("pack");
       await expectTouchSized(sheet.getByRole("button", { name: "Packing list" }));
       await sheet.getByRole("button", { name: "Packing list" }).tap();
       await expect(sheet).toBeHidden();
@@ -312,7 +312,7 @@ test.describe("Mobile rich Note editor", () => {
 
       // A keyboard's "[[" still opens the Note menu.
       await page.keyboard.type("[[pack");
-      const menu = page.getByRole("listbox", { name: "Link note" });
+      const menu = page.getByRole("listbox", { name: "Link page" });
       await menu.getByRole("option", { name: "Packing list", exact: true }).tap();
       await expect(menu).toBeHidden();
 
@@ -321,14 +321,14 @@ test.describe("Mobile rich Note editor", () => {
       await expect(bodyOf(page)).toContainText("Check Packing list before leaving, and Packing list");
 
       await mentions.first().getByRole("button").tap();
-      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+      await expect(page.getByLabel("Page title")).toHaveValue("Packing list");
       const linkedFrom = page.getByRole("region", { name: "Linked from" });
       const linking = linkedFrom.getByRole("button", { name: /Trip plan/ });
       await expect(linking).toBeVisible();
       const box = await linking.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
       await linking.tap();
-      await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
+      await expect(page.getByLabel("Page title")).toHaveValue("Trip plan");
       await expect(page.getByRole("region", { name: "Linked from" })).toBeHidden();
     });
   });
@@ -420,7 +420,7 @@ test.describe("Mobile rich Note editor", () => {
     });
   });
 
-  test("finds words in a Note from the search button and steps between matches", async ({ startServer }) => {
+  test("finds words in a Page from the search button and steps between matches", async ({ startServer }) => {
     await onPhone(startServer, async (page) => {
       await newNote(page, "Orchard");
       await page.keyboard.type("Apple trees, pear trees, and one old apple tree.");
@@ -429,10 +429,10 @@ test.describe("Mobile rich Note editor", () => {
       for (let line = 0; line < 30; line++) await page.keyboard.press("Enter");
       const body = bodyOf(page);
 
-      await page.getByRole("button", { name: "Find in note" }).tap();
-      const find = page.getByRole("search", { name: "Find in note" });
+      await page.getByRole("button", { name: "Find in page" }).tap();
+      const find = page.getByRole("search", { name: "Find in page" });
       await expect(find).toBeVisible();
-      await expect(find.getByRole("textbox", { name: "Find in note" })).toBeFocused();
+      await expect(find.getByRole("textbox", { name: "Find in page" })).toBeFocused();
       await expectTouchSized(find.getByRole("button"));
 
       // The bar spans the screen between the back bar and the Note, covering neither.
@@ -446,7 +446,7 @@ test.describe("Mobile rich Note editor", () => {
       expect(findBox.x + findBox.width).toBeLessThanOrEqual(390);
 
       // The count's words never squeeze the field or the buttons below a fingertip.
-      const field = find.getByRole("textbox", { name: "Find in note" });
+      const field = find.getByRole("textbox", { name: "Find in page" });
       await field.fill("zzz");
       await expect(find.getByRole("status")).toHaveText("No matches");
       expect((await boxOf(field)).height).toBeGreaterThanOrEqual(44);
@@ -472,7 +472,7 @@ test.describe("Mobile rich Note editor", () => {
       // A hardware keyboard's Ctrl/Cmd+F opens it too.
       await page.keyboard.press("ControlOrMeta+f");
       await expect(find).toBeVisible();
-      await find.getByRole("textbox", { name: "Find in note" }).fill("trees");
+      await find.getByRole("textbox", { name: "Find in page" }).fill("trees");
       await expect(find.getByRole("status")).toHaveText("1 of 2");
       await page.keyboard.press("Escape");
       await expect(find).toBeHidden();
@@ -545,8 +545,8 @@ test.describe("Mobile rich Note editor", () => {
       // Opening find takes the menu away, so a tap meant for the find bar cannot pick from it.
       await page.keyboard.type("/");
       await expect(menu).toBeVisible();
-      await page.getByRole("button", { name: "Find in note" }).tap();
-      await expect(page.getByRole("search", { name: "Find in note" })).toBeVisible();
+      await page.getByRole("button", { name: "Find in page" }).tap();
+      await expect(page.getByRole("search", { name: "Find in page" })).toBeVisible();
       await expect(menu).toBeHidden();
       await page.getByRole("button", { name: "Close find" }).tap();
       await page.keyboard.press("Backspace");
@@ -634,8 +634,8 @@ test.describe("Mobile rich Note editor", () => {
       await expect(insertSheet).toBeHidden();
       await page.keyboard.type("writing");
 
-      await tool(page, "Link note");
-      const linkSheet = page.getByRole("dialog", { name: "Link note" });
+      await tool(page, "Link page");
+      const linkSheet = page.getByRole("dialog", { name: "Link page" });
       await expect(linkSheet).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(linkSheet).toBeHidden();
@@ -658,9 +658,9 @@ test.describe("Mobile rich Note editor", () => {
       async (page) => {
         await newNote(page, "Orchard");
         await page.keyboard.type("Apple trees and apple pie.");
-        await page.getByRole("button", { name: "Find in note" }).click();
-        const find = page.getByRole("search", { name: "Find in note" });
-        const field = find.getByRole("textbox", { name: "Find in note" });
+        await page.getByRole("button", { name: "Find in page" }).click();
+        const find = page.getByRole("search", { name: "Find in page" });
+        const field = find.getByRole("textbox", { name: "Find in page" });
         await field.fill("apple");
         await expect(find.getByRole("status")).toHaveText("1 of 2");
         await expectTouchSized(find.getByRole("button"));
@@ -674,7 +674,7 @@ test.describe("Mobile rich Note editor", () => {
     await onPhone(startServer, async (page) => {
       await newNote(page, "Snippets");
       await page.keyboard.type("Intro");
-      const linkNote = toolbarOf(page).getByRole("button", { name: "Link note", exact: true });
+      const linkNote = toolbarOf(page).getByRole("button", { name: "Link page", exact: true });
       const webLink = toolbarOf(page).getByRole("button", { name: "Link", exact: true });
       await expect(linkNote).toBeEnabled();
       await expect(webLink).toBeEnabled();

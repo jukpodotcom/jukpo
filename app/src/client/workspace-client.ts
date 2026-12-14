@@ -142,7 +142,7 @@ export function createWorkspaceClient({
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
       if (!attachmentFits(file)) throw new RangeError("An attachment can be at most 50 MB.");
       const note = await store.notes.get(spaceId, noteId);
-      if (note === undefined || note.erased) throw new Error("That note no longer exists.");
+      if (note === undefined || note.erased) throw new Error("That page no longer exists.");
       const id = crypto.randomUUID();
       await files.write(spaceId, id, file.data);
       try {
@@ -436,7 +436,7 @@ export function createWorkspaceClient({
 
     async saveNoteUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void> {
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      if (update.length === 0) throw new RangeError("A note update cannot be empty.");
+      if (update.length === 0) throw new RangeError("A page update cannot be empty.");
       const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
       sync.notifyLocalEdit(accountId, spaceId);
       if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);

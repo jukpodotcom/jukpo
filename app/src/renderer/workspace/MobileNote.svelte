@@ -50,7 +50,7 @@
 </script>
 
 <MobileBar {back}>
-  <button type="button" aria-label="Find in note" onclick={() => editor?.openFind()}>
+  <button type="button" aria-label="Find in page" onclick={() => editor?.openFind()}>
     <Icon name="search" />
   </button>
 </MobileBar>
@@ -72,7 +72,7 @@
   {oncreatepage}
 >
   {#snippet header()}
-    <nav class="crumbs" aria-label="Note path">
+    <nav class="crumbs" aria-label="Page path">
       {#each path as name, index (index)}
         <span class="crumb">{name}</span>
         <span class="sep" aria-hidden="true"><Icon name="chevron" /></span>
@@ -82,7 +82,7 @@
   {/snippet}
   {#snippet leading()}
     {#if canEdit}
-      <button type="button" class="icon-btn" aria-label="Change note icon" onclick={onpickicon}>
+      <button type="button" class="icon-btn" aria-label="Change page icon" onclick={onpickicon}>
         <Icon name="note" icon={note.icon} />
       </button>
     {:else}

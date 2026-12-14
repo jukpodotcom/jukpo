@@ -176,7 +176,7 @@
       : [
           [
             { label: "Insert", icon: "plus", run: opens("insert") },
-            { label: "Link note", icon: "file-symlink", ...opensLink("note link") },
+            { label: "Link page", icon: "file-symlink", ...opensLink("note link") },
           ],
           history,
           "text style",
@@ -366,19 +366,19 @@
             SlashMenu.configure({ render: suggestionRender("Insert block") }),
             MentionMenu.configure({
               sources: () => ({ notes: spaceNotes, self: openedId }),
-              render: suggestionRender("Link note"),
+              render: suggestionRender("Link page"),
             }),
             Placeholder.configure({
               placeholder: canEdit
                 ? layout === "desktop"
-                  ? "Type / for blocks, or [[ to link a note"
+                  ? "Type / for blocks, or [[ to link a page"
                   : "Start writing…"
                 : "",
             }),
             Collaboration.configure({ fragment: doc.body }),
           ],
           editorProps: {
-            attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
+            attributes: { "aria-label": "Page body", role: "textbox", "aria-multiline": "true" },
             transformPastedHTML: sanitizePastedHtml,
           },
           onTransaction: ({ transaction }) => {
@@ -603,7 +603,7 @@
         bind:this={titleField}
         class="title"
         type="text"
-        aria-label="Note title"
+        aria-label="Page title"
         placeholder="Untitled"
         spellcheck="false"
         autocomplete="off"

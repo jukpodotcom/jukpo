@@ -4,12 +4,13 @@ Jukpo is a local-first, end-to-end encrypted collaborative notes app synced thro
 
 ## Core terms
 
-**Note**:
+**Page**:
 A titled document made of structured content blocks inside a **Space**.
-_Avoid_: page, document, file
+Code, wire, and storage identifiers keep the earlier `note` spelling (such as `NoteDoc`, the `SpaceTree` item kind `note`, the SQLite tables `notes`, `note_links`, and `note_attachments`, and the `noteMention` Yjs node), so existing local databases and synced documents stay readable.
+_Avoid_: note, document, file
 
 **Space**:
-A top-level, named container of **Notes** that is the single unit of sharing, permissions, and encryption.
+A top-level, named container of **Pages** that is the single unit of sharing, permissions, and encryption.
 _Avoid_: vault, brain, workspace, notebook
 
 **User**:
@@ -29,13 +30,13 @@ Jukpo installed on one **Device**, holding a full local copy of every **Space** 
 _Avoid_: client
 
 **Server**:
-A self-hosted Jukpo server that orders changes, keeps history, and holds **User** identities without reading **Notes**.
+A self-hosted Jukpo server that orders changes, keeps history, and holds **User** identities without reading **Pages**.
 _Avoid_: backend, host, instance
 
 ## Auth and keys
 
 **Admin**:
-A **User** who can invite, disable, and delete other **Users** and manage the **Server**, without reading other **Users**' **Notes**.
+A **User** who can invite, disable, and delete other **Users** and manage the **Server**, without reading other **Users**' **Pages**.
 _Avoid_: superuser, root, owner
 
 **Display name**:
@@ -57,7 +58,7 @@ The secret a **User** chooses to **Log in** and lock their keys.
 _Avoid_: passphrase, PIN
 
 **Recovery key**:
-A 12-word secret shown once on a **Device** that unlocks a **User**'s **Notes** if they forget their **Password**.
+A 12-word secret shown once on a **Device** that unlocks a **User**'s **Pages** if they forget their **Password**.
 _Avoid_: backup code, reset code
 
 **Server name**:
@@ -67,25 +68,25 @@ The name an **Admin** gives a **Server**, shown in **Invites** and in the **App*
 A one-time code a fresh **Server** prints to create its first **Admin**.
 _Avoid_: default password
 
-## Notes and Spaces
+## Pages and Spaces
 
 **Attachment**:
-A file embedded in a **Note**, encrypted under its **Space**'s key and synced apart from the **Note**'s text.
+A file embedded in a **Page**, encrypted under its **Space**'s key and synced apart from the **Page**'s text.
 _Avoid_: blob, upload
 
 **Block**:
-A single structured content unit inside a **Note** (such as a paragraph, heading, list, or link).
+A single structured content unit inside a **Page** (such as a paragraph, heading, list, or link).
 
 **Folder**:
-A named container inside a **Space** that organizes **Notes** and nested **Folders** into a tree.
+A named container inside a **Space** that organizes **Pages** and nested **Folders** into a tree.
 _Avoid_: directory, collection
 
 **Icon**:
-An optional visual symbol attached to a **Note**, **Folder**, or **Space**.
+An optional visual symbol attached to a **Page**, **Folder**, or **Space**.
 
 **Look**:
 A **Space**'s optional color hue and **Icon**.
 
 **Trash**:
-The reversible holding area for deleted **Notes** and **Folders** inside a **Space** before permanent erasure.
+The reversible holding area for deleted **Pages** and **Folders** inside a **Space** before permanent erasure.
 _Avoid_: recycle bin, archive

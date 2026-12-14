@@ -100,7 +100,7 @@
   </div>
 
   <p class="warning">
-    If you lose your password and this key, your notes are gone. Nobody can recover them, not even your server's admin.
+    If you lose your password and this key, your pages are gone. Nobody can recover them, not even your server's admin.
   </p>
 
   <div class="actions">

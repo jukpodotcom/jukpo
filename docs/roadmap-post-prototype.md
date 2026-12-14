@@ -77,16 +77,16 @@ Prove the full stack from Svelte through preload, Electron main, Hono, Postgres,
   - Depends on. S1.7a.
   - Done when. Mobile viewport end-to-end tests pass for fresh server setup, invite join, login, logout, re-login, and recovery-key password reset.
 
-## Slice 2. Single-user notes and live sync
+## Slice 2. Single-user pages and live sync
 
 Deliver a usable local-first notes app with live multi-device sync for a single user.
 
 ### Issues
 
 - **S2.1. `core/` CRDT documents (`NoteDoc`, `SpaceTree`, `SpaceNameAndLook`).**
-  - Scope. Implement clean Yjs models without legacy migration shims, fix the unloaded-note deletion bug (`sawAll` must not treat missing note state as seen), bound `SpaceTree` edit tracking, and avoid full rescans on every read.
+  - Scope. Implement clean Yjs models without legacy migration shims, fix the unloaded-page deletion bug (`sawAll` must not treat missing page state as seen), bound `SpaceTree` edit tracking, and avoid full rescans on every read.
   - Depends on. S1.1.
-  - Done when. Unit and `fast-check` convergence tests pass, including concurrent edit-versus-delete on an unloaded note and cycle breaking.
+  - Done when. Unit and `fast-check` convergence tests pass, including concurrent edit-versus-delete on an unloaded page and cycle breaking.
 - **S2.2. `core/` signed record envelopes and initial `open` membership.**
   - Scope. Unify `sealRecord`, `openRecord`, and `parseRecord` validation, distinguish `unknown-key` from `corrupt-ciphertext`, use a discriminated union for page items (records versus attachment stubs), and implement the `open` membership entry and signature verification.
   - Depends on. S1.2, S2.1.
@@ -108,13 +108,13 @@ Deliver a usable local-first notes app with live multi-device sync for a single 
   - Depends on. S2.4, S2.5.
   - Done when. Real-server integration tests (`store` and `sync` against `TestApp`) and the typing-session overhead benchmark pass.
 - **S2.7a. `app/` Desktop workspace shell, navigation, `NoteTree`, and `TabBar`.**
-  - Scope. Build the decomposed Svelte 5 workspace controller and catalog store (returning folder and note counts directly from SQLite instead of opening every space), Desktop chrome (**SpaceRail**, **SpacesPage**, **Sidebar**, **TabBar**), drag-and-drop **NoteTree**, Tabler and emoji icon picker, and space look customization.
+  - Scope. Build the decomposed Svelte 5 workspace controller and catalog store (returning folder and page counts directly from SQLite instead of opening every space), Desktop chrome (**SpaceRail**, **SpacesPage**, **Sidebar**, **TabBar**), drag-and-drop **NoteTree**, Tabler and emoji icon picker, and space look customization.
   - Depends on. S1.7a, S2.6.
   - Done when. Renderer unit tests (`tabs`, `tree`, `catalog-order`) and Desktop end-to-end tests pass.
 - **S2.7b. `app/` Mobile workspace navigation shell.**
-  - Scope. Build Mobile single-pane stack navigation (Spaces to Note list to Editor with safe-area insets and touch targets) on top of the shared workspace controller and catalog store.
+  - Scope. Build Mobile single-pane stack navigation (Spaces to Page list to Editor with safe-area insets and touch targets) on top of the shared workspace controller and catalog store.
   - Depends on. S1.7b, S2.7a.
-  - Done when. Mobile viewport end-to-end tests pass for space, folder, and note navigation.
+  - Done when. Mobile viewport end-to-end tests pass for space, folder, and page navigation.
 - **S2.8a. `app/` Desktop Tiptap and Yjs editor plus two-device live sync E2E.**
   - Scope. Wire the ref-counted `open-notes` cache and Tiptap 3 collaboration with `NoteDoc` (title, paragraphs, headings, lists, checklists, blockquote, code block, inline marks, undo, redo) on Desktop.
   - Depends on. S2.7a.
@@ -131,7 +131,7 @@ Complete the single-user editing, media, navigation, and workspace feature set.
 ### Decisions to lock in
 
 - **Server attachment storage (S3.1). Locked in:** raw binary (`application/octet-stream`) streaming over HTTP, with Postgres holding Attachment metadata and a mounted disk volume (`ATTACHMENTS_DIR`) holding the encrypted bytes. See [ADR 0005](adr/0005-server-attachment-disk-storage.md).
-- **Local app attachment storage (S3.2). Locked in:** decrypted Attachment bytes as files behind an `AttachmentStore` port (`userData/attachments/` on Desktop, Capacitor Filesystem on Mobile) with metadata and Note references in SQLite, eager uploads in a separate file lane, on-demand downloads, and isolated Desktop PDF thumbnails. See [ADR 0006](adr/0006-local-attachment-storage-and-preview.md).
+- **Local app attachment storage (S3.2). Locked in:** decrypted Attachment bytes as files behind an `AttachmentStore` port (`userData/attachments/` on Desktop, Capacitor Filesystem on Mobile) with metadata and Page references in SQLite, eager uploads in a separate file lane, on-demand downloads, and isolated Desktop PDF thumbnails. See [ADR 0006](adr/0006-local-attachment-storage-and-preview.md).
 
 ### Issues
 
@@ -143,16 +143,16 @@ Complete the single-user editing, media, navigation, and workspace feature set.
   - Scope. Define the `AttachmentStore` port in `app/src/client/` with adapters for `userData/attachments/` (Desktop) and Capacitor Filesystem (Mobile) plus a materialized `note_attachments` join table, add the separate attachment sync queue, register `jukpo-file://` and isolated PDF preview on Desktop, and wire native media/file viewing on Mobile.
   - Depends on. S2.6, S3.1.
   - Done when. Attachment upload and download, refcount tracking, safe-extension opening, and PDF thumbnail tests pass.
-- **S3.3a. `app/` Desktop rich editor blocks, menus, backlinks, and find-in-note.**
-  - Scope. Add the `/` slash menu (with Headings 1–6 and `/page`, which creates a Note and links it inline), `[[` inline Note links, a single-color highlight, the selection bubble menu, the block drag handle, callouts, resizable tables, images (Attachments or public `https:` links), file cards with PDF first-page thumbnails, GFM Markdown paste, `dompurify` paste sanitization with no iframes under the CSP, Back/Forward navigation between viewed Notes, **LinkedFrom** backlinks, and **FindBar** (`Cmd/Ctrl+F`) on Desktop.
+- **S3.3a. `app/` Desktop rich editor blocks, menus, backlinks, and find-in-page.**
+  - Scope. Add the `/` slash menu (with Headings 1–6 and `/page`, which creates a Page and links it inline), `[[` inline Page links, a single-color highlight, the selection bubble menu, the block drag handle, callouts, resizable tables, images (Attachments or public `https:` links), file cards with PDF first-page thumbnails, GFM Markdown paste, `dompurify` paste sanitization with no iframes under the CSP, Back/Forward navigation between viewed Pages, **LinkedFrom** backlinks, and **FindBar** (`Cmd/Ctrl+F`) on Desktop.
   - Depends on. S2.8a, S3.2.
-  - Done when. Desktop editor end-to-end suites pass for every block type, menus, media, Note links, Markdown paste, Back/Forward, backlinks, and find-in-note.
-- **S3.3b. `app/` Mobile rich editor blocks, touch menus, backlinks, and find-in-note.**
+  - Done when. Desktop editor end-to-end suites pass for every block type, menus, media, Page links, Markdown paste, Back/Forward, backlinks, and find-in-page.
+- **S3.3b. `app/` Mobile rich editor blocks, touch menus, backlinks, and find-in-page.**
   - Scope. Adapt rich editor blocks, insert/mention sheets, media viewing, **LinkedFrom**, and **FindBar** for Mobile touch interaction.
   - Depends on. S2.8b, S3.3a.
-  - Done when. Mobile viewport editor end-to-end suites pass for rich blocks, media, mentions, backlinks, and find-in-note.
+  - Done when. Mobile viewport editor end-to-end suites pass for rich blocks, media, mentions, backlinks, and find-in-page.
 - **S3.4a. `app/` FTS5 search index and Desktop `SearchPanel`.**
-  - Scope. Add a SQLite FTS5 virtual table synced in transactions with `notes`, expand PUA `@mention` markers against current display names, and build Desktop **SearchPanel** (`Cmd/Ctrl+K`) with recent notes on a blank query and highlighted snippets.
+  - Scope. Add a SQLite FTS5 virtual table synced in transactions with `notes`, expand PUA `@mention` markers against current display names, and build Desktop **SearchPanel** (`Cmd/Ctrl+K`) with recent pages on a blank query and highlighted snippets.
   - Depends on. S2.7a.
   - Done when. Search unit tests (ranking, NFC normalization, mention expansion) and Desktop end-to-end tests pass.
 - **S3.4b. `app/` Mobile `SearchPanel`.**
@@ -170,19 +170,19 @@ Complete the single-user editing, media, navigation, and workspace feature set.
 - **S3.6. `app/` Desktop two-side split view and persisted layout.**
   - Scope. Add `Cmd/Ctrl+\` split view, tab drag-to-split, resizable divider, live shared `NoteDoc` across both sides, and persistence of open tabs, split layout, and expanded folders across app restarts.
   - Depends on. S2.8a.
-  - Done when. Split-view end-to-end tests pass, including typing on one side updating the same note on the other side and surviving app restart.
-- **S3.7. `core/` and `app/` Note properties and `note_properties` index.**
-  - Scope. Add `Y.Map("properties")` to `NoteDoc`, update `note_properties` in SQLite inside the `notes` transaction, and add the Note properties editor bar on Desktop and Mobile for text, number, checkbox, date, list, tags, and note links. See [ADR 0007](adr/0007-note-properties-and-obsidian-bases.md).
+  - Done when. Split-view end-to-end tests pass, including typing on one side updating the same page on the other side and surviving app restart.
+- **S3.7. `core/` and `app/` Page properties and `note_properties` index.**
+  - Scope. Add `Y.Map("properties")` to `NoteDoc`, update `note_properties` in SQLite inside the `notes` transaction, and add the Page properties editor bar on Desktop and Mobile for text, number, checkbox, date, list, tags, and page links. See [ADR 0007](adr/0007-page-properties-and-obsidian-bases.md).
   - Depends on. S3.3a, S3.3b.
   - Done when. Yjs merge tests, SQLite projection tests, and Desktop and Mobile property-editing end-to-end tests pass.
 
 ## Slice 4. Collaboration, roles, rekeying, admin, and lease
 
-Add multi-user sharing, cryptographic key rotation, offline lease protection, inline Note comments, and server administration.
+Add multi-user sharing, cryptographic key rotation, offline lease protection, inline Page comments, and server administration.
 
 ### Decisions to lock in
 
-- **Inline Note comments and Reader permissions (S4.6, S5.2).** Store comment anchors as a Tiptap `comment` mark (`threadId`) inside `Y.XmlFragment("body")`. Store each thread (`status`, `quote`, and a `Y.Array` of replies) in a sibling `Y.Map("comments")` on `NoteDoc`. Threads inside `NoteDoc` let Editors comment and merge replies through Yjs without new Server routes. If Readers must comment without Editor rights on the Note, store comment threads as separate signed records so the Server enforces Reader permissions independently. In S5.2, export comments to Markdown as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets and a hidden `<!-- jukpo-comment ... -->` metadata tag.
+- **Inline Page comments and Reader permissions (S4.6, S5.2).** Store comment anchors as a Tiptap `comment` mark (`threadId`) inside `Y.XmlFragment("body")`. Store each thread (`status`, `quote`, and a `Y.Array` of replies) in a sibling `Y.Map("comments")` on `NoteDoc`. Threads inside `NoteDoc` let Editors comment and merge replies through Yjs without new Server routes. If Readers must comment without Editor rights on the Page, store comment threads as separate signed records so the Server enforces Reader permissions independently. In S5.2, export comments to Markdown as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets and a hidden `<!-- jukpo-comment ... -->` metadata tag.
 
 ### Issues
 
@@ -214,11 +214,11 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
   - Scope. Adapt **ManageServer** for Mobile settings navigation and touch actions.
   - Depends on. S4.4b, S4.5a.
   - Done when. Mobile viewport admin end-to-end tests pass.
-- **S4.6a. `core/` and `app/` Desktop inline Note comments and threads.**
+- **S4.6a. `core/` and `app/` Desktop inline Page comments and threads.**
   - Scope. Add the `comment` mark (`threadId`) in `Y.XmlFragment("body")` and `Y.Map("comments")` in `NoteDoc` with thread status, quoted text, and a `Y.Array` of replies with each reply's author and timestamp. Build Desktop comment creation, thread popover, reply, and resolve controls.
   - Depends on. S3.3a, S4.4a.
   - Done when. Yjs concurrent-reply and overlapping-mark unit tests and Desktop multi-user comment end-to-end tests pass.
-- **S4.6b. `app/` Mobile inline Note comments and threads.**
+- **S4.6b. `app/` Mobile inline Page comments and threads.**
   - Scope. Adapt comment creation, thread sheets, reply, and resolve controls for Mobile viewports.
   - Depends on. S3.3b, S4.4b, S4.6a.
   - Done when. Mobile viewport comment end-to-end tests pass.
@@ -227,16 +227,16 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
 
 Finish remaining parity features, operational hardening, performance gates, and distribution builds.
 
-- **Release gate: mixed-version Note body schema (DDIA Rule 5).** Before the first public release, freeze the Yjs Block schema S3.3a ships (Block names, attributes, and nesting) and test that an older App opening a Note a newer one wrote keeps every Block it does not know, rather than dropping or rewriting it. Until then, Block schema changes may break pre-release Notes.
+- **Release gate: mixed-version Page body schema (DDIA Rule 5).** Before the first public release, freeze the Yjs Block schema S3.3a ships (Block names, attributes, and nesting) and test that an older App opening a Page a newer one wrote keeps every Block it does not know, rather than dropping or rewriting it. Until then, Block schema changes may break pre-release Pages.
 
 ### Issues
 
 - **S5.1. `core/`, `server/`, and `app/` version history.**
-  - Scope. Implement `thinnedVersions`, server version storage and thinning, client auto-save schedule (2 minutes idle, 10 minutes continuous, note close, app quit), and **VersionHistory** with ProseMirror visual diff and one-click undoable restore.
+  - Scope. Implement `thinnedVersions`, server version storage and thinning, client auto-save schedule (2 minutes idle, 10 minutes continuous, page close, app quit), and **VersionHistory** with ProseMirror visual diff and one-click undoable restore.
   - Depends on. S2.8, S4.2.
   - Done when. Property tests for thinning idempotency and end-to-end tests for version diff and restore pass.
 - **S5.2. `app/` Markdown import and export plus print and PDF.**
-  - Scope. Implement lossless GFM Markdown export and import for a single Note, Folder, or Space with `attachments/` and Obsidian-compatible YAML frontmatter for Note properties. Round-trip inline comments as Obsidian-compatible highlights and footnotes (`==text==[^c1]`), indented reply bullets, and hidden `<!-- jukpo-comment ... -->` metadata tags. Attach multiple footnote markers to shared spans for overlapping comments. Add an export toggle to include open comments, omit resolved threads, or write resolved threads inside a collapsed `> [!note]-` callout. Add print (`Cmd/Ctrl+P`) and `printToPDF` for Letter or A4.
+  - Scope. Implement lossless GFM Markdown export and import for a single Page, Folder, or Space with `attachments/` and Obsidian-compatible YAML frontmatter for Page properties. Round-trip inline comments as Obsidian-compatible highlights and footnotes (`==text==[^c1]`), indented reply bullets, and hidden `<!-- jukpo-comment ... -->` metadata tags. Attach multiple footnote markers to shared spans for overlapping comments. Add an export toggle to include open comments, omit resolved threads, or write resolved threads inside a collapsed `> [!note]-` callout. Add print (`Cmd/Ctrl+P`) and `printToPDF` for Letter or A4.
   - Depends on. S3.2, S3.3, S3.7, S4.6.
   - Done when. Markdown round-trip unit tests for YAML frontmatter, inline comments, and overlapping comment spans pass alongside import, export, and print end-to-end suites.
 - **S5.3. `server/` and `app/` backups, restore, history recovery, and deploy.**
@@ -244,7 +244,7 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Depends on. S4.3, S5.1.
   - Done when. Backup and restore tests, post-restore client replay end-to-end tests, and the CI Docker Compose smoke check pass.
 - **S5.4a. `app/` Desktop unified settings, sync status indicator, and polish.**
-  - Scope. Build Desktop **Settings** and **AccountSettings** (appearance, accent colors, note width, editor-scoped text size, display name, password change, recovery key rotation, drag-reorderable servers and accounts) and a visible sync and connection status indicator.
+  - Scope. Build Desktop **Settings** and **AccountSettings** (appearance, accent colors, page width, editor-scoped text size, display name, password change, recovery key rotation, drag-reorderable servers and accounts) and a visible sync and connection status indicator.
   - Depends on. S4.5a.
   - Done when. Desktop settings and account-settings end-to-end suites pass and offline, syncing, and error states display clearly.
 - **S5.4b. `app/` Mobile unified settings, sync status indicator, and polish.**
@@ -252,42 +252,42 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Depends on. S4.5b, S5.4a.
   - Done when. Mobile viewport settings and account-settings end-to-end suites pass.
 - **S5.5. Performance budgets and Desktop plus Mobile packaging.**
-  - Scope. Port cold-start benchmarks (0 and 5,000 notes) and keystroke save latency benchmarks with explicit pass thresholds, and configure Desktop packaging alongside Capacitor iOS and Android release build pipelines.
+  - Scope. Port cold-start benchmarks (0 and 5,000 pages) and keystroke save latency benchmarks with explicit pass thresholds, and configure Desktop packaging alongside Capacitor iOS and Android release build pipelines.
   - Depends on. S5.4b.
   - Done when. Benchmarks produce repeatable numbers within budget, and Desktop plus Capacitor iOS and Android artifacts build cleanly.
 
-## Slice 6. Obsidian Bases and sandboxed interactive artifacts
+## Slice 6. Obsidian Bases and sandboxed interactive widgets
 
-Add structured Note queries and views compatible with Obsidian Bases, plus zero-network sandboxed interactive widgets on Desktop and Mobile.
+Add structured Page queries and views compatible with Obsidian Bases, plus zero-network sandboxed interactive widgets on Desktop and Mobile.
 
 ### Decisions locked in
 
-- **Note properties and Obsidian Bases (S3.7, S6.1, and S6.2).** Store structured properties in each Note's `Y.Map("properties")`, update `note_properties` in local SQLite inside the `notes` write transaction, and run the `.base` YAML parser, filter AST, and deterministic formula evaluator in pure TypeScript inside `core/`. See [ADR 0007](adr/0007-note-properties-and-obsidian-bases.md).
-- **Sandboxed interactive artifacts (S6.3 and S6.4).** Run inline and Attachment-backed HTML, CSS, and JavaScript widgets inside `<iframe sandbox="allow-scripts">` with a zero-network CSP, backed on Desktop by an Electron `webRequest.onBeforeRequest` guard. Gate shared-Space widgets with click-to-run and connect them through a typed `postMessage` bridge. See [ADR 0008](adr/0008-sandboxed-interactive-artifacts.md).
+- **Page properties and Obsidian Bases (S3.7, S6.1, and S6.2).** Store structured properties in each Page's `Y.Map("properties")`, update `note_properties` in local SQLite inside the `notes` write transaction, and run the `.base` YAML parser, filter AST, and deterministic formula evaluator in pure TypeScript inside `core/`. See [ADR 0007](adr/0007-page-properties-and-obsidian-bases.md).
+- **Sandboxed interactive widgets (S6.3 and S6.4).** Run inline and Attachment-backed HTML, CSS, and JavaScript widgets inside `<iframe sandbox="allow-scripts">` with a zero-network CSP, backed on Desktop by an Electron `webRequest.onBeforeRequest` guard. Gate shared-Space widgets with click-to-run and connect them through a typed `postMessage` bridge. See [ADR 0008](adr/0008-sandboxed-interactive-widgets.md).
 
 ### Issues
 
 - **S6.1. `core/` and `app/` Obsidian `.base` parser, filter and formula evaluator, and SQLite query runner.**
   - Scope. Implement the `.base` YAML parser, filter AST, and deterministic formula evaluator (`note.*`, `file.*`, `formula.*`, `this`, no `eval()`) in `core/`, plus the local SQLite query runner over `note_properties` in `app/src/client/`.
   - Depends on. S3.7.
-  - Done when. Parser, filter, formula evaluator, and 5,000-Note SQLite query benchmark and unit tests pass.
+  - Done when. Parser, filter, formula evaluator, and 5,000-Page SQLite query benchmark and unit tests pass.
 - **S6.2a. `app/` Desktop Base views, inline `base` blocks, two-way editing, and Markdown and PDF I/O.**
-  - Scope. Build Desktop Table, Cards, and List Base views, standalone `.base` items in `SpaceTree`, and inline `base` blocks in Tiptap with `this` host-Note context. Add two-way cell editing through `saveNoteUpdate`, `.base` Markdown import and export, and print and PDF rendering.
+  - Scope. Build Desktop Table, Cards, and List Base views, standalone `.base` items in `SpaceTree`, and inline `base` blocks in Tiptap with `this` host-Page context. Add two-way cell editing through `saveNoteUpdate`, `.base` Markdown import and export, and print and PDF rendering.
   - Depends on. S6.1, S5.2.
   - Done when. Desktop Base view, two-way editing, `this` context, Markdown round-trip, and print and PDF end-to-end tests pass.
 - **S6.2b. `app/` Mobile Base views and touch property editing.**
   - Scope. Adapt Table, Cards, and List Base views and touch property editing for Mobile viewports.
   - Depends on. S6.2a.
   - Done when. Mobile viewport Base view and two-way property-editing end-to-end tests pass.
-- **S6.3a. `app/` Desktop sandboxed interactive artifacts.**
-  - Scope. Add inline Tiptap `artifact` nodes and Attachment-backed artifacts on Desktop using `<iframe sandbox="allow-scripts">`, a zero-network CSP, and an Electron `webRequest.onBeforeRequest` guard. Add the typed `postMessage` host bridge (auto-resize, theme and accent sync, size-capped Yjs state), click-to-run gating with **Stop** and **Reset** controls and a heartbeat watchdog, and Markdown, HTML, and PDF export.
+- **S6.3a. `app/` Desktop sandboxed interactive widgets.**
+  - Scope. Add inline Tiptap `widget` nodes and Attachment-backed widgets on Desktop using `<iframe sandbox="allow-scripts">`, a zero-network CSP, and an Electron `webRequest.onBeforeRequest` guard. Add the typed `postMessage` host bridge (auto-resize, theme and accent sync, size-capped Yjs state), click-to-run gating with **Stop** and **Reset** controls and a heartbeat watchdog, and Markdown (` ```html-widget ` fenced code blocks), HTML, and PDF export.
   - Depends on. S3.3a, S5.2.
   - Done when. Sandbox isolation, zero-network enforcement, watchdog, click-to-run, and Markdown, HTML, and PDF export end-to-end tests pass on Desktop.
-- **S6.3b. `app/` Mobile sandboxed interactive artifacts.**
-  - Scope. Adapt sandboxed interactive artifacts (`iframe`, zero-network CSP, `postMessage` bridge, click-to-run gating, **Stop** and **Reset** controls, and watchdog) for Mobile WebViews.
+- **S6.3b. `app/` Mobile sandboxed interactive widgets.**
+  - Scope. Adapt sandboxed interactive widgets (`iframe`, zero-network CSP, `postMessage` bridge, click-to-run gating, **Stop** and **Reset** controls, and watchdog) for Mobile WebViews.
   - Depends on. S3.3b, S6.3a.
-  - Done when. Mobile viewport sandboxed artifact end-to-end tests pass.
-- **S6.4. `app/` Artifact-to-Base read-only data binding.**
-  - Scope. Expose live read-only Base query snapshots to artifacts over the typed `postMessage` bridge while `connect-src 'none'` prevents exfiltration. Optionally bake a static Base query snapshot into exported standalone `attachments/<name>.html` files.
+  - Done when. Mobile viewport sandboxed widget end-to-end tests pass.
+- **S6.4. `app/` Widget-to-Base read-only data binding.**
+  - Scope. Expose live read-only Base query snapshots to widgets over the typed `postMessage` bridge while `connect-src 'none'` prevents exfiltration. Optionally bake a static Base query snapshot into exported standalone `attachments/<name>.html` files.
   - Depends on. S6.2a, S6.3a.
-  - Done when. Live Base-to-artifact reactivity tests and standalone HTML static-snapshot export tests pass.
+  - Done when. Live Base-to-widget reactivity tests and standalone HTML static-snapshot export tests pass.

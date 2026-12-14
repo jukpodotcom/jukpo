@@ -77,7 +77,7 @@
   <div
     class="tabs"
     role="tablist"
-    aria-label="Open notes"
+    aria-label="Open pages"
     onwheel={(event) => {
       if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
         event.currentTarget.scrollLeft += event.deltaY;

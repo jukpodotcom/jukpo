@@ -41,13 +41,13 @@
   }
 </script>
 
-<div class="find {layout}" role="search" aria-label="Find in note">
+<div class="find {layout}" role="search" aria-label="Find in page">
   <Icon name="search" />
   <input
     bind:this={input}
     type="text"
-    aria-label="Find in note"
-    placeholder="Find in note"
+    aria-label="Find in page"
+    placeholder="Find in page"
     spellcheck="false"
     autocomplete="off"
     value={words}

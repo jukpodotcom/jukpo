@@ -11,7 +11,7 @@ import { typedMenu } from "./typed-menu";
 /** One row of the "[[" Note-link menu. */
 export type MentionItem = {
   kind: "note";
-  section: "Notes";
+  section: "Pages";
   noteId: string;
   label: string;
   icon: string | null;
@@ -63,7 +63,7 @@ export function matchMentions(query: string, sources: MentionSources): MentionIt
   );
   return notes.slice(0, shownNotes).map((note): MentionItem => ({
     kind: "note",
-    section: "Notes",
+    section: "Pages",
     noteId: note.id,
     label: noteDisplayTitle(note.title),
     icon: note.icon ?? "file-text",

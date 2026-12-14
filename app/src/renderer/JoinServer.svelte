@@ -110,7 +110,7 @@
         {lookup.invitedBy === null ? "Invited as an admin" : `Invited by ${lookup.invitedBy.displayName}`}
       </span>
       <p class="lead">
-        Your notes are end-to-end encrypted on this device before syncing with {displayServerName}.
+        Your pages are end-to-end encrypted on this device before syncing with {displayServerName}.
       </p>
       <div class="actions">
         <button type="button" class="quiet" onclick={onback}>Back</button>

@@ -33,11 +33,11 @@ async function logIn(page: Page, server: RunningServer): Promise<void> {
 }
 
 const sidebarOf = (page: Page): Locator => page.getByRole("navigation", { name: "Space sidebar" });
-const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Note body" });
+const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Page body" });
 
 async function newNote(page: Page, title: string): Promise<void> {
-  await sidebarOf(page).getByRole("button", { name: "New note" }).click();
-  await page.getByLabel("Note title").fill(title);
+  await sidebarOf(page).getByRole("button", { name: "New page" }).click();
+  await page.getByLabel("Page title").fill(title);
   await expect(page.getByRole("tab", { name: title })).toBeVisible();
 }
 
@@ -57,7 +57,7 @@ async function lastLine(page: Page, text: string): Promise<void> {
 }
 
 async function writeRichBody(page: Page): Promise<void> {
-  await page.getByLabel("Note title").press("Enter");
+  await page.getByLabel("Page title").press("Enter");
   await line(page, "Opening paragraph");
   await page.getByRole("toolbar", { name: "Formatting" }).getByLabel("Text style").selectOption("2");
   await line(page, "Milestones");
@@ -105,8 +105,8 @@ async function expectRichBody(page: Page): Promise<void> {
   await expect(body.locator("pre code")).toHaveText("npm run verify");
 }
 
-test.describe("Desktop collaborative Note editor", () => {
-  test("edits a titled Note with every Block type, inline marks, undo, and redo", async ({ startServer }) => {
+test.describe("Desktop collaborative Page editor", () => {
+  test("edits a titled Page with every Block type, inline marks, undo, and redo", async ({ startServer }) => {
     const server = await startServer();
     const device = await launchApp();
     try {
@@ -156,7 +156,7 @@ test.describe("Desktop collaborative Note editor", () => {
       const { page } = device;
       await setUpAdmin(page, server);
       await newNote(page, "Snippets");
-      await page.getByLabel("Note title").press("Enter");
+      await page.getByLabel("Page title").press("Enter");
       await line(page, "Intro");
       await page.keyboard.type("```c++ ");
       await page.keyboard.type("int total = 0;");
@@ -206,7 +206,7 @@ test.describe("Desktop collaborative Note editor", () => {
         // Reopening loads the Note from SQLite only after its queued edits are saved.
         await page.getByRole("button", { name: "Close Offline field notes" }).click();
         await sidebarOf(page).getByRole("button", { name: "Offline field notes", exact: true }).click();
-        await expect(page.getByLabel("Note title")).toHaveValue("Offline field notes");
+        await expect(page.getByLabel("Page title")).toHaveValue("Offline field notes");
         await expectRichBody(page);
         expect(device.errors).toEqual([]);
       } finally {
@@ -218,7 +218,7 @@ test.describe("Desktop collaborative Note editor", () => {
       const saved = sidebarOf(page).getByRole("button", { name: "Offline field notes", exact: true });
       await saved.click();
       await expect(page.getByRole("tab", { name: "Offline field notes" })).toBeVisible();
-      await expect(page.getByLabel("Note title")).toHaveValue("Offline field notes");
+      await expect(page.getByLabel("Page title")).toHaveValue("Offline field notes");
       await expectRichBody(page);
       expect(relaunched.errors).toEqual([]);
     } finally {
@@ -240,7 +240,7 @@ test.describe("Desktop collaborative Note editor", () => {
         await server.stop();
 
         await newNote(page, "Closing notes");
-        await page.getByLabel("Note title").press("Enter");
+        await page.getByLabel("Page title").press("Enter");
         await page.keyboard.type(lines.join("\n"));
         // Stalls the main process so the quit below lands while the first title save is still in flight.
         const stalled = device.electron.evaluate(() => {
@@ -249,8 +249,8 @@ test.describe("Desktop collaborative Note editor", () => {
         });
         await page.waitForTimeout(200);
         await page.evaluate((title) => {
-          const field = document.querySelector("input[aria-label='Note title']");
-          if (!(field instanceof HTMLInputElement)) throw new Error("Expected the Note title field");
+          const field = document.querySelector("input[aria-label='Page title']");
+          if (!(field instanceof HTMLInputElement)) throw new Error("Expected the Page title field");
           for (let end = field.value.length + 1; end <= title.length; end++) {
             field.value = title.slice(0, end);
             field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -267,7 +267,7 @@ test.describe("Desktop collaborative Note editor", () => {
       relaunched = await launchApp(device.userData);
       const { page } = relaunched;
       await sidebarOf(page).getByRole("button", { name: finalTitle, exact: true }).click();
-      await expect(page.getByLabel("Note title")).toHaveValue(finalTitle);
+      await expect(page.getByLabel("Page title")).toHaveValue(finalTitle);
       await expect(bodyOf(page).locator("p")).toHaveText(lines);
       expect(relaunched.errors).toEqual([]);
     } finally {
@@ -276,7 +276,7 @@ test.describe("Desktop collaborative Note editor", () => {
     }
   });
 
-  test("keeps the title read-only until its Note has loaded", async ({ startServer }) => {
+  test("keeps the title read-only until its Page has loaded", async ({ startServer }) => {
     const server = await startServer();
     const device = await launchApp();
     try {
@@ -287,7 +287,7 @@ test.describe("Desktop collaborative Note editor", () => {
         Reflect.set(window, "readOnlyOnMount", readOnlyOnMount);
         const seen = new WeakSet<Element>();
         new MutationObserver(() => {
-          for (const field of document.querySelectorAll("input[aria-label='Note title']")) {
+          for (const field of document.querySelectorAll("input[aria-label='Page title']")) {
             if (seen.has(field)) continue;
             seen.add(field);
             readOnlyOnMount.push(field instanceof HTMLInputElement && field.readOnly);
@@ -296,10 +296,10 @@ test.describe("Desktop collaborative Note editor", () => {
       });
 
       await newNote(page, "Typed after loading");
-      await page.getByLabel("Note title").press("End");
+      await page.getByLabel("Page title").press("End");
       await page.keyboard.type(" and kept");
 
-      await expect(page.getByLabel("Note title")).toHaveValue("Typed after loading and kept");
+      await expect(page.getByLabel("Page title")).toHaveValue("Typed after loading and kept");
       expect(await page.evaluate(() => Reflect.get(window, "readOnlyOnMount"))).toEqual([true]);
       expect(device.errors).toEqual([]);
     } finally {
@@ -307,24 +307,24 @@ test.describe("Desktop collaborative Note editor", () => {
     }
   });
 
-  test("co-edits one Note live on two Devices through the real Server", async ({ startServer }) => {
+  test("co-edits one Page live on two Devices through the real Server", async ({ startServer }) => {
     const server = await startServer();
     const laptop = await launchApp();
     let desk: LaunchedApp | undefined;
     try {
       await setUpAdmin(laptop.page, server);
       await newNote(laptop.page, "Shared agenda");
-      await laptop.page.getByLabel("Note title").press("Enter");
+      await laptop.page.getByLabel("Page title").press("Enter");
       await laptop.page.keyboard.type("Agenda from the laptop");
 
       desk = await launchApp();
       await logIn(desk.page, server);
       await sidebarOf(desk.page).getByRole("button", { name: "Shared agenda", exact: true }).click();
-      await expect(desk.page.getByLabel("Note title")).toHaveValue("Shared agenda");
+      await expect(desk.page.getByLabel("Page title")).toHaveValue("Shared agenda");
       await expect(bodyOf(desk.page)).toContainText("Agenda from the laptop");
 
-      await laptop.page.getByLabel("Note title").fill("Shared agenda v2");
-      await expect(desk.page.getByLabel("Note title")).toHaveValue("Shared agenda v2");
+      await laptop.page.getByLabel("Page title").fill("Shared agenda v2");
+      await expect(desk.page.getByLabel("Page title")).toHaveValue("Shared agenda v2");
       await expect(desk.page.getByRole("tab", { name: "Shared agenda v2" })).toBeVisible();
       await expect(sidebarOf(desk.page).getByRole("button", { name: "Shared agenda v2", exact: true })).toBeVisible();
 
@@ -339,8 +339,8 @@ test.describe("Desktop collaborative Note editor", () => {
       await desk.page.keyboard.press("Enter");
       await desk.page.keyboard.type("Reply from the desk");
       await expect(bodyOf(laptop.page)).toContainText("Reply from the desk");
-      await desk.page.getByLabel("Note title").fill("Shared agenda v3");
-      await expect(laptop.page.getByLabel("Note title")).toHaveValue("Shared agenda v3");
+      await desk.page.getByLabel("Page title").fill("Shared agenda v3");
+      await expect(laptop.page.getByLabel("Page title")).toHaveValue("Shared agenda v3");
       await expect(laptop.page.getByRole("tab", { name: "Shared agenda v3" })).toBeVisible();
 
       await expect(bodyOf(laptop.page).locator("p")).toHaveText([
