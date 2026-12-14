@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
 import type { AttachmentStub } from "@jukpo/core/record";
+import { emptyTreeState, SpaceTree } from "@jukpo/core/space-tree";
 import { parseEncryptionKey, parseSigningKey } from "@jukpo/core/user-keys";
 import { afterEach, describe, expect, it } from "vitest";
 import { openStore, STORE_SCHEMA_VERSION, type Store } from "../client/store";
@@ -286,7 +287,17 @@ describe("attachments store", () => {
       editorName: "ada",
     });
     const afterSecond = await first.notes.get(spaceId, remoteNote.id);
-    const localReply = bodyUpdate(afterSecond?.state ?? emptyNoteState, [
+    const unpinnedEdit = bodyUpdate(afterSecond?.state ?? emptyNoteState, [
+      { type: "paragraph", content: [{ type: "text", text: "Unpinned collaborator edit" }] },
+    ]);
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, unpinnedEdit, echoTime + 15, randomUUID());
+    expect((await first.notes.recentAcrossSpaces([accountId], 1, "other"))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "other",
+      editorName: null,
+    });
+    const afterUnpinned = await first.notes.get(spaceId, remoteNote.id);
+    const localReply = bodyUpdate(afterUnpinned?.state ?? emptyNoteState, [
       { type: "paragraph", content: [{ type: "text", text: "Local reply" }] },
     ]);
     await first.notes.saveLocalUpdate(accountId, spaceId, remoteNote.id, localReply, echoTime + 20);
@@ -295,6 +306,34 @@ describe("attachments store", () => {
       editedBy: "you",
       editorName: null,
     });
+
+    // Remote tree changes attribute newly projected blank Pages to `authorId`, while tree checkpoints leave them unknown.
+    const blankChangeId = randomUUID();
+    const blankCheckpointId = randomUUID();
+    const remoteTree = new SpaceTree(emptyTreeState);
+    try {
+      const changeDelta = remoteTree.edit(
+        { type: "addNote", id: blankChangeId, parent: null, at: echoTime + 22 },
+        () => undefined,
+      );
+      await first.notes.applyRemoteTreeUpdate(spaceId, changeDelta ?? new Uint8Array(), echoTime + 22, collaboratorId);
+      const checkpointDelta = remoteTree.edit(
+        { type: "addNote", id: blankCheckpointId, parent: null, at: echoTime + 24 },
+        () => undefined,
+      );
+      await first.notes.applyRemoteTreeUpdate(spaceId, checkpointDelta ?? new Uint8Array(), echoTime + 24);
+    } finally {
+      remoteTree.destroy();
+    }
+    const stubRows = (await first.notes.recentAcrossSpaces([accountId], 10)).filter(
+      (page) => page.noteId === blankChangeId || page.noteId === blankCheckpointId,
+    );
+    expect(stubRows.map((page) => ({ id: page.noteId, editedBy: page.editedBy, editorName: page.editorName }))).toEqual(
+      [
+        { id: blankCheckpointId, editedBy: "unknown", editorName: null },
+        { id: blankChangeId, editedBy: "other", editorName: "Grace Hopper" },
+      ],
+    );
 
     // Filtering by editor applies before limit, so older collaborator edits stay visible behind newer local pages.
     const collabOnly = await first.notes.create(accountId, spaceId, { title: "Collab page", now: echoTime + 30 });
@@ -306,7 +345,7 @@ describe("attachments store", () => {
       await first.notes.create(accountId, spaceId, { title: `Newer ${i}`, now: echoTime + 100 + i });
     }
     const othersOnly = await first.notes.recentAcrossSpaces([accountId], 2, "other");
-    expect(othersOnly.map((page) => page.noteId)).toEqual([collabOnly.id]);
+    expect(othersOnly.map((page) => page.noteId)).toEqual([collabOnly.id, blankChangeId]);
 
     // Two local accounts sharing one Space deduplicate to the editing account ("you"), and v5 -> v6 skips shared Spaces.
     const secondAccountId = await addAccount(first, "bob");

@@ -167,11 +167,11 @@
 
   async function openRecentPage(accountId: string, spaceId: string, noteId: string, mode: OpenMode): Promise<void> {
     const seq = ++navSeq;
-    overview = undefined;
     if (workspace.active?.space.id !== spaceId || workspace.active?.entry.accountId !== accountId) {
       await workspace.spaces.enter(accountId, spaceId);
     }
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
+      overview = undefined;
       workspace.tabs.open(noteId, mode);
     }
   }
